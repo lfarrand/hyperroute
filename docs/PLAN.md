@@ -44,6 +44,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 **Multicore Compute Utilization Plan (`MC1`–`MC6`)** is added as items **73 to 78** (Phase O) in
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
+**Revised 2026-12-16 (night) against `main` = `d59a3ce9`** (two tools Lee named, read for what could be copied: `anarthrous-eda/FYTA` `dc904df9`, a thermal analyser for circuit boards, and `wrong-nebula/sculta` `bdf85539`, a 3D modelling engine that `wrong-nebula/forma` now redirects to; the notes are in [research/tool-trawl-2026-12-16/](research/tool-trawl-2026-12-16/FYTA.md)): twelve items (**150 to 161**, Phase V) are added in a new `thermal and practice` lane in step 8, and six open items gain a dated note (`96, 97, 104, 117, 126, 144`), bringing the plan to **161 items: 78 done, 6 in progress (`7, 17, 81, 82, 83, 84`), 76 open (`20, 41, 88–161`), and 1 blocked (`5`)**. No existing item (1 to 149) is renumbered, reordered or closed (section 1, "2026-12-16 (night): what FYTA and Sculta have that could be copied").
 **Revised 2026-12-16 (evening) against `main` = `d59a3ce9`** (a review of all 48 items not done against the code, the tests, the records and the pull requests, then ten Parallel CLI deep-research runs archived as received in [research/parallel-deep-research-2026-12-16/](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md)): the review moves **no item to `done`** (nothing merged after `#259`), records three items as partly met (`94`, `97`, `102`) and corrects what remains on `41`, `81`, `82`, `83`, `84` and Step `K2`; the research adds twenty-three items (**127 to 149**, Phase U) in a new `research round` lane in step 7, bringing the plan to **149 items: 78 done, 6 in progress (`7, 17, 81, 82, 83, 84`), 64 open (`20, 41, 88–149`), and 1 blocked (`5`)**. No existing item (1 to 126) is renumbered, reordered or closed (section 1, "2026-12-16 (evening): review of the work, and the ten-track research round").
 **Consolidated sprint closeout reconciliation on 2026-12-16 against `main` = `713f881e`** (55 pull requests merged since `c76daf1b`, 113 PRs merged across the 13–16 December sprint through PR `#258`): **28 items closed `done 2026-12-16`** (`14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, 85–87`), **5 items moved to `in progress`** (`17, 81, 82, 83, 84`, joining `7`), and default-settings PC records advanced to `pc/0026` (`2,803/2,835`, `5/8` complete including `coldfire 534/534`, `111.99 s` router) and `krt-boards/0019` (`3,932/4,688`, `10/21` complete, `251.61 s` router) — **`6,735/7,523` (89.5%) in `363.6 s` (`3.60×` vs `pc/0021 + krt-boards/0014`) with `0/29` new KiCad `10.0.9` DRC**. The plan now stands at **126 items: 78 done, 6 in progress (`7, 17, 81, 82, 83, 84`), 41 open (`20, 41, 88–126`), and 1 blocked (`5`)** (section 1, "2026-12-16: consolidated sprint closeout reconciliation").
 **Revised 2026-12-16 against `main` = `b95aeeaf`** (`hminhphi/kicad-pcb-workflow` `7d457ccd` and `hminhphi/kicad-power` `12bd2987` trawl via Parallel CLI and GitHub API): eleven new workflow feature-parity items (**116 to 126**, Phase T: 10 new candidates plus 19 grouped gaps on existing items `42, 45, 46, 47, 49, 52, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115`) are added in a new `workflow parity` lane in step 11, bringing the plan to **126 items: 50 done, 3 in progress, 72 open, 1 blocked**. No existing item (1 to 115) is renumbered, reordered or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
@@ -71,6 +72,18 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-16 (night): what FYTA and Sculta have that could be copied (Phase V, items 150–161)
+
+**Read against `main` = `d59a3ce9` (2026-12-16).** Lee named two tools and asked what could be copied from them. Each was cloned and read as text by a read-only session; nothing in either was run. The two notes, with every feature, where it is in the tool's files and its verdict, are in [`docs/research/tool-trawl-2026-12-16/`](research/tool-trawl-2026-12-16/FYTA.md). The main claims about this repository were then checked by hand, and the figures quoted from the tools were read in their own files.
+
+- **FYTA** (`anarthrous-eda/FYTA` at `dc904df9`, `AGPL-3.0-or-later`, Python) is a thermal analyser for circuit boards. Its steady-state layered model is the one `src/thermal_dc.cpp` already solves, and it has no Joule heating and no electro-thermal loop, which HyperRoute has. It goes further in how heat enters and leaves the board. **Eight became items 150 to 157:** verification cases with published answers (150), sub-layers in thick laminate (151), a junction node from the θJC and θJB that item 43 already stores and nothing reads (152), surface loss that depends on temperature and orientation, with radiation (153), forced air (154), validation against published measured boards, which bears on decision 39 and needs Lee's word (155), where each part's heat goes and thermal what-ifs (156), and a local data-sheet folder as a part-data source (157).
+- **Sculta** (`wrong-nebula/sculta` at `bdf85539`, `GPL-3.0-or-later`, Rust; `wrong-nebula/forma`, the address Lee gave, redirects to it) is a 3D modelling engine. Nothing in it is about circuit boards, and no 3D feature is worth copying: KiCad exports the 3D model of the board HyperRoute writes. Its engineering practice gives **four items, 158 to 161:** two fabrication checks (drill depth to diameter, inside-corner radius of the outline), a finding-code reference checked against the source, one-line errors with the nearest name, and a CI guard against user-home paths in tracked files (19 tracked files outside `bench/corpus` hold one today).
+- **Folded into open items**, as a dated note at the head of each: `96` (refinement near heat sources; aggregation multigrid), `117` (a solver entry and temperature panels), `126` (bore fill and plating by via kind; a two-grid check at run time), `97` (a method for `segments_intersect` symmetry), `104` (a failure written as JSON, which changes a documented contract and is Lee's decision) and `144` (a salted-hash build that would expose an output that depends on container order).
+- **Already built, so no item:** Joule heating and the electro-thermal loop; the layered model itself; part classification and online part data (items 43 and 44); snapshots and rollback; schema versions; documented exit codes; differential and byte-identity checks; an SVG report and a 3D viewer.
+- **Kept for later, not items** (what would bring each forward): heatsinks, chassis contact and an enclosure node (a board in hand that has one); one spread power figure for parts not entered one by one (a user who asks); verification of touched copper only, under a fingerprint of what was already proved clean (a profile in which whole-board verification is a measurable share of a run once items 82 and 83 call their engines from a routing phase: today it runs a few times per run).
+- **Out of scope:** a 3D flow solver for the air; Altium, Allegro and Gerber readers; a desktop viewer; STEP import and export; mesh booleans; an MCP server.
+- **Two things in FYTA's own files do not agree**, and item 155 is written with that in mind: one document says no comparison with a measured board has been made and another says validated to about ±15% of the rise; and the one measured value a test asserts is the point a model input was fitted to.
 
 ### 2026-12-16 (evening): review of the work, and the ten-track research round (Phase U, items 127–149)
 
@@ -1111,6 +1124,18 @@ item's work can be done on a cloud machine.
 | 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107 | open |
 | 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | open |
 | 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | open |
+| 150 | Thermal verification cases: an independent grid solver's numbers and thick-laminate spreading | CI, VM | tests, thermal_dc, docs | 45 | open |
+| 151 | Sub-layers through thick dielectric in the thermal solver | CI, VM | thermal_dc, tests | 45, 150 | open |
+| 152 | Junction and case nodes from θJC and θJB, with heat entering through the pads | CI, VM | thermal_dc, thermal_placement, place_route_loop, part_data, tests | 43, 45, 48 | open |
+| 153 | Surface loss that depends on temperature: natural convection by orientation, and radiation | CI, VM | thermal_dc, place_route_loop, tests | 45 | open |
+| 154 | Forced air: flow speed and direction, and air warmed by the parts upstream | CI, VM | thermal_dc, thermal_placement, placer, tests | 48, 153 | open |
+| 155 | Thermal validation against published measured boards and JEDEC package boards | VM, Lee | tests, new fixtures, thermal_dc report, docs | 45, 152, 153 | open |
+| 156 | Where each part's heat goes, and thermal what-if edits | CI, VM | thermal_dc, place_route_loop, report, tests | 45, 49 | open |
+| 157 | A local data-sheet folder as a part-data source | VM | part_data_fetch, part-data cache, docs, tests | 43 | open |
+| 158 | Drill depth-to-diameter and outline inside-corner radius in the fabrication audit | CI | teardrops, board_audit, audit_report, CLI, tests | | open |
+| 159 | Finding-code reference in the user guide, checked against the source | CI | docs, new check tool, CI workflow | | open |
+| 160 | One-line errors with the nearest name for an unknown option or plan key | CI | CLI, routing_plan, placer, tests | | open |
+| 161 | CI guard against user-home paths in tracked files | CI | new check tool, CI workflow, bench sweeps | | open |
 
 ### Order of work
 
@@ -1155,6 +1180,10 @@ than a wave has items, take them in the order the wave lists them.
    128 and 131 follow 127, 135 follows 134, 139 follows 138 and 149 follows 148; 130 follows 82 in step 1, 145 follows 88
    and 137 follows 20 in step 3 and item 7, and 147 follows 107 in step 5; the other thirteen have no open dependency and
    may be taken at any time. Item 136 is dated: KiCad 11.0.0 had a release candidate on 2026-12-16).
+8. **Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, two fabrication checks and three small practices):**
+   **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (inside this step
+   151 follows 150, 154 follows 153, and 155 follows 152 and 153 and waits for Lee's answer on decision 39; the other nine
+   have no open dependency and may be taken at any time).
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done (`pc/0026`: `2,803/2,835`, `5/8` demos complete including `coldfire 534/534`,
@@ -1257,6 +1286,20 @@ flowchart LR
     i148["148 Per-phase peak-memory and endgame retry telemetry"]
     i149["149 Versioned dirty queue with bounded attempts"]
   end
+  subgraph thermal_practice [Lane: thermal and practice]
+    i150["150 Thermal verification cases"]
+    i151["151 Sub-layers through thick dielectric"]
+    i152["152 Junction and case nodes from the stored part data"]
+    i153["153 Surface loss that depends on temperature"]
+    i154["154 Forced air"]
+    i155["155 Validation against published measured boards"]
+    i156["156 Heat paths per part and thermal what-ifs"]
+    i157["157 Local data-sheet folder as a part-data source"]
+    i158["158 Drill depth-to-diameter and inside-corner radius"]
+    i159["159 Finding-code reference checked against the source"]
+    i160["160 One-line errors with the nearest name"]
+    i161["161 CI guard against user-home paths"]
+  end
   subgraph later [Later]
     i5["5 Lee's boards"]
     i7[7 IPC plugin]
@@ -1288,7 +1331,13 @@ flowchart LR
   i88 --> i145
   i107 --> i147
   i148 --> i149
+  i150 --> i151
+  i153 --> i154
+  i152 --> i155
+  i153 --> i155
 ```
+
+**2026-12-16 (night) Phase V added (items 150–161, the FYTA and Sculta trawl):** twelve items are drawn in the new `thermal and practice` lane in step 8, with four arrows (`150 → 151`, `153 → 154`, `152 → 155`, `153 → 155`). The graph now draws 83 items not done and 28 arrows. **150**, **152**, **153**, **156**, **157**, **158**, **159**, **160** and **161** have no open dependency.
 
 **2026-12-16 (evening) Phase U added (items 127–149, the ten-track research round):** twenty-three items are drawn in the new `research round` lane in step 7, with ten arrows (`127 → 128`, `127 → 131`, `82 → 130`, `134 → 135`, `7 → 137`, `20 → 137`, `138 → 139`, `88 → 145`, `107 → 147`, `148 → 149`). The graph now draws 71 items not done and 24 arrows. **127**, **129**, **132**, **133**, **134**, **136**, **138**, **140**, **141**, **142**, **143**, **144**, **146** and **148** have no open dependency.
 
@@ -1380,6 +1429,7 @@ item 27.
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114**, **115** | Copperhead routing guardrails, placement reuse/audits, pre-flight, test corpus, CLI tools and designer-parity survey |
 | workflow parity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125**, **126** | Power-pour intrusion, named DC load maps, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
+| thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, a third part-data source, two fabrication checks, and three small command-line and repository practices |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
 exactly the items the graph draws in its subgraphs other than "Later", grouped as the graph groups
@@ -1422,6 +1472,7 @@ The longest chains, which set how soon each gap can close:
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Pre-ship hardening (Phase R, items 88–97): 88 before 20; 90 and 97 independent; 89, 91–96 after their parent feature items.
 - The research round (Phase U, items 127–149): 127, then 128 and 131; 82, then 130; 134, then 135; 138, then 139; 148, then 149; 88, then 145; 107, then 147; 20 and 7, then 137. The other thirteen wait for nothing.
+- The FYTA and Sculta trawl (Phase V, items 150–161): 150, then 151; 153, then 154; 152 and 153, then 155, which also waits for Lee's answer on decision 39. The other nine wait for nothing.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -7755,6 +7806,8 @@ follow-ups are measured on Lee's PC with `0` new DRC and `1t == Nt` determinism.
 
 **Status:** open
 
+**Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 3 and 11).** Two more ways to the same goal, both FYTA's statements and to be measured here: refine near the heat sources only, where FYTA's mesh study moved the rise by 0.4–1.8% against 0.03–0.07% elsewhere, in place of coarsening the whole board; and weigh an aggregation multigrid against the geometric one, which FYTA says copes with conductivities a thousand to one apart, as copper and laminate are.
+
 **Why.** Four scaling and accuracy refinements for `>= 500`-part and `> 250k`-cell boards were
 deferred from Phase L's initial PRs (`#234`, `#236`, `#237`, `#244`):
 1. `src/thermal_dc.cpp` uses a 4-connected Manhattan min-cut (up to `sqrt(2)` staircase bound on
@@ -7796,6 +7849,8 @@ macOS with deterministic output and `>= 90%` changed-line coverage.
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** Two bullets hold on `main`: `point_in_shape`'s boundary policy is written at its definition in `src/geometry.cpp`, and the 150 ms sleep is gone from `tests/test_router.cpp` (`cancel_poll_ms = 0`). Open: `segments_intersect` symmetry, the `dist_point_segment` overflow guard, `free_skip_`, the `time.sleep(4)` calls in `tests/python/test_tools.py`, and the slow-client flake in `tests/test_live_view.cpp`. Item 143's generator checks the first two.
 
 **Added 2026-12-16 (PRs `#255`, `#258`):** Fix intermittent Windows CI wall-clock flake in the `live_view` Slowloris deadline test observed on `#255` and `#258`.
+
+**Added 2026-12-16 (Sculta trawl, [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).** A method for the `segments_intersect` bullet: Sculta gets results that do not depend on the order of the operands by always computing from the lexicographically smaller one. Sorting each segment's endpoints, and then the two segments, before `orient` runs makes all eight argument orders agree by construction; the test is that they do. It may move routes, so this item's 29-board check applies.
 
 **Why.** Five small correctness, proof and test-hygiene loose ends flagged in PRs `#22`, `#42`,
 `#52`, `#57`, `#59` and `#66` remain open on `main`:
@@ -7932,6 +7987,8 @@ parity for every new CLI switch.
 ### 104. Input pre-flight check with stable refusal codes
 
 **Status:** open
+
+**Added 2026-12-16 (Sculta trawl, [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).** Sculta writes one JSON object even when it fails. Here a failure is text on standard error, and exit code `1` is documented as "error (nothing written)". Writing `ok: false` with a stable code and a message to `--report` on a run-time error would let a calling tool read the reason. It changes that documented contract, so it needs Lee's word before it is built.
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `src/pcb/verify/checkers/preflight.ts`, `specs/pcb-verification/spec.md`) runs one read-only input check before any engine starts, reporting stable refusal codes (`preflight.courtyard`, `preflight.annular`, `preflight.pad-count`, `preflight.unconnected-pin`, `preflight.outline`, `preflight.parity`, `preflight.stack`, `preflight.utilisation`) naming the offending part or net. HyperRoute holds these facts across separate readers without a single pre-route verdict.
 
@@ -8134,6 +8191,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `--report-html` is written in C++ (`render_unified_audit_html` in `src/audit_report.cpp`), not by `tools/visual_report.py`, and `src/cli.cpp` has no entry to the DC solver.
 
+**Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 14).** The entry to the solver that this item adds should serve the thermal solve as well: a JSON report and an exit code of its own, and temperature panels beside the current maps in the HTML report, each labelled as a simulation (decision 39).
+
 **Why.** `kicad-pcb-workflow` (`skills/pcb-current-check/scripts/current_check.py`, `examples/sm3_hat/current_cases.json` at `7d457ccd`) takes a JSON list of named DC load cases (net, reference pad, signed terminal pad currents), reports drop in `mV`, loss in `W`, peak linear current density in `A/mm`, copper area above configurable thresholds (`3.7 A/mm`, `7 A/mm`), worst coordinates, grid pitch, copper-weight source, and renders side-by-side `F.Cu` / `B.Cu` current maps. HyperRoute's `thermal_dc` solves the same physics in `A/mm^2` without named case files, threshold areas, or visual current maps.
 
 **Do.**
@@ -8260,6 +8319,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
 ### 126. `kicad-pcb-workflow` parity gaps on existing thermal, plane, rule, audit, pre-flight and survey modules
 
 **Status:** open
+
+**Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 5 and 17).** Two additions to the thermal sub-items. Barrel conduction by via kind and bore fill: a filled or plugged via conducts through its fill as well as its wall (area = wall + bore × `k_fill / k_Cu`), and FYTA assumes 25, 15 and 12 µm of plating for blind, buried and micro vias, which are its assumptions and not a standard. And a second solve at run time on a grid one level finer, reporting the largest change per part, so that a result that depends on the grid says so.
 
 **Why.** The 2026-12-16 `kicad-pcb-workflow` (`7d457ccd`) trawl identified 19 concrete sub-capabilities missing from existing HyperRoute items (`42, 45, 46, 47, 49, 52, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115`). Grouping them in one open follow-up item ensures none is lost when earlier items close:
 1. **Thermal/DC solver (`item 45`, `item 115`):** model soldered-lead plated through-holes as added conductance (`50 S` / `25 µm` barrel plating); state that peak linear/area current density varies with grid pitch (`0.2 mm` vs `0.1 mm`); report return-current density beneath sensitive parts (MCU, IMU, UART headers).
@@ -8555,6 +8616,8 @@ on Lee's PC under the Step M2 protocol.
 
 **Status:** open
 
+**Added 2026-12-16 (Sculta trawl, [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).** `std::unordered_` containers are on 56 lines in 15 files of `src` and `include`. The rule that their order must not reach the output is stated (`include/kr/dru_rules.hpp:12-13`) and no test enforces it. Sculta finds such leaks because each of its hash maps gets a fresh seed. Add a test-only build option that salts the hashers of those containers, route the gate boards under two salts with `tools/determinism.py`, and require identical sessions; a deliberately order-dependent loop must be caught.
+
 **Why.** CI's determinism step compares repeated runs and thread counts on one runner (`tools/determinism.py`). Whether the Linux, Windows and macOS builds write the same session for the same board is checked nowhere. Search costs are floating-point and the standard libraries differ, so a tie may break differently: that is a hypothesis, and one comparison on the PC (PR `#126`) found identical sessions between two compilers. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), fourth recommendation.
 
 **Do.**
@@ -8639,6 +8702,203 @@ on Lee's PC under the Step M2 protocol.
 
 **Done when.** Kept with PC records, or recorded as not kept.
 
+### Phase V: added on 2026-12-16 (night): the FYTA and Sculta trawl (items 150 to 161)
+
+Twelve items (**150 to 161**) from reading two tools Lee named on 2026-12-16, each read against
+`main` (`d59a3ce9`) and items `1`–`149` before it was written down. FYTA (`anarthrous-eda/FYTA` at
+`dc904df9`, `AGPL-3.0-or-later`) is a thermal analyser for circuit boards: items **150 to 157** are
+what it has that the solver of item 45 and the placement of items 48 and 49 lack. Sculta
+(`wrong-nebula/sculta` at `bdf85539`, `GPL-3.0-or-later`; `wrong-nebula/forma` redirects to it) is a
+3D modelling engine with nothing about circuit boards in it: items **158 to 161** are practices of its
+own engineering. The two notes, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md) and [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md), give every feature, its place in the tool's
+files and its verdict. Nothing from either tool was run, every figure quoted from them is their own,
+and each item writes its own code and its own fixtures. Decision 39 holds for every thermal item: a
+temperature is a simulation with its assumptions, the pessimistic surface loss stays the default, and
+no result is stated as a pass against a part's rated limit.
+
+### 150. Thermal verification cases: an independent grid solver's numbers and thick-laminate spreading
+
+**Status:** open
+
+**Why.** Decision 39 has the solver verified by closed-form cases, refinement and an independent solver, and item 45's own text asks for one board solved by HyperRoute and by an independent solver. `tests/test_thermal_dc.cpp` holds seven test cases (closed forms, a fixed point, a refinement study, a min-cut check and determinism), and none compares the solver with another program's answer. FYTA publishes two cases with their answers that the present solver can be run against today ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 4 and 19): a two-layer plate that two separate programs solve to within 0.04% of each other, and a small source on a thick disc with an exact answer, on which FYTA's own one-step model reads 15% low. HyperRoute couples adjacent copper layers in one step too (`src/thermal_dc.cpp:1507-1514`), so the same error is likely here, and it is not measured.
+
+**Do.**
+- Add the two-layer plate as a test: a 60 mm square, two 35 µm copper layers on 1.5 mm FR-4 (`k_xy` 0.81, `k_z` 0.29), `h = 10 W/(m²·K)` on each face, 1 W into a 5 mm patch in the middle of the top layer. The published answers are top peak 34.14 K, top mean 14.2390 K and bottom peak 18.20 K. The two means follow from the energy balance alone (top 14.239 K and bottom 13.539 K, from `hA` = 0.036 W/K and a laminate conductance `k_z A / t` of 0.696 W/K), so they must hold at every cell size: assert them. The peaks are what the comparison tests: report their difference from the published ones at cells of 1.0, 0.5 and 0.25 mm.
+- Add the thick-laminate case: 1 W into a source of 1 mm radius on a 1.6 mm disc of `k = 1 W/(m·K)`, with `h = 10` below. Compute the exact answer in the test from the series solution for a source on a finite disc with a film coefficient, and check that it gives the published 427.2 K before relying on it.
+- Write the measured differences of today's solver, with the cell sizes, beside the solver's stated assumptions in the documentation.
+
+**Tests.** The two cases. The energy balance holds to the solver's tolerance. A deliberately wrong dielectric conductance is caught by the plate's bottom peak.
+
+**Done when.** Both cases run in CI, and the size of the one-step error on this solver is written down. That number decides item 151.
+
+### 151. Sub-layers through thick dielectric in the thermal solver
+
+**Status:** open
+
+**Why.** One coupling step per dielectric treats the laminate between two copper layers as a single resistance, which cannot hold heat that spreads sideways inside the laminate under a small source. FYTA measured its own one-step model 15.0% low on such a source, and 18.6% to 29.5% low at a pad's centre on a 2-layer FR-4 board, and cuts laminate thicker than 0.4 mm into up to three hidden sheets, which brings the first case to 3.3% low ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 4). An error on the low side is the wrong side for decision 39, which asks for pessimism.
+
+**Do.**
+- Add optional conducting sub-layers inside a dielectric thicker than a stated thickness in `src/thermal_dc.cpp`, each with the laminate's in-plane conductivity, so that unknowns are added only where the laminate is thick.
+- Keep the present model as the default until item 150's cases show the gain on this solver. Then decide the default in the same pull request, with the placements of item 49's gate boards compared before and after.
+
+**Tests.** Item 150's thick-laminate case moves towards the exact answer as sub-layers are added, never away from it. With no sub-layers the result is bit-identical to today's. `1t == Nt`.
+
+**Kill.** If item 150 measures the one-step error of this solver at under 5% on both of its cases, close this item with that number.
+
+**Done when.** The error with and without sub-layers is in the solver's assumptions report, and the default is decided on that evidence.
+
+### 152. Junction and case nodes from θJC and θJB, with heat entering through the pads
+
+**Status:** open
+
+**Why.** The solver spreads a part's power as a uniform flux over its footprint box (`src/thermal_dc.cpp:1587-1618`), and the placement term adds `power × θJA` afterwards (`src/thermal_placement.cpp:1148-1149`). θJA describes the part alone on a JEDEC test board and says nothing about the copper under it on this board. The part data of item 43 already holds `theta_jc_c_per_w` and `theta_jb_c_per_w` (`include/kr/part_data.hpp:198-199`), and neither the solver, the placement nor the loop reads them. FYTA uses the two-resistor model those fields are for: a junction node joined to the board under the pads through θJB and to the case through θJC, with an exposed pad taking the heat straight into its copper ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 8).
+
+**Do.**
+- When a part has θJB, add a junction node and a case node to the solve: the junction joins the copper cells under the part's pads through θJB, shared between the pads by area, and joins the case through θJC; the case loses heat to the air from the part's top face. Mark an exposed pad from the footprint and take its heat through it.
+- Fall back to today's footprint flux when the fields are missing, and say in the report which model each part used.
+- Report the junction rise per part and, when the part data has a junction limit, the share of the margin used, as a number. No pass or fail wording (decision 39).
+
+**Tests.** A single part on a uniform board with every other loss path closed: the junction rise is `P × θJB` above the mean of the cells under its pads, to the solver's tolerance. A part without θJB reproduces today's result bit for bit. The heat entering the board equals the part's power less what leaves through the case. `1t == Nt`.
+
+**Done when.** The junction model is used wherever the data exists, the report says which parts fell back, and the placements on item 49's gate boards are compared before and after.
+
+### 153. Surface loss that depends on temperature: natural convection by orientation, and radiation
+
+**Status:** open
+
+**Why.** The solver takes one fixed film coefficient per face, 10 W/(m²·K) by default (`include/kr/thermal_dc.hpp:79-81`). The loss from a real board grows with its temperature and depends on which way the board faces, and radiation alone is 6.44 W/(m²·K) at 60 °C into 25 °C for an emissivity of 0.9. So one number cannot tell a vertical board from a horizontal one or a hot board from a cool one, and how pessimistic 10 is depends on the rise. FYTA evaluates the published correlations at each face's temperature, adds linearised radiation, and repeats until the temperatures stop moving ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 6).
+
+**Do.**
+- Add an opt-in surface model to `thermal_dc`: the Churchill–Chu correlation for a vertical face, the horizontal-plate correlations for a face up and a face down, and radiation with a stated emissivity, evaluated at each face's temperature and repeated to a fixed tolerance under a fixed cap on the number of rounds, so that the result is deterministic.
+- Take the board's orientation as an input with a stated default. Today's fixed coefficient stays the default model.
+- Report the coefficients the rounds ended on, beside the assumptions the solver already lists.
+
+**Tests.** A 100 mm vertical isothermal plate losing 2 W rises 10.07 K: the test solves the same scalar equation on its own and compares. The radiative coefficient at 60 °C into 25 °C with emissivity 0.9 is 6.44 W/(m²·K). The rounds reach the same answer from two different starting temperatures. Default output is bit-identical.
+
+**Done when.** The option passes those tests, and its difference from the fixed default is reported for item 49's gate boards, so that Lee can decide whether the default should change.
+
+### 154. Forced air: flow speed and direction, and air warmed by the parts upstream
+
+**Status:** open
+
+**Why.** The loop knows one airflow, `still_air_natural_convection` (`include/kr/place_route_loop.hpp:224`). A board cooled by a fan is placed differently: a part downstream of a hot one sits in warmed air, which gives the placer an ordering along the flow that still air does not have. FYTA models it with the flat-plate correlation, a flow angle and the warming of the air along its path ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 7).
+
+**Do.**
+- Add a flow speed and a direction to the surface model of item 153: the laminar flat-plate coefficient `Nu = 0.664 Re^½ Pr^⅓` from the leading edge, and an air temperature that rises along the flow by the heat picked up upstream.
+- Give `thermal_placement` the same term, so that the order of hot parts along the flow is scored.
+- State the limits in the report: laminar flow over a flat board, and no wake behind a tall part.
+
+**Tests.** The average coefficient over a plate matches the closed form. The heat the leaving air carries equals the heat convected, to the solver's tolerance. Of two equal parts in line the downstream one is hotter, and reversing the flow swaps them. Zero speed reproduces item 153 bit for bit.
+
+**Kill.** No board in the corpus states an airflow. Take this item when a board cooled by a fan is in hand or Lee asks for it; until then it stays open and unstarted.
+
+**Done when.** The option passes those tests and the placement of a fan-cooled board is shown with and without it.
+
+### 155. Thermal validation against published measured boards and JEDEC package boards
+
+**Status:** open
+
+**Why.** Decision 39 says the solver is verified and not validated, because Lee had no measured board, and it names what would change that: a measured board appears, item 45 gains a validation step and its report says which board. FYTA rebuilds boards from published experiments and prints the measured values beside them ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 19): a 3 W PQFP-160 on the SEMI G42-88 test board, measured in still air and at 1, 2 and 4 m/s (Lohan and Davies, in V. Eveloy's thesis, Dublin City University, 2003); fifteen PQFPs on one board from the same thesis; a vented eight-board module (Beckermann et al., 1994); and sixteen packages on JEDEC boards against their data-sheet θJA. Whether a published measurement of somebody else's board serves decision 39 is Lee's to say.
+
+**Do.**
+- Ask Lee first: do published measured boards count for decision 39, and what may the report then say.
+- Read the primary sources, not FYTA's account of them. Rebuild each board as a fixture of this repository from the source's own drawing and table, with the source, the page and everything that had to be assumed recorded beside it, under `AGENTS.md`'s corpus rules.
+- Run the solver with items 152 and 153 on, report the difference from each measured value, and list every input that was fitted. A value that a model input was fitted to is not a validation point: FYTA set the PQFP's θJB from the still-air measurement, so that point proves nothing there, and the same rule holds here.
+- The cases with moving air wait for item 154.
+- Compare the JEDEC package boards with the data-sheet θJA as a plausibility check only: FYTA's own note is that those figures are themselves simulations.
+
+**Tests.** The fixtures load and their provenance records are complete. The comparison runs in CI and fails when a difference moves by more than a stated amount from the recorded one, so that a later change to the solver shows. It does not assert agreement with the measurement.
+
+**Done when.** Item 45's report says which boards the solver was compared with and by how much it differed, decision 39 is revised or confirmed by Lee in the plan, and no temperature is stated as a pass.
+
+### 156. Where each part's heat goes, and thermal what-if edits
+
+**Status:** open
+
+**Why.** The solver's report gives totals for the board (`include/kr/thermal_dc.hpp:324-329`). It does not say how a hot part's heat leaves: through vias to the other side, sideways along the copper, through the laminate, or from the face above it. That split tells a designer whether more vias or more copper would help. FYTA reports it per part and solves named edits (a via array under a part, a layer made solid copper, another copper weight) to compare them part by part ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 15 and 16). Item 121's what-if routes without optional parts and does not cover this.
+
+**Do.**
+- Add heat-path shares per part to `ThermalDcReport`: the power leaving the cells under the part by each path, summed from the solved field.
+- Add a list of edits to the solver call of `place_route_loop`: thermal vias under a named part, a named layer filled with copper inside a rectangle, a copper weight. Solve each and report the change in every part's rise against the unedited board. An edit changes no board file.
+
+**Tests.** The shares of each part sum to its power, to the solver's tolerance. `N` added barrels under a part raise the conductance between the two layers there by `N` times one barrel's. An empty list of edits is bit-identical to today.
+
+**Done when.** The report carries the shares and the what-if table on item 49's gate boards, and the user guide shows how to ask for an edit.
+
+### 157. A local data-sheet folder as a part-data source
+
+**Status:** open
+
+**Why.** Part data comes from two online services (`tools/part_data_fetch.py`: pcbparts.dev and Zenode) and a cache. A part that neither service knows, or a run with no network, has only what is already cached. FYTA reads a folder of data sheets the user already has: it matches a PDF to a part by its part number, reads the thermal table, picks the column by package and pin count, and keeps the text it took each value from ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 13).
+
+**Do.**
+- Add a third source to `tools/part_data_fetch.py` that makes no network call: a folder of PDFs matched by manufacturer part number, giving θJA, θJC, θJB and the junction limit, with the file, the page and the source text stored as the value's citation.
+- Mark every value from it with its source. When it disagrees with a value already cached from another source, report the two and overwrite nothing.
+- Reading text from a PDF needs a library. Name it in the pull request and import it only when this source is used, so that the tool runs without it and says what is missing.
+
+**Tests.** Two synthetic data sheets with known tables, one with a column per package: the right column is read, and a sheet with no thermal table yields nothing, not a guess. The audit gate of item 43 (at most 2 mismatches in 50, and no typical value taken as a maximum) still passes.
+
+**Done when.** A run with `--offline` and a data-sheet folder fills the thermal fields of parts the cache lacks, each with its citation.
+
+### 158. Drill depth-to-diameter and outline inside-corner radius in the fabrication audit
+
+**Status:** open
+
+**Why.** The drill audit checks a minimum and a maximum diameter (`include/kr/teardrops.hpp:185-188`). A fabricator also limits how deep a hole may be for its width, because plating thins in a deep narrow barrel, and how sharp an inside corner of the outline or of a slot may be, because a round bit cuts it. The board's thickness is read (`include/kr/kicad_pcb.hpp:110`) and no check uses it. Sculta makes the two matching checks for machined parts, `bore_depth_ratio` and `internal_corner_radius` ([SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).
+
+**Do.**
+- Add a drill aspect-ratio finding to the fabrication drill audit: the hole's depth (the board's thickness for a through hole, the span from `include/kr/via_spans.hpp` for a blind or buried via) over its finished diameter, against a limit.
+- Add an outline finding to `src/board_audit.cpp`: each concave corner of the outline and of every cut-out and slot, with its radius against a minimum.
+- Take both limits from options, with defaults stated as assumptions, and from the fabricator profile when item 115 provides one. Neither limit is taken from Sculta: its numbers are for milling metal.
+
+**Tests.** One fixture per finding, with the measured value and the limit asserted exactly: a 0.2 mm hole through 1.6 mm (ratio 8), a blind via, a square inside corner, and a rounded one that passes. A board with no stackup reports the depth check as not run, not as passed (item 126's rule).
+
+**Done when.** Both findings are in the audit report and in the HTML report with their values, and the 29 boards are listed with their worst ratio and corner.
+
+### 159. Finding-code reference in the user guide, checked against the source
+
+**Status:** open
+
+**Why.** `tools/check_options.py` keeps every command-line option in the usage text and in `README.md`. Nothing does the same for the names the audits report: `orphan_stub`, `acute_acid_trap`, `plane_void` and the others (`src/board_audit.cpp:44-55`) are in no file under `docs` nor in `README.md`, so a user who meets one in a report has only the source to say what it means. Sculta tests that every code its source can emit has a row in its reference, and that every row is a real code ([SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).
+
+**Do.**
+- Add a table of every finding and refusal name to `docs/USER_GUIDE.md`: the name, what it means, what was measured, and what usually fixes it.
+- Add `tools/check_findings.py` in the manner of `tools/check_options.py`: it collects the names from the `*_kind_name` functions in `src` and fails when a name has no row or a row has no name. Run it in the CI job that runs `check_options.py`.
+
+**Tests.** A name added to a fixture source without a row fails. A row without a name fails. The real tree passes.
+
+**Done when.** Every name that an audit, pre-flight or verifier report can carry has a row, and CI keeps the two in step. Item 104's refusal codes join the same table when they exist.
+
+### 160. One-line errors with the nearest name for an unknown option or plan key
+
+**Status:** open
+
+**Why.** An unknown option prints `error: unknown option` and then the whole usage text (`src/cli.cpp:2076`), about 250 lines, so the error itself scrolls away. The router has 121 options. Sculta answers with one line, the nearest valid name when exactly one is close, and where to find help ([SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).
+
+**Do.**
+- On an unknown option, print one line: the option, the nearest option name when exactly one is within a small edit distance, and "see --help". The exit code stays 64, and the usage text is printed only for `--help`.
+- Do the same for an unknown key in a routing plan (`src/routing_plan.cpp`) and in a floorplan (`src/placer.cpp`).
+- Compute the suggestion by a fixed rule with fixed tie-breaking, so that the message is the same on every machine.
+
+**Tests.** A one-letter typo suggests the option. A name close to two options suggests neither. An unrelated word suggests nothing. The exit code stays 64. `--help` is unchanged.
+
+**Done when.** The three readers answer in one line, and `tools/check_options.py` and the option tests still pass.
+
+### 161. CI guard against user-home paths in tracked files
+
+**Status:** open
+
+**Why.** Nineteen tracked files outside `bench/corpus` hold a path under a user's home folder: scripts under `bench/sweeps/` that run only on the machine they were written on (`bench/sweeps/2026-11-28_gcc-vs-clang/build.cmd`), and recorded `source_path` values in evidence files (`bench/sweeps/2026-12-13_d4-meander-validation/validation.json`). They publish a user name and a folder layout, and a script with such a path does not replay on another machine. Sculta fails its CI on such a path, with a list of allowed exceptions ([SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).
+
+**Do.**
+- Add `tools/check_local_paths.py`: it scans tracked text files for home-folder paths as written on Windows, Linux and macOS, and fails on any that is not in an allow-list file with a reason for each entry. The third-party corpus boards are allowed as a folder.
+- Fix the scripts to take the path from an argument or from their own location. In recorded evidence, replace the home prefix with a placeholder where the record's meaning does not depend on it, and allow-list the rest.
+- Run it in CI beside the other repository checks.
+
+**Tests.** A fixture file with a home path fails. An allow-listed one passes. The corpus passes. The real tree passes after the fixes.
+
+**Done when.** The check runs in CI, and the tracked tree holds no home path outside the allow-list.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - **Curved, any-angle and arc traces.** Left out on purpose (also TopoR gap 1, decision 41;
@@ -8684,6 +8944,8 @@ on Lee's PC under the Step M2 protocol.
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-12-16 (night; Phase V, items 150 to 161; `main` = `d59a3ce9`):** by two read-only sessions that each read one clone as text (`anarthrous-eda/FYTA` at `dc904df9`, 524 files; `wrong-nebula/sculta` at `bdf85539`, 460 files) and compared it with this repository; by checking their main claims about this repository by hand, with `grep` and by reading the lines they cite; and by reading the figures they quote in the clones' own files. `tests/python/test_briefs.py` and `tests/python/test_dev_dashboard.py` were run. **Nothing from either tool was run, built or installed; no figure of theirs was reproduced; the primary sources of FYTA's measured boards were not read; no C++ code was compiled or changed and no board was routed.** Large parts of both clones were not read, and each note lists them.
 
 **Written on 2026-12-16 (evening; review of the work and Phase U, items 127 to 149; `main` = `d59a3ce9`):** by four read-only audits of the 48 items not done against the code, tests, records and pull requests (items `5, 7, 17, 20, 41, 81–84` and Step `K2`; `88–97`; `98–115`; `116–126`), whose main claims were then re-checked by hand with `grep` and by reading `bench/history/pc/0026` and `bench/history/krt-boards/0019`; by ten Parallel CLI deep-research runs (`parallel-cli research run`, processors `pro` and `pro-fast`), whose prompts and reports are kept as received under `docs/research/parallel-deep-research-2026-12-16/`; by fetching the main sources the reports name to confirm that they exist; and by reading every recommendation against the code and items `1`–`126` before it became an item. `tests/python/test_briefs.py` and `tests/python/test_dev_dashboard.py` were run. **No C++ code was compiled or changed, no board was routed or timed, no figure in a research report was reproduced, and KiCad 11 was not installed.** Two audit claims could not be confirmed and were left out of the review notes (on items 99 and 107).
 
