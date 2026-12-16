@@ -779,7 +779,8 @@ struct CanonicalProblem {
 };
 
 CanonicalProblem build_canonical_problem(const PlacerBoard& board, const FloorplanSpec& floorplan,
-                                         const PlacerOptions& options) {
+                                         const PlacerOptions& options,
+                                         const PlacerBoard* reference_board = nullptr) {
     CanonicalProblem cp;
     const int n = static_cast<int>(board.parts.size());
     cp.canon_to_orig.resize(static_cast<std::size_t>(n));
@@ -794,12 +795,26 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
             ci;
     }
 
+    std::map<std::string, const PlacerPart*> ref_parts;
+    if (options.mode == PlacerMode::Missing && reference_board != nullptr) {
+        for (const auto& rp : reference_board->parts) ref_parts[rp.ref] = &rp;
+    }
+
     cp.movable.assign(static_cast<std::size_t>(n), std::uint8_t{0});
     for (int ci = 0; ci < n; ++ci) {
         const auto& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
         if (options.mode == PlacerMode::All) {
             cp.movable[static_cast<std::size_t>(ci)] = static_cast<std::uint8_t>(!part.locked);
         } else if (options.mode == PlacerMode::Missing) {
+            if (reference_board != nullptr) {
+                const auto it = ref_parts.find(part.ref);
+                if (it != ref_parts.end()) {
+                    const PlacerPart& rp = *it->second;
+                    cp.movable[static_cast<std::size_t>(ci)] = static_cast<std::uint8_t>(
+                        !part.locked && !rp.locked && !is_part_on_board(*reference_board, rp));
+                    continue;
+                }
+            }
             cp.movable[static_cast<std::size_t>(ci)] =
                 static_cast<std::uint8_t>(!part.locked && !is_part_on_board(board, part));
         }
@@ -2191,7 +2206,7 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         return rep;
     }
 
-    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options);
+    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
     const int n = static_cast<int>(board.parts.size());
 
     // 1. Check locked / fixed parts did not move against reference_board.
@@ -2927,7 +2942,7 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     if (!validate_placer_board(board, options, error)) return false;
     if (options.mode == PlacerMode::Off) return true;
 
-    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options);
+    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, &staged_reference);
     const int n = static_cast<int>(board.parts.size());
 
     // Save target poses from global placement, and index staged fallback poses.
@@ -3093,13 +3108,16 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
 
 // --- Stage 3: Deterministic post-legalization local refiner ---
 
-PlacerRefineStats refine_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
-                                   const PlacerOptions& options) {
+namespace {
+
+PlacerRefineStats refine_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                        const PlacerOptions& options,
+                                        const PlacerBoard* reference_board) {
     PlacerRefineStats stats;
     if (options.mode == PlacerMode::Off || options.max_swap_passes <= 0) return stats;
     if (!board.has_valid_outline()) return stats;
 
-    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options);
+    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
     const int n = static_cast<int>(board.parts.size());
     std::vector<std::uint8_t> all_active(static_cast<std::size_t>(n), std::uint8_t{1});
     std::vector<int> movables;
@@ -3312,6 +3330,13 @@ PlacerRefineStats refine_placement(PlacerBoard& board, const FloorplanSpec& floo
     return stats;
 }
 
+}  // namespace
+
+PlacerRefineStats refine_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                   const PlacerOptions& options) {
+    return refine_placement_impl(board, floorplan, options, nullptr);
+}
+
 // --- Multi-seed routing-score comparison & pipelines ---
 
 bool placer_route_score_better(const PlacerRouteScore& a, const PlacerRouteScore& b) {
@@ -3477,7 +3502,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
 
     // Stage 3: Post-legalization refinement (only when all parts legalized cleanly).
     if (all_legalized) {
-        const PlacerRefineStats rstats = refine_placement(res.board, floorplan, options);
+        const PlacerRefineStats rstats = refine_placement_impl(res.board, floorplan, options, &board);
         res.report.refine_passes = rstats.passes;
         res.report.rotations_improved = rstats.rotations_improved;
         res.report.nudges_improved = rstats.nudges_improved;

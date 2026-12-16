@@ -548,24 +548,73 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
         rich = _rich_settings()
         missing = pt.unsupported_cli_features(rich)
         self.assertIn("differential.enabled", missing)
-        self.assertIn("route.live", missing)
-        self.assertIn("matching_audit.add_teardrops", missing)
-        self.assertIn("rules_advanced.keep_away", missing)
+        self.assertIn("rules_advanced.protect_nets", missing)
+        self.assertIn("fanout.via_span", missing)
+        self.assertIn("matching_audit.match_lengths", missing)
+        # Newly wired options are no longer reported as unsupported!
+        for now_wired in (
+            "route.live",
+            "route.live_port",
+            "route.checkpoint",
+            "route.watchdog_s",
+            "route.initial_session",
+            "rules_advanced.keep_away",
+            "rules_advanced.layer_cost_multipliers",
+            "rules_advanced.no_neckdown_classes",
+            "fanout.escape_lanes",
+            "planes.net_currents",
+            "planes.temp_rise_c",
+            "planes.stitch_spacing_mm",
+            "matching_audit.impedance_audit",
+            "matching_audit.add_teardrops",
+            "matching_audit.max_drill_mm",
+            "matching_audit.html_audit_report",
+            "log_plan.plan_path",
+            "log_plan.save_plan_path",
+        ):
+            self.assertNotIn(now_wired, missing)
         with self.assertRaisesRegex(pt.ValidationError, "not yet supported by hyperroute CLI"):
             pt.build_cli_args(rich, "in.dsn", "out.ses", pcb_in="in.kicad_pcb", pcb_out="out.kicad_pcb")
         subset = pt.build_cli_args(
             rich, "in.dsn", "out.ses", pcb_in="in.kicad_pcb", pcb_out="out.kicad_pcb", allow_unsupported=True
         )
         self.assertTrue(_emitted_flags(subset) <= real_opts)
+        for expected_tok in (
+            "--plan",
+            "--save-plan",
+            "--live-port",
+            "--checkpoint",
+            "--watchdog-s",
+            "--initial-session",
+            "--fab-tier",
+            "--no-neckdown-classes",
+            "--keep-away",
+            "--layer-cost",
+            "--obstacle-zones",
+            "--escape-lanes",
+            "--net-current",
+            "--temp-rise-c",
+            "--stitch-spacing-mm",
+            "--audit-board",
+            "--report-html",
+            "--add-teardrops",
+            "--max-drill-mm",
+        ):
+            self.assertIn(expected_tok, subset)
+        # Normalized keep-away um -> mm and net-current NET=AMPS -> NET:AMPSA.
+        self.assertIn("HV:LV:1.2", subset)
+        self.assertIn("CLK:ANALOG:0.5", subset)
+        self.assertIn("+5V:3.5A", subset)
 
-        # Review finding: enabled orchestrator gates (single_verdict, improvement_gate,
-        # rollback_on_regression) are reported as unsupported by single-command CLI.
+        # Enabled orchestrator gates (single_verdict, improvement_gate, rollback_on_regression)
+        # now emit --autoroute cleanly!
         for gate_field in ("single_verdict", "improvement_gate", "rollback_on_regression"):
             s_gate = pt.PluginTabSettings()
             setattr(s_gate.auto, gate_field, True)
-            self.assertIn("auto." + gate_field, pt.unsupported_cli_features(s_gate))
-            with self.assertRaisesRegex(pt.ValidationError, "auto\\." + gate_field):
-                pt.build_cli_args(s_gate, "a.dsn", "a.ses")
+            self.assertEqual(pt.unsupported_cli_features(s_gate), [])
+            gate_args = pt.build_cli_args(s_gate, "a.dsn", "a.ses")
+            self.assertIn("--autoroute", gate_args)
+            self.assertTrue(_emitted_flags(gate_args) <= real_opts)
 
         # Review finding: disabled or omitted route stage is reported as unsupported so strict
         # CLI synthesis does not silently fall back to whole-board routing.
@@ -808,6 +857,201 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
         s_sel.route.incremental_scope = "selected_parts"
         with self.assertRaisesRegex(pt.ValidationError, "selected_parts scope requires non-empty only_parts"):
             pt.build_cli_args(s_sel, "a.dsn", "a.ses")
+
+    def test_parity_sync_emits_all_supported_cli_flags_and_helpers(self):
+        real_opts = _cli_cpp_options()
+        self.assertTrue(pt.SUPPORTED_CLI_OPTIONS <= real_opts)
+
+        # Verify every newly wired routing/audit/plan/bus/fanout option emits real cli.cpp flags.
+        s = pt.PluginTabSettings(
+            auto=pt.AutoTabSettings(single_verdict=True, improvement_gate=True, rollback_on_regression=True),
+            route=pt.RouteTabSettings(
+                live=True,
+                checkpoint="/tmp/ckpt",
+                watchdog_s=45,
+                initial_session="/tmp/seed.ses",
+            ),
+            rules_advanced=pt.RulesAdvancedTabSettings(
+                strict_sizes=True,
+                no_neckdown_classes=["RF*"],
+                keep_away=["class:HV:class:LV:1.5", "net:SW:net:FB:0.8:2.5:15.0"],
+                layer_cost_multipliers={"In1.Cu": 3.0},
+                obstacle_zones=["Keepout"],
+            ),
+            fanout=pt.FanoutTabSettings(
+                escape_lanes=True,
+                qfn_escape_mode="under_pad",
+                via_span="blind",
+            ),
+            planes=pt.PlanesTabSettings(
+                auto_planes=True,
+                net_currents=["+5V=2.5"],
+                temp_rise_c=15.0,
+                stitch_spacing_mm=5.0,
+            ),
+            matching_audit=pt.MatchingAuditTabSettings(
+                impedance_audit=True,
+                add_teardrops=True,
+                max_drill_mm=6.0,
+                html_audit_report="/tmp/audit.html",
+            ),
+            log_plan=pt.LogPlanTabSettings(
+                save_plan_path="/tmp/saved.plan.json",
+                report_path="/tmp/report.json",
+                verbose=True,
+            ),
+        ).validate()
+        self.assertEqual(pt.unsupported_cli_features(s), [])
+        argv = pt.build_cli_args(
+            s,
+            "b.dsn",
+            "b.ses",
+            pcb_in="b.kicad_pcb",
+            pcb_out="b.out.kicad_pcb",
+            via_renegotiate=True,
+            net_layers=["CLK*:F.Cu,B.Cu"],
+            bus_corridors=True,
+            guide_layers=["User.Drawings"],
+            guide_mode="hard",
+            audit_json="/tmp/audit.json",
+            repair_hygiene=True,
+            plan_report="/tmp/plan-report.json",
+            strict_sizes_explicit=True,
+        )
+        self.assertTrue(_emitted_flags(argv) <= real_opts, sorted(_emitted_flags(argv) - real_opts))
+        for tok in (
+            "--autoroute",
+            "--save-plan",
+            "--plan-report",
+            "--live",
+            "--checkpoint",
+            "--watchdog-s",
+            "--initial-session",
+            "--via-renegotiate",
+            "--bus-corridors",
+            "--guide-layer",
+            "--guide-mode",
+            "--strict-sizes",
+            "--no-neckdown-classes",
+            "--keep-away",
+            "--layer-cost",
+            "--net-layers",
+            "--obstacle-zones",
+            "--escape-lanes",
+            "--qfn-escape",
+            "--allow-partial-vias",
+            "--auto-planes",
+            "--net-current",
+            "--temp-rise-c",
+            "--stitch-spacing-mm",
+            "--audit-board",
+            "--audit-json",
+            "--report-html",
+            "--add-teardrops",
+            "--repair-hygiene",
+            "--max-drill-mm",
+            "--report",
+            "--verbose",
+        ):
+            self.assertIn(tok, argv)
+
+        # Standalone placement helper (Item 49).
+        place_argv = pt.build_place_cli_args(
+            "b.kicad_pcb",
+            mode="missing",
+            pcb_out="b.placed.kicad_pcb",
+            floorplan="fp.json",
+            place_rounds=6,
+            place_report="place.json",
+            threads=4,
+            auto_planes=True,
+        )
+        self.assertTrue(_emitted_flags(place_argv) <= real_opts)
+        for tok in ("--pcb-in", "--place", "--floorplan", "--place-rounds", "--pcb-out", "--place-report"):
+            self.assertIn(tok, place_argv)
+        with self.assertRaisesRegex(pt.ValidationError, "mode='off'"):
+            pt.build_place_cli_args("b.kicad_pcb", mode="off", floorplan="fp.json")
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from pcb_in"):
+            pt.build_place_cli_args("b.kicad_pcb", pcb_out="b.kicad_pcb")
+
+        # Standalone match-lengths helper (Item 69).
+        ml_argv = pt.build_match_lengths_cli_args(
+            "b.kicad_pcb",
+            output="b.tuned.kicad_pcb",
+            time_matching=True,
+            length_groups=["auto"],
+            length_report="len.json",
+        )
+        self.assertTrue(_emitted_flags(ml_argv) <= real_opts)
+        for tok in ("--match-lengths", "--output", "--time-matching", "--length-group", "--length-report"):
+            self.assertIn(tok, ml_argv)
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from pcb_in"):
+            pt.build_match_lengths_cli_args("b.kicad_pcb", output="b.kicad_pcb")
+
+        # Missing pcb_in/pcb_out guards for newly wired flags.
+        with self.assertRaisesRegex(pt.ValidationError, "--guide-layer requires pcb_in"):
+            pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses", guide_layers=["User.Drawings"])
+        with self.assertRaisesRegex(pt.ValidationError, "--plan-report requires"):
+            pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses", plan_report="pr.json")
+        with self.assertRaisesRegex(pt.ValidationError, "--add-teardrops and --repair-hygiene"):
+            pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses", repair_hygiene=True)
+        with self.assertRaisesRegex(pt.ValidationError, "board audit"):
+            pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses", audit_json="a.json")
+
+        # Edge-case validation & alias guards for keep-away, unsupported ranges, and helpers.
+        for bad_ka in ("HV:LV", "class::LV:1.0", "HV:LV:abc", "HV:LV:0", "HV:LV:0:0:0", "HV:LV:1:2:bad", "HV:LV:1:2:-1"):
+            with self.assertRaises(pt.ValidationError, msg=bad_ka):
+                pt._format_keep_away_cli(bad_ka, "keep_away")
+        self.assertEqual(pt._format_keep_away_cli("HV:LV:1.5mm", "k"), "HV:LV:1.5")
+
+        s_edge = pt.PluginTabSettings()
+        s_edge.rules_advanced.strict_sizes = False
+        s_edge.rules_advanced.fab_tier = "none"
+        self.assertIn("rules_advanced.strict_sizes=False", pt.unsupported_cli_features(s_edge))
+        s_edge.rules_advanced.fab_tier = "auto"
+        self.assertIn("rules_advanced.fab_tier", pt.unsupported_cli_features(s_edge))
+        s_edge.rules_advanced.strict_sizes = True
+        s_edge.rules_advanced.fab_tier = "standard"
+        self.assertIn("rules_advanced.fab_tier", pt.unsupported_cli_features(s_edge))
+        s_edge = pt.PluginTabSettings()
+        s_edge.planes.temp_rise_c = 150.0
+        s_edge.planes.stitch_spacing_mm = 0.2
+        u = pt.unsupported_cli_features(s_edge)
+        self.assertIn("planes.temp_rise_c", u)
+        self.assertIn("planes.stitch_spacing_mm", u)
+
+        s_alias = pt.PluginTabSettings()
+        s_alias.log_plan.save_plan_path = "a.dsn"
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from dsn_path"):
+            pt.build_cli_args(s_alias, "a.dsn", "a.ses")
+        s_alias.log_plan.save_plan_path = "in.kicad_pcb"
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from pcb_in"):
+            pt.build_cli_args(s_alias, "a.dsn", "a.ses", pcb_in="in.kicad_pcb")
+        s_alias.log_plan.plan_path = "p.json"
+        s_alias.log_plan.save_plan_path = "p.json"
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from log_plan.plan_path"):
+            pt.build_cli_args(s_alias, "a.dsn", "a.ses")
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from dsn_path"):
+            pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses", pcb_in="in.kicad_pcb", audit_json="a.dsn")
+        with self.assertRaisesRegex(pt.ValidationError, "must differ from pcb_in"):
+            pt.build_cli_args(pt.PluginTabSettings(), "a.dsn", "a.ses", pcb_in="in.kicad_pcb", audit_json="in.kicad_pcb")
+
+        with self.assertRaises(pt.ValidationError):
+            pt.build_place_cli_args("")
+        with self.assertRaises(pt.ValidationError):
+            pt.build_place_cli_args("b.kicad_pcb", place_report="b.kicad_pcb")
+        with self.assertRaises(pt.ValidationError):
+            pt.build_place_cli_args("b.kicad_pcb", floorplan="fp.json", pcb_out="fp.json")
+        with self.assertRaises(pt.ValidationError):
+            pt.build_place_cli_args("b.kicad_pcb", floorplan="fp.json", place_report="fp.json")
+        with self.assertRaises(pt.ValidationError):
+            pt.build_place_cli_args("b.kicad_pcb", pcb_out="o.kicad_pcb", place_report="o.kicad_pcb")
+        with self.assertRaises(pt.ValidationError):
+            pt.build_match_lengths_cli_args("")
+        with self.assertRaises(pt.ValidationError):
+            pt.build_match_lengths_cli_args("b.kicad_pcb", length_report="b.kicad_pcb")
+        with self.assertRaises(pt.ValidationError):
+            pt.build_match_lengths_cli_args("b.kicad_pcb", output="o.kicad_pcb", length_report="o.kicad_pcb")
 
 
 class DeclarativeRoutingPlanTest(unittest.TestCase):
