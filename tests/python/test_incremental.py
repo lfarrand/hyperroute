@@ -304,6 +304,22 @@ class Pipeline(unittest.TestCase):
         self.assertIn("FAIL: 1 new DRC violations", buf.getvalue())
 
 
+class DrcFlags(unittest.TestCase):
+    def test_drc_passes_all_track_errors(self):
+        from unittest import mock
+        seen = []
+        with tempfile.TemporaryDirectory() as d:
+            rep = os.path.join(d, "b.drc.json")
+            def fake_run(cmd, **kw):
+                seen.append(list(cmd))
+                drc_json(rep)
+                return mock.Mock(returncode=0, stderr="")
+            with mock.patch.object(kr, "run_hidden", side_effect=fake_run):
+                kr.drc(os.path.join(d, "b.kicad_pcb"), rep, refill=True)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("--all-track-errors", seen[0])
+
+
 def live_missing():
     if not HAVE_KICAD:
         return "KiCad's pcbnew module can't be imported"
