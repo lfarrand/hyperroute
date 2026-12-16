@@ -156,6 +156,9 @@ Options:
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used); --no-escape-planner turns it off
+  --escape-lanes         plan directional escape lanes and ordered bus fan-outs for regular
+                         BGA arrays and multi-row connectors (plan item 55, default off);
+                         --no-escape-lanes turns it off
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
@@ -825,6 +828,53 @@ std::string scratch_tiles_json(const ScratchTilesReport& st) {
     return o.str();
 }
 
+std::string escape_lanes_json(const Board& board, const EscapeLaneReport& rep) {
+    auto layer_list = [&](const std::vector<int>& ls) {
+        std::ostringstream lo;
+        lo << "[";
+        for (std::size_t i = 0; i < ls.size(); ++i) {
+            const int l = ls[i];
+            const std::string lname =
+                (l >= 0 && static_cast<std::size_t>(l) < board.layers.size()) ? board.layers[static_cast<std::size_t>(l)].name
+                                                                               : std::to_string(l);
+            lo << (i ? ", " : "") << json_str(lname);
+        }
+        lo << "]";
+        return lo.str();
+    };
+    std::ostringstream o;
+    o << "{\"enabled\": " << (rep.enabled ? "true" : "false")
+      << ", \"topology_first\": " << (rep.topology_first ? "true" : "false")
+      << ", \"regions_bga\": " << rep.regions_bga
+      << ", \"regions_connector\": " << rep.regions_connector
+      << ", \"regions_irregular_skipped\": " << rep.regions_irregular_skipped
+      << ", \"pads_escaped\": " << rep.pads_escaped
+      << ", \"pads_used\": " << rep.pads_used
+      << ", \"escape_vias\": " << rep.escape_vias
+      << ", \"escape_vias_used\": " << rep.escape_vias_used
+      << ", \"bus_inversions_before\": " << rep.bus_inversions_before
+      << ", \"bus_inversions_after\": " << rep.bus_inversions_after
+      << ", \"layers_used\": " << layer_list(rep.layers_used)
+      << ", \"regions\": [";
+    for (std::size_t i = 0; i < rep.regions.size(); ++i) {
+        const EscapeLaneRegionReport& r = rep.regions[i];
+        o << (i ? ",\n    " : "\n    ") << "{\"ref\": " << json_str(r.ref)
+          << ", \"kind\": " << json_str(escape_region_kind_name(r.kind))
+          << ", \"skip_reason\": " << json_str(r.skip_reason)
+          << ", \"rows\": " << r.rows << ", \"cols\": " << r.cols
+          << ", \"pitch_x_um\": " << r.pitch_x_um << ", \"pitch_y_um\": " << r.pitch_y_um
+          << ", \"channel_pitch_um\": " << r.channel_pitch_um
+          << ", \"pads_total\": " << r.pads_total << ", \"pads_routable\": " << r.pads_routable
+          << ", \"pads_escaped\": " << r.pads_escaped << ", \"pads_used\": " << r.pads_used
+          << ", \"escape_vias\": " << r.escape_vias << ", \"escape_vias_used\": " << r.escape_vias_used
+          << ", \"bus_inversions_before\": " << r.bus_inversions_before
+          << ", \"bus_inversions_after\": " << r.bus_inversions_after
+          << ", \"layers_used\": " << layer_list(r.layers_used) << "}";
+    }
+    o << (rep.regions.empty() ? "]}" : "\n  ]}");
+    return o.str();
+}
+
 std::string searches_json(const RouteResult& res) {
     std::ostringstream o;
     o << "[";
@@ -1242,6 +1292,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.escape_planner = true;
         } else if (a == "--no-escape-planner") {
             opt.escape_planner = false;
+        } else if (a == "--escape-lanes") {
+            opt.escape_lanes = true;
+        } else if (a == "--no-escape-lanes") {
+            opt.escape_lanes = false;
         } else if (a == "--global-route") {
             opt.global_route = true;
         } else if (a == "--no-global-route") {
@@ -1972,6 +2026,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
         if (res.current_sizing.enabled)
             r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
+        if (res.escape_lanes.enabled)
+            r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

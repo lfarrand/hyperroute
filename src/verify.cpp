@@ -59,7 +59,8 @@ struct SpanStaticItem {
 
 struct SpanRItem {
     int net = -1;
-    LayerSpan span;
+    LayerSpan span;        // active copper span (effective_via_span for vias)
+    LayerSpan drill_span;  // physical drilled barrel span (resolve_via_span for vias)
     bool via = false;
     ViaKind kind = ViaKind::Through;
     int padstack = -1;
@@ -171,11 +172,12 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
     for (const auto& v : b.fixed_vias) {
         if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= b.vias.size()) continue;
         const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
-        const LayerSpan fspan = resolve_via_span(b, v);
+        const LayerSpan fraw = resolve_via_span(b, v);
+        const LayerSpan feff = (v.layer_from >= 0 || v.layer_to >= 0) ? fraw : effective_via_span(b, vp);
         const ViaKind fkind = resolve_via_kind(b, v);
         SpanStaticItem it;
         it.kind = StaticItem::Kind::FixedCopper;
-        it.span = fspan;
+        it.span = feff.valid(nl) ? feff : fraw;
         it.net = v.net;
         it.clearance = detail::net_clearance(b, v.net, opt);
         it.multilayer = true;
@@ -184,6 +186,7 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
         it.shape = Shape::circle(v.pos, vp.diameter / 2);
         items.push_back(it);
         if (vp.drill > 0) {
+            it.span = fraw;
             it.shape = Shape::circle(v.pos, vp.drill / 2);
             it.clearance = opt.hole_clearance_um;
             it.drill = vp.drill;
@@ -224,10 +227,10 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
         for (const auto& w : nr.wires) {
             const LayerSpan wsp{w.layer, w.layer};
             if (w.pts.size() == 1)
-                items.push_back({static_cast<int>(ni), wsp, false, ViaKind::Through, -1,
+                items.push_back({static_cast<int>(ni), wsp, wsp, false, ViaKind::Through, -1,
                                  Shape::capsule(w.pts[0], w.pts[0], w.width / 2), 0.0, false});
             for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
-                items.push_back({static_cast<int>(ni), wsp, false, ViaKind::Through, -1,
+                items.push_back({static_cast<int>(ni), wsp, wsp, false, ViaKind::Through, -1,
                                  Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), 0.0, false});
         }
         for (const auto& v : nr.vias) {
@@ -238,8 +241,10 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 continue;
             }
             const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
-            const LayerSpan sp = resolve_via_span(vp, nl);
-            items.push_back({static_cast<int>(ni), sp.valid(nl) ? sp : all_layers, true, vp.kind, v.padstack,
+            const LayerSpan raw_sp = resolve_via_span(vp, nl);
+            const LayerSpan eff_sp = effective_via_span(vp, nl);
+            items.push_back({static_cast<int>(ni), eff_sp.valid(nl) ? eff_sp : all_layers,
+                             raw_sp.valid(nl) ? raw_sp : all_layers, true, vp.kind, v.padstack,
                              Shape::circle(v.pos, vp.diameter / 2), vp.drill, vp.plugged_or_capped});
         }
     }
@@ -281,7 +286,9 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
             const Box q = it.shape.bbox().inflated(max_c + 1);
             sidx.query(q, [&](int si) {
                 const SpanStaticItem& s = statics[static_cast<std::size_t>(si)];
-                if (!spans_overlap(it.span, s.span)) return;
+                const bool copper_hit = spans_overlap(it.span, s.span);
+                const bool drill_hit = spans_overlap(it.drill_span, s.span);
+                if (!copper_hit && !drill_hit) return;
                 double need = 0;
                 switch (s.kind) {
                     case StaticItem::Kind::Edge:
@@ -299,19 +306,19 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         need = c;
                         break;
                     case StaticItem::Kind::MaskKeepout:
-                        if (s.net == it.net && s.net >= 0) return;
+                        if (!copper_hit || (s.net == it.net && s.net >= 0)) return;
                         need = it.via ? std::max(s.clearance, s.mask_via_clearance) : s.clearance;
                         break;
                     case StaticItem::Kind::Pad:
                     case StaticItem::Kind::FixedCopper:
                         // Same-net adjacent micro-via against fixed micro-via: check stack/stagger once on copper item.
                         if (it.via && s.is_fixed_via && it.net == s.net && it.kind == ViaKind::Micro &&
-                            s.via_kind == ViaKind::Micro && spans_adjacent(it.span, s.span)) {
+                            s.via_kind == ViaKind::Micro && spans_adjacent(it.drill_span, s.span)) {
                             if (s.drill > 0) return;  // copper item handles the pair once
                             bool allow_stack = true;
                             int max_stack = 2;
                             double min_stagger = 0.0;
-                            effective_micro_limits(b, it.net, it.span, s.span, allow_stack, max_stack, min_stagger);
+                            effective_micro_limits(b, it.net, it.drill_span, s.span, allow_stack, max_stack, min_stagger);
                             const double dist = norm(it.shape.a - s.shape.a);
                             if (dist <= align_tol) {
                                 if (!allow_stack || max_stack < 2)
@@ -325,19 +332,19 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                             }
                             return;
                         }
-                        if (it.via && it.drill > 0 && s.drill > 0 &&
+                        if (drill_hit && it.via && it.drill > 0 && s.drill > 0 &&
                             norm(it.shape.a - s.shape.a) < (it.drill + s.drill) / 2 + opt.hole_to_hole_um - kTol) {
                             out.push_back({describe(b, "via holes too close", it.net, s.net), it.net, s.net, it.shape.a});
                             return;
                         }
-                        if (s.pad_hole && it.via && it.drill > 0 &&
+                        if (drill_hit && s.pad_hole && it.via && it.drill > 0 &&
                             dist_point_shape(it.shape.a, s.shape) < it.drill / 2 + opt.hole_to_hole_um - kTol) {
                             out.push_back({describe(b, "via hole too close to pad hole", it.net, s.net),
                                            it.net, s.net, it.shape.a});
                             return;
                         }
                         if (s.net == it.net && s.net >= 0) {
-                            if (it.via && s.kind == StaticItem::Kind::Pad && s.pad_index >= 0 &&
+                            if (copper_hit && it.via && s.kind == StaticItem::Kind::Pad && s.pad_index >= 0 &&
                                 b.via_span_rules.via_in_pad.active()) {
                                 const double drill_r = it.drill > 0 ? it.drill / 2.0 : 0.0;
                                 const bool hits = dist_point_shape(it.shape.a, s.shape) < drill_r + kTol ||
@@ -364,12 +371,17 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         need = std::max(c, s.clearance);
                         break;
                 }
-                const double d = dist_shape_shape(it.shape, s.shape);
-                if (too_close(d, need, kTol)) {
+                const bool check_copper =
+                    copper_hit || s.kind == StaticItem::Kind::Edge || s.kind == StaticItem::Kind::ViaKeepout ||
+                    s.kind == StaticItem::Kind::Keepout;
+                const Shape& check_shape =
+                    (!copper_hit && it.via) ? Shape::circle(it.shape.a, it.drill / 2) : it.shape;
+                const double d = check_copper ? dist_shape_shape(check_shape, s.shape) : 1e300;
+                if (check_copper && too_close(d, need, kTol)) {
                     std::ostringstream ss;
                     ss << "clearance " << d << " um < " << need << " um";
                     out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a});
-                } else if (it.via && it.drill > 0 && s.kind != StaticItem::Kind::Edge &&
+                } else if (drill_hit && it.via && it.drill > 0 && s.kind != StaticItem::Kind::Edge &&
                            s.kind != StaticItem::Kind::ViaKeepout && s.kind != StaticItem::Kind::WireKeepout &&
                            s.kind != StaticItem::Kind::MaskKeepout &&
                            dist_point_shape(it.shape.a, s.shape) <
@@ -394,13 +406,15 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
             ridx.query(a.shape.bbox().inflated(max_c + 1), [&](int j) {
                 if (j <= static_cast<int>(i)) return;
                 const SpanRItem& o = items[static_cast<std::size_t>(j)];
-                if (!spans_overlap(a.span, o.span)) return;
+                const bool copper_hit = spans_overlap(a.span, o.span);
+                const bool drill_hit = spans_overlap(a.drill_span, o.drill_span);
+                if (!copper_hit && !drill_hit) return;
                 if (a.via && o.via && a.net == o.net && a.kind == ViaKind::Micro && o.kind == ViaKind::Micro &&
-                    spans_adjacent(a.span, o.span)) {
+                    spans_adjacent(a.drill_span, o.drill_span)) {
                     bool allow_stack = true;
                     int max_stack = 2;
                     double min_stagger = 0.0;
-                    effective_micro_limits(b, a.net, a.span, o.span, allow_stack, max_stack, min_stagger);
+                    effective_micro_limits(b, a.net, a.drill_span, o.drill_span, allow_stack, max_stack, min_stagger);
                     const double dist = norm(a.shape.a - o.shape.a);
                     if (dist <= align_tol) {
                         if (!allow_stack || max_stack < 2)
@@ -417,24 +431,26 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                     }
                     return;
                 }
-                if (a.via && o.via && a.drill > 0 && o.drill > 0 &&
+                if (drill_hit && a.via && o.via && a.drill > 0 && o.drill > 0 &&
                     norm(a.shape.a - o.shape.a) < (a.drill + o.drill) / 2 + opt.hole_to_hole_um - kTol) {
                     out.push_back({describe(b, "via holes too close", a.net, o.net), a.net, o.net, a.shape.a});
                     return;
                 }
                 if (a.net == o.net) {
-                    if (a.via && o.via && norm(a.shape.a - o.shape.a) < a.shape.r + o.shape.r - kTol)
+                    if ((copper_hit || drill_hit) && a.via && o.via &&
+                        norm(a.shape.a - o.shape.a) < a.shape.r + o.shape.r - kTol)
                         out.push_back({describe(b, "overlapping vias", a.net, o.net), a.net, o.net, a.shape.a});
                     return;
                 }
                 auto hole_hit = [&](const SpanRItem& v, const SpanRItem& other) {
-                    return v.via && v.drill > 0 &&
+                    return v.via && v.drill > 0 && spans_overlap(v.drill_span, other.span) &&
                            dist_point_shape(v.shape.a, other.shape) < v.drill / 2 + opt.hole_clearance_um - kTol;
                 };
                 if (hole_hit(a, o) || hole_hit(o, a)) {
                     out.push_back({describe(b, "via hole too close to copper", a.net, o.net), a.net, o.net, a.shape.a});
                     return;
                 }
+                if (!copper_hit) return;
                 const double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
                 const double d = dist_shape_shape(a.shape, o.shape);
                 if (too_close(d, need, kTol)) {

@@ -316,6 +316,7 @@ RouteResult GridRouter::run(long long test_budget) {
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (plane_plan_.enabled) finalize_power_plane_report(res);
+    if (opt_.escape_lanes) finalize_escape_lanes_report(res);
     for (const auto& note : obstacle_zone_notes_) res.notes.push_back(note);
     res.nets_complete = 0;
     res.connections_routed = 0;
