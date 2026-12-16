@@ -12,7 +12,9 @@
 // Board using HyperRoute's thread-count-independent engine and winner selection compares all N
 // completed attempts in canonical index order (0..N-1), the winning RouteResult and emitted .ses
 // are 100% bit-identical across any --threads count or concurrency cap.
+#include "kr/live_view.hpp"
 #include "kr/router.hpp"
+#include "kr/checkpoint.hpp"
 #include "page_alloc.hpp"
 
 #include <algorithm>
@@ -72,10 +74,22 @@ PortfolioSpec make_portfolio_spec(const RouterOptions& base, int idx) {
     PortfolioSpec spec;
     spec.opt = base;
     spec.opt.portfolio = 1;  // never recurse
-    // Worker attempts run silently; the orchestrator emits one deterministic summary after join.
+    // Worker attempts run silently; the orchestrator owns logging, watchdog, and serialized
+    // deterministic checkpoint delivery.
     spec.opt.verbose = false;
     spec.opt.log = nullptr;
     spec.opt.progress = nullptr;
+    spec.opt.checkpoint = false;
+    spec.opt.on_checkpoint = nullptr;
+    spec.opt.watchdog_log = nullptr;
+    spec.opt.watchdog_s = 0.0;
+    spec.opt.live = false;
+    if (base.live_view || base.live_stop_source) {
+        // Share the pass-boundary stop signal across all attempts so every attempt uses the
+        // same boundary latch and best-pass restoration, while only attempt 0 publishes snapshots.
+        spec.opt.live_stop_source = base.live_stop_source ? base.live_stop_source : base.live_view;
+        if (idx > 0) spec.opt.live_view = nullptr;
+    }
 
     auto enable_wide = [&]() {
         const bool was_wide = base.wide_batch;
@@ -226,9 +240,66 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
 
     std::vector<RouteResult> results(static_cast<std::size_t>(n));
     std::vector<PortfolioAttemptReport> reports(static_cast<std::size_t>(n));
+    std::vector<std::uint8_t> completed(static_cast<std::size_t>(n), 0);
+    const LiveViewServer* stop_src = opt.live_stop_source ? opt.live_stop_source : opt.live_view;
+    std::atomic<bool> cancel_latched{false};
+    auto portfolio_cancelled = [&]() -> bool {
+        if (cancel_latched.load(std::memory_order_relaxed)) return true;
+        if (stop_src && stop_src->stop_requested()) {
+            cancel_latched.store(true, std::memory_order_relaxed);
+            return true;
+        }
+        if (opt.cancel && opt.cancel()) {
+            cancel_latched.store(true, std::memory_order_relaxed);
+            return true;
+        }
+        return false;
+    };
+    if (opt.cancel) {
+        for (auto& s : specs) {
+            s.opt.cancel = [&opt, &cancel_latched]() {
+                if (cancel_latched.load(std::memory_order_relaxed)) return true;
+                if (opt.cancel && opt.cancel()) {
+                    cancel_latched.store(true, std::memory_order_relaxed);
+                    return true;
+                }
+                return false;
+            };
+        }
+    }
     std::atomic<int> next_idx{0};
     std::mutex err_mu;
+    std::mutex emit_mu;
+    int next_emit = 0;
+    int running_best = -1;
+    int completed_count = 0;
     std::exception_ptr first_exc;
+
+    // Persist intermediate improving checkpoints from the canonical baseline attempt (attempt 0)
+    // through `emit_mu`. Because `completed[0]` stays 0 until attempt 0 finishes, `next_emit`
+    // cannot advance past 0 while attempt 0 is running, guaranteeing both zero concurrent
+    // callback calls and a 100% deterministic `1t == Nt` callback sequence.
+    if (opt.checkpoint && opt.on_checkpoint && !specs.empty()) {
+        specs[0].opt.checkpoint = true;
+        const std::string base_prefix = "portfolio:" + specs[0].label + "/";
+        specs[0].opt.on_checkpoint = [&emit_mu, &opt, base_prefix](const RouteResult& snap, const std::string& stage,
+                                                                   int pass) {
+            if (stage == "verify") return;  // final attempt-0 delivery happens cleanly as "portfolio:baseline"
+            std::lock_guard<std::mutex> lk(emit_mu);
+            if (stage == "invalidate") {
+                opt.on_checkpoint(snap, stage, pass);
+                return;
+            }
+            opt.on_checkpoint(snap, base_prefix + stage, pass);
+        };
+    }
+
+    std::unique_ptr<ProgressWatchdog> watchdog;
+    if (opt.watchdog_s > 0.0 && opt.watchdog_log) {
+        watchdog = std::make_unique<ProgressWatchdog>(opt.watchdog_s, opt.watchdog_log, /*start_thread=*/true,
+                                                      ProgressWatchdog::Clock::now(), "portfolio", 0);
+        watchdog->record_commit("", 0, n);
+    }
 
     auto run_attempt = [&](int i) {
         const auto& spec = specs[static_cast<std::size_t>(i)];
@@ -248,12 +319,33 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
         rep.stopped_early = r.stopped_early;
         results[static_cast<std::size_t>(i)] = std::move(r);
         reports[static_cast<std::size_t>(i)] = std::move(rep);
+        // Serialize checkpoint delivery in canonical attempt order (0..n-1) so ties always
+        // resolve deterministically by lower attempt index regardless of completion order.
+        std::lock_guard<std::mutex> lk(emit_mu);
+        completed[static_cast<std::size_t>(i)] = 1;
+        ++completed_count;
+        if (watchdog) watchdog->record_commit(spec.label, completed_count, n);
+        if (opt.on_checkpoint) {
+            while (next_emit < n && completed[static_cast<std::size_t>(next_emit)]) {
+                const int idx = next_emit++;
+                if (running_best < 0 ||
+                    portfolio_better(reports[static_cast<std::size_t>(idx)],
+                                     reports[static_cast<std::size_t>(running_best)])) {
+                    running_best = idx;
+                    opt.on_checkpoint(results[static_cast<std::size_t>(idx)],
+                                      "portfolio:" + reports[static_cast<std::size_t>(idx)].label, idx + 1);
+                }
+            }
+        }
     };
 
     auto worker = [&]() {
         while (true) {
             const int i = next_idx.fetch_add(1, std::memory_order_relaxed);
             if (i >= n) break;
+            // Always execute attempt 0 so at least one real result is produced; skip unstarted
+            // queued attempts once Stop or cooperative cancel has been requested.
+            if (i > 0 && portfolio_cancelled()) continue;
             try {
                 run_attempt(i);
             } catch (...) {
@@ -278,27 +370,40 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
         for (int t = 1; t < max_concurrent; ++t) joiner.threads.emplace_back(worker);
         worker();
     }
+    if (watchdog) watchdog->stop();
     if (first_exc) std::rethrow_exception(first_exc);
 
     int best_idx = 0;
-    bool any_stopped_early = reports[0].stopped_early;
-    for (int i = 1; i < n; ++i) {
-        any_stopped_early = any_stopped_early || reports[static_cast<std::size_t>(i)].stopped_early;
-        if (portfolio_better(reports[static_cast<std::size_t>(i)], reports[static_cast<std::size_t>(best_idx)]))
+    int best_kept_pos = 0;
+    bool any_stopped_early = false;
+    bool have_best = false;
+    std::vector<PortfolioAttemptReport> kept_reports;
+    kept_reports.reserve(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) {
+        if (!completed[static_cast<std::size_t>(i)]) continue;
+        const auto& rep = reports[static_cast<std::size_t>(i)];
+        any_stopped_early = any_stopped_early || rep.stopped_early;
+        const int kept_pos = static_cast<int>(kept_reports.size());
+        if (!have_best || portfolio_better(rep, reports[static_cast<std::size_t>(best_idx)])) {
             best_idx = i;
+            best_kept_pos = kept_pos;
+            have_best = true;
+        }
+        kept_reports.push_back(rep);
     }
 
     RouteResult winner = std::move(results[static_cast<std::size_t>(best_idx)]);
     winner.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    winner.stopped_early = any_stopped_early;
+    winner.stopped_early =
+        any_stopped_early || cancel_latched.load(std::memory_order_relaxed) || (stop_src && stop_src->stop_requested());
     winner.workers = std::min(total_threads, max_concurrent * std::max(1, winner.workers));
     winner.portfolio.size = n;
-    winner.portfolio.winner_index = best_idx;
+    winner.portfolio.winner_index = best_kept_pos;
     winner.portfolio.winner_label = reports[static_cast<std::size_t>(best_idx)].label;
-    winner.portfolio.attempts = std::move(reports);
+    winner.portfolio.attempts = std::move(kept_reports);
 
-    const auto& win_rep = winner.portfolio.attempts[static_cast<std::size_t>(best_idx)];
-    const auto& base_rep = winner.portfolio.attempts[0];
+    const auto& win_rep = reports[static_cast<std::size_t>(best_idx)];
+    const auto& base_rep = reports[0];
     std::ostringstream note;
     note << std::fixed << std::setprecision(2)
          << "portfolio: picked #" << win_rep.index << " (" << win_rep.label << ") of " << n

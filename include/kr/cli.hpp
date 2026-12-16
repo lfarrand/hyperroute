@@ -8,9 +8,10 @@
 namespace kr {
 
 // Exit codes
-constexpr int kExitOk = 0;         // every connection routed
+constexpr int kExitOk = 0;         // every connection routed / audit complete-clean
 constexpr int kExitError = 1;      // failure, nothing written
-constexpr int kExitPartial = 2;    // session written, some connections unrouted
+constexpr int kExitPartial = 2;    // outputs written, some connections unrouted or pin not found
+constexpr int kExitDrcFailed = 3;  // outputs written, audit / DRC check failed
 constexpr int kExitUsage = 64;     // bad command line
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err);

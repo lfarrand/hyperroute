@@ -11,18 +11,28 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <mutex>
 #include <sstream>
+#include <unordered_map>
 
+#include "kr/audit_report.hpp"
+#include "kr/checkpoint.hpp"
 #include "kr/current_sizing.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
+#include "kr/live_view.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/version.hpp"
+#include "kr/via_spans.hpp"
+#include "existing.hpp"
+#include "obstacles.hpp"
 #include "page_alloc.hpp"
 
 namespace fs = std::filesystem;
@@ -39,6 +49,8 @@ Usage:
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
+  hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
+             [--repair-hygiene] [--max-drill-mm N] [--audit-json out.json] [--report-html out.html]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -64,8 +76,8 @@ Options:
   --net-width-um NET=N, --net-clearance-um NET=N  the same for single nets (repeatable)
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
-  --auto-planes          auto-detect power/GND rails on 4+ layer boards and assign whole-board,
-                         inner split-plane, or local power pour zones (default off)
+  --auto-planes          auto-detect power/GND rails (4+ layer inner whole/split/local planes,
+                         and safe island-verified 2-layer B.Cu GND pours; default off)
   --plane SPEC           explicit plane assignment NET:LAYER (repeatable or comma-separated,
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
@@ -86,6 +98,15 @@ Options:
                          and lossless zone/track/via write-back with --pcb-out
   --pcb-out FILE         write a lossless native .kicad_pcb (requires --pcb-in) containing all
                          generated power-plane zones plus routed tracks and vias
+  --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
+                         decoupling audit on --pcb-in (standalone or post-route) and print verdict
+  --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --report-html FILE     write self-contained single-file HTML5 audit report (implies --audit-board)
+  --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
+                         ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
+  --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
+                         writing --pcb-out (requires --pcb-in and --pcb-out)
+  --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --threads N            worker threads (default: all cores; output is the same for any N)
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
@@ -143,7 +164,14 @@ Options:
                          wider margin map). Default: none; each changes the routes
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
                          "nets_in_conflict": N, "seconds": S}
+  --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
+                         default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
+  --live-port N          start the live viewer on 127.0.0.1:N (0..65535, default 0 = ephemeral port; implies --live)
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
+  --checkpoint           atomically write the best routed session so far to --output after escape
+                         and whenever a negotiation/endgame/cleanup pass improves the score
+  --initial-session FILE load wires and vias from an existing .ses file as initial wiring to resume
+  --watchdog-s N         emit progress to stderr when a stage runs longer than N s (default 30, 0 = off)
   --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
                          their way aside (default 3, 0 = off)
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
@@ -152,9 +180,19 @@ Options:
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used); --no-escape-planner turns it off
+  --escape-lanes         plan directional escape lanes and ordered bus fan-outs for regular
+                         BGA arrays and multi-row connectors (plan item 55, default off);
+                         --no-escape-lanes turns it off
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
+  --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
+                         (2.5x via cost, falling back to 1.6x on non-improvement; default off)
+  --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
+                         cap whole-net rip-up cascades, and skip pruned nets in recovery/repair
+                         once all reachable connections are routed (default off)
+  --pass-rollback        plan item 87: roll back negotiation passes that trigger a severe conflict
+                         or unrouted explosion while retaining accumulated history (default off)
   --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
                          connections count as routed, and new ones may end on that copper; the
                          default when the DSN has wiring. --no-incremental routes every
@@ -204,8 +242,9 @@ Options:
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
 
-Exit codes: 0 all routed, 2 session written but some connections unrouted, or a pin
-            the DSN names was not found, 1 error (nothing written), 64 bad command line.
+Exit codes: 0 all routed (or audit clean), 2 outputs written but some connections unrouted,
+            a pin the DSN names was not found, or audit incomplete, 3 outputs written but
+            audit/DRC check failed, 1 error (nothing written), 64 bad command line.
 A pad that is not wholly inside the board outline is off the board: nothing is routed to it
 and its connections are not counted, so a board with every pad on the board joined exits 0.
 The summary line and the report (connections_off_board, off_board_pads) say what was left out.
@@ -247,6 +286,12 @@ std::FILE* open_exclusive(const fs::path& p) {
 #endif
 }
 
+std::string lower_extension(const fs::path& p) {
+    std::string ext = p.extension().string();
+    for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return ext;
+}
+
 // Names for --only-nets and the like: comma-separated, or "@FILE" with one name per line (a
 // name may then contain commas). Blank entries are skipped; an empty result is an error.
 bool name_list(const std::string& arg, std::vector<std::string>& out, std::string& why) {
@@ -285,6 +330,79 @@ std::string random_tag() {
     std::ostringstream o;
     o << std::hex << gen();
     return o.str();
+}
+
+bool write_atomic_bytes(const fs::path& dst,
+                        const std::string& content,
+                        const std::vector<fs::path>& protected_paths,
+                        const char* label,
+                        std::ostream& err) {
+    std::error_code ec;
+    fs::path tmp;
+    std::FILE* f = nullptr;
+    for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+        tmp = dst;
+        tmp += ".kr-tmp-" + random_tag();
+        bool aliases = false;
+        for (const auto& pp : protected_paths) {
+            if (!pp.empty() && same_file(tmp, pp)) {
+                aliases = true;
+                break;
+            }
+        }
+        if (aliases) continue;
+        f = open_exclusive(tmp);
+    }
+    if (!f) {
+        err << "error: cannot create a temporary file next to '" << dst.string() << "'\n";
+        return false;
+    }
+    bool ok = std::fwrite(content.data(), 1, content.size(), f) == content.size();
+    ok = (std::fclose(f) == 0) && ok;
+    if (!ok) {
+        err << "error: write failed for '" << tmp.string() << "'\n";
+        fs::remove(tmp, ec);
+        return false;
+    }
+    fs::rename(tmp, dst, ec);
+    if (ec) {
+        err << "error: cannot move '" << tmp.string() << "' to '" << dst.string() << "': " << ec.message()
+            << " (existing " << label << " left unchanged)\n";
+        fs::remove(tmp, ec);
+        return false;
+    }
+    return true;
+}
+
+void print_audit_summary(std::ostream& out,
+                         const UnifiedAuditResult& ures,
+                         const std::string& pcb_out,
+                         const std::string& audit_json_path,
+                         const std::string& report_html_path) {
+    const std::size_t si_total = ures.board_audit.si.impedance_deviations.size() +
+                                 ures.board_audit.si.reference_splits.size() +
+                                 ures.board_audit.si.return_via_findings.size();
+    const std::string& vname = ures.verdict.verdict_name.empty()
+                                   ? std::string(board_verdict_name(ures.verdict.verdict))
+                                   : ures.verdict.verdict_name;
+    out << "audit " << (ures.board_name.empty() ? "board" : ures.board_name)
+        << ": verdict=" << vname
+        << ", si=" << si_total
+        << ", hygiene=" << ures.board_audit.hygiene.counts.total()
+        << ", fab_drills=" << ures.fab_drills.violations.size()
+        << ", decoupling=" << ures.decoupling.findings.size();
+    if (ures.hygiene_repair) {
+        out << ", hygiene_removed="
+            << (ures.hygiene_repair->removed_stub_segments + ures.hygiene_repair->removed_dangling_vias);
+    }
+    if (ures.teardrops) {
+        out << ", teardrops=" << ures.teardrops->teardrops_generated
+            << " (skipped=" << ures.teardrops->skipped.size() << ")";
+    }
+    if (!pcb_out.empty()) out << ", pcb_out=" << pcb_out;
+    if (!audit_json_path.empty()) out << ", audit_json=" << audit_json_path;
+    if (!report_html_path.empty()) out << ", report_html=" << report_html_path;
+    out << "\n";
 }
 
 std::string json_str(const std::string& s) {
@@ -466,11 +584,30 @@ std::string portfolio_json(const PortfolioReport& p) {
 
 std::string power_planes_json(const PowerPlanePlanReport& pp) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     o << std::fixed << std::setprecision(3)
       << "{\"enabled\": " << (pp.enabled ? "true" : "false")
       << ", \"stitching_vias_placed\": " << pp.stitching_vias_placed
       << ", \"return_vias_placed\": " << pp.return_vias_placed
-      << ", \"zones\": [";
+      << ", \"islands_detected\": " << pp.islands_detected
+      << ", \"islands_stitched\": " << pp.islands_stitched
+      << ", \"islands_remaining\": " << pp.islands_remaining
+      << ", \"bridge_vias_placed\": " << pp.bridge_vias_placed
+      << ", \"bridge_wires_placed\": " << pp.bridge_wires_placed
+      << ", \"starved_thermals_detected\": " << pp.starved_thermals_detected
+      << ", \"starved_thermals_upgraded\": " << pp.starved_thermals_upgraded
+      << ", \"auto_outer_rollback\": " << (pp.auto_outer_rollback ? "true" : "false")
+      << ", \"solid_pad_overrides\": [";
+    for (std::size_t i = 0; i < pp.solid_pad_overrides.size(); ++i) {
+        const auto& sp = pp.solid_pad_overrides[i];
+        o << (i ? ", " : "")
+          << "{\"ref\": " << json_str(sp.ref)
+          << ", \"pin\": " << json_str(sp.pin)
+          << ", \"net\": " << json_str(sp.net_name)
+          << ", \"layer\": " << json_str(sp.layer_name)
+          << ", \"valid_spokes\": " << sp.valid_spokes << "}";
+    }
+    o << "], \"zones\": [";
     for (std::size_t i = 0; i < pp.zones.size(); ++i) {
         const auto& z = pp.zones[i];
         o << (i ? ",\n    " : "\n    ")
@@ -486,6 +623,7 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"copper_thickness_um\": " << z.copper_thickness_um
           << ", \"copper_thickness_source\": " << json_str(z.copper_thickness_source)
           << ", \"area_mm2\": " << z.area_mm2
+          << ", \"surviving_coverage\": " << z.surviving_coverage
           << ", \"total_pads\": " << z.total_pads
           << ", \"direct_pads\": " << z.direct_pads
           << ", \"served_pads\": " << z.served_pads
@@ -494,7 +632,12 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"outside_pads\": " << z.outside_pads
           << ", \"declared_current_a\": " << z.declared_current_a
           << ", \"required_vias\": " << z.required_vias
-          << ", \"parallel_vias_added\": " << z.parallel_vias_added << "}";
+          << ", \"parallel_vias_added\": " << z.parallel_vias_added
+          << ", \"islands_detected\": " << z.islands_detected
+          << ", \"islands_stitched\": " << z.islands_stitched
+          << ", \"islands_remaining\": " << z.islands_remaining
+          << ", \"starved_thermals_detected\": " << z.starved_thermals_detected
+          << ", \"starved_thermals_upgraded\": " << z.starved_thermals_upgraded << "}";
     }
     o << (pp.zones.empty() ? "]" : "\n  ]") << ", \"notes\": [";
     for (std::size_t i = 0; i < pp.notes.size(); ++i) {
@@ -789,6 +932,53 @@ std::string scratch_tiles_json(const ScratchTilesReport& st) {
     return o.str();
 }
 
+std::string escape_lanes_json(const Board& board, const EscapeLaneReport& rep) {
+    auto layer_list = [&](const std::vector<int>& ls) {
+        std::ostringstream lo;
+        lo << "[";
+        for (std::size_t i = 0; i < ls.size(); ++i) {
+            const int l = ls[i];
+            const std::string lname =
+                (l >= 0 && static_cast<std::size_t>(l) < board.layers.size()) ? board.layers[static_cast<std::size_t>(l)].name
+                                                                               : std::to_string(l);
+            lo << (i ? ", " : "") << json_str(lname);
+        }
+        lo << "]";
+        return lo.str();
+    };
+    std::ostringstream o;
+    o << "{\"enabled\": " << (rep.enabled ? "true" : "false")
+      << ", \"topology_first\": " << (rep.topology_first ? "true" : "false")
+      << ", \"regions_bga\": " << rep.regions_bga
+      << ", \"regions_connector\": " << rep.regions_connector
+      << ", \"regions_irregular_skipped\": " << rep.regions_irregular_skipped
+      << ", \"pads_escaped\": " << rep.pads_escaped
+      << ", \"pads_used\": " << rep.pads_used
+      << ", \"escape_vias\": " << rep.escape_vias
+      << ", \"escape_vias_used\": " << rep.escape_vias_used
+      << ", \"bus_inversions_before\": " << rep.bus_inversions_before
+      << ", \"bus_inversions_after\": " << rep.bus_inversions_after
+      << ", \"layers_used\": " << layer_list(rep.layers_used)
+      << ", \"regions\": [";
+    for (std::size_t i = 0; i < rep.regions.size(); ++i) {
+        const EscapeLaneRegionReport& r = rep.regions[i];
+        o << (i ? ",\n    " : "\n    ") << "{\"ref\": " << json_str(r.ref)
+          << ", \"kind\": " << json_str(escape_region_kind_name(r.kind))
+          << ", \"skip_reason\": " << json_str(r.skip_reason)
+          << ", \"rows\": " << r.rows << ", \"cols\": " << r.cols
+          << ", \"pitch_x_um\": " << r.pitch_x_um << ", \"pitch_y_um\": " << r.pitch_y_um
+          << ", \"channel_pitch_um\": " << r.channel_pitch_um
+          << ", \"pads_total\": " << r.pads_total << ", \"pads_routable\": " << r.pads_routable
+          << ", \"pads_escaped\": " << r.pads_escaped << ", \"pads_used\": " << r.pads_used
+          << ", \"escape_vias\": " << r.escape_vias << ", \"escape_vias_used\": " << r.escape_vias_used
+          << ", \"bus_inversions_before\": " << r.bus_inversions_before
+          << ", \"bus_inversions_after\": " << r.bus_inversions_after
+          << ", \"layers_used\": " << layer_list(r.layers_used) << "}";
+    }
+    o << (rep.regions.empty() ? "]}" : "\n  ]}");
+    return o.str();
+}
+
 std::string searches_json(const RouteResult& res) {
     std::ostringstream o;
     o << "[";
@@ -968,13 +1158,24 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
     std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
+    std::string audit_json_path, report_html_path;
     bool time_matching = false;
+    bool audit_board_flag = false;
+    bool add_teardrops = false;
+    bool repair_hygiene = false;
+    double max_drill_mm = 6.3;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
     std::vector<RuleFloor> floors;
+    std::vector<fs::path> list_file_inputs;
     bool max_iterations_set = false;
     bool temp_rise_set = false;
+    bool edge_clearance_set = false;
+    bool min_clearance_set = false;
+    bool hole_clearance_set = false;
+    bool hole_to_hole_set = false;
+    bool clearance_margin_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
@@ -1033,18 +1234,23 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--edge-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.edge_clearance_um = v;
+            edge_clearance_set = true;
         } else if (a == "--min-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.min_clearance_um = v;
+            min_clearance_set = true;
         } else if (a == "--hole-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_clearance_um = v;
+            hole_clearance_set = true;
         } else if (a == "--hole-to-hole-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_to_hole_um = v;
+            hole_to_hole_set = true;
         } else if (a == "--clearance-margin-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.clearance_margin_um = v;
+            clearance_margin_set = true;
         } else if (a == "--neckdown-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.neckdown_um = v;
@@ -1091,7 +1297,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: --plane-solid-nets needs " << (i + 1 >= args.size() ? "a list of net names" : why) << "\n";
                 return kExitUsage;
             }
-            ++i;
+            const std::string& raw_list = args[++i];
+            if (!raw_list.empty() && raw_list[0] == '@') list_file_inputs.emplace_back(raw_list.substr(1));
             opt.plane_solid_nets.insert(opt.plane_solid_nets.end(), names.begin(), names.end());
         } else if (a == "--net-current") {
             if (i + 1 >= args.size()) {
@@ -1136,6 +1343,33 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             pcb_out = args[++i];
+        } else if (a == "--audit-board") {
+            audit_board_flag = true;
+        } else if (a == "--audit-json") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --audit-json needs a path\n";
+                return kExitUsage;
+            }
+            audit_json_path = args[++i];
+            audit_board_flag = true;
+        } else if (a == "--report-html") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --report-html needs a path\n";
+                return kExitUsage;
+            }
+            report_html_path = args[++i];
+            audit_board_flag = true;
+        } else if (a == "--add-teardrops") {
+            add_teardrops = true;
+        } else if (a == "--repair-hygiene") {
+            repair_hygiene = true;
+        } else if (a == "--max-drill-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            if (v <= 0.0) {
+                err << "error: --max-drill-mm must be > 0\n";
+                return kExitUsage;
+            }
+            max_drill_mm = v;
         } else if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
@@ -1168,12 +1402,41 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         } else if (a == "--progress") {
             progress = true;
+        } else if (a == "--live") {
+            opt.live = true;
+        } else if (a.rfind("--live=", 0) == 0) {
+            const std::string port_str = a.substr(7);
+            if (!to_double(port_str, v) || v < 0 || v > 65535 || std::floor(v) != v) {
+                err << "error: --live=PORT must be an integer between 0 and 65535\n";
+                return kExitUsage;
+            }
+            opt.live = true;
+            opt.live_port = static_cast<int>(v);
+        } else if (a == "--live-port") {
+            if (!need(v, 0, 65535)) return kExitUsage;
+            if (std::floor(v) != v) {
+                err << "error: --live-port must be an integer between 0 and 65535\n";
+                return kExitUsage;
+            }
+            opt.live = true;
+            opt.live_port = static_cast<int>(v);
         } else if (a == "--cancel-file") {
             if (i + 1 >= args.size()) {
                 err << "error: --cancel-file needs a path\n";
                 return kExitUsage;
             }
             cancel_file = args[++i];
+        } else if (a == "--checkpoint") {
+            opt.checkpoint = true;
+        } else if (a == "--initial-session") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --initial-session needs a path\n";
+                return kExitUsage;
+            }
+            opt.initial_session = args[++i];
+        } else if (a == "--watchdog-s") {
+            if (!need(v, 0, kMaxSeconds)) return kExitUsage;
+            opt.watchdog_s = v;
         } else if (a == "--routed-margin-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.routed_margin_um = v;
@@ -1188,12 +1451,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.escape_planner = true;
         } else if (a == "--no-escape-planner") {
             opt.escape_planner = false;
+        } else if (a == "--escape-lanes") {
+            opt.escape_lanes = true;
+        } else if (a == "--no-escape-lanes") {
+            opt.escape_lanes = false;
         } else if (a == "--global-route") {
             opt.global_route = true;
         } else if (a == "--no-global-route") {
             opt.global_route = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
+        } else if (a == "--via-renegotiate") {
+            opt.via_renegotiate = true;
+        } else if (a == "--prune-unroutable") {
+            opt.prune_unroutable = true;
+        } else if (a == "--pass-rollback") {
+            opt.pass_rollback = true;
         } else if (a == "--incremental") {
             opt.incremental = 1;
         } else if (a == "--no-incremental") {
@@ -1205,7 +1478,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: " << a << " needs " << (i + 1 >= args.size() ? "a list of names" : why) << "\n";
                 return kExitUsage;
             }
-            ++i;
+            const std::string& raw_list = args[++i];
+            if (!raw_list.empty() && raw_list[0] == '@') list_file_inputs.emplace_back(raw_list.substr(1));
             auto& dst = a == "--only-nets" ? opt.only_nets : a == "--only-parts" ? opt.only_parts : opt.reroute_nets;
             dst.insert(dst.end(), names.begin(), names.end());
         } else if (a == "--drop-dangling") {
@@ -1486,6 +1760,199 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         return lm_res.ok ? kExitOk : kExitError;
     }
+
+    auto aliases_any_list_input = [&](const fs::path& p) -> bool {
+        for (const auto& lf : list_file_inputs) {
+            if (!lf.empty() && same_file(p, lf)) return true;
+        }
+        return false;
+    };
+    auto apply_cli_rule_floors_to_audit = [&](bool include_router_defaults,
+                                              KiCadDesignRules& dr,
+                                              UnifiedAuditOptions& uopt) {
+        auto raise_opt = [](std::optional<double>& dst, double val) {
+            if (val > 0.0) dst = dst ? std::max(*dst, val) : val;
+        };
+        if (include_router_defaults || min_clearance_set) {
+            raise_opt(dr.board_rules.min_clearance_um, opt.min_clearance_um);
+            if (opt.min_clearance_um > 0.0) {
+                uopt.teardrops.min_clearance_um = std::max(uopt.teardrops.min_clearance_um, opt.min_clearance_um);
+            }
+        }
+        if (include_router_defaults || edge_clearance_set) {
+            raise_opt(dr.board_rules.min_copper_edge_clearance_um, opt.edge_clearance_um);
+            if (opt.edge_clearance_um > 0.0) {
+                uopt.teardrops.min_edge_clearance_um =
+                    std::max(uopt.teardrops.min_edge_clearance_um, opt.edge_clearance_um);
+            }
+        }
+        if (include_router_defaults || hole_clearance_set) {
+            raise_opt(dr.board_rules.min_hole_clearance_um, opt.hole_clearance_um);
+            if (opt.hole_clearance_um > 0.0) {
+                uopt.teardrops.min_hole_clearance_um =
+                    std::max(uopt.teardrops.min_hole_clearance_um, opt.hole_clearance_um);
+            }
+        }
+        if (include_router_defaults || hole_to_hole_set) {
+            raise_opt(dr.board_rules.min_hole_to_hole_um, opt.hole_to_hole_um);
+        }
+        if (clearance_margin_set) {
+            uopt.teardrops.clearance_margin_um = opt.clearance_margin_um;
+        } else if (include_router_defaults) {
+            uopt.teardrops.clearance_margin_um =
+                std::max(uopt.teardrops.clearance_margin_um, opt.clearance_margin_um);
+        }
+        for (const auto& f : floors) {
+            KiCadLayerConstraint lc;
+            lc.name = "cli_floor:" + f.pattern;
+            lc.layer_pattern = "*";
+            if (f.target == RuleFloor::Target::Class) {
+                lc.net_class_pattern = f.pattern;
+                for (auto& nc : dr.net_classes) {
+                    if (nc.name == f.pattern) {
+                        if (f.clearance > 0.0) raise_opt(nc.clearance_um, f.clearance);
+                        if (f.width > 0.0) raise_opt(nc.track_width_um, f.width);
+                    }
+                }
+            } else {
+                lc.net_pattern = f.pattern;
+            }
+            if (f.clearance > 0.0) lc.min_clearance_um = f.clearance;
+            if (f.width > 0.0) lc.min_width_um = f.width;
+            dr.layer_constraints.push_back(std::move(lc));
+        }
+    };
+
+    const bool audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
+                                 !report_html_path.empty() || add_teardrops || repair_hygiene;
+    if ((add_teardrops || repair_hygiene) && (pcb_in.empty() || pcb_out.empty())) {
+        err << "error: --add-teardrops and --repair-hygiene require both --pcb-in and --pcb-out\n";
+        return kExitUsage;
+    }
+    if (audit_or_mutate && pcb_in.empty()) {
+        err << "error: --audit-board, --audit-json, and --report-html require --pcb-in <board.kicad_pcb>\n";
+        return kExitUsage;
+    }
+    if (audit_or_mutate) {
+        const fs::path pcb_in_path(pcb_in);
+        if (lower_extension(pcb_in_path) != ".kicad_pcb") {
+            err << "error: --pcb-in must end in .kicad_pcb for audit/teardrop operations\n";
+            return kExitUsage;
+        }
+        fs::path companion_pro = pcb_in_path;
+        companion_pro.replace_extension(".kicad_pro");
+        fs::path companion_dru = pcb_in_path;
+        companion_dru.replace_extension(".kicad_dru");
+
+        if (!pcb_out.empty()) {
+            const fs::path pcb_out_path(pcb_out);
+            if (lower_extension(pcb_out_path) != ".kicad_pcb") {
+                err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
+                return kExitUsage;
+            }
+            if (same_file(pcb_out_path, pcb_in_path) || same_file(pcb_out_path, companion_pro) ||
+                same_file(pcb_out_path, companion_dru) ||
+                (!currents_file.empty() && same_file(pcb_out_path, fs::path(currents_file))) ||
+                (!opt.initial_session.empty() && same_file(pcb_out_path, fs::path(opt.initial_session))) ||
+                aliases_any_list_input(pcb_out_path)) {
+                err << "error: --pcb-out must not overwrite an input or companion project file\n";
+                return kExitUsage;
+            }
+        }
+        auto check_report_alias = [&](const std::string& p, const char* flag) -> bool {
+            if (p.empty()) return true;
+            const fs::path rp(p);
+            if (same_file(rp, pcb_in_path) || same_file(rp, companion_pro) || same_file(rp, companion_dru) ||
+                (!currents_file.empty() && same_file(rp, fs::path(currents_file))) ||
+                (!opt.initial_session.empty() && same_file(rp, fs::path(opt.initial_session))) ||
+                aliases_any_list_input(rp) ||
+                (!pcb_out.empty() && same_file(rp, fs::path(pcb_out))) ||
+                (!input.empty() && same_file(rp, fs::path(input))) ||
+                (!output.empty() && same_file(rp, fs::path(output))) ||
+                (!report.empty() && same_file(rp, fs::path(report)))) {
+                err << "error: " << flag << " must not alias another input or output file\n";
+                return false;
+            }
+            return true;
+        };
+        if (!check_report_alias(audit_json_path, "--audit-json") ||
+            !check_report_alias(report_html_path, "--report-html")) {
+            return kExitUsage;
+        }
+        if (!audit_json_path.empty() && !report_html_path.empty() &&
+            same_file(fs::path(audit_json_path), fs::path(report_html_path))) {
+            err << "error: --audit-json and --report-html must not name the same file\n";
+            return kExitUsage;
+        }
+    }
+
+    // Standalone native .kicad_pcb audit / gated teardrop / gated hygiene repair mode.
+    if (audit_or_mutate && input.empty()) {
+        if (!output.empty()) {
+            err << "error: standalone --pcb-in audit mode uses --pcb-out (not --output)\n";
+            return kExitUsage;
+        }
+        KiCadPcb pcb_doc;
+        KiCadDesignRules design_rules;
+        std::string raw_dru_text;
+        try {
+            pcb_doc = read_kicad_pcb_file(pcb_in);
+            design_rules = load_kicad_design_rules(pcb_in);
+            raw_dru_text = load_companion_dru_text(pcb_in);
+        } catch (const std::exception& e) {
+            err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
+            return kExitError;
+        }
+
+        UnifiedAuditOptions uopt;
+        uopt.board_name = fs::path(pcb_in).stem().string();
+        uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+        uopt.apply_hygiene_repairs = repair_hygiene;
+        uopt.apply_teardrops = add_teardrops;
+        uopt.raw_dru_text = std::move(raw_dru_text);
+        uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
+        uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
+        uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
+        apply_cli_rule_floors_to_audit(false, design_rules, uopt);
+
+        UnifiedAuditResult ures;
+        try {
+            ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
+        } catch (const std::exception& e) {
+            err << "error: audit failed: " << e.what() << "\n";
+            return kExitError;
+        }
+
+        fs::path cpro(pcb_in);
+        cpro.replace_extension(".kicad_pro");
+        fs::path cdru(pcb_in);
+        cdru.replace_extension(".kicad_dru");
+        std::vector<fs::path> protected_inputs = {fs::path(pcb_in), cpro, cdru};
+        if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
+        if (!opt.initial_session.empty()) protected_inputs.emplace_back(opt.initial_session);
+        for (const auto& lf : list_file_inputs) protected_inputs.push_back(lf);
+        if (!pcb_out.empty()) {
+            const std::string& out_bytes = ures.pcb_modified ? ures.updated_pcb_text : pcb_doc.serialize();
+            if (!write_atomic_bytes(fs::path(pcb_out), out_bytes, protected_inputs, "output", err)) {
+                return kExitError;
+            }
+        }
+        if (!audit_json_path.empty()) {
+            const std::string json_bytes = format_unified_audit_json(ures);
+            if (!write_atomic_bytes(fs::path(audit_json_path), json_bytes, protected_inputs, "audit JSON", err)) {
+                return kExitError;
+            }
+        }
+        if (!report_html_path.empty()) {
+            const std::string html_bytes = render_unified_audit_html(ures);
+            if (!write_atomic_bytes(fs::path(report_html_path), html_bytes, protected_inputs, "HTML report", err)) {
+                return kExitError;
+            }
+        }
+        print_audit_summary(out, ures, pcb_out, audit_json_path, report_html_path);
+        return ures.verdict.exit_code;
+    }
+
     if (input.empty() || output.empty()) {
         err << "error: --input and --output are required\n\n" << kUsage;
         return kExitUsage;
@@ -1498,13 +1965,29 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --output must end in .ses (refusing to write '" << output << "')\n";
         return kExitUsage;
     }
-    if (same_file(in_path, out_path)) {
+    if (same_file(in_path, out_path) || aliases_any_list_input(out_path)) {
         err << "error: output would overwrite the input file\n";
         return kExitUsage;
     }
-    if (!report.empty() && (same_file(report, in_path) || same_file(report, out_path))) {
-        err << "error: --report must not be the input or the output file\n";
-        return kExitUsage;
+    if (!report.empty()) {
+        const fs::path report_path(report);
+        bool report_aliases = same_file(report_path, in_path) || same_file(report_path, out_path) ||
+                              aliases_any_list_input(report_path) ||
+                              (!currents_file.empty() && same_file(report_path, fs::path(currents_file)));
+        if (!pcb_in.empty()) {
+            const fs::path pcb_in_path(pcb_in);
+            fs::path cpro = pcb_in_path;
+            cpro.replace_extension(".kicad_pro");
+            fs::path cdru = pcb_in_path;
+            cdru.replace_extension(".kicad_dru");
+            if (same_file(report_path, pcb_in_path) || same_file(report_path, cpro) || same_file(report_path, cdru)) {
+                report_aliases = true;
+            }
+        }
+        if (report_aliases) {
+            err << "error: --report must not be an input, companion project, or output file\n";
+            return kExitUsage;
+        }
     }
     if (in_path.extension() == ".kicad_pcb") {
         err << "error: give the Specctra DSN exported from KiCad (File > Export > Specctra DSN), not the .kicad_pcb\n";
@@ -1521,11 +2004,28 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
             return kExitUsage;
         }
-        fs::path pcb_out_path(pcb_out);
+        const fs::path pcb_out_path(pcb_out);
+        const fs::path pcb_in_path(pcb_in);
+        fs::path cpro = pcb_in_path;
+        cpro.replace_extension(".kicad_pro");
+        fs::path cdru = pcb_in_path;
+        cdru.replace_extension(".kicad_dru");
         if (same_file(pcb_out_path, in_path) || same_file(pcb_out_path, out_path) ||
-            same_file(pcb_out_path, fs::path(pcb_in)) ||
+            same_file(pcb_out_path, pcb_in_path) || same_file(pcb_out_path, cpro) ||
+            same_file(pcb_out_path, cdru) || aliases_any_list_input(pcb_out_path) ||
+            (!currents_file.empty() && same_file(pcb_out_path, fs::path(currents_file))) ||
             (!report.empty() && same_file(pcb_out_path, fs::path(report)))) {
-            err << "error: --pcb-out must not overwrite --input, --output, --report, or --pcb-in\n";
+            err << "error: --pcb-out must not overwrite --input, --output, --report, --pcb-in, or a companion input file\n";
+            return kExitUsage;
+        }
+    }
+    if (!opt.initial_session.empty()) {
+        fs::path init_path(opt.initial_session);
+        if (same_file(init_path, in_path) || (!report.empty() && same_file(init_path, fs::path(report))) ||
+            (!pcb_out.empty() && same_file(init_path, fs::path(pcb_out))) ||
+            (!audit_json_path.empty() && same_file(init_path, fs::path(audit_json_path))) ||
+            (!report_html_path.empty() && same_file(init_path, fs::path(report_html_path)))) {
+            err << "error: --initial-session must not alias --input, --report, --pcb-out, --audit-json, or --report-html\n";
             return kExitUsage;
         }
     }
@@ -1583,6 +2083,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << e.what() << "\n";
         return kExitError;
     }
+    for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
     if (opt.obstacle_zones && pcb_in_doc && board.planes.empty()) {
         for (const KiCadZone& kz : pcb_in_doc->zones) {
             if (kz.is_keepout || kz.outline_um.size() < 3) continue;
@@ -1599,31 +2100,153 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
     }
-    for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
+    if (!opt.initial_session.empty()) {
+        try {
+            const SesData ses = read_ses_file(opt.initial_session);
+            const InitialSessionStats stats = apply_initial_session(board, ses, opt);
+            for (const auto& w : stats.warnings) err << "warning: initial session: " << w << "\n";
+            if (opt.verbose)
+                err << "initial session: loaded " << stats.wires_loaded << " wires, " << stats.vias_loaded
+                    << " vias from " << opt.initial_session << "\n";
+        } catch (const ParseError& e) {
+            err << "error: " << opt.initial_session << ": " << e.what() << "\n";
+            return kExitError;
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
+    }
+    std::mutex err_mu;
     if (progress)
-        opt.progress = [&err](const Progress& p) {
+        opt.progress = [&err, &err_mu](const Progress& p) {
+            std::lock_guard<std::mutex> lk(err_mu);
             err << "{\"progress\": " << json_str(p.phase) << ", \"pass\": " << p.pass << ", \"nets_in_conflict\": "
                 << p.nets_in_conflict << ", \"seconds\": " << p.seconds << "}\n";
         };
-    if (!cancel_file.empty())
-        opt.cancel = [cancel_file]() {
+    ScopedSignalStop signal_guard;
+    opt.cancel = [cancel_file]() {
+        if (stop_requested()) return true;
+        if (!cancel_file.empty()) {
             std::error_code ec;
             return fs::exists(fs::path(cancel_file), ec);
+        }
+        return false;
+    };
+    if (opt.watchdog_s > 0.0) {
+        opt.watchdog_log = [&err, &err_mu](const std::string& line) {
+            std::lock_guard<std::mutex> lk(err_mu);
+            err << line << "\n";
+            err.flush();
         };
+    }
     if (opt.verbose) {
-        opt.log = [&err](const std::string& s) { err << s << "\n"; };
+        opt.log = [&err, &err_mu](const std::string& s) {
+            std::lock_guard<std::mutex> lk(err_mu);
+            err << s << "\n";
+        };
         for (const auto& w : board.warnings) err << "warning: " << w << "\n";
         err << "board: " << board.layers.size() << " layers, " << board.nets.size() << " nets, " << board.pads.size()
             << " pads\n";
     }
 
+    LiveViewServer live_server;
+    struct LiveFlushGuard {
+        LiveViewServer* s = nullptr;
+        ~LiveFlushGuard() {
+            if (s && s->running()) s->wait_for_final_delivery(600);
+        }
+    } live_flush{&live_server};
+    if (opt.live) {
+        std::string live_err;
+        if (!live_server.start(board, opt.live_port, &live_err)) {
+            err << "error: live viewer failed to start on 127.0.0.1:" << opt.live_port << ": " << live_err << "\n";
+            return kExitError;
+        }
+        err << "Live viewer: " << live_server.url() << "\n";
+        opt.live = false;
+        opt.live_view = &live_server;
+    }
+
+    std::unique_ptr<CheckpointWriter> ckpt;
+    RouterOptions route_opt = opt;
+    route_opt.initial_session.clear();
+    if (opt.checkpoint) {
+        std::function<void(const std::string&)> ckpt_info_log;
+        if (opt.verbose) {
+            ckpt_info_log = [&err, &err_mu](const std::string& s) {
+                std::lock_guard<std::mutex> lk(err_mu);
+                err << s << "\n";
+            };
+        }
+        std::function<void(const std::string&)> ckpt_err_log = [&err, &err_mu](const std::string& s) {
+            std::lock_guard<std::mutex> lk(err_mu);
+            err << "warning: " << s << "\n";
+        };
+        ckpt = std::make_unique<CheckpointWriter>(board, out_path, out_path.filename().string(),
+                                                  in_path.filename().string(), std::move(ckpt_info_log),
+                                                  std::move(ckpt_err_log), /*write_to_disk=*/true);
+        route_opt.on_checkpoint = [&board, &opt, &ckpt](const RouteResult& snap, const std::string& stage, int pass) {
+            if (stage == "invalidate") {
+                ckpt->invalidate();
+                return;
+            }
+            const bool finalized =
+                (stage == "final") ||
+                (stage.rfind("portfolio:", 0) == 0 && stage.find('/') == std::string::npos);
+            if (!finalized) {
+                RouteResult clean = snap;
+                const int viols = strip_conflicting_nets_for_checkpoint(board, clean, opt);
+                ckpt->consider(clean, score_route_result(clean, viols, /*finalized=*/false), stage, pass);
+            } else {
+                const int viols = static_cast<int>(verify_routes(board, snap, opt).size());
+                ckpt->consider(snap, score_route_result(snap, viols, /*finalized=*/true), stage, pass);
+            }
+        };
+    }
+
     RouteResult res;
     detail::clear_last_page_stats();
     try {
-        res = route_board(board, opt);
+        res = route_board(board, route_opt);
     } catch (const std::exception& e) {
         err << "error: routing failed: " << e.what() << "\n";
         return kExitError;
+    }
+    if (stop_requested()) res.notes.push_back("interrupted by signal; flushed best routed session");
+    if (ckpt) {
+        const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
+        const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
+        const bool needs_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled || opt.auto_planes ||
+                                            !opt.plane_specs.empty() || !opt.net_currents.empty();
+        auto restore_checkpoint = [&](RouteResult best, const std::string& stage) {
+            res.nets = std::move(best.nets);
+            res.connections_routed = best.connections_routed;
+            res.connections_existing = best.connections_existing;
+            res.nets_complete = best.nets_complete;
+            res.fixed_wire_removed = std::move(best.fixed_wire_removed);
+            res.fixed_via_removed = std::move(best.fixed_via_removed);
+            res.fixed_wire_kept_parts = std::move(best.fixed_wire_kept_parts);
+            res.power_planes = std::move(best.power_planes);
+            res.current_sizing = std::move(best.current_sizing);
+            res.audit = detail::audit_copper(board, res, opt);
+            res.notes.push_back("checkpoint: kept better earlier checkpoint from " + stage);
+        };
+        if (needs_finalized_extras) {
+            // When power-plane or current-sizing finalization is active, never replace `res`
+            // with an unfinalized intermediate snapshot that lacks planned zones or reports.
+            if (ckpt->has_best_finalized() && checkpoint_better(ckpt->best_finalized_score(), final_score)) {
+                if (auto best = ckpt->best_finalized_result()) {
+                    restore_checkpoint(std::move(*best), ckpt->best_finalized_stage());
+                }
+            }
+        } else if (ckpt->has_best() && checkpoint_better(ckpt->best_score(), final_score)) {
+            // Without plane/current-sizing finalization, compare `res` against the best verified
+            // candidate on both normal completion and early stop so a worse final state never
+            // overwrites a strictly better verified checkpoint.
+            if (auto best = ckpt->best_result()) {
+                restore_checkpoint(std::move(*best), ckpt->best_stage());
+            }
+        }
     }
     const detail::PageStats* page_diag = nullptr;
     if (res.large_pages.requested) {
@@ -1636,9 +2259,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             page_diag = &(*last);
     }
 
-    // Write atomically: render the session in memory, create a fresh temporary file next to
-    // the target exclusively ("x": fails if anything, including a symlink, already has the
-    // name), then rename over the target. If the rename fails the old target is left alone.
+    // Render the session in memory first so a write/format error never truncates an existing file.
+    // Always write via sibling temp file + atomic rename; perform durable fsync/_commit + POSIX
+    // parent-dir sync only when --checkpoint is active or flushing after a stop signal so ordinary
+    // non-checkpointed runs preserve their unchanged I/O overhead.
     std::ostringstream ses;
     try {
         write_ses(ses, board, res, out_path.filename().string(), in_path.filename().string());
@@ -1647,34 +2271,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitError;
     }
     const std::string text = ses.str();
-    fs::path tmp;
-    std::FILE* f = nullptr;
-    for (int attempt = 0; attempt < 16 && !f; ++attempt) {
-        tmp = out_path;
-        tmp += ".kr-tmp-" + random_tag();
-        if (same_file(tmp, in_path)) continue;
-        f = open_exclusive(tmp);
-    }
-    if (!f) {
-        err << "error: cannot create a temporary file next to '" << output << "'\n";
-        return kExitError;
-    }
-    bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-    ok = (std::fclose(f) == 0) && ok;
-    if (!ok) {
-        err << "error: write failed for '" << tmp.string() << "'\n";
-        fs::remove(tmp, ec);
-        return kExitError;
-    }
-    fs::rename(tmp, out_path, ec);  // replaces an existing file atomically (POSIX and Windows)
-    if (ec) {
-        err << "error: cannot move '" << tmp.string() << "' to '" << output << "': " << ec.message()
-            << " (existing output left unchanged)\n";
-        fs::remove(tmp, ec);
+    const bool durable_sync = opt.checkpoint || stop_requested();
+    std::string write_err;
+    bool target_replaced = false;
+    if (!write_file_atomic(out_path, text, &write_err, &target_replaced, durable_sync)) {
+        err << "error: " << write_err << (target_replaced ? "\n" : " (existing output left unchanged)\n");
         return kExitError;
     }
 
-    if (!pcb_out.empty() && pcb_in_doc) {
+    std::optional<UnifiedAuditResult> post_route_audit;
+    if ((!pcb_out.empty() || audit_or_mutate) && pcb_in_doc) {
         // Resolve DSN layer names (which may carry KiCad user aliases like "Top_layer") back to
         // canonical KiCad copper layer names ("F.Cu", "In1.Cu", ..., "B.Cu") required in .kicad_pcb.
         const std::vector<std::string> pcb_copper = pcb_in_doc->copper_layer_names();
@@ -1688,8 +2294,224 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             return dsn_name;
         };
+        auto kicad_via_type = [](ViaKind k) -> std::string {
+            switch (k) {
+                case ViaKind::Blind:
+                case ViaKind::Buried:
+                    return "blind";
+                case ViaKind::Micro:
+                    return "micro";
+                case ViaKind::Through:
+                default:
+                    return "through";
+            }
+        };
 
         KiCadEditSet edits;
+        if (!opt.initial_session.empty()) {
+            // Reconcile net-owned PCB copper against the surviving fixed wiring from --initial-session
+            // (after any --reroute-nets / --drop-dangling removals): keep matching PCB items without
+            // duplication using O(1)-amortized hash buckets, emit surviving session-only copper, and
+            // drop PCB segments, vias, and routed copper arcs omitted by resume.
+            const Board written_board = detail::board_as_written(board, res);
+            constexpr double kPcbMatchTolUm = 0.5;
+            constexpr double kPcbCellUm = 2.0;  // strictly > 2 * kPcbMatchTolUm so 3x3 neighbor probe is exact
+            auto pt_close = [](Vec2 a, Vec2 b) {
+                return std::abs(a.x - b.x) <= kPcbMatchTolUm && std::abs(a.y - b.y) <= kPcbMatchTolUm;
+            };
+            auto qcell = [](double v) -> int64_t { return static_cast<int64_t>(std::floor(v / kPcbCellUm)); };
+            auto hash_mix = [](uint64_t h, uint64_t v) -> uint64_t {
+                h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+                return h;
+            };
+            auto hash_str = [&](uint64_t h, const std::string& s) -> uint64_t {
+                for (unsigned char c : s) h = hash_mix(h, c);
+                return hash_mix(h, s.size());
+            };
+            auto seg_bucket_key = [&](const std::string& net, const std::string& layer, int64_t mx, int64_t my) {
+                uint64_t h = 0xcbf29ce484222325ULL;
+                h = hash_str(h, net);
+                h = hash_str(h, layer);
+                h = hash_mix(h, static_cast<uint64_t>(mx));
+                h = hash_mix(h, static_cast<uint64_t>(my));
+                return h;
+            };
+            auto via_bucket_key = [&](const std::string& net, int64_t px, int64_t py) {
+                uint64_t h = 0xcbf29ce484222325ULL;
+                h = hash_str(h, net);
+                h = hash_mix(h, static_cast<uint64_t>(px));
+                h = hash_mix(h, static_cast<uint64_t>(py));
+                return h;
+            };
+
+            // Index PCB segments by (net, canonical layer, midpoint cell) for O(N) 1-to-1 matching.
+            std::unordered_map<uint64_t, std::vector<std::size_t>> seg_buckets;
+            seg_buckets.reserve(pcb_in_doc->segments.size());
+            std::vector<std::string> pcb_seg_layers(pcb_in_doc->segments.size());
+            for (std::size_t si = 0; si < pcb_in_doc->segments.size(); ++si) {
+                const KiCadSegment& ks = pcb_in_doc->segments[si];
+                if (ks.net_name.empty()) continue;
+                pcb_seg_layers[si] = canonical_layer(-1, ks.layer);
+                const Vec2 mid = (ks.start_um + ks.end_um) * 0.5;
+                seg_buckets[seg_bucket_key(ks.net_name, pcb_seg_layers[si], qcell(mid.x), qcell(mid.y))].push_back(si);
+            }
+
+            std::vector<uint8_t> seg_kept(pcb_in_doc->segments.size(), 0);
+            for (const FixedWire& fw : written_board.fixed_wires) {
+                if (fw.net < 0 || static_cast<std::size_t>(fw.net) >= board.nets.size()) continue;
+                if (fw.layer < 0 || static_cast<std::size_t>(fw.layer) >= board.layers.size()) continue;
+                const std::string& net_name = board.nets[static_cast<std::size_t>(fw.net)].name;
+                const std::string layer_name =
+                    canonical_layer(fw.layer, board.layers[static_cast<std::size_t>(fw.layer)].name);
+                for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+                    const Vec2 a{fw.pts[k].x, -fw.pts[k].y};
+                    const Vec2 b{fw.pts[k + 1].x, -fw.pts[k + 1].y};
+                    if (norm(b - a) < 1e-6) continue;
+                    const Vec2 mid = (a + b) * 0.5;
+                    const int64_t mx = qcell(mid.x), my = qcell(mid.y);
+                    bool matched = false;
+                    for (int dx = -1; dx <= 1 && !matched; ++dx) {
+                        for (int dy = -1; dy <= 1 && !matched; ++dy) {
+                            auto it = seg_buckets.find(seg_bucket_key(net_name, layer_name, mx + dx, my + dy));
+                            if (it == seg_buckets.end()) continue;
+                            for (std::size_t si : it->second) {
+                                if (seg_kept[si]) continue;
+                                const KiCadSegment& ks = pcb_in_doc->segments[si];
+                                if (ks.net_name != net_name || pcb_seg_layers[si] != layer_name) continue;
+                                if (std::abs(ks.width_um - fw.width) > kPcbMatchTolUm) continue;
+                                if ((pt_close(ks.start_um, a) && pt_close(ks.end_um, b)) ||
+                                    (pt_close(ks.start_um, b) && pt_close(ks.end_um, a))) {
+                                    seg_kept[si] = 1;
+                                    matched = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (!matched) {
+                        KiCadSegment seg;
+                        seg.start_um = a;
+                        seg.end_um = b;
+                        seg.width_um = fw.width;
+                        seg.layer = layer_name;
+                        seg.net_name = net_name;
+                        edits.add_segments.push_back(std::move(seg));
+                    }
+                }
+            }
+            for (std::size_t si = 0; si < pcb_in_doc->segments.size(); ++si) {
+                if (!seg_kept[si] && !pcb_in_doc->segments[si].net_name.empty()) {
+                    edits.remove_top_level_indices.push_back(pcb_in_doc->segments[si].top_level_index);
+                }
+            }
+
+            // Specctra .ses represents all routed copper as straight polylines, never circular (arc ...)
+            // primitives. Remove net-owned top-level copper (arc ...) items so omitted arcs never remain
+            // dangling in --pcb-out (any surviving chorded paths from --initial-session are emitted above).
+            for (std::size_t idx = 1; idx < pcb_in_doc->root.size(); ++idx) {
+                const auto& item = pcb_in_doc->root.items[idx];
+                if (!item.is_list || item.head() != "arc") continue;
+                const auto* ln = item.find("layer");
+                if (!ln || ln->size() < 2 || ln->items[1].is_list) continue;
+                const std::string& lname = ln->items[1].atom;
+                bool is_cu = false;
+                if (const auto* l = pcb_in_doc->find_layer(lname); l && l->is_copper) is_cu = true;
+                for (const auto& l : pcb_in_doc->layers) {
+                    if (l.is_copper && !l.user_name.empty() && l.user_name == lname) is_cu = true;
+                }
+                if (!is_cu) continue;
+                const auto* nn = item.find("net");
+                if (!nn || nn->size() < 2 || nn->items[1].is_list) continue;
+                const std::string& natom = nn->items[1].atom;
+                bool net_owned = false;
+                if (pcb_in_doc->uses_named_nets) {
+                    net_owned = !natom.empty();
+                } else {
+                    double nid = 0.0;
+                    if (parse_number(natom, nid)) net_owned = (std::llround(nid) != 0);
+                    else net_owned = !natom.empty();
+                }
+                if (net_owned) edits.remove_top_level_indices.push_back(idx);
+            }
+
+            // Index PCB vias by (net, position cell) for O(N) 1-to-1 matching including drill & via_type.
+            std::unordered_map<uint64_t, std::vector<std::size_t>> via_buckets;
+            via_buckets.reserve(pcb_in_doc->vias.size());
+            std::vector<std::pair<std::string, std::string>> pcb_via_layers(pcb_in_doc->vias.size());
+            for (std::size_t vi = 0; vi < pcb_in_doc->vias.size(); ++vi) {
+                const KiCadVia& kv = pcb_in_doc->vias[vi];
+                if (kv.net_name.empty()) continue;
+                pcb_via_layers[vi] = {canonical_layer(-1, kv.start_layer), canonical_layer(-1, kv.end_layer)};
+                via_buckets[via_bucket_key(kv.net_name, qcell(kv.position_um.x), qcell(kv.position_um.y))].push_back(vi);
+            }
+
+            std::vector<uint8_t> via_kept(pcb_in_doc->vias.size(), 0);
+            for (const FixedVia& fv : written_board.fixed_vias) {
+                if (fv.net < 0 || static_cast<std::size_t>(fv.net) >= board.nets.size()) continue;
+                if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
+                const ViaPadstack& ps = board.vias[static_cast<std::size_t>(fv.padstack)];
+                const int nl_pcb = static_cast<int>(board.layers.size());
+                LayerSpan sp = resolve_via_span(board, ps);
+                ViaKind ps_kind = ps.kind;
+                if (nl_pcb >= 2 && ps.layer_from < 0 && ps.layer_to < 0) {
+                    const LayerSpan tb = normalize_span(ps.top, ps.bot);
+                    if (tb.valid(nl_pcb) && !tb.is_full_through(nl_pcb)) {
+                        sp = tb;
+                        if (ps_kind == ViaKind::Through)
+                            ps_kind = tb.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
+                    }
+                }
+                if (sp.from < 0 || sp.to < 0 || static_cast<std::size_t>(sp.from) >= board.layers.size() ||
+                    static_cast<std::size_t>(sp.to) >= board.layers.size())
+                    continue;
+                const std::string& net_name = board.nets[static_cast<std::size_t>(fv.net)].name;
+                const Vec2 pos{fv.pos.x, -fv.pos.y};
+                const double expected_drill = ps.drill > 0.0 ? ps.drill : std::max(150.0, ps.diameter * 0.5);
+                const std::string expected_type = kicad_via_type(ps_kind);
+                const std::string sl = canonical_layer(sp.from, board.layers[static_cast<std::size_t>(sp.from)].name);
+                const std::string el = canonical_layer(sp.to, board.layers[static_cast<std::size_t>(sp.to)].name);
+                const int64_t px = qcell(pos.x), py = qcell(pos.y);
+                bool matched = false;
+                for (int dx = -1; dx <= 1 && !matched; ++dx) {
+                    for (int dy = -1; dy <= 1 && !matched; ++dy) {
+                        auto it = via_buckets.find(via_bucket_key(net_name, px + dx, py + dy));
+                        if (it == via_buckets.end()) continue;
+                        for (std::size_t vi : it->second) {
+                            if (via_kept[vi]) continue;
+                            const KiCadVia& kv = pcb_in_doc->vias[vi];
+                            if (kv.net_name != net_name) continue;
+                            if (!pt_close(kv.position_um, pos)) continue;
+                            if (std::abs(kv.size_um - ps.diameter) > kPcbMatchTolUm) continue;
+                            if (std::abs(kv.drill_um - expected_drill) > kPcbMatchTolUm) continue;
+                            if (kv.via_type != expected_type) continue;
+                            const std::string& ksl = pcb_via_layers[vi].first;
+                            const std::string& kel = pcb_via_layers[vi].second;
+                            if ((ksl == sl && kel == el) || (ksl == el && kel == sl)) {
+                                via_kept[vi] = 1;
+                                matched = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!matched) {
+                    KiCadVia kv;
+                    kv.position_um = pos;
+                    kv.size_um = ps.diameter;
+                    kv.drill_um = expected_drill;
+                    kv.via_type = expected_type;
+                    kv.start_layer = sl;
+                    kv.end_layer = el;
+                    kv.net_name = net_name;
+                    edits.add_vias.push_back(std::move(kv));
+                }
+            }
+            for (std::size_t vi = 0; vi < pcb_in_doc->vias.size(); ++vi) {
+                if (!via_kept[vi] && !pcb_in_doc->vias[vi].net_name.empty()) {
+                    edits.remove_top_level_indices.push_back(pcb_in_doc->vias[vi].top_level_index);
+                }
+            }
+        }
         for (std::size_t ni = 0; ni < board.nets.size() && ni < res.nets.size(); ++ni) {
             const std::string& net_name = board.nets[ni].name;
             const NetRoute& nr = res.nets[ni];
@@ -1713,16 +2535,27 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             for (const RoutedVia& v : nr.vias) {
                 if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
                 const ViaPadstack& ps = board.vias[static_cast<std::size_t>(v.padstack)];
-                if (ps.top < 0 || ps.bot < 0 || static_cast<std::size_t>(ps.top) >= board.layers.size() ||
-                    static_cast<std::size_t>(ps.bot) >= board.layers.size())
+                const int nl_pcb = static_cast<int>(board.layers.size());
+                LayerSpan sp = resolve_via_span(board, ps);
+                ViaKind ps_kind = ps.kind;
+                if (nl_pcb >= 2 && ps.layer_from < 0 && ps.layer_to < 0) {
+                    const LayerSpan tb = normalize_span(ps.top, ps.bot);
+                    if (tb.valid(nl_pcb) && !tb.is_full_through(nl_pcb)) {
+                        sp = tb;
+                        if (ps_kind == ViaKind::Through)
+                            ps_kind = tb.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
+                    }
+                }
+                if (sp.from < 0 || sp.to < 0 || static_cast<std::size_t>(sp.from) >= board.layers.size() ||
+                    static_cast<std::size_t>(sp.to) >= board.layers.size())
                     continue;
                 KiCadVia kv;
                 kv.position_um = {v.pos.x, -v.pos.y};
                 kv.size_um = ps.diameter;
                 kv.drill_um = ps.drill > 0.0 ? ps.drill : std::max(150.0, ps.diameter * 0.5);
-                kv.via_type = "through";
-                kv.start_layer = canonical_layer(ps.top, board.layers[static_cast<std::size_t>(ps.top)].name);
-                kv.end_layer = canonical_layer(ps.bot, board.layers[static_cast<std::size_t>(ps.bot)].name);
+                kv.via_type = kicad_via_type(ps_kind);
+                kv.start_layer = canonical_layer(sp.from, board.layers[static_cast<std::size_t>(sp.from)].name);
+                kv.end_layer = canonical_layer(sp.to, board.layers[static_cast<std::size_t>(sp.to)].name);
                 kv.net_name = net_name;
                 edits.add_vias.push_back(std::move(kv));
             }
@@ -1733,6 +2566,51 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
             edits.add_zones.push_back(std::move(kz));
         }
+        auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
+            const std::size_t at = s.rfind('@');
+            if (at == std::string_view::npos || at == 0 || at + 1 >= s.size()) return s;
+            for (std::size_t i = at + 1; i < s.size(); ++i) {
+                if (s[i] < '0' || s[i] > '9') return s;
+            }
+            return s.substr(0, at);
+        };
+        std::vector<SolidConnectPadOverride> matched_overrides;
+        for (const auto& sp : res.power_planes.solid_pad_overrides) {
+            const std::string_view base_num = strip_dsn_alias(sp.pin);
+            const Vec2 kicad_pos{sp.pos_dsn.x, -sp.pos_dsn.y};
+            const KiCadPad* best = nullptr;
+            double best_d = 150.0;
+            for (const auto& fp : pcb_in_doc->footprints) {
+                if (fp.reference != sp.ref) continue;
+                for (const auto& pad : fp.pads) {
+                    if (pad.pad_number != sp.pin && pad.pad_number != base_num) continue;
+                    const double d = norm(pad.position_um - kicad_pos);
+                    if (d <= best_d) {
+                        best_d = d;
+                        best = &pad;
+                    }
+                }
+            }
+            if (best) {
+                edits.set_pad_zone_connect.push_back({sp.ref, best->pad_number, 2, best->position_um});
+                matched_overrides.push_back(sp);
+            } else {
+                const std::string msg = "power planes: unmatched starved-thermal solid override for pad " + sp.ref +
+                                        "-" + sp.pin + " (net '" + sp.net_name + "' on " + sp.layer_name +
+                                        ") in native .kicad_pcb";
+                res.power_planes.notes.push_back(msg);
+                res.notes.push_back(msg);
+                if (res.power_planes.starved_thermals_upgraded > 0) --res.power_planes.starved_thermals_upgraded;
+                for (auto& pz : res.power_planes.zones) {
+                    if (pz.net_name == sp.net_name && pz.layer_name == sp.layer_name &&
+                        pz.starved_thermals_upgraded > 0) {
+                        --pz.starved_thermals_upgraded;
+                        break;
+                    }
+                }
+            }
+        }
+        res.power_planes.solid_pad_overrides = std::move(matched_overrides);
 
         std::string pcb_bytes;
         try {
@@ -1741,32 +2619,75 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: cannot format native .kicad_pcb '" << pcb_out << "': " << e.what() << "\n";
             return kExitError;
         }
-        fs::path pcb_out_path(pcb_out);
-        fs::path pcb_tmp;
-        std::FILE* pf = nullptr;
-        for (int attempt = 0; attempt < 16 && !pf; ++attempt) {
-            pcb_tmp = pcb_out_path;
-            pcb_tmp += ".kr-tmp-" + random_tag();
-            if (same_file(pcb_tmp, fs::path(pcb_in))) continue;
-            pf = open_exclusive(pcb_tmp);
+        fs::path cpro(pcb_in);
+        cpro.replace_extension(".kicad_pro");
+        fs::path cdru(pcb_in);
+        cdru.replace_extension(".kicad_dru");
+        std::vector<fs::path> protected_inputs = {in_path, fs::path(pcb_in), cpro, cdru};
+        if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
+        if (!opt.initial_session.empty()) protected_inputs.emplace_back(opt.initial_session);
+        for (const auto& lf : list_file_inputs) protected_inputs.push_back(lf);
+        if (audit_or_mutate) {
+            try {
+                KiCadPcb routed_pcb = read_kicad_pcb(pcb_bytes);
+                KiCadDesignRules design_rules = load_kicad_design_rules(pcb_in);
+                UnifiedAuditOptions uopt;
+                uopt.board_name = fs::path(pcb_in).stem().string();
+                uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+                uopt.apply_hygiene_repairs = repair_hygiene;
+                uopt.apply_teardrops = add_teardrops;
+                uopt.raw_dru_text = load_companion_dru_text(pcb_in);
+                uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
+                uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
+                uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
+                apply_cli_rule_floors_to_audit(true, design_rules, uopt);
+                BoardVerdictInput vi;
+                vi.total_connections = res.connections;
+                vi.routed_connections = res.connections_routed;
+                vi.unrouted_connections = std::max(0, res.connections - res.connections_routed);
+                vi.connections_not_attempted =
+                    std::max(board.connections_not_attempted, static_cast<int>(board.pins_not_found.size()));
+                vi.drc_violations = static_cast<int>(res.existing_violations.size());
+                uopt.board_audit.verdict_input = vi;
+
+                UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
+                if (!board.pins_not_found.empty()) {
+                    const std::string pnf_reason = "pins_not_found=" + std::to_string(board.pins_not_found.size());
+                    if (std::find(ures.verdict.reasons.begin(), ures.verdict.reasons.end(), pnf_reason) ==
+                        ures.verdict.reasons.end()) {
+                        ures.verdict.reasons.push_back(pnf_reason);
+                    }
+                    if (ures.board_audit.verdict &&
+                        std::find(ures.board_audit.verdict->reasons.begin(), ures.board_audit.verdict->reasons.end(),
+                                  pnf_reason) == ures.board_audit.verdict->reasons.end()) {
+                        ures.board_audit.verdict->reasons.push_back(pnf_reason);
+                    }
+                }
+                if (ures.pcb_modified) {
+                    pcb_bytes = ures.updated_pcb_text;
+                }
+                if (!audit_json_path.empty()) {
+                    const std::string json_bytes = format_unified_audit_json(ures);
+                    if (!write_atomic_bytes(fs::path(audit_json_path), json_bytes, protected_inputs, "audit JSON", err)) {
+                        return kExitError;
+                    }
+                }
+                if (!report_html_path.empty()) {
+                    const std::string html_bytes = render_unified_audit_html(ures);
+                    if (!write_atomic_bytes(fs::path(report_html_path), html_bytes, protected_inputs, "HTML report", err)) {
+                        return kExitError;
+                    }
+                }
+                post_route_audit = std::move(ures);
+            } catch (const std::exception& e) {
+                err << "error: post-route audit failed: " << e.what() << "\n";
+                return kExitError;
+            }
         }
-        if (!pf) {
-            err << "error: cannot create a temporary file next to '" << pcb_out << "'\n";
-            return kExitError;
-        }
-        bool pok = std::fwrite(pcb_bytes.data(), 1, pcb_bytes.size(), pf) == pcb_bytes.size();
-        pok = (std::fclose(pf) == 0) && pok;
-        if (!pok) {
-            err << "error: write failed for '" << pcb_tmp.string() << "'\n";
-            fs::remove(pcb_tmp, ec);
-            return kExitError;
-        }
-        fs::rename(pcb_tmp, pcb_out_path, ec);
-        if (ec) {
-            err << "error: cannot move '" << pcb_tmp.string() << "' to '" << pcb_out << "': " << ec.message()
-                << " (existing output left unchanged)\n";
-            fs::remove(pcb_tmp, ec);
-            return kExitError;
+        if (!pcb_out.empty()) {
+            if (!write_atomic_bytes(fs::path(pcb_out), pcb_bytes, protected_inputs, "output", err)) {
+                return kExitError;
+            }
         }
     }
 
@@ -1815,6 +2736,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (opt.verbose) err << profile_text(res, opt.count_cost_first, opt.count_target_failures);
     if (opt.profile_searches > 0) err << searches_text(res);
+    if (post_route_audit) {
+        print_audit_summary(out, *post_route_audit, pcb_out, audit_json_path, report_html_path);
+    }
 
     if (!report.empty()) {
         std::ofstream r(report);
@@ -1849,6 +2773,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
         if (res.current_sizing.enabled)
             r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
+        if (res.escape_lanes.enabled)
+            r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)
@@ -1876,7 +2802,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"pin\": " << json_str(board.pins_not_found[i].pin) << "}";
         r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
-        r << "]\n}\n";
+        r << "],\n  \"via_reneg_attempts\": " << res.via_reneg_attempts
+          << ",\n  \"via_reneg_commits\": " << res.via_reneg_commits
+          << ",\n  \"via_reneg_fallbacks\": " << res.via_reneg_fallbacks
+          << ",\n  \"via_reneg_vias_removed\": " << res.via_reneg_vias_removed
+          << ",\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
+          << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks << "\n}\n";
+    }
+    // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that
+    // all outputs and reports have been flushed to disk.
+    notify_stop_flushed();
+    // When an audit flag was active in post-route mode, return the unified verdict exit code
+    // so CLI exit status matches the emitted JSON/HTML verdict. Legacy runs without audit flags
+    // preserve kExitPartial (2) / kExitOk (0).
+    if (post_route_audit && (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty())) {
+        return post_route_audit->verdict.exit_code;
     }
     // A pin that was not found leaves the board short of a connection however the routing went.
     return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;

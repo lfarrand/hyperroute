@@ -41,13 +41,17 @@ struct Box {
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     bool empty() const { return x0 > x1 || y0 > y1; }
     void add(Vec2 p) {
-        x0 = std::min(x0, p.x); y0 = std::min(y0, p.y);
-        x1 = std::max(x1, p.x); y1 = std::max(y1, p.y);
+        if (p.x < x0) x0 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (x1 < p.x) x1 = p.x;
+        if (y1 < p.y) y1 = p.y;
     }
     void add(const Box& b) {
         if (b.empty()) return;
-        x0 = std::min(x0, b.x0); y0 = std::min(y0, b.y0);
-        x1 = std::max(x1, b.x1); y1 = std::max(y1, b.y1);
+        if (b.x0 < x0) x0 = b.x0;
+        if (b.y0 < y0) y0 = b.y0;
+        if (x1 < b.x1) x1 = b.x1;
+        if (y1 < b.y1) y1 = b.y1;
     }
     Box inflated(double d) const { return {x0 - d, y0 - d, x1 + d, y1 + d}; }
     bool contains(Vec2 p) const { return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }
