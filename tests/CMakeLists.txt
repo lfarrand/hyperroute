@@ -13,6 +13,7 @@ add_executable(kr_tests
   test_thermal_dc.cpp
   test_length_match.cpp
   test_board_audit.cpp
+  test_audit_report.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp

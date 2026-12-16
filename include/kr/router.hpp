@@ -355,6 +355,12 @@ struct RouterOptions {
     // Tests only (no command-line option): bypass calibrated RND size gates (`min_nets_for_rnd`,
     // `min_spanning_conns`) so small synthetic unit tests exercise RND portal decomposition.
     bool rnd_force_enable = false;
+    // Plan item 66 (PR 2): opt-in span-aware blind, buried, micro-via and via-in-pad routing.
+    // Off by default so default through-via routing stays 100% bit-identical ([golden]).
+    bool allow_partial_vias = false;
+    double blind_via_cost_mult = 1.0;     // cost multiplier relative to via_cost for blind vias
+    double buried_via_cost_mult = 1.15;   // cost multiplier relative to via_cost for buried vias
+    double microvia_cost_mult = 0.85;     // cost multiplier relative to via_cost for micro-vias
 };
 
 struct RoutedWire {
@@ -971,6 +977,10 @@ struct RouteResult {
     int pass_rollbacks = 0;
     EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
+    // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
+    int partial_vias_placed = 0;
+    int microvias_placed = 0;
+    int via_in_pad_placed = 0;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`

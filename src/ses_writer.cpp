@@ -121,6 +121,11 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
     };
     for (int vi : used_vias) {
         const ViaPadstack& v = b.vias.at(static_cast<std::size_t>(vi));
+        if (v.backdrill_from >= 0 || v.backdrill_to >= 0) {
+            throw std::invalid_argument(
+                "write_ses: padstack '" + v.name +
+                "' uses backdrilling, which Specctra SES cannot represent; use native .kicad_pcb write-back");
+        }
         write_padstack(v.name, v.diameter, padstack_ses_span(v), v.top, v.bot);
     }
     for (const auto& [key, name] : override_names) {

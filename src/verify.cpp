@@ -55,6 +55,7 @@ struct SpanStaticItem {
     int pad_index = -1;
     bool is_fixed_via = false;
     ViaKind via_kind = ViaKind::Through;
+    double fixed_via_drill = 0;
 };
 
 struct SpanRItem {
@@ -183,6 +184,7 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
         it.multilayer = true;
         it.is_fixed_via = true;
         it.via_kind = fkind;
+        it.fixed_via_drill = vp.drill;
         it.shape = Shape::circle(v.pos, vp.diameter / 2);
         items.push_back(it);
         if (vp.drill > 0) {
@@ -325,7 +327,11 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                                     out.push_back({describe(b, "stacked micro-vias forbidden", it.net, s.net),
                                                    it.net, s.net, it.shape.a});
                             } else {
-                                const double req = min_stagger > 0.0 ? min_stagger : (it.shape.r + s.shape.r);
+                                const double drill_req =
+                                    (it.drill > 0.0 && s.fixed_via_drill > 0.0)
+                                        ? (it.drill + s.fixed_via_drill) / 2.0 + opt.hole_to_hole_um
+                                        : 0.0;
+                                const double req = std::max({min_stagger, it.shape.r + s.shape.r, drill_req});
                                 if (dist < req - kTol)
                                     out.push_back({describe(b, "staggered micro-vias too close", it.net, s.net),
                                                    it.net, s.net, it.shape.a});
@@ -421,10 +427,9 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                             out.push_back({describe(b, "stacked micro-vias forbidden", a.net, o.net),
                                            a.net, o.net, a.shape.a});
                     } else {
-                        const double req = min_stagger > 0.0
-                                               ? min_stagger
-                                               : std::max(a.shape.r + o.shape.r,
-                                                          (a.drill + o.drill) / 2.0 + opt.hole_to_hole_um);
+                        const double drill_req =
+                            (a.drill > 0.0 && o.drill > 0.0) ? (a.drill + o.drill) / 2.0 + opt.hole_to_hole_um : 0.0;
+                        const double req = std::max({min_stagger, a.shape.r + o.shape.r, drill_req});
                         if (dist < req - kTol)
                             out.push_back({describe(b, "staggered micro-vias too close", a.net, o.net),
                                            a.net, o.net, a.shape.a});

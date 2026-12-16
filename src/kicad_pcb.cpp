@@ -19,6 +19,7 @@
 #include <tuple>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/via_spans.hpp"
 
 namespace kr {
 
@@ -679,10 +680,10 @@ std::string read_uuid_from_node(const KiCadSExpr& node) {
     return {};
 }
 
-bool node_is_locked(const KiCadSExpr& node) {
+bool node_has_flag(const KiCadSExpr& node, std::string_view key) {
     for (std::size_t i = 1; i < node.size(); ++i) {
-        if (!node.items[i].is_list && !node.items[i].quoted && node.items[i].atom == "locked") return true;
-        if (node.items[i].is_list && node.items[i].head() == "locked") {
+        if (!node.items[i].is_list && !node.items[i].quoted && node.items[i].atom == key) return true;
+        if (node.items[i].is_list && node.items[i].head() == key) {
             if (node.items[i].size() == 1) return true;
             if (node.items[i].size() >= 2 && !node.items[i].items[1].is_list) {
                 bool b = false;
@@ -691,6 +692,10 @@ bool node_is_locked(const KiCadSExpr& node) {
         }
     }
     return false;
+}
+
+bool node_is_locked(const KiCadSExpr& node) {
+    return node_has_flag(node, "locked");
 }
 
 void resolve_net_ref(const KiCadSExpr* net_node, const KiCadSExpr* net_name_node,
@@ -791,14 +796,27 @@ std::string format_via_sexpr(const KiCadVia& via, std::size_t emit_index, const 
     std::string ind2 = ind + ind;
     std::ostringstream os;
     os << ind << "(via";
-    if (via.via_type == "blind" || via.via_type == "micro") os << " " << via.via_type;
+    if (via.via_type == "blind" || via.via_type == "buried") os << " blind";
+    else if (via.via_type == "micro") os << " micro";
     os << nl;
     os << ind2 << "(at " << format_mm(via.position_um.x) << " " << format_mm(via.position_um.y) << ")" << nl;
     os << ind2 << "(size " << format_mm(via.size_um) << ")" << nl;
     os << ind2 << "(drill " << format_mm(via.drill_um) << ")" << nl;
     os << ind2 << "(layers " << quote_kicad_string(via.start_layer) << " "
        << quote_kicad_string(via.end_layer) << ")" << nl;
+    if (via.remove_unused_layers) os << ind2 << "(remove_unused_layers yes)" << nl;
+    if (via.keep_end_layers) os << ind2 << "(keep_end_layers yes)" << nl;
+    if (via.filled) os << ind2 << "(filling yes)" << nl;
+    if (via.capped) os << ind2 << "(capping yes)" << nl;
+    if (!via.backdrill_start_layer.empty() && !via.backdrill_end_layer.empty()) {
+        os << ind2 << "(backdrill";
+        if (via.backdrill_size_um > 0.0) os << " (size " << format_mm(via.backdrill_size_um) << ")";
+        os << " (layers " << quote_kicad_string(via.backdrill_start_layer) << " "
+           << quote_kicad_string(via.backdrill_end_layer) << "))" << nl;
+    }
+    if (via.free) os << ind2 << "(free yes)" << nl;
     if (via.locked) os << ind2 << "(locked yes)" << nl;
+    if (!via.padstack_raw.empty()) os << ind2 << via.padstack_raw << nl;
     if (uses_named_nets) {
         os << ind2 << "(net " << quote_kicad_string(via.net_name) << ")" << nl;
     } else {
@@ -1863,6 +1881,35 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             }
             via.uuid = read_uuid_from_node(item);
             via.locked = node_is_locked(item);
+            via.free = node_has_flag(item, "free");
+            via.remove_unused_layers = node_has_flag(item, "remove_unused_layers");
+            via.keep_end_layers = node_has_flag(item, "keep_end_layers");
+            via.filled = node_has_flag(item, "filling");
+            via.capped = node_has_flag(item, "capping");
+            if (const auto* bd = item.find("backdrill")) {
+                if (const auto* bsz = bd->find("size"); bsz && bsz->size() >= 2) {
+                    via.backdrill_size_um = bsz->number_at(1) * 1000.0;
+                }
+                if (const auto* bls = bd->find("layers"); bls && bls->size() >= 3) {
+                    via.backdrill_start_layer = bls->atom_at(1);
+                    via.backdrill_end_layer = bls->atom_at(2);
+                    // Shorten electrical span_layers by removing backdrilled layers while retaining
+                    // raw start_layer/end_layer endpoints for lossless serialization.
+                    const auto bd_layers = expand_via_span(via.backdrill_start_layer, via.backdrill_end_layer, board_copper);
+                    if (!bd_layers.empty()) {
+                        via.span_layers.erase(
+                            std::remove_if(via.span_layers.begin(), via.span_layers.end(),
+                                           [&](const std::string& ln) {
+                                               return std::find(bd_layers.begin(), bd_layers.end(), ln) != bd_layers.end();
+                                           }),
+                            via.span_layers.end());
+                    }
+                }
+            }
+            if (const auto* ps = item.find("padstack");
+                ps && ps->byte_end > ps->byte_start && ps->byte_end <= pcb.raw_text.size()) {
+                via.padstack_raw = pcb.raw_text.substr(ps->byte_start, ps->byte_end - ps->byte_start);
+            }
             resolve_net_ref(item.find("net"), nullptr, id_to_name, name_to_id,
                             via.net_id, via.net_name, saw_named_only);
             ensure_net(via.net_id, via.net_name);
@@ -3866,6 +3913,92 @@ RoutedPairView inspect_routed_diff_pair_file(const std::string& pcb_path,
         return inspect_routed_diff_pair(pcb, intent, &rules);
     }
     return inspect_routed_diff_pair(pcb, intent, nullptr);
+}
+
+KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um, bool flip_y,
+                        const KiCadPcb* target_pcb) {
+    KiCadVia v;
+    v.position_um = {pos_um.x, flip_y ? -pos_um.y : pos_um.y};
+    if (net >= 0 && static_cast<std::size_t>(net) < board.nets.size()) {
+        v.net_name = board.nets[static_cast<std::size_t>(net)].name;
+    }
+    const int nl = static_cast<int>(board.layers.size());
+    const std::vector<std::string> pcb_copper = target_pcb ? target_pcb->copper_layer_names() : std::vector<std::string>{};
+    auto canonical_layer = [&](int board_layer_idx) -> std::string {
+        const std::string dsn_name =
+            (board_layer_idx >= 0 && board_layer_idx < nl)
+                ? board.layers[static_cast<std::size_t>(board_layer_idx)].name
+                : std::string{};
+        if (target_pcb) {
+            if (!dsn_name.empty()) {
+                if (const auto* l = target_pcb->find_layer(dsn_name); l && l->is_copper) return l->canonical_name;
+                for (const auto& l : target_pcb->layers) {
+                    if (l.is_copper && !l.user_name.empty() && l.user_name == dsn_name) return l.canonical_name;
+                }
+            }
+            if (board_layer_idx >= 0 && static_cast<std::size_t>(board_layer_idx) < pcb_copper.size()) {
+                return pcb_copper[static_cast<std::size_t>(board_layer_idx)];
+            }
+        }
+        return dsn_name;
+    };
+
+    if (padstack_index < 0 || static_cast<std::size_t>(padstack_index) >= board.vias.size()) {
+        throw std::invalid_argument("make_kicad_via: invalid padstack index " + std::to_string(padstack_index));
+    }
+    const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack_index)];
+    if (vp.diameter <= 0.0 || !std::isfinite(vp.diameter)) {
+        throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has non-positive diameter");
+    }
+    v.size_um = vp.diameter;
+    // Resolve unknown drill (drill == 0 from DSN without encoded drill) using the CLI fallback
+    // while keeping drill strictly below copper diameter for fine micro-vias.
+    v.drill_um = vp.drill > 0.0 ? vp.drill : std::min(vp.diameter * 0.75, std::max(150.0, vp.diameter * 0.5));
+    if (vp.plugged_or_capped) {
+        v.filled = true;
+        v.capped = true;
+    }
+    // Match write_ses(): when a padstack has no explicit span, kind or backdrill, take legacy
+    // DSN top..bot bounds when top < bot (leaving 0/0 defaults as full-stack through copper).
+    const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.kind != ViaKind::Through ||
+                              vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
+    const LayerSpan sp =
+        (!has_explicit && vp.top >= 0 && vp.bot > vp.top && vp.bot < nl) ? LayerSpan{vp.top, vp.bot}
+                                                                         : resolve_via_span(vp, nl);
+    if (vp.kind == ViaKind::Micro) {
+        v.via_type = "micro";
+    } else if (vp.kind == ViaKind::Blind || vp.kind == ViaKind::Buried ||
+               (sp.valid(nl) && !sp.is_full_through(nl))) {
+        v.via_type = "blind";
+    } else {
+        v.via_type = "through";
+    }
+    LayerSpan eff = sp;
+    if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
+        const LayerSpan bd = normalize_span(vp.backdrill_from, vp.backdrill_to);
+        const bool valid_bd = sp.valid(nl) && bd.valid(nl) && bd.from >= sp.from && bd.to <= sp.to &&
+                              (bd.from == sp.from || bd.to == sp.to) && !(bd.from == sp.from && bd.to == sp.to);
+        if (!valid_bd) {
+            throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has invalid backdrill span");
+        }
+        v.backdrill_start_layer = canonical_layer(bd.from);
+        v.backdrill_end_layer = canonical_layer(bd.to);
+        eff = (bd.from == sp.from) ? LayerSpan{bd.to + 1, sp.to} : LayerSpan{sp.from, bd.from - 1};
+    }
+    if (sp.valid(nl)) {
+        v.start_layer = canonical_layer(sp.from);
+        v.end_layer = canonical_layer(sp.to);
+        const LayerSpan cu = eff.valid(nl) ? eff : sp;
+        for (int l = cu.from; l <= cu.to; ++l) {
+            v.span_layers.push_back(canonical_layer(l));
+        }
+    }
+    if (v.start_layer.empty() && nl > 0) {
+        v.start_layer = canonical_layer(0);
+        v.end_layer = canonical_layer(nl - 1);
+        for (int l = 0; l < nl; ++l) v.span_layers.push_back(canonical_layer(l));
+    }
+    return v;
 }
 
 }  // namespace kr

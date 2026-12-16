@@ -4493,7 +4493,9 @@ GridRouter::ScopedHistoryClear::~ScopedHistoryClear() {
 
 void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
     // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
-    if (out_of_time()) return;
+    // Plan item 66: skip through-via-only return-pair / layer-change rewrites when partial vias are
+    // active so chosen per-transition padstacks and micro-via stack spacing stay intact.
+    if (partial_vias_active_ || out_of_time()) return;
     // Negotiation history is stale once all tracks are legally placed: high history on
     // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
     // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.
@@ -4616,7 +4618,7 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
         const int n = order[i];
         order_rank[static_cast<std::size_t>(n)] = static_cast<int>(i);
         const NetPlan& plan = plans_[static_cast<std::size_t>(n)];
-        if (!plan.routable || plan.fanout || plan.via < 0) continue;
+        if (!plan.routable || plan.fanout || !net_can_via(n)) continue;
         if (states_[static_cast<std::size_t>(n)].conns.empty() || conflicts(n) > 0) continue;
         if (via_len(n).first > 0) via_nets.push_back(n);
     }

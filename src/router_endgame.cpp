@@ -777,16 +777,29 @@ void GridRouter::check_maps() const {
                 const int n = c.nodes[k];
                 const int l = node_l(n), x = node_x(n), y = node_y(n);
                 int nn = k + 1 < c.nodes.size() ? c.nodes[k + 1] : n;
-                if (node_l(nn) != l) {  // a via: a disk on every layer
-                    const double vr = p.via_stamp_r / g_, vx = 0.0;
+                if (node_l(nn) != l) {  // a via: disk on its spanned layers (all layers for through vias)
+                    double vr = p.via_stamp_r / g_;
+                    int lo = 0, hi = nl_ - 1;
+                    if (partial_vias_active_) {
+                        const int ps = resolve_conn_via_padstack(static_cast<int>(net), c, k, l, node_l(nn));
+                        const int pvi = p.partial_via_idx(ps);
+                        if (pvi >= 0) {
+                            const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(pvi)];
+                            vr = pv.stamp_r / g_;
+                            lo = pv.raw_span.from;
+                            hi = pv.raw_span.to;
+                        }
+                    }
+                    const double vx = 0.0;
                     const int r = std::min(detail::ceil_to_cell(vr + mc + vx), std::max(nx_, ny_));
                     for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
                         for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
                             const double d = len2(xx - x, yy - y);
                             if (d > vr + mc + vx + 1e-9) continue;
                             const std::size_t cc = static_cast<std::size_t>(yy) * nx_ + static_cast<std::size_t>(xx);
-                            for (int ll = 0; ll < nl_; ++ll) touch(static_cast<std::size_t>(ll) * cells + cc, cc, xx, yy, d <= vr + 1e-9);
+                            for (int ll = lo; ll <= hi; ++ll) touch(static_cast<std::size_t>(ll) * cells + cc, cc, xx, yy, d <= vr + 1e-9);
                         }
+                    if (is_stack_mid(c, k)) continue;
                     nn = n;
                 }
                 const bool narrow = c.narrow[k] || (k + 1 < c.nodes.size() && nn != n && c.narrow[k + 1]);
@@ -817,6 +830,8 @@ void GridRouter::check_maps() const {
     std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int8_t, int8_t, uint8_t, double, double>> exp_tracks;
     std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint8_t, double, double>> exp_longs;
     std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, double, double, double, double>> exp_vias;
+    std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, double, double, double, double>>
+        exp_pvias;
     for (std::size_t net = 0; net < states_.size(); ++net) {
         const bool has = !states_[net].conns.empty();
         if ((net_stamped_[net] != 0) != has) ++self_.net_boxes;
@@ -835,7 +850,14 @@ void GridRouter::check_maps() const {
                 const bool nar = c.narrow[j] != 0 || (has_seg && c.narrow[j + 1] != 0);
                 const double qhw = (nar ? w_def_ : q.w) * 0.5;
                 if (o_via) {
-                    exp_vias.emplace_back(static_cast<int32_t>(net), ul, ux, uy, q.via_dia * 0.5, q.via_drill, q.c, qhw);
+                    if (partial_vias_active_) {
+                        const PartialExactVia pev =
+                            make_partial_exact_via(static_cast<int>(net), c, j, ux, uy, ul, is_stack_mid(c, j) ? 0.0 : qhw);
+                        exp_pvias.emplace_back(pev.net, pev.l_from, pev.x, pev.y, pev.span_lo, pev.span_hi, pev.padstack,
+                                               pev.vd_half, pev.drill, pev.qc, pev.qhw);
+                    } else {
+                        exp_vias.emplace_back(static_cast<int32_t>(net), ul, ux, uy, q.via_dia * 0.5, q.via_drill, q.c, qhw);
+                    }
                 } else if (has_seg) {
                     int vl, x2, y2;
                     decode(c.nodes[j + 1], vl, x2, y2);
@@ -908,6 +930,36 @@ void GridRouter::check_maps() const {
     std::sort(got_longs.begin(), got_longs.end());
     std::sort(exp_vias.begin(), exp_vias.end());
     std::sort(got_vias.begin(), got_vias.end());
+    if (partial_vias_active_) {
+        std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, double, double, double, double>>
+            got_pvias;
+        for (std::size_t ni = 0; ni < partial_exact_vias_by_net_.size(); ++ni) {
+            for (const PartialExactVia& pev : partial_exact_vias_by_net_[ni]) {
+                if (pev.net != static_cast<int32_t>(ni)) ++self_.net_boxes;
+                got_pvias.emplace_back(pev.net, pev.l_from, pev.x, pev.y, pev.span_lo, pev.span_hi, pev.padstack,
+                                       pev.vd_half, pev.drill, pev.qc, pev.qhw);
+            }
+        }
+        std::sort(exp_pvias.begin(), exp_pvias.end());
+        std::sort(got_pvias.begin(), got_pvias.end());
+        if (exp_pvias != got_pvias) ++self_.net_boxes;
+        std::vector<std::tuple<int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, double, double, double, double>>
+            buck_pvias;
+        for (std::size_t bi = 0; bi < partial_exact_via_buckets_.size(); ++bi) {
+            const int by = static_cast<int>(bi / exact_bx_);
+            const int bx = static_cast<int>(bi % exact_bx_);
+            const bool bit = (partial_exact_via_bits_[static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6)] &
+                              (uint64_t{1} << (bx & 63))) != 0;
+            const auto& buck = partial_exact_via_buckets_[bi];
+            if (bit != !buck.empty()) ++self_.net_boxes;
+            for (const PartialExactVia& pev : buck) {
+                buck_pvias.emplace_back(pev.net, pev.l_from, pev.x, pev.y, pev.span_lo, pev.span_hi, pev.padstack,
+                                        pev.vd_half, pev.drill, pev.qc, pev.qhw);
+            }
+        }
+        std::sort(buck_pvias.begin(), buck_pvias.end());
+        if (exp_pvias != buck_pvias) ++self_.net_boxes;
+    }
     if (exp_tracks != got_tracks || exp_longs != got_longs || exp_vias != got_vias) ++self_.net_boxes;
 }
 
