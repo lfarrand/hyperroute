@@ -9,6 +9,39 @@
 
 namespace kr::grid_router {
 
+namespace {
+
+// Check whether connecting layers [conn_min, conn_max] on via padstack `ps` satisfies
+// Board::via_span_rules max_stub_layers / max_stub_um limits.
+bool via_stub_limits_ok(const Board& b, int net, int ps, int conn_min, int conn_max) {
+    const int nl = static_cast<int>(b.layers.size());
+    if (ps < 0 || static_cast<std::size_t>(ps) >= b.vias.size() || conn_min > conn_max) return false;
+    const ViaSpanRules& rules = b.via_span_rules;
+    if (!rules.enabled()) return true;
+    const ViaPadstack& vp = b.vias[static_cast<std::size_t>(ps)];
+    const LayerSpan raw = resolve_via_span(b, vp);
+    const LayerSpan eff = effective_via_span(b, vp);
+    if (!raw.valid(nl) || !eff.valid(nl)) return false;
+    if (conn_min < eff.from || conn_max > eff.to) return false;
+    const std::string nc =
+        (net >= 0 && static_cast<std::size_t>(net) < b.nets.size()) ? b.nets[static_cast<std::size_t>(net)].class_name
+                                                                    : std::string{};
+    const DrillPairRule* matched = match_drill_pair(rules, vp.kind, raw, nc, nl);
+    const int max_stub_layers =
+        (matched && matched->max_stub_layers >= 0) ? matched->max_stub_layers : rules.max_stub_layers;
+    const double max_stub_um =
+        (matched && matched->max_stub_um >= 0.0) ? matched->max_stub_um : rules.max_stub_um;
+    if (max_stub_layers < 0 && max_stub_um < 0.0) return true;
+    const int stub_layers = std::max(std::max(0, conn_min - eff.from), std::max(0, eff.to - conn_max));
+    if (max_stub_layers >= 0 && stub_layers > max_stub_layers) return false;
+    if (max_stub_um >= 0.0 && rules.dielectric_thickness_um > 0.0 &&
+        stub_layers * rules.dielectric_thickness_um > max_stub_um + 1e-3)
+        return false;
+    return true;
+}
+
+}  // namespace
+
 bool GridRouter::escape_clear(const Escape& c) const {
     auto segs_of = [](const std::vector<Vec2>& pts, double w) {
         std::vector<Shape> out;
@@ -26,8 +59,8 @@ bool GridRouter::escape_clear(const Escape& c) const {
             const ViaPadstack& vp = b_.vias[static_cast<std::size_t>(ps)];
             const LayerSpan raw = resolve_via_span(b_, vp);
             const LayerSpan eff = effective_via_span(b_, vp);
-            return {raw.valid(nl_) ? raw : LayerSpan{0, std::max(0, nl_ - 1)},
-                    eff.valid(nl_) ? eff : LayerSpan{0, std::max(0, nl_ - 1)}};
+            const LayerSpan full{0, std::max(0, nl_ - 1)};
+            return {raw.valid(nl_) ? raw : full, eff.valid(nl_) ? eff : full};
         }
         const LayerSpan full{0, std::max(0, nl_ - 1)};
         return {full, full};
@@ -35,6 +68,8 @@ bool GridRouter::escape_clear(const Escape& c) const {
     const auto [c_raw, c_eff] = c.dia > 0 ? esc_via_spans(c) : std::pair<LayerSpan, LayerSpan>{{-1, -1}, {-1, -1}};
     for (const auto& e : escapes_) {
         const auto [e_raw, e_eff] = e.dia > 0 ? esc_via_spans(e) : std::pair<LayerSpan, LayerSpan>{{-1, -1}, {-1, -1}};
+        // Unified copper (`eff_span`) and physical drill (`raw_span`) span model matching
+        // `verify.cpp` and `LaneLedger::check_candidate()`.
         const bool via_drill_overlap = c.dia > 0 && e.dia > 0 && spans_overlap(c_raw, e_raw);
         const bool via_copper_overlap = c.dia > 0 && e.dia > 0 && spans_overlap(c_eff, e_eff);
         if (via_drill_overlap && norm(c.to - e.to) < (c.drill + e.drill) / 2 + opt_.hole_to_hole_um) return false;
@@ -55,9 +90,9 @@ bool GridRouter::escape_clear(const Escape& c) const {
         auto too_close = [](double d, double req) { return d < req || d <= kZeroGap; };
         if (c.dia > 0 && e.dia > 0) {
             if (via_copper_overlap && too_close(dist_shape_shape(via, ev), need)) return false;
-            if (via_drill_overlap &&
-                (too_close(dist_point_shape(c.to, ev), c.drill / 2 + hc) ||
-                 too_close(dist_point_shape(e.to, via), e.drill / 2 + hc)))
+            if (c.drill > 0 && spans_overlap(c_raw, e_eff) && too_close(dist_point_shape(c.to, ev), c.drill / 2 + hc))
+                return false;
+            if (e.drill > 0 && spans_overlap(e_raw, c_eff) && too_close(dist_point_shape(e.to, via), e.drill / 2 + hc))
                 return false;
         }
         auto segs_vs_via = [&](const std::vector<Shape>& ss, int seg_layer, const Shape& vs, Vec2 vp, double vd,
@@ -443,8 +478,12 @@ void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<in
             }
         }
         for (int l = 0; l < nl_; ++l) {
-            const bool layer_ok =
-                (e.dia > 0) ? (via_span_valid && via_touches_layer(via_span, l)) : (l == e.layer);
+            bool layer_ok = (e.dia > 0) ? (via_span_valid && via_touches_layer(via_span, l)) : (l == e.layer);
+            // Filter non-pad-layer terminals by the transition's stub limits so routing cannot
+            // tap an intermediate barrel layer that would violate max_stub_layers / max_stub_um.
+            if (layer_ok && e.is_lane && e.dia > 0 && l != e.layer &&
+                !via_stub_limits_ok(b_, e.net, p.via, std::min(e.layer, l), std::max(e.layer, l)))
+                layer_ok = false;
             if (layer_ok && exact_ok(cx, e.net, l, e.to, e.to, w)) add.push_back(static_cast<int>(idx(l, vx, vy)));
         }
     }
@@ -687,6 +726,7 @@ void GridRouter::finish_escapes(RouteResult& res) {
         if (!e.is_lane && e.dia > 0) ++via_escapes;
         if (e.nodes.empty() || states_[e.net].routed == 0) continue;
         bool used_same = false, used_other = false, used_lane = false;
+        int other_min = nl_, other_max = -1;
         std::vector<Vec2> same_hits, lane_hits;
         std::unordered_set<int> node_set, lane_node_set;
         if (e.is_lane) {
@@ -706,6 +746,8 @@ void GridRouter::finish_escapes(RouteResult& res) {
                 lane_hits.push_back(center(node_x(n), node_y(n)));
             } else if (node_l(n) != e.layer) {
                 used_other = true;
+                other_min = std::min(other_min, node_l(n));
+                other_max = std::max(other_max, node_l(n));
             } else {
                 used_same = true;
                 same_hits.push_back(center(node_x(n), node_y(n)));
@@ -749,8 +791,11 @@ void GridRouter::finish_escapes(RouteResult& res) {
                     const auto& w = nr_now.wires[wi];
                     if (w.layer == e.layer || !via_spans_layer(plans_[e.net].via, w.layer)) continue;
                     for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
-                        if (dist_shape_shape(vs, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5)) <= 1e-6)
+                        if (dist_shape_shape(vs, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5)) <= 1e-6) {
                             used_other = true;
+                            other_min = std::min(other_min, w.layer);
+                            other_max = std::max(other_max, w.layer);
+                        }
                 }
             }
         }
@@ -759,21 +804,45 @@ void GridRouter::finish_escapes(RouteResult& res) {
         if (e.is_lane) {
             if (used_lane && e.lane_layer >= 0 && e.lane_pts.size() >= 2) {
                 if (e.dia > 0) {
-                    const std::vector<Vec2> trimmed =
-                        safe_trim_for_copper(nr_now, nw, nv, e.lane_layer, e.lane_pts, e.width, lane_hits);
-                    res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
-                    res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
-                    res.nets[e.net].wires.push_back({e.lane_layer, e.width, trimmed});
-                    e.lane_used_via = true;
+                    const int cmin = std::min({e.layer, e.lane_layer, other_min});
+                    const int cmax = std::max({e.layer, e.lane_layer, other_max});
+                    if (!via_stub_limits_ok(b_, e.net, plans_[e.net].via, cmin, cmax)) {
+                        if (used_same) {
+                            const std::vector<Vec2> trimmed =
+                                safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);
+                            res.nets[e.net].wires.push_back({e.layer, e.width, trimmed});
+                        } else {
+                            e.used = false;
+                        }
+                    } else {
+                        const std::vector<Vec2> trimmed =
+                            safe_trim_for_copper(nr_now, nw, nv, e.lane_layer, e.lane_pts, e.width, lane_hits);
+                        res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+                        res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+                        res.nets[e.net].wires.push_back({e.lane_layer, e.width, trimmed});
+                        e.lane_used_via = true;
+                    }
                 } else {
                     const std::vector<Vec2> trimmed =
                         safe_trim_for_copper(nr_now, nw, nv, e.lane_layer, e.lane_pts, e.width, lane_hits);
                     res.nets[e.net].wires.push_back({e.lane_layer, e.width, trimmed});
                 }
             } else if (e.dia > 0 && used_other) {
-                res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
-                res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
-                e.lane_used_via = true;
+                const int cmin = std::min(e.layer, other_min);
+                const int cmax = std::max(e.layer, other_max);
+                // Revalidate retained via against stub limits after trimming (e.g. if smoothing
+                // touched an intermediate layer, never emit a stub-violating via).
+                if (via_stub_limits_ok(b_, e.net, plans_[e.net].via, cmin, cmax)) {
+                    res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
+                    res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+                    e.lane_used_via = true;
+                } else if (used_same) {
+                    const std::vector<Vec2> trimmed =
+                        safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);
+                    res.nets[e.net].wires.push_back({e.layer, e.width, trimmed});
+                } else {
+                    e.used = false;
+                }
             } else {
                 const std::vector<Vec2> trimmed =
                     safe_trim_for_copper(nr_now, nw, nv, e.layer, e.pts, e.width, same_hits);

@@ -597,14 +597,26 @@ public:
         }
         if (c.has_via) {
             const Shape via_s = Shape::circle(c.via_pos, c.via_dia * 0.5);
-            if (c_raw_span.is_full_through(nl) && is_through_only_board(b_)) {
+            if (c_raw_span.is_full_through(nl) && c_eff_span.is_full_through(nl) && is_through_only_board(b_)) {
                 if (!checker_.clear(c.net, -1, true, via_s, c.via_drill)) return false;
             } else {
-                // Span-aware static check: test only layers inside the via's physical barrel so
-                // disjoint-layer obstacles (e.g. a B.Cu-only pad/keepout under an F.Cu..In1.Cu
-                // blind via) never block a legal partial-span escape.
-                for (int l = c_raw_span.from; l <= c_raw_span.to; ++l)
-                    if (!checker_.clear(c.net, l, true, via_s, c.via_drill)) return false;
+                // Span-aware static check matching verify.cpp:
+                // - Effective copper span: check full annular diameter + drill clearance.
+                // - Backdrilled layers (raw_span \ eff_span): copper annulus was removed, so check
+                //   only physical drill-hole clearance, edge/keepouts, and hole-to-hole spacing.
+                const double c_clr_st = net_clr_[static_cast<std::size_t>(c.net)];
+                const double hc_st = opt_.hole_clearance_um;
+                const double h2h_st = opt_.hole_to_hole_um;
+                const Shape drill_s = Shape::circle(c.via_pos, c.via_drill * 0.5);
+                for (int l = c_raw_span.from; l <= c_raw_span.to; ++l) {
+                    if (via_touches_layer(c_eff_span, l)) {
+                        if (!checker_.clear(c.net, l, true, via_s, c.via_drill)) return false;
+                    } else {
+                        if (!backdrill_layer_static_clear(c.net, l, c.via_pos, drill_s, c.via_drill, c_clr_st, hc_st,
+                                                          h2h_st))
+                            return false;
+                    }
+                }
             }
         }
         for (std::size_t i = 0; i + 1 < c.lane_pts.size(); ++i) {
@@ -626,6 +638,8 @@ public:
                 cand.bb.y1 + inflate < ec.bb.y0 || ec.bb.y1 + inflate < cand.bb.y0)
                 continue;
 
+            // Unified copper (`eff_span`) and physical drill (`raw_span`) span model matching
+            // static checking above and `verify_routes_span_aware()` in `src/verify.cpp`.
             const bool via_drill_overlap = c.has_via && e.has_via && spans_overlap(c_raw_span, ec.via_raw_span);
             const bool via_copper_overlap = c.has_via && e.has_via && spans_overlap(c_eff_span, ec.via_eff_span);
 
@@ -649,9 +663,11 @@ public:
             const double need = std::max(c_clr, ec.clr);
             if (c.has_via && e.has_via) {
                 if (via_copper_overlap && too_close_dist(dist_shape_shape(cand.via, ec.via), need)) return false;
-                if (via_drill_overlap &&
-                    ((c.via_drill > 0.0 && too_close_dist(dist_point_shape(c.via_pos, ec.via), 0.5 * c.via_drill + hc)) ||
-                     (e.via_drill > 0.0 && too_close_dist(dist_point_shape(e.via_pos, cand.via), 0.5 * e.via_drill + hc))))
+                if (c.via_drill > 0.0 && spans_overlap(c_raw_span, ec.via_eff_span) &&
+                    too_close_dist(dist_point_shape(c.via_pos, ec.via), 0.5 * c.via_drill + hc))
+                    return false;
+                if (e.via_drill > 0.0 && spans_overlap(ec.via_raw_span, c_eff_span) &&
+                    too_close_dist(dist_point_shape(e.via_pos, cand.via), 0.5 * e.via_drill + hc))
                     return false;
             }
 
@@ -711,6 +727,65 @@ public:
     double net_clearance(int net) const { return net_clr_[static_cast<std::size_t>(net)]; }
 
 private:
+    // Exact static check on a backdrilled layer (raw_span \ eff_span) where the annular copper
+    // ring was removed and only the physical drill bore remains, matching `verify.cpp`.
+    bool backdrill_layer_static_clear(int net, int layer, Vec2 vpos, const Shape& drill_s, double drill, double c_clr,
+                                      double hc, double h2h) const {
+        if (!b_.boundaries.empty() && !b_.inside_outline(vpos)) return false;
+        for (const auto& poly : b_.boundaries)
+            for (std::size_t i = 0; i < poly.size(); ++i)
+                if (too_close_dist(dist_shape_shape(drill_s, Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0)),
+                                   opt_.edge_clearance_um))
+                    return false;
+        for (const auto& cutout : b_.cutouts)
+            if (too_close_dist(dist_shape_shape(drill_s, cutout), opt_.edge_clearance_um)) return false;
+        for (const auto& ko : b_.keepouts) {
+            if (ko.layer >= 0 && ko.layer != layer) continue;
+            if (ko.kind == Keepout::Kind::Wire || ko.kind == Keepout::Kind::Mask) continue;
+            if (ko.allowed_net == net && net >= 0) continue;
+            if (too_close_dist(dist_shape_shape(drill_s, ko.shape), c_clr)) return false;
+            if (drill > 0.0 && too_close_dist(dist_point_shape(vpos, ko.shape), 0.5 * drill + hc)) return false;
+        }
+        for (const auto& pad : b_.pads) {
+            if (pad.net == net && net >= 0) continue;
+            for (const auto& cs : pad.copper) {
+                if (cs.layer >= 0 && cs.layer != layer) continue;
+                if (drill > 0.0 && too_close_dist(dist_point_shape(vpos, cs.shape), 0.5 * drill + hc)) return false;
+            }
+        }
+        for (const auto& pc : b_.pad_clearances) {
+            const double floor_hc = std::max(hc, pc.floor + opt_.clearance_margin_um);
+            for (const auto& hole : pc.holes)
+                if (drill > 0.0 && too_close_dist(dist_point_shape(vpos, hole), 0.5 * drill + h2h)) return false;
+            if (pc.net == net && net >= 0) continue;
+            for (const auto& cs : pc.copper) {
+                if (cs.layer >= 0 && cs.layer != layer) continue;
+                if (drill > 0.0 && too_close_dist(dist_point_shape(vpos, cs.shape), 0.5 * drill + floor_hc))
+                    return false;
+            }
+        }
+        for (const auto& fw : b_.fixed_wires) {
+            if (fw.layer != layer || (fw.net == net && net >= 0)) continue;
+            for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+                const Shape seg = Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5);
+                if (drill > 0.0 && too_close_dist(dist_point_shape(vpos, seg), 0.5 * drill + hc)) return false;
+            }
+        }
+        for (const auto& fv : b_.fixed_vias) {
+            if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) continue;
+            const ViaPadstack& fvp = b_.vias[static_cast<std::size_t>(fv.padstack)];
+            const LayerSpan fraw = resolve_via_span(b_, fv);
+            const LayerSpan feff = (fv.layer_from >= 0 || fv.layer_to >= 0) ? fraw : effective_via_span(b_, fvp);
+            if (via_touches_layer(fraw, layer) && drill > 0.0 && fvp.drill > 0.0 &&
+                too_close_dist(dist2(vpos, fv.pos), 0.5 * (drill + fvp.drill) + h2h))
+                return false;
+            if (fv.net != net && via_touches_layer(feff, layer) && drill > 0.0 &&
+                too_close_dist(dist_point_shape(vpos, Shape::circle(fv.pos, fvp.diameter * 0.5)), 0.5 * drill + hc))
+                return false;
+        }
+        return true;
+    }
+
     struct Cached {
         Box bb;
         double clr = 0.0;
@@ -1488,13 +1563,17 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                 }
 
                 // Step 3: Dogbone via + directional escape lane on a preferred signal layer != pad_layer.
-                if (gp.pad_layer < 0 || gp.via_padstack < 0) continue;
+                if (gp.pad_layer < 0) continue;
 
                 // Candidate escape layers: inner/other signal layers first, rotated by ring depth.
+                // If the net has no via padstack (e.g. single-layer board), leave `esc_layers` empty
+                // so interior balls fall through cleanly to Step 4's zero-via same-layer corridor.
                 std::vector<int> esc_layers;
-                for (int l : pref_layers)
-                    if (l != gp.pad_layer && via_allows(board, gp.via_padstack, gp.net, gp.pad_layer, l))
-                        esc_layers.push_back(l);
+                if (gp.via_padstack >= 0) {
+                    for (int l : pref_layers)
+                        if (l != gp.pad_layer && via_allows(board, gp.via_padstack, gp.net, gp.pad_layer, l))
+                            esc_layers.push_back(l);
+                }
 
                 // Rotate layer preference by ring depth so consecutive rings naturally spread across layers.
                 if (!esc_layers.empty()) {
@@ -1544,7 +1623,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                                 const int corr_t = static_cast<int>(corr64);
                                 // Try ordered exit first (when enabled), then straight exit on the same plane `outer_l`.
                                 const int try_exits[2][2] = {
-                                    {outer_l, want_exit_t},
+                                    {outer_l, ordered_exits ? want_exit_t : corr_t},
                                     {outer_l, corr_t},
                                 };
                                 const int n_try = ordered_exits ? 2 : 1;
@@ -1563,16 +1642,27 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                         }
                     }
                 }
-                // Step 4: If all dogbone via sites failed (e.g. forbidden via-in-pad or drill-pair
-                // rule), fall back to a zero-via same-layer corridor escape when clearance allows.
+                // Step 4: If all dogbone via sites failed or the net has no via padstack (e.g.
+                // single-layer / no-via BGA, forbidden via-in-pad, or drill-pair rule), fall back
+                // to a zero-via same-layer corridor escape (trying mid-pitch offsets to weave
+                // between outer-ring pads) when clearance allows.
                 if (!placed && gp.pad_layer >= 0) {
-                    const int64_t z_offs[3] = {0, ch64, -ch64};
+                    const double trans_pitch = horiz ? reg.pitch_y : reg.pitch_x;
+                    const int64_t half_p =
+                        trans_pitch > 0.0
+                            ? std::clamp<int64_t>(detail::floor_to_cell(0.5 * trans_pitch / gr.g + 0.5), ch64,
+                                                  static_cast<int64_t>(dim_t))
+                            : ch64;
+                    const std::array<int64_t, 5> z_offs = {{half_p, -half_p, 0, ch64, -ch64}};
                     for (int64_t lat : z_offs) {
                         if (placed) break;
                         const int64_t corr64 = static_cast<int64_t>(corr_base) + lat;
                         if (corr64 < 0 || corr64 >= dim_t) continue;
                         const int corr_t = static_cast<int>(corr64);
-                        const int try_exits[2][2] = {{outer_l, want_exit_t}, {outer_l, corr_t}};
+                        const int try_exits[2][2] = {
+                            {outer_l, ordered_exits ? want_exit_t : corr_t},
+                            {outer_l, corr_t},
+                        };
                         const int n_try = ordered_exits ? 2 : 1;
                         for (int k = 0; k < n_try && !placed; ++k) {
                             PlannedEscapeLane cand;
