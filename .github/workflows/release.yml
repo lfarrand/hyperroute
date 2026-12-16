@@ -72,16 +72,20 @@ jobs:
           cp tools/kicad_roundtrip.py dist/plugin/hyperroute/
           cp "$BIN" dist/plugin/hyperroute/bin/
           # The IPC plugin (KiCad 9 and later) goes to another KiCad folder than the SWIG one,
-          # so it carries its own copy of the router and of the shared tools.
+          # so it carries its own copy of the router and of the shared tools: every module of
+          # tools/ its files import (IPC_SHARED in tools/check_release_zip.py, which fails the
+          # next step when a file here imports one that was not copied).
           cp kicad_plugin/hyperroute_ipc/*.py kicad_plugin/hyperroute_ipc/*.png kicad_plugin/hyperroute_ipc/plugin.json \
             kicad_plugin/hyperroute_ipc/requirements.txt dist/plugin/hyperroute_ipc/
-          cp tools/kicad_roundtrip.py tools/session_copper.py dist/plugin/hyperroute_ipc/
+          cp tools/board_fact_verify.py tools/connectivity_diff.py tools/connectivity_score.py \
+            tools/kicad_roundtrip.py tools/session_copper.py dist/plugin/hyperroute_ipc/
           cp "$BIN" dist/plugin/hyperroute_ipc/bin/
           cd dist
           python -c "import shutil; shutil.make_archive('hyperroute-$TAG-${{ matrix.name }}', 'zip', 'cli'); shutil.make_archive('hyperroute-kicad-plugin-$TAG-${{ matrix.name }}', 'zip', 'plugin')"
       - name: Check both zips, and run the binary inside each
         # Each kind holds different files (the plugin zip has no README); the binary is unpacked
-        # from the zip and must print the version, on the platform it was built for.
+        # from the zip and must print the version, on the platform it was built for. The IPC
+        # plugin is unpacked too and every module of it imported, with only the zip to answer.
         shell: bash
         run: python tools/check_release_zip.py --run dist/*.zip
       - uses: actions/upload-artifact@v7
