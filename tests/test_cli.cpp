@@ -12,6 +12,7 @@
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/router.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/version.hpp"
 
@@ -454,9 +455,28 @@ TEST_CASE("cli: escape planner switch", "[cli][escape]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());
     std::string out = d.at("board.ses");
+    CHECK(RouterOptions{}.escape_planner);
+    CHECK(cli({"--input", dsn, "--output", out}).code == 0);
+    const std::string ses_def = read_file(out);
     CHECK(cli({"--input", dsn, "--output", out, "--escape-planner"}).code == 0);
+    CHECK(read_file(out) == ses_def);
+    CHECK(cli({"--input", dsn, "--output", out, "--no-escape-planner", "--escape-planner"}).code == 0);
+    CHECK(read_file(out) == ses_def);
     CHECK(cli({"--input", dsn, "--output", out, "--escape-planner", "--no-escape-planner"}).code == 0);
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--escape-planner"));
+    CHECK_THAT(cli({"--help"}).out, ContainsSubstring("default on; --no-escape-planner turns it off"));
+
+    // Step C9: default CLI enables escape_planner, --no-escape-planner disables it, and
+    // --no-escape-planner followed by --escape-planner re-enables it (verified via --save-plan).
+    const std::string plan_def = d.at("ep_def.json");
+    const std::string plan_off = d.at("ep_off.json");
+    const std::string plan_ovr = d.at("ep_ovr.json");
+    CHECK(cli({"--save-plan", plan_def}).code == kExitOk);
+    CHECK_THAT(read_file(plan_def), ContainsSubstring("\"escape_planner\": true"));
+    CHECK(cli({"--save-plan", plan_off, "--no-escape-planner"}).code == kExitOk);
+    CHECK_THAT(read_file(plan_off), ContainsSubstring("\"escape_planner\": false"));
+    CHECK(cli({"--save-plan", plan_ovr, "--no-escape-planner", "--escape-planner"}).code == kExitOk);
+    CHECK_THAT(read_file(plan_ovr), ContainsSubstring("\"escape_planner\": true"));
 }
 
 TEST_CASE("cli: negotiation tuning options", "[cli]") {

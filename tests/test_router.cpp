@@ -1871,11 +1871,13 @@ TEST_CASE("router: no escape is kept for pins existing copper already connects (
 
 TEST_CASE("router: the escape planner gives fine-pitch pins a stub and via, kept where used", "[router][escape]") {
     Board b = read_dsn(make_dsn(quad_part(15000, 15000, 6000, /*bottom_targets=*/true)));
+    CHECK(RouterOptions{}.escape_planner);
     RouterOptions off = opts();
+    off.escape_planner = false;
     RouteResult r0 = route_board(b, off);
     CHECK_FALSE(has_note(r0, "escape planner"));
     RouterOptions on = opts();
-    on.escape_planner = true;
+    CHECK(on.escape_planner);
     on.threads = 1;
     RouteResult r1 = route_board(b, on);
     for (const auto& n : r1.notes) UNSCOPED_INFO(n);
