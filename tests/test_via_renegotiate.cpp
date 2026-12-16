@@ -706,6 +706,7 @@ TEST_CASE("prune unroutable: reroute_all skips pruned conflict-free partial nets
     // NOT be re-queued in pass 3+ once its reachable leg is routed and conflict-free.
     RouterOptions opt;
     opt.edge_clearance_um = 300;
+    opt.wide_batch = false;
     opt.self_check = true;
     opt.prune_unroutable = true;
     opt.reroute_all = true;

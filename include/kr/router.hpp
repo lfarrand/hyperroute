@@ -119,7 +119,7 @@ struct RouterOptions {
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
     // block other nets.
     std::vector<std::string> skip_nets;
-    int max_iterations = 40;          // negotiation passes
+    int max_iterations = 20;          // negotiation passes (20 for wide-batch default; sequential defaults to 40)
     int stall_iterations = 6;         // stop negotiating after this many passes without fewer conflicts (0 = never)
     // Step S12 (plan item 40, decision 32): sequential negotiation marginal-yield stop rule
     // (yield_w4_m40M_p10). Stops sequential negotiation (not wide_batch) at the end of pass
@@ -254,9 +254,9 @@ struct RouterOptions {
     // Plan item 64: true Jacobi wide-batch CPU routing (per-context own-stamp subtraction, K=4
     // hash-partitioned negotiation waves with wave-0 power-net co-scheduling and small-tail
     // fallback, batched second_chance with parallel reverse-clearance retries, and batched
-    // cleanup). Opt-in; changes routes relative to sequential negotiation and stays deterministic
-    // independent of thread count.
-    bool wide_batch = false;
+    // cleanup). Default on (Step S8); stays deterministic independent of thread count. Set
+    // false (--no-wide-batch) for sequential negotiation.
+    bool wide_batch = true;
     // Plan item 77 (Step MC5): opt-in single-CCD deterministic sharded-ownership parallel A*
     // inside slow solo default-class searches (> 100,000 expansions). Partitions the open list
     // and node ownership across Q = 8 fixed 2D shards on up to 8 physical cores sharing one L3

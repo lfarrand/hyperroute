@@ -194,15 +194,16 @@ def _child(node, name):
     return None
 
 
-def _wire(node, scale):
+def _wire(node, scale, canonicalize=True):
     """A (wire ...) list as a comparable item in session units: its path with the direction
-    made canonical, or the raw list for a shape that is not a path."""
+    made canonical (when canonicalize is True) or in original session order, or the raw list
+    for a shape that is not a path."""
     shape = node[1] if len(node) > 1 and isinstance(node[1], list) else None
     if shape and shape[0] in ("path", "polyline_path") and len(shape) >= 7 and len(shape) % 2 == 1 \
             and not any(isinstance(t, list) for t in shape):
         nums = [_llround(float(c) * scale) for c in shape[3:]]
         pts = tuple(zip(nums[0::2], nums[1::2]))
-        return ("wire", shape[1], _llround(float(shape[2]) * scale), min(pts, pts[::-1]))
+        return ("wire", shape[1], _llround(float(shape[2]) * scale), min(pts, pts[::-1]) if canonicalize else pts)
     return ("shape", json.dumps(shape, sort_keys=True))
 
 
@@ -231,7 +232,7 @@ def dsn_items(dsn_text):
     return out
 
 
-def session_items(ses_text):
+def session_items(ses_text, canonicalize=True):
     """({net: [item]}, {padstack: (diameter, [layers])}) of a session, in its own units."""
     out, padstacks = {}, {}
     lib = section(ses_text, "library_out")
@@ -248,7 +249,7 @@ def session_items(ses_text):
         items = out.setdefault(node[1], [])
         for c in node[2:]:
             if isinstance(c, list) and c[0] in ("wire", "via"):
-                items.append(_wire(c, 1.0) if c[0] == "wire" else _via(c, 1.0))
+                items.append(_wire(c, 1.0, canonicalize=canonicalize) if c[0] == "wire" else _via(c, 1.0))
     return out, padstacks
 
 

@@ -926,6 +926,7 @@ TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
     };
     for (int iters : {1, 40}) {
         RouterOptions o = opts();
+        o.wide_batch = false;
         o.max_iterations = iters;
         o.cleanup = false;
         RouteResult off = route_board(b, o);
@@ -4393,6 +4394,7 @@ TEST_CASE("router: sequential negotiation marginal-yield stop rule (Step S12)", 
 
     auto make_opt = []() {
         RouterOptions o = opts();
+        o.wide_batch = false;
         o.stall_iterations = 0;  // isolate the marginal-yield rule from stall_iterations
         o.max_iterations = 8;
         o.yield_stop_window = 2;

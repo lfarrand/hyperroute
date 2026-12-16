@@ -481,6 +481,31 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(code2, 0)
         self.assertIn("sample10-rules.kicad_pcb", buf2.getvalue())
 
+    def test_import_ses_preserves_wire_endpoint_orientation(self):
+        # Regression: sc.session_items(canonicalize=True) reversed segments with end < start in
+        # DSN coords, moving KiCad DRC item positions on unchanged existing tracks.
+        with open(self.pcb10, encoding="utf-8") as f:
+            board_text = f.read()
+        ses = (
+            "(session test.ses\n"
+            "  (base_design test.dsn)\n"
+            "  (routes\n"
+            "    (resolution um 10)\n"
+            "    (parser (host_cad \"hyperroute\"))\n"
+            "    (library_out)\n"
+            "    (network_out\n"
+            "      (net SIG_A\n"
+            "        (wire (path F.Cu 2500 1473200 -704850 1452880 -725170))\n"
+            "        (wire (path F.Cu 2500 1452880 -725170 1452880 -864870))\n"
+            "      )\n"
+            "    )\n"
+            "  )\n"
+            ")\n"
+        )
+        out = ns.import_ses_text(board_text, ses, board_path=self.pcb10)
+        self.assertIn("(segment (start 147.32 70.485) (end 145.288 72.517)", out)
+        self.assertIn("(segment (start 145.288 72.517) (end 145.288 86.487)", out)
+
 
 class LiveNoSwigIntegration(unittest.TestCase):
     """Live KiCad 10.0.8 integration tests running in a fresh subprocess with pcbnew blocked."""
