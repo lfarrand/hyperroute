@@ -27,9 +27,30 @@ and current-driven copper sizing:
 4. **Emission & Verification:** Native KiCad `(zone ...)` outlines with thermal reliefs (and a
    solid-connect option for high-current pads), off-layer pad taps via short stubs and power
    vias (with optional hierarchical shared plane-via clustering `--plane-share R` for
-   low-current pads, respecting per-pad IPC-2152 ampacity), and automated KiCad `10.0.8` zone
-   refill and DRC verification (`0` isolated or starved pads, `0` new DRC, auditing thermal
-   spokes, vias, and pour necks).
+   low-current pads, respecting per-pad IPC-2152 ampacity; `--plane-solid-nets` controls KiCad
+   zone pad-connection style only and does not disable `--plane-share`), and automated KiCad
+   `10.0.8` zone refill and DRC verification (`0` isolated or starved pads, `0` new DRC,
+   auditing thermal spokes, vias, and pour necks).
+5. **Production Hardening (PR 3, `P0-1`–`P2-7`):**
+   - **Post-route pour-island flood-fill & automatic bridge stitching (`P0-1`):** Every emitted
+     zone is rasterized against surviving foreign copper, drills, keepouts, sibling zones, and
+     thermal-relief moats, unioned across layers using span-aware via connectivity and exact
+     copper intersection, and deterministically bridged (1-via cross-layer, 1-layer/2-layer
+     octilinear A* tracks, or last-resort via-in-same-net-SMD-pad stitch, each verified against
+     `verify_routes()` with rollback). Nets with any unbridged pad island are marked incomplete.
+   - **Disjoint multi-rail splits & soft inner split-plane transit (`P0-2`, `P0-3`):** Split
+     outlines strictly forbid eroded clearance-buffer re-fill and open enclosed holes via a
+     pad-avoiding slit so surrounded rails are preserved; dedicated whole-board reference planes
+     (such as `GND` on `In1.Cu`) remain track-free (`WireKeepout`), while inner split/local
+     layers accept bounded soft-penalized escape routing verified afterward by `P0-1`, and tiny
+     scattered auto-split slivers are left to trace routing.
+   - **Pre-flight starved-thermal solid upgrade (`P1-4`):** Direct thermal-relief pads with
+     `< 2` unobstructed cardinal spokes reaching the main connected pour body are upgraded to
+     lossless per-pad `(zone_connect 2)` overrides disambiguated by physical pad position.
+   - **Safe 2-layer `--auto-planes` outer `GND` pour (`P2-7`):** On 2-layer boards,
+     `--auto-planes` attempts an automatic `B.Cu` `GND` pour gated on `>= 25%` surviving
+     coverage and `0` unbridged `P0-1` islands, cleanly rolling back to normal trace routing
+     (and stripping unsafe pours on early stop/cancellation) otherwise.
 
 ## Identify terminals before assigning current
 
