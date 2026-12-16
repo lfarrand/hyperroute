@@ -11,8 +11,10 @@ Each row is a connection KiCad counts open (off-board edges are left out, as the
 them out), with gap_report's cause, how it was found and its group, and for every pad whose
 explanation gap_report joined to it: the router's `--explain-unrouted` fields, the pad's
 footprint, type and layer, the centre-to-centre pitch and copper gap to the nearest pad of
-another number on the same footprint (gap_report's `fine_pitch` measure), and the board's
-default track + 2 x clearance. Coordinates are KiCad's (y down), in mm.
+another number on the same footprint (gap_report's `fine_pitch` measure), the board's default
+track + 2 x clearance, and `rows_from_edge`: how many pad pitches the pad's centre lies inside
+the box of its footprint's pad centres (0 for the outer row of a ball grid and for every pad of
+a part with pads on its rim only). Coordinates are KiCad's (y down), in mm.
 
 A board with an error in GAPS.json, or a pad that cannot be found on the routed board, stops the
 script: nothing is filled in.
@@ -48,6 +50,25 @@ def nearest_gap(pcbnew, pad, neighbours):
     return round(pitch / 1000), round(gap / 1000)
 
 
+def rows_from_edge(part, pad, neighbours, pitch_um):
+    """Pad pitches between the pad's centre and the nearest side of the box of the footprint's
+    pad centres, in the footprint's own axes. None without a pitch."""
+    if not pitch_um:
+        return None
+    angle = math.radians(part.GetOrientationDegrees())
+    origin = part.GetPosition()
+
+    def local(p):
+        dx, dy = p.GetPosition().x - origin.x, p.GetPosition().y - origin.y
+        return dx * math.cos(angle) - dy * math.sin(angle), dx * math.sin(angle) + dy * math.cos(angle)
+
+    points = [local(p) for p in neighbours]
+    x, y = local(pad)
+    inside = min(x - min(px for px, _ in points), max(px for px, _ in points) - x,
+                 y - min(py for _, py in points), max(py for _, py in points) - y)
+    return int(round(inside / (pitch_um * 1000)))
+
+
 def pad_facts(pcbnew, board, report, space, dsn_text):
     """{(net, "REF-PIN"): facts} for every pad of the routed board, keyed as gap_report keys them."""
     keyed, _, _ = gap_report.pad_evidence(pcbnew, board, report, space, dsn=dsn_text)
@@ -63,7 +84,8 @@ def pad_facts(pcbnew, board, report, space, dsn_text):
                 ref=part.GetReference(), footprint=str(part.GetFPID().GetLibItemName()),
                 pad_type=types[pad.GetAttribute()], pads_on_footprint=len(neighbours),
                 pad_layers=layers[0] if len(layers) == 1 else "through",
-                pitch_um=pitch, gap_um=gap, off_board=off))
+                pitch_um=pitch, gap_um=gap, rows_from_edge=rows_from_edge(part, pad, neighbours, pitch),
+                off_board=off))
     return facts
 
 
@@ -111,7 +133,7 @@ def board_rows(pcbnew, name, detail, folder):
 
 def csv_rows(rows):
     head = ["board", "n", "net", "cause", "how", "group", "stripped_pour_net", "match", "pad", "footprint",
-            "pad_type", "pad_layers", "pitch_um", "gap_um", "space_um", "kind", "conflict_cells",
+            "pad_type", "pad_layers", "pitch_um", "gap_um", "space_um", "rows_from_edge", "kind", "conflict_cells",
             "reverse_cells", "path_mm", "path_vias", "max_history", "x_mm", "y_mm", "blockers", "stage",
             "endpoints"]
     yield head

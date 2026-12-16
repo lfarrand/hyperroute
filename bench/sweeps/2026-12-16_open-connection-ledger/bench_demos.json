@@ -619,7 +619,7 @@
   ],
   "label": "hyperroute",
   "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
-  "dsn_sha256": "31b3e1741b7d83be50939fb0a94ca0a71a60ae642784fcc265337da8a8aedffd"
+  "dsn_body_sha256": "bd702de0ac09856362d26ccdd5fd781f0f1678347978e17c22f1a06de1568c14"
  },
  {
   "board": "interf_u",
@@ -2121,7 +2121,7 @@
   ],
   "label": "hyperroute",
   "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
-  "dsn_sha256": "d5a5161ab2bb5074acc84eeac43bb502e8fc858bf5aacff5fec2dc7081a60ce1"
+  "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541"
  },
  {
   "board": "pic_programmer",
@@ -2947,7 +2947,7 @@
   ],
   "label": "hyperroute",
   "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
-  "dsn_sha256": "36152e440726b3e34f2f08e875cd951bb4a5f707d4ac15c4076ef44432dfa4e9"
+  "dsn_body_sha256": "c328c96a8b90b0b042b6f06075e5b1e28530268fcf3e78c4cd23928665be0f27"
  },
  {
   "board": "StickHub",
@@ -4324,7 +4324,7 @@
   ],
   "label": "hyperroute",
   "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
-  "dsn_sha256": "01273ca6dcbc565340942c00366c2bf10739ed25a97345beb4e5399487f1ca61"
+  "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d"
  },
  {
   "board": "multichannel_mixer-unrouted",
@@ -6057,7 +6057,7 @@
   ],
   "label": "hyperroute",
   "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
-  "dsn_sha256": "f8a9da02df4f048644c52bbe522243b8bb33845ecc9dd202da8672048c62e667"
+  "dsn_body_sha256": "16e9cfb5f63f0330b4101c05fbca3f6003808b957ef2836dde639c9d2382b8ab"
  },
  {
   "board": "complex_hierarchy",
@@ -6908,7 +6908,7 @@
   ],
   "label": "hyperroute",
   "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
-  "dsn_sha256": "c3890d6ef9962c913089765839bfdc1e2c7dc14255ba77803443f92c126485e2"
+  "dsn_body_sha256": "645f9c7c46b11ce8174227e078c03145a9ac32e2f06fa5e3231357150761338e"
  },
  {
   "board": "kit-dev-coldfire-xilinx_5213",
@@ -8532,7 +8532,7 @@
   ],
   "label": "hyperroute",
   "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
-  "dsn_sha256": "e3e48cbf309771aa93d9206f443e02f986521ab23e50a5a5aed7a5111ee21bad"
+  "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a"
  },
  {
   "board": "video",
@@ -11126,6 +11126,6 @@
   ],
   "label": "hyperroute",
   "ses_sha256": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665",
-  "dsn_sha256": "f81af48e4eb2e51d4da871d606f297d9a2f7e40ebfbea69693b5d3ce583ba395"
+  "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481"
  }
 ]

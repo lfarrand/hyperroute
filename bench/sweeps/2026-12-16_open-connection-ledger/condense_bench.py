@@ -11,8 +11,10 @@ Every row is kept as bench.py wrote it, except:
     `router.unrouted_details`);
   - `router.phases[].via_attempts` and `router.phases[].repeats` are dropped (per-stretch and
     per-repeat detail of the via-reduction phases, most of the file's bytes).
-Two fields are added per row: `ses_sha256` and `dsn_sha256`, the SHA-256 of BOARD.ses and
-BOARD.dsn in BENCH_OUT_DIR. A row whose session or DSN is missing stops the script.
+Two fields are added per row: `ses_sha256`, the SHA-256 of BOARD.ses in BENCH_OUT_DIR, and
+`dsn_body_sha256`, that of BOARD.dsn without its first line (KiCad writes the file's own path
+there, so the whole file differs between two output folders). A row whose session or DSN is
+missing stops the script.
 """
 import hashlib
 import json
@@ -27,6 +29,11 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def dsn_body_sha256(path):
+    """SHA-256 of a DSN after its first line, which holds the path KiCad exported it to."""
+    return hashlib.sha256(Path(path).read_bytes().split(b"\n", 1)[1]).hexdigest()
+
+
 def condense(rows, out_dir):
     out = []
     for row in rows:
@@ -37,7 +44,7 @@ def condense(rows, out_dir):
                                 for phase in router.get("phases", [])]
             row["router"] = router
         row["ses_sha256"] = sha256(Path(out_dir) / (row["board"] + ".ses"))
-        row["dsn_sha256"] = sha256(Path(out_dir) / (row["board"] + ".dsn"))
+        row["dsn_body_sha256"] = dsn_body_sha256(Path(out_dir) / (row["board"] + ".dsn"))
         out.append(row)
     return out
 

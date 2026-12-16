@@ -35,6 +35,11 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def dsn_body_sha256(path):
+    """SHA-256 of a DSN after its first line, which holds the path KiCad exported it to."""
+    return hashlib.sha256(Path(path).read_bytes().split(b"\n", 1)[1]).hexdigest()
+
+
 def probe(board_path, name, base_dir, probe_dir, router, label, only=None, reroute=()):
     outdir = Path(probe_dir) / name / label
     outdir.mkdir(parents=True, exist_ok=True)
@@ -59,7 +64,8 @@ def probe(board_path, name, base_dir, probe_dir, router, label, only=None, rerou
                    "connections", "connections_routed", "connections_existing", "nets_not_selected",
                    "expansions", "stopped_early", "nets_dropped_by_verifier", "notes")},
                existing_violations=len(report.get("existing_violations") or []),
-               dsn_same_as_benchmark=sha256(outdir / (name + ".dsn")) == sha256(Path(base_dir) / (name + ".dsn")),
+               dsn_body_same_as_benchmark=(dsn_body_sha256(outdir / (name + ".dsn"))
+                                           == dsn_body_sha256(Path(base_dir) / (name + ".dsn"))),
                ses_sha256=sha256(outdir / (name + ".ses")))
     return row
 

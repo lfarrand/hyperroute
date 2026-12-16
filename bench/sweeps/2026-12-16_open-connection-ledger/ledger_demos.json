@@ -44,6 +44,7 @@
     "pad_layers": "B.Cu",
     "pitch_um": 500,
     "gap_um": 200,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -99,6 +100,7 @@
     "pad_layers": "B.Cu",
     "pitch_um": 500,
     "gap_um": 200,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -149,6 +151,7 @@
     "pad_layers": "B.Cu",
     "pitch_um": 900,
     "gap_um": 500,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -199,6 +202,7 @@
     "pad_layers": "B.Cu",
     "pitch_um": 500,
     "gap_um": 200,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -254,6 +258,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 2540,
     "gap_um": 762,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -309,6 +314,7 @@
     "pad_layers": "through",
     "pitch_um": 2540,
     "gap_um": 1140,
+    "rows_from_edge": 2,
     "off_board": false
    }
   ],
@@ -379,6 +385,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -444,6 +451,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -499,6 +507,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -554,6 +563,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -609,6 +619,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -664,6 +675,7 @@
     "pad_layers": "B.Cu",
     "pitch_um": 1270,
     "gap_um": 670,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -708,6 +720,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -752,6 +765,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -807,6 +821,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -872,6 +887,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -927,6 +943,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -977,6 +994,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1037,6 +1055,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1087,6 +1106,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1142,6 +1162,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1222,6 +1243,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1272,6 +1294,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 500,
     "gap_um": 200,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1337,6 +1360,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1427,6 +1451,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1517,6 +1542,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1612,6 +1638,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1682,6 +1709,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1742,6 +1770,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1802,6 +1831,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1872,6 +1902,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
@@ -1916,6 +1947,7 @@
     "pad_layers": "top_copper",
     "pitch_um": 650,
     "gap_um": 250,
+    "rows_from_edge": 0,
     "off_board": false
    }
   ],
