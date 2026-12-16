@@ -3174,6 +3174,7 @@ class History(unittest.TestCase):
     def test_phase_groups(self):
         g = bh.phase_groups([{"phase": "setup", "seconds": 1.0}, {"phase": "static build", "seconds": 2.0},
                              {"phase": "escape planning", "seconds": 0.5},
+                             {"phase": "escape lanes", "seconds": 0.25},
                              {"phase": "negotiate 1", "seconds": 3.0, "expansions": 100, "parallel_expansions": 40},
                              {"phase": "negotiate 2", "seconds": 1.0, "expansions": 100, "parallel_expansions": 10},
                              {"phase": "endgame", "seconds": 1.0, "expansions": 50},
@@ -3186,7 +3187,7 @@ class History(unittest.TestCase):
                              {"phase": "smoothing", "seconds": 1.0},
                              {"phase": "export", "seconds": 0.25}, {"phase": "verify", "seconds": 0.25},
                              {"phase": "finish escapes", "seconds": 0.5}])
-        self.assertEqual(g["setup"], {"seconds": 3.5, "expansions": 0})
+        self.assertEqual(g["setup"], {"seconds": 3.75, "expansions": 0})
         self.assertEqual(g["negotiation"], {"seconds": 4.0, "expansions": 200})
         self.assertEqual(g["second chance"], {"seconds": 2.0, "expansions": 10})
         self.assertEqual(g["cleanup"], {"seconds": 3.0, "expansions": 14})

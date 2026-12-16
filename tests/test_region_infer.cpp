@@ -1,0 +1,824 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <numeric>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "kr/kicad_pcb.hpp"
+#include "kr/region_infer.hpp"
+
+using namespace kr;
+
+namespace {
+
+InferBoard permute_board(const InferBoard& src) {
+    InferBoard dst = src;
+    const std::size_t np = src.parts.size();
+    std::vector<std::size_t> new_pos(np);
+    dst.parts.clear();
+    dst.parts.reserve(np);
+    // Reverse part order.
+    for (std::size_t i = 0; i < np; ++i) {
+        const std::size_t orig = np - 1 - i;
+        dst.parts.push_back(src.parts[orig]);
+        new_pos[orig] = i;
+    }
+    // Reverse net order and remap part_indices.
+    dst.nets.clear();
+    dst.nets.reserve(src.nets.size());
+    for (std::size_t i = 0; i < src.nets.size(); ++i) {
+        InferNet n = src.nets[src.nets.size() - 1 - i];
+        for (std::size_t& pi : n.part_indices) {
+            if (pi < np) pi = new_pos[pi];
+        }
+        std::reverse(n.part_indices.begin(), n.part_indices.end());
+        dst.nets.push_back(std::move(n));
+    }
+    std::reverse(dst.floorplan.blocks.begin(), dst.floorplan.blocks.end());
+    for (auto& blk : dst.floorplan.blocks) {
+        std::reverse(blk.member_refs.begin(), blk.member_refs.end());
+    }
+    return dst;
+}
+
+InferBoard make_three_stage_synthetic_board() {
+    InferBoard b;
+    b.board_name = "synth_three_stage";
+
+    auto add_part = [&](std::string ref, std::string val, std::string lib, int pads,
+                        double pitch_um = 0.0) -> std::size_t {
+        InferPart p;
+        p.refdes = std::move(ref);
+        p.value = std::move(val);
+        p.footprint_lib_id = std::move(lib);
+        p.pad_count = pads;
+        p.min_pad_pitch_um = pitch_um;
+        b.parts.push_back(std::move(p));
+        return b.parts.size() - 1;
+    };
+
+    // Power stage (buck converter)
+    const std::size_t u1 = add_part("U1", "TPS5430", "Package_SO:SOIC-8_EP", 9, 1270.0);
+    const std::size_t l1 = add_part("L1", "10uH", "Inductor_SMD:L_6.3x6.3", 2);
+    const std::size_t c_in = add_part("C_in", "22uF", "Capacitor_SMD:C_1206", 2);
+    const std::size_t c_out = add_part("C_out", "47uF", "Capacitor_SMD:C_1206", 2);
+
+    // Digital MCU stage
+    const std::size_t u2 = add_part("U2", "STM32F405", "Package_QFP:LQFP-64", 64, 500.0);
+    const std::size_t y1 = add_part("Y1", "8MHz", "Crystal:Crystal_SMD_3225", 4);
+    const std::size_t c_dec = add_part("C_dec", "100nF", "Capacitor_SMD:C_0402", 2);
+    const std::size_t u4 = add_part("U4", "W25Q128", "Package_SO:SOIC-8", 8);
+    const std::size_t r_pu = add_part("R_pu", "10k", "Resistor_SMD:R_0402", 2);
+
+    // Analog front-end stage
+    const std::size_t u3 = add_part("U3", "OPA2376", "Package_SO:SOIC-8", 8);
+    const std::size_t r_a1 = add_part("R_a1", "10k", "Resistor_SMD:R_0603", 2);
+    const std::size_t c_a1 = add_part("C_a1", "0.1uF", "Capacitor_SMD:C_0603", 2);
+    const std::size_t j_a1 = add_part("J_a1", "SMA_Jack", "Connector_Coaxial:SMA", 2);
+
+    // Mechanical / other parts (Decision 36)
+    add_part("H1", "MountingHole", "MountingHole:MountingHole_3.2mm", 1);
+    add_part("FID1", "Fiducial", "Fiducial:Fiducial_1mm", 1);
+    add_part("LOGO1", "OSHW_Logo", "Symbol:OSHW-Logo", 0);
+
+    auto add_net = [&](std::string name, std::vector<std::size_t> pts, bool diff = false) {
+        InferNet n;
+        n.name = std::move(name);
+        n.part_indices = std::move(pts);
+        n.pad_count = static_cast<int>(n.part_indices.size());
+        n.is_diff_pair = diff;
+        b.nets.push_back(std::move(n));
+    };
+
+    // Global rails
+    add_net("GND", {u1, c_in, c_out, u2, y1, c_dec, u4, u3, c_a1, j_a1});
+    add_net("VIN", {u1, c_in});
+    add_net("+3V3", {l1, c_out, u2, c_dec, u4, r_pu});
+    add_net("AVDD", {u3});
+    add_net("AGND", {u3, c_a1, j_a1});
+
+    // Power switching node
+    add_net("SW", {u1, l1});
+
+    // Digital crystal & SPI bus
+    add_net("XIN", {u2, y1});
+    add_net("XOUT", {u2, y1});
+    add_net("SPI_CLK", {u2, u4});
+    add_net("SPI_MOSI", {u2, u4});
+    add_net("SPI_MISO", {u2, u4});
+    add_net("SPI_CS", {u2, u4, r_pu});
+
+    // Analog chain
+    add_net("AIN", {j_a1, r_a1, u3});
+    add_net("VREF", {u3, c_a1});
+
+    return b;
+}
+
+void verify_complete_partition(const RegionInferReport& r) {
+    std::set<std::size_t> seen_indices;
+    std::size_t total = 0;
+    for (const DiscoveredRegion& reg : r.regions) {
+        CHECK(!reg.name.empty());
+        CHECK(!reg.member_refs.empty());
+        CHECK(reg.member_refs.size() == reg.member_indices.size());
+        total += reg.member_indices.size();
+        for (std::size_t idx : reg.member_indices) {
+            CHECK(idx < r.total_parts);
+            seen_indices.insert(idx);
+        }
+    }
+    CHECK(total == r.total_parts);
+    CHECK(seen_indices.size() == r.total_parts);
+}
+
+}  // namespace
+
+TEST_CASE("region_infer enum and parsing helpers", "[region_infer]") {
+    CHECK(std::string(region_net_role_name(RegionNetRole::PowerRail)) == "power_rail");
+    CHECK(std::string(region_net_role_name(RegionNetRole::GroundRail)) == "ground_rail");
+    CHECK(std::string(region_net_role_name(RegionNetRole::SwitchingNode)) == "switching_node");
+    CHECK(std::string(region_net_role_name(RegionNetRole::ClockOrHighSpeed)) == "clock_or_high_speed");
+    CHECK(std::string(region_net_role_name(RegionNetRole::AnalogOrRf)) == "analog_or_rf");
+    CHECK(std::string(region_net_role_name(RegionNetRole::ControlOrEnable)) == "control_or_enable");
+    CHECK(std::string(region_net_role_name(RegionNetRole::DigitalSignal)) == "digital_signal");
+
+    CHECK(region_net_role_is_global_rail(RegionNetRole::PowerRail));
+    CHECK(region_net_role_is_global_rail(RegionNetRole::GroundRail));
+    CHECK_FALSE(region_net_role_is_global_rail(RegionNetRole::SwitchingNode));
+    CHECK_FALSE(region_net_role_is_global_rail(RegionNetRole::DigitalSignal));
+
+    CHECK(std::string(region_kind_name(RegionKind::Power)) == "power");
+    CHECK(std::string(region_kind_name(RegionKind::Digital)) == "digital");
+    CHECK(std::string(region_kind_name(RegionKind::AnalogRf)) == "analog_rf");
+    CHECK(std::string(region_kind_name(RegionKind::Mixed)) == "mixed");
+    CHECK(std::string(region_kind_name(RegionKind::Other)) == "other");
+
+    CHECK(parse_region_kind("power") == RegionKind::Power);
+    CHECK(parse_region_kind("LDO_Stage") == RegionKind::Power);
+    CHECK(parse_region_kind("digital") == RegionKind::Digital);
+    CHECK(parse_region_kind("clock") == RegionKind::Digital);
+    CHECK(parse_region_kind("analog") == RegionKind::AnalogRf);
+    CHECK(parse_region_kind("RF_RX") == RegionKind::AnalogRf);
+    CHECK(parse_region_kind("mixed") == RegionKind::Mixed);
+    CHECK(parse_region_kind("other") == RegionKind::Other);
+    CHECK_FALSE(parse_region_kind("").has_value());
+    CHECK_FALSE(parse_region_kind("unrecognized_label").has_value());
+
+    CHECK(std::string(region_source_name(RegionSource::Floorplan)) == "floorplan");
+    CHECK(std::string(region_source_name(RegionSource::KiCadGroup)) == "kicad_group");
+    CHECK(std::string(region_source_name(RegionSource::Sheet)) == "sheet");
+    CHECK(std::string(region_source_name(RegionSource::NetlistCluster)) == "netlist_cluster");
+
+    CHECK(std::string(region_force_mode_name(RegionForceMode::Auto)) == "auto");
+    CHECK(std::string(region_force_mode_name(RegionForceMode::ForcePower)) == "power");
+    CHECK(std::string(region_force_mode_name(RegionForceMode::ForceDigital)) == "digital");
+    CHECK(std::string(region_force_mode_name(RegionForceMode::ForceAnalogRf)) == "analog_rf");
+}
+
+TEST_CASE("region_infer net role classification and power_planes rail alignment", "[region_infer]") {
+    InferBoard b;
+    // Parts for topological switching-node & pin-incidence tests
+    InferPart p_ind{"L1", "4.7uH", "Inductor_SMD:L_6.3x6.3", 2};
+    InferPart p_fet{"Q1", "AO3400", "Package_TO_SOT_SMD:SOT-23", 3};
+    InferPart p_dio{"D1", "SS34", "Diode_SMD:D_SMA", 2};
+    InferPart p_rf_ind{"L2", "12nH", "Inductor_SMD:L_0402", 2};
+    InferPart p_res{"R1", "50", "Resistor_SMD:R_0402", 2};
+    InferPart p_reg{"U1", "LM2596", "Package_TO_SOT_SMD:TO-263-5", 5};
+    p_reg.pins.push_back({"2", "Net-(U1-Pad2)", "SW", "output"});
+    p_ind.pins.push_back({"1", "Net-(U1-Pad2)", "", "passive"});
+    b.parts = {p_ind, p_fet, p_dio, p_rf_ind, p_res, p_reg};
+
+    auto classify_name = [&](const std::string& name, std::vector<std::size_t> pts = {0, 1},
+                             bool is_dp = false, bool is_pwr = false, bool is_gnd = false,
+                             bool is_lm = false, std::string nclass = {}, double width = 0.0,
+                             int pads = 0) {
+        InferNet n;
+        n.name = name;
+        n.part_indices = std::move(pts);
+        n.is_diff_pair = is_dp;
+        n.is_power_rail = is_pwr;
+        n.is_ground_rail = is_gnd;
+        n.is_length_matched = is_lm;
+        n.net_class = std::move(nclass);
+        n.track_width_um = width;
+        n.pad_count = pads;
+        b.nets.push_back(std::move(n));
+        return classify_infer_net(b, b.nets.size() - 1);
+    };
+
+    // Out-of-range safety
+    CHECK(classify_infer_net(b, 999).role == RegionNetRole::DigitalSignal);
+
+    // Ground rails (aligned with src/power_planes.cpp)
+    for (const char* name : {"GND", "GNDA", "AGND", "PGND", "0V", "VSS", "/Power/GND"}) {
+        const auto c = classify_name(name);
+        CHECK(c.role == RegionNetRole::GroundRail);
+        CHECK(c.is_global_rail);
+    }
+    CHECK(classify_name("CUSTOM_RET", {0, 1}, false, false, true).role == RegionNetRole::GroundRail);
+
+    // Power rails (aligned with src/power_planes.cpp)
+    for (const char* name : {"3V3", "+3V3", "3.3V", "+5V", "12V", "V3P3", "VIN", "VBUS", "VCC",
+                             "VDD", "+VCC", "VDDA", "VBAT", "/Power/+5V"}) {
+        const auto c = classify_name(name);
+        CHECK(c.role == RegionNetRole::PowerRail);
+        CHECK(c.is_global_rail);
+    }
+    CHECK(classify_name("CUSTOM_RAIL", {0, 1}, false, true, false).role == RegionNetRole::PowerRail);
+    CHECK(classify_name("MAIN_BUS", {0, 1}, false, false, false, false, "Power", 0.0, 6).role ==
+          RegionNetRole::PowerRail);
+    CHECK(classify_name("FAT_RAIL", {0, 1}, false, false, false, false, "", 400.0, 5).role ==
+          RegionNetRole::PowerRail);
+
+    // Control/Enable lines MUST NOT be misclassified as PowerRail!
+    for (const char* name : {"3V3_EN", "VIN_PGOOD", "VCC_SENSE", "5V_FAULT", "VDD_PG", "EN",
+                             "PGOOD", "RESET", "~{NRST}", "CS", "SCL", "SDA", "BOOT0"}) {
+        const auto c = classify_name(name);
+        CHECK(c.role == RegionNetRole::ControlOrEnable);
+        CHECK_FALSE(c.is_global_rail);
+    }
+
+    // Switching nodes (named + topological inductor-to-FET/diode/regulator bridge)
+    for (const char* name : {"SW", "BUCK_SW", "LX", "PH", "BOOT", "BST", "VSW", "PHASE1"}) {
+        CHECK(classify_name(name).role == RegionNetRole::SwitchingNode);
+    }
+    CHECK(classify_name("Net-(L1-Pad1)", {0, 1, 2}).role == RegionNetRole::SwitchingNode);
+    // Pin-incidence fallback (empty part_indices, resolved via InferPart::pins)
+    CHECK(classify_name("Net-(U1-Pad2)", {}).role == RegionNetRole::SwitchingNode);
+    // Tiny RF nH inductor + resistor must NOT trigger topological switching node
+    CHECK(classify_name("Net-(L2-Pad1)", {3, 4}).role == RegionNetRole::DigitalSignal);
+
+    // Clock / High-Speed
+    for (const char* name : {"CLK", "SYS_CLK", "XIN", "XOUT", "XTAL", "OSC", "DQS0", "DDR_DQ0",
+                             "DIFF_P", "USB_D+", "USB_D-", "HDMI_TX0_P", "ETH_TXD0", "PCIE_RX0",
+                             "LVDS_DATA0"}) {
+        CHECK(classify_name(name).role == RegionNetRole::ClockOrHighSpeed);
+    }
+    CHECK(classify_name("PAIR_A", {0, 1}, true).role == RegionNetRole::ClockOrHighSpeed);
+    CHECK(classify_name("BUS_D0", {0, 1}, false, false, false, true).role ==
+          RegionNetRole::ClockOrHighSpeed);
+
+    // Analog / RF
+    for (const char* name : {"ADC", "ADC_IN0", "DAC", "AIN", "AOUT", "VREF", "RF", "RF_IN",
+                             "ANT", "SMA", "LNA", "PA_OUT", "MIX", "MIC", "AUDIO_L",
+                             "/analog/sig_raw"}) {
+        CHECK(classify_name(name).role == RegionNetRole::AnalogOrRf);
+    }
+
+    // Digital signals
+    for (const char* name : {"GPIO0", "SPI_MOSI", "SPI_MISO", "DATA7"}) {
+        CHECK(classify_name(name).role == RegionNetRole::DigitalSignal);
+    }
+}
+
+TEST_CASE("region_infer three-stage synthetic board discovery, weights, keep_away, and permutation invariance",
+          "[region_infer]") {
+    const InferBoard board = make_three_stage_synthetic_board();
+    const RegionInferReport rep = discover_functional_regions(board);
+
+    verify_complete_partition(rep);
+    CHECK(rep.schema_version == kRegionInferSchemaVersion);
+    CHECK(rep.total_parts == board.parts.size());
+    CHECK(rep.total_nets == board.nets.size());
+    CHECK(rep.other_parts == 3);  // H1, FID1, LOGO1
+    REQUIRE(rep.regions.size() == 4);  // Power, Digital, AnalogRf, Other
+
+    const DiscoveredRegion* r_u1 = rep.find_region_of_part("U1");
+    const DiscoveredRegion* r_l1 = rep.find_region_of_part("L1");
+    const DiscoveredRegion* r_cin = rep.find_region_of_part("C_in");
+    const DiscoveredRegion* r_cout = rep.find_region_of_part("C_out");
+    REQUIRE(r_u1 != nullptr);
+    CHECK(r_u1->kind == RegionKind::Power);
+    CHECK(r_u1->source == RegionSource::NetlistCluster);
+    CHECK(r_u1->evidence.has_switching_node);
+    CHECK(r_l1 == r_u1);
+    CHECK(r_cin == r_u1);
+    CHECK(r_cout == r_u1);
+
+    const DiscoveredRegion* r_u2 = rep.find_region_of_part("U2");
+    const DiscoveredRegion* r_y1 = rep.find_region_of_part("Y1");
+    const DiscoveredRegion* r_u4 = rep.find_region_of_part("U4");
+    const DiscoveredRegion* r_cdec = rep.find_region_of_part("C_dec");
+    const DiscoveredRegion* r_rpu = rep.find_region_of_part("R_pu");
+    REQUIRE(r_u2 != nullptr);
+    CHECK(r_u2->kind == RegionKind::Digital);
+    CHECK(r_y1 == r_u2);
+    CHECK(r_u4 == r_u2);
+    CHECK(r_cdec == r_u2);
+    CHECK(r_rpu == r_u2);
+
+    const DiscoveredRegion* r_u3 = rep.find_region_of_part("U3");
+    const DiscoveredRegion* r_ra1 = rep.find_region_of_part("R_a1");
+    const DiscoveredRegion* r_ca1 = rep.find_region_of_part("C_a1");
+    const DiscoveredRegion* r_ja1 = rep.find_region_of_part("J_a1");
+    REQUIRE(r_u3 != nullptr);
+    CHECK(r_u3->kind == RegionKind::AnalogRf);
+    CHECK(r_ra1 == r_u3);
+    CHECK(r_ca1 == r_u3);
+    CHECK(r_ja1 == r_u3);
+
+    const DiscoveredRegion* r_h1 = rep.find_region_of_part("H1");
+    REQUIRE(r_h1 != nullptr);
+    CHECK(r_h1->kind == RegionKind::Other);
+    CHECK(r_h1->other_part_count == 3);
+    CHECK(rep.find_region(r_h1->name) == r_h1);
+    CHECK(rep.find_region("does_not_exist") == nullptr);
+    CHECK(rep.find_region_of_part("ZZ99") == nullptr);
+    CHECK(rep.find_net("NO_SUCH_NET") == nullptr);
+    CHECK(rep.find_net_weight("NO_SUCH_NET") == nullptr);
+
+    // Synthesized net weights
+    const RegionNetWeight* w_sw = rep.find_net_weight("SW");
+    const RegionNetWeight* w_clk = rep.find_net_weight("SPI_CLK");
+    const RegionNetWeight* w_ain = rep.find_net_weight("AIN");
+    const RegionNetWeight* w_mosi = rep.find_net_weight("SPI_MOSI");
+    const RegionNetWeight* w_gnd = rep.find_net_weight("GND");
+    REQUIRE(w_sw != nullptr);
+    REQUIRE(w_clk != nullptr);
+    REQUIRE(w_ain != nullptr);
+    REQUIRE(w_mosi != nullptr);
+    REQUIRE(w_gnd != nullptr);
+    CHECK(w_sw->weight > 5.0);
+    CHECK(w_sw->keep_short_and_tight);
+    CHECK(w_clk->weight > 2.5);
+    CHECK(w_ain->weight > 2.5);
+    CHECK(w_mosi->weight == Catch::Approx(1.0));
+    CHECK(w_gnd->weight < 0.5);
+
+    // Decoupling attraction rule synthesized for C_dec -> U2
+    bool found_cdec_rule = false;
+    for (const RegionDecouplingRule& dr : rep.placement_rules.decoupling_rules) {
+        if (dr.cap_ref == "C_dec") {
+            found_cdec_rule = true;
+            CHECK(dr.target_ic_ref == "U2");
+            CHECK(dr.rail_name == "+3V3");
+            CHECK(dr.attraction_weight >= 4.0);
+            CHECK(dr.max_distance_mm <= 3.5);
+        }
+    }
+    CHECK(found_cdec_rule);
+
+    // Keep-away generated between Power <-> AnalogRf, Power <-> Digital(clock), and Digital <-> AnalogRf
+    auto has_keep_away = [&](const std::string& a, const std::string& b) -> const RegionKeepAwayRule* {
+        const std::string lo = std::min(a, b);
+        const std::string hi = std::max(a, b);
+        for (const RegionKeepAwayRule& kr_rule : rep.placement_rules.keep_away) {
+            if (kr_rule.region_a == lo && kr_rule.region_b == hi) return &kr_rule;
+        }
+        return nullptr;
+    };
+    const RegionKeepAwayRule* pwr_ana = has_keep_away(r_u1->name, r_u3->name);
+    REQUIRE(pwr_ana != nullptr);
+    CHECK(pwr_ana->min_separation_mm >= 8.0);
+    CHECK(has_keep_away(r_u1->name, r_u2->name) != nullptr);
+    CHECK(has_keep_away(r_u2->name, r_u3->name) != nullptr);
+
+    // Decision 36: Other region uses digital default cohesion/thermal weights
+    for (const RegionCohesionRule& cr : rep.placement_rules.region_cohesion) {
+        if (cr.region_name == r_h1->name) {
+            CHECK(cr.cohesion_weight == Catch::Approx(1.5));
+            CHECK(cr.thermal_weight == Catch::Approx(1.0));
+            CHECK(cr.switching_loop_weight == Catch::Approx(0.0));
+        } else if (cr.region_name == r_u1->name) {
+            CHECK(cr.switching_loop_weight > 5.0);
+            CHECK(cr.thermal_weight > 3.0);
+        }
+    }
+
+    // Determinism & permutation invariance: reversing parts and nets gives byte-identical JSON
+    const std::string json_orig = rep.to_json();
+    const RegionInferReport rep_perm = discover_functional_regions(permute_board(board));
+    CHECK(rep_perm.to_json() == json_orig);
+}
+
+TEST_CASE("region_infer Louvain modularity separates weakly-coupled blocks and synthesizes adjacency",
+          "[region_infer]") {
+    InferBoard b;
+    b.board_name = "louvain_coupled";
+
+    auto add = [&](std::string ref, std::string val, std::string lib, int pads) {
+        b.parts.push_back(InferPart{std::move(ref), std::move(val), std::move(lib), pads});
+        return b.parts.size() - 1;
+    };
+
+    // Tight power stage (4 parts)
+    const std::size_t u1 = add("U1", "TPS5430", "SOIC-8", 8);
+    const std::size_t l1 = add("L1", "10uH", "Inductor_SMD:L_6.3", 2);
+    const std::size_t q1 = add("Q1", "AO3400", "SOT-23", 3);
+    const std::size_t d1 = add("D1", "SS34", "D_SMA", 2);
+
+    // Tight digital block A (4 parts)
+    const std::size_t u2 = add("U2", "STM32F405", "LQFP-64", 64);
+    const std::size_t u3 = add("U3", "W25Q128", "SOIC-8", 8);
+    const std::size_t r1 = add("R1", "33", "R_0402", 2);
+    const std::size_t r2 = add("R2", "33", "R_0402", 2);
+
+    // Tight digital block B (4 parts, e.g. Ethernet PHY)
+    const std::size_t u4 = add("U4", "LAN8720", "QFN-24", 24);
+    const std::size_t u5 = add("U5", "74LVC1G", "SOT-23-5", 5);
+    const std::size_t r3 = add("R3", "49.9", "R_0402", 2);
+    const std::size_t r4 = add("R4", "49.9", "R_0402", 2);
+
+    auto net = [&](std::string name, std::vector<std::size_t> pts) {
+        InferNet n;
+        n.name = std::move(name);
+        n.part_indices = std::move(pts);
+        n.pad_count = static_cast<int>(n.part_indices.size());
+        b.nets.push_back(std::move(n));
+    };
+
+    net("GND", {u1, q1, d1, u2, u3, u4, u5});
+    net("+3V3", {l1, u2, u3, u4, u5});
+
+    // Dense power internal nets
+    net("SW", {u1, l1, q1, d1});
+    net("BOOT", {u1, q1});
+    net("LX", {l1, d1});
+
+    // Dense digital A internal nets
+    net("SPI_MOSI", {u2, r1});
+    net("SPI_MOSI_R", {r1, u3});
+    net("SPI_MISO", {u2, r2});
+    net("SPI_MISO_R", {r2, u3});
+    net("FLASH_D2", {u2, u3});
+    net("FLASH_D3", {u2, u3});
+
+    // Dense digital B internal nets
+    net("PHY_TX0", {u4, r3});
+    net("PHY_TX1", {u4, r4});
+    net("PHY_RX0", {u4, u5});
+    net("PHY_RX1", {r3, u5});
+    net("PHY_CRS", {r4, u5});
+
+    // Weak inter-block control / sense / data bridge nets
+    net("BUCK_EN", {u2, u1});
+    net("BUCK_SENSE", {u2, u1});
+    net("MDIO_DATA", {u2, u4});
+
+    const RegionInferReport rep = discover_functional_regions(b);
+    verify_complete_partition(rep);
+
+    const DiscoveredRegion* r_pwr = rep.find_region_of_part("U1");
+    const DiscoveredRegion* r_diga = rep.find_region_of_part("U2");
+    const DiscoveredRegion* r_digb = rep.find_region_of_part("U4");
+    REQUIRE(r_pwr != nullptr);
+    REQUIRE(r_diga != nullptr);
+    REQUIRE(r_digb != nullptr);
+
+    CHECK(r_pwr->name != r_diga->name);
+    CHECK(r_diga->name != r_digb->name);
+    CHECK(r_pwr->kind == RegionKind::Power);
+    CHECK(r_diga->kind == RegionKind::Digital);
+    CHECK(r_digb->kind == RegionKind::Digital);
+
+    // Cross-region sense net gets elevated short/tight weight
+    const RegionNetWeight* w_sense = rep.find_net_weight("BUCK_SENSE");
+    REQUIRE(w_sense != nullptr);
+    CHECK(w_sense->is_cross_region);
+    CHECK(w_sense->keep_short_and_tight);
+    CHECK(w_sense->weight >= 2.5);
+
+    // Non-conflicting digital blocks A and B synthesize automatic signal-flow adjacency
+    bool found_dig_adj = false;
+    const std::string lo = std::min(r_diga->name, r_digb->name);
+    const std::string hi = std::max(r_diga->name, r_digb->name);
+    for (const RegionAdjacencyRule& ar : rep.placement_rules.adjacency) {
+        if (ar.region_a == lo && ar.region_b == hi) {
+            found_dig_adj = true;
+            CHECK_FALSE(ar.from_floorplan);
+            CHECK(ar.shared_signal_nets >= 1);
+            CHECK(ar.weight > 0.5);
+        }
+    }
+    CHECK(found_dig_adj);
+}
+
+TEST_CASE("region_infer 4-tier priority cascade: floorplan > kicad_group > sheet > netlist_cluster",
+          "[region_infer]") {
+    InferBoard b;
+    b.board_name = "cascade_precedence";
+
+    // P1 & P2 carry ALL three hints -> Floorplan must win!
+    InferPart p1{"U1", "TPS5430", "SOIC-8", 8};
+    p1.kicad_groups = {"GrpPower"};
+    p1.sheet_name = "SheetPower";
+    InferPart p2{"L1", "10uH", "Inductor_SMD", 2};
+    p2.kicad_groups = {"GrpPower"};
+    p2.sheet_name = "SheetPower";
+
+    // P3 & P4 carry KiCad group AND sheet -> KiCadGroup must win!
+    InferPart p3{"U2", "OPA2376", "SOIC-8", 8};
+    p3.kicad_groups = {"GrpRF", "GrpZ"};
+    p3.sheet_name = "SheetAnalog";
+    InferPart p4{"R1", "10k", "R_0603", 2};
+    p4.kicad_groups = {"GrpRF"};
+    p4.sheet_name = "SheetAnalog";
+
+    // P5, P6 (SheetA via sheet_name) and P7, P8 (SheetB via named sheet_path) -> Tier 3 Sheet!
+    InferPart p5{"U3", "STM32F405", "LQFP-64", 64};
+    p5.sheet_name = "SheetMCU";
+    InferPart p6{"Y1", "8MHz", "Crystal", 4};
+    p6.sheet_name = "SheetMCU";
+    InferPart p7{"U4", "W25Q128", "SOIC-8", 8};
+    p7.sheet_path = "/storage/flash";
+    InferPart p8{"R2", "10k", "R_0402", 2};
+    p8.sheet_path = "/storage/flash";
+
+    // P9 & P10 have only UUID path (no named sheet) -> Tier 4 NetlistCluster!
+    InferPart p9{"U5", "74HC595", "SOIC-16", 16};
+    p9.sheet_path = "/00000000-0000-0000-0000-000058d82bd0";
+    InferPart p10{"R3", "1k", "R_0402", 2};
+    p10.sheet_path = "/00000000-0000-0000-0000-000058d82bd0";
+
+    b.parts = {p1, p2, p3, p4, p5, p6, p7, p8, p9, p10};
+    b.nets.push_back(InferNet{"SW", {0, 1}, 2});
+    b.nets.push_back(InferNet{"AIN", {2, 3}, 2});
+    b.nets.push_back(InferNet{"XIN", {4, 5}, 2});
+    b.nets.push_back(InferNet{"FLASH_IO", {6, 7}, 2});
+    b.nets.push_back(InferNet{"SHIFT_DATA", {8, 9}, 2});
+
+    // Explicit floorplan hint with keep_away and adjacency
+    b.floorplan.blocks.push_back({"FP_Buck", "power", {"U1", "L1"}});
+    b.floorplan.keep_away.push_back({"FP_Buck", "GrpRF", 12.0, "explicit EMI keepout"});
+    b.floorplan.adjacency.push_back({"SheetMCU", "storage/flash", 4.0, "fast SPI proximity"});
+
+    const RegionInferReport rep = discover_functional_regions(b);
+    verify_complete_partition(rep);
+
+    const DiscoveredRegion* r_fp = rep.find_region("FP_Buck");
+    const DiscoveredRegion* r_grp = rep.find_region("GrpRF");
+    const DiscoveredRegion* r_sh1 = rep.find_region("SheetMCU");
+    const DiscoveredRegion* r_sh2 = rep.find_region("storage/flash");
+    const DiscoveredRegion* r_cl = rep.find_region_of_part("U5");
+
+    REQUIRE(r_fp != nullptr);
+    REQUIRE(r_grp != nullptr);
+    REQUIRE(r_sh1 != nullptr);
+    REQUIRE(r_sh2 != nullptr);
+    REQUIRE(r_cl != nullptr);
+
+    CHECK(r_fp->source == RegionSource::Floorplan);
+    CHECK(r_fp->kind == RegionKind::Power);
+    CHECK(r_grp->source == RegionSource::KiCadGroup);
+    CHECK(r_grp->kind == RegionKind::AnalogRf);
+    CHECK(r_sh1->source == RegionSource::Sheet);
+    CHECK(r_sh2->source == RegionSource::Sheet);
+    CHECK(r_cl->source == RegionSource::NetlistCluster);
+
+    // Explicit floorplan keep_away & adjacency honored
+    bool found_fp_ka = false;
+    for (const RegionKeepAwayRule& ka : rep.placement_rules.keep_away) {
+        if (ka.region_a == "FP_Buck" && ka.region_b == "GrpRF") {
+            found_fp_ka = true;
+            CHECK(ka.from_floorplan);
+            CHECK(ka.min_separation_mm == Catch::Approx(12.0));
+        }
+    }
+    CHECK(found_fp_ka);
+
+    bool found_fp_adj = false;
+    for (const RegionAdjacencyRule& adj : rep.placement_rules.adjacency) {
+        if (adj.region_a == "SheetMCU" && adj.region_b == "storage/flash") {
+            found_fp_adj = true;
+            CHECK(adj.from_floorplan);
+            CHECK(adj.weight == Catch::Approx(4.0));
+        }
+    }
+    CHECK(found_fp_adj);
+}
+
+TEST_CASE("region_infer no-evidence defaults, ForceMode, smoothness (no cliff), high-voltage, and JSON escaping",
+          "[region_infer]") {
+    // 1. Empty board
+    {
+        InferBoard empty;
+        empty.board_name = "empty\"\\\t\n\x01";
+        const RegionInferReport rep = discover_functional_regions(empty);
+        CHECK(rep.total_parts == 0);
+        CHECK(rep.regions.empty());
+        const std::string js = rep.to_json();
+        CHECK(js.find("\\\"\\\\\\t\\n\\u0001") != std::string::npos);
+    }
+
+    // 2. Board with zero discriminating evidence -> digital defaults + explicit note
+    InferBoard plain;
+    plain.board_name = "no_evidence";
+    plain.parts.push_back(InferPart{"Z1", "GenericA", "Custom:PkgA", 4});
+    plain.parts.push_back(InferPart{"Z2", "GenericB", "Custom:PkgB", 4});
+    plain.nets.push_back(InferNet{"N1", {0, 1}, 2});
+    // Wait: N1 is an internal DigitalSignal; test a 1-part isolated active part with no nets for zero evidence.
+    InferBoard zero_ev;
+    zero_ev.board_name = "zero_ev";
+    zero_ev.parts.push_back(InferPart{"Z1", "Unknown", "Custom:Pkg", 4});
+    {
+        const RegionInferReport rep = discover_functional_regions(zero_ev);
+        REQUIRE(rep.regions.size() == 1);
+        CHECK_FALSE(rep.regions[0].evidence.has_evidence);
+        CHECK(rep.regions[0].kind == RegionKind::Digital);
+    }
+
+    // 3. ForceMode overrides
+    {
+        RegionInferOptions opt_p;
+        opt_p.force_mode = RegionForceMode::ForcePower;
+        const RegionInferReport rp = discover_functional_regions(plain, opt_p);
+        REQUIRE(rp.regions.size() == 1);
+        CHECK(rp.regions[0].kind == RegionKind::Power);
+
+        RegionInferOptions opt_d;
+        opt_d.force_mode = RegionForceMode::ForceDigital;
+        const RegionInferReport rd = discover_functional_regions(plain, opt_d);
+        CHECK(rd.regions[0].kind == RegionKind::Digital);
+
+        RegionInferOptions opt_a;
+        opt_a.force_mode = RegionForceMode::ForceAnalogRf;
+        const RegionInferReport ra = discover_functional_regions(plain, opt_a);
+        CHECK(ra.regions[0].kind == RegionKind::AnalogRf);
+    }
+
+    // 4. Smoothness ("no cliff") and high-voltage creepage + item 44 current/power evidence
+    InferBoard base = plain;
+    base.parts[0].power_diss_w = 0.5;
+    base.parts[0].max_current_a = 1.0;
+    base.nets[0].is_high_voltage = true;
+    base.nets[0].current_a = 1.5;
+
+    InferBoard nudged = base;
+    nudged.parts[0].power_diss_w = 0.6;
+    nudged.parts[0].max_current_a = 1.1;
+
+    const RegionInferReport r_base = discover_functional_regions(base);
+    const RegionInferReport r_nudged = discover_functional_regions(nudged);
+    REQUIRE(r_base.placement_rules.region_cohesion.size() == 1);
+    REQUIRE(r_nudged.placement_rules.region_cohesion.size() == 1);
+    const auto& c0 = r_base.placement_rules.region_cohesion[0];
+    const auto& c1 = r_nudged.placement_rules.region_cohesion[0];
+    CHECK(c0.creepage_margin_mm > 0.0);
+    CHECK(c1.thermal_weight > c0.thermal_weight);
+    CHECK((c1.thermal_weight - c0.thermal_weight) < 0.25);  // smooth small delta, no cliff
+}
+
+TEST_CASE("region_infer KiCadPcb adapter extracts groups, sheets, DNP, diff pairs, and design rules",
+          "[region_infer]") {
+    const std::string pcb_text = R"KICAD(
+(kicad_pcb (version 20240108) (generator pcbnew)
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+  )
+  (net 0 "")
+  (net 1 "GND")
+  (net 2 "+5V")
+  (net 3 "USB_D+")
+  (net 4 "USB_D-")
+  (net 5 "AIN_1")
+  (net 6 "HV_BUS")
+  (footprint "Package_SO:SOIC-8"
+    (layer "F.Cu")
+    (uuid "fp-u1")
+    (at 10 10)
+    (property "Reference" "U1")
+    (property "Value" "OPA2376")
+    (path "/sheet-ana/sym-u1")
+    (sheetname "Analog_Stage")
+    (pad "1" smd rect (at -1 0) (size 0.5 0.5) (layers "F.Cu") (net 5 "AIN_1"))
+    (pad "2" smd rect (at 1 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "GND"))
+  )
+  (footprint "Resistor_SMD:R_0603"
+    (layer "F.Cu")
+    (uuid "fp-r1")
+    (at 15 10)
+    (property "Reference" "R1")
+    (property "Value" "10k")
+    (property "Sheetname" "Analog_Stage")
+    (pad "1" smd rect (at -0.8 0) (size 0.5 0.5) (layers "F.Cu") (net 5 "AIN_1"))
+    (pad "2" smd rect (at 0.8 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "GND"))
+  )
+  (footprint "Package_QFN:QFN-16"
+    (layer "F.Cu")
+    (uuid "fp-u2")
+    (at 30 10)
+    (property "Reference" "U2")
+    (property "Value" "FT232H")
+    (path "/sheet-usb/sym-u2")
+    (sheetname "USB_Stage")
+    (pad "1" smd rect (at 0 0) (size 0.3 0.3) (layers "F.Cu") (net 3 "USB_D+"))
+    (pad "2" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net 4 "USB_D-"))
+    (pad "3" smd rect (at 1.0 0) (size 0.3 0.3) (layers "F.Cu") (net 2 "+5V"))
+    (pad "4" smd rect (at 1.5 0) (size 0.3 0.3) (layers "F.Cu") (net 6 "HV_BUS"))
+  )
+  (footprint "Capacitor_SMD:C_0603"
+    (layer "F.Cu")
+    (uuid "fp-c1")
+    (at 35 10)
+    (attr smd dnp)
+    (property "Reference" "C_DNP")
+    (property "Value" "4u7")
+    (property "DNP" "yes")
+  )
+  (group "RF_Front"
+    (uuid "grp-1")
+    (members "fp-u1" "fp-r1")
+  )
+)
+)KICAD";
+
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    KiCadDesignRules drules;
+    drules.board_rules.min_track_width_um = 150.0;
+    drules.board_rules.min_clearance_um = 150.0;
+    KiCadNetClass hv_cls;
+    hv_cls.name = "HighVoltage";
+    hv_cls.track_width_um = 500.0;
+    hv_cls.clearance_um = 1000.0;
+    drules.net_classes.push_back(hv_cls);
+    drules.netclass_assignments.push_back({"HV_BUS", {"HighVoltage"}});
+
+    const InferBoard ib = build_infer_board_from_kicad_pcb(pcb, &drules, "synth_kicad");
+    REQUIRE(ib.parts.size() == 4);
+    CHECK(ib.default_track_width_um == Catch::Approx(150.0));
+
+    const RegionInferReport rep = discover_functional_regions(ib);
+    verify_complete_partition(rep);
+
+    const DiscoveredRegion* r_grp = rep.find_region("RF_Front");
+    REQUIRE(r_grp != nullptr);
+    CHECK(r_grp->source == RegionSource::KiCadGroup);
+    CHECK(r_grp->kind == RegionKind::AnalogRf);
+    CHECK(r_grp->member_refs == std::vector<std::string>{"R1", "U1"});
+
+    const DiscoveredRegion* r_dnp = rep.find_region_of_part("C_DNP");
+    REQUIRE(r_dnp != nullptr);
+    CHECK(r_dnp->kind == RegionKind::Other);
+
+    const InferNetClassification* n_dp = rep.find_net("USB_D+");
+    REQUIRE(n_dp != nullptr);
+    CHECK(n_dp->role == RegionNetRole::ClockOrHighSpeed);
+}
+
+TEST_CASE("region_infer real-board KRT corpus sanity, determinism, and permutation invariance",
+          "[region_infer]") {
+    const std::filesystem::path krt_dir = std::filesystem::path(KR_SOURCE_DIR) / "bench" / "corpus" / "krt";
+    REQUIRE(std::filesystem::exists(krt_dir));
+
+    struct BoardExpect {
+        const char* filename;
+        bool expect_sheet_regions;
+        bool check_permutation;
+    };
+    const std::vector<BoardExpect> boards = {
+        {"fb_t2q_human.kicad_pcb", false, true},
+        {"esp_prog.kicad_pcb", false, true},
+        {"splitflap_driver.kicad_pcb", false, false},
+        {"glasgow_revC.kicad_pcb", true, false},
+        {"ulx3s.kicad_pcb", false, false},
+    };
+
+    for (const BoardExpect& spec : boards) {
+        const std::filesystem::path p = krt_dir / spec.filename;
+        INFO("KRT board: " << p.string());
+        REQUIRE(std::filesystem::exists(p));
+
+        const KiCadPcb pcb = read_kicad_pcb_file(p.string());
+        const InferBoard ib = build_infer_board_from_kicad_pcb(pcb, nullptr, spec.filename);
+        REQUIRE(ib.parts.size() > 0);
+        REQUIRE(ib.nets.size() > 0);
+
+        const RegionInferReport r1 = discover_functional_regions(ib);
+        const RegionInferReport r2 = discover_functional_regions(ib);
+        verify_complete_partition(r1);
+        CHECK(r1.regions.size() >= 1);
+
+        const std::string j1 = r1.to_json();
+        const std::string j2 = r2.to_json();
+        CHECK(j1 == j2);
+        CHECK(j1.find("\"schema_version\": 1") != std::string::npos);
+
+        // Verify sheet-source expectation matches real KRT hierarchy metadata.
+        bool has_sheet_region = false;
+        int digital_or_power = 0;
+        for (const DiscoveredRegion& reg : r1.regions) {
+            if (reg.source == RegionSource::Sheet) has_sheet_region = true;
+            if (reg.kind == RegionKind::Digital || reg.kind == RegionKind::Power ||
+                reg.kind == RegionKind::Mixed) {
+                ++digital_or_power;
+            }
+        }
+        CHECK(has_sheet_region == spec.expect_sheet_regions);
+        CHECK(digital_or_power >= 1);
+
+        // Verify permutation invariance on selected KRT boards.
+        if (spec.check_permutation) {
+            const RegionInferReport rp = discover_functional_regions(permute_board(ib));
+            CHECK(rp.to_json() == j1);
+        }
+    }
+}

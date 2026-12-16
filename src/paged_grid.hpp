@@ -86,6 +86,7 @@ public:
           total_tiles_(o.total_tiles_),
           recycle_count_(o.recycle_count_),
           warm_reuses_(o.warm_reuses_),
+          slab_allocs_(o.slab_allocs_),
           slab_frees_(o.slab_frees_) {
         o.slabs_.clear();
         o.cur_slab_ = 0;
@@ -96,6 +97,7 @@ public:
         o.total_tiles_ = 0;
         o.recycle_count_ = 0;
         o.warm_reuses_ = 0;
+        o.slab_allocs_ = 0;
         o.slab_frees_ = 0;
     }
 
@@ -113,6 +115,7 @@ public:
             total_tiles_ = o.total_tiles_;
             recycle_count_ = o.recycle_count_;
             warm_reuses_ = o.warm_reuses_;
+            slab_allocs_ = o.slab_allocs_;
             slab_frees_ = o.slab_frees_;
             o.slabs_.clear();
             o.cur_slab_ = 0;
@@ -123,6 +126,7 @@ public:
             o.total_tiles_ = 0;
             o.recycle_count_ = 0;
             o.warm_reuses_ = 0;
+            o.slab_allocs_ = 0;
             o.slab_frees_ = 0;
         }
         return *this;
@@ -139,6 +143,7 @@ public:
         peak_tiles_ = 0;
         recycle_count_ = 0;
         warm_reuses_ = 0;
+        slab_allocs_ = 0;
         slab_frees_ = 0;
     }
 
@@ -174,30 +179,42 @@ public:
         return p;
     }
 
-    // Rewind the slab bump cursor and release any temporary overflow slabs above `retain_bytes`
-    // (always keeping at least one slab if any was allocated). When `zero_warm` is true, retained
-    // slabs are marked cold so re-acquired tiles are value-initialized to T{}; when `zero_warm` is
-    // false (recycle_warm), previously initialized tiles are reused in place without std::fill_n.
-    void recycle(std::size_t retain_bytes, bool zero_warm = true) noexcept {
+    // Rewind the slab bump cursor and release overflow slabs only when live slab bytes strictly
+    // exceed `high_water_bytes` (or `retain_bytes` when `high_water_bytes <= retain_bytes`),
+    // trimming back down to `retain_bytes`. Keeps at least one warm slab whenever that first slab
+    // fits within `trim_trigger`; if even the first slab exceeds `trim_trigger` (e.g. an
+    // undersized pool under 2 MiB large pages, or a zero slab share on an over-budget cap),
+    // releases that last slab too so post-recycle storage stays <= `trim_trigger`.
+    // When `zero_warm` is true, retained slabs are marked cold so re-acquired tiles are
+    // value-initialized to T{}; when `zero_warm` is false (recycle_warm), previously initialized
+    // tiles are reused in place without std::fill_n and without VirtualFree/VirtualAlloc churn
+    // while live slab bytes stay inside the hysteresis band [retain_bytes .. high_water_bytes].
+    void recycle(std::size_t retain_bytes, bool zero_warm = true, std::size_t high_water_bytes = 0) noexcept {
         allocated_tiles_ = 0;
         cur_slab_ = 0;
         cur_tile_ = 0;
         ++recycle_count_;
-        while (slabs_.size() > 1 && total_slab_tiles_ * kTileBytes > retain_bytes) {
-            const Slab s = slabs_.back();
-            slabs_.pop_back();
-            total_slab_tiles_ -= s.tiles;
-            ++slab_frees_;
-            const std::size_t bytes = s.tiles * kTileBytes;
-            if (s.pooled && pool_) pool_->deallocate(s.data, bytes);
-            else ::operator delete(s.data);
+        const std::size_t trim_trigger = std::max(retain_bytes, high_water_bytes);
+        if (!slabs_.empty() && total_slab_tiles_ * kTileBytes > trim_trigger) {
+            const std::size_t min_keep = (slabs_.front().tiles * kTileBytes <= trim_trigger) ? 1u : 0u;
+            while (slabs_.size() > min_keep && total_slab_tiles_ * kTileBytes > retain_bytes) {
+                const Slab s = slabs_.back();
+                slabs_.pop_back();
+                total_slab_tiles_ -= s.tiles;
+                ++slab_frees_;
+                const std::size_t bytes = s.tiles * kTileBytes;
+                if (s.pooled && pool_) pool_->deallocate(s.data, bytes);
+                else ::operator delete(s.data);
+            }
         }
         if (zero_warm) {
             for (Slab& s : slabs_) s.initialized = 0;
         }
     }
 
-    void recycle_warm(std::size_t retain_bytes) noexcept { recycle(retain_bytes, false); }
+    void recycle_warm(std::size_t retain_bytes, std::size_t high_water_bytes = 0) noexcept {
+        recycle(retain_bytes, false, high_water_bytes);
+    }
 
     template <class Fn>
     void for_each_initialized_tile(Fn&& fn) {
@@ -214,6 +231,7 @@ public:
     std::size_t slab_count() const noexcept { return slabs_.size(); }
     std::size_t recycle_count() const noexcept { return recycle_count_; }
     std::size_t warm_reuses() const noexcept { return warm_reuses_; }
+    std::size_t slab_allocs() const noexcept { return slab_allocs_; }
     std::size_t slab_frees() const noexcept { return slab_frees_; }
 
 private:
@@ -272,6 +290,7 @@ private:
         void* raw = use_pool ? pool_->allocate(name_, bytes) : ::operator new(bytes);
         slabs_.push_back(Slab{static_cast<T*>(raw), want, 0, use_pool});
         total_slab_tiles_ += want;
+        ++slab_allocs_;
     }
 
     PagePool* pool_ = nullptr;
@@ -285,6 +304,7 @@ private:
     std::size_t total_tiles_ = 0;
     std::size_t recycle_count_ = 0;
     std::size_t warm_reuses_ = 0;
+    std::size_t slab_allocs_ = 0;
     std::size_t slab_frees_ = 0;
 };
 
@@ -479,18 +499,18 @@ public:
         pool_.for_each_initialized_tile([](T* data, std::size_t count) { std::fill_n(data, count, T{}); });
     }
 
-    void recycle(std::size_t retain_bytes) noexcept {
+    void recycle(std::size_t retain_bytes, std::size_t high_water_bytes = 0) noexcept {
         if (flat_) return;
         for (uint32_t tid : active_) dir_[tid] = nullptr;
         active_.clear();
-        pool_.recycle(retain_bytes, true);
+        pool_.recycle(retain_bytes, true, high_water_bytes);
     }
 
-    void recycle_warm(std::size_t retain_bytes) noexcept {
+    void recycle_warm(std::size_t retain_bytes, std::size_t high_water_bytes = 0) noexcept {
         if (flat_) return;
         for (uint32_t tid : active_) dir_[tid] = nullptr;
         active_.clear();
-        pool_.recycle_warm(retain_bytes);
+        pool_.recycle_warm(retain_bytes, high_water_bytes);
     }
 
     std::size_t allocated_tiles() const noexcept { return flat_ ? 0 : pool_.allocated_tiles(); }
@@ -501,6 +521,7 @@ public:
     std::size_t dir_bytes() const noexcept { return flat_ ? 0 : dir_.capacity() * sizeof(T*); }
     std::size_t recycle_count() const noexcept { return flat_ ? 0 : pool_.recycle_count(); }
     std::size_t warm_reuses() const noexcept { return flat_ ? 0 : pool_.warm_reuses(); }
+    std::size_t slab_allocs() const noexcept { return flat_ ? 0 : pool_.slab_allocs(); }
     std::size_t slab_frees() const noexcept { return flat_ ? 0 : pool_.slab_frees(); }
 
 private:
@@ -767,18 +788,18 @@ public:
         pool_.for_each_initialized_tile([](T* data, std::size_t count) { std::fill_n(data, count, T{}); });
     }
 
-    void recycle(std::size_t retain_bytes) noexcept {
+    void recycle(std::size_t retain_bytes, std::size_t high_water_bytes = 0) noexcept {
         if (flat_) return;
         for (uint32_t tid : active_) dir_[tid] = nullptr;
         active_.clear();
-        pool_.recycle(retain_bytes, true);
+        pool_.recycle(retain_bytes, true, high_water_bytes);
     }
 
-    void recycle_warm(std::size_t retain_bytes) noexcept {
+    void recycle_warm(std::size_t retain_bytes, std::size_t high_water_bytes = 0) noexcept {
         if (flat_) return;
         for (uint32_t tid : active_) dir_[tid] = nullptr;
         active_.clear();
-        pool_.recycle_warm(retain_bytes);
+        pool_.recycle_warm(retain_bytes, high_water_bytes);
     }
 
     std::size_t allocated_tiles() const noexcept { return flat_ ? 0 : pool_.allocated_tiles(); }
@@ -789,6 +810,7 @@ public:
     std::size_t dir_bytes() const noexcept { return flat_ ? 0 : dir_.capacity() * sizeof(T*); }
     std::size_t recycle_count() const noexcept { return flat_ ? 0 : pool_.recycle_count(); }
     std::size_t warm_reuses() const noexcept { return flat_ ? 0 : pool_.warm_reuses(); }
+    std::size_t slab_allocs() const noexcept { return flat_ ? 0 : pool_.slab_allocs(); }
     std::size_t slab_frees() const noexcept { return flat_ ? 0 : pool_.slab_frees(); }
 
 private:
@@ -813,6 +835,282 @@ private:
     std::vector<uint32_t> active_;
     PagedTilePool<T> pool_;
 };
+
+// -----------------------------------------------------------------------------
+// Paged-scratch worker-count and hysteresis retention planner (Step MC9 fix for S14).
+// -----------------------------------------------------------------------------
+// `max_scratch_mb` is a soft concurrency and slab-retention budget with a 1-worker floor
+// (matching RouterOptions::max_scratch_mb, which caps concurrency without refusing to route a
+// board):
+//   - Sizes paged worker concurrency continuously from actual per-worker pointer directory bytes,
+//     coarse-corridor arrays, and a realistic per-worker warm-slab working set.
+//   - Charges B=4 CoarseHeuristic (heur) and Stage-2 FineBackwardHeuristic (fheur, including its
+//     hysteresis high-water headroom) once on ctx_[0] when worker contexts never invoke them, and
+//     per worker when worker contexts can initialize them (--wide-batch or boxed-in via pockets).
+//   - When fixed tables for the chosen worker count fit within `max_scratch_mb`
+//     (`fixed_exceeds_budget == false`), reserves hysteresis headroom strictly inside each worker's
+//     fair share so aggregate fixed tables + post-recycle high-water retention across all pools
+//     (ordinary or 2 MiB large-page) stays <= `max_scratch_mb`.
+//   - When fixed tables for even 1 worker exceed `max_scratch_mb` (`fixed_exceeds_budget == true`),
+//     flags `fixed_exceeds_budget`, caps concurrency to 1 worker, activates paged mode to avoid
+//     allocating the much larger flat grid, and clamps slab high-water limits to 0 so touched
+//     slabs are released on recycle rather than retained.
+struct PagedScratchInput {
+    int nl = 0;
+    int nx = 0;
+    int ny = 0;
+    int cf = 0;
+    int cnx = 0;
+    int cny = 0;
+    int hsx = 0;
+    int hsy = 0;
+    int occ_tables = 0;
+    int want = 1;
+    double max_scratch_mb = 2048.0;
+    bool force_paged = false;
+    bool global_route = false;
+    bool worker_heur = false;  // true when workers 1..N-1 may allocate cx.heur / cx.fheur
+    std::size_t node_sizeof = 16;
+    std::size_t site_sizeof = 8;
+    std::size_t occ_sizeof = 8;
+    std::size_t forbid_sizeof = 4;
+    std::size_t fheur_sizeof = 8;
+};
+
+struct PagedScratchLimits {
+    std::size_t node_recycle_tiles = 1;
+    std::size_t node_retain_bytes = 0;
+    std::size_t node_high_water_bytes = 0;
+    std::size_t site_recycle_tiles = 1;
+    std::size_t site_retain_bytes = 0;
+    std::size_t site_high_water_bytes = 0;
+    std::size_t occ_recycle_tiles = 1;
+    std::size_t occ_retain_bytes = 0;
+    std::size_t occ_high_water_bytes = 0;
+    std::size_t forbid_recycle_tiles = 1;
+    std::size_t forbid_retain_bytes = 0;
+    std::size_t forbid_high_water_bytes = 0;
+    std::size_t fheur_recycle_tiles = 1;
+    std::size_t fheur_retain_bytes = 0;
+    std::size_t fheur_high_water_bytes = 0;
+};
+
+struct PagedScratchPlan {
+    bool use_paged = false;
+    bool fixed_exceeds_budget = false;
+    int flat_fit = 1;
+    int paged_fit = 1;
+    int workers = 1;
+    std::size_t dir_bytes_per_ctx = 0;
+    std::size_t coarse_bytes_per_ctx = 0;
+    std::size_t heur_bytes_per_ctx = 0;
+    std::size_t ctx0_fixed_bytes = 0;
+    std::size_t worker_fixed_bytes = 0;
+    std::size_t per_ctx_estimate_bytes = 0;
+    PagedScratchLimits ctx0_limits;
+    PagedScratchLimits worker_limits;
+};
+
+inline PagedScratchLimits make_paged_scratch_limits(std::size_t slab_share_bytes, std::size_t tiles_3d,
+                                                    std::size_t tiles_2d, int occ_tables,
+                                                    std::size_t node_sizeof, std::size_t site_sizeof,
+                                                    std::size_t occ_sizeof, std::size_t forbid_sizeof,
+                                                    std::size_t fheur_sizeof, std::size_t fheur_budget_bytes) noexcept {
+    const std::size_t node_tile_b = kTileCells * std::max<std::size_t>(1, node_sizeof);
+    const std::size_t site_tile_b = kTileCells * std::max<std::size_t>(1, site_sizeof);
+    const std::size_t occ_tile_b = kTileCells * std::max<std::size_t>(1, occ_sizeof);
+    const std::size_t forbid_tile_b = kTileCells * std::max<std::size_t>(1, forbid_sizeof);
+    const std::size_t fheur_tile_b = kTileCells * std::max<std::size_t>(1, fheur_sizeof);
+
+    // Maximum possible paged slab bytes for each container (padded to 32x32 tiles).
+    const std::size_t full_nodes = tiles_3d * node_tile_b;
+    const std::size_t full_sites = tiles_2d * site_tile_b;
+    const std::size_t full_occ = tiles_3d * occ_tile_b;
+    const std::size_t full_forbid = tiles_3d * forbid_tile_b;
+    const std::size_t full_fheur = tiles_3d * fheur_tile_b;
+
+    // Partition `slab_share_bytes` as the high-water ceiling across active pools (sum <= 100%)
+    // without inflating undersized pools above their share (PagedTilePool::recycle() releases
+    // even the last slab when first_slab_bytes > high_water_bytes, e.g. under 2 MiB large pages).
+    // Reserve 1/5 of each pool's high-water cap as hysteresis headroom:
+    //   retain_bytes = (4/5) * high_water_bytes  =>  high_water_bytes = 1.25x retain_bytes,
+    // strictly inside `slab_share_bytes` so aggregate high-water retention never exceeds budget.
+    const std::size_t raw_nodes_hw = occ_tables > 0 ? (slab_share_bytes * 74u) / 100u : (slab_share_bytes * 81u) / 100u;
+    const std::size_t raw_sites_hw = (slab_share_bytes * 16u) / 100u;
+    const std::size_t raw_occ_hw =
+        occ_tables > 0 ? ((slab_share_bytes * 7u) / 100u) / static_cast<std::size_t>(occ_tables) : 0u;
+    const std::size_t raw_forbid_hw = (slab_share_bytes * 3u) / 100u;
+
+    auto cap_full = [](std::size_t want_b, std::size_t full_b) noexcept -> std::size_t {
+        return full_b == 0 ? 0u : std::min(want_b, full_b);
+    };
+    auto low_water = [](std::size_t hw_b, std::size_t full_b, std::size_t min_b) noexcept -> std::size_t {
+        const std::size_t target = (hw_b * 4u) / 5u;
+        const std::size_t lo = full_b == 0 ? 0u : std::min(min_b, full_b);
+        return hw_b >= lo ? std::min(hw_b, std::max(lo, target)) : target;
+    };
+    // Rewind the tile directory at 1/4 of high_water_bytes so consecutive medium nets start at
+    // slab offset 0 and reuse warm slabs in place instead of stacking past high_water_bytes.
+    // Rewinding below high_water_bytes performs zero OS frees and zero zero-fills.
+    auto recycle_tiles_for = [](std::size_t hw_b, std::size_t tile_b) noexcept -> std::size_t {
+        return std::max<std::size_t>(1, (hw_b / 4u) / std::max<std::size_t>(1, tile_b));
+    };
+
+    PagedScratchLimits lim;
+    lim.node_high_water_bytes = cap_full(raw_nodes_hw, full_nodes);
+    lim.node_retain_bytes = low_water(lim.node_high_water_bytes, full_nodes, node_tile_b * 4u);
+    lim.node_recycle_tiles = recycle_tiles_for(lim.node_high_water_bytes, node_tile_b);
+
+    lim.site_high_water_bytes = cap_full(raw_sites_hw, full_sites);
+    lim.site_retain_bytes = low_water(lim.site_high_water_bytes, full_sites, site_tile_b * 4u);
+    lim.site_recycle_tiles = recycle_tiles_for(lim.site_high_water_bytes, site_tile_b);
+
+    lim.occ_high_water_bytes = cap_full(raw_occ_hw, full_occ);
+    lim.occ_retain_bytes = low_water(lim.occ_high_water_bytes, full_occ, occ_tile_b * 4u);
+    lim.occ_recycle_tiles = recycle_tiles_for(lim.occ_high_water_bytes, occ_tile_b);
+
+    lim.forbid_high_water_bytes = cap_full(raw_forbid_hw, full_forbid);
+    lim.forbid_retain_bytes = low_water(lim.forbid_high_water_bytes, full_forbid, forbid_tile_b * 4u);
+    lim.forbid_recycle_tiles = recycle_tiles_for(lim.forbid_high_water_bytes, forbid_tile_b);
+
+    lim.fheur_high_water_bytes = cap_full(fheur_budget_bytes, full_fheur);
+    lim.fheur_retain_bytes = low_water(lim.fheur_high_water_bytes, full_fheur, fheur_tile_b * 4u);
+    lim.fheur_recycle_tiles = recycle_tiles_for(lim.fheur_high_water_bytes, fheur_tile_b);
+    return lim;
+}
+
+inline PagedScratchPlan plan_paged_scratch(const PagedScratchInput& in) noexcept {
+    constexpr std::size_t kNodeWorkingSetBytes = 54u * 1024u * 1024u;
+    constexpr std::size_t kSiteWorkingSetBytes = 8u * 1024u * 1024u;
+    constexpr std::size_t kOccWorkingSetBytes = 4u * 1024u * 1024u;
+    constexpr std::size_t kForbidWorkingSetBytes = 2u * 1024u * 1024u;
+    // Stage-2 fheur high-water budget (10 MiB => 8 MiB retain + 2 MiB hysteresis headroom so
+    // repeated >1024-tile builds reuse retained slabs without VirtualFree/new churn).
+    constexpr std::size_t kFheurHighWaterBytes = 10u * 1024u * 1024u;
+
+    PagedScratchPlan out;
+    const int want = std::max(1, in.want);
+    const std::size_t nl = static_cast<std::size_t>(std::max(0, in.nl));
+    const std::size_t nx = static_cast<std::size_t>(std::max(0, in.nx));
+    const std::size_t ny = static_cast<std::size_t>(std::max(0, in.ny));
+    const std::size_t layer_cells = nx * ny;
+    const std::size_t n = nl * layer_cells;
+    const int occ_tables = std::max(0, in.occ_tables);
+
+    const double flat_per_ctx = static_cast<double>(n) * static_cast<double>(in.node_sizeof) +
+                                static_cast<double>(layer_cells) * static_cast<double>(in.site_sizeof) +
+                                static_cast<double>(n) * static_cast<double>(in.occ_sizeof) * occ_tables;
+    const double paged_budget = std::max(0.0, in.max_scratch_mb) * 1048576.0;
+    const double flat_budget = paged_budget - static_cast<double>(n) * 14.0;
+    out.flat_fit = flat_per_ctx > 0.0 ? static_cast<int>(std::max(1.0, flat_budget / flat_per_ctx)) : want;
+
+    const std::size_t tx = nx > 0 ? ((nx + static_cast<std::size_t>(kTileMask)) >> kTileShift) : 0;
+    const std::size_t ty = ny > 0 ? ((ny + static_cast<std::size_t>(kTileMask)) >> kTileShift) : 0;
+    const std::size_t tiles_2d = tx * ty;
+    const std::size_t tiles_3d = nl * tiles_2d;
+
+    // Exact per-worker pointer directory bytes (nodes + sites + occ_memo[occ_tables] + forbid).
+    const std::size_t dir_bytes =
+        (tiles_3d * static_cast<std::size_t>(2 + occ_tables) + tiles_2d) * sizeof(void*);
+    out.dir_bytes_per_ctx = dir_bytes;
+
+    // Exact per-worker coarse corridor scratch allocated by init_ctx() when cf > 0.
+    std::size_t coarse_bytes = 0;
+    if (in.cf > 0 && in.cnx > 0 && in.cny > 0) {
+        const std::size_t cplane = static_cast<std::size_t>(in.cnx) * static_cast<std::size_t>(in.cny);
+        const std::size_t cn = nl * cplane;
+        coarse_bytes = cn * (sizeof(float) + sizeof(int) + 2u * sizeof(uint32_t)) +
+                       cplane * (sizeof(uint32_t) + (in.global_route ? sizeof(uint64_t) : 0u));
+    }
+    out.coarse_bytes_per_ctx = coarse_bytes;
+
+    // Exact B=4 CoarseHeuristic + hterm_sq + Stage-2 fheur high-water footprint per heuristic-
+    // capable context. Corner(8 B) per (hsx+1)*(hsy+1), plus SqEval(8)+SqH(8)+ViaEval(8)+
+    // sq_goal(4)+hterm_sq(4) = 32 B per hsx*hsy.
+    std::size_t heur_bytes = 0;
+    if (nl > 0 && nx > 0 && ny > 0 && in.hsx > 0 && in.hsy > 0) {
+        const std::size_t h_corners =
+            nl * static_cast<std::size_t>(in.hsx + 1) * static_cast<std::size_t>(in.hsy + 1) * 8u;
+        const std::size_t h_squares =
+            nl * static_cast<std::size_t>(in.hsx) * static_cast<std::size_t>(in.hsy) * 32u;
+        heur_bytes = h_corners + h_squares;
+    }
+    const std::size_t full_fheur = tiles_3d * kTileCells * std::max<std::size_t>(1, in.fheur_sizeof);
+    const std::size_t fheur_slab_est = std::min(full_fheur, kFheurHighWaterBytes);
+    const std::size_t fheur_est = fheur_slab_est + tiles_3d * sizeof(void*);
+    out.heur_bytes_per_ctx = heur_bytes + fheur_est;
+
+    // Under default routing (worker_heur == false), only ctx_[0] executes post-negotiation
+    // searches, so heur + fheur are charged once. Under --wide-batch or boxed-in via pockets
+    // (worker_heur == true), worker contexts can lazily allocate cx.heur / cx.fheur too, so
+    // every worker context accounts for them in concurrency and retention budgets.
+    const std::size_t ctx0_fixed = in.worker_heur ? 0u : (heur_bytes + fheur_est);
+    const std::size_t worker_fixed = dir_bytes + coarse_bytes + (in.worker_heur ? (heur_bytes + fheur_est) : 0u);
+    out.ctx0_fixed_bytes = ctx0_fixed;
+    out.worker_fixed_bytes = worker_fixed;
+
+    // Continuous, monotonic per-worker warm-slab working set, capped by the actual flat size on
+    // small grids (no discontinuous step cliff across medium-to-large board dimensions).
+    const std::size_t nodes_est = std::min(n * in.node_sizeof, kNodeWorkingSetBytes);
+    const std::size_t sites_est = std::min(layer_cells * in.site_sizeof, kSiteWorkingSetBytes);
+    const std::size_t occ_est = static_cast<std::size_t>(occ_tables) * std::min(n * in.occ_sizeof, kOccWorkingSetBytes);
+    const std::size_t forbid_est = std::min(n * in.forbid_sizeof, kForbidWorkingSetBytes);
+    const std::size_t per_ctx = worker_fixed + nodes_est + sites_est + occ_est + forbid_est;
+    out.per_ctx_estimate_bytes = per_ctx;
+
+    const double avail_for_workers = std::max(0.0, paged_budget - static_cast<double>(ctx0_fixed));
+    out.paged_fit = per_ctx > 0 ? static_cast<int>(std::max(1.0, avail_for_workers / static_cast<double>(per_ctx))) : want;
+
+    // Select paged scratch whenever flat cannot fit `want` workers, OR even for `want == 1`
+    // whenever a single flat context would itself exceed `max_scratch_mb` (without gating on
+    // `per_ctx < flat_per_ctx`, since `per_ctx` includes forbid/coarse/heuristic costs absent
+    // from `flat_per_ctx`). Guarding on `dir_bytes < flat_per_ctx` avoids paging degenerate
+    // tiny grids whose pointer directory alone would exceed the flat array.
+    const bool flat_single_exceeds_budget =
+        flat_per_ctx > paged_budget && static_cast<double>(dir_bytes) < flat_per_ctx;
+    const bool want_paged = in.force_paged || (out.flat_fit < want) || flat_single_exceeds_budget;
+    if (want_paged && (in.force_paged || out.paged_fit > out.flat_fit || flat_single_exceeds_budget)) {
+        out.use_paged = true;
+        out.workers = std::max(1, std::min({want, out.paged_fit, 256}));
+    } else {
+        out.use_paged = false;
+        out.workers = std::max(1, std::min({want, out.flat_fit, 256}));
+    }
+
+    // Fair-share high-water slab budget across all active workers, bounded by max_scratch_mb
+    // minus all fixed non-paged / heuristic tables. If fixed tables for even 1 worker exceed
+    // max_scratch_mb, flag `fixed_exceeds_budget` and clamp slab retention shares to 0.
+    // Otherwise give ctx_[0] (which executes serial endgame / fallback / repair phases) 2x a
+    // worker's weight (2 / (N + 1)) while workers 1..N-1 split the remaining share evenly.
+    const double fixed_total = static_cast<double>(ctx0_fixed) +
+                               static_cast<double>(out.workers) * static_cast<double>(worker_fixed);
+    out.fixed_exceeds_budget = fixed_total > paged_budget;
+    const double avail_slabs = std::max(0.0, paged_budget - fixed_total);
+    std::size_t ctx0_share = 0;
+    std::size_t worker_share = 0;
+    if (out.workers <= 1) {
+        ctx0_share = static_cast<std::size_t>(avail_slabs);
+        worker_share = ctx0_share;
+    } else {
+        const std::size_t full_ctx_slabs =
+            tiles_3d * kTileCells * (in.node_sizeof + static_cast<std::size_t>(occ_tables) * in.occ_sizeof + in.forbid_sizeof) +
+            tiles_2d * kTileCells * in.site_sizeof;
+        const double weight_sum = static_cast<double>(out.workers + 1);  // 2 for ctx_[0] + 1 each for 1..N-1
+        const double desired_ctx0 = std::min(static_cast<double>(full_ctx_slabs),
+                                             avail_slabs * (2.0 / weight_sum));
+        ctx0_share = static_cast<std::size_t>(desired_ctx0);
+        const double rem = std::max(0.0, avail_slabs - desired_ctx0);
+        worker_share = static_cast<std::size_t>(rem / static_cast<double>(out.workers - 1));
+    }
+    const std::size_t fheur_budget = out.fixed_exceeds_budget ? 0u : fheur_slab_est;
+    out.ctx0_limits = make_paged_scratch_limits(ctx0_share, tiles_3d, tiles_2d, occ_tables, in.node_sizeof,
+                                                in.site_sizeof, in.occ_sizeof, in.forbid_sizeof, in.fheur_sizeof,
+                                                fheur_budget);
+    out.worker_limits = make_paged_scratch_limits(worker_share, tiles_3d, tiles_2d, occ_tables, in.node_sizeof,
+                                                  in.site_sizeof, in.occ_sizeof, in.forbid_sizeof, in.fheur_sizeof,
+                                                  fheur_budget);
+    return out;
+}
 
 #undef KR_NOINLINE
 

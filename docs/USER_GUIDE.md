@@ -178,16 +178,19 @@ Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules]
 Run `hyperroute --help` for every option. The README has the full table.
 
 Exit codes:
-- `0`: everything was routed.
+- `0`: everything was routed (or standalone/post-route audit passed cleanly).
 - `0` also when the only connections left are to pads off the board: a pad not wholly inside
   the board outline (outside it, across it, or in a cut-out) is not routed and not counted. The
   summary says how many (`40 off the board, not counted: 44 pads not wholly inside the
   outline`) and the report lists them (`connections_off_board`, `off_board_pads`).
-- `2`: a session was written, but some connections are unrouted, or the DSN names a pin that
-  no placed part has. The second is printed after the summary on every run (`1 more connection
-  not attempted: 1 pin in the DSN not found`, then the net and the pin on stderr) and is in the
-  report as `connections_not_attempted` and `pins_not_found`: the router never saw that pad, so
-  its own counts of routed connections do not include the connection.
+- `2`: outputs were written, but some connections are unrouted, the DSN names a pin that no
+  placed part has, or the unified board audit reported `incomplete`. The missing-pin case is
+  printed after the summary on every run (`1 more connection not attempted: 1 pin in the DSN not
+  found`, then the net and the pin on stderr) and is in the report as `connections_not_attempted`
+  and `pins_not_found`: the router never saw that pad, so its own counts of routed connections do
+  not include the connection.
+- `3`: outputs were written, but the unified board audit reported `drc-failed` (clearance/short,
+  custom `.kicad_dru` disallow/keepout, or DRC failure).
 - `1`: error; nothing was written.
 - `64`: bad command line.
 

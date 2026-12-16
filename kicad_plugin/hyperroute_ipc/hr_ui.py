@@ -79,6 +79,11 @@ class LogUi:
         self.write(pe.format_finding_text(finding))
         return finding.get("status")
 
+    def settings_tabs(self, controller):
+        """Log the active 8-tab settings summary (headless, no GUI)."""
+        self.write(controller.format_summary())
+        return "cancelled"
+
 
 class WxProgress:
     def __init__(self, wx, title):
@@ -441,6 +446,52 @@ class WxUi:
         dialog.ShowModal()
         dialog.Destroy()
         return finding.get("status")
+
+    def settings_tabs(self, controller):
+        """Thin 8-tab wx.Notebook settings dialog driven by plugin_tabs.TAB_SPECIFICATIONS."""
+        import plugin_tabs as pt
+        wx = self.wx
+        dialog = wx.Dialog(
+            None,
+            title="HyperRoute: Routing Settings",
+            size=(920, 640),
+            style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP,
+        )
+        root = wx.BoxSizer(wx.VERTICAL)
+        notebook = wx.Notebook(dialog)
+        for spec in pt.TAB_SPECIFICATIONS:
+            page = wx.Panel(notebook)
+            sizer = wx.BoxSizer(wx.VERTICAL)
+            sizer.Add(wx.StaticText(page, label=spec.description), 0, wx.EXPAND | wx.ALL, 6)
+            tab_state = getattr(controller.settings, spec.key)
+            rows = [(fld.label, str(getattr(tab_state, fld.name))) for fld in spec.fields]
+            listing = wx.ListCtrl(page, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+            _fill_list(wx, listing, ("Setting", "Value"), rows)
+            sizer.Add(listing, 1, wx.EXPAND | wx.ALL, 6)
+            page.SetSizer(sizer)
+            notebook.AddPage(page, spec.title)
+        root.Add(notebook, 1, wx.EXPAND | wx.ALL, 8)
+        btn_row = wx.BoxSizer(wx.HORIZONTAL)
+        result = {"action": "cancelled"}
+        preview_btn = wx.Button(dialog, wx.ID_OK, "Preview Route")
+        close_btn = wx.Button(dialog, wx.ID_CANCEL, "Close")
+
+        def on_preview(event):
+            result["action"] = "preview"
+            dialog.EndModal(wx.ID_OK)
+
+        def on_close(event):
+            dialog.EndModal(wx.ID_CANCEL)
+
+        preview_btn.Bind(wx.EVT_BUTTON, on_preview)
+        close_btn.Bind(wx.EVT_BUTTON, on_close)
+        btn_row.Add(preview_btn, 0, wx.ALL, 6)
+        btn_row.Add(close_btn, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.ALL, 6)
+        dialog.SetSizer(root)
+        dialog.ShowModal()
+        dialog.Destroy()
+        return result["action"]
 
 
 # Where a Linux distribution keeps the wxPython that KiCad itself depends on. The plugin's
