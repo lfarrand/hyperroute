@@ -9,11 +9,15 @@ from the θJC and θJB that are stored and not yet read, surface loss that depen
 air, validation against published measured boards, where each part's heat goes, and a local data-sheet
 folder) and four practices (two fabrication checks, a finding-code reference, one-line errors with the
 nearest name, and a guard against user-home paths in tracked files). Six open items gain a dated note
-(`96, 97, 104, 117, 126, 144`). The [numbered plan](docs/PLAN.md) now stands at **161 items — 78 done,
-6 in progress (`7, 17, 81, 82, 83, 84`), 76 open (`20, 41, 88–161`), and 1 blocked (`5`)**. Item 155
-waits for Lee's answer on decision 39: whether a published measurement of somebody else's board counts
-as the measured board that decision asks for. The paragraph below was written the same evening, before
-this one, and its count of 149 items is the count before Phase V.
+(`96, 97, 104, 117, 126, 144`). Lee then answered four questions the same night: a published
+measurement of somebody else's board counts as the measured board of decision 39, so item 155 waits
+only for items 152 and 153; item 104 may write a failure to `--report`; the project adopts the latest
+KiCad when it is available (decision 42), which adds **item 162** after item 136; and issue #139 is
+closed. The full gate, started by hand on `main` at `d59a3ce9`, passed (run `49927949599`). The
+[numbered plan](docs/PLAN.md) now stands at **162 items — 78 done, 6 in progress
+(`7, 17, 81, 82, 83, 84`), 77 open (`20, 41, 88–162`), and 1 blocked (`5`)**. The paragraph below was
+written the same evening, before this one, and its count of 149 items is the count before Phase V and
+item 162.
 
 **Review and research round on 2026-12-16, evening (read against `main` at `d59a3ce9`; nothing merged after `#259`).**
 Every item not done was read against the code, the tests and the records: **no item moves to `done`**,
@@ -289,8 +293,8 @@ are not done.
 The plan's section 4 has the list with its reasons, the dependency graph and the lanes. Following
 the 2026-12-16 sprint closeout (28 items closed `done 2026-12-16`: `14, 15, 18, 42–49, 53, 55, 61,
 64–72, 79, 80, 85–87`), the addition of Phase U the same evening (items 127–149) and of Phase V that
-night (items 150–161), 83 non-done items remain
-(`6` in progress, `76` open, `1` blocked). In short:
+night (items 150–162), 84 non-done items remain
+(`6` in progress, `77` open, `1` blocked). In short:
 
 1. Wave 1 (active in-progress compute & demo completion closeout): **17** (`W5` awaits item 5; `W1`–`W3` merged), **41** (`C10`/`C11`), **81** (`MC9` `4×–16×` M2 timing; RND portals + parallel endgame merged), and **82** (`MC10` Track A uProf IBS/AMAC; Track B CDCL/UNSAT-core merged).
 2. Wave 2 (scoped GPU Phase 2 & Lee's corpus): **83** (`GPU1` Phase 2 RX 9070 XT kernel after 81), **84** (`GPU2` Phase 2 RX 9070 XT kernel awaiting 5), and **5** when Lee's boards arrive.
@@ -298,8 +302,8 @@ night (items 150–161), 83 non-done items remain
 4. Wave 4 (Phase R pre-ship hardening, harness, CLI/plugin, recovery and scaling follow-ups): **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 89, 90, 91, 94, 96 and 97 have no open dependencies).
 5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93 in step 4).
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and **126** (118 follows 17; 124 follows 102; 126 follows 92, 93, 98, 102, 104, 108, 112, 115).
-7. Wave 7 (Phase U, the 2026-12-16 research round): **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148** and **149** (128 and 131 follow 127; 135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 follows 88; 147 follows 107; 137 follows 20 and 7; the other thirteen wait for nothing, and 136 is dated by KiCad 11's release).
-8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153 and waits for Lee's answer on decision 39; the other nine wait for nothing).
+7. Wave 7 (Phase U, the 2026-12-16 research round): **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149** and **162** (128 and 131 follow 127; 135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 follows 88; 147 follows 107; 137 follows 20 and 7; the other thirteen wait for nothing, and 136 is dated by KiCad 11's release; 162 follows 136 and moves the project to KiCad 11 when it is released, by decision 42).
+8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other nine wait for nothing).
 
 The completeness items (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39, 40 and 53 are done (`pc/0026`: `2,803/2,835`, `5/8` complete). Only 41 remains.
 
