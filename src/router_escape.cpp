@@ -300,7 +300,10 @@ void GridRouter::plan_escapes(RouteResult& res) {
                             if (c.layer == -1 || c.layer == a.layer) gap = std::min(gap, dist_shape_shape(a.shape, c.shape));
             // Escape only when a track cannot pass between adjacent pads (gap < pass) and even
             // a bare default track width does not fit in the pad-to-pad gap (gap <= w_def_).
-            if (gap >= pass || gap > w_def_ + 1e-6) continue;
+            // Allow 1.0 um tolerance for KiCad 10.0.9 DSN 0.001 um RoundRect polygon quantization
+            // (200.001 um gap on 0.50 mm pitch / 300 um pad QFPs vs 200 um w_def_, while 0.65 mm
+            // PQFPs remain excluded at 250 um).
+            if (gap >= pass || gap > w_def_ + 1.0) continue;
             const Vec2 v = pad.pos - mid;
             Pin pin{pi, layer, 0, 0, 0};
             if (std::abs(v.x) >= std::abs(v.y)) {

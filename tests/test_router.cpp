@@ -2412,6 +2412,84 @@ TEST_CASE("router: escape planner skips 0.65 mm QFP whose pad gap exceeds defaul
     }
 }
 
+TEST_CASE("router: escape planner handles KiCad 10.0.9 1nm RoundRect quantization on 0.50 mm QFP while skipping 0.65 mm PQFP",
+          "[router][escape]") {
+    // KiCad 10.0.9 exports 300 um RoundRect pads on 0.50 mm pitch QFPs with 0.001 um quantization
+    // (-149.999..+150.000 -> 200.001 um pad-to-pad gap vs 200 um w_def_). The 1.0 um tolerance
+    // plans escapes on those 0.50 mm QFPs while still excluding 0.65 mm PQFPs (250.001 um gap).
+    auto make_qfp_board = [](double pitch, double half_w, double half_l) {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 30000;
+        s.width = 200;
+        s.clearance = 200;
+        std::ostringstream lib;
+        lib << std::fixed;
+        lib.precision(3);
+        // Mirror KiCad 10.0.9's 0.001 um asymmetric polygon quantization (-half_w + 0.001 .. +half_w),
+        // yielding facing pad edges separated by pitch - (2*half_w - 0.001) = (pitch - 2*half_w) + 0.001 um.
+        const double neg_w = -half_w + 0.001;
+        lib << "    (padstack QfpVert (shape (polygon F.Cu 0 " << neg_w << " " << -half_l << " " << half_w << " "
+            << -half_l << " " << half_w << " " << half_l << " " << neg_w << " " << half_l << ")) (attach off))\n"
+            << "    (padstack QfpHoriz (shape (polygon F.Cu 0 " << -half_l << " " << neg_w << " " << half_l << " "
+            << neg_w << " " << half_l << " " << half_w << " " << -half_l << " " << half_w << ")) (attach off))\n"
+            << "    (image BOT1 (pin Rect[B]Pad_400_um 1 0 0))\n"
+            << "    (padstack Rect[B]Pad_400_um (shape (rect B.Cu -200 -200 200 200)) (attach off))\n"
+            << "    (image QFP16";
+        const double off[4] = {-1.5 * pitch, -0.5 * pitch, 0.5 * pitch, 1.5 * pitch};
+        int pin = 1;
+        for (int side = 0; side < 4; ++side)
+            for (double o : off) {
+                const bool vert = side < 2;
+                const double x = vert ? o : (side == 2 ? -3500 : 3500);
+                const double y = vert ? (side == 0 ? 3500 : -3500) : o;
+                lib << " (pin " << (vert ? "QfpVert " : "QfpHoriz ") << pin++ << " " << x << " " << y << ")";
+            }
+        lib << ")\n";
+        s.extra_library = lib.str();
+        s.comps.push_back({"QFP16", "U1", 15000, 15000});
+        pin = 1;
+        for (int side = 0; side < 4; ++side)
+            for (double o : off) {
+                const bool vert = side < 2;
+                const double x = 15000 + (vert ? o * 2 : (side == 2 ? -9000 : 9000));
+                const double y = 15000 + (vert ? (side == 0 ? 9000 : -9000) : o * 2);
+                const std::string tp = "T" + std::to_string(pin);
+                s.comps.push_back({"BOT1", tp, x, y});
+                s.nets.push_back({"N" + std::to_string(pin), {"U1-" + std::to_string(pin), tp + "-1"}});
+                ++pin;
+            }
+        return read_dsn(make_dsn(s));
+    };
+
+    RouterOptions on = opts();
+    REQUIRE(on.escape_planner);
+
+    SECTION("0.50 mm QFP (300 um pads, 200.001 um quantized gap vs 200 um w_def_): escape planner activates") {
+        const Board b = make_qfp_board(500.0, 150.0, 737.5);
+        on.grid_um = 100;
+        const RouteResult r = route_board(b, on);
+        for (const auto& n : r.notes) UNSCOPED_INFO(n);
+        CHECK(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK_FALSE(has_note(r, "escape planner: 0 of"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
+    }
+
+    SECTION("0.65 mm PQFP (400 um pads, 250.001 um quantized gap vs 200 um w_def_): escape planner skips") {
+        const Board b = make_qfp_board(650.0, 200.0, 800.0);
+        on.grid_um = 90;
+        const RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "fine-pitch pins given an escape via"));
+        CHECK(verify_routes(b, r, on).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
+            REQUIRE(r.nets[ni].complete());
+            CHECK(copper_connected(b, r, static_cast<int>(ni)));
+        }
+    }
+}
+
 TEST_CASE("router: escape planner respects board edge clearance", "[router][escape]") {
     // Step C8: an escape stub or via near the board outline must never violate edge_clearance_um.
     BoardSpec s = quad_part(15000, 25000, 6000, /*bottom_targets=*/true);
