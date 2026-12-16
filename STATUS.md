@@ -1,5 +1,15 @@
 # HyperRoute: status
 
+**Plan update on 2026-12-16 (against `main` at `b95aeeaf`, `kicad-pcb-workflow` feature-parity
+trawl).** `hminhphi/kicad-pcb-workflow` (`7d457ccd`, MIT) and `hminhphi/kicad-power` (`12bd2987`)
+were trawled via Parallel CLI and GitHub API and cross-checked against live `main` (`b95aeeaf`)
+and items `1`–`115`. Eleven new items (**116 to 126**,
+[Phase T](docs/PLAN.md#phase-t-added-on-2026-12-16-kicad-pcb-workflow-feature-parity-candidates-items-116-to-126):
+10 new workflow candidates plus 19 grouped parity gaps on existing items) were added to
+[docs/PLAN.md](docs/PLAN.md) in step 11 under a new `workflow parity` lane, bringing the numbered
+plan to **126 items — 50 done, 3 in progress, 72 open, and 1 blocked**. Status closeouts for items
+1–87 merged since `c76daf1b` stay deferred to the consolidated post-benchmark reconciliation pass.
+
 **Plan update on 2026-12-16 (against `main` at `e11bff3e`, Copperhead feature-parity trawl).**
 Copperhead (`main` `f6a29b36` / `v0.15.1`, unmerged branch `pcb-placement` `313cc2a6`, unmerged
 branch `issue-141-layout-quality`, `copperbench`, `PCBGolf`, `copperhead.sh`, and
@@ -234,6 +244,7 @@ compute. In short:
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 9. Pre-ship hardening, harness, CLI/plugin and scaling follow-ups (Phase R, audited from PRs #1–#252): **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 90 and 97 have no open dependencies; item 88 sits in step 5 ahead of item 20).
 10. Copperhead feature-parity additions and existing-item follow-ups (Phase S, audited 2026-12-16): **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114** and **115** (items 105, 108, 110, 111, 112, 113 and 114 have no open dependencies).
+11. `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups (Phase T, audited 2026-12-16): **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and **126** (items 119, 120 and 123 have no open dependencies).
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
 flight have their pull requests raised: 36, 37, 38, 39 and 40 are done. Next are 14, 15 and 41.

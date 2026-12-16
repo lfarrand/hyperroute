@@ -44,6 +44,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 **Multicore Compute Utilization Plan (`MC1`–`MC6`)** is added as items **73 to 78** (Phase O) in
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
+**Revised 2026-12-16 against `main` = `b95aeeaf`** (`hminhphi/kicad-pcb-workflow` `7d457ccd` and `hminhphi/kicad-power` `12bd2987` trawl via Parallel CLI and GitHub API): eleven new workflow feature-parity items (**116 to 126**, Phase T: 10 new candidates plus 19 grouped gaps on existing items `42, 45, 46, 47, 49, 52, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115`) are added in a new `workflow parity` lane in step 11, bringing the plan to **126 items: 50 done, 3 in progress, 72 open, 1 blocked**. No existing item (1 to 115) is renumbered, reordered or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
 **Revised 2026-12-16 against `main` = `e11bff3e`** (Copperhead trawl via Parallel CLI on `github.com/copperheadhq/copperhead` `main` `f6a29b36` [`v0.15.1`], `pcb-placement` `313cc2a6`, `issue-141-layout-quality`, `copperbench`, `PCBGolf`, `copperhead.sh` and `docs.copperhead.sh`): eighteen new Copperhead feature-parity items (**98 to 115**, Phase S: `N1`–`N17` plus 13 grouped gaps on existing items `43, 46, 47, 54, 61, 67, 68, 71, 72, 93`) are added in a new `Copperhead parity` lane in step 10, bringing the plan to **115 items: 50 done, 3 in progress, 61 open, 1 blocked**. No existing item (1 to 97) is renumbered, reordered or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
 **Revised 2026-12-16 against `main` = `8d88aa04`** (audit of every open and closed pull request `#1`–`#252` for remaining undone "What I would fix before shipping" items): ten grouped pre-ship hardening, packaging, harness, CLI/plugin, recovery, scaling and test-hygiene items (**88 to 97**, Phase R) are added in a new `pre-ship hardening` lane (with **88** placed ahead of **20**'s `v0.2` release tag and **89 to 97** queued in step 9), bringing the plan to **97 items: 50 done, 3 in progress, 43 open, 1 blocked**. No existing item (1 to 87) is renumbered, reordered, or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
 **Revised 2026-12-15 (evening) against `main` = `c76daf1b`** (reconciling #202 CI speedup, #203 prior docs reconciliation, #204 Step S13 `--global-route` 8-demo re-measurement, PR #205 Step S14 `1×–16×` tiled-`video` two-level scaling, Lee's settled decisions `W1`, `S8`, `C9`, `S13`, `S12`, `C4`, `H3`, `M4`, dropping the old `AGENTS.md` KRT DRC exception, prioritizing Automatic Power Planes into Wave 1, and clean-room items audited from `parisxmas/fastroute` and `melihkarakelle/metalrouter`): items **11** (`S13`), **31** (`S14`/`S15` NO-GO on 3rd coarse level), and **32** (`M4`) are marked `done 2026-12-15`; **Automatic Power Planes (`17`, `65` [zone slice], `68`)** are pulled forward into Wave 1 alongside Lee-approved default promotions (`64` Step `S8`, `15` Step `C9`); and three clean-room items (**85 to 87**, Phase Q) are added, bringing the plan to **87 items: 50 done, 3 in progress, 33 open, 1 blocked**.
@@ -68,6 +69,12 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-16: `kicad-pcb-workflow` feature-parity trawl (Phase T, items 116–126)
+
+**Audited against `main` = `b95aeeaf` (2026-12-16; `hminhphi/kicad-pcb-workflow` `7d457ccd`, MIT licence, and companion `hminhphi/kicad-power` `12bd2987`).** Every script, skill rule, case study, and lesson (`72` lessons) in `kicad-pcb-workflow` was checked against HyperRoute's shipped modules (`docs/ARCHITECTURE.md`, `README.md`) and plan items `1`–`115`:
+- Already-built or planned capabilities (DC current solver, copper-weight fallback, ground island flood-fill & stitching, starved-thermal upgrades, `--obstacle-zones`, locked incremental copper, Kelvin sense star-point policy, allow-listed pin swap, dangling/duplicate via hygiene, tapered neck-down, checkpoints/best-board rollback, courtyard/outline/parity pre-flight, connector overhang, visual renders, replayable JSON plans) and out-of-scope features (schematic drafting/ERC, Gerber/BOM/position release packs, silkscreen artwork generation, MCP server/agent skills per decision K3, personal owner defaults) were filtered out.
+- **10 new candidates** become items **116 to 125** and **19 specific gaps** across existing items (`42, 45, 46, 47, 49, 52, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115`) become item **126** under [Phase T](#phase-t-added-on-2026-12-16-kicad-pcb-workflow-feature-parity-candidates-items-116-to-126) in a new `workflow parity` lane (step 11; zero-dependency items `119, 120, 123` can run in parallel at any time). Note that `kicad-pcb-workflow` ships no `.kicad_pcb` fixture files, so every new item validates against deterministic synthetic fixtures and our 29-board benchmark corpus.
 
 ### 2026-12-16: Copperhead feature-parity trawl (Phase S, items 98–115)
 
@@ -1028,6 +1035,17 @@ item's work can be done on a cloud machine.
 | 113 | Harness self-test with empty, designer and offline rescore modes | CI, VM | connectivity_score, paired_bench, Python tests | | open |
 | 114 | Input-order DSN permutation variance test | VM, PC | determinism, bench sweeps | | open |
 | 115 | Copperhead parity gaps on existing placement, plane, audit, plan and corpus modules | CI, VM, PC | part_data, placer, region_infer, placement_eval, dru_rules, power_planes, board_audit, audit_report, routing_plan, cli | 43, 46, 47, 61, 67, 68, 71, 72, 93 | open |
+| 116 | Audit of foreign copper in power pours (`PourIntrusion`) | CI, VM | board_audit, audit_report, tests | 68, 71 | open |
+| 117 | Named DC load cases (`--dc-cases`) and linear-density current map | VM, PC | thermal_dc, CLI, visual_report, tests | 45 | open |
+| 118 | Checked width repair of kept copper without rerouting (`--widen-kept`) | VM, PC | router_cleanup, current_sizing, verify, tests | 17, 71 | open |
+| 119 | Coordinate point query for blockers and legal via sites (`--query-point`, `--query-via-sites`) | CI | CLI, router_grid, obstacles, tests | | open |
+| 120 | Detour outlier audit and optional re-route gate | VM, PC | router report, router_cleanup, compare_routes | | open |
+| 121 | What-if route without optional parts (`--without-parts`, `--without-dnp`) | VM, PC | CLI, board, region_infer, tests | 47 | open |
+| 122 | Checked manual pre-routes (`--preroute`) and box rip-up (`--reroute-box`) | CI, VM | existing, routing_plan, CLI, tests | 72 | open |
+| 123 | Pre-run time and memory estimate (`--estimate`) | PC | CLI, bench fit tools, PERFORMANCE | | open |
+| 124 | Assembly heat and screw-access placement audit | CI, VM | board_audit, placement_io, tests | 102 | open |
+| 125 | Bus airline crossing count and allow-listed equal-part swap | VM, PC | placer, bus_guidance, placement report, tests | 46, 61, 70 | open |
+| 126 | `kicad-pcb-workflow` parity gaps on existing thermal, plane, rule, audit, pre-flight and survey modules | CI, VM, PC | thermal_dc, dru_rules, power_planes, kicad_pcb, board_audit, audit_report, placer, placement_io, compare_routes, tests | 42, 45, 46, 47, 49, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115 | open |
 
 ### Order of work
 
@@ -1070,6 +1088,9 @@ than a wave has items, take them in the order the wave lists them.
     **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**,
     **109**, **110**, **111**, **112**, **113**, **114** and **115** (items 105, 108, 110, 111, 112,
     113 and 114 have no open dependencies and may be taken in parallel at any time).
+11. **`kicad-pcb-workflow` feature-parity additions and existing-item follow-ups (Phase T, audited 2026-12-16):**
+    **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and
+    **126** (items 119, 120 and 123 have no open dependencies and may be taken in parallel at any time).
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
@@ -1157,6 +1178,19 @@ flowchart LR
     i113["113 Harness self-test with noop, gold and rescore"]
     i114["114 Input-order DSN permutation variance test"]
     i115["115 Copperhead parity gaps on existing modules"]
+  end
+  subgraph workflow_parity [Lane: workflow parity]
+    i116["116 Audit of foreign copper in power pours"]
+    i117["117 Named DC load cases and linear-density current map"]
+    i118["118 Checked width repair of kept copper without rerouting"]
+    i119["119 Coordinate point query for blockers and via sites"]
+    i120["120 Detour outlier audit and optional re-route gate"]
+    i121["121 What-if route without optional parts"]
+    i122["122 Checked manual pre-routes and box rip-up"]
+    i123["123 Pre-run time and memory estimate (--estimate)"]
+    i124["124 Assembly heat and screw-access placement audit"]
+    i125["125 Bus airline crossing count and equal-part swap"]
+    i126["126 kicad-pcb-workflow parity gaps on existing modules"]
   end
   subgraph later [Later]
     i5["5 Lee's boards"]
@@ -1258,7 +1292,37 @@ flowchart LR
   i71 --> i115
   i72 --> i115
   i93 --> i115
+  i68 --> i116
+  i71 --> i116
+  i45 --> i117
+  i17 --> i118
+  i71 --> i118
+  i47 --> i121
+  i72 --> i122
+  i102 --> i124
+  i46 --> i125
+  i61 --> i125
+  i70 --> i125
+  i42 --> i126
+  i45 --> i126
+  i46 --> i126
+  i47 --> i126
+  i49 --> i126
+  i65 --> i126
+  i67 --> i126
+  i68 --> i126
+  i71 --> i126
+  i92 --> i126
+  i93 --> i126
+  i98 --> i126
+  i102 --> i126
+  i104 --> i126
+  i108 --> i126
+  i112 --> i126
+  i115 --> i126
 ```
+
+**2026-12-16 Phase T added (items 116–126, `kicad-pcb-workflow` feature-parity trawl):** eleven items (**116–126**) are added in the `workflow parity` lane in step 11. **119**, **120** and **123** have no open dependencies; **116–118**, **121–122** and **124–126** follow their parent modules.
 
 **2026-12-16 Phase S added (items 98–115, Copperhead feature-parity trawl):** eighteen items (**98–115**) are added in the `Copperhead parity` lane in step 10. **105**, **108**, **110**, **111**, **112**, **113** and **114** have no open dependencies; **98–104**, **106–107**, **109** and **115** follow their parent modules.
 
@@ -1346,6 +1410,7 @@ item 27.
 | live UX and resilience | `src/cli.cpp`, `src/router.cpp`, `src/ses_writer.cpp` | **85**, **86** | Live browser routing viewer (`--live`), atomic checkpoints, graceful `Ctrl+C`, watchdog, `--initial-session` |
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **88**, **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96**, **97** | Pre-ship follow-ups audited from PRs #1–#252 (packaging, harness, arcs/diff-pairs, CLI/plugin, planes, recovery, scaling, hygiene) |
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114**, **115** | Copperhead routing guardrails, placement reuse/audits, pre-flight, test corpus, CLI tools and designer-parity survey |
+| workflow parity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125**, **126** | Power-pour intrusion, named DC load maps, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
 exactly the items the graph draws in its subgraphs other than "Later", grouped as the graph groups
@@ -7957,6 +8022,171 @@ parity for every new CLI switch.
 
 **Done when.** All 13 Copperhead parity sub-capabilities are merged with unit tests, `>= 90%` C++ / `>= 80%` Python changed-line coverage, `0` new KiCad DRC violations on all 29 boards, and `1t == Nt` determinism.
 
+### Phase T: added on 2026-12-16: kicad-pcb-workflow feature-parity candidates (items 116 to 126)
+
+Eleven items (**116 to 126**) from the 2026-12-16 trawl of `hminhphi/kicad-pcb-workflow`
+(`7d457ccd`, MIT) and `hminhphi/kicad-power` (`12bd2987`). Every candidate is deduplicated against
+`main` (`b95aeeaf`) and plan items `1`–`115`. Because `kicad-pcb-workflow` contains no `.kicad_pcb`
+files, every item validates against deterministic synthetic fixtures and our 29-board benchmark
+corpus. All standing gates of [AGENTS.md](../AGENTS.md) hold on every item: `0` new KiCad DRC
+violations across all 29 boards, `1t == Nt` determinism, `>= 90%` C++ / `>= 80%` Python changed-line
+coverage, and `check_options.py` parity for every new CLI switch.
+
+### 116. Audit of foreign copper in power pours (`PourIntrusion`)
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (`skills/pcb-design-workflow/scripts/zone_crossings.mjs`, `references/lessons.md` lesson 21, `skills/pcb-verify/SKILL.md` gate 8 at `7d457ccd`) counts tracks and vias of foreign nets inside power zone outlines (Freerouting placed `217` foreign items inside power pours on the example board). HyperRoute's `--obstacle-zones` prevents new cuts during routing, and item 98 reports pour cover and share, but no read-only audit counts foreign intrusions on an input or routed board.
+
+**Do.**
+- Add the hygiene class `PourIntrusion` to `src/board_audit.cpp` and `src/audit_report.cpp` using exact segment-to-polygon geometry (counting through vias on every spanned zone layer).
+- Report per-zone intrusion count, length inside the pour, and offending nets; when currents are known, also report the `thermal_dc` minimum cross-section with and without the foreign copper.
+
+**Tests.** Catch2 tests in `tests/test_board_audit.cpp`: a foreign track crossing a pour fully produces `1` intrusion and a cut flag; a foreign through via inside a two-layer zone counts on each layer; a track touching only the clearance band produces `0`; default routing stays byte-identical and `1t == Nt` deterministic.
+
+**Done when.** Exact `PourIntrusion` findings and cut flags pass unit tests, all 29 benchmark boards have recorded intrusion counts, and default routes stay byte-identical.
+
+### 117. Named DC load cases (`--dc-cases`) and linear-density current map
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (`skills/pcb-current-check/scripts/current_check.py`, `examples/sm3_hat/current_cases.json` at `7d457ccd`) takes a JSON list of named DC load cases (net, reference pad, signed terminal pad currents), reports drop in `mV`, loss in `W`, peak linear current density in `A/mm`, copper area above configurable thresholds (`3.7 A/mm`, `7 A/mm`), worst coordinates, grid pitch, copper-weight source, and renders side-by-side `F.Cu` / `B.Cu` current maps. HyperRoute's `thermal_dc` solves the same physics in `A/mm^2` without named case files, threshold areas, or visual current maps.
+
+**Do.**
+- Add `--dc-cases FILE` with strict `schema_version = 1` JSON in `src/cli.cpp` and `src/thermal_dc.cpp`.
+- Report linear density (`area density * layer thickness`), copper areas above two configurable thresholds, copper-weight source, and grid pitch beside every peak value; refuse any terminal pad with no copper path to the reference pad.
+- Emit one side-by-side SVG current-map panel per case in `--report-html` (`tools/visual_report.py`), labelled `"simulation, not validated against a measurement"`.
+
+**Tests.** Catch2 tests in `tests/test_thermal_dc.cpp`: uniform strip linear density matches `I / W` within `2%`; neck fixture threshold area matches neck area within one cell row; isolated terminal triggers named refusal and non-zero exit; SVG maps are `1t == Nt` byte-identical.
+
+**Done when.** `--dc-cases` passes strip, neck, isolated-terminal and determinism tests, prints grid pitch and simulation disclaimers beside every peak, and renders deterministic SVG map panels in the HTML report.
+
+### 118. Checked width repair of kept copper without rerouting (`--widen-kept`)
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (`scripts/widen_net.mjs`, `fix_clearance.mjs`, `patch_rules.mjs`, lessons 20 and 54 at `7d457ccd`) widens thin power segments to target width, checks DRC, and rolls back only colliding segments (widening `12/20` segments on the example net without rerouting). HyperRoute's closed loop widens and re-routes, and `docs/POWER_CURRENT.md` forbids unchecked width edits, leaving no exact-checked in-place segment widening pass.
+
+**Do.**
+- Add opt-in `--widen-kept NET=UM` in `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, and `src/cli.cpp`: for each segment below target width, compute the largest legal width using the exact clearance checker without moving segment endpoints.
+- Place the pass behind `ImprovementGate` and report every remaining thin run with its layer and position.
+
+**Tests.** Catch2 fixture where `12/20` segments have room widens strictly those `12`; `verify_routes()` and KiCad DRC show `0` new violations; `1t == Nt` deterministic; default routes byte-identical when off.
+
+**Done when.** `--widen-kept` widens strictly legal segments in place behind `ImprovementGate`, reports remaining thin runs, passes `verify_routes()` and KiCad DRC with `0` new violations, and leaves default routing byte-identical.
+
+### 119. Coordinate point query for blockers and legal via sites (`--query-point`, `--query-via-sites`)
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (`scripts/route_net.mjs --why`, `--probe`, `scripts/near.mjs`, lessons 27 and 28 at `7d457ccd`) answers coordinate-level questions: what blocks a specific `(x, y)` on a layer, where a net can legally place a via, and what copper lies inside a box. HyperRoute's `--explain-unrouted` explains open pads but cannot query an arbitrary board coordinate.
+
+**Do.**
+- Add read-only CLI queries `--query-point NET@X,Y,LAYER` and `--query-via-sites NET@X,Y,R` in `src/cli.cpp`, `src/router_grid.cpp`, and `src/obstacles.cpp`, outputting deterministic JSON naming each blocker's kind, net, pad name, measured distance, and required clearance (without writing any route).
+
+**Tests.** Catch2 tests verifying blocked-point shortfall in `µm`, `"legal"` answer on clear points, exact parity between `--query-via-sites` and brute-force exact clearance checking, and `verify_routes()` clean pass when a via is placed at any reported site.
+
+**Done when.** Both read-only coordinate queries pass exact-blocker and brute-force via-site parity tests, write valid JSON with no route output, and pass `tools/check_options.py`.
+
+### 120. Detour outlier audit and optional re-route gate
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (lessons 31 and 32, `skills/pcb-routing/SKILL.md`, `scripts/gnd_graph.mjs --tie` at `7d457ccd`) catches extreme legal detours (e.g. a `43.5 mm` 4-via leftover and an `81.2 mm` 8-via ground tie; the tie tool now rejects ties `> 10 mm`). HyperRoute reports total wire length and vias but has no per-connection detour-ratio outlier audit.
+
+**Do.**
+- Report per-connection routed length, airline length, detour ratio, and via count in `--report` (`src/router.cpp`) and `tools/compare_routes.py`, flagging connections exceeding two configurable limits calibrated from the 29-board spread (alongside designer-copper median, 95th percentile and maximum).
+- Add an opt-in post-route gate (`src/router_cleanup.cpp`) that retries flagged connections and keeps only strictly better clean routes.
+
+**Tests.** Catch2 forced-detour fixture confirming exact length, ratio and via count; 29-board spread record vs designer copper; gate regression confirming `0` lost connections and `0` new KiCad DRC violations.
+
+**Done when.** Per-connection detour metrics and 29-board vs designer spreads are recorded, and the opt-in detour gate improves flagged outliers with `0` lost connections and `0` new DRC.
+
+### 121. What-if route without optional parts (`--without-parts`, `--without-dnp`)
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (lesson 22, `skills/pcb-routing/SKILL.md`, `references/owner-defaults.md` at `7d457ccd`) showed that dropping an optional buffer block cut routing time from `13 min` to `< 3 min` and open connections from `56` to `27`. HyperRoute's `--only-parts` routes a subset and `region_infer` reads `dnp`, but no what-if CLI mode quantifies the routing cost of optional or DNP part groups.
+
+**Do.**
+- Add report-only `--without-parts REFS` and `--without-dnp` in `src/cli.cpp`, `src/board.cpp`, and `src/region_infer.cpp`: exclude those parts' pads as terminals, skip nets left with `< 2` pads (recording them in `nets_skipped_single_pad`), and report the delta in connections, opens, vias, length and time against the full run without writing a board file.
+
+**Tests.** Congested fixture with an optional block showing fewer opens when excluded, zero new copper on excluded pads, accurate `nets_skipped_single_pad`, `"what-if"` label in JSON, and zero board files written.
+
+**Done when.** Both flags run cleanly in report-only mode, verify zero copper on excluded pads and accurate skipped-net accounting, and pass `tools/check_options.py`.
+
+### 122. Checked manual pre-routes (`--preroute`) and box rip-up (`--reroute-box`)
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (`scripts/board_edit.py`, `examples/sm3_hat/hand_routes.json`, lesson 25, `references/case-study-sm3.md` at `7d457ccd`) feeds locked hand-routed polylines and vias from JSON and rips copper by net within a bounding box, cutting open connections from `31` down to `13`–`15`. HyperRoute keeps existing copper and accepts soft/hard guide polylines, while `--reroute-nets` drops an entire net; no flag ingests exact-checked copper from JSON or rips a net inside a box.
+
+**Do.**
+- Add `--preroute FILE` (`schema_version = 1` JSON of polylines, vias, and lock flags) in `src/existing.cpp`, `src/routing_plan.cpp`, and `src/cli.cpp`: validate every segment and via with the exact clearance checker before routing, refuse invalid files naming the exact JSON path, and keep accepted copper locked.
+- Add `--reroute-box NET@X0,Y0,X1,Y1` to remove only copper of `NET` whose two endpoints lie inside the box before incremental rerouting.
+
+**Tests.** Catch2 tests: 3-path + 1-via JSON joins pads and stays unchanged; a segment `10 µm` too close to a pad is refused with its exact JSON path; `--reroute-box` removes strictly in-box copper; KiCad DRC shows `0` new violations.
+
+**Done when.** Both flags pass exact validation, box-rip isolation, `check_options.py`, and `0` new KiCad DRC violations.
+
+### 123. Pre-run time and memory estimate (`--estimate`)
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (`skills/pcb-design-workflow/SKILL.md`, lessons 8, 56 and 67 at `7d457ccd`) requires estimating step duration before launching long runs so users know whether a job is normal or stuck. HyperRoute's `--progress` and `--watchdog-s` report during a run, but no option estimates time and RAM upfront.
+
+**Do.**
+- Add `--estimate` in `src/cli.cpp` (with coefficients fitted from PC benchmark records under `tools/` and documented in `docs/PERFORMANCE.md`) that prints grid cell count, layer count, connection count, estimated peak RAM, a time range, and the benchmark record IDs used for the fit, in `< 1 s` without routing.
+
+**Tests.** Calibration check across all 29 PC benchmark records verifying actual PC time falls inside the printed range on `>= 26/29` boards, runtime `< 1 s`, and zero route changes.
+
+**Done when.** `--estimate` completes in `< 1 s`, lands within range on `>= 26/29` PC benchmark boards, prints its fit record IDs, and passes `tools/check_options.py`.
+
+### 124. Assembly heat and screw-access placement audit
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (`skills/pcb-placement/SKILL.md` rules 4 and 6, `references/owner-defaults.md`, lesson 49, `scripts/stitch.mjs --hole-keep` at `7d457ccd`) checks three practical assembly hazards not covered by item 102's 14 electrical placement classes: small parts too close to high-current solid-pour pads during reflow/hand soldering (`2.7–4.0 mm`), modules covering mounting holes (assembly-order note), and stitching vias intruding into screw-head clearance (`3.3 mm` for M3).
+
+**Do.**
+- Add three configurable placement-audit classes (`solder-heat-near`, `hole-covered`, `hole-head-clear`) to the item 102 audit module and `src/placement_io.cpp`, reporting exact distances in `mm` and part names without mutating board files (making `hole-covered` an assembly-sequence note rather than a refusal).
+
+**Tests.** One deterministic fixture per class checking exact distance and part names, 29-board count table, and proof that the audit modifies zero files.
+
+**Done when.** All three assembly audit classes report exact measured distances on targeted fixtures and all 29 benchmark boards, with configurable distance thresholds and zero board mutations.
+
+### 125. Bus airline crossing count and allow-listed equal-part swap
+
+**Status:** open
+
+**Why.** `kicad-pcb-workflow` (`skills/pcb-placement/SKILL.md` rule 3, lesson 48, `README.md` at `7d457ccd`) reordered 12 identical servo headers to match MCU pin order, eliminating every PWM crossing and cutting PWM vias from `16` to `9` (while length rose `502 -> 681 mm`). HyperRoute's `bus_guidance` swaps pins from an allow-list, but `placer` neither reports bus airline crossings nor swaps identical-footprint parts.
+
+**Do.**
+- Report `bus_airline_crossings` per bus cluster in the placement report (`src/placer.cpp`, `src/bus_guidance.cpp`).
+- Add an allow-listed equal-footprint position-swap refinement move in `src/placer.cpp` that writes every accepted swap to ECO JSON and never swaps unlisted parts.
+
+**Tests.** Synthetic fixture with 6 identical headers in reversed order reports `15` crossings before swap and `0` crossings after swap, scores fewer routed vias under item 61, and performs `0` swaps without an allow-list.
+
+**Done when.** `bus_airline_crossings` and allow-listed equal-part swaps pass unit and routed-via tests, emit ECO JSON, and never swap parts outside the allow-list.
+
+### 126. `kicad-pcb-workflow` parity gaps on existing thermal, plane, rule, audit, pre-flight and survey modules
+
+**Status:** open
+
+**Why.** The 2026-12-16 `kicad-pcb-workflow` (`7d457ccd`) trawl identified 19 concrete sub-capabilities missing from existing HyperRoute items (`42, 45, 46, 47, 49, 52, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115`). Grouping them in one open follow-up item ensures none is lost when earlier items close:
+1. **Thermal/DC solver (`item 45`, `item 115`):** model soldered-lead plated through-holes as added conductance (`50 S` / `25 µm` barrel plating); state that peak linear/area current density varies with grid pitch (`0.2 mm` vs `0.1 mm`); report return-current density beneath sensitive parts (MCU, IMU, UART headers).
+2. **Copper weight & fab rules (`items 49, 67, 93, 115`):** advise `2 oz` copper when a rail carries `>= 10 A` alongside `1 oz` drop/loss comparison; read and obey `.kicad_dru` `min_resolved_spokes` with a `memberOfFootprint()` regression fixture (noting `A.Parent.Reference` did not match in KiCad 10.0.8); derive minimum track/clearance floors in fab profiles from copper weight (e.g. `0.2 mm` at `2 oz`).
+3. **Zones, thermals & stitching (`items 68, 93, 98, 115`):** write `thru_hole_only` zone connect mode (solid SMD, thermal PTH) in `src/kicad_pcb.cpp` / `src/power_planes.cpp`; upgrade individual pads to solid connect when declared pad current exceeds thermal-spoke ampacity; add configurable stitching clearances (`3.3 mm` mounting hole, `1.0 mm` edge, `0.7 mm` foreign zone, `0.6×` pitch between vias, trying island points first); add a cost and count for vias piercing foreign pours alongside item 98's track cost.
+4. **Placement & pre-flight checks (`items 42, 46, 47, 65, 92, 102, 104`):** check decoupling capacitor orientation (ground pad facing ground pin/pour); check distance from IMU to buck inductors and high-current copper (`15–20 mm` configurable); include opposite-side PTH pads (`+0.4 mm`) in overlap checks with an intended-overlap allow-list; add `preflight.editor-lock` refusing native writes when `~<name>.kicad_pcb.lck` exists.
+5. **Audits, DRC localization & survey reports (`items 52, 71, 108, 112`):** localize KiCad DRC zone violations to the nearest pad of the net instead of the first zone corner; add a per-net-group before/after length and via table in designer-parity surveys; list joined power-net thin runs (layer, narrowest width, length, bounding box, marking runs on the sole path to a load); add `checks_not_run` to verdict JSON; extend `SilkscreenHazard` for text under a part body and text height `< 0.8 mm`.
+
+**Do.**
+- Implement these 19 sub-capabilities across `thermal_dc`, `dru_rules`, `power_planes`, `kicad_pcb`, `board_audit`, `audit_report`, `placer`, `placement_io`, and `tools/compare_routes.py` as opt-in extensions or additive report fields, keeping default routing `0` new DRC and `1t == Nt` deterministic.
+
+**Tests.** Targeted unit and regression tests for every sub-capability (soldered-lead conductance, `min_resolved_spokes` + `memberOfFootprint()`, `thru_hole_only` round-trip, spoke-ampacity solid upgrade, stitching limits, foreign-pour via piercing, capacitor orientation, IMU spacing, opposite-side PTH overlap, `.lck` lock refusal, zone DRC nearest-pad localization, thin-run listing, `checks_not_run`, and `< 0.8 mm` / under-body silkscreen hazards).
+
+**Done when.** All 19 sub-capabilities merge with unit tests, `>= 90%` C++ / `>= 80%` Python changed-line coverage, `0` new KiCad DRC violations on all 29 boards, and `1t == Nt` determinism.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - **Curved, any-angle and arc traces.** Left out on purpose (also TopoR gap 1, decision 41;
@@ -8002,6 +8232,16 @@ parity for every new CLI switch.
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-12-16 (Phase T, items 116 to 126 — `kicad-pcb-workflow` feature-parity trawl;
+`main` = `b95aeeaf`):** by trawling `https://github.com/hminhphi/kicad-pcb-workflow` (`7d457ccd`,
+MIT) and `https://github.com/hminhphi/kicad-power` (`12bd2987`) via Parallel CLI (`parallel-cli
+search`) and read-only GitHub API raw-file inspection, cross-checking every candidate against
+`main` (`b95aeeaf`) and items `1`–`115`, adding Phase T (`items 116–126`) to `docs/PLAN.md` and
+`STATUS.md`, and running `tests/python/test_briefs.py`, `tests/python/test_dev_dashboard.py`,
+`tools/check_options.py`, and `tools/check_version.py --sources`. **No C++ code was compiled or
+changed, no board was routed or timed, and existing items `1`–`115` were left untouched for the
+consolidated post-benchmark reconciliation PR.**
 
 **Written on 2026-12-16 (Phase S, items 98 to 115 — Copperhead feature-parity trawl; `main` =
 `e11bff3e`):** by trawling `https://github.com/copperheadhq/copperhead` (`main` `f6a29b36` /
