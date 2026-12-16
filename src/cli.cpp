@@ -18,6 +18,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
+#include "kr/live_view.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -64,8 +65,8 @@ Options:
   --net-width-um NET=N, --net-clearance-um NET=N  the same for single nets (repeatable)
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
-  --auto-planes          auto-detect power/GND rails on 4+ layer boards and assign whole-board,
-                         inner split-plane, or local power pour zones (default off)
+  --auto-planes          auto-detect power/GND rails (4+ layer inner whole/split/local planes,
+                         and safe island-verified 2-layer B.Cu GND pours; default off)
   --plane SPEC           explicit plane assignment NET:LAYER (repeatable or comma-separated,
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
@@ -143,6 +144,9 @@ Options:
                          wider margin map). Default: none; each changes the routes
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
                          "nets_in_conflict": N, "seconds": S}
+  --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
+                         default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
+  --live-port N          start the live viewer on 127.0.0.1:N (0..65535, default 0 = ephemeral port; implies --live)
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
                          their way aside (default 3, 0 = off)
@@ -155,6 +159,13 @@ Options:
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
+  --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
+                         (2.5x via cost, falling back to 1.6x on non-improvement; default off)
+  --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
+                         cap whole-net rip-up cascades, and skip pruned nets in recovery/repair
+                         once all reachable connections are routed (default off)
+  --pass-rollback        plan item 87: roll back negotiation passes that trigger a severe conflict
+                         or unrouted explosion while retaining accumulated history (default off)
   --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
                          connections count as routed, and new ones may end on that copper; the
                          default when the DSN has wiring. --no-incremental routes every
@@ -466,11 +477,30 @@ std::string portfolio_json(const PortfolioReport& p) {
 
 std::string power_planes_json(const PowerPlanePlanReport& pp) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     o << std::fixed << std::setprecision(3)
       << "{\"enabled\": " << (pp.enabled ? "true" : "false")
       << ", \"stitching_vias_placed\": " << pp.stitching_vias_placed
       << ", \"return_vias_placed\": " << pp.return_vias_placed
-      << ", \"zones\": [";
+      << ", \"islands_detected\": " << pp.islands_detected
+      << ", \"islands_stitched\": " << pp.islands_stitched
+      << ", \"islands_remaining\": " << pp.islands_remaining
+      << ", \"bridge_vias_placed\": " << pp.bridge_vias_placed
+      << ", \"bridge_wires_placed\": " << pp.bridge_wires_placed
+      << ", \"starved_thermals_detected\": " << pp.starved_thermals_detected
+      << ", \"starved_thermals_upgraded\": " << pp.starved_thermals_upgraded
+      << ", \"auto_outer_rollback\": " << (pp.auto_outer_rollback ? "true" : "false")
+      << ", \"solid_pad_overrides\": [";
+    for (std::size_t i = 0; i < pp.solid_pad_overrides.size(); ++i) {
+        const auto& sp = pp.solid_pad_overrides[i];
+        o << (i ? ", " : "")
+          << "{\"ref\": " << json_str(sp.ref)
+          << ", \"pin\": " << json_str(sp.pin)
+          << ", \"net\": " << json_str(sp.net_name)
+          << ", \"layer\": " << json_str(sp.layer_name)
+          << ", \"valid_spokes\": " << sp.valid_spokes << "}";
+    }
+    o << "], \"zones\": [";
     for (std::size_t i = 0; i < pp.zones.size(); ++i) {
         const auto& z = pp.zones[i];
         o << (i ? ",\n    " : "\n    ")
@@ -486,6 +516,7 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"copper_thickness_um\": " << z.copper_thickness_um
           << ", \"copper_thickness_source\": " << json_str(z.copper_thickness_source)
           << ", \"area_mm2\": " << z.area_mm2
+          << ", \"surviving_coverage\": " << z.surviving_coverage
           << ", \"total_pads\": " << z.total_pads
           << ", \"direct_pads\": " << z.direct_pads
           << ", \"served_pads\": " << z.served_pads
@@ -494,7 +525,12 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"outside_pads\": " << z.outside_pads
           << ", \"declared_current_a\": " << z.declared_current_a
           << ", \"required_vias\": " << z.required_vias
-          << ", \"parallel_vias_added\": " << z.parallel_vias_added << "}";
+          << ", \"parallel_vias_added\": " << z.parallel_vias_added
+          << ", \"islands_detected\": " << z.islands_detected
+          << ", \"islands_stitched\": " << z.islands_stitched
+          << ", \"islands_remaining\": " << z.islands_remaining
+          << ", \"starved_thermals_detected\": " << z.starved_thermals_detected
+          << ", \"starved_thermals_upgraded\": " << z.starved_thermals_upgraded << "}";
     }
     o << (pp.zones.empty() ? "]" : "\n  ]") << ", \"notes\": [";
     for (std::size_t i = 0; i < pp.notes.size(); ++i) {
@@ -1168,6 +1204,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         } else if (a == "--progress") {
             progress = true;
+        } else if (a == "--live") {
+            opt.live = true;
+        } else if (a.rfind("--live=", 0) == 0) {
+            const std::string port_str = a.substr(7);
+            if (!to_double(port_str, v) || v < 0 || v > 65535 || std::floor(v) != v) {
+                err << "error: --live=PORT must be an integer between 0 and 65535\n";
+                return kExitUsage;
+            }
+            opt.live = true;
+            opt.live_port = static_cast<int>(v);
+        } else if (a == "--live-port") {
+            if (!need(v, 0, 65535)) return kExitUsage;
+            if (std::floor(v) != v) {
+                err << "error: --live-port must be an integer between 0 and 65535\n";
+                return kExitUsage;
+            }
+            opt.live = true;
+            opt.live_port = static_cast<int>(v);
         } else if (a == "--cancel-file") {
             if (i + 1 >= args.size()) {
                 err << "error: --cancel-file needs a path\n";
@@ -1194,6 +1248,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.global_route = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
+        } else if (a == "--via-renegotiate") {
+            opt.via_renegotiate = true;
+        } else if (a == "--prune-unroutable") {
+            opt.prune_unroutable = true;
+        } else if (a == "--pass-rollback") {
+            opt.pass_rollback = true;
         } else if (a == "--incremental") {
             opt.incremental = 1;
         } else if (a == "--no-incremental") {
@@ -1617,6 +1677,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             << " pads\n";
     }
 
+    LiveViewServer live_server;
+    struct LiveFlushGuard {
+        LiveViewServer* s = nullptr;
+        ~LiveFlushGuard() {
+            if (s && s->running()) s->wait_for_final_delivery(600);
+        }
+    } live_flush{&live_server};
+    if (opt.live) {
+        std::string live_err;
+        if (!live_server.start(board, opt.live_port, &live_err)) {
+            err << "error: live viewer failed to start on 127.0.0.1:" << opt.live_port << ": " << live_err << "\n";
+            return kExitError;
+        }
+        err << "Live viewer: " << live_server.url() << "\n";
+        opt.live = false;
+        opt.live_view = &live_server;
+    }
+
     RouteResult res;
     detail::clear_last_page_stats();
     try {
@@ -1733,6 +1811,51 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
             edits.add_zones.push_back(std::move(kz));
         }
+        auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
+            const std::size_t at = s.rfind('@');
+            if (at == std::string_view::npos || at == 0 || at + 1 >= s.size()) return s;
+            for (std::size_t i = at + 1; i < s.size(); ++i) {
+                if (s[i] < '0' || s[i] > '9') return s;
+            }
+            return s.substr(0, at);
+        };
+        std::vector<SolidConnectPadOverride> matched_overrides;
+        for (const auto& sp : res.power_planes.solid_pad_overrides) {
+            const std::string_view base_num = strip_dsn_alias(sp.pin);
+            const Vec2 kicad_pos{sp.pos_dsn.x, -sp.pos_dsn.y};
+            const KiCadPad* best = nullptr;
+            double best_d = 150.0;
+            for (const auto& fp : pcb_in_doc->footprints) {
+                if (fp.reference != sp.ref) continue;
+                for (const auto& pad : fp.pads) {
+                    if (pad.pad_number != sp.pin && pad.pad_number != base_num) continue;
+                    const double d = norm(pad.position_um - kicad_pos);
+                    if (d <= best_d) {
+                        best_d = d;
+                        best = &pad;
+                    }
+                }
+            }
+            if (best) {
+                edits.set_pad_zone_connect.push_back({sp.ref, best->pad_number, 2, best->position_um});
+                matched_overrides.push_back(sp);
+            } else {
+                const std::string msg = "power planes: unmatched starved-thermal solid override for pad " + sp.ref +
+                                        "-" + sp.pin + " (net '" + sp.net_name + "' on " + sp.layer_name +
+                                        ") in native .kicad_pcb";
+                res.power_planes.notes.push_back(msg);
+                res.notes.push_back(msg);
+                if (res.power_planes.starved_thermals_upgraded > 0) --res.power_planes.starved_thermals_upgraded;
+                for (auto& pz : res.power_planes.zones) {
+                    if (pz.net_name == sp.net_name && pz.layer_name == sp.layer_name &&
+                        pz.starved_thermals_upgraded > 0) {
+                        --pz.starved_thermals_upgraded;
+                        break;
+                    }
+                }
+            }
+        }
+        res.power_planes.solid_pad_overrides = std::move(matched_overrides);
 
         std::string pcb_bytes;
         try {
@@ -1876,7 +1999,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"pin\": " << json_str(board.pins_not_found[i].pin) << "}";
         r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
-        r << "]\n}\n";
+        r << "],\n  \"via_reneg_attempts\": " << res.via_reneg_attempts
+          << ",\n  \"via_reneg_commits\": " << res.via_reneg_commits
+          << ",\n  \"via_reneg_fallbacks\": " << res.via_reneg_fallbacks
+          << ",\n  \"via_reneg_vias_removed\": " << res.via_reneg_vias_removed
+          << ",\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
+          << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks << "\n}\n";
     }
     // A pin that was not found leaves the board short of a connection however the routing went.
     return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;

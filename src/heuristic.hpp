@@ -611,16 +611,25 @@ private:
 class FineBackwardHeuristic {
 public:
     static constexpr std::size_t kDefaultRetainBytes = 32u * 1024u * 1024u;
+    static constexpr std::size_t kDefaultHighWaterBytes = 48u * 1024u * 1024u;
+    static constexpr std::size_t kAutoHighWater = ~std::size_t{0};
     static constexpr std::size_t kDefaultRecycleTiles = (16u * 1024u * 1024u) / (kTileCells * 8u);
 
     void init(int nl, int nx, int ny, bool flat = false, std::size_t recycle_tiles = kDefaultRecycleTiles,
-              std::size_t retain_bytes = kDefaultRetainBytes) {
+              std::size_t retain_bytes = kDefaultRetainBytes,
+              std::size_t high_water_bytes = kAutoHighWater) {
         nl_ = nl;
         nx_ = nx;
         ny_ = ny;
         layer_cells_ = static_cast<std::size_t>(nx) * ny;
         recycle_tiles_ = recycle_tiles;
         retain_bytes_ = retain_bytes;
+        if (high_water_bytes == kAutoHighWater) {
+            const std::size_t half = retain_bytes / 2u;
+            high_water_bytes_ = retain_bytes <= (~std::size_t{0}) - half ? (retain_bytes + half) : (~std::size_t{0});
+        } else {
+            high_water_bytes_ = std::max(retain_bytes, high_water_bytes);
+        }
         if (flat) cells_.init_flat(nl, nx, ny);
         else cells_.init(nl, nx, ny);
         gen_ = 0;
@@ -635,13 +644,20 @@ public:
     bool exhausted() const { return exhausted_; }
     bool met_window_edge() const { return met_window_edge_; }
     float stop_f() const noexcept { return stop_f_; }
+    std::size_t allocated_tiles() const noexcept { return cells_.allocated_tiles(); }
+    std::size_t slab_bytes() const noexcept { return cells_.slab_bytes(); }
+    std::size_t slab_allocs() const noexcept { return cells_.slab_allocs(); }
+    std::size_t slab_frees() const noexcept { return cells_.slab_frees(); }
+    std::size_t recycle_count() const noexcept { return cells_.recycle_count(); }
     float settled_distance(int l, int x, int y) const {
         const Cell& c = cells_.get(l, x, y);
         return (c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled) ? c.d : kHeurInf;
     }
     bool recycle() noexcept {
-        if (!cells_.is_flat() && cells_.allocated_tiles() >= recycle_tiles_) {
-            cells_.recycle_warm(retain_bytes_);
+        if (!cells_.is_flat() &&
+            (cells_.allocated_tiles() >= recycle_tiles_ ||
+             cells_.slab_bytes() > std::max(retain_bytes_, high_water_bytes_))) {
+            cells_.recycle_warm(retain_bytes_, high_water_bytes_);
             active_ = false;
             exhausted_ = false;
             return true;
@@ -1375,7 +1391,11 @@ private:
     }
 
     void next_gen() {
-        if (!cells_.is_flat() && cells_.allocated_tiles() >= recycle_tiles_) cells_.recycle_warm(retain_bytes_);
+        if (!cells_.is_flat() &&
+            (cells_.allocated_tiles() >= recycle_tiles_ ||
+             cells_.slab_bytes() > std::max(retain_bytes_, high_water_bytes_))) {
+            cells_.recycle_warm(retain_bytes_, high_water_bytes_);
+        }
         gen_ += 8u;
         if (gen_ == 0u) {
             cells_.for_each_initialized_tile([](Cell* tile, std::size_t count) {
@@ -1389,6 +1409,7 @@ private:
     std::size_t layer_cells_ = 0;
     std::size_t recycle_tiles_ = kDefaultRecycleTiles;
     std::size_t retain_bytes_ = kDefaultRetainBytes;
+    std::size_t high_water_bytes_ = kDefaultHighWaterBytes;
     int rx0_ = 0, ry0_ = 0, rx1_ = 0, ry1_ = 0;
     int sx0_ = 0, sy0_ = 0, sx1_ = 0, sy1_ = 0;
     uint32_t gen_ = 0;
