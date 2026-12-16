@@ -212,6 +212,32 @@ follow-up gates on Lee's PC:
   paged slabs (`53K–81K` `slab_frees`), and pass-1 concurrency reaching `2,968` (`8×`) and `5,936`
   (`16×`).
 
+### 2026-12-16 sprint closeout records (`pc/0022`–`pc/0026`, `krt-boards/0015`–`krt-boards/0019`) and PR `#258` qualification
+
+All five exclusive-slot default PC record pairs below ran on Lee's PC (AMD Ryzen 9 9950X3D2,
+Windows 11 Pro, AMD Clang `24.0.0git` Release `-O3 -ffp-contract=off`, ordinary pages, KiCad
+`10.0.9`, `0/29` new KiCad `10.0.9` DRC violations on every record):
+
+| Records | PR / Commit | Change | 8 demos (routed, vias, exp, router s) | 21 KRT (routed, vias, exp, router s) |
+|---|---|---|---|---|
+| [pc/0022](../bench/history/pc/0022_2026-12-16_step-s12-m-40m-sequential-negotiation-stop-rule-on-windows_d12821e.json) / [krt/0015](../bench/history/krt-boards/0015_2026-12-16_step-s12-m-40m-sequential-negotiation-stop-rule-on-krt-boards_d12821e.json) | `#252` (`8d88aa04`) | Step `S12` `M=40M` sequential stop rule + KiCad `10.0.9` alignment | `2,792/2,835`, `1,216v`, `879.0M`, `256.27 s` | `3,935/4,688`, `1,675v`, `2,402.5M`, `564.26 s` |
+| [pc/0023](../bench/history/pc/0023_2026-12-16_step-s8-promote-wide-batch-to-default-on-windows_9e2ee24.json) / [krt/0016](../bench/history/krt-boards/0016_2026-12-16_step-s8-promote-wide-batch-to-default-on-krt-boards_9e2ee24.json) | `#254` (`70dd1357`) | Step `S8` / item `64` `--wide-batch` default + `--no-wide-batch` | `2,783/2,835`, `1,307v`, `1,096.9M`, `104.30 s` (`2.46×` vs `pc/0022`) | `3,892/4,688`, `1,696v`, `3,382.4M`, `221.32 s` (`2.55×` vs `krt/0015`) |
+| [pc/0024](../bench/history/pc/0024_2026-12-16_step-c9-promote-escape-planner-to-default-on-windows_eb6850d.json) / [krt/0017](../bench/history/krt-boards/0017_2026-12-16_step-c9-promote-escape-planner-to-default-on-krt-boards_eb6850d.json) | `#255` (`664f6df4`) | Step `C9` / item `15` `--escape-planner` default + KiCad `10.0.9` 1 nm RoundRect QFP fix (`eb6850dd`) | `2,803/2,835` (`coldfire 534/534`, `video 1,432/1,458`), `1,461v`, `1,300.8M`, `117.07 s` | `3,892/4,688`, `1,696v`, `3,382.4M`, `226.46 s` |
+| [pc/0025](../bench/history/pc/0025_2026-12-16_pr-235-step-k2-cause-3-fine-pitch-pad-access-on-windows_3ab9bd9.json) / [krt/0018](../bench/history/krt-boards/0018_2026-12-16_pr-235-step-k2-cause-3-fine-pitch-pad-access-on-krt-boards_3ab9bd9.json) | `#235` (`bea368c7`) | Step `K2` Cause #3 fine-pitch pad access (`+40` KRT) | `2,803/2,835`, `1,461v`, `1,300.8M`, `122.47 s` | `3,932/4,688`, `1,711v`, `3,799.4M`, `234.06 s` |
+| [pc/0026](../bench/history/pc/0026_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-windows_69c26b7.json) / [krt/0019](../bench/history/krt-boards/0019_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-krt-boards_69c26b7.json) | `#239` (`90aaee99`) | Steps `C4`/`C5` (items `14`/`53`) witnessed regional repair | **`2,803/2,835`** (`5/8` complete, `32` open), `1,461v`, `1,301.8M`, **`111.99 s`** (`113.65 s` wall) | **`3,932/4,688`** (`10/21` complete, `756` open), `1,711v`, `3,799.4M`, **`251.61 s`** (`257.26 s` wall) |
+
+Combined at `pc/0026 + krt-boards/0019`: **`6,735 / 7,523`** (89.5%, `15/29` complete) in **`363.6 s`
+total router time** (`3.60×` faster than `1,307.4 s` in `pc/0021 + krt-boards/0014`) with **`0/29`
+new KiCad `10.0.9` DRC**. `FULL_BASELINES` is tied to default-settings `pc/0026`. Reopened PR `#179`
+(`e11bff3e`, Step `S2`) also merged on 2026-12-16 per Lee's approval (`-89.7%` tree visits, `-92.4%`
+`dist_to_pad`, `-94.6%` FastDiv, `-99.95%` reallocs; byte-identical).
+
+- **Exclusive Step M2 PC qualification (PR `#258` `713f881e`, 2026-12-16, [evidence](../bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md)):**
+  - **Step `MC7` (item `79`, `#211` `c88f3d31`):** `MISSES KILL BAR` (`2/2` `.ses` SHA-256 bit-identical; `coldfire +8.57%` not resolved; `video -5.11%` not resolved, `endgame + second_chance` `-8.48%` vs `>= 20%`). Retained as harmless opt-in infrastructure behind `--parallel-astar`.
+  - **Step `MC8` (item `80`, `#213` `4b9bb85c`):** `MISSES >= 8% KILL BAR` (`8/8` `.ses` SHA-256 & exp bit-identical; `0/8` resolved faster; `video -2.72%`, `coldfire -6.59%`, 8-demo median sum `-3.72%`).
+  - **`main` (`90aaee99`) Default vs `--parallel-astar` (8 demos + KiCad `10.0.9` DRC):** **`KEEP AS OPT-IN`** — **`video` resolves `faster`** (`80.417 -> 74.369 s`, **`-7.52%` / `1.081×`**, `3/3` wins; `endgame 1.42×`, `second chance 1.10×`), `2,803/2,835` (`+0` on all 8 demos), `1,461` vias, `0/8` new DRC; 8-demo median sum `-5.00%`.
+  - **Step `C12` (item `87`, `#226` `405da094`, 29 boards × 4 configs = 116 KiCad `10.0.9` round-trips, `0/116` DRC, `6/6` `1t == 32t` PASS):** `--via-renegotiate` **DROP** (`0/41` commits, `+3.08%` exp); `--pass-rollback` **PROMOTE CANDIDATE** (`+7` on `haasoscope_pro_max_test`, `0/29` regressions, `+0.14%` exp via end-of-negotiation best-snapshot settlement); `--prune-unroutable` **KEEP as opt-in** (`+12` net, `orangecrab_ext_pll -8`, `+8.01%` exp); combined **DO NOT BUNDLE**.
+
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
 fails if the page and the records disagree. Nothing pins the other routers: `update`

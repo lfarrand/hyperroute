@@ -1,5 +1,17 @@
 # What KiCad Routing Tools does that HyperRoute does not
 
+> **Status update (2026-12-16, `main` = `713f881e`):** The tables below preserve the historical
+> 2026-11-23 KRT documentation reading (`61565f3`, v0.24.2) and the 2026-12-13 Step K3 costed mapping.
+> Since then, **Phase N items `65`–`72`** (full native `.kicad_pcb`/`.kicad_pro`/`.kicad_dru` I/O,
+> partial-span blind/buried/micro-vias & via-in-pad, `.kicad_dru` resolver & fab-tier ladder,
+> automatic native power/split planes & stitching, single-ended & bus delay matching, BGA/QFN escape
+> parity / `--bus` corridors / `User.*` guides / Hungarian pin swaps, stackup impedance / SI &
+> hygiene audits / teardrops / verdict engine, and declarative JSON routing plan orchestrator /
+> 8-tab IPC plugin parity model) **plus items `14`–`17` (`W1`–`W3`), `42`–`49`, `53`, and `55`–`63`**
+> have all been implemented on `main` (`713f881e`). See [ARCHITECTURE.md](ARCHITECTURE.md) for the
+> shipped modules and [PLAN.md](PLAN.md) Phases R–T (items `88`–`126`) for remaining hardening and
+> follow-up items.
+
 **Lee, 2026-11-23:** "Hyper Route should support all of the features that KiCadRoutingTools
 does." This page is the list that requirement is measured against: each feature of
 [KiCad Routing Tools](https://github.com/drandyhaas/KiCadRoutingTools) (KRT), what HyperRoute has
