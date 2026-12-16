@@ -806,6 +806,14 @@ std::string format_via_sexpr(const KiCadVia& via, std::size_t emit_index, const 
        << quote_kicad_string(via.end_layer) << ")" << nl;
     if (via.remove_unused_layers) os << ind2 << "(remove_unused_layers yes)" << nl;
     if (via.keep_end_layers) os << ind2 << "(keep_end_layers yes)" << nl;
+    if (via.filled) os << ind2 << "(filling yes)" << nl;
+    if (via.capped) os << ind2 << "(capping yes)" << nl;
+    if (!via.backdrill_start_layer.empty() && !via.backdrill_end_layer.empty()) {
+        os << ind2 << "(backdrill";
+        if (via.backdrill_size_um > 0.0) os << " (size " << format_mm(via.backdrill_size_um) << ")";
+        os << " (layers " << quote_kicad_string(via.backdrill_start_layer) << " "
+           << quote_kicad_string(via.backdrill_end_layer) << "))" << nl;
+    }
     if (via.free) os << ind2 << "(free yes)" << nl;
     if (via.locked) os << ind2 << "(locked yes)" << nl;
     if (!via.padstack_raw.empty()) os << ind2 << via.padstack_raw << nl;
@@ -1876,6 +1884,17 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             via.free = node_has_flag(item, "free");
             via.remove_unused_layers = node_has_flag(item, "remove_unused_layers");
             via.keep_end_layers = node_has_flag(item, "keep_end_layers");
+            via.filled = node_has_flag(item, "filling");
+            via.capped = node_has_flag(item, "capping");
+            if (const auto* bd = item.find("backdrill")) {
+                if (const auto* bsz = bd->find("size"); bsz && bsz->size() >= 2) {
+                    via.backdrill_size_um = bsz->number_at(1) * 1000.0;
+                }
+                if (const auto* bls = bd->find("layers"); bls && bls->size() >= 3) {
+                    via.backdrill_start_layer = bls->atom_at(1);
+                    via.backdrill_end_layer = bls->atom_at(2);
+                }
+            }
             if (const auto* ps = item.find("padstack");
                 ps && ps->byte_end > ps->byte_start && ps->byte_end <= pcb.raw_text.size()) {
                 via.padstack_raw = pcb.raw_text.substr(ps->byte_start, ps->byte_end - ps->byte_start);
@@ -3885,17 +3904,47 @@ RoutedPairView inspect_routed_diff_pair_file(const std::string& pcb_path,
     return inspect_routed_diff_pair(pcb, intent, nullptr);
 }
 
-KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um, bool flip_y) {
+KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um, bool flip_y,
+                        const KiCadPcb* target_pcb) {
     KiCadVia v;
     v.position_um = {pos_um.x, flip_y ? -pos_um.y : pos_um.y};
     if (net >= 0 && static_cast<std::size_t>(net) < board.nets.size()) {
         v.net_name = board.nets[static_cast<std::size_t>(net)].name;
     }
     const int nl = static_cast<int>(board.layers.size());
+    const std::vector<std::string> pcb_copper = target_pcb ? target_pcb->copper_layer_names() : std::vector<std::string>{};
+    auto canonical_layer = [&](int board_layer_idx) -> std::string {
+        const std::string dsn_name =
+            (board_layer_idx >= 0 && board_layer_idx < nl)
+                ? board.layers[static_cast<std::size_t>(board_layer_idx)].name
+                : std::string{};
+        if (target_pcb) {
+            if (!dsn_name.empty()) {
+                if (const auto* l = target_pcb->find_layer(dsn_name); l && l->is_copper) return l->canonical_name;
+                for (const auto& l : target_pcb->layers) {
+                    if (l.is_copper && !l.user_name.empty() && l.user_name == dsn_name) return l.canonical_name;
+                }
+            }
+            if (board_layer_idx >= 0 && static_cast<std::size_t>(board_layer_idx) < pcb_copper.size()) {
+                return pcb_copper[static_cast<std::size_t>(board_layer_idx)];
+            }
+        }
+        return dsn_name;
+    };
+
     if (padstack_index >= 0 && static_cast<std::size_t>(padstack_index) < board.vias.size()) {
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack_index)];
+        if (vp.diameter <= 0.0 || !std::isfinite(vp.diameter)) {
+            throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has non-positive diameter");
+        }
         v.size_um = vp.diameter;
-        v.drill_um = vp.drill;
+        // Resolve unknown drill (drill == 0 from DSN without encoded drill) using the CLI fallback
+        // while keeping drill strictly below copper diameter for fine micro-vias.
+        v.drill_um = vp.drill > 0.0 ? vp.drill : std::min(vp.diameter * 0.75, std::max(150.0, vp.diameter * 0.5));
+        if (vp.plugged_or_capped) {
+            v.filled = true;
+            v.capped = true;
+        }
         const LayerSpan sp = resolve_via_span(vp, nl);
         if (vp.kind == ViaKind::Micro) {
             v.via_type = "micro";
@@ -3906,17 +3955,27 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
             v.via_type = "through";
         }
         if (sp.valid(nl)) {
-            v.start_layer = board.layers[static_cast<std::size_t>(sp.from)].name;
-            v.end_layer = board.layers[static_cast<std::size_t>(sp.to)].name;
+            v.start_layer = canonical_layer(sp.from);
+            v.end_layer = canonical_layer(sp.to);
             for (int l = sp.from; l <= sp.to; ++l) {
-                v.span_layers.push_back(board.layers[static_cast<std::size_t>(l)].name);
+                v.span_layers.push_back(canonical_layer(l));
             }
+        }
+        if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
+            const LayerSpan bd = normalize_span(vp.backdrill_from, vp.backdrill_to);
+            const bool valid_bd = sp.valid(nl) && bd.valid(nl) && bd.from >= sp.from && bd.to <= sp.to &&
+                                  (bd.from == sp.from || bd.to == sp.to) && !(bd.from == sp.from && bd.to == sp.to);
+            if (!valid_bd) {
+                throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has invalid backdrill span");
+            }
+            v.backdrill_start_layer = canonical_layer(bd.from);
+            v.backdrill_end_layer = canonical_layer(bd.to);
         }
     }
     if (v.start_layer.empty() && nl > 0) {
-        v.start_layer = board.layers.front().name;
-        v.end_layer = board.layers.back().name;
-        for (const auto& l : board.layers) v.span_layers.push_back(l.name);
+        v.start_layer = canonical_layer(0);
+        v.end_layer = canonical_layer(nl - 1);
+        for (int l = 0; l < nl; ++l) v.span_layers.push_back(canonical_layer(l));
     }
     return v;
 }

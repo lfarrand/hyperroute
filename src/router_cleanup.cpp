@@ -4438,7 +4438,9 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
 
 void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
     // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
-    if (out_of_time()) return;
+    // Plan item 66: skip through-via-only return-pair / layer-change rewrites when partial vias are
+    // active so chosen per-transition padstacks and micro-via stack spacing stay intact.
+    if (partial_vias_active_ || out_of_time()) return;
     // Negotiation history is stale once all tracks are legally placed: high history on
     // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
     // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.

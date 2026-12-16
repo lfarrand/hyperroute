@@ -889,7 +889,7 @@ private:
         };
         std::vector<OwnPartialVia> own_partial_vias;
         std::vector<std::pair<std::size_t, int>> bad_partial_sites;  // (2D cell, padstack) blocked in retry loop
-        std::vector<int16_t> via_ps_choice;                          // per 3D node: chosen padstack when reached via kDirVia
+        detail::PagedGrid3D<int16_t> via_ps_choice;                  // per 3D node: (padstack + 1) when reached via kDirVia (0 = unset)
         std::vector<int> last_path_vias;                             // parallel to last reconstructed `path`
         std::vector<std::size_t> marked_own_nodes;
         std::vector<std::size_t> marked_own_stamp_sites;
@@ -1147,6 +1147,8 @@ private:
             cx.goal_hash = 0;
             cx.hcache_valid = false;
             cx.nodes.recycle_warm(lim.node_retain_bytes, lim.node_high_water_bytes);
+            if (!cx.via_ps_choice.empty())
+                cx.via_ps_choice.recycle_warm(lim.node_retain_bytes / 8, lim.node_high_water_bytes / 8);
         }
         if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles || cx.sites.slab_bytes() > lim.site_high_water_bytes) {
             clear_own_sites(cx);

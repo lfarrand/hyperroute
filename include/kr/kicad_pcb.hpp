@@ -208,6 +208,11 @@ struct KiCadVia {
     bool free = false;                    // KiCad (free yes) — via not bound to a net
     bool remove_unused_layers = false;    // KiCad (remove_unused_layers yes)
     bool keep_end_layers = false;         // KiCad (keep_end_layers yes)
+    bool filled = false;                  // KiCad 10 (filling yes) — filled via-in-pad (IPC-4761)
+    bool capped = false;                  // KiCad 10 (capping yes) — capped via-in-pad (IPC-4761 Type VII)
+    std::string backdrill_start_layer;    // KiCad 10 (backdrill (layers "<start>" "<end>"))
+    std::string backdrill_end_layer;
+    double backdrill_size_um = 0.0;       // optional KiCad 10 (backdrill (size <mm>)) in um (0 = omitted)
     std::string padstack_raw;             // optional verbatim KiCad (padstack ...) S-expression
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
@@ -256,11 +261,17 @@ std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index = 0,
                               bool uses_named_nets = false, int net_id = -1,
                               std::string_view indent = "\t", std::string_view newline = "\n");
 
+struct KiCadPcb;
+
 // Build a native KiCadVia record from a Board's ViaPadstack and position (converting DSN Y-up to
 // KiCad Y-down when `flip_y` is true). Maps Blind/Buried -> via_type="blind", Micro -> "micro",
-// Through -> "through" with exact inclusive copper layer endpoints.
+// Through -> "through" with exact inclusive copper layer endpoints. When `target_pcb` is provided,
+// DSN layer aliases (e.g. "Top_layer") are mapped to canonical KiCad layer names ("F.Cu", etc.).
+// Preserves plugged/capped via-in-pad treatment (`filled`/`capped`), backdrill layer spans, and
+// resolves unknown (`drill == 0`) drills using the CLI fallback (`std::min(0.75*d, max(150, 0.5*d))`).
+// Throws std::invalid_argument if an indexed padstack has non-positive diameter or an invalid backdrill span.
 KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um,
-                        bool flip_y = true);
+                        bool flip_y = true, const KiCadPcb* target_pcb = nullptr);
 
 struct KiCadBoardProperty {
     std::string key;

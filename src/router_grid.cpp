@@ -3929,7 +3929,18 @@ void GridRouter::build_partial_via_tables() {
         for (std::size_t ps = 0; ps < b_.vias.size(); ++ps) {
             const ViaPadstack& vp = b_.vias[ps];
             if (vp.diameter <= 0.0) continue;
+            // Finding #6: exclude unclassified legacy DSN partial-span padstacks (top/bot narrower
+            // than full stackup with kind==Through and explicit span unset) so router and verifier agree.
+            if (vp.kind == ViaKind::Through && vp.layer_from < 0 && vp.layer_to < 0 &&
+                (vp.top != 0 || vp.bot != nl_ - 1))
+                continue;
             const LayerSpan raw = resolve_via_span(vp, nl_);
+            // Finding #8: restrict plain full-span through-vias to the net's own assigned padstack (`p.via`)
+            // so a power net assigned a larger via cannot silently borrow another class's smaller through-via.
+            const bool has_backdrill = vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
+            if (vp.kind == ViaKind::Through && raw.is_full_through(nl_) && !has_backdrill &&
+                static_cast<int>(ps) != p.via)
+                continue;
             const DrillPairRule* matched = match_drill_pair(rules, vp.kind, raw, net_class, nl_);
             const int max_micro_step = matched ? std::max(1, matched->max_microvia_span) : 1;
             if (!partial_kind_span_ok(vp.kind, raw, nl_, max_micro_step)) continue;
@@ -3951,8 +3962,14 @@ void GridRouter::build_partial_via_tables() {
             pv.diameter = vp.diameter;
             pv.drill = vp.drill;
             pv.plugged_or_capped = vp.plugged_or_capped;
-            const double reach =
-                std::max(vp.diameter * 0.5 + p.c, vp.drill > 0.0 ? vp.drill * 0.5 + opt_.hole_clearance_um : 0.0);
+            // Finding #9: include drill-to-drill (`hole_to_hole_um`) reach in both stamps and query disks
+            // so broad-phase never misses foreign vias governed by hole-to-hole spacing.
+            const double hole_reach =
+                vp.drill > 0.0
+                    ? std::max(vp.drill * 0.5 + opt_.hole_clearance_um,
+                               vp.drill * 0.5 + 0.5 * (opt_.hole_to_hole_um + c_def_))
+                    : 0.0;
+            const double reach = std::max(vp.diameter * 0.5 + p.c, hole_reach);
             pv.stamp_r = reach + w_def_ * 0.5;
             const double rho = reach - c_def_ - w_def_ * 0.5;
             pv.via_disk = rho > 1e-9 ? intern_disk(rho + 2.0 * m_) : 0;
@@ -4025,9 +4042,12 @@ bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const 
     const double align_tol = std::max(1e-3, b_.via_span_rules.stack_alignment_tol_um);
     const Box qq{pos.x - pv.exact_reach, pos.y - pv.exact_reach, pos.x + pv.exact_reach, pos.y + pv.exact_reach};
     bool ok = true;
+    std::vector<LayerSpan> aligned_fixed_micros;
     partial_sidx_.query(qq, qs, [&](int si) -> bool {
         const SpanStaticItem& s = partial_statics_[static_cast<std::size_t>(si)];
-        if (!spans_overlap(pv.eff_span, s.span)) return true;
+        // Finding #7: check physical obstacles over `raw_span` (matching verify_routes(), where a
+        // backdrilled via still has a physical drill hole across its full raw span).
+        if (!spans_overlap(pv.raw_span, s.span)) return true;
         switch (s.kind) {
             case StaticItem::Kind::WireKeepout:
                 return true;
@@ -4081,6 +4101,7 @@ bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const 
                             ok = false;
                             return false;
                         }
+                        aligned_fixed_micros.push_back(s.span);
                     } else {
                         const double req = min_stagger > 0.0 ? min_stagger : (r_via + s.shape.r);
                         if (dist < req - 1e-3 + 1e-6) {
@@ -4137,7 +4158,46 @@ bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const 
         }
         return true;
     });
-    return ok;
+    if (!ok) return false;
+    // Finding #10: enforce connected stack chain depth against aligned fixed micro-vias
+    // (including non-adjacent fixed links, e.g. fixed 0-1 + 1-2 blocking a new 2-3 micro-via).
+    if (pv.kind == ViaKind::Micro && !aligned_fixed_micros.empty()) {
+        std::vector<LayerSpan> all_fixed;
+        for (const FixedVia& fv : b_.fixed_vias) {
+            if (fv.net != net || resolve_via_kind(b_, fv) != ViaKind::Micro) continue;
+            if (norm(pos - fv.pos) <= align_tol) all_fixed.push_back(resolve_via_span(b_, fv));
+        }
+        std::vector<LayerSpan> chain{pv.raw_span};
+        std::vector<uint8_t> used(all_fixed.size(), 0);
+        bool progress = true;
+        while (progress) {
+            progress = false;
+            for (std::size_t i = 0; i < all_fixed.size(); ++i) {
+                if (used[i]) continue;
+                for (const LayerSpan& c : chain) {
+                    if (spans_adjacent(c, all_fixed[i])) {
+                        used[i] = 1;
+                        chain.push_back(all_fixed[i]);
+                        progress = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (chain.size() >= 2) {
+            const std::string& nc = b_.nets[static_cast<std::size_t>(net)].class_name;
+            bool allow_stack = b_.via_span_rules.allow_stacked_microvias;
+            int max_stack = b_.via_span_rules.max_stacked_microvias;
+            for (const LayerSpan& s : chain) {
+                if (const DrillPairRule* r = match_drill_pair(b_.via_span_rules, ViaKind::Micro, s, nc, nl_)) {
+                    allow_stack = allow_stack && r->allow_stacked;
+                    max_stack = std::min(max_stack, r->max_stacked_microvias);
+                }
+            }
+            if (!allow_stack || static_cast<int>(chain.size()) > max_stack) return false;
+        }
+    }
+    return true;
 }
 
 int GridRouter::resolve_conn_via_padstack(int net, const Conn& c, std::size_t k, int l0, int l1) const {
@@ -4165,8 +4225,8 @@ const ViaStampClass* GridRouter::partial_via_stamp_for_conn(int net, const Conn&
     const int pvi = p.partial_via_idx(ps);
     if (pvi >= 0) {
         const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(pvi)];
-        lo = pv.eff_span.from;
-        hi = pv.eff_span.to;
+        lo = pv.raw_span.from;
+        hi = pv.raw_span.to;
         return pv.stamp_class >= 0 ? &via_stamp_classes_[static_cast<std::size_t>(pv.stamp_class)] : nullptr;
     }
     lo = 0;
@@ -4194,8 +4254,8 @@ GridRouter::PartialExactVia GridRouter::make_partial_exact_via(int net, const Co
     pev.qhw = qhw;
     if (pvi >= 0) {
         const PartialViaInfo& pv = q.partial_vias[static_cast<std::size_t>(pvi)];
-        pev.span_lo = static_cast<int8_t>(pv.eff_span.from);
-        pev.span_hi = static_cast<int8_t>(pv.eff_span.to);
+        pev.span_lo = static_cast<int8_t>(pv.raw_span.from);
+        pev.span_hi = static_cast<int8_t>(pv.raw_span.to);
         pev.vd_half = pv.diameter * 0.5;
         pev.drill = pv.drill;
     } else {
@@ -4372,7 +4432,7 @@ bool GridRouter::partial_via_exact_conflict(int net, const PartialViaInfo& pv, i
         for (const PartialExactVia& it : list) {
             if (std::abs(it.x - x) > r || std::abs(it.y - y) > r) continue;
             const LayerSpan ospan{it.span_lo, it.span_hi};
-            if (!spans_overlap(pv.eff_span, ospan)) continue;
+            if (!spans_overlap(pv.raw_span, ospan)) continue;
             const double d = len2(it.x - x, it.y - y) * g_;
             const double need_c = std::max(p.c, it.qc);
             if (too_near(d, vd_half + it.vd_half, need_c)) return true;
@@ -4380,14 +4440,14 @@ bool GridRouter::partial_via_exact_conflict(int net, const PartialViaInfo& pv, i
             if (it.drill > 0.0 && too_near(d, it.drill * 0.5 + vd_half, opt_.hole_clearance_um)) return true;
             if (vdrill > 0.0 && it.drill > 0.0 && too_near(d, (vdrill + it.drill) * 0.5, opt_.hole_to_hole_um))
                 return true;
-            if (pv.eff_span.contains(it.l_from)) {
+            if (pv.raw_span.contains(it.l_from)) {
                 if (too_near(d, vd_half + it.qhw, need_c)) return true;
                 if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qhw, opt_.hole_clearance_um)) return true;
             }
         }
     }
 
-    // 2. Check stamped tracks strictly on layers pv.eff_span.from .. pv.eff_span.to.
+    // 2. Check stamped tracks strictly on layers pv.raw_span.from .. pv.raw_span.to.
     const int sh = exact_shift_;
     const int bx0 = std::max(0, x - r) >> sh, bx1 = std::min(nx_ - 1, x + r) >> sh;
     const int by0 = std::max(0, y - r) >> sh, by1 = std::min(ny_ - 1, y + r) >> sh;
@@ -4396,7 +4456,7 @@ bool GridRouter::partial_via_exact_conflict(int net, const PartialViaInfo& pv, i
     auto match_net = [&](int32_t item_net) {
         return item_net != net && (!ov || !ov->has_net(item_net));
     };
-    for (int ll = pv.eff_span.from; ll <= pv.eff_span.to; ++ll) {
+    for (int ll = pv.raw_span.from; ll <= pv.raw_span.to; ++ll) {
         for (const ExactLongTrack& it : exact_long_tracks_[static_cast<std::size_t>(ll)]) {
             if (!match_net(it.net)) continue;
             const Vec2 du{static_cast<double>(it.x - x) * g_, static_cast<double>(it.y - y) * g_};
@@ -4474,13 +4534,13 @@ bool GridRouter::partial_via_exact_conflict(int net, const PartialViaInfo& pv, i
                     const double qhw = (nar ? w_def_ : q.w) * 0.5;
                     if (o_via) {
                         const PartialExactVia it = make_partial_exact_via(other, oc, k, ux, uy, ul, qhw);
-                        if (spans_overlap(pv.eff_span, LayerSpan{it.span_lo, it.span_hi}) &&
+                        if (spans_overlap(pv.raw_span, LayerSpan{it.span_lo, it.span_hi}) &&
                             partial_item_hits_vertex(it, ul, x, y, g_, p.c, 0.0, vd_half, vdrill, /*is_via=*/true,
                                                      /*check_track=*/false, extra_margin, opt_.hole_clearance_um,
                                                      opt_.hole_to_hole_um))
                             return true;
                     }
-                    if (!pv.eff_span.contains(ul)) continue;
+                    if (!pv.raw_span.contains(ul)) continue;
                     double d = len2(ux - x, uy - y) * g_;
                     if (has_seg) {
                         int vl, x2, y2;
@@ -4523,7 +4583,7 @@ bool GridRouter::partial_vertex_conflict(int net, const Conn& c, std::size_t k, 
     const DiskSpans& disk = disk_of(pv.via_disk);
     const bool interior = x >= disk.reach && y >= disk.reach && x < nx_ - disk.reach && y < ny_ - disk.reach;
     bool span_hit = false;
-    for (int ll = pv.eff_span.from; ll <= pv.eff_span.to && !span_hit; ++ll) {
+    for (int ll = pv.raw_span.from; ll <= pv.raw_span.to && !span_hit; ++ll) {
         const std::size_t lbase = static_cast<std::size_t>(ll) * layer_cells_;
         for (const auto& sp : disk.spans) {
             const int yy = y + sp.dy;
@@ -4555,7 +4615,7 @@ int GridRouter::partial_via_exact_occ(int net, int padstack, int x, int y, const
     const bool ctx_mod = cx && (cx->own_stamp_on || cx->ov);
     const bool interior = x >= disk.reach && y >= disk.reach && x < nx_ - disk.reach && y < ny_ - disk.reach;
     int m = 0;
-    for (int ll = pv.eff_span.from; ll <= pv.eff_span.to; ++ll) {
+    for (int ll = pv.raw_span.from; ll <= pv.raw_span.to; ++ll) {
         const std::size_t lbase = static_cast<std::size_t>(ll) * layer_cells_;
         for (const auto& sp : disk.spans) {
             const int yy = y + sp.dy;
