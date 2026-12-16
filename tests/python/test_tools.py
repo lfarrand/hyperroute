@@ -2582,14 +2582,16 @@ class Regression(unittest.TestCase):
     def test_coldfire_planner_floors_after_pad_deduplication(self):
         board = "kit-dev-coldfire-xilinx_5213"
         baseline = ci_regression.PLANNER_BASELINES[board]
+        floor = baseline["routed"]
+        self.assertEqual(baseline["kicad"], floor)
 
         def check(router, kicad):
             row = self.ok(board, router, expansions=baseline["expansions"], kicad=kicad)
             return ci_regression.check([row], {board: baseline})
 
-        self.assertEqual(check(534, 534), [])
-        self.assertEqual(check(533, 534), [f"{board}: routed 533, floor is 534"])
-        self.assertEqual(check(534, 533), [f"{board}: KiCad counts 533 routed, floor is 534"])
+        self.assertEqual(check(floor, floor), [])
+        self.assertEqual(check(floor - 1, floor), [f"{board}: routed {floor - 1}, floor is {floor}"])
+        self.assertEqual(check(floor, floor - 1), [f"{board}: KiCad counts {floor - 1} routed, floor is {floor}"])
 
     def test_main_with_the_planner_baselines(self):
         with tempfile.TemporaryDirectory() as d:
@@ -2663,6 +2665,8 @@ class Regression(unittest.TestCase):
         self.assertTrue(ci_regression.default_settings(self.RECORD))
         self.assertFalse(ci_regression.default_settings(self.RECORD, column="other"))  # no expansions
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --escape-planner")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --no-escape-planner")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --no-wide-batch")))
         # --large-pages changes no route and is how the PC's records are taken: such a record
         # is still the default routing, alone or beside the words a record usually carries; any
         # other option beside it still disqualifies the record.
@@ -3174,6 +3178,7 @@ class History(unittest.TestCase):
     def test_phase_groups(self):
         g = bh.phase_groups([{"phase": "setup", "seconds": 1.0}, {"phase": "static build", "seconds": 2.0},
                              {"phase": "escape planning", "seconds": 0.5},
+                             {"phase": "escape lanes", "seconds": 0.25},
                              {"phase": "negotiate 1", "seconds": 3.0, "expansions": 100, "parallel_expansions": 40},
                              {"phase": "negotiate 2", "seconds": 1.0, "expansions": 100, "parallel_expansions": 10},
                              {"phase": "endgame", "seconds": 1.0, "expansions": 50},
@@ -3186,7 +3191,7 @@ class History(unittest.TestCase):
                              {"phase": "smoothing", "seconds": 1.0},
                              {"phase": "export", "seconds": 0.25}, {"phase": "verify", "seconds": 0.25},
                              {"phase": "finish escapes", "seconds": 0.5}])
-        self.assertEqual(g["setup"], {"seconds": 3.5, "expansions": 0})
+        self.assertEqual(g["setup"], {"seconds": 3.75, "expansions": 0})
         self.assertEqual(g["negotiation"], {"seconds": 4.0, "expansions": 200})
         self.assertEqual(g["second chance"], {"seconds": 2.0, "expansions": 10})
         self.assertEqual(g["cleanup"], {"seconds": 3.0, "expansions": 14})
@@ -5624,6 +5629,11 @@ class CopperAuditHistory(unittest.TestCase):
         tbl = bh.quality_table([c], ["interf_u"])
         self.assertTrue(any("| board | vias | segments |" in line for line in tbl))
         self.assertTrue(any("| interf_u | 67 | 420 | 1234.6 | 3 | 1 | 0 | 2 | 4/0 | 12.35 |" in line for line in tbl))
+
+
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from test_no_swig_harness import NoSwigBoardPipeline, NoSwigParserAndGeometry  # noqa: E402,F401
 
 
 if __name__ == "__main__":

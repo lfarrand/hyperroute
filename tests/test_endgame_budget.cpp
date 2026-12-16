@@ -166,6 +166,7 @@ Board two_layer_starved_board() {
 TEST_CASE("starved cleanup second chance recovers clear-path and reverse-conflict nets", "[router][endgame_budget]") {
     const Board b = read_dsn(make_dsn(krtest::reverse_conflict_board(6000)));
     RouterOptions o = base_opts();
+    o.wide_batch = false;
     o.grid_um = 50;
     o.max_iterations = 2;
     o.repair_rounds = 0;

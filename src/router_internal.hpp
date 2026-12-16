@@ -71,6 +71,7 @@
 #include <unordered_map>
 
 #include "kr/router.hpp"
+#include "kr/rnd_tree.hpp"
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
@@ -208,6 +209,36 @@ ViaStampClass make_via_stamp_class(double vr, double mc, double vx, int nx, int 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
 std::vector<Offset> disk_offsets(double r, double g, int nx, int ny);
 
+// Plan item 66 (PR 2): precomputed per-net legal partial/full via padstack descriptor.
+struct PartialViaInfo {
+    int padstack = -1;
+    ViaKind kind = ViaKind::Through;
+    LayerSpan raw_span;
+    LayerSpan eff_span;
+    LayerSpan backdrill_span;  // removed layers when backdrilled ({-1, -1} if none)
+    double diameter = 0.0;
+    double drill = 0.0;
+    bool plugged_or_capped = false;
+    double stamp_r = 0.0;
+    double via_spacing = 0.0;
+    double exact_reach = 0.0;
+    int via_disk = 0;         // index into GridRouter::clearance_disks_
+    int stamp_class = -1;     // index into GridRouter::via_stamp_classes_
+    bool padded = false;
+    float cost_mult = 1.0f;
+};
+
+// Plan item 66 (PR 2): atomic via transition for a layer pair (either a single via padstack
+// or a complete legal concentric micro-via stack ordered monotonically from lower to higher layer).
+struct PartialTransition {
+    std::vector<int> hops;     // indices into NetPlan::partial_vias (1 = single via, >= 2 = micro-via stack)
+    LayerSpan union_raw_span;
+    LayerSpan union_eff_span;
+    float cost_mult = 1.0f;    // sum of hop cost_mults
+    double max_diameter = 0.0;
+    double max_drill = 0.0;
+};
+
 struct NetPlan {
     bool routable = false;
     double w = 0, c = 0;
@@ -269,12 +300,28 @@ struct NetPlan {
     int on_board = 0;          // pads on the board
     int off_board_conns = 0;   // connections left out of the count because of off-board pads
     bool off(std::size_t k) const { return k < off_board.size() && off_board[k] != 0; }
+    // Plan item 66 (PR 2): legal via padstacks and atomic transitions (single vias + legal
+    // stacked micro-via chains) for this net when RouterOptions::allow_partial_vias is on.
+    // `partial_pair_cands[l0 * nl + l1]` (with l0 < l1) lists indices into `partial_transitions`
+    // in deterministic preference order.
+    std::vector<PartialViaInfo> partial_vias;
+    std::vector<PartialTransition> partial_transitions;
+    std::vector<std::vector<int>> partial_pair_cands;
+    int partial_via_idx(int padstack) const {
+        for (std::size_t i = 0; i < partial_vias.size(); ++i)
+            if (partial_vias[i].padstack == padstack) return static_cast<int>(i);
+        return -1;
+    }
 };
 
 // A routed connection: grid node path from a new pad to the existing tree.
 struct Conn {
     std::vector<int> nodes;
     std::vector<uint8_t> narrow;  // per node: inside a neck-down zone (routed at the narrow width)
+    // Plan item 66 (PR 2): parallel to `nodes` when allow_partial_vias is active (empty otherwise).
+    // Entry k holds the chosen ViaPadstack index for the transition nodes[k] -> nodes[k+1] when
+    // node_l(nodes[k]) != node_l(nodes[k+1]), else -1.
+    std::vector<int> via_padstacks{};
     bool operator==(const Conn&) const = default;
 };
 
@@ -334,9 +381,16 @@ public:
     // existing copper of their nets while routing (see plan_escapes).
     // o: the options with the safety margin folded in (detail::with_margin); raw: as given,
     // for judging existing copper by the board's own rules.
-    GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw)
+    GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw,
+               const detail::EscalatedNetFloorMap* escalated_floors = nullptr)
         : input_(&b), work_(b), b_(work_), opt_(o), raw_opt_(raw) {
+        if (escalated_floors) escalated_floors_ = *escalated_floors;
+        if (opt_.bus_corridors || !opt_.guide_polylines.empty()) {
+            opt_.global_route = true;
+            if (opt_.global_min_cells == 0) opt_.global_min_cells = 1;
+        }
         pages_.configure(opt_.large_pages);
+        global_router_.owner = this;
     }
     GridRouter(const GridRouter&) = delete;
     GridRouter& operator=(const GridRouter&) = delete;
@@ -350,6 +404,19 @@ public:
     void set_test_via_budget(long long limit) { test_via_budget_ = limit; }
     // Tests only: override the single-CCD parallel A* handoff threshold (-1 = default).
     void set_test_parallel_threshold(long long limit) { test_parallel_threshold_ = limit; }
+    // Tests only: callback invoked inside parallel endgame workers when a net evaluation begins.
+    void set_test_endgame_worker_hook(std::function<void(int)> hook) { test_endgame_worker_hook_ = std::move(hook); }
+    // Tests only: inspect the computed global route for `net` and the RND decomposition.
+    const detail::GlobalNetRoute* test_global_route_of(int net) const {
+        if (net < 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return nullptr;
+        const int gi = net_to_global_[static_cast<std::size_t>(net)];
+        return gi >= 0 ? global_router_.route_of(static_cast<std::size_t>(gi)) : nullptr;
+    }
+    const RndDecomposition& test_rnd_decomp() const { return rnd_decomp_; }
+    const detail::GlobalGraph& test_global_graph() const { return global_graph_; }
+    int test_coarse_factor() const { return cf_; }
+    int test_to_cx(double x) const { return to_cx(x); }
+    int test_to_cy(double y) const { return to_cy(y); }
     // Tests only: total monotonic-tightening heuristic cache hits recorded during run().
     long long monotonic_heur_hits() const {
         long long total = 0;
@@ -379,6 +446,23 @@ private:
     double w_def_ = 0, c_def_ = 0;
     // Extra margin static obstacles get over routed copper (detail::static_extra_margin).
     const double sx_ = detail::static_extra_margin(b_, opt_);
+    const double rm_ = detail::routed_margin(b_, opt_);
+    // Plan item 67: pre-compiled .kicad_dru & routing policy tables (zero-overhead when !policy_.active).
+    detail::PolicyContext policy_;
+    detail::EscalatedNetFloorMap escalated_floors_;
+
+    inline double net_layer_width(int net, int layer, bool narrow) const {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        if (narrow && !policy_.is_neckdown_forbidden(net)) return w_def_;
+        if (policy_.dru_active) return policy_.layer_width(net, layer, p.w);
+        return p.w;
+    }
+    double pair_routed_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need) const {
+        if (!policy_.keep_away_hard_active && !policy_.dru_active) return base_need;
+        return policy_.effective_pair_clearance(net_a, net_b, layer, a, b, base_need, rm_);
+    }
+    bool via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 pos, double diameter, double drill,
+                              int l_from, int l_to, ViaKind kind) const;
 
     // The allocator of the grid's large arrays (plan item 34, RouterOptions::large_pages).
     // Declared before every array over it, so that it outlives them. Mutable because worker
@@ -397,6 +481,7 @@ private:
     std::vector<NetState> states_;
     PowerPlanePlanReport plane_plan_;
     bool planes_requested_ = false;
+    std::vector<uint8_t> soft_plane_layer_;
     std::size_t preexisting_plane_count_ = 0;
     std::vector<NetCurrentSizingEntry> current_sizing_plan_;
     std::vector<std::string> current_sizing_notes_;
@@ -481,6 +566,7 @@ private:
     mutable std::vector<DiskClass> disk_classes_;
     detail::PageVec<uint8_t> no_via_{paged<uint8_t>("no_via")};    // per (x,y)
     std::vector<std::size_t> boxed_via_cells_;                     // 2D cells unlocked for exact via-in-pad
+    std::vector<std::size_t> fine_pitch_via_cells_;                // 2D cells unlocked for exact fine-pitch breakout vias
     detail::PageVec<uint16_t> count_{paged<uint16_t>("count")};    // per node: number of nets whose stamp covers it (exact radius)
     detail::PageVec<uint16_t> count_m_{paged<uint16_t>("count_m")};  // same with a grid margin: safe one-sided test for hard mode
     // 2D collapsed occupancy maps for via_check(): per (x,y), max_l count_ and number of layers
@@ -576,8 +662,94 @@ private:
     void build_exact_items_state(int net, const NetState& st, std::vector<ExactItem>& out) const;
     bool net_has_exact_items(std::size_t net) const {
         return !net_def_buckets_[net].empty() || !net_wide_buckets_[net].empty() ||
-               !net_via_buckets_[net].empty() || !net_long_layers_[net].empty();
+               !net_via_buckets_[net].empty() || !net_long_layers_[net].empty() ||
+               (net < partial_exact_vias_by_net_.size() && !partial_exact_vias_by_net_[net].empty());
     }
+    // Plan item 66 (PR 2): span-aware static items, exact routed partial vias, and helpers
+    // (populated and used ONLY when RouterOptions::allow_partial_vias is enabled).
+    bool partial_vias_active_ = false;
+    struct SpanStaticItem {
+        StaticItem::Kind kind = StaticItem::Kind::Pad;
+        LayerSpan span;
+        int net = -1;
+        double clearance = 0.0;
+        bool multilayer = false;
+        double drill = 0.0;
+        Shape shape;
+        double mask_via_clearance = 0.0;
+        double pad_floor = 0.0;
+        bool pad_hole = false;
+        int pad_index = -1;
+        bool is_fixed_via = false;
+        ViaKind via_kind = ViaKind::Through;
+        double fixed_via_drill = 0.0;
+    };
+    std::vector<SpanStaticItem> partial_statics_;
+    SpatialIndex partial_sidx_;
+    struct PartialExactVia {
+        int32_t net = -1;
+        int32_t x = 0, y = 0;
+        int8_t l_from = 0;
+        int8_t span_lo = 0, span_hi = 0;
+        int padstack = -1;
+        double vd_half = 0.0;
+        double drill = 0.0;
+        double qc = 0.0;
+        double qhw = 0.0;
+    };
+    std::vector<std::vector<PartialExactVia>> partial_exact_vias_by_net_;
+    std::vector<std::vector<PartialExactVia>> partial_exact_via_buckets_;
+    std::vector<uint64_t> partial_exact_via_bits_;
+    std::vector<std::vector<uint32_t>> partial_exact_via_net_buckets_;
+    bool net_can_via(int net) const {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        return partial_vias_active_ ? !p.partial_vias.empty() : (p.via >= 0);
+    }
+    bool net_has_partial_via_candidate(int net) const;
+    bool is_stack_mid(const Conn& c, std::size_t k) const {
+        if (!partial_vias_active_ || k == 0 || k + 1 >= c.nodes.size()) return false;
+        const int l = node_l(c.nodes[k]);
+        return node_l(c.nodes[k - 1]) != l && node_l(c.nodes[k + 1]) != l;
+    }
+    std::size_t partial_pair_index(int l0, int l1) const {
+        const int a = std::min(l0, l1), b = std::max(l0, l1);
+        return static_cast<std::size_t>(a) * static_cast<std::size_t>(nl_) + static_cast<std::size_t>(b);
+    }
+    void build_partial_via_tables();
+    void build_partial_via_stamps();
+    bool partial_via_static_ok(detail::QueryScratch& qs, int net, const PartialViaInfo& pv, Vec2 pos) const;
+    int resolve_conn_via_padstack(int net, const Conn& c, std::size_t k, int l0, int l1) const;
+    const ViaStampClass* partial_via_stamp_for_conn(int net, const Conn& c, std::size_t k, int l0, int l1, int& lo,
+                                                    int& hi) const;
+    PartialExactVia make_partial_exact_via(int net, const Conn& c, std::size_t j, int ux, int uy, int ul,
+                                           double qhw) const;
+    static bool partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
+                                         double hw, double vd_half, double vdrill, bool is_via, bool check_track,
+                                         double extra_margin, double hole_c, double hole2_c);
+    static bool partial_item_hits_seg(const PartialExactVia& it, int l, int x0, int y0, const Vec2& seg_b, double g,
+                                      double pc, double hw, double hole_c);
+    void partial_exact_via_reset();
+    void partial_exact_via_add(int net, const Conn& c, std::size_t j, int ux, int uy, int ul, double qhw);
+    void partial_exact_via_remove(int net);
+    struct RepairOverlay;
+    struct Ctx;
+    float soft_keep_away_penalty(int net, int layer, int x, int y, Ctx& cx) const;
+    void route_kelvin_net_work(Ctx& cx, int net);
+    bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
+                                    const Ctx* cx = nullptr) const;
+    bool partial_via_only_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
+                                         const Ctx* cx = nullptr) const;
+    bool partial_exact_vias_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                            double extra_margin, int only_other, const RepairOverlay* ov) const;
+    bool partial_exact_vias_seg_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other,
+                                         const RepairOverlay* ov) const;
+    bool partial_ov_vias_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                         double extra_margin, int other, const NetState& st, const int box[4]) const;
+    bool partial_ov_vias_seg_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int other,
+                                      const NetState& st, const int box[4]) const;
+    bool partial_vertex_conflict(int net, const Conn& c, std::size_t k, const Ctx* cx = nullptr) const;
+    int partial_via_exact_occ(int net, int padstack, int x, int y, const Ctx* cx = nullptr) const;
+    void tally_partial_vias(RouteResult& res) const;
     template <class F>
     bool any_ov_exact_item(const std::vector<ExactItem>& v, int x0, int y0, int x1, int y1, F&& f) const {
         if (v.empty()) return false;
@@ -598,8 +770,6 @@ private:
         }
         return false;
     }
-    struct RepairOverlay;
-    struct Ctx;
     double exact_def_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
     double exact_wide_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
     double exact_via_max_um(const NetPlan& p, double hw, bool is_via, bool check_track, double extra_margin) const;
@@ -806,6 +976,25 @@ private:
         std::vector<int> marked_targets;
         detail::PagedGrid2D<SiteRec> sites;     // per (x,y)
         std::vector<std::size_t> marked_own_sites;
+        // Plan item 66 (PR 2): per-worker partial-via search state (empty/unused when allow_partial_vias is off).
+        struct OwnPartialVia {
+            int x = 0, y = 0;
+            int padstack = -1;
+        };
+        struct OwnBackdrill {
+            int x = 0, y = 0;
+            int8_t lo = -1, hi = -1;
+            double r = 0.0;
+        };
+        struct PartialViaMeta {
+            int32_t prev_via_p1 = 0;  // (previous via node index + 1) along A* path; 0 = none
+            int32_t trans_p1 = 0;     // (chosen PartialTransition index + 1) when reached via kDirVia; 0 = unset
+        };
+        std::vector<OwnPartialVia> own_partial_vias;
+        std::vector<OwnBackdrill> own_backdrills;
+        std::vector<std::pair<std::size_t, int>> bad_partial_sites;  // (2D cell, padstack) blocked in retry loop
+        detail::PagedGrid3D<PartialViaMeta> via_meta;                // per 3D node partial-via transition & prev-via chain
+        std::vector<int> last_path_vias;                             // parallel to last reconstructed `path`
         std::vector<std::size_t> marked_own_nodes;
         std::vector<std::size_t> marked_own_stamp_sites;
         bool own_stamp_on = false;
@@ -981,19 +1170,24 @@ private:
         bool fheur_mono_valid = false;
         long long heur_mono_hits = 0;
         long long fheur_mono_hits = 0;
-        // Per-worker tile-recycling thresholds (populated by init_ctx from the router's
-        // fair-share budget; unused in flat mode).
+        // Per-worker tile-recycling thresholds (populated by allocate() / init_ctx()
+        // from the router's fair-share budget; unused in flat mode).
         struct ScratchLimits {
             std::size_t node_recycle_tiles = 0;
             std::size_t node_retain_bytes = 0;
+            std::size_t node_high_water_bytes = 0;
             std::size_t site_recycle_tiles = 0;
             std::size_t site_retain_bytes = 0;
+            std::size_t site_high_water_bytes = 0;
             std::size_t occ_recycle_tiles = 0;
             std::size_t occ_retain_bytes = 0;
+            std::size_t occ_high_water_bytes = 0;
             std::size_t forbid_recycle_tiles = 0;
             std::size_t forbid_retain_bytes = 0;
+            std::size_t forbid_high_water_bytes = 0;
             std::size_t fheur_recycle_tiles = 0;
             std::size_t fheur_retain_bytes = 0;
+            std::size_t fheur_high_water_bytes = 0;
         } limits;
         // Plan item 12 (RouterOptions::profile_corridors): worker-local search corridor footprints.
         int corr_pass_order = -1;
@@ -1044,27 +1238,11 @@ private:
     // tiles and retains warm slabs up to the worker's fair-share cap to eliminate OS page faults.
     bool use_paged_scratch_ = false;
     Ctx::ScratchLimits scratch_limits_;
-    static constexpr std::size_t kMinWorkerSlabShareBytes = 64u * 1024u * 1024u;
-    static constexpr std::size_t kNodeMinRetainBytes = 40u * 1024u * 1024u;
-    static constexpr std::size_t kNodeMaxRetainBytes = 96u * 1024u * 1024u;
-    static constexpr std::size_t kSiteMinRetainBytes = 10u * 1024u * 1024u;
-    static constexpr std::size_t kSiteMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kOccMinRetainBytes = 10u * 1024u * 1024u;
-    static constexpr std::size_t kOccMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kForbidMinRetainBytes = 4u * 1024u * 1024u;
-    static constexpr std::size_t kForbidMaxRetainBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kFheurMinRetainBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kFheurMaxRetainBytes = 16u * 1024u * 1024u;
-    static constexpr std::size_t kNodeBudgetBytes = 48u * 1024u * 1024u;
-    static constexpr std::size_t kSiteBudgetBytes = 8u * 1024u * 1024u;
-    static constexpr std::size_t kOccBudgetBytes = 12u * 1024u * 1024u;
-    static constexpr std::size_t kForbidBudgetBytes = 4u * 1024u * 1024u;
-    static constexpr std::size_t kFheurBudgetBytes = 8u * 1024u * 1024u;
 
     static void maybe_recycle_scratch(Ctx& cx) {
         if (cx.nodes.is_flat() || cx.ov || cx.own_stamp_on) return;
         const auto& lim = cx.limits;
-        if (cx.nodes.allocated_tiles() >= lim.node_recycle_tiles) {
+        if (cx.nodes.allocated_tiles() >= lim.node_recycle_tiles || cx.nodes.slab_bytes() > lim.node_high_water_bytes) {
             clear_flag(cx, cx.marked_terms, kFlagTerm);
             clear_flag(cx, cx.marked_goals, kFlagGoal);
             clear_flag(cx, cx.marked_necks, kFlagNeck);
@@ -1072,21 +1250,24 @@ private:
             cx.marks_net = -1;
             cx.goal_hash = 0;
             cx.hcache_valid = false;
-            cx.nodes.recycle_warm(lim.node_retain_bytes);
+            cx.nodes.recycle_warm(lim.node_retain_bytes, lim.node_high_water_bytes);
+            if (!cx.via_meta.empty())
+                cx.via_meta.recycle_warm(lim.node_retain_bytes / 2, lim.node_high_water_bytes / 2);
         }
-        if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles) {
+        if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles || cx.sites.slab_bytes() > lim.site_high_water_bytes) {
             clear_own_sites(cx);
             cx.hcache_valid = false;
-            cx.sites.recycle_warm(lim.site_retain_bytes);
+            cx.sites.recycle_warm(lim.site_retain_bytes, lim.site_high_water_bytes);
         }
         for (auto& memo : cx.occ_memo) {
-            if (memo.allocated_tiles() >= lim.occ_recycle_tiles) {
-                memo.recycle_warm(lim.occ_retain_bytes);
+            if (memo.allocated_tiles() >= lim.occ_recycle_tiles || memo.slab_bytes() > lim.occ_high_water_bytes) {
+                memo.recycle_warm(lim.occ_retain_bytes, lim.occ_high_water_bytes);
                 cx.occ_epoch = -1;
             }
         }
-        if (!cx.forbid_on && cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles)
-            cx.forbid.recycle_warm(lim.forbid_retain_bytes);
+        if (!cx.forbid_on && (cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles ||
+                              cx.forbid.slab_bytes() > lim.forbid_high_water_bytes))
+            cx.forbid.recycle_warm(lim.forbid_retain_bytes, lim.forbid_high_water_bytes);
         if (cx.fheur.recycle()) {
             cx.hcache_valid = false;
             cx.fheur_mono_valid = false;
@@ -1173,6 +1354,11 @@ private:
     int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
 
     void phase(const std::string& next);
+    std::chrono::steady_clock::time_point profile_now() const {
+        return opt_.profile_clock ? opt_.profile_clock() : std::chrono::steady_clock::now();
+    }
+    void notify_watchdog_commit(int net) const;
+    void maybe_checkpoint(const std::string& stage, int pass);
 
     // Close the last phase and copy the profile into the result.
     void finish_profile(RouteResult& res);
@@ -1202,16 +1388,18 @@ private:
     void note(RouteResult& r, const std::string& s) {
         r.notes.push_back(s);
         if (opt_.verbose && opt_.log) opt_.log(s);
+        if (opt_.live_view && !spec_master_) live_log(s);
     }
     void log(const std::string& s) {
         if (opt_.verbose && opt_.log) opt_.log(s);
+        if (opt_.live_view && !spec_master_) live_log(s);
     }
 
     // ---------------------------------------------------------------- planning
     void apply_power_planes(RouteResult& res);
     void apply_obstacle_zones();
     void apply_current_sizing();
-    void finalize_power_plane_report(RouteResult& res) const;
+    void finalize_power_plane_report(RouteResult& res);
     void plan_nets();
 
     // A skipped net with planes: pads with no copper on a plane layer of the net need a via
@@ -1306,6 +1494,7 @@ private:
                                std::vector<uint32_t>& seen, uint32_t& gen, std::vector<std::pair<int, int>>& pocket,
                                double& width) const;
     void mark_boxed_via_sites();
+    void mark_fine_pitch_via_sites();
 
     void build_via_classes();
     void build_stamp_tables();
@@ -1345,6 +1534,15 @@ private:
         int px = 0, py = 0;          // the pad's grid cell
         std::vector<int> nodes;      // terminal nodes added for it (not the pad's own)
         bool used = false;
+        // Step R6 (plan item 55, --escape-lanes): optional directional escape lane segment on
+        // a target signal layer beyond the dogbone via, plus region attribution.
+        int lane_layer = -1;
+        std::vector<Vec2> lane_pts;
+        std::vector<std::pair<int, int>> lane_cells;
+        std::vector<int> lane_nodes;
+        bool is_lane = false;
+        bool lane_used_via = false;
+        std::string lane_part;
     };
     std::vector<Escape> escapes_;
     std::size_t base_wires_ = 0, base_vias_ = 0;
@@ -1355,6 +1553,8 @@ private:
     bool escape_clear(const Escape& c) const;
 
     void plan_escapes(RouteResult& res);
+    void plan_directional_escapes(RouteResult& res);
+    void plan_qfn_underpad_escapes(RouteResult& res);
     bool plan_graphic_access();
     bool plan_boxed_pad_access();
     bool plan_no_terminal_pad_access();
@@ -1364,7 +1564,12 @@ private:
 
     // Keep the escapes a connection ended on, as routed copper of their nets; drop the rest
     // (they only ever kept other nets clear) and give the board back its own copper.
+    void collect_used_escapes(RouteResult& res, int* via_escapes_out = nullptr, int* used_vias_out = nullptr,
+                              int* used_stubs_out = nullptr, int* pad_stubs_out = nullptr,
+                              std::vector<uint8_t>* used_flags = nullptr,
+                              std::vector<uint8_t>* lane_via_flags = nullptr) const;
     void finish_escapes(RouteResult& res);
+    void finalize_escape_lanes_report(RouteResult& res);
 
     void build_terminals(RouteResult& res);
     std::string terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const;
@@ -1428,7 +1633,7 @@ private:
                 }
             }
         };
-        auto apply_via = [&](const std::vector<StampRow>& rows, int x, int y, bool interior) {
+        auto apply_via_span = [&](const std::vector<StampRow>& rows, int x, int y, int lo, int hi, bool interior) {
             for (const auto& r : rows) {
                 const int yy = y + r.dy;
                 if (!interior && (yy < 0 || yy >= ny_)) continue;
@@ -1437,7 +1642,7 @@ private:
                     const int x0 = interior ? (x + dx_lo) : std::max(0, x + dx_lo);
                     const int x1 = interior ? (x + dx_hi) : std::min(nx_ - 1, x + dx_hi);
                     if (x0 > x1) return;
-                    for (int ll = 0; ll < nl_; ++ll) {
+                    for (int ll = lo; ll <= hi; ++ll) {
                         const std::size_t row_i = static_cast<std::size_t>(ll) * layer_cells_ + row_c;
                         for (int xx = x0; xx <= x1; ++xx) {
                             const std::size_t cc = row_c + static_cast<std::size_t>(xx);
@@ -1475,8 +1680,18 @@ private:
                 int l2 = l, x2 = x, y2 = y;
                 if (nn != n) decode(nn, l2, x2, y2);
                 if (l2 != l) {
-                    const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                    apply_via(vc->rows, x, y, interior);
+                    if (partial_vias_active_) {
+                        int lo = 0, hi = nl_ - 1;
+                        const ViaStampClass* pvc = partial_via_stamp_for_conn(net, c, k, l, l2, lo, hi);
+                        if (pvc) {
+                            const bool interior = x >= pvc->reach && x < nx_ - pvc->reach && y >= pvc->reach && y < ny_ - pvc->reach;
+                            apply_via_span(pvc->rows, x, y, lo, hi, interior);
+                        }
+                        if (is_stack_mid(c, k)) continue;  // intermediate micro-via stack landing has no planar track
+                    } else if (vc) {
+                        const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
+                        apply_via_span(vc->rows, x, y, 0, nl_ - 1, interior);
+                    }
                     nn = n;
                     x2 = x;
                     y2 = y;
@@ -2089,8 +2304,25 @@ private:
             }
             cx.marked_own_sites.clear();
         }
+        cx.own_partial_vias.clear();
+        cx.own_backdrills.clear();
+        cx.bad_partial_sites.clear();
         cx.own_hash = 0;
     }
+
+    // Plan item 66 (PR 2): span-aware via occupancy and own-via conflict helpers (router_search.cpp).
+    template <bool Paged>
+    int partial_via_occ_impl(const Ctx& cx, int net, const PartialViaInfo& pv, int x, int y) const;
+    bool partial_via_pair_conflicts(int net, int x1, int y1, const PartialViaInfo& a, int x2, int y2,
+                                    const PartialViaInfo& b) const;
+    bool partial_transition_own_conflict(const Ctx& cx, int net, int cur_node, int x, int y,
+                                         const PartialTransition& tr) const;
+    void mark_own_partial_vias(Ctx& cx, int net, const std::vector<int>& path, const std::vector<int>& path_vias) const;
+    int bad_via_in_path_partial(int net, const std::vector<int>& path, const std::vector<int>& path_vias,
+                                const Ctx* cx = nullptr) const;
+    int resolve_path_via_padstack(const NetPlan& p, const std::vector<int>& path, const std::vector<int>& path_vias,
+                                  std::size_t k) const;
+    bool reject_bad_partial_via(Ctx& cx, int net, const std::vector<int>& path) const;
 
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
     template <bool Paged>
@@ -2324,6 +2556,7 @@ private:
 
     void build_coarse();
     void build_global_graph();
+    void plan_bus_and_guides(RouteResult& res, std::vector<int>& order);
     void run_global_route(const std::vector<int>& order);
     void replan_global(const std::vector<int>& order, const std::vector<int>& conflicting);
     void build_heuristic();
@@ -2335,10 +2568,45 @@ private:
     bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                                    bool fine_stage = false);
 
-    // Plan item 11: congestion-aware coarse global router state (read-only during parallel batches).
+    // Plan item 11 + plan item 81 (Step MC9): congestion-aware coarse global router state
+    // (read-only during parallel batches), with opt-in fixed-tree RND portal decomposition.
     static constexpr int kGlobalCorridorR = 1;
+    struct RndGlobalRouter {
+        detail::GlobalRouter base;
+        GridRouter* owner = nullptr;
+        std::vector<detail::GlobalNetInput> rnd_inputs;
+        bool use_rnd_inputs = false;
+
+        RndGlobalRouter() = default;
+        RndGlobalRouter(RndGlobalRouter&&) = default;
+        RndGlobalRouter& operator=(RndGlobalRouter&& rhs) noexcept {
+            base = std::move(rhs.base);
+            rnd_inputs = std::move(rhs.rnd_inputs);
+            use_rnd_inputs = rhs.use_rnd_inputs;
+            if (rhs.owner) owner = rhs.owner;
+            return *this;
+        }
+        void init(detail::GlobalGraph g) {
+            base.init(std::move(g));
+            rnd_inputs.clear();
+            use_rnd_inputs = false;
+        }
+        const detail::GlobalGraph& graph() const { return base.graph(); }
+        bool ready() const { return base.ready(); }
+        long long route_all(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& order,
+                            int max_passes = 10, const std::function<bool()>& stop = {});
+        long long replan(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& replan_indices,
+                         const std::vector<float>& base_x, const std::vector<float>& base_y,
+                         const std::vector<float>& base_v, int max_passes = 4, const std::function<bool()>& stop = {});
+        const detail::GlobalNetRoute* route_of(std::size_t idx) const { return base.route_of(idx); }
+        double total_overflow() const { return base.total_overflow(); }
+        std::vector<uint8_t> congested_cells() const { return base.congested_cells(); }
+    };
+    void ensure_rnd_decomp();
+    RndDecomposition rnd_decomp_;
+    bool rnd_decomp_ready_ = false;
     detail::GlobalGraph global_graph_;
-    detail::GlobalRouter global_router_;
+    RndGlobalRouter global_router_;
     std::vector<detail::GlobalNetInput> global_inputs_;
     std::vector<int> net_to_global_;
     std::vector<uint8_t> global_congested_;
@@ -2346,6 +2614,10 @@ private:
     long long global_nodes_ = 0;
     long long global_expansions_ = 0;
     double global_seconds_ = 0.0;
+    // Plan item 70 (PR 2): deterministic bus corridor and User.* guide polyline state (empty when off).
+    BusPlan bus_plan_;
+    std::vector<std::pair<int, int>> net_bus_ref_;  // per net: {cluster_idx, member_idx}, or {-1, -1}
+    std::vector<const GuidePolyline*> net_guide_;   // per net: matched User.* guide polyline, or nullptr
 
     // Fine search confined to the congestion-aware global route's widened corridor. Skipped when
     // `max_win_cells > 0` and the expanded corridor covers at least as many cells as the local window.
@@ -2430,8 +2702,8 @@ private:
 
     // Polls opt_.cancel at most every opt_.cancel_poll_ms; once it says stop, stays stopped.
     bool cancelled() const {
-        if (!opt_.cancel) return false;
         if (cancelled_.load(std::memory_order_relaxed)) return true;
+        if (!opt_.cancel) return false;
         const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
                                   std::chrono::steady_clock::now().time_since_epoch())
                                   .count();
@@ -2443,6 +2715,11 @@ private:
     }
     mutable std::atomic<bool> cancelled_{false};
     mutable std::atomic<long long> last_cancel_poll_{0};
+
+    void live_publish(const std::string& phase, int pass = 0, int conflicts = 0, const RouteResult* exported = nullptr,
+                      bool done = false) const;
+    void live_log(const std::string& s) const;
+    bool live_stop_requested() const;
 
     void progress(const std::string& phase, int pass = 0, int conflicts = 0) const {
         if (!opt_.progress) return;
@@ -2527,6 +2804,48 @@ private:
     // the footprint a track of each net claims round its conflicting vertices, the vertices
     // themselves left out, each cell once.
     void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
+    // Plan item 87 (Step C12): cleanly restore states_ and all occupancy maps / exact copper
+    // index to target_states (unstamping and re-stamping only nets whose copper changed).
+    void restore_all_states(const std::vector<NetState>& target_states);
+    // Plan item 87 (Step C12): bounded static-only multi-component BFS (ignoring dynamic nets
+    // and path-dependent via spacing) checking whether any unrouted pad component of `net` can
+    // still connect to the current tree or to another unrouted component. Clears stale
+    // unreachable flags for reachable/inconclusive components and marks confirmed isolated
+    // unrouted pads in states_[net].unreachable only when all unrouted components are proven
+    // statically disconnected within budget.
+    bool probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, long long exp_budget = kSoloProbePerNetBudget,
+                               long long* exp_used = nullptr, long long* comp_visits = nullptr);
+    // Per-net flag set during negotiation when --prune-unroutable caps whole-net rip-up cascades
+    // on a failing/stubborn net so route_pass seeds its clean connections instead of full rip-up.
+    std::vector<uint8_t> cap_whole_ripup_;
+    // 1-based negotiation pass index when cap_whole_ripup_[u] first triggered (0 if never).
+    std::vector<int> cap_whole_ripup_iter_;
+    // Plan item 87 (Step C12): per-net solo-probe cache validated against routed count, tree
+    // geometry hash, and unreachable flags (invalidated whenever pass rollback restores states).
+    struct SoloProbeCache {
+        bool valid = false;
+        int routed = -1;
+        uint64_t tree_hash = 0;
+        std::vector<uint8_t> unreachable;
+    };
+    static uint64_t hash_net_tree(const NetState& st);
+    static bool solo_probe_cache_matches(const SoloProbeCache& cache, const NetState& st);
+    static void solo_probe_cache_record(SoloProbeCache& cache, const NetState& st);
+    // Plan item 87 (Step C12): pass-rollback evaluation state machine shared by negotiate() and tests.
+    struct PassRollbackState {
+        long long rb_routed = -1;
+        std::size_t rb_conflicts = std::numeric_limits<std::size_t>::max();
+        long long rb_vertices = std::numeric_limits<long long>::max();
+        bool has_snapshot = false;
+        std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
+        long long best_vertices = std::numeric_limits<long long>::max();
+        int since_best = 0;
+        int consecutive_rollbacks = 0;
+        int no_progress_streak = 0;
+    };
+    enum class PassRollbackAction { Keep, SaveSnapshot, Rollback };
+    static PassRollbackAction eval_pass_rollback(PassRollbackState& s, int iter, long long cur_routed,
+                                                 std::size_t cur_conflicts, long long cur_vertices);
     void negotiate(RouteResult& res, long long test_budget);
 
     // ------------------------------------------------------------- endgame
@@ -2540,6 +2859,20 @@ private:
     // connections, then most conflicts) is ripped up and rerouted without sharing, keeping
     // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
     void settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t);
+    // Plan item 81 (Step MC9): deterministic spatial/RND-wave parallel endgame and second chance
+    // using sparse per-worker RepairOverlay and canonical net-order conflict-free commit.
+    void settle_conflicts_parallel(Ctx& cx, const std::vector<int>& order, EndgameTally& t);
+    void second_chance_parallel(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t);
+    bool ov_introduced_conflicts(const Ctx& cx, int net, const std::vector<int>& base_conflicts,
+                                 const std::vector<std::pair<int, int>>& refreshed) const;
+    int ov_bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& before) const;
+    std::function<void(int)> test_endgame_worker_hook_;
+    // Plan item 87 (Step C12): post-negotiation rollback + settle_conflicts preserving a
+    // conflict-free final pass whenever settling a higher-routed conflicted snapshot loses
+    // connections. Returns true iff the clean fallback was restored.
+    bool settle_with_rollback_fallback(Ctx& cx, const std::vector<int>& order, const std::vector<NetState>& rb_states,
+                                       long long rb_routed, std::size_t rb_conflicts, std::size_t last_conflicts,
+                                       EndgameTally& t);
 
     // Second chance for incomplete nets now that the board has settled: first extend the
     // net's existing tree, then try routing it afresh.
@@ -2809,6 +3142,25 @@ private:
     void cleanup(RouteResult& res, const std::vector<int>& order);
     // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
     void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // RAII guard that temporarily saves and clears all non-zero negotiation history entries
+    // via blk_nz_h_ and restores them on exit (shared by reduce_layer_changes and soft_via_renegotiate).
+    struct ScopedHistoryClear {
+        GridRouter* self = nullptr;
+        std::vector<std::pair<std::size_t, float>> saved;
+        explicit ScopedHistoryClear(GridRouter* r);
+        ~ScopedHistoryClear();
+        ScopedHistoryClear(const ScopedHistoryClear&) = delete;
+        ScopedHistoryClear& operator=(const ScopedHistoryClear&) = delete;
+        void clear_touched(std::vector<std::size_t>& touched);
+    };
+    // Plan item 87 (Step C12): opt-in bounded post-negotiation soft high-via-cost renegotiation
+    // (2.5x via cost, falling back to 1.6x under strict routed/via/conflict acceptance).
+    std::size_t test_via_reneg_cluster_cap_ = 0;
+    void soft_via_renegotiate(RouteResult& res, const std::vector<int>& order);
+    // Verify every net preserved its pre-pass routed count and joined pads (no pad swaps or
+    // cross-net losses offsetting another net's gain).
+    bool soft_via_reneg_preserves_nets(const std::vector<int>& order, const std::vector<NetState>& saved_states,
+                                       const std::vector<std::vector<uint8_t>>& saved_joined) const;
     // Every on-board pad has copper on every signal layer (a through-hole-only net).
     bool through_hole_only(int net) const;
     // The next A-B-A via pair on `net` whose B-run is not shared with another connection.
@@ -2856,6 +3208,43 @@ public:
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
+    static constexpr long long kSoloProbePerNetBudget = 200000;
+    static constexpr long long kSoloProbeTotalBudget = 2000000;
+    // Tests only: run probe_solo_unroutable on a prepared router (optionally routing `net`
+    // solo first and/or seeding initial unreachable flags) and return the probe outcome,
+    // reachable_conns, resulting flags, and probe expansions used.
+    bool probe_solo_unroutable_for_test(RouteResult& res, int net, const std::vector<uint8_t>& init_unreach,
+                                        int& reachable_out, std::vector<uint8_t>& unreach_out,
+                                        bool route_first = false, long long exp_budget = kSoloProbePerNetBudget,
+                                        long long* exp_used_out = nullptr, long long* comp_visits_out = nullptr);
+    // Tests only: verify soft_via_reneg_preserves_nets rejects within-net pad swaps and
+    // cross-net routed-count trades while accepting connectivity-preserving improvements.
+    bool probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_pad_within_net, bool trade_across_nets);
+    // Tests only: run full route with a custom soft_via_renegotiate cluster cap.
+    void run_with_via_reneg_cluster_cap_for_test(RouteResult& res, std::size_t cluster_cap);
+    // Tests only: run negotiation and copy out cap_whole_ripup_iter_ (1-based pass per net).
+    bool probe_prune_ripup_cap_for_test(RouteResult& res, std::vector<int>& cap_pass_out);
+    // Tests only: exercise settle_with_rollback_fallback on a prepared router with a clean or
+    // low-conflict final state (clean_nets routed) vs a higher-routed conflicted snapshot.
+    bool probe_clean_fallback_for_test(RouteResult& res, const std::vector<int>& clean_nets,
+                                       const std::vector<int>& conflicted_nets, long long& settled_routed_out,
+                                       bool& fallback_restored_out, bool allow_conflicted_final = false,
+                                       std::size_t* last_conflicts_out = nullptr);
+    // Tests only: expose SoloProbeCache helpers for cache-validation / rollback-invalidation tests.
+    using TestSoloProbeCache = SoloProbeCache;
+    static bool solo_probe_cache_matches_for_test(const SoloProbeCache& cache, const NetState& st) {
+        return solo_probe_cache_matches(cache, st);
+    }
+    static void solo_probe_cache_record_for_test(SoloProbeCache& cache, const NetState& st) {
+        solo_probe_cache_record(cache, st);
+    }
+    // Tests only: expose PassRollbackState / PassRollbackAction evaluation for unit testing.
+    using TestPassRollbackState = PassRollbackState;
+    using TestPassRollbackAction = PassRollbackAction;
+    static PassRollbackAction eval_pass_rollback_for_test(PassRollbackState& s, int iter, long long cur_routed,
+                                                          std::size_t cur_conflicts, long long cur_vertices) {
+        return eval_pass_rollback(s, iter, cur_routed, cur_conflicts, cur_vertices);
+    }
 private:
     // run()'s setup, up to the point where routing starts. False when there is no grid.
     bool prepare(RouteResult& res);

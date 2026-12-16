@@ -7,7 +7,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -33,6 +36,7 @@ struct StaticItem {
     std::string name{};      // optional obstacle label (e.g. graphic source) for terminal diagnostics
     double pad_floor = 0;  // local floor including static margin, zero when absent
     bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
+    bool is_cutout = false; // true when Kind::Edge comes from Board::cutouts (never relaxed by edge-pad windows)
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.
@@ -77,7 +81,8 @@ std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& 
 
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
 // Options must already include the safety margin.
-int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt);
+int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
+               const std::vector<uint8_t>* skip_nets = nullptr);
 
 // Compute final-copper clean-up audit metrics on surviving routed copper (`opt` without extra
 // margin; the function applies `with_margin(opt)` for the close-run room check).
@@ -87,13 +92,37 @@ CopperAudit audit_copper(const Board& b, const RouteResult& r, const RouterOptio
 std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt);
 
 class SpatialIndex;
+struct PolicyContext;
+
+// Local outline-clearance window for a pad deliberately placed at or straddling the board
+// outline (edge-connector finger or castellated half-hole pad). Relaxes edge_clearance_um
+// strictly against outer board boundaries (never board cutouts), strictly for the pad's own
+// net and compatible layer, and strictly for track copper inside the pad's local entry window.
+struct EdgePadOutlineWindow {
+    int pad = -1;                  // index into Board::pads
+    int net = -1;                  // owning net (>= 0)
+    int layer = -1;                // copper layer (-1 = all layers)
+    Shape pad_shape;               // pad copper shape touching/near the outer boundary
+    Box window;                    // local entry window (pad bbox extended inward up to edge_clearance_um)
+    bool crosses_outline = false;  // true if pad copper touches or crosses the outer outline
+};
+
+// Recognize edge-connector fingers and castellated half-hole pads whose copper touches,
+// crosses, or lies within edge_clearance_um of Board::boundaries while still having on-board
+// copper (excluding pads in board cutouts or wholly outside the board).
+std::vector<EdgePadOutlineWindow> edge_pad_outline_windows(const Board& b, double edge_clearance_um);
+
+// True when a non-via track `shape` of `(net, layer)` is exempted from `edge_clearance_um`
+// against outer boundary edge `[edge_a, edge_b]` by one of `windows`.
+bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, bool via,
+                         const Shape& shape, Vec2 edge_a, Vec2 edge_b, double edge_clearance_um);
 
 // Exact check of one piece of routed copper against a board's static items (pads, keepouts,
 // existing copper, the edge, holes) and its outline: the verifier's own rules, built once
 // and queried per item. `opt` must already include the margin (with_margin).
 class StaticChecker {
 public:
-    StaticChecker(const Board& b, const RouterOptions& opt);
+    StaticChecker(const Board& b, const RouterOptions& opt, const PolicyContext* policy = nullptr);
     ~StaticChecker();
     StaticChecker(const StaticChecker&) = delete;
     StaticChecker& operator=(const StaticChecker&) = delete;
@@ -104,6 +133,18 @@ public:
         check(net, layer, via, shape, drill, v);
         return v.empty();
     }
+    // Opt-in outline-window check: enforces all StaticChecker rules (including strict cutout
+    // edge_clearance_um and foreign-net edge_clearance_um), relaxing outer-boundary
+    // edge_clearance_um and outline containment ONLY inside matching EdgePadOutlineWindows.
+    void check_with_edge_windows(int net, int layer, bool via, const Shape& shape, double drill,
+                                 const std::vector<EdgePadOutlineWindow>& windows,
+                                 std::vector<Violation>& out) const;
+    bool clear_with_edge_windows(int net, int layer, bool via, const Shape& shape, double drill,
+                                 const std::vector<EdgePadOutlineWindow>& windows) const {
+        std::vector<Violation> v;
+        check_with_edge_windows(net, layer, via, shape, drill, windows, v);
+        return v.empty();
+    }
 
 private:
     const Board& b_;
@@ -111,6 +152,8 @@ private:
     std::vector<StaticItem> statics_;
     SpatialIndex* sidx_;
     double max_c_ = 0;
+    const PolicyContext* policy_ptr_ = nullptr;
+    std::unique_ptr<PolicyContext> owned_policy_;
 };
 // The bucket table of an index over `area`. Starting from `bucket` (1000 if it is not positive),
 // the bucket size is doubled until the table has at most kMaxBuckets entries: one item far from
@@ -203,5 +246,226 @@ private:
     int cx(double x) const;
     int cy(double y) const;
 };
+
+// Convert the first `plane_count` pre-existing copper pour planes on `board` into hard
+// obstacle-zone keepouts (shared by GridRouter::apply_obstacle_zones() and --initial-session
+// import validation so both enforce identical --obstacle-zones rules).
+void build_obstacle_zone_keepouts(const Board& board, std::size_t plane_count,
+                                  std::vector<Keepout>& out_keepouts,
+                                  std::vector<std::string>* out_notes = nullptr);
+
+// Plan item 67: per-net disclosed fab-floor override active during recovery routing and verification.
+struct EscalatedNetFloor {
+    double width_um = 0.0;
+    double clearance_um = 0.0;
+};
+using EscalatedNetFloorMap = std::unordered_map<std::string, EscalatedNetFloor>;
+
+// Pre-compiled routing policy & .kicad_dru context shared by GridRouter, StaticChecker,
+// verify_routes(), and pull_tight(). Zero allocations and O(1) inactive check when no DRU
+// engine or policy controls are configured.
+struct PolicyContext {
+    bool active = false;
+    bool dru_active = false;
+    bool layer_cost_active = false;
+    bool net_layers_active = false;
+    bool keep_away_active = false;
+    bool keep_away_hard_active = false;
+    bool keep_away_soft_active = false;
+    bool no_neckdown_active = false;
+    bool kelvin_active = false;
+
+    const DruRuleEngine* dru = nullptr;
+    int nl = 0;
+    int nn = 0;
+
+    std::vector<int> board_to_dru_net;
+    std::vector<int> board_to_dru_layer;
+
+    std::vector<double> layer_cost_scale;
+    std::vector<uint64_t> net_allowed_layers;
+    std::vector<uint8_t> net_no_neckdown;
+
+    std::vector<double> net_layer_width;      // flat [ni * nl + l]
+    std::vector<double> net_layer_clearance;  // flat [ni * nl + l]
+    std::vector<double> net_max_width;
+    std::vector<double> net_max_clearance;
+    double global_max_dru_clearance = 0.0;
+    bool has_layer_width_variation = false;
+
+    std::vector<uint8_t> net_escalated;
+    std::vector<double> net_esc_width;
+    std::vector<double> net_esc_clearance;
+
+    struct KeepAwayEdge {
+        int other = -1;
+        double hard_um = 0.0;
+        double soft_dist_um = 0.0;
+        double soft_penalty = 0.0;
+    };
+    std::vector<std::vector<KeepAwayEdge>> keep_away_adj;
+    std::vector<double> net_max_hard_ka;
+    std::vector<double> net_max_soft_dist;
+    double global_max_hard_ka = 0.0;
+    double global_max_soft_dist = 0.0;
+
+    struct KelvinNetInfo {
+        int rule_idx = -1;
+        int star_pad_k = -1;
+        std::vector<int> sense_pad_ks;
+        std::vector<int> power_pad_ks;
+        std::vector<uint8_t> is_sense_pad;
+        uint64_t star_layer_mask = 0;
+        Shape star_shape_board;
+    };
+    std::vector<std::vector<KelvinNetInfo>> kelvin_by_net;
+
+    std::vector<std::string> errors;
+    std::vector<std::string> warnings;
+
+    static PolicyContext build(const Board& b, const RouterOptions& opt,
+                               const EscalatedNetFloorMap* escalated = nullptr);
+
+    // Exact Board (DSN Y-up) <-> KiCad / DruRuleEngine (Y-down) coordinate transform.
+    static inline Vec2 to_kicad(Vec2 p) { return {p.x, -p.y}; }
+
+    inline uint64_t all_layers_mask() const {
+        return nl >= 64 ? ~uint64_t{0} : (nl > 0 ? ((uint64_t{1} << nl) - 1) : 0ULL);
+    }
+
+    inline uint64_t allowed_layers(int net) const {
+        if (!net_layers_active || net < 0 || net >= nn) return all_layers_mask();
+        return net_allowed_layers[static_cast<std::size_t>(net)];
+    }
+
+    inline bool is_layer_allowed(int net, int layer) const {
+        if (!net_layers_active) return true;
+        if (layer < 0 || layer >= nl) return false;
+        if (net < 0 || net >= nn) return true;
+        if (layer >= 64) return true;
+        return (net_allowed_layers[static_cast<std::size_t>(net)] & (uint64_t{1} << layer)) != 0;
+    }
+
+    inline int allowed_layer_count(int net) const {
+        uint64_t m = allowed_layers(net);
+        int cnt = 0;
+        while (m) {
+            m &= (m - 1);
+            ++cnt;
+        }
+        return cnt;
+    }
+
+    inline bool is_neckdown_forbidden(int net) const {
+        if (!no_neckdown_active || net < 0 || net >= nn) return false;
+        return net_no_neckdown[static_cast<std::size_t>(net)] != 0;
+    }
+
+    inline bool is_net_escalated(int net) const {
+        if (net < 0 || static_cast<std::size_t>(net) >= net_escalated.size()) return false;
+        return net_escalated[static_cast<std::size_t>(net)] != 0;
+    }
+
+    inline bool is_kelvin_net(int net) const {
+        if (!kelvin_active || net < 0 || static_cast<std::size_t>(net) >= kelvin_by_net.size()) return false;
+        return !kelvin_by_net[static_cast<std::size_t>(net)].empty();
+    }
+
+    inline bool net_has_hard_keep_away(int net) const {
+        if (!keep_away_hard_active || net < 0 || static_cast<std::size_t>(net) >= net_max_hard_ka.size()) return false;
+        return net_max_hard_ka[static_cast<std::size_t>(net)] > 0.0;
+    }
+
+    inline bool net_has_soft_keep_away(int net) const {
+        if (!keep_away_soft_active || net < 0 || static_cast<std::size_t>(net) >= net_max_soft_dist.size())
+            return false;
+        return net_max_soft_dist[static_cast<std::size_t>(net)] > 0.0;
+    }
+
+    inline bool are_keep_away_partners(int a, int b) const {
+        if (!keep_away_active || a < 0 || b < 0 || a == b || static_cast<std::size_t>(a) >= keep_away_adj.size())
+            return false;
+        const auto& adj = keep_away_adj[static_cast<std::size_t>(a)];
+        for (const auto& e : adj) {
+            if (e.other == b) return true;
+        }
+        return false;
+    }
+
+    inline double pair_hard_clearance(int a, int b) const {
+        if (!keep_away_hard_active || a < 0 || b < 0 || a == b || static_cast<std::size_t>(a) >= keep_away_adj.size())
+            return 0.0;
+        for (const auto& e : keep_away_adj[static_cast<std::size_t>(a)]) {
+            if (e.other == b) return e.hard_um;
+        }
+        return 0.0;
+    }
+
+    inline bool pair_soft_keep_away(int a, int b, double& soft_dist_um, double& soft_penalty) const {
+        if (!keep_away_soft_active || a < 0 || b < 0 || a == b || static_cast<std::size_t>(a) >= keep_away_adj.size())
+            return false;
+        for (const auto& e : keep_away_adj[static_cast<std::size_t>(a)]) {
+            if (e.other == b && e.soft_dist_um > 0.0 && e.soft_penalty > 0.0) {
+                soft_dist_um = e.soft_dist_um;
+                soft_penalty = e.soft_penalty;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    inline double layer_width(int net, int layer, double fallback) const {
+        if (!dru_active || net < 0 || net >= nn || layer < 0 || layer >= nl) return fallback;
+        const double w = net_layer_width[static_cast<std::size_t>(net) * static_cast<std::size_t>(nl) +
+                                         static_cast<std::size_t>(layer)];
+        return w > 0.0 ? w : fallback;
+    }
+
+    inline double min_allowed_layer_cost(int net) const {
+        if (!layer_cost_active) return 1.0;
+        const uint64_t mask = allowed_layers(net);
+        double mn = 1e300;
+        for (int l = 0; l < nl; ++l) {
+            if (l < 64 && !(mask & (uint64_t{1} << l))) continue;
+            mn = std::min(mn, layer_cost_scale[static_cast<std::size_t>(l)]);
+        }
+        return mn < 1e299 ? mn : 1.0;
+    }
+
+    inline uint64_t board_span_to_dru_mask(int l_from, int l_to) const {
+        if (!dru_active) return 0ULL;
+        const int lo = std::max(0, std::min(l_from, l_to));
+        const int hi = std::min(nl - 1, std::max(l_from, l_to));
+        uint64_t m = 0;
+        for (int l = lo; l <= hi; ++l) {
+            const int dl = board_to_dru_layer[static_cast<std::size_t>(l)];
+            if (dl >= 0 && dl < 64) m |= (uint64_t{1} << dl);
+        }
+        return m;
+    }
+
+    double effective_pair_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need_um,
+                                    double margin_um) const;
+    double effective_pair_clearance_span(int net_a, int net_b, int l_lo, int l_hi, const Shape& shape_a,
+                                         const Shape& shape_b, double base_need_um, double margin_um) const;
+    bool check_dru_segment(int net, int layer, Vec2 a, Vec2 b, double width_um, double margin_um,
+                           std::string* reason = nullptr) const;
+    bool check_dru_via(int net, Vec2 pos, double diameter_um, double drill_um, int l_from, int l_to, ViaKind kind,
+                       double margin_um, std::string* reason = nullptr) const;
+    double dru_hole_clearance(int net, int layer, Vec2 pos, double base_hole_um, double margin_um) const;
+    double dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, double base_h2h_um, double margin_um) const;
+};
+
+// Reconstruct per-net disclosed escalation floors from a completed escalated RouteResult so
+// verify_routes(board, result, opt) enforces the disclosed fab floor (while still respecting
+// no-neckdown-classes, hard keep-away, keepouts, layer restrictions, and Kelvin rules).
+EscalatedNetFloorMap build_escalated_floors_from_result(const Board& b, const RouteResult& r,
+                                                        const RouterOptions& opt);
+
+// Audit Kelvin sense star-point isolation directly on Board + RouteResult (using Board Y-up
+// geometry converted to KiCad Y-down for DruRuleEngine::check_kelvin_join). Returns the count
+// of Kelvin star-point violations and optionally appends Violation entries.
+int audit_kelvin_routes(const Board& b, const RouteResult& r, const PolicyContext& policy,
+                        std::vector<Violation>* out_violations = nullptr);
 
 }  // namespace kr::detail

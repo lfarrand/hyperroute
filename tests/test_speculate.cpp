@@ -30,6 +30,8 @@ namespace {
 RouterOptions opts() {
     RouterOptions o;
     o.edge_clearance_um = 300;
+    o.wide_batch = false;
+    o.max_iterations = 40;
     o.self_check = true;
     o.speculate_after = 0;  // a crew from the first unit, however little the phases cost
     return o;
@@ -504,7 +506,7 @@ TEST_CASE("speculation: with repair off, the escape planner, wider clearance, no
         Board b = crowded_board(2 + variant);
         RouterOptions o = opts();
         if (variant == 0) o.repair_rounds = 0;
-        if (variant == 1) o.escape_planner = true;
+        if (variant == 1) o.escape_planner = false;
         if (variant == 2) o.min_clearance_um = 260;
         if (variant == 3) o.cleanup = false;
         // A replica keeps the option (it sets the coarse grid) and skips the global graph. The

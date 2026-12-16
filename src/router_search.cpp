@@ -128,8 +128,19 @@ bool GridRouter::exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double wi
 
 bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 a, Vec2 b, double width) const {
     const NetPlan& p = plans_[net];
-    const double w = width > 0 ? width : p.w;
-    const double reach = std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2 + 2 * g_;
+    const double w = width > 0 ? width : net_layer_width(net, layer, false);
+    if (policy_.active) {
+        if (policy_.net_layers_active && !policy_.is_layer_allowed(net, layer)) return false;
+        if (policy_.dru_active && !policy_.check_dru_segment(net, layer, a, b, w, opt_.clearance_margin_um))
+            return false;
+    }
+    double reach = std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2 + 2 * g_;
+    if (policy_.keep_away_hard_active || policy_.dru_active) {
+        const double extra =
+            std::max(policy_.net_has_hard_keep_away(net) ? policy_.net_max_hard_ka[static_cast<std::size_t>(net)] : 0.0,
+                     policy_.global_max_dru_clearance);
+        reach = std::max(reach, extra + opt_.clearance_margin_um + w / 2 + 2 * g_);
+    }
     bool ok = true;
     const double seg_x0 = std::min(a.x, b.x), seg_x1 = std::max(a.x, b.x);
     const double seg_y0 = std::min(a.y, b.y), seg_y1 = std::max(a.y, b.y);
@@ -142,11 +153,17 @@ bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 
              it.kind == StaticItem::Kind::MaskKeepout) &&
             it.net == net)
             return true;
-        const double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
-                            : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2
-                            : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
-                                ? p.c + sx_ + w / 2
-                                : std::max(p.c + sx_, it.clearance) + w / 2;
+        double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
+                      : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2
+                      : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
+                          ? p.c + sx_ + w / 2
+                          : std::max(p.c + sx_, it.clearance) + w / 2;
+        if ((policy_.keep_away_hard_active || policy_.dru_active) &&
+            (it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper)) {
+            const double base_c = std::max(p.c + sx_, it.clearance);
+            need = policy_.effective_pair_clearance(net, it.net, layer, a, b, base_c, opt_.clearance_margin_um) +
+                   w / 2;
+        }
         const Box& ib = index_.box(i);
         if (ib.x1 < seg_x0 - need || ib.x0 > seg_x1 + need || ib.y1 < seg_y0 - need || ib.y0 > seg_y1 + need) return true;
         if (segment_closer_than(a, b, it.shape, need - 1e-6)) {
@@ -158,6 +175,118 @@ bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 
     if (!ok) return false;
     if (!b_.boundaries.empty() && (!b_.inside_outline(a) || !b_.inside_outline(b))) return false;
     return true;
+}
+
+bool GridRouter::via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 pos, double diameter, double drill,
+                                      int l_from, int l_to, ViaKind kind) const {
+    if (!policy_.dru_active && !policy_.keep_away_hard_active) return true;
+    if (policy_.dru_active &&
+        !policy_.check_dru_via(net, pos, diameter, drill, l_from, l_to, kind, opt_.clearance_margin_um))
+        return false;
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const double vr = diameter * 0.5;
+    const double dr = drill > 0.0 ? drill * 0.5 : 0.0;
+    const double extra_c =
+        std::max(policy_.net_has_hard_keep_away(net) ? policy_.net_max_hard_ka[static_cast<std::size_t>(net)] : 0.0,
+                 policy_.global_max_dru_clearance);
+    if (extra_c <= 0.0 && !policy_.dru_active) return true;
+    const double qreach = std::max(vr + extra_c + opt_.clearance_margin_um,
+                                   dr > 0.0 ? dr + opt_.hole_clearance_um + extra_c : 0.0) +
+                          1.0;
+    const Box qq{pos.x - qreach, pos.y - qreach, pos.x + qreach, pos.y + qreach};
+    const int lo = std::max(0, std::min(l_from, l_to));
+    const int hi = std::min(nl_ - 1, std::max(l_from, l_to));
+    bool ok = true;
+    index_.query(qq, qs, [&](int i) -> bool {
+        const StaticItem& it = items_[static_cast<std::size_t>(i)];
+        if (it.kind != StaticItem::Kind::Pad && it.kind != StaticItem::Kind::FixedCopper) return true;
+        if (it.layer >= 0 && (it.layer < lo || it.layer > hi)) return true;
+        if (it.net == net && it.net >= 0) return true;
+        const int eff_l = it.layer >= 0 ? it.layer : lo;
+        const double base_c = std::max(p.c + sx_, it.clearance);
+        const double need_c =
+            policy_.effective_pair_clearance(net, it.net, eff_l, pos, pos, base_c, opt_.clearance_margin_um);
+        const double need_cu = vr + std::max(need_c, kZeroGap) + 1e-6;
+        const double eff_hc =
+            dr > 0.0 ? policy_.dru_hole_clearance(net, eff_l, pos, std::max(opt_.hole_clearance_um, it.pad_floor),
+                                                  opt_.clearance_margin_um)
+                     : 0.0;
+        const double need_h = dr > 0.0 ? dr + eff_hc + 1e-6 : 0.0;
+        const double max_need = std::max(need_cu, need_h);
+        const Box& ib = index_.box(i);
+        if (ib.x1 < pos.x - max_need || ib.x0 > pos.x + max_need || ib.y1 < pos.y - max_need ||
+            ib.y0 > pos.y + max_need)
+            return true;
+        if (dist_point_shape(pos, it.shape) <= max_need) {
+            ok = false;
+            return false;
+        }
+        return true;
+    });
+    return ok;
+}
+
+float GridRouter::soft_keep_away_penalty(int net, int layer, int x, int y, Ctx& cx) const {
+    if (!policy_.net_has_soft_keep_away(net)) return 0.0f;
+    const Vec2 pt = center(x, y);
+    const double max_sd = policy_.net_max_soft_dist[static_cast<std::size_t>(net)];
+    double total_pen = 0.0;
+
+    // 1. Static pads and fixed copper of soft keep-away partner nets.
+    const Box qq{pt.x - max_sd - g_, pt.y - max_sd - g_, pt.x + max_sd + g_, pt.y + max_sd + g_};
+    index_.query(qq, cx.qs, [&](int i) {
+        const StaticItem& it = items_[static_cast<std::size_t>(i)];
+        if (it.kind != StaticItem::Kind::Pad && it.kind != StaticItem::Kind::FixedCopper) return;
+        if (it.layer >= 0 && it.layer != layer) return;
+        if (it.net < 0 || it.net == net) return;
+        double sd = 0.0, sp = 0.0;
+        if (!policy_.pair_soft_keep_away(net, it.net, sd, sp)) return;
+        const double d = dist_point_shape(pt, it.shape);
+        if (d < sd) total_pen += sp * (1.0 - d / sd);
+    });
+
+    // 2. Currently routed copper of soft keep-away partner nets (canonical sorted adjacency).
+    for (const auto& edge : policy_.keep_away_adj[static_cast<std::size_t>(net)]) {
+        if (edge.soft_dist_um <= 0.0 || edge.soft_penalty <= 0.0) continue;
+        const int other = edge.other;
+        const NetState& ost = state_of(cx, other);
+        if (ost.conns.empty()) continue;
+        const int r_cells = detail::ceil_to_cell(edge.soft_dist_um / g_) + 1;
+        if ((!cx.ov || !cx.ov->has_net(other)) && net_stamped_[static_cast<std::size_t>(other)]) {
+            const auto& ob = net_box_[static_cast<std::size_t>(other)];
+            if (x + r_cells < ob[0] || x - r_cells > ob[2] || y + r_cells < ob[1] || y - r_cells > ob[3]) continue;
+        }
+        double min_d = edge.soft_dist_um;
+        for (const auto& c : ost.conns) {
+            const std::size_t sz = c.nodes.size();
+            for (std::size_t k = 0; k < sz; ++k) {
+                int l0, x0, y0;
+                decode(c.nodes[k], l0, x0, y0);
+                const bool is_via = (k + 1 < sz && node_l(c.nodes[k + 1]) != l0);
+                if (is_via) {
+                    const double d = len2(x0 - x, y0 - y) * g_;
+                    if (d < min_d) min_d = d;
+                    continue;
+                }
+                if (l0 != layer) continue;
+                if (k + 1 < sz) {
+                    int l1, x1, y1;
+                    decode(c.nodes[k + 1], l1, x1, y1);
+                    if (l1 == layer) {
+                        const double d = dist_point_segment(pt, center(x0, y0), center(x1, y1));
+                        if (d < min_d) min_d = d;
+                        continue;
+                    }
+                }
+                const double d = len2(x0 - x, y0 - y) * g_;
+                if (d < min_d) min_d = d;
+            }
+        }
+        if (min_d < edge.soft_dist_um) {
+            total_pen += edge.soft_penalty * (1.0 - min_d / edge.soft_dist_um);
+        }
+    }
+    return static_cast<float>(total_pen);
 }
 
 bool GridRouter::edge_ok_ro(detail::QueryScratch& qs, int net, int n, int d) const {
@@ -270,16 +399,33 @@ int32_t GridRouter::exact_via_blocker_at(detail::QueryScratch& qs, Vec2 pos, dou
 }
 
 bool GridRouter::via_static_ok(int net, int x, int y) const {
+    if (policy_.net_layers_active && policy_.allowed_layer_count(net) < 2) return false;
     const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
     const NetPlan& p = plans_[net];
     const ViaClass& vc = via_classes_[p.via_class];
     const ViaClass::Site st = vc.sites[c];
-    if (st == ViaClass::Site::Free) return true;
-    if (st == ViaClass::Site::ExactStatic) return vc.exact_permits(c, net);
-    if (no_via_[c] || !vc.mask_permits(c, net)) return false;
-    const DiskSpans& vdisk = disk_of(p.via_disk);
-    for (int l = 0; l < nl_; ++l)
-        if (!static_ok(net, l, x, y, vdisk)) return false;
+    bool ok = false;
+    if (st == ViaClass::Site::Free) {
+        ok = true;
+    } else if (st == ViaClass::Site::ExactStatic) {
+        ok = vc.exact_permits(c, net);
+    } else {
+        if (no_via_[c] || !vc.mask_permits(c, net)) return false;
+        const DiskSpans& vdisk = disk_of(p.via_disk);
+        ok = true;
+        for (int l = 0; l < nl_; ++l) {
+            if (!static_ok(net, l, x, y, vdisk)) {
+                ok = false;
+                break;
+            }
+        }
+    }
+    if (!ok) return false;
+    if (policy_.dru_active || policy_.keep_away_hard_active) {
+        detail::QueryScratch qs;
+        if (!via_policy_static_ok(qs, net, center(x, y), p.via_dia, p.via_drill, 0, nl_ - 1, ViaKind::Through))
+            return false;
+    }
     return true;
 }
 
@@ -652,7 +798,8 @@ void GridRouter::begin_class_memo(Ctx& cx, int net) const {
     cx.occ_net = net;
     if (use_paged_scratch_) {
         for (auto& memo : cx.occ_memo)
-            if (memo.allocated_tiles() >= cx.limits.occ_recycle_tiles) memo.recycle_warm(cx.limits.occ_retain_bytes);
+            if (memo.allocated_tiles() >= cx.limits.occ_recycle_tiles)
+                memo.recycle_warm(cx.limits.occ_retain_bytes, cx.limits.occ_high_water_bytes);
     }
     if (++cx.occ_gen == 0) {
         for (auto& memo : cx.occ_memo) memo.clear_values();
@@ -730,97 +877,59 @@ void GridRouter::allocate() {
     want = std::min(want, std::max(1, routable));
     if (!opt_.first_pass_at_once && !opt_.wide_batch) want = std::min(want, std::max(1, opt_.batch_size));
 
-    const double flat_per_ctx = static_cast<double>(n) * sizeof(NodeRec) +
-                                static_cast<double>(layer_cells) * sizeof(SiteRec) +
-                                static_cast<double>(n) * sizeof(Ctx::OccMemo) * occ_tables;
-    const double flat_budget = opt_.max_scratch_mb * 1048576.0 - static_cast<double>(n) * 14.0;
-    const int flat_fit = flat_per_ctx > 0.0 ? static_cast<int>(std::max(1.0, flat_budget / flat_per_ctx)) : want;
+    detail::PagedScratchInput ps_in;
+    ps_in.nl = nl_;
+    ps_in.nx = nx_;
+    ps_in.ny = ny_;
+    ps_in.cf = cf_;
+    ps_in.cnx = cnx_;
+    ps_in.cny = cny_;
+    ps_in.hsx = hsx_;
+    ps_in.hsy = hsy_;
+    ps_in.occ_tables = occ_tables;
+    ps_in.want = want;
+    ps_in.max_scratch_mb = opt_.max_scratch_mb;
+    ps_in.force_paged = opt_.force_paged_scratch;
+    ps_in.global_route = opt_.global_route;
+    ps_in.worker_heur = opt_.wide_batch || opt_.parallel_endgame || opt_.rnd_decompose || !boxed_via_cells_.empty();
+    ps_in.node_sizeof = sizeof(NodeRec) + (partial_vias_active_ ? sizeof(Ctx::PartialViaMeta) : 0u);
+    ps_in.site_sizeof = sizeof(SiteRec);
+    ps_in.occ_sizeof = sizeof(Ctx::OccMemo);
+    ps_in.forbid_sizeof = sizeof(uint32_t);
+    ps_in.fheur_sizeof = 8u;
 
-    use_paged_scratch_ = opt_.force_paged_scratch || (flat_fit < want);
-    int fit = flat_fit;
-    const double paged_budget = opt_.max_scratch_mb * 1048576.0;
-    double non_paged_per_ctx = 0.0;
-    if (cf_ > 0) {
-        const double cn = static_cast<double>(nl_) * cnx_ * cny_;
-        non_paged_per_ctx += cn * (sizeof(float) + sizeof(int) + 2 * sizeof(uint32_t)) +
-                             static_cast<double>(cnx_) * cny_ * sizeof(uint32_t);
-    }
-    if (nx_ > 0 && ny_ > 0 && nl_ > 0) {
-        const double hsq = static_cast<double>(nl_) * hsx_ * hsy_;
-        non_paged_per_ctx += hsq * 40.0;
-    }
-    if (use_paged_scratch_) {
-        const std::size_t tx = nx_ > 0 ? static_cast<std::size_t>((nx_ + detail::kTileMask) >> detail::kTileShift) : 0;
-        const std::size_t ty = ny_ > 0 ? static_cast<std::size_t>((ny_ + detail::kTileMask) >> detail::kTileShift) : 0;
-        const std::size_t tiles_2d = tx * ty;
-        const std::size_t tiles_3d = static_cast<std::size_t>(std::max(0, nl_)) * tiles_2d;
-        const double nodes_est =
-            std::min(static_cast<double>(n) * sizeof(NodeRec), static_cast<double>(kNodeBudgetBytes)) +
-            static_cast<double>(tiles_3d) * sizeof(void*);
-        const double sites_est =
-            std::min(static_cast<double>(layer_cells) * sizeof(SiteRec), static_cast<double>(kSiteBudgetBytes)) +
-            static_cast<double>(tiles_2d) * sizeof(void*);
-        double per_ctx = nodes_est + sites_est + non_paged_per_ctx;
-        if (occ_tables > 0) {
-            const double occ_one =
-                std::min(static_cast<double>(n) * sizeof(Ctx::OccMemo), static_cast<double>(kOccBudgetBytes)) +
-                static_cast<double>(tiles_3d) * sizeof(void*);
-            per_ctx += occ_one * occ_tables;
-        }
-        per_ctx += std::min(static_cast<double>(n) * sizeof(uint32_t), static_cast<double>(kForbidBudgetBytes)) +
-                   static_cast<double>(tiles_3d) * sizeof(void*);
-        per_ctx += std::min(static_cast<double>(n) * 8.0, static_cast<double>(kFheurBudgetBytes)) +
-                   static_cast<double>(tiles_3d) * sizeof(void*);
-        const int paged_fit = per_ctx > 0.0 ? static_cast<int>(std::max(1.0, paged_budget / per_ctx)) : want;
-        if (!opt_.force_paged_scratch && paged_fit <= flat_fit) {
-            use_paged_scratch_ = false;
-            fit = flat_fit;
-        } else {
-            fit = paged_fit;
-        }
-    }
-    threads_ = std::max(1, std::min({want, fit, 256}));
-    // Size each paged worker's warm-slab retain cap to its fair share of max_scratch_mb minus
-    // fixed non-paged per-worker tables (coarse grid + B=4 heuristic), with a 3/4 directory-rewind
-    // hysteresis watermark so multi-net accumulation rewinds cleanly before exceeding the retain cap.
-    {
-        const std::size_t slab_share = static_cast<std::size_t>(
-            std::max(static_cast<double>(kMinWorkerSlabShareBytes),
-                     paged_budget / static_cast<double>(std::max(1, threads_)) - non_paged_per_ctx));
-        const std::size_t node_ret = std::clamp<std::size_t>((slab_share * 5) / 8, kNodeMinRetainBytes, kNodeMaxRetainBytes);
-        const std::size_t node_rec = (node_ret * 3) / 4;
-        scratch_limits_.node_recycle_tiles = std::max<std::size_t>(1, node_rec / (detail::kTileCells * sizeof(NodeRec)));
-        scratch_limits_.node_retain_bytes = node_ret;
-        const std::size_t site_ret = std::clamp<std::size_t>(slab_share / 6, kSiteMinRetainBytes, kSiteMaxRetainBytes);
-        const std::size_t site_rec = (site_ret * 3) / 4;
-        scratch_limits_.site_recycle_tiles = std::max<std::size_t>(1, site_rec / (detail::kTileCells * sizeof(SiteRec)));
-        scratch_limits_.site_retain_bytes = site_ret;
-        const std::size_t occ_ret = std::clamp<std::size_t>(slab_share / 6, kOccMinRetainBytes, kOccMaxRetainBytes);
-        const std::size_t occ_rec = (occ_ret * 3) / 4;
-        scratch_limits_.occ_recycle_tiles =
-            std::max<std::size_t>(1, occ_rec / (detail::kTileCells * sizeof(Ctx::OccMemo)));
-        scratch_limits_.occ_retain_bytes = occ_ret;
-        const std::size_t forbid_ret = std::clamp<std::size_t>(slab_share / 12, kForbidMinRetainBytes, kForbidMaxRetainBytes);
-        const std::size_t forbid_rec = (forbid_ret * 3) / 4;
-        scratch_limits_.forbid_recycle_tiles =
-            std::max<std::size_t>(1, forbid_rec / (detail::kTileCells * sizeof(uint32_t)));
-        scratch_limits_.forbid_retain_bytes = forbid_ret;
-        const std::size_t fheur_ret = std::clamp<std::size_t>(slab_share / 8, kFheurMinRetainBytes, kFheurMaxRetainBytes);
-        const std::size_t fheur_rec = (fheur_ret * 3) / 4;
-        scratch_limits_.fheur_recycle_tiles = std::max<std::size_t>(1, fheur_rec / (detail::kTileCells * 8u));
-        scratch_limits_.fheur_retain_bytes = fheur_ret;
-    }
+    const detail::PagedScratchPlan plan = detail::plan_paged_scratch(ps_in);
+    use_paged_scratch_ = plan.use_paged;
+    threads_ = plan.workers;
+
+    auto copy_limits = [](const detail::PagedScratchLimits& src) -> Ctx::ScratchLimits {
+        Ctx::ScratchLimits dst;
+        dst.node_recycle_tiles = src.node_recycle_tiles;
+        dst.node_retain_bytes = src.node_retain_bytes;
+        dst.node_high_water_bytes = src.node_high_water_bytes;
+        dst.site_recycle_tiles = src.site_recycle_tiles;
+        dst.site_retain_bytes = src.site_retain_bytes;
+        dst.site_high_water_bytes = src.site_high_water_bytes;
+        dst.occ_recycle_tiles = src.occ_recycle_tiles;
+        dst.occ_retain_bytes = src.occ_retain_bytes;
+        dst.occ_high_water_bytes = src.occ_high_water_bytes;
+        dst.forbid_recycle_tiles = src.forbid_recycle_tiles;
+        dst.forbid_retain_bytes = src.forbid_retain_bytes;
+        dst.forbid_high_water_bytes = src.forbid_high_water_bytes;
+        dst.fheur_recycle_tiles = src.fheur_recycle_tiles;
+        dst.fheur_retain_bytes = src.fheur_retain_bytes;
+        dst.fheur_high_water_bytes = src.fheur_high_water_bytes;
+        return dst;
+    };
+    scratch_limits_ = copy_limits(plan.worker_limits);
     ctx_.clear();
     ctx_.resize(static_cast<std::size_t>(threads_));
     // Only the routing thread's context is filled here. Each other one is 20 bytes or more a
     // node, and a worker that never routes a net (a board whose batches are small) never pays
-    // for it: worker_ctx fills it on first use.
+    // for it: worker_ctx fills it on first use. Backward heuristic tables (`heur`, `hterm_sq`,
+    // `fheur`) initialize lazily on first activation inside activate_coarse_heuristic_impl().
     init_ctx(ctx_[0]);
-    if (nx_ > 0 && ny_ > 0 && nl_ > 0) {
-        ctx_[0].heur.init(nl_, nx_, ny_, kHeurShift);
-        ctx_[0].hterm_sq.assign(static_cast<std::size_t>(nl_) * hsx_ * hsy_, 0);
-        ctx_[0].hterm_gen = 0;
-    }
+    ctx_[0].limits = copy_limits(plan.ctx0_limits);
     pool_ = std::make_unique<WorkerPool>(static_cast<std::size_t>(threads_));
     phase_pool_tasks0_ = phase_pool_stolen0_ = 0;
     phase_pool_busy0_.assign(static_cast<std::size_t>(threads_), 0.0);
@@ -832,9 +941,11 @@ void GridRouter::init_ctx(Ctx& cx) const {
     if (use_paged_scratch_) {
         cx.nodes.init(nl_, nx_, ny_, &pages_, "nodes");
         cx.sites.init(nx_, ny_, &pages_, "sites");
+        if (partial_vias_active_) cx.via_meta.init(nl_, nx_, ny_, &pages_, "via_meta");
     } else {
         cx.nodes.init_flat(nl_, nx_, ny_, &pages_, "nodes");
         cx.sites.init_flat(nx_, ny_, &pages_, "sites");
+        if (partial_vias_active_) cx.via_meta.init_flat(nl_, nx_, ny_, &pages_, "via_meta");
     }
     if (cf_ > 0) {
         std::size_t cn = static_cast<std::size_t>(nl_) * cnx_ * cny_;
@@ -1120,6 +1231,10 @@ int GridRouter::via_check_impl(Ctx& cx, int net, int x, int y) {
                 occ = m;
             }
         }
+        if ((policy_.dru_active || policy_.keep_away_hard_active) && occ == 0 &&
+            vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, &cx)) {
+            occ = 1;
+        }
     }
     sr.occ = ok ? static_cast<uint16_t>(std::min(occ, 0xFFFE)) : 0xFFFF;
     return ok ? occ : -1;
@@ -1285,6 +1400,374 @@ int GridRouter::via_check_ro(const Ctx& cx, int net, int x, int y, uint32_t sgen
 int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
     if (use_paged_scratch_) return via_check_impl<true>(cx, net, x, y);
     return via_check_impl<false>(cx, net, x, y);
+}
+
+template <bool Paged>
+int GridRouter::partial_via_occ_impl(const Ctx& cx, int net, const PartialViaInfo& pv, int x, int y) const {
+    const bool hard = is_hard(cx);
+    const float pres = cur_pres(cx);
+    if (!hard && pres <= 0.0f) return 0;
+    const DiskSpans& disk = disk_of(pv.via_disk);
+    const int r = disk.reach;
+    const int bx0 = std::max(0, x - r) >> 3;
+    const int bx1 = std::min(nx_ - 1, x + r) >> 3;
+    const int by0 = std::max(0, y - r) >> 3;
+    const int by1 = std::min(ny_ - 1, y + r) >> 3;
+    const bool margin_mode = use_margin(cx);
+    const uint16_t* blk = margin_mode ? blk_nz_m_.data() : blk_nz_.data();
+    const uint8_t* ov_blk = cx.ov ? cx.ov->blk_dirty.data() : nullptr;
+    bool any_blk = false;
+    for (int by = by0; by <= by1 && !any_blk; ++by) {
+        const std::size_t broff = static_cast<std::size_t>(by) * blk_nx_;
+        const uint16_t* brow = blk + broff;
+        for (int bx = bx0; bx <= bx1; ++bx) {
+            if (brow[bx] != 0 || (ov_blk && ov_blk[broff + static_cast<std::size_t>(bx)] != 0)) {
+                any_blk = true;
+                break;
+            }
+        }
+    }
+    if (!any_blk) {
+        return partial_via_only_exact_conflict(net, pv, x, y, margin_mode ? m_ : 0.0, &cx) ? 1 : 0;
+    }
+    const bool interior = x >= r && y >= r && x < nx_ - r && y < ny_ - r;
+    const bool hard_margin = hard && !is_exact_hard(cx);
+    int m = 0;
+    for (int ll = pv.raw_span.from; ll <= pv.raw_span.to; ++ll) {
+        const std::size_t lbase = static_cast<std::size_t>(ll) * layer_cells_;
+        for (const auto& sp : disk.spans) {
+            const int yy = y + sp.dy;
+            if (!interior && (yy < 0 || yy >= ny_)) continue;
+            const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
+            const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
+            const std::size_t row = lbase + static_cast<std::size_t>(yy) * nx_;
+            for (int xx = x0; xx <= x1; ++xx) {
+                const std::size_t ii = row + static_cast<std::size_t>(xx);
+                const int v = margin_mode ? cell_occ_margin_ctx_t<Paged>(cx, ii, ll, xx, yy)
+                                          : cell_occ_exact_ctx_t<Paged>(cx, ii, ll, xx, yy);
+                if (v > m) {
+                    m = v;
+                    if (hard_margin) return 1;
+                }
+            }
+        }
+    }
+    if (m == 0) return partial_via_only_exact_conflict(net, pv, x, y, margin_mode ? m_ : 0.0, &cx) ? 1 : 0;
+    if (margin_mode) return m;
+    return partial_via_exact_conflict(net, pv, x, y, 0.0, &cx) ? m : 0;
+}
+
+bool GridRouter::partial_via_pair_conflicts(int net, int x1, int y1, const PartialViaInfo& a, int x2, int y2,
+                                            const PartialViaInfo& b) const {
+    if (!spans_overlap(a.raw_span, b.raw_span)) return false;
+    const double align_tol = std::max(1e-3, b_.via_span_rules.stack_alignment_tol_um);
+    const double dist = len2(x1 - x2, y1 - y2) * g_;
+    if (a.kind == ViaKind::Micro && b.kind == ViaKind::Micro && spans_adjacent(a.raw_span, b.raw_span)) {
+        const std::string& nc = b_.nets[static_cast<std::size_t>(net)].class_name;
+        const DrillPairRule* ra = match_drill_pair(b_.via_span_rules, ViaKind::Micro, a.raw_span, nc, nl_);
+        const DrillPairRule* rb = match_drill_pair(b_.via_span_rules, ViaKind::Micro, b.raw_span, nc, nl_);
+        bool allow_stack = b_.via_span_rules.allow_stacked_microvias;
+        int max_stack = b_.via_span_rules.max_stacked_microvias;
+        double min_stagger = b_.via_span_rules.min_stagger_um;
+        for (const DrillPairRule* r : {ra, rb}) {
+            if (!r) continue;
+            allow_stack = allow_stack && r->allow_stacked;
+            max_stack = std::min(max_stack, r->max_stacked_microvias);
+            min_stagger = std::max(min_stagger, r->min_stagger_um);
+        }
+        if (dist <= align_tol) return !allow_stack || max_stack < 2;
+        const double base_req = std::max(0.5 * (a.diameter + b.diameter),
+                                         (a.drill > 0.0 && b.drill > 0.0)
+                                             ? 0.5 * (a.drill + b.drill) + opt_.hole_to_hole_um
+                                             : 0.0);
+        const double req = std::max(min_stagger, base_req);
+        return dist < req - 1e-3 + 1e-6;
+    }
+    // Finding #14: enforce both copper-annulus separation and hole-to-hole separation for overlapping
+    // same-net ordinary vias so search agrees with verify_routes().
+    if (dist <= align_tol) return true;
+    if (dist < 0.5 * (a.diameter + b.diameter) - 1e-3 + 1e-6) return true;
+    if (a.drill > 0.0 && b.drill > 0.0 && dist < 0.5 * (a.drill + b.drill) + opt_.hole_to_hole_um + 1e-6) return true;
+    return false;
+}
+
+bool GridRouter::partial_transition_own_conflict(const Ctx& cx, int net, int cur_node, int x, int y,
+                                                 const PartialTransition& tr) const {
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const std::size_t cell = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
+    for (int hpvi : tr.hops) {
+        const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(hpvi)];
+        for (const auto& bs : cx.bad_partial_sites) {
+            if (bs.first == cell && (bs.second < 0 || bs.second == pv.padstack)) return true;
+        }
+    }
+    const double align_tol = std::max(1e-3, b_.via_span_rules.stack_alignment_tol_um);
+    std::vector<LayerSpan> stack_spans;
+    auto check_other_pv = [&](int ox, int oy, const PartialViaInfo& opv) -> bool {
+        for (int hpvi : tr.hops) {
+            const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(hpvi)];
+            if (partial_via_pair_conflicts(net, x, y, pv, ox, oy, opv)) return true;
+            if (pv.kind == ViaKind::Micro && opv.kind == ViaKind::Micro && len2(x - ox, y - oy) * g_ <= align_tol) {
+                if (opv.raw_span == pv.raw_span) return true;
+            }
+        }
+        if (opv.kind == ViaKind::Micro && len2(x - ox, y - oy) * g_ <= align_tol) {
+            stack_spans.push_back(opv.raw_span);
+        }
+        return false;
+    };
+    auto check_other_ps = [&](int ox, int oy, int ops) -> bool {
+        const int opvi = p.partial_via_idx(ops);
+        if (opvi < 0) return false;
+        return check_other_pv(ox, oy, p.partial_vias[static_cast<std::size_t>(opvi)]);
+    };
+    for (const auto& ov : cx.own_partial_vias) {
+        if (check_other_ps(ov.x, ov.y, ov.padstack)) return true;
+    }
+    // Round-2 #14: jump directly across prior via nodes via `via_meta.prev_via_p1` (O(vias_on_path),
+    // never walking planar track nodes).
+    const NodeRec* const nflat = use_paged_scratch_ ? nullptr : cx.nodes.flat_data();
+    const Ctx::PartialViaMeta* const vm_flat = use_paged_scratch_ ? nullptr : cx.via_meta.flat_data();
+    auto meta_of = [&](int nd) -> Ctx::PartialViaMeta {
+        return use_paged_scratch_ ? cx.via_meta.get_idx(static_cast<std::size_t>(nd)) : vm_flat[nd];
+    };
+    const NodeRec& cur_nr = use_paged_scratch_ ? cx.nodes.get_idx(static_cast<std::size_t>(cur_node)) : nflat[cur_node];
+    int cur_via = (cur_nr.dir == kDirVia) ? cur_node : (meta_of(cur_node).prev_via_p1 - 1);
+    int via_guard = 0;
+    while (cur_via >= 0 && via_guard < 4096) {
+        const Ctx::PartialViaMeta vm = meta_of(cur_via);
+        const int prev_tr = static_cast<int>(vm.trans_p1) - 1;
+        if (prev_tr >= 0 && static_cast<std::size_t>(prev_tr) < p.partial_transitions.size()) {
+            const int vx = node_x(cur_via), vy = node_y(cur_via);
+            for (int opvi : p.partial_transitions[static_cast<std::size_t>(prev_tr)].hops) {
+                if (check_other_pv(vx, vy, p.partial_vias[static_cast<std::size_t>(opvi)])) return true;
+            }
+        }
+        cur_via = vm.prev_via_p1 - 1;
+        ++via_guard;
+    }
+    // Round-2 #8: for backdrilled candidates, reject landing on already-committed or in-path
+    // same-net tracks on layers removed by backdrilling (`backdrill_cuts_copper`).
+    for (int hpvi : tr.hops) {
+        const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(hpvi)];
+        if (!pv.backdrill_span.well_formed()) continue;
+        const double bd_r = pv.diameter * 0.5 + p.w * 0.5 + 1e-3 + 1e-6;
+        const Vec2 vpos = center(x, y);
+        const NetState& nst = state_of(&cx, net);
+        for (const auto& oc : nst.conns) {
+            const std::size_t sz = oc.nodes.size();
+            for (std::size_t j = 0; j < sz; ++j) {
+                int ul, ux, uy;
+                decode(oc.nodes[j], ul, ux, uy);
+                if (!pv.backdrill_span.contains(ul)) continue;
+                const Vec2 a = center(ux, uy);
+                if (j + 1 < sz && node_l(oc.nodes[j + 1]) == ul) {
+                    const Vec2 b = center(node_x(oc.nodes[j + 1]), node_y(oc.nodes[j + 1]));
+                    if (dist_point_segment(vpos, a, b) <= bd_r) return true;
+                } else if (!is_stack_mid(oc, j)) {
+                    if (norm(vpos - a) <= bd_r) return true;
+                }
+            }
+        }
+        int pc = cur_node;
+        int pguard = 0;
+        while (pc >= 0 && pguard < 100000) {
+            const NodeRec& nr = use_paged_scratch_ ? cx.nodes.get_idx(static_cast<std::size_t>(pc)) : nflat[pc];
+            const int par = nr.parent;
+            if (par < 0) break;
+            const int pl = node_l(pc);
+            if (nr.dir != kDirVia && pv.backdrill_span.contains(pl)) {
+                const Vec2 a = center(node_x(pc), node_y(pc));
+                const Vec2 b = center(node_x(par), node_y(par));
+                if (dist_point_segment(vpos, a, b) <= bd_r) return true;
+            }
+            pc = par;
+            ++pguard;
+        }
+    }
+    // Include aligned same-net fixed micro-vias in the connected stack-depth check together with
+    // committed, in-path, and newly proposed micro-vias.
+    bool has_micro = false;
+    for (int hpvi : tr.hops) {
+        if (p.partial_vias[static_cast<std::size_t>(hpvi)].kind == ViaKind::Micro) {
+            has_micro = true;
+            break;
+        }
+    }
+    if (has_micro && !b_.fixed_vias.empty()) {
+        const Vec2 pos = center(x, y);
+        for (const FixedVia& fv : b_.fixed_vias) {
+            if (fv.net != net || resolve_via_kind(b_, fv) != ViaKind::Micro) continue;
+            if (norm(pos - fv.pos) <= align_tol) {
+                const LayerSpan fspan = resolve_via_span(b_, fv);
+                for (int hpvi : tr.hops) {
+                    if (p.partial_vias[static_cast<std::size_t>(hpvi)].raw_span == fspan) return true;
+                }
+                stack_spans.push_back(fspan);
+            }
+        }
+    }
+    if (has_micro && (!stack_spans.empty() || tr.hops.size() >= 2)) {
+        std::vector<LayerSpan> chain;
+        for (int hpvi : tr.hops) {
+            const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(hpvi)];
+            if (pv.kind == ViaKind::Micro) chain.push_back(pv.raw_span);
+        }
+        std::vector<uint8_t> used(stack_spans.size(), 0);
+        bool progress = true;
+        while (progress) {
+            progress = false;
+            for (std::size_t i = 0; i < stack_spans.size(); ++i) {
+                if (used[i]) continue;
+                for (const LayerSpan& c : chain) {
+                    if (spans_adjacent(c, stack_spans[i])) {
+                        used[i] = 1;
+                        chain.push_back(stack_spans[i]);
+                        progress = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (chain.size() >= 2) {
+            const std::string& nc = b_.nets[static_cast<std::size_t>(net)].class_name;
+            bool allow_stack = b_.via_span_rules.allow_stacked_microvias;
+            int max_stack = b_.via_span_rules.max_stacked_microvias;
+            for (const LayerSpan& s : chain) {
+                if (const DrillPairRule* r = match_drill_pair(b_.via_span_rules, ViaKind::Micro, s, nc, nl_)) {
+                    allow_stack = allow_stack && r->allow_stacked;
+                    max_stack = std::min(max_stack, r->max_stacked_microvias);
+                }
+            }
+            if (!allow_stack || static_cast<int>(chain.size()) > max_stack) return true;
+        }
+    }
+    return false;
+}
+
+int GridRouter::resolve_path_via_padstack(const NetPlan& p, const std::vector<int>& path,
+                                          const std::vector<int>& path_vias, std::size_t k) const {
+    if (path_vias.size() == path.size() && path_vias[k] >= 0) return path_vias[k];
+    const auto& cands = p.partial_pair_cands[partial_pair_index(node_l(path[k]), node_l(path[k + 1]))];
+    for (int ti : cands) {
+        const PartialTransition& tr = p.partial_transitions[static_cast<std::size_t>(ti)];
+        if (tr.hops.size() == 1) return p.partial_vias[static_cast<std::size_t>(tr.hops[0])].padstack;
+    }
+    return p.via;
+}
+
+void GridRouter::mark_own_partial_vias(Ctx& cx, int net, const std::vector<int>& path,
+                                       const std::vector<int>& path_vias) const {
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    for (std::size_t k = 0; k + 1 < path.size(); ++k) {
+        if (node_l(path[k]) == node_l(path[k + 1])) continue;
+        const int x = node_x(path[k]), y = node_y(path[k]);
+        const int ps = resolve_path_via_padstack(p, path, path_vias, k);
+        cx.own_partial_vias.push_back({x, y, ps});
+        const int pvi = p.partial_via_idx(ps);
+        if (pvi >= 0) {
+            const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(pvi)];
+            if (pv.backdrill_span.well_formed()) {
+                cx.own_backdrills.push_back({x, y, static_cast<int8_t>(pv.backdrill_span.from),
+                                             static_cast<int8_t>(pv.backdrill_span.to),
+                                             pv.diameter * 0.5 + p.w * 0.5 + 1e-3 + 1e-6});
+            }
+        }
+        const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(y)) << 32) ^
+                             (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 12) ^
+                             static_cast<uint64_t>(ps + 1);
+        cx.own_hash += detail::set_term(0x6f776e76, key);
+    }
+}
+
+int GridRouter::bad_via_in_path_partial(int net, const std::vector<int>& path,
+                                        const std::vector<int>& path_vias, const Ctx* cx) const {
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const double align_tol = std::max(1e-3, b_.via_span_rules.stack_alignment_tol_um);
+    struct SeenVia {
+        int x, y;
+        std::size_t k;
+        const PartialViaInfo* pv;
+    };
+    std::vector<SeenVia> seen;
+    for (std::size_t k = 0; k + 1 < path.size(); ++k) {
+        if (node_l(path[k]) == node_l(path[k + 1])) continue;
+        const int x = node_x(path[k]), y = node_y(path[k]);
+        const int pvi = p.partial_via_idx(resolve_path_via_padstack(p, path, path_vias, k));
+        if (pvi < 0) continue;
+        const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(pvi)];
+        for (const auto& sv : seen) {
+            if (partial_via_pair_conflicts(net, x, y, pv, sv.x, sv.y, *sv.pv)) return static_cast<int>(k);
+        }
+        seen.push_back({x, y, k, &pv});
+    }
+    // Full connected-chain micro-via stack-depth check across all reconstructed path vias at the
+    // same XY, plus committed same-net micro-vias and aligned same-net fixed micro-vias.
+    for (std::size_t si = 0; si < seen.size(); ++si) {
+        if (seen[si].pv->kind != ViaKind::Micro) continue;
+        const int x = seen[si].x, y = seen[si].y;
+        const Vec2 pos = center(x, y);
+        std::vector<LayerSpan> peers;
+        for (std::size_t sj = 0; sj < seen.size(); ++sj) {
+            if (sj == si || seen[sj].pv->kind != ViaKind::Micro) continue;
+            if (len2(x - seen[sj].x, y - seen[sj].y) * g_ <= align_tol) peers.push_back(seen[sj].pv->raw_span);
+        }
+        if (cx) {
+            for (const auto& ov : cx->own_partial_vias) {
+                if (len2(x - ov.x, y - ov.y) * g_ > align_tol) continue;
+                const int opvi = p.partial_via_idx(ov.padstack);
+                if (opvi >= 0 && p.partial_vias[static_cast<std::size_t>(opvi)].kind == ViaKind::Micro)
+                    peers.push_back(p.partial_vias[static_cast<std::size_t>(opvi)].raw_span);
+            }
+        }
+        for (const FixedVia& fv : b_.fixed_vias) {
+            if (fv.net != net || resolve_via_kind(b_, fv) != ViaKind::Micro) continue;
+            if (norm(pos - fv.pos) <= align_tol) peers.push_back(resolve_via_span(b_, fv));
+        }
+        if (peers.empty()) continue;
+        std::vector<LayerSpan> chain{seen[si].pv->raw_span};
+        std::vector<uint8_t> used(peers.size(), 0);
+        bool progress = true;
+        while (progress) {
+            progress = false;
+            for (std::size_t i = 0; i < peers.size(); ++i) {
+                if (used[i]) continue;
+                for (const LayerSpan& c : chain) {
+                    if (spans_adjacent(c, peers[i])) {
+                        used[i] = 1;
+                        chain.push_back(peers[i]);
+                        progress = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (chain.size() >= 2) {
+            const std::string& nc = b_.nets[static_cast<std::size_t>(net)].class_name;
+            bool allow_stack = b_.via_span_rules.allow_stacked_microvias;
+            int max_stack = b_.via_span_rules.max_stacked_microvias;
+            for (const LayerSpan& s : chain) {
+                if (const DrillPairRule* r = match_drill_pair(b_.via_span_rules, ViaKind::Micro, s, nc, nl_)) {
+                    allow_stack = allow_stack && r->allow_stacked;
+                    max_stack = std::min(max_stack, r->max_stacked_microvias);
+                }
+            }
+            if (!allow_stack || static_cast<int>(chain.size()) > max_stack) return static_cast<int>(seen[si].k);
+        }
+    }
+    return -1;
+}
+
+bool GridRouter::reject_bad_partial_via(Ctx& cx, int net, const std::vector<int>& path) const {
+    const int bad = bad_via_in_path_partial(net, path, cx.last_path_vias, &cx);
+    if (bad < 0) return false;
+    const std::size_t bi = static_cast<std::size_t>(bad);
+    const std::size_t bcell =
+        static_cast<std::size_t>(node_y(path[bi])) * nx_ + static_cast<std::size_t>(node_x(path[bi]));
+    const int bps = (bi < cx.last_path_vias.size()) ? cx.last_path_vias[bi] : -1;
+    cx.bad_partial_sites.push_back({bcell, bps});
+    cx.own_hash += detail::set_term(0x6f776e70, (static_cast<uint64_t>(bcell) << 16) ^ static_cast<uint64_t>(bps + 1));
+    return true;
 }
 
 float GridRouter::node_cost(int n, int occ) const {
@@ -1537,7 +2020,8 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
 
     if (fine_stage) {
         if (!cx.fheur.initialized())
-            cx.fheur.init(nl_, nx_, ny_, !Paged, cx.limits.fheur_recycle_tiles, cx.limits.fheur_retain_bytes);
+            cx.fheur.init(nl_, nx_, ny_, !Paged, cx.limits.fheur_recycle_tiles, cx.limits.fheur_retain_bytes,
+                          cx.limits.fheur_high_water_bytes);
         const uint32_t* const sc_arr = static_cell_.data();
         const float* const hist_arr = hist_.data();
         const uint8_t* const no_via_arr = no_via_.data();
@@ -2030,20 +2514,25 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     }
     (void)tbox;
     const bool via_weighted = cx.search_weight > 0.0;
-    const bool layer_via_lb = cx.wide_route && !cx.forbid_vias && opt_.hist_increment >= 0.0 && goal_layers != 0;
+    const bool layer_via_lb =
+        !partial_vias_active_ && cx.wide_route && !cx.forbid_vias && opt_.hist_increment >= 0.0 && goal_layers != 0;
     const float via_lb_f = static_cast<float>(cur_via_cost(cx));
     const float hw_f = static_cast<float>(hw);
-    auto octile_h = [tx0, ty0, tx1, ty1, hw, via_weighted, layer_via_lb, goal_layers, via_lb_f](int l, int x, int y) {
+    const bool lcost_on = policy_.layer_cost_active;
+    const double min_lscale = lcost_on ? policy_.min_allowed_layer_cost(net) : 1.0;
+    auto octile_h = [tx0, ty0, tx1, ty1, hw, via_weighted, layer_via_lb, goal_layers, via_lb_f, lcost_on,
+                     min_lscale](int l, int x, int y) {
         const int dx = x < tx0 ? tx0 - x : (x > tx1 ? x - tx1 : 0);
         const int dy = y < ty0 ? ty0 - y : (y > ty1 ? y - ty1 : 0);
         const double mn = static_cast<double>(dx < dy ? dx : dy);
         const double mx = static_cast<double>(dx < dy ? dy : dx);
+        const double base_d = lcost_on ? ((mx - mn + mn * kSqrt2) * min_lscale) : (mx - mn + mn * kSqrt2);
         if (via_weighted) {
-            float d = static_cast<float>(mx - mn + mn * kSqrt2);
+            float d = static_cast<float>(base_d);
             if (layer_via_lb && l < 64 && !(goal_layers & (uint64_t{1} << l))) d += via_lb_f;
             return d;
         }
-        return static_cast<float>((mx - mn + mn * kSqrt2) * hw);
+        return static_cast<float>(base_d * hw);
     };
     // Obstacle- and congestion-aware backward A* activates in post-negotiation when a search
     // reaches its expansion trigger (and stays off when astar_weight > 1.0, except in via
@@ -2055,7 +2544,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     const bool neg_boxed_heur = !post_neg && pres > 0.0f && !boxed_via_cells_.empty();
     const long long active_trigger = opt_.heuristic_trigger >= 0 ? opt_.heuristic_trigger
                                      : (via_weighted ? 512LL : (neg_boxed_heur ? 131072LL : kHeurTrigger));
-    const bool use_heur = !cx.no_heur && (post_neg || neg_boxed_heur) && (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) &&
+    const bool use_heur = !partial_vias_active_ && !policy_.active && !cx.no_heur && (post_neg || neg_boxed_heur) &&
+                          (via_weighted || opt_.astar_weight <= 1.0 + 1e-9) &&
                           opt_.bend_cost >= 0.0 && opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
     const long long s2_trig = opt_.heuristic_stage2_trigger >= 0
                                   ? opt_.heuristic_stage2_trigger
@@ -2173,6 +2663,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         int l, x, y;
         decode(s, l, x, y);
         if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
+        if (policy_.net_layers_active && !policy_.is_layer_allowed(net, l)) continue;
         // Start cells are subject to the same sharing rules as any other cell.
         const uint8_t sf = [&]() {
             if constexpr (Paged) return cx.nodes.get(l, x, y).flags;
@@ -2245,11 +2736,18 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             else return nodes_flat[s].seen;
         }();
         if (seen_s != cx.search_gen) continue;
+        if (partial_vias_active_) {
+            if constexpr (Paged) cx.via_meta.mut(l, x, y) = {0, 0};
+            else cx.via_meta.flat_data()[s] = {0, 0};
+        }
         const float hv = h(s, l, x, y);
         if (!std::isfinite(hv)) continue;
         push(hv, s);
     }
     const int layer_stride = nx_ * ny_;
+    if (partial_vias_active_) {
+        cx.last_path_vias.clear();
+    }
     const long long e_start = cx.expansions;
     NodeRec* const* const node_dir = Paged ? cx.nodes.dir_data() : nullptr;
     const std::size_t node_tx = Paged ? static_cast<std::size_t>(cx.nodes.tx()) : 0;
@@ -2303,7 +2801,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             lazy_trigger = false;
             if (!trigger_rekey(false)) return false;
         }
-        if (opt_.parallel_astar && !spec_master_ &&
+        if (opt_.parallel_astar && !partial_vias_active_ && !policy_.active && !spec_master_ &&
             !cx.concurrent && !cx.ov && !cx.spec_record && !prof_corr && !count_dom && !self_check &&
             cx.exp_limit == 0 && single && !p.has_neck && !via_weighted && hist_nonneg &&
             opt_.astar_weight <= 1.0 + 1e-9 &&
@@ -2376,6 +2874,57 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                 for (int c = n; c >= 0; c = nodes_flat[c].parent) path.push_back(c);
             }
             std::reverse(path.begin(), path.end());
+            if (partial_vias_active_) {
+                std::vector<int> exp_path;
+                std::vector<int> exp_vias;
+                exp_path.reserve(path.size() + 4);
+                exp_vias.reserve(path.size() + 4);
+                for (std::size_t k = 0; k + 1 < path.size(); ++k) {
+                    const int n0 = path[k], n1 = path[k + 1];
+                    const int l0 = node_l(n0), l1 = node_l(n1);
+                    if (l0 == l1) {
+                        exp_path.push_back(n0);
+                        exp_vias.push_back(-1);
+                        continue;
+                    }
+                    const Ctx::PartialViaMeta vm = [&]() {
+                        if constexpr (Paged) return cx.via_meta.get_idx(static_cast<std::size_t>(n1));
+                        else return cx.via_meta.flat_data()[n1];
+                    }();
+                    const int tr_idx = static_cast<int>(vm.trans_p1) - 1;
+                    if (tr_idx >= 0 && static_cast<std::size_t>(tr_idx) < p.partial_transitions.size()) {
+                        const PartialTransition& tr = p.partial_transitions[static_cast<std::size_t>(tr_idx)];
+                        const int vx = node_x(n0), vy = node_y(n0);
+                        if (tr.hops.size() == 1) {
+                            exp_path.push_back(n0);
+                            exp_vias.push_back(p.partial_vias[static_cast<std::size_t>(tr.hops[0])].padstack);
+                        } else if (l0 < l1) {
+                            for (std::size_t hi = 0; hi < tr.hops.size(); ++hi) {
+                                const PartialViaInfo& hpv = p.partial_vias[static_cast<std::size_t>(tr.hops[hi])];
+                                const int hop_l = (hi == 0) ? l0 : hpv.raw_span.from;
+                                exp_path.push_back(static_cast<int>(idx(hop_l, vx, vy)));
+                                exp_vias.push_back(hpv.padstack);
+                            }
+                        } else {
+                            for (std::size_t rev = tr.hops.size(); rev-- > 0;) {
+                                const PartialViaInfo& hpv = p.partial_vias[static_cast<std::size_t>(tr.hops[rev])];
+                                const int hop_l = (rev + 1 == tr.hops.size()) ? l0 : hpv.raw_span.to;
+                                exp_path.push_back(static_cast<int>(idx(hop_l, vx, vy)));
+                                exp_vias.push_back(hpv.padstack);
+                            }
+                        }
+                    } else {
+                        exp_path.push_back(n0);
+                        exp_vias.push_back(-1);
+                    }
+                }
+                if (!path.empty()) {
+                    exp_path.push_back(path.back());
+                    exp_vias.push_back(-1);
+                }
+                path = std::move(exp_path);
+                cx.last_path_vias = std::move(exp_vias);
+            }
             return true;
         }
         nrec.flags |= kFlagExpanded;
@@ -2384,14 +2933,31 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         const uint8_t n_since_via = nrec.since_via;
         const uint8_t next_since_via = n_since_via < 255 ? static_cast<uint8_t>(n_since_via + 1) : 255;
         const bool term_n = (nrec.flags & kFlagTerm) != 0;
-        const bool tracks_here = !(cx.no_track_layers & (1u << l));
+        const bool tracks_here =
+            !(cx.no_track_layers & (1u << l)) && (!policy_.net_layers_active || policy_.is_layer_allowed(net, l));
         const uint32_t sc_n = static_cell_[n];
         const uint32_t u_net = static_cast<uint32_t>(net);
         const float* bend_row = bend_tab[pd < 8 ? pd : 8];
         const auto& dir_row = dir_step_[static_cast<std::size_t>(l)];
         const bool tile_interior = Paged && lx > 0 && lx < detail::kTileMask && ly > 0 && ly < detail::kTileMask;
+        const int32_t cur_prev_via_p1 = [&]() -> int32_t {
+            if (!partial_vias_active_) return 0;
+            if (pd == kDirVia) return static_cast<int32_t>(n + 1);
+            if constexpr (Paged) return cx.via_meta.get(l, x, y).prev_via_p1;
+            else return cx.via_meta.flat_data()[n].prev_via_p1;
+        }();
+        auto hits_own_backdrill = [&](int xx, int yy) -> bool {
+            if (!partial_vias_active_ || cx.own_backdrills.empty()) return false;
+            const Vec2 sb{static_cast<double>(xx - x) * g_, static_cast<double>(yy - y) * g_};
+            for (const auto& ob : cx.own_backdrills) {
+                if (l < ob.lo || l > ob.hi) continue;
+                const Vec2 pt{static_cast<double>(ob.x - x) * g_, static_cast<double>(ob.y - y) * g_};
+                if (dist_point_segment(pt, Vec2{0.0, 0.0}, sb) <= ob.r) return true;
+            }
+            return false;
+        };
         if (tracks_here) {
-            if (single && !p.has_neck && !count_dom) {
+            if (single && !p.has_neck && !count_dom && !policy_.active) {
                 // Fast specialized track loop for default-class nets (the dominant case).
                 // When !Paged, indexes flat_data() directly with zero tile overhead;
                 // when Paged, 87.9% of cells (tile_interior) share `tptr` with all 8 planar neighbors.
@@ -2446,6 +3012,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                     const bool term_nb = (nrf & kFlagTerm) != 0;
                     const uint32_t sc_nb = sc_arr[nb];
                     if (!term_nb && !cell_track_ok(sc_nb, u_net)) continue;
+                    if (hits_own_backdrill(xx, yy)) continue;
                     if (term_n || term_nb) {
                         if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), p.w)) continue;
                     } else if ((sc_n | sc_nb) & kStaticNear) {
@@ -2530,6 +3097,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                         nr.dir = static_cast<uint8_t>(d);
                         nr.flags = static_cast<uint8_t>(nrf & ~kFlagExpanded);
                         nr.since_via = next_since_via;
+                        if (partial_vias_active_) {
+                            if constexpr (Paged) cx.via_meta.mut(l, xx, yy) = {cur_prev_via_p1, 0};
+                            else cx.via_meta.flat_data()[nb] = {cur_prev_via_p1, 0};
+                        }
                         const float fn = ng + hv;
                         push(do_pathmax && f_pop > fn ? f_pop : fn, nb);
                     } else if (ng < nr_ptr->g) {
@@ -2544,6 +3115,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                             nr.flags = static_cast<uint8_t>(nrf & ~kFlagExpanded);
                         } else {
                             nr.since_via = next_since_via;
+                        }
+                        if (partial_vias_active_) {
+                            if constexpr (Paged) cx.via_meta.mut(l, xx, yy) = {cur_prev_via_p1, 0};
+                            else cx.via_meta.flat_data()[nb] = {cur_prev_via_p1, 0};
                         }
                         const float fn = ng + hv;
                         push(do_pathmax && f_pop > fn ? f_pop : fn, nb);
@@ -2626,53 +3201,68 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                             }
                         }
                     }
-                    if (!term_nb && !exact_narrow) {
-                        if (one) {
-                            if (count_dom) { ++lc.cell; lc.cell_skippable += dom ? 1 : 0; }
-                            if (!cell_track_ok(sc_nb, u_net)) continue;
-                        } else {
-                            if (count_dom) { ++lc.disk; lc.disk_skippable += dom ? 1 : 0; }
-                            if (!disk_kept(l, xx, yy, nb, narrow_nb)) continue;
+                    const bool pol_exact = policy_.dru_active || policy_.net_has_hard_keep_away(net);
+                    const double seg_w = pol_exact ? net_layer_width(net, l, narrow_seg) : (narrow_seg ? w_def_ : p.w);
+                    if (pol_exact) {
+                        if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), seg_w)) continue;
+                    } else {
+                        if (!term_nb && !exact_narrow) {
+                            if (one) {
+                                if (count_dom) { ++lc.cell; lc.cell_skippable += dom ? 1 : 0; }
+                                if (!cell_track_ok(sc_nb, u_net)) continue;
+                            } else {
+                                if (count_dom) { ++lc.disk; lc.disk_skippable += dom ? 1 : 0; }
+                                if (!disk_kept(l, xx, yy, nb, narrow_nb)) continue;
+                            }
                         }
-                    }
-                    // Plan item 10: with the padded disks entirely free at both ends, no obstacle
-                    // is close enough to the edge for the exact check to fail (free_skip_).
-                    bool disks_free = false;
-                    // A neighbour that --count-cost-first tests only to count it takes the exact
-                    // check as before, so that the audit's counts and this run's own do not move.
-                    if (free_skip && exact_narrow && !term_n && !term_nb && !dom) {
-                        const int kn = neck_n ? p.neck_disk_class : p.disk_class;
-                        const int kb = narrow_nb ? p.neck_disk_class : p.disk_class;
-                        if (kn >= 0 && kb >= 0) {
-                            ++cx.disk_lookups;
-                            if (disk_value(cx, kn, l, x, y) == kFree) {
+                        // Plan item 10: with the padded disks entirely free at both ends, no obstacle
+                        // is close enough to the edge for the exact check to fail (free_skip_).
+                        bool disks_free = false;
+                        // A neighbour that --count-cost-first tests only to count it takes the exact
+                        // check as before, so that the audit's counts and this run's own do not move.
+                        if (free_skip && exact_narrow && !term_n && !term_nb && !dom) {
+                            const int kn = neck_n ? p.neck_disk_class : p.disk_class;
+                            const int kb = narrow_nb ? p.neck_disk_class : p.disk_class;
+                            if (kn >= 0 && kb >= 0) {
                                 ++cx.disk_lookups;
-                                disks_free = disk_value(cx, kb, l, xx, yy) == kFree;
+                                if (disk_value(cx, kn, l, x, y) == kFree) {
+                                    ++cx.disk_lookups;
+                                    disks_free = disk_value(cx, kb, l, xx, yy) == kFree;
+                                }
+                            }
+                            if (disks_free) {
+                                ++cx.free_skips;
+                                if (self_check) {
+                                    ++cx.self_class_compared;
+                                    const long long before = cx.exact_checks;
+                                    cx.self_class_bad += exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w) ? 0 : 1;
+                                    cx.exact_checks = before;
+                                }
                             }
                         }
                         if (disks_free) {
-                            ++cx.free_skips;
-                            if (self_check) {
-                                ++cx.self_class_compared;
-                                const long long before = cx.exact_checks;
-                                cx.self_class_bad += exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w) ? 0 : 1;
-                                cx.exact_checks = before;
-                            }
+                            // nothing to ask
+                        } else if (term_n || term_nb || exact_narrow) {
+                            if (count_dom) { ++lc.exact; lc.exact_skippable += dom ? 1 : 0; }
+                            if (!edge_kept(n, nb, d, narrow_seg)) continue;
+                        } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (sc_or & kStaticNear)) {
+                            if (count_dom) { ++lc.edge; lc.edge_skippable += dom ? 1 : 0; }
+                            int32_t bl = edge_blocker(cx, n, d);
+                            if (bl != kFree && bl != net) continue;
                         }
                     }
-                    if (disks_free) {
-                        // nothing to ask
-                    } else if (term_n || term_nb || exact_narrow) {
-                        if (count_dom) { ++lc.exact; lc.exact_skippable += dom ? 1 : 0; }
-                        if (!edge_kept(n, nb, d, narrow_seg)) continue;
-                    } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (sc_or & kStaticNear)) {
-                        if (count_dom) { ++lc.edge; lc.edge_skippable += dom ? 1 : 0; }
-                        int32_t bl = edge_blocker(cx, n, d);
-                        if (bl != kFree && bl != net) continue;
-                    }
+                    if (hits_own_backdrill(xx, yy)) continue;
                     int occ = one ? cell_occ_ctx_t<Paged>(cx, static_cast<std::size_t>(nb), l, xx, yy)
                                   : occ_kept(nb, l, xx, yy, narrow_nb ? 1 : 0, narrow_nb);
                     if (hard && occ > 0) continue;
+                    if (pol_exact && occ == 0 && (hard || pres > 0.0f)) {
+                        if (vertex_exact_conflict(net, l, xx, yy, seg_w, /*is_via=*/false, /*check_track=*/true, 0.0,
+                                                  &cx) ||
+                            segment_exact_conflict(net, l, x, y, xx, yy, seg_w, &cx)) {
+                            if (hard) continue;
+                            occ = 1;
+                        }
+                    }
                     if (((!hard && !soft_margin_on_ && pres > 0.0f) || is_exact_hard(cx)) && (d & 1) && occ == 0 &&
                         (one ? (cell_occ_margin_ctx_t<Paged>(cx, static_cast<std::size_t>(nb), l, xx, yy) > 0 &&
                                 (cell_occ_exact_ctx_t<Paged>(cx, static_cast<std::size_t>(n + step_n[(d + 7) & 7]), l,
@@ -2680,12 +3270,15 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                                  cell_occ_exact_ctx_t<Paged>(cx, static_cast<std::size_t>(n + step_n[(d + 1) & 7]), l,
                                                              x + kDx[(d + 1) & 7], y + kDy[(d + 1) & 7])) != 0)
                              : occupancy_exact_ctx(cx, l, xx, yy, disk) > 0) &&
-                        segment_exact_conflict(net, l, x, y, xx, yy, narrow_seg ? w_def_ : p.w, &cx)) {
+                        segment_exact_conflict(net, l, x, y, xx, yy, seg_w, &cx)) {
                         if (hard) continue;
                         occ = 1;
                     }
                     float step = dir_row[static_cast<std::size_t>(d)];
                     float cost = step * node_cost(cx, nb, occ);
+                    if (policy_.net_has_soft_keep_away(net)) {
+                        cost += step * soft_keep_away_penalty(net, l, xx, yy, cx);
+                    }
                     cost += bend_row[d];
                     float ng = gn + cost;
                     if (!seen) {
@@ -2701,6 +3294,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                         nr.dir = static_cast<uint8_t>(d);
                         nr.flags &= static_cast<uint8_t>(~kFlagExpanded);
                         nr.since_via = next_since_via;
+                        if (partial_vias_active_) {
+                            if constexpr (Paged) cx.via_meta.mut(l, xx, yy) = {cur_prev_via_p1, 0};
+                            else cx.via_meta.flat_data()[nb] = {cur_prev_via_p1, 0};
+                        }
                         const float fn = ng + hv;
                         push(do_pathmax && f_pop > fn ? f_pop : fn, nb);
                     } else if (ng < nr_ptr->g) {
@@ -2717,6 +3314,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                         } else {
                             nr.since_via = next_since_via;
                         }
+                        if (partial_vias_active_) {
+                            if constexpr (Paged) cx.via_meta.mut(l, xx, yy) = {cur_prev_via_p1, 0};
+                            else cx.via_meta.flat_data()[nb] = {cur_prev_via_p1, 0};
+                        }
                         const float fn = ng + hv;
                         push(do_pathmax && f_pop > fn ? f_pop : fn, nb);
                     }
@@ -2728,13 +3329,116 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             if constexpr (Paged) return site_dir[tid2d] != nullptr && site_dir[tid2d][off].own != 0;
             else return sites_flat[static_cast<std::size_t>(y) * nx_ + x].own != 0;
         }();
-        if (!cx.forbid_vias && p.via >= 0 && nl_ > 1 && pd != kDirVia && !own_site_blocked) {
+        if (partial_vias_active_) {
+            if (!cx.forbid_vias && !p.partial_transitions.empty() && nl_ > 1 && pd != kDirVia && !own_site_blocked) {
+                const Vec2 pos = center(x, y);
+                for (int l2 = 0; l2 < nl_; ++l2) {
+                    if (l2 == l) continue;
+                    if (policy_.net_layers_active && !policy_.is_layer_allowed(net, l2)) continue;
+                    const auto& cands = p.partial_pair_cands[partial_pair_index(l, l2)];
+                    if (cands.empty()) continue;
+                    const int nb = n + (l2 - l) * layer_stride;
+                    std::size_t tid2 = 0;
+                    NodeRec* nr_ptr = nullptr;
+                    if constexpr (Paged) {
+                        tid2 = static_cast<std::size_t>(l2) * node_tpl + tid2d;
+                        if (forbid_dir) {
+                            const uint32_t* ft = forbid_dir[tid2];
+                            if (ft && ft[off] == cx.forbid_gen) continue;
+                        }
+                        NodeRec* const t2 = node_dir[tid2];
+                        nr_ptr = t2 ? (t2 + off) : nullptr;
+                    } else {
+                        if (forbid_flat && forbid_flat[nb] == cx.forbid_gen) continue;
+                        nr_ptr = nodes_flat + nb;
+                    }
+                    const uint8_t nrf = Paged ? (nr_ptr ? nr_ptr->flags : 0u) : nr_ptr->flags;
+                    const bool narrow_nb = p.has_neck && ((nrf & kFlagNeck) != 0);
+                    const bool one = narrow_nb ? disk_single(p.neck_disk) : single;
+                    if (!(nrf & kFlagTerm) && !(p.fanout && (nrf & kFlagGoal))) {
+                        if (one) {
+                            if (!cell_track_ok(static_cell_[nb], u_net)) continue;
+                        } else {
+                            if (!disk_kept(l2, x, y, nb, narrow_nb)) continue;
+                        }
+                    }
+                    const int tocc = one ? cell_occ_ctx_t<Paged>(cx, static_cast<std::size_t>(nb), l2, x, y)
+                                         : occ_kept(nb, l2, x, y, narrow_nb ? 1 : 0, narrow_nb);
+                    if (hard && tocc > 0) continue;
+                    const bool unseen = Paged ? (nr_ptr == nullptr || nr_ptr->seen != cx.search_gen)
+                                              : (nr_ptr->seen != cx.search_gen);
+                    float best_ng = unseen ? std::numeric_limits<float>::infinity() : nr_ptr->g;
+                    int best_tr = -1;
+                    for (int ti : cands) {
+                        const PartialTransition& tr = p.partial_transitions[static_cast<std::size_t>(ti)];
+                        const float min_ng = gn + (vc_f * tr.cost_mult) * node_cost(cx, nb, tocc);
+                        if (min_ng >= best_ng) continue;
+                        ++cx.via_checks;
+                        bool hops_ok = true;
+                        for (int hpvi : tr.hops) {
+                            if (!partial_via_static_ok(cx.qs, net, p.partial_vias[static_cast<std::size_t>(hpvi)],
+                                                       pos)) {
+                                hops_ok = false;
+                                break;
+                            }
+                        }
+                        if (!hops_ok) continue;
+                        if (partial_transition_own_conflict(cx, net, n, x, y, tr)) continue;
+                        int vocc = 0;
+                        for (int hpvi : tr.hops) {
+                            const int ho =
+                                partial_via_occ_impl<Paged>(cx, net, p.partial_vias[static_cast<std::size_t>(hpvi)], x,
+                                                            y);
+                            if (ho > vocc) vocc = ho;
+                            if (hard && vocc > 0) break;
+                        }
+                        if (hard && vocc > 0) continue;
+                        const float ng = gn + (vc_f * tr.cost_mult) * node_cost(cx, nb, std::max(vocc, tocc));
+                        if (ng < best_ng) {
+                            best_ng = ng;
+                            best_tr = ti;
+                        }
+                    }
+                    if (best_tr < 0) continue;
+                    const float hv = h(nb, l2, x, y);
+                    if (!std::isfinite(hv)) continue;
+                    NodeRec& nr = [&]() -> NodeRec& {
+                        if constexpr (Paged) return nr_ptr ? *nr_ptr : cx.nodes.mut_at_tid(tid2, off);
+                        else return *nr_ptr;
+                    }();
+                    if (unseen) {
+                        nr.seen = cx.search_gen;
+                        nr.g = best_ng;
+                        nr.parent = n;
+                        nr.dir = kDirVia;
+                        nr.flags &= static_cast<uint8_t>(~kFlagExpanded);
+                        nr.since_via = 0;
+                    } else {
+                        nr.g = best_ng;
+                        nr.parent = n;
+                        nr.dir = kDirVia;
+                        if (nr.flags & kFlagExpanded) {
+                            if (0 < nr.since_via) via_cache_valid = false;
+                            nr.flags &= static_cast<uint8_t>(~kFlagExpanded);
+                        } else {
+                            nr.since_via = 0;
+                        }
+                    }
+                    const Ctx::PartialViaMeta vm{cur_prev_via_p1, static_cast<int32_t>(best_tr + 1)};
+                    if constexpr (Paged) cx.via_meta.mut(l2, x, y) = vm;
+                    else cx.via_meta.flat_data()[nb] = vm;
+                    const float fn = best_ng + hv;
+                    push(do_pathmax && f_pop > fn ? f_pop : fn, nb);
+                }
+            }
+        } else if (!cx.forbid_vias && p.via >= 0 && nl_ > 1 && pd != kDirVia && !own_site_blocked) {
             // Cost-first (and for default class, static/hard-occupancy) check on destination
             // layers before via_check() and recent_via_near().
             bool any_cand = false;
             uint64_t cand_mask = 0;
             for (int l2 = 0; l2 < nl_; ++l2) {
                 if (l2 == l) continue;
+                if (policy_.net_layers_active && !policy_.is_layer_allowed(net, l2)) continue;
                 const int nb = n + (l2 - l) * layer_stride;
                 uint8_t nrf2 = 0u;
                 if constexpr (Paged) {
@@ -3669,6 +4373,11 @@ void GridRouter::mark_net_terms(Ctx& cx, int net) {
 void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
     NetState& st = state_mut(cx, net);
     const NetPlan& p = plans_[net];
+    // Preserve prior copper via O(1) move so an out_of_time()/cancel interrupt mid-net never
+    // leaves a previously routed net wiped empty (zero heap copy on uninterrupted runs).
+    std::vector<Conn> prev_conns = std::move(st.conns);
+    std::vector<int> prev_junctions = std::move(st.junctions);
+    const int prev_routed = st.routed;
     st.conns.clear();
     st.junctions.clear();
     const auto& terms = p.terms;
@@ -3681,6 +4390,20 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
     mark_net_terms(cx, net);
     if (p.fanout) {
         route_fanout(cx, net);
+        if (out_of_time() && st.routed < prev_routed) {
+            st.conns = std::move(prev_conns);
+            st.junctions = std::move(prev_junctions);
+            st.routed = prev_routed;
+        }
+        return;
+    }
+    if (policy_.is_kelvin_net(net)) {
+        route_kelvin_net_work(cx, net);
+        if (out_of_time() && st.routed < prev_routed) {
+            st.conns = std::move(prev_conns);
+            st.junctions = std::move(prev_junctions);
+            st.routed = prev_routed;
+        }
         return;
     }
 
@@ -3732,11 +4455,28 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
                 ++in_count;
                 join(k);
             }
+        auto add_conn_targets = [&](const std::vector<int>& nodes, const std::vector<int>& pvias) {
+            for (int nd : nodes) add_target(nd);
+            // Round-2 #11: register routing-tree targets on every electrically spanned layer
+            // (`eff_span.from .. eff_span.to`) of each committed/restored partial via barrel.
+            if (partial_vias_active_) {
+                for (std::size_t k = 0; k + 1 < nodes.size(); ++k) {
+                    if (node_l(nodes[k]) == node_l(nodes[k + 1])) continue;
+                    const int ps = resolve_path_via_padstack(p, nodes, pvias, k);
+                    const int pvi = p.partial_via_idx(ps);
+                    if (pvi < 0) continue;
+                    const LayerSpan eff = p.partial_vias[static_cast<std::size_t>(pvi)].eff_span;
+                    const int vx = node_x(nodes[k]), vy = node_y(nodes[k]);
+                    for (int ll = eff.from; ll <= eff.to; ++ll) add_target(static_cast<int>(idx(ll, vx, vy)));
+                }
+            }
+        };
         for (auto& c : seed_conns) {
-            mark_own_vias(cx, net, c.nodes);
+            if (partial_vias_active_) mark_own_partial_vias(cx, net, c.nodes, c.via_padstacks);
+            else mark_own_vias(cx, net, c.nodes);
             st.junctions.push_back(c.nodes.front());
             st.junctions.push_back(c.nodes.back());
-            for (int n : c.nodes) add_target(n);
+            add_conn_targets(c.nodes, c.via_padstacks);
             st.conns.push_back(std::move(c));
         }
     }
@@ -3818,14 +4558,31 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
                     for (std::size_t k = 0; k + 1 < path.size(); ++k)
                         if (node_l(path[k]) != node_l(path[k + 1])) ++vias_so_far;
                 }
-                mark_own_vias(cx, net, path);
+                if (partial_vias_active_) mark_own_partial_vias(cx, net, path, cx.last_path_vias);
+                else mark_own_vias(cx, net, path);
                 st.junctions.push_back(path.back());
                 st.junctions.push_back(path.front());
                 for (int n : path) add_target(n);
+                if (partial_vias_active_) {
+                    for (std::size_t k = 0; k + 1 < path.size(); ++k) {
+                        if (node_l(path[k]) == node_l(path[k + 1])) continue;
+                        const int ps = resolve_path_via_padstack(p, path, cx.last_path_vias, k);
+                        const int pvi = p.partial_via_idx(ps);
+                        if (pvi < 0) continue;
+                        const LayerSpan eff = p.partial_vias[static_cast<std::size_t>(pvi)].eff_span;
+                        const int vx = node_x(path[k]), vy = node_y(path[k]);
+                        for (int ll = eff.from; ll <= eff.to; ++ll) add_target(static_cast<int>(idx(ll, vx, vy)));
+                    }
+                }
                 std::vector<uint8_t> narrow(path.size(), 0);
                 if (p.has_neck)
                     for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
-                st.conns.push_back({std::move(path), std::move(narrow)});
+                Conn nc;
+                nc.nodes = std::move(path);
+                nc.narrow = std::move(narrow);
+                if (partial_vias_active_ && cx.last_path_vias.size() == nc.nodes.size())
+                    nc.via_padstacks = std::move(cx.last_path_vias);
+                st.conns.push_back(std::move(nc));
             }
             join(best);
             if (cx.via_budget >= 0 && vias_so_far > cx.via_budget) break;
@@ -3833,6 +4590,216 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
             break;
         }
     }
+    st.routed = routed_count(net, connected);
+    if (out_of_time() && st.routed < prev_routed) {
+        st.conns = std::move(prev_conns);
+        st.junctions = std::move(prev_junctions);
+        st.routed = prev_routed;
+    }
+}
+
+void GridRouter::route_kelvin_net_work(Ctx& cx, int net) {
+    NetState& st = state_mut(cx, net);
+    const NetPlan& p = plans_[net];
+    const Net& bn = b_.nets[net];
+    const auto& terms = p.terms;
+    const std::size_t np = terms.size();
+    const auto& kinfos = policy_.kelvin_by_net[static_cast<std::size_t>(net)];
+    if (kinfos.empty()) return;
+    const auto& kinfo = kinfos.front();
+    const int star_k = kinfo.star_pad_k;
+    if (star_k < 0 || static_cast<std::size_t>(star_k) >= np || terms[static_cast<std::size_t>(star_k)].empty()) {
+        st.routed = 0;
+        return;
+    }
+
+    // Collect all sense pads across all Kelvin rules on this net.
+    std::vector<uint8_t> is_sense(np, 0);
+    for (const auto& ki : kinfos) {
+        for (int sk : ki.sense_pad_ks) {
+            if (sk >= 0 && static_cast<std::size_t>(sk) < np) is_sense[static_cast<std::size_t>(sk)] = 1;
+        }
+    }
+
+    std::vector<uint8_t> connected(np, 0);
+    std::vector<int> power_tree_nodes;
+    std::vector<int> power_copper_nodes;
+    auto add_target = [&](int n, std::vector<int>& dst) {
+        NodeRec& nr = cx.nodes.mut_idx(static_cast<std::size_t>(n));
+        if (nr.flags & kFlagTarget) return;
+        nr.flags |= kFlagTarget;
+        cx.marked_targets.push_back(n);
+        dst.push_back(n);
+        cx.hcache_valid = false;
+    };
+
+    // Phase A: route star pad + all power pads first (excluding sense pads).
+    connected[static_cast<std::size_t>(star_k)] = 1;
+    for (int n : terms[static_cast<std::size_t>(star_k)]) add_target(n, power_tree_nodes);
+
+    std::vector<int> remaining_power;
+    for (std::size_t k = 0; k < np; ++k) {
+        if (static_cast<int>(k) == star_k || is_sense[k] || p.off(k) || terms[k].empty()) continue;
+        remaining_power.push_back(static_cast<int>(k));
+    }
+    while (!remaining_power.empty() && !out_of_time()) {
+        // Nearest-first to any connected power pad.
+        std::size_t best_idx = 0;
+        double best_d = 1e300;
+        for (std::size_t i = 0; i < remaining_power.size(); ++i) {
+            const Vec2 pos = b_.pads[static_cast<std::size_t>(bn.pads[static_cast<std::size_t>(remaining_power[i])])].pos;
+            for (std::size_t m = 0; m < np; ++m) {
+                if (!connected[m]) continue;
+                const double d = norm(pos - b_.pads[static_cast<std::size_t>(bn.pads[m])].pos);
+                if (d < best_d) {
+                    best_d = d;
+                    best_idx = i;
+                }
+            }
+        }
+        const std::size_t pk = static_cast<std::size_t>(remaining_power[best_idx]);
+        remaining_power.erase(remaining_power.begin() + static_cast<std::ptrdiff_t>(best_idx));
+        const std::vector<int>& src = terms[pk];
+        bool touching = false;
+        for (int n : src)
+            if (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagTarget) touching = true;
+        std::vector<int> path;
+        bool ok = touching;
+        if (!ok) {
+            cx.route_pad = static_cast<int>(pk);
+            ok = route_connection(cx, net, src, power_tree_nodes, path);
+            cx.route_pad = -1;
+        }
+        if (ok) {
+            connected[pk] = 1;
+            for (int n : src) {
+                add_target(n, power_tree_nodes);
+                power_copper_nodes.push_back(n);
+            }
+            if (!path.empty()) {
+                if (partial_vias_active_) mark_own_partial_vias(cx, net, path, cx.last_path_vias);
+                else mark_own_vias(cx, net, path);
+                st.junctions.push_back(path.front());
+                st.junctions.push_back(path.back());
+                for (int n : path) {
+                    add_target(n, power_tree_nodes);
+                    power_copper_nodes.push_back(n);
+                }
+                std::vector<uint8_t> narrow(path.size(), 0);
+                if (p.has_neck)
+                    for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
+                Conn nc;
+                nc.nodes = std::move(path);
+                nc.narrow = std::move(narrow);
+                if (partial_vias_active_ && cx.last_path_vias.size() == nc.nodes.size())
+                    nc.via_padstacks = std::move(cx.last_path_vias);
+                st.conns.push_back(std::move(nc));
+            }
+        }
+    }
+
+    // Phase B: route each sense pad strictly to the star pad terminals on star_layer_mask,
+    // barring all power-branch copper outside the star pad so sense copper cannot T-junction
+    // onto the power branch.
+    for (const auto& ki : kinfos) {
+        const int sk_star = ki.star_pad_k;
+        if (sk_star < 0 || static_cast<std::size_t>(sk_star) >= np) continue;
+        std::vector<int> star_only;
+        for (int n : terms[static_cast<std::size_t>(sk_star)]) {
+            const int l = node_l(n);
+            if (ki.star_layer_mask == 0 || (l < 64 && (ki.star_layer_mask & (uint64_t{1} << l)) != 0))
+                star_only.push_back(n);
+        }
+        if (star_only.empty()) star_only = terms[static_cast<std::size_t>(sk_star)];
+        if (star_only.empty()) continue;
+
+        auto in_star_pad = [&](int l, int x, int y) -> bool {
+            if (ki.star_layer_mask != 0 && (l >= 64 || (ki.star_layer_mask & (uint64_t{1} << l)) == 0)) return false;
+            return point_in_shape(center(x, y), ki.star_shape_board);
+        };
+
+        // Mark ONLY star_only as kFlagTarget for sense routing.
+        clear_flag(cx, cx.marked_targets, kFlagTarget);
+        std::vector<int> star_targets;
+        for (int n : star_only) add_target(n, star_targets);
+
+        // Bar power-branch copper + clearance buffer outside the star pad.
+        const bool had_forbid = cx.forbid_on;
+        const bool had_forbid_any = cx.forbid_any;
+        std::vector<int> temp_barred;
+        if (!had_forbid) begin_forbid(cx);
+        const int bar_r = std::max(1, detail::ceil_to_cell((p.w + p.c) / g_));
+        auto bar_node_if_outside = [&](int l, int x, int y) {
+            if (x < 0 || x >= nx_ || y < 0 || y >= ny_ || l < 0 || l >= nl_) return;
+            if (in_star_pad(l, x, y)) return;
+            const int nd = static_cast<int>(idx(l, x, y));
+            if (std::find(star_only.begin(), star_only.end(), nd) != star_only.end()) return;
+            if (cx.forbid.get_idx(static_cast<std::size_t>(nd)) != cx.forbid_gen) {
+                cx.forbid.mut_idx(static_cast<std::size_t>(nd)) = cx.forbid_gen;
+                cx.forbid_any = true;
+                if (had_forbid) temp_barred.push_back(nd);
+            }
+        };
+        for (int pn : power_copper_nodes) {
+            int pl, px, py;
+            decode(pn, pl, px, py);
+            if (in_star_pad(pl, px, py)) continue;
+            for (int dy = -bar_r; dy <= bar_r; ++dy) {
+                for (int dx = -bar_r; dx <= bar_r; ++dx) {
+                    if (dx * dx + dy * dy <= bar_r * bar_r + 1) bar_node_if_outside(pl, px + dx, py + dy);
+                }
+            }
+        }
+        // Also bar power pad copper directly.
+        for (int pki : ki.power_pad_ks) {
+            if (pki < 0 || static_cast<std::size_t>(pki) >= np) continue;
+            for (int pn : terms[static_cast<std::size_t>(pki)]) {
+                int pl, px, py;
+                decode(pn, pl, px, py);
+                for (int dy = -bar_r; dy <= bar_r; ++dy) {
+                    for (int dx = -bar_r; dx <= bar_r; ++dx) {
+                        if (dx * dx + dy * dy <= bar_r * bar_r + 1) bar_node_if_outside(pl, px + dx, py + dy);
+                    }
+                }
+            }
+        }
+
+        for (int sk : ki.sense_pad_ks) {
+            if (sk < 0 || static_cast<std::size_t>(sk) >= np || out_of_time()) continue;
+            const std::vector<int>& src = terms[static_cast<std::size_t>(sk)];
+            if (src.empty()) continue;
+            std::vector<int> path;
+            cx.route_pad = sk;
+            const bool ok = route_connection(cx, net, src, star_targets, path);
+            cx.route_pad = -1;
+            if (ok) {
+                connected[static_cast<std::size_t>(sk)] = 1;
+                if (!path.empty()) {
+                    if (partial_vias_active_) mark_own_partial_vias(cx, net, path, cx.last_path_vias);
+                    else mark_own_vias(cx, net, path);
+                    st.junctions.push_back(path.front());
+                    st.junctions.push_back(path.back());
+                    std::vector<uint8_t> narrow(path.size(), 0);
+                    if (p.has_neck)
+                        for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
+                    Conn nc;
+                    nc.nodes = std::move(path);
+                    nc.narrow = std::move(narrow);
+                    if (partial_vias_active_ && cx.last_path_vias.size() == nc.nodes.size())
+                        nc.via_padstacks = std::move(cx.last_path_vias);
+                    st.conns.push_back(std::move(nc));
+                }
+            }
+        }
+
+        if (!had_forbid) {
+            cx.forbid_on = false;
+            cx.forbid_any = had_forbid_any;
+        } else {
+            for (int nd : temp_barred) cx.forbid.mut_idx(static_cast<std::size_t>(nd)) = 0;
+        }
+    }
+
     st.routed = routed_count(net, connected);
 }
 
@@ -3843,7 +4810,11 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     st.routed = p.existing;  // pads existing copper already takes to the pour (incremental)
     const double base_reach_um = p.planned_plane ? std::max(opt_.plane_fanout_um, 1500.0) : opt_.plane_fanout_um;
     const int reach = std::max(4, detail::ceil_to_cell(base_reach_um / g_));
-    const double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
+    double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
+    if (partial_vias_active_ && via_r <= 0.0 && !p.partial_vias.empty()) {
+        via_r = p.partial_vias.front().diameter * 0.5;
+        for (const auto& pv : p.partial_vias) via_r = std::min(via_r, pv.diameter * 0.5);
+    }
     const double inset = via_r + p.c + sx_;
     auto far_inside = [&](Vec2 c, const std::vector<Vec2>& poly, double margin) {
         for (std::size_t i = 0; i < poly.size(); ++i)
@@ -3904,6 +4875,10 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
             cx.no_track_layers = plane_mask;
             for (int attempt = 0; goals > 0 && attempt < 32; ++attempt) {
                 if (!search(cx, net, p.terms[k], all, x0, y0, x1, y1, path)) break;
+                if (partial_vias_active_) {
+                    if (!reject_bad_partial_via(cx, net, path)) { ok = true; break; }
+                    continue;
+                }
                 int bad = bad_via_in_path(net, path);
                 if (bad < 0) {
                     ok = true;
@@ -3919,13 +4894,19 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                 continue;
             }
             ++st.routed;
-            mark_own_vias(cx, net, path);
+            if (partial_vias_active_) mark_own_partial_vias(cx, net, path, cx.last_path_vias);
+            else mark_own_vias(cx, net, path);
             st.junctions.push_back(path.front());
             st.junctions.push_back(path.back());
             std::vector<uint8_t> narrow(path.size(), 0);
             if (p.has_neck)
                 for (std::size_t q = 0; q < path.size(); ++q) narrow[q] = in_neck(cx, path[q]) ? 1 : 0;
-            st.conns.push_back({std::move(path), std::move(narrow)});
+            Conn fc;
+            fc.nodes = std::move(path);
+            fc.narrow = std::move(narrow);
+            if (partial_vias_active_ && cx.last_path_vias.size() == fc.nodes.size())
+                fc.via_padstacks = std::move(cx.last_path_vias);
+            st.conns.push_back(std::move(fc));
         }
         return;
     }
@@ -3940,8 +4921,6 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     };
     std::vector<TapSite> shared_taps;
     const double share_r = std::max(0.0, opt_.plane_share_um);
-    const bool is_solid_net = std::find(opt_.plane_solid_nets.begin(), opt_.plane_solid_nets.end(), bn.name) !=
-                              opt_.plane_solid_nets.end();
 
     // Seed existing fixed/locked stitching vias of this net inside any of its planned zones as
     // valid shared plane taps (Level-2 anchors when --plane-share R > 0).
@@ -4035,7 +5014,10 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         const double area_um2 = cbb.empty() ? 0.0 : (cbb.x1 - cbb.x0) * (cbb.y1 - cbb.y0);
         const bool outside = (k < p.fanout_outside.size() && p.fanout_outside[k] != 0);
         const bool high_cur = pad_needs_dedicated_via(pad_idx, pl);
-        const bool mandatory = is_solid_net || (area_um2 >= 2.0e6) || outside || high_cur;
+        // P1-6: --plane-solid-nets controls KiCad zone pad-connection style ONLY; small non-high-current
+        // pads still share plane vias under --plane-share while high-current / thermal / outside pads
+        // remain Level-1 mandatory leaders.
+        const bool mandatory = (area_um2 >= 2.0e6) || outside || high_cur;
         items.push_back({k, pl, pad.pos, mandatory, high_cur, true});
     }
 
@@ -4251,6 +5233,10 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         cx.no_track_layers = plane_mask & ~((item.pad_layer >= 0 && item.pad_layer < 32) ? (1u << item.pad_layer) : 0u);
         for (int attempt = 0; goals > 0 && attempt < 32; ++attempt) {
             if (!search(cx, net, p.terms[k], tbox, x0, y0, x1, y1, path)) break;
+            if (partial_vias_active_) {
+                if (!reject_bad_partial_via(cx, net, path)) { ok = true; break; }
+                continue;
+            }
             int bad = bad_via_in_path(net, path);
             if (bad < 0) {
                 ok = true;
@@ -4266,7 +5252,8 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
             continue;
         }
         ++st.routed;
-        mark_own_vias(cx, net, path);
+        if (partial_vias_active_) mark_own_partial_vias(cx, net, path, cx.last_path_vias);
+        else mark_own_vias(cx, net, path);
         // If this path dropped a via into a plane layer, register its pad-layer landing cell as a
         // leader tap site for subsequent followers when --plane-share R > 0.
         if (share_r > 0.0 && !item.exclusive_leader && path.size() >= 2) {
@@ -4289,11 +5276,17 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         std::vector<uint8_t> narrow(path.size(), 0);
         if (p.has_neck)
             for (std::size_t q = 0; q < path.size(); ++q) narrow[q] = in_neck(cx, path[q]) ? 1 : 0;
-        st.conns.push_back({std::move(path), std::move(narrow)});
+        Conn fc;
+        fc.nodes = std::move(path);
+        fc.narrow = std::move(narrow);
+        if (partial_vias_active_ && cx.last_path_vias.size() == fc.nodes.size())
+            fc.via_padstacks = std::move(cx.last_path_vias);
+        st.conns.push_back(std::move(fc));
     }
 }
 
 bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, int win[4]) {
+    if (policy_.active && !opt_.bus_corridors && opt_.guide_polylines.empty()) return false;
     const NetPlan& p = plans_[net];
     const int cl = cnx_ * cny_;
     auto cnode = [&](int n) { return (node_l(n) * cny_ + node_y(n) / cf_) * cnx_ + node_x(n) / cf_; };
@@ -4358,9 +5351,10 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
             if (cfree_[nc] < pass && cx.cgoal[nc] != cx.cgoal_gen) continue;
             relax(nc, gc + ((d & 1) ? static_cast<float>(kSqrt2) : 1.0f), NX, NY);
         }
-        if (p.via >= 0 && cfree_[c] >= pass)
+        if (net_can_via(net) && cfree_[c] >= pass)
             for (int L2 = 0; L2 < nl_; ++L2) {
                 if (L2 == L) continue;
+                if (partial_vias_active_ && p.partial_pair_cands[partial_pair_index(L, L2)].empty()) continue;
                 int nc = (L2 * cny_ + Y) * cnx_ + X;
                 if (cfree_[nc] < pass && cx.cgoal[nc] != cx.cgoal_gen) continue;
                 relax(nc, gc + via_c, X, Y);
@@ -4428,8 +5422,14 @@ bool GridRouter::global_corridor_search(Ctx& cx, int net, const std::vector<int>
     }
     int win[4];
     uint64_t lhash = 0;
+    const std::size_t un = static_cast<std::size_t>(net);
+    const bool net_has_guide = un < net_guide_.size() && net_guide_[un] != nullptr;
+    const bool net_has_bus = un < net_bus_ref_.size() && net_bus_ref_[un].first >= 0;
+    const bool force_guided = net_has_guide || net_has_bus;
+    const bool tight_corridor = net_has_guide && opt_.guide_options.mode == GuideCorridorMode::Hard;
     const int marked = detail::GlobalRouter::expand_corridor(global_graph_, *cpath, kGlobalCorridorR, cx.corr, cx.corr_gen,
-                                                             cx.corr_hash, cx.layer_pref, lhash, win, &global_congested_);
+                                                             cx.corr_hash, cx.layer_pref, lhash, win, &global_congested_,
+                                                             force_guided, tight_corridor);
     if (marked <= 0) return false;
     // Skip when the normal local window is already no larger than this corridor.
     if (max_win_cells > 0.0 &&
@@ -4746,11 +5746,21 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                 int w[4];
                 fallback_window(cx, sb2, w);
                 std::vector<int> alt;
+                std::vector<int> saved_vias;
+                if (partial_vias_active_) saved_vias = cx.last_path_vias;
                 cx.role = kRoleDetour;
-                if (search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], alt) && !path_crosses(cx, net, alt)) path.swap(alt);
+                if (search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], alt) && !path_crosses(cx, net, alt)) {
+                    path.swap(alt);
+                } else if (partial_vias_active_) {
+                    cx.last_path_vias = std::move(saved_vias);
+                }
             }
             cx.role = kRoleOther;
             if (!found) return false;
+            if (partial_vias_active_) {
+                if (!reject_bad_partial_via(cx, net, path)) return true;
+                continue;
+            }
             int bad = bad_via_in_path(net, path);
             if (bad < 0) return true;
             mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
@@ -4789,11 +5799,21 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             int w[4];
             fallback_window(cx, sb, w);
             std::vector<int> alt;
+            std::vector<int> saved_vias;
+            if (partial_vias_active_) saved_vias = cx.last_path_vias;
             cx.role = kRoleDetour;
-            if (search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], alt) && !path_crosses(cx, net, alt)) path.swap(alt);
+            if (search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], alt) && !path_crosses(cx, net, alt)) {
+                path.swap(alt);
+            } else if (partial_vias_active_) {
+                cx.last_path_vias = std::move(saved_vias);
+            }
         }
         cx.role = kRoleOther;
         if (!found) return false;
+        if (partial_vias_active_) {
+            if (!reject_bad_partial_via(cx, net, path)) return true;
+            continue;
+        }
         int bad = bad_via_in_path(net, path);
         if (bad < 0) return true;
         mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
@@ -4892,6 +5912,9 @@ int GridRouter::search_read_reach() const {
     for (const auto& p : plans_) {
         if (!p.routable) continue;
         r = std::max({r, disk_reach(p.track_disk), disk_reach(p.via_disk), disk_reach(p.neck_disk)});
+        if (partial_vias_active_) {
+            for (const auto& pv : p.partial_vias) r = std::max(r, disk_reach(pv.via_disk));
+        }
     }
     return r + 1;
 }
@@ -4901,7 +5924,7 @@ void GridRouter::begin_forbid(Ctx& cx) const {
         if (use_paged_scratch_) cx.forbid.init(nl_, nx_, ny_, &pages_, "forbid");
         else cx.forbid.init_flat(nl_, nx_, ny_, &pages_, "forbid");
     } else if (use_paged_scratch_ && cx.forbid.allocated_tiles() >= cx.limits.forbid_recycle_tiles) {
-        cx.forbid.recycle_warm(cx.limits.forbid_retain_bytes);
+        cx.forbid.recycle_warm(cx.limits.forbid_retain_bytes, cx.limits.forbid_high_water_bytes);
     }
     if (++cx.forbid_gen == 0) {
         cx.forbid.clear_values();
@@ -4966,7 +5989,14 @@ bool GridRouter::path_crosses(const Ctx& cx, int net, const std::vector<int>& pa
         const int n = path[k];
         const int l = node_l(n), x = node_x(n), y = node_y(n);
         if (track_occupancy(net, l, x, y, /*narrow=*/false, /*exact_only=*/true, &cx) > 0) return true;
-        if (k + 1 < path.size() && node_l(path[k + 1]) != l && via_exact_occ(net, x, y, &cx) > 0) return true;
+        if (k + 1 < path.size() && node_l(path[k + 1]) != l) {
+            if (partial_vias_active_) {
+                const int ps = resolve_path_via_padstack(p, path, cx.last_path_vias, k);
+                if (ps >= 0 && partial_via_exact_occ(net, ps, x, y, &cx) > 0) return true;
+            } else if (via_exact_occ(net, x, y, &cx) > 0) {
+                return true;
+            }
+        }
         if (k > 0) {
             const int a = path[k - 1];
             const int al = node_l(a), ax = node_x(a), ay = node_y(a);
