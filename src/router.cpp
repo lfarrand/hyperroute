@@ -350,7 +350,19 @@ RouteResult GridRouter::run(long long test_budget) {
     // straighten an escape's dog-leg away from a path that ends part-way along its stub.
     if (opt_.cleanup) {
         phase("smoothing");
-        smoothed = detail::pull_tight(b_, res, opt_);
+        std::vector<uint8_t> skip_smooth;
+        if (!net_guide_.empty()) {
+            bool any_guided = false;
+            skip_smooth.assign(b_.nets.size(), 0);
+            for (std::size_t ni = 0; ni < b_.nets.size() && ni < net_guide_.size(); ++ni) {
+                if (net_guide_[ni] != nullptr) {
+                    skip_smooth[ni] = 1;
+                    any_guided = true;
+                }
+            }
+            if (!any_guided) skip_smooth.clear();
+        }
+        smoothed = detail::pull_tight(b_, res, opt_, skip_smooth.empty() ? nullptr : &skip_smooth);
         if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
         if (opt_.explain_unrouted) {
             smoothed_wire_counts.resize(b_.nets.size(), 0);
