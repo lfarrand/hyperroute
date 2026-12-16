@@ -126,6 +126,12 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--repair-hygiene` | off | Apply safe deterministic hygiene repairs (orphan stub and dangling via pruning) gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
+| `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
+| `--net-layers SPEC` | | Restrict matching nets or net classes to listed copper layers `PATTERN:L1,L2,...` (repeatable, e.g. `CLK*:F.Cu,B.Cu` or `class:RF:F.Cu`). Enforced during search and verification. |
+| `--keep-away SPEC` | | Symmetric pairwise hard and optional soft keep-away rule `GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]` (repeatable, e.g. `class:HV:class:LV:1.5` or `net:SW:net:FB:0.8:2.5:15.0`). Hard `MM` tightens exact pair clearance; soft `SOFT_MM:PENALTY` adds a deterministic A* proximity penalty without rejecting legal paths. |
+| `--no-neckdown-classes LIST` | | Comma-separated net-class globs forbidden from track neckdown or width narrowing (repeatable, e.g. `RF*,HV`), respected by both normal routing and `--fab-tier` recovery. |
+| `--fab-tier TIER` | off | Opt-in disclosed fab-tier recovery ladder (`standard`, `advanced`, or `hdi`) for incomplete nets after strict routing. Escalated nets are disclosed in `--report` (`used_fab_floor_escalation`, `escalated_nets`, `escalation_report`) and `--audit-board` (`CompleteEscalated`); conflicts with `--strict-sizes`. |
+| `--strict-sizes` | on | Explicitly enforce strict board and `.kicad_dru` track/clearance/via sizes with zero fab-floor escalation (default; conflicts with `--fab-tier`). |
 | `--max-iterations N` | 40 | Negotiation passes. |
 | `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
 | `--via-cost N` | auto | Via cost in grid steps. |

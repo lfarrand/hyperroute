@@ -1,0 +1,2693 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""SWIG-free (no-pcbnew) KiCad board I/O, DSN export, SES import, and connectivity scoring.
+
+Implements the benchmark, regression gate, and incremental-routing harness operations using
+pure Python S-expression processing and `kicad-cli`, with zero `import pcbnew` dependency
+(Plan item 18 / KiCad 11 readiness).
+
+Conventions:
+  * Internal board geometry uses KiCad nanometres (nm), +X right, +Y down.
+  * Specctra DSN coordinates use micrometres (um), +X right, +Y up (y negated).
+  * Lossless edits operate on exact character spans in the original `.kicad_pcb` text so
+    unrelated footprints, graphics, rules, and formatting stay verbatim.
+"""
+from collections import defaultdict
+import fnmatch
+import json
+import math
+import os
+import re
+import shutil
+import tempfile
+import uuid
+
+import session_copper as sc
+
+# KiCad 10's `kicad-cli pcb drc --format json` truncates `unconnected_items` at 499 entries.
+# Below this threshold the CLI count is exact; at or above it we use pure-Python geometric
+# connectivity over pads, tracks, vias, and (filled_polygon ...) zones.
+DRC_UNCONNECTED_CAP = 499
+
+TMP_KEEPOUT = "kr_tmp_keepout"
+OFF_BOARD_ARC_NM = 100
+GRAPHIC_ARC_NM = 5000
+_CONNECT_TOL_NM = 2000  # 2 um geometric touch tolerance for fallback connectivity
+_CHAIN_TOL_NM = 10000   # 10 um endpoint tolerance when chaining Edge.Cuts segments
+
+
+# ---------------------------------------------------------------------------
+# Lossless KiCad S-expression parser with exact character spans
+# ---------------------------------------------------------------------------
+
+class SExpr:
+    """One KiCad S-expression node with exact character offsets in the source text."""
+
+    __slots__ = ("is_list", "value", "items", "start", "end", "quoted")
+
+    def __init__(self, is_list, value, items, start, end, quoted=False):
+        self.is_list = is_list
+        self.value = value
+        self.items = items
+        self.start = start
+        self.end = end
+        self.quoted = quoted
+
+    @property
+    def head(self):
+        if self.is_list and self.items and not self.items[0].is_list:
+            return self.items[0].value
+        return ""
+
+    def find(self, key):
+        for item in self.items[1:]:
+            if item.is_list and item.head == key:
+                return item
+        return None
+
+    def find_all(self, key):
+        return [item for item in self.items[1:] if item.is_list and item.head == key]
+
+    def atom(self, index, default=""):
+        if index < len(self.items) and not self.items[index].is_list:
+            return self.items[index].value
+        return default
+
+    def num(self, index, default=0.0):
+        val = self.atom(index, "")
+        if not val:
+            return default
+        try:
+            return float(val)
+        except ValueError:
+            return default
+
+
+_WS = " \t\r\n\f\v"
+_BARE_STOP = re.compile(r'[\s()"#]')
+
+
+def parse_sexpr(text):
+    """Parse KiCad S-expression `text` into a list of top-level `SExpr` nodes with spans."""
+    n = len(text)
+    i = 0
+    stack = []
+    roots = []
+
+    while i < n:
+        c = text[i]
+        if c in _WS:
+            i += 1
+            continue
+        if c == "#":
+            nl = text.find("\n", i)
+            i = n if nl < 0 else nl + 1
+            continue
+        if c == "(":
+            node = SExpr(True, "", [], i, i)
+            stack.append(node)
+            i += 1
+            continue
+        if c == ")":
+            if not stack:
+                raise ValueError(f"unbalanced ')' at offset {i}")
+            node = stack.pop()
+            node.end = i + 1
+            if stack:
+                stack[-1].items.append(node)
+            else:
+                roots.append(node)
+            i += 1
+            continue
+        start = i
+        if c == '"':
+            i += 1
+            buf = []
+            while i < n and text[i] != '"':
+                ch = text[i]
+                if ch == "\\":
+                    i += 1
+                    if i >= n:
+                        raise ValueError("unterminated escape in quoted string")
+                    esc = text[i]
+                    if esc == "n":
+                        buf.append("\n")
+                    elif esc == "r":
+                        buf.append("\r")
+                    elif esc == "t":
+                        buf.append("\t")
+                    else:
+                        buf.append(esc)
+                else:
+                    buf.append(ch)
+                i += 1
+            if i >= n:
+                raise ValueError(f"unterminated string at offset {start}")
+            i += 1
+            atom = SExpr(False, "".join(buf), (), start, i, quoted=True)
+        else:
+            m = _BARE_STOP.search(text, i)
+            end = n if m is None else m.start()
+            atom = SExpr(False, text[start:end], (), start, end, quoted=False)
+            i = end
+        if stack:
+            stack[-1].items.append(atom)
+        else:
+            roots.append(atom)
+
+    if stack:
+        raise ValueError(f"unbalanced '(' opened at offset {stack[-1].start}")
+    return roots
+
+
+def _quote_kicad_str(s):
+    escaped = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    return f'"{escaped}"'
+
+
+def _fmt_num(val, decimals=6):
+    if abs(val) < 0.5e-9:
+        val = 0.0
+    s = f"{val:.{decimals}f}"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return "0" if s == "-0" else s
+
+
+def _mm_to_nm(val):
+    return int(round(float(val) * 1_000_000.0))
+
+
+def _nm_to_mm(val):
+    return _fmt_num(val / 1_000_000.0, 6)
+
+
+def _nm_to_um_str(val):
+    return _fmt_num(val / 1000.0, 3)
+
+
+def _deterministic_uuid(seed):
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "hyperroute/noswig/" + seed))
+
+
+def _dsn_token(name):
+    """Specctra token matching KiCad's quoting rules (safe for dsn_reader.cpp & session_copper.py)."""
+    if not name:
+        return '""'
+    # Keep quote-free Specctra token (KiCad replaces '"' inside names with "''")
+    clean = name.replace('"', "''")
+    if all(c.isalnum() or c in "._+[]/:@" for c in clean) and "-" not in clean:
+        return clean
+    if all(c.isalnum() or c in "._-+[]:" for c in clean):
+        return clean
+    return '"' + clean + '"'
+
+
+def _dsn_pin_ref(ref, pin):
+    """Format a Specctra REF-PIN token matching KiCad's quoting for refs/pins with '-' or spaces."""
+    def part(s):
+        clean = s.replace('"', "''")
+        if clean and all(c.isalnum() or c in "._+@[]/:" for c in clean):
+            return clean
+        return '"' + clean + '"'
+    return f"{part(ref)}-{part(pin)}"
+
+
+def _dsn_net_name(name):
+    """KiCad ExportSpecctraDSN writes double quotes inside net names as two apostrophes."""
+    return name.replace('"', "''")
+
+
+# ---------------------------------------------------------------------------
+# Geometry helpers (KiCad board frame: +X right, +Y down, +angle CCW)
+# ---------------------------------------------------------------------------
+
+def kicad_rotate(x, y, deg):
+    """Rotate (x, y) by `deg` degrees in KiCad's Y-down frame (+deg is CCW on screen)."""
+    rem = deg % 360.0
+    if rem < 0.0:
+        rem += 360.0
+    if abs(rem) < 1e-9 or abs(rem - 360.0) < 1e-9:
+        return x, y
+    if abs(rem - 90.0) < 1e-9:
+        return y, -x
+    if abs(rem - 180.0) < 1e-9:
+        return -x, -y
+    if abs(rem - 270.0) < 1e-9:
+        return -y, x
+    rad = math.radians(deg)
+    c, s = math.cos(rad), math.sin(rad)
+    return x * c + y * s, -x * s + y * c
+
+
+def _circle_segments(radius_nm, max_err_nm=OFF_BOARD_ARC_NM, min_segs=16, max_segs=128):
+    if radius_nm <= max_err_nm or radius_nm <= 0:
+        return min_segs
+    cos_half = max(-1.0, min(1.0, 1.0 - max_err_nm / radius_nm))
+    half = math.acos(cos_half)
+    if half <= 1e-6:
+        return max_segs
+    n = int(math.ceil(math.pi / half))
+    return max(min_segs, min(max_segs, n))
+
+
+def _circle_polygon_nm(cx, cy, radius_nm, max_err_nm=OFF_BOARD_ARC_NM, outside=True):
+    """Regular polygon approximating a circle (circumscribed when `outside=True`)."""
+    if radius_nm <= 0:
+        return []
+    n = _circle_segments(radius_nm, max_err_nm)
+    r = radius_nm / math.cos(math.pi / n) if outside else radius_nm
+    pts = []
+    for k in range(n):
+        a = 2.0 * math.pi * k / n
+        pts.append((int(round(cx + r * math.cos(a))), int(round(cy + r * math.sin(a)))))
+    return pts
+
+
+def _arc_points_nm(start, mid, end, max_err_nm=GRAPHIC_ARC_NM):
+    """Sample a KiCad 3-point circular arc (start, mid, end) into nm polyline points."""
+    x1, y1 = float(start[0]), float(start[1])
+    x2, y2 = float(mid[0]), float(mid[1])
+    x3, y3 = float(end[0]), float(end[1])
+    d = 2.0 * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2))
+    if abs(d) < 1e-3:
+        return [start, end]
+    ux = ((x1 * x1 + y1 * y1) * (y2 - y3) + (x2 * x2 + y2 * y2) * (y3 - y1) + (x3 * x3 + y3 * y3) * (y1 - y2)) / d
+    uy = ((x1 * x1 + y1 * y1) * (x3 - x2) + (x2 * x2 + y2 * y2) * (x1 - x3) + (x3 * x3 + y3 * y3) * (x2 - x1)) / d
+    r = math.hypot(x1 - ux, y1 - uy)
+    if r <= 0 or not math.isfinite(r):
+        return [start, end]
+    a1 = math.atan2(y1 - uy, x1 - ux)
+    a2 = math.atan2(y2 - uy, x2 - ux)
+    a3 = math.atan2(y3 - uy, x3 - ux)
+
+    def norm_pos(a):
+        a %= 2.0 * math.pi
+        return a + 2.0 * math.pi if a < 0 else a
+
+    ccw_2 = norm_pos(a2 - a1)
+    ccw_3 = norm_pos(a3 - a1)
+    if ccw_2 < ccw_3:
+        sweep = ccw_3
+    else:
+        sweep = -(2.0 * math.pi - ccw_3)
+    full_n = _circle_segments(r, max_err_nm, min_segs=16, max_segs=128)
+    steps = max(2, int(math.ceil(abs(sweep) / (2.0 * math.pi) * full_n)))
+    pts = [start]
+    for k in range(1, steps):
+        ang = a1 + sweep * (k / steps)
+        pts.append((int(round(ux + r * math.cos(ang))), int(round(uy + r * math.sin(ang)))))
+    pts.append(end)
+    return pts
+
+
+def _capsule_polygon_nm(a, b, radius_nm, max_err_nm=GRAPHIC_ARC_NM):
+    """Polygon approximation of a line segment thickened by `radius_nm`."""
+    if radius_nm <= 0:
+        return []
+    dx, dy = float(b[0] - a[0]), float(b[1] - a[1])
+    length = math.hypot(dx, dy)
+    if length < 1.0:
+        return _circle_polygon_nm(a[0], a[1], radius_nm, max_err_nm, outside=True)
+    ang = math.atan2(dy, dx)
+    n_half = max(6, _circle_segments(radius_nm, max_err_nm, min_segs=12, max_segs=64) // 2)
+    r = radius_nm / math.cos(math.pi / (2 * n_half))
+    pts = []
+    # Semicircle around b
+    for k in range(n_half + 1):
+        theta = ang - math.pi / 2.0 + math.pi * (k / n_half)
+        pts.append((int(round(b[0] + r * math.cos(theta))), int(round(b[1] + r * math.sin(theta)))))
+    # Semicircle around a
+    for k in range(n_half + 1):
+        theta = ang + math.pi / 2.0 + math.pi * (k / n_half)
+        pts.append((int(round(a[0] + r * math.cos(theta))), int(round(a[1] + r * math.sin(theta)))))
+    return pts
+
+
+def _roundrect_local_nm(w_nm, h_nm, rratio, chamfer_ratio=0.0, chamfers=(), max_err_nm=OFF_BOARD_ARC_NM):
+    """Local-frame polygon of a KiCad roundrect (centred at 0, 0) in nm."""
+    hw, hh = w_nm / 2.0, h_nm / 2.0
+    r = min(w_nm, h_nm) * max(0.0, min(0.5, rratio))
+    c = min(w_nm, h_nm) * max(0.0, min(0.5, chamfer_ratio))
+    chamf_set = set(chamfers)
+    if r < 1.0 and not chamf_set:
+        return [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+    n_quad = max(4, _circle_segments(max(r, 1.0), max_err_nm, min_segs=16, max_segs=64) // 4)
+    # Corners in CW order in Y-down frame: top-left, top-right, bottom-right, bottom-left
+    corners = [
+        ("top_left", -hw, -hh, 1, 1, math.pi, 1.5 * math.pi),
+        ("top_right", hw, -hh, -1, 1, 1.5 * math.pi, 2.0 * math.pi),
+        ("bottom_right", hw, hh, -1, -1, 0.0, 0.5 * math.pi),
+        ("bottom_left", -hw, hh, 1, -1, 0.5 * math.pi, math.pi),
+    ]
+    pts = []
+    for name, vx, vy, sx, sy, a0, a1 in corners:
+        if name in chamf_set and c > 0:
+            if name == "top_left":
+                pts.extend([(vx, vy + c), (vx + c, vy)])
+            elif name == "top_right":
+                pts.extend([(vx - c, vy), (vx, vy + c)])
+            elif name == "bottom_right":
+                pts.extend([(vx, vy - c), (vx - c, vy)])
+            else:
+                pts.extend([(vx + c, vy), (vx, vy - c)])
+        elif r >= 1.0:
+            cx, cy = vx + sx * r, vy + sy * r
+            rr = r / math.cos((a1 - a0) / (2.0 * n_quad))
+            for k in range(n_quad + 1):
+                a = a0 + (a1 - a0) * (k / n_quad)
+                pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+        else:
+            pts.append((vx, vy))
+    return pts
+
+
+def _oval_local_nm(w_nm, h_nm, max_err_nm=OFF_BOARD_ARC_NM):
+    """Local-frame polygon of a KiCad oval/stadium pad centred at (0, 0)."""
+    if abs(w_nm - h_nm) < 1.0:
+        return _circle_polygon_nm(0, 0, w_nm / 2.0, max_err_nm, outside=True)
+    if w_nm > h_nm:
+        r = h_nm / 2.0
+        half_span = (w_nm - h_nm) / 2.0
+        return _capsule_polygon_nm((-half_span, 0), (half_span, 0), r, max_err_nm)
+    r = w_nm / 2.0
+    half_span = (h_nm - w_nm) / 2.0
+    return _capsule_polygon_nm((0, -half_span), (0, half_span), r, max_err_nm)
+
+
+def _transform_local_pts_nm(pts, cx, cy, rot_deg):
+    out = []
+    for x, y in pts:
+        rx, ry = kicad_rotate(x, y, rot_deg)
+        out.append((int(round(cx + rx)), int(round(cy + ry))))
+    return out
+
+
+def _bbox_of_polys(polys):
+    xs = [p[0] for poly in polys for p in poly]
+    ys = [p[1] for poly in polys for p in poly]
+    if not xs:
+        return None
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _boxes_overlap_nm(a, b, inflate=0):
+    return not (a[2] + inflate < b[0] or b[2] + inflate < a[0] or a[3] + inflate < b[1] or b[3] + inflate < a[1])
+
+
+def _point_in_ring(p, ring):
+    inside = False
+    n = len(ring)
+    j = n - 1
+    px, py = p[0], p[1]
+    for i in range(n):
+        xi, yi = ring[i]
+        xj, yj = ring[j]
+        if (yi > py) != (yj > py) and px < (xj - xi) * (py - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _point_seg_dist_sq(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    denom = dx * dx + dy * dy
+    if denom <= 0.0:
+        return (px - ax) ** 2 + (py - ay) ** 2
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / denom))
+    rx, ry = px - (ax + t * dx), py - (ay + t * dy)
+    return rx * rx + ry * ry
+
+
+def _seg_seg_dist(a, b, c, d):
+    def orient(p, q, r):
+        v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        return (v > 0) - (v < 0)
+
+    if orient(a, b, c) != orient(a, b, d) and orient(c, d, a) != orient(c, d, b):
+        return 0.0
+    d2 = min(
+        _point_seg_dist_sq(a[0], a[1], c[0], c[1], d[0], d[1]),
+        _point_seg_dist_sq(b[0], b[1], c[0], c[1], d[0], d[1]),
+        _point_seg_dist_sq(c[0], c[1], a[0], a[1], b[0], b[1]),
+        _point_seg_dist_sq(d[0], d[1], a[0], a[1], b[0], b[1]),
+    )
+    return math.sqrt(d2)
+
+
+def _poly_poly_dist_nm(poly_a, poly_b):
+    """Exact Euclidean distance (nm) between two filled polygons (0.0 if overlapping/touching)."""
+    if not poly_a or not poly_b:
+        return float("inf")
+    if len(poly_a) >= 3 and _point_in_ring(poly_b[0], poly_a):
+        return 0.0
+    if len(poly_b) >= 3 and _point_in_ring(poly_a[0], poly_b):
+        return 0.0
+    ea = [(poly_a[i], poly_a[(i + 1) % len(poly_a)]) for i in range(len(poly_a))] if len(poly_a) > 1 else [(poly_a[0], poly_a[0])]
+    eb = [(poly_b[i], poly_b[(i + 1) % len(poly_b)]) for i in range(len(poly_b))] if len(poly_b) > 1 else [(poly_b[0], poly_b[0])]
+    best = float("inf")
+    for a0, a1 in ea:
+        for b0, b1 in eb:
+            d = _seg_seg_dist(a0, a1, b0, b1)
+            if d == 0.0:
+                return 0.0
+            if d < best:
+                best = d
+    return best
+
+
+def _poly_distance_within(polys_a, polys_b, reach_nm):
+    for pa in polys_a:
+        ba = _bbox_of_polys([pa])
+        if ba is None:
+            continue
+        for pb in polys_b:
+            bb = _bbox_of_polys([pb])
+            if bb is None or not _boxes_overlap_nm(ba, bb, reach_nm):
+                continue
+            if _poly_poly_dist_nm(pa, pb) <= reach_nm:
+                return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Board model extraction from `.kicad_pcb` + `.kicad_pro`
+# ---------------------------------------------------------------------------
+
+def _copper_sort_key(canonical_name):
+    if canonical_name == "F.Cu":
+        return (0, 0, canonical_name)
+    if canonical_name == "B.Cu":
+        return (2, 0, canonical_name)
+    m = re.fullmatch(r"In(\d+)\.Cu", canonical_name)
+    if m:
+        return (1, int(m.group(1)), canonical_name)
+    return (1, 999, canonical_name)
+
+
+def _expand_layers(patterns, copper_canonical):
+    """Expand KiCad layer specs (`*.Cu`, `F&B.Cu`, `*.Mask`, `F.Cu`, ...) to canonical layer names."""
+    out = []
+    seen = set()
+    all_masks = ("F.Mask", "B.Mask")
+
+    def add(name):
+        if name not in seen:
+            seen.add(name)
+            out.append(name)
+
+    for pat in patterns:
+        if pat == "*.Cu":
+            for l in copper_canonical:
+                add(l)
+        elif pat == "F&B.Cu":
+            for l in ("F.Cu", "B.Cu"):
+                if l in copper_canonical:
+                    add(l)
+        elif pat == "*.Mask":
+            for l in all_masks:
+                add(l)
+        elif "*" in pat or "?" in pat:
+            for l in list(copper_canonical) + list(all_masks):
+                if fnmatch.fnmatchcase(l, pat):
+                    add(l)
+        else:
+            add(pat)
+    return out
+
+
+def _read_project_json(board_path):
+    if not board_path:
+        return {}
+    pro = os.path.splitext(board_path)[0] + ".kicad_pro"
+    if not os.path.exists(pro):
+        return {}
+    try:
+        with open(pro, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _parse_at(node):
+    at = node.find("at")
+    if at is None:
+        return 0, 0, 0.0
+    return _mm_to_nm(at.num(1)), _mm_to_nm(at.num(2)), at.num(3, 0.0)
+
+
+def _parse_pts_nm(pts_node):
+    out = []
+    if pts_node is None:
+        return out
+    for c in pts_node.items[1:]:
+        if not c.is_list:
+            continue
+        if c.head == "xy":
+            out.append((_mm_to_nm(c.num(1)), _mm_to_nm(c.num(2))))
+        elif c.head == "arc":
+            s = c.find("start")
+            m = c.find("mid")
+            e = c.find("end")
+            if s and m and e:
+                arc_pts = _arc_points_nm(
+                    (_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))),
+                    (_mm_to_nm(m.num(1)), _mm_to_nm(m.num(2))),
+                    (_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))),
+                )
+                if out and arc_pts and out[-1] == arc_pts[0]:
+                    out.extend(arc_pts[1:])
+                else:
+                    out.extend(arc_pts)
+    return out
+
+
+def _stroke_width_nm(node):
+    st = node.find("stroke")
+    if st is not None:
+        w = st.find("width")
+        if w is not None:
+            return _mm_to_nm(w.num(1))
+    w = node.find("width")
+    if w is not None:
+        return _mm_to_nm(w.num(1))
+    return 0
+
+
+def _is_filled(node):
+    fill = node.find("fill")
+    if fill is None:
+        return False
+    val = fill.atom(1, "")
+    if val in ("solid", "yes"):
+        return True
+    t = fill.find("type")
+    if t is not None and t.atom(1, "") in ("solid", "yes"):
+        return True
+    return False
+
+
+def _is_hidden(node):
+    for item in node.items[1:]:
+        if not item.is_list and item.value == "hide":
+            return True
+        if item.is_list and item.head == "hide":
+            return item.atom(1, "yes") != "no"
+    eff = node.find("effects")
+    if eff is not None:
+        for item in eff.items[1:]:
+            if not item.is_list and item.value == "hide":
+                return True
+            if item.is_list and item.head == "hide":
+                return item.atom(1, "yes") != "no"
+    return False
+
+
+def _extract_net_from_node(node, nets_by_id, inline_nets):
+    """Return net name from a pad/segment/via/zone node across KiCad 6..10."""
+    net = node.find("net")
+    if net is None:
+        nn = node.find("net_name")
+        return nn.atom(1, "") if nn is not None else ""
+    if len(net.items) >= 3 and not net.items[2].is_list:
+        return net.items[2].value
+    if len(net.items) >= 2 and not net.items[1].is_list:
+        tok = net.items[1]
+        if tok.quoted or inline_nets:
+            # KiCad 10 stores `(net "GND")`; check numeric fallback if unquoted and in nets_by_id
+            if not tok.quoted and tok.value.isdigit() and int(tok.value) in nets_by_id:
+                return nets_by_id[int(tok.value)]
+            return tok.value
+        if tok.value.isdigit():
+            return nets_by_id.get(int(tok.value), "")
+        return tok.value
+    return ""
+
+
+def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_NM):
+    """Compute pad shape metadata: world polygons (nm), offset (nm), drill info, and DSN descriptors."""
+    shape_kind = pad_node.atom(3, "circle")
+    sz = pad_node.find("size")
+    w_nm = _mm_to_nm(sz.num(1)) if sz is not None else 0
+    h_nm = _mm_to_nm(sz.num(2)) if sz is not None else 0
+
+    drill_node = pad_node.find("drill")
+    drill_w = drill_h = 0
+    off_x = off_y = 0
+    is_oval_drill = False
+    if drill_node is not None:
+        idx = 1
+        if drill_node.atom(1) == "oval":
+            is_oval_drill = True
+            idx = 2
+        if idx < len(drill_node.items) and not drill_node.items[idx].is_list:
+            drill_w = _mm_to_nm(drill_node.num(idx))
+            if idx + 1 < len(drill_node.items) and not drill_node.items[idx + 1].is_list:
+                drill_h = _mm_to_nm(drill_node.num(idx + 1))
+            else:
+                drill_h = drill_w
+        off = drill_node.find("offset")
+        if off is not None:
+            off_x = _mm_to_nm(off.num(1))
+            off_y = _mm_to_nm(off.num(2))
+
+    ox_w, oy_w = kicad_rotate(off_x, off_y, pad_rot)
+    scx = int(round(pad_x + ox_w))
+    scy = int(round(pad_y + oy_w))
+
+    rratio_node = pad_node.find("roundrect_rratio")
+    rratio = rratio_node.num(1, 0.25) if rratio_node is not None else 0.25
+    chamf_ratio_node = pad_node.find("chamfer_ratio")
+    chamf_ratio = chamf_ratio_node.num(1, 0.0) if chamf_ratio_node is not None else 0.0
+    chamf_node = pad_node.find("chamfer")
+    chamfers = tuple(c.value for c in chamf_node.items[1:] if not c.is_list) if chamf_node is not None else ()
+
+    polys = []
+    dsn_shapes = []  # list of ("circle", d_um, dx_um, dy_um) | ("rect", x0, y0, x1, y1) | ("path", w, x0, y0, x1, y1) | ("polygon", [(x, y)...])
+
+    def add_primitive_shape(kind, local_w, local_h, local_cx=0, local_cy=0):
+        # All local coords are in pad-local frame (Y-down), shifted by (off_x, off_y)
+        cx_l = off_x + local_cx
+        cy_l = off_y + local_cy
+        rx_c, ry_c = kicad_rotate(cx_l, cy_l, pad_rot)
+        wcx, wcy = int(round(pad_x + rx_c)), int(round(pad_y + ry_c))
+        if kind == "circle":
+            poly = _circle_polygon_nm(wcx, wcy, local_w / 2.0, max_err_nm, outside=True)
+            if poly:
+                polys.append(poly)
+            dsn_shapes.append(("circle", local_w / 1000.0, rx_c / 1000.0, -ry_c / 1000.0))
+        elif kind == "rect":
+            hw, hh = local_w / 2.0, local_h / 2.0
+            local = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+            wpts = _transform_local_pts_nm([(x + cx_l, y + cy_l) for x, y in local], pad_x, pad_y, pad_rot)
+            polys.append(wpts)
+            rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
+            # Axis-aligned rect can use concise DSN rect, otherwise polygon
+            if abs(pad_rot % 90.0) < 1e-6:
+                xs = [p[0] for p in rel_um]
+                ys = [p[1] for p in rel_um]
+                dsn_shapes.append(("rect", min(xs), min(ys), max(xs), max(ys)))
+            else:
+                dsn_shapes.append(("polygon", rel_um))
+        elif kind == "oval":
+            local = _oval_local_nm(local_w, local_h, max_err_nm)
+            wpts = _transform_local_pts_nm([(x + cx_l, y + cy_l) for x, y in local], pad_x, pad_y, pad_rot)
+            if wpts:
+                polys.append(wpts)
+            minor = min(local_w, local_h)
+            if local_w >= local_h:
+                half = (local_w - local_h) / 2.0
+                a_l, b_l = (-half + cx_l, cy_l), (half + cx_l, cy_l)
+            else:
+                half = (local_h - local_w) / 2.0
+                a_l, b_l = (cx_l, -half + cy_l), (cx_l, half + cy_l)
+            ax, ay = kicad_rotate(a_l[0], a_l[1], pad_rot)
+            bx, by = kicad_rotate(b_l[0], b_l[1], pad_rot)
+            dsn_shapes.append(("path", minor / 1000.0, ax / 1000.0, -ay / 1000.0, bx / 1000.0, -by / 1000.0))
+        elif kind == "roundrect":
+            local = _roundrect_local_nm(local_w, local_h, rratio, chamf_ratio, chamfers, max_err_nm)
+            wpts = _transform_local_pts_nm([(x + cx_l, y + cy_l) for x, y in local], pad_x, pad_y, pad_rot)
+            if wpts:
+                polys.append(wpts)
+                rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
+                dsn_shapes.append(("polygon", rel_um))
+        elif kind == "trapezoid":
+            delta = pad_node.find("rect_delta")
+            dx = _mm_to_nm(delta.num(1)) / 2.0 if delta is not None else 0.0
+            dy = _mm_to_nm(delta.num(2)) / 2.0 if delta is not None else 0.0
+            hw, hh = local_w / 2.0, local_h / 2.0
+            local = [(-hw - dy, -hh - dx), (hw + dy, -hh + dx), (hw - dy, hh - dx), (-hw + dy, hh + dx)]
+            wpts = _transform_local_pts_nm([(x + cx_l, y + cy_l) for x, y in local], pad_x, pad_y, pad_rot)
+            polys.append(wpts)
+            rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
+            dsn_shapes.append(("polygon", rel_um))
+
+    if shape_kind == "custom":
+        opts = pad_node.find("options")
+        anchor = "rect"
+        if opts is not None:
+            anc = opts.find("anchor")
+            if anc is not None:
+                anchor = anc.atom(1, "rect")
+        if w_nm > 0 and h_nm > 0:
+            add_primitive_shape("circle" if anchor == "circle" else "rect", w_nm, h_nm)
+        prims = pad_node.find("primitives")
+        if prims is not None:
+            for pr in prims.items[1:]:
+                if not pr.is_list:
+                    continue
+                if pr.head == "gr_poly":
+                    lpts = _parse_pts_nm(pr.find("pts"))
+                    if len(lpts) >= 3:
+                        wpts = _transform_local_pts_nm([(x + off_x, y + off_y) for x, y in lpts], pad_x, pad_y, pad_rot)
+                        polys.append(wpts)
+                        rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
+                        dsn_shapes.append(("polygon", rel_um))
+                elif pr.head == "gr_line":
+                    s, e = pr.find("start"), pr.find("end")
+                    w = _stroke_width_nm(pr)
+                    if s and e:
+                        a = (_mm_to_nm(s.num(1)) + off_x, _mm_to_nm(s.num(2)) + off_y)
+                        b = (_mm_to_nm(e.num(1)) + off_x, _mm_to_nm(e.num(2)) + off_y)
+                        ax, ay = kicad_rotate(a[0], a[1], pad_rot)
+                        bx, by = kicad_rotate(b[0], b[1], pad_rot)
+                        pa = (int(round(pad_x + ax)), int(round(pad_y + ay)))
+                        pb = (int(round(pad_x + bx)), int(round(pad_y + by)))
+                        cpoly = _capsule_polygon_nm(pa, pb, max(w, 1000) / 2.0, max_err_nm)
+                        if cpoly:
+                            polys.append(cpoly)
+                        dsn_shapes.append(("path", max(w, 1000) / 1000.0, ax / 1000.0, -ay / 1000.0, bx / 1000.0, -by / 1000.0))
+                elif pr.head == "gr_circle":
+                    c, e = pr.find("center"), pr.find("end")
+                    if c and e:
+                        cx, cy = _mm_to_nm(c.num(1)), _mm_to_nm(c.num(2))
+                        ex, ey = _mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))
+                        rad = math.hypot(ex - cx, ey - cy)
+                        add_primitive_shape("circle", 2.0 * rad, 2.0 * rad, cx, cy)
+                elif pr.head == "gr_rect":
+                    s, e = pr.find("start"), pr.find("end")
+                    if s and e:
+                        x0, y0 = _mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))
+                        x1, y1 = _mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))
+                        local = [(x0 + off_x, y0 + off_y), (x1 + off_x, y0 + off_y),
+                                 (x1 + off_x, y1 + off_y), (x0 + off_x, y1 + off_y)]
+                        wpts = _transform_local_pts_nm(local, pad_x, pad_y, pad_rot)
+                        polys.append(wpts)
+                        rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
+                        dsn_shapes.append(("polygon", rel_um))
+    else:
+        if w_nm > 0 and h_nm > 0:
+            add_primitive_shape(shape_kind if shape_kind in ("circle", "rect", "oval", "roundrect", "trapezoid") else "rect",
+                                w_nm, h_nm)
+
+    # Hole endpoints for HR_PAD_V1 local pad clearances
+    hole_seg = None
+    if drill_w > 0:
+        minor = min(drill_w, drill_h) if drill_h > 0 else drill_w
+        if is_oval_drill and drill_h > 0 and abs(drill_w - drill_h) > 1:
+            if drill_w > drill_h:
+                half = (drill_w - drill_h) / 2.0
+                a_l, b_l = (-half, 0.0), (half, 0.0)
+            else:
+                half = (drill_h - drill_w) / 2.0
+                a_l, b_l = (0.0, -half), (0.0, half)
+            ax, ay = kicad_rotate(a_l[0], a_l[1], pad_rot)
+            bx, by = kicad_rotate(b_l[0], b_l[1], pad_rot)
+            hole_seg = (minor, (int(round(pad_x + ax)), int(round(pad_y + ay))),
+                        (int(round(pad_x + bx)), int(round(pad_y + by))))
+        else:
+            hole_seg = (minor, (pad_x, pad_y), (pad_x, pad_y))
+
+    return {
+        "shape_kind": shape_kind,
+        "size_nm": (w_nm, h_nm),
+        "shape_center_nm": (scx, scy),
+        "offset_nm": (off_x, off_y),
+        "drill_nm": (drill_w, drill_h),
+        "hole_seg": hole_seg,
+        "polys": polys,
+        "bbox": _bbox_of_polys(polys),
+        "dsn_shapes": dsn_shapes,
+    }
+
+
+def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM):
+    """Convert a board (`gr_*`) or footprint (`fp_*` / `property`) graphic into world nm polygons."""
+    tag = node.head
+    is_fp = tag.startswith("fp_") or tag == "property"
+
+    def to_world(x_nm, y_nm):
+        if not is_fp:
+            return (int(round(x_nm)), int(round(y_nm)))
+        rx, ry = kicad_rotate(x_nm, y_nm, frot)
+        return (int(round(fx + rx)), int(round(fy + ry)))
+
+    sw = _stroke_width_nm(node)
+    half_sw = sw / 2.0
+
+    if tag in ("gr_poly", "fp_poly"):
+        pts = [to_world(x, y) for x, y in _parse_pts_nm(node.find("pts"))]
+        return [pts] if len(pts) >= 3 else []
+
+    if tag in ("gr_rect", "fp_rect"):
+        s, e = node.find("start"), node.find("end")
+        if not (s and e):
+            return []
+        x0, y0 = _mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))
+        x1, y1 = _mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))
+        if _is_filled(node) or sw <= 0:
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            return [[to_world(x, y) for x, y in corners]]
+        corners = [to_world(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+        polys = []
+        for i in range(4):
+            c = _capsule_polygon_nm(corners[i], corners[(i + 1) % 4], half_sw, error_nm)
+            if c:
+                polys.append(c)
+        return polys
+
+    if tag in ("gr_line", "fp_line"):
+        s, e = node.find("start"), node.find("end")
+        if not (s and e):
+            return []
+        a = to_world(_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2)))
+        b = to_world(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
+        r = half_sw if half_sw > 0 else 5000.0
+        c = _capsule_polygon_nm(a, b, r, error_nm)
+        return [c] if c else []
+
+    if tag in ("gr_arc", "fp_arc"):
+        s, m, e = node.find("start"), node.find("mid"), node.find("end")
+        if not (s and m and e):
+            return []
+        a = to_world(_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2)))
+        mid = to_world(_mm_to_nm(m.num(1)), _mm_to_nm(m.num(2)))
+        b = to_world(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
+        pts = _arc_points_nm(a, mid, b, error_nm)
+        r = half_sw if half_sw > 0 else 5000.0
+        polys = []
+        for p0, p1 in zip(pts, pts[1:]):
+            c = _capsule_polygon_nm(p0, p1, r, error_nm)
+            if c:
+                polys.append(c)
+        return polys
+
+    if tag in ("gr_circle", "fp_circle"):
+        c, e = node.find("center"), node.find("end")
+        if not (c and e):
+            return []
+        cw = to_world(_mm_to_nm(c.num(1)), _mm_to_nm(c.num(2)))
+        ew = to_world(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
+        rad = math.hypot(ew[0] - cw[0], ew[1] - cw[1])
+        if _is_filled(node) or sw <= 0:
+            poly = _circle_polygon_nm(cw[0], cw[1], rad + half_sw, error_nm, outside=True)
+            return [poly] if poly else []
+        # Stroked hollow circle: approximate with ring of capsules so interior stays open
+        pts = _circle_polygon_nm(cw[0], cw[1], rad, error_nm, outside=False)
+        polys = []
+        for i in range(len(pts)):
+            cap = _capsule_polygon_nm(pts[i], pts[(i + 1) % len(pts)], half_sw, error_nm)
+            if cap:
+                polys.append(cap)
+        return polys
+
+    if tag in ("gr_text", "gr_text_box", "fp_text", "property"):
+        if tag == "gr_text_box":
+            s, e = node.find("start"), node.find("end")
+            if s and e:
+                x0, y0 = _mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))
+                x1, y1 = _mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))
+                return [[to_world(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]]
+        if tag == "gr_text":
+            text = node.atom(1, "")
+        else:
+            text = node.atom(2, "")
+        if not text.strip():
+            return []
+        tx, ty, trot = _parse_at(node)
+        eff = node.find("effects")
+        sx = sy = 1_000_000  # 1 mm default
+        thick = 150_000
+        justify = set()
+        if eff is not None:
+            font = eff.find("font")
+            if font is not None:
+                sz = font.find("size")
+                if sz is not None:
+                    sx = _mm_to_nm(sz.num(1, 1.0))
+                    sy = _mm_to_nm(sz.num(2, 1.0))
+                th = font.find("thickness")
+                if th is not None:
+                    thick = _mm_to_nm(th.num(1, 0.15))
+            jst = eff.find("justify")
+            if jst is not None:
+                justify = {c.value for c in jst.items[1:] if not c.is_list}
+        lines = text.splitlines() or [text]
+        max_chars = max((len(l) for l in lines), default=1)
+        # Conservative bounding box around KiCad's stroke font (glyph advance ~0.85 * sx,
+        # descender/ascender + stroke padding so tracks never violate copper text clearance).
+        pad_nm = thick + int(0.15 * max(sx, sy))
+        width_nm = int(max_chars * sx * 0.92) + 2 * pad_nm
+        line_pitch = int(sy * 1.55)
+        height_nm = int(sy + (len(lines) - 1) * line_pitch) + 2 * pad_nm
+        if "left" in justify:
+            x0, x1 = -pad_nm, width_nm - pad_nm
+        elif "right" in justify:
+            x0, x1 = -width_nm + pad_nm, pad_nm
+        else:
+            x0, x1 = -width_nm / 2.0, width_nm / 2.0
+        if "top" in justify:
+            y0, y1 = -pad_nm, height_nm - pad_nm
+        elif "bottom" in justify:
+            y0, y1 = -height_nm + pad_nm, pad_nm
+        else:
+            y0, y1 = -height_nm / 2.0, height_nm / 2.0
+        # For mirror text (e.g. B.Cu), horizontal justification flips.
+        if "mirror" in justify and ("left" in justify or "right" in justify):
+            x0, x1 = -x1, -x0
+        world_origin = to_world(tx, ty)
+        # Footprint text rotation is stored in board frame in KiCad; board text is in board frame.
+        corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        return [_transform_local_pts_nm(corners, world_origin[0], world_origin[1], trot)]
+
+    return []
+
+
+def _chain_edge_cuts(closed_rings, open_polylines, tol_nm=_CHAIN_TOL_NM):
+    """Chain open Edge.Cuts segments/arcs into closed rings and classify (outers, holes)."""
+    rings = [list(r) for r in closed_rings if len(r) >= 3]
+    remaining = [list(p) for p in open_polylines if len(p) >= 2]
+
+    def dist(a, b):
+        return math.hypot(a[0] - b[0], a[1] - b[1])
+
+    while remaining:
+        chain = remaining.pop(0)
+        progressed = True
+        while progressed:
+            progressed = False
+            if len(chain) >= 3 and dist(chain[0], chain[-1]) <= tol_nm:
+                break
+            best_idx = -1
+            best_d = tol_nm + 1.0
+            best_mode = None  # ("end_start", "end_end", "start_end", "start_start")
+            for idx, seg in enumerate(remaining):
+                for mode, p_a, p_b in (
+                    ("end_start", chain[-1], seg[0]),
+                    ("end_end", chain[-1], seg[-1]),
+                    ("start_end", chain[0], seg[-1]),
+                    ("start_start", chain[0], seg[0]),
+                ):
+                    d = dist(p_a, p_b)
+                    if d < best_d:
+                        best_d = d
+                        best_idx = idx
+                        best_mode = mode
+                        if d == 0.0:
+                            break
+                if best_d == 0.0:
+                    break
+            if best_idx >= 0 and best_d <= tol_nm:
+                seg = remaining.pop(best_idx)
+                if best_mode == "end_start":
+                    chain.extend(seg[1:])
+                elif best_mode == "end_end":
+                    chain.extend(reversed(seg[:-1]))
+                elif best_mode == "start_end":
+                    chain = seg[:-1] + chain
+                else:
+                    chain = list(reversed(seg[1:])) + chain
+                progressed = True
+        if len(chain) >= 3 and dist(chain[0], chain[-1]) <= tol_nm:
+            if chain[0] == chain[-1]:
+                chain = chain[:-1]
+            if len(chain) >= 3:
+                rings.append(chain)
+
+    # Deduplicate closing vertex if present
+    clean = []
+    for r in rings:
+        pts = list(r)
+        if len(pts) >= 2 and pts[0] == pts[-1]:
+            pts.pop()
+        if len(pts) >= 3:
+            clean.append(pts)
+
+    # Classify outers vs holes by nesting depth
+    outers, holes = [], []
+    for i, r in enumerate(clean):
+        depth = 0
+        probe = r[0]
+        for j, other in enumerate(clean):
+            if i == j:
+                continue
+            if _point_in_ring(probe, other):
+                depth += 1
+        if depth % 2 == 0:
+            outers.append(r)
+        else:
+            holes.append(r)
+    return outers, holes
+
+
+def _collect_edge_cuts(root):
+    """Extract (outers, holes) in nm from board and footprint Edge.Cuts drawings."""
+    closed = []
+    opens = []
+
+    def take_node(node, fx=0, fy=0, frot=0.0, is_fp=False):
+        layer_n = node.find("layer")
+        if layer_n is None or layer_n.atom(1) != "Edge.Cuts":
+            return
+        tag = node.head
+
+        def tw(x, y):
+            if not is_fp:
+                return (int(round(x)), int(round(y)))
+            rx, ry = kicad_rotate(x, y, frot)
+            return (int(round(fx + rx)), int(round(fy + ry)))
+
+        if tag in ("gr_rect", "fp_rect"):
+            s, e = node.find("start"), node.find("end")
+            if s and e:
+                x0, y0 = _mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))
+                x1, y1 = _mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))
+                closed.append([tw(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
+        elif tag in ("gr_poly", "fp_poly"):
+            pts = [tw(x, y) for x, y in _parse_pts_nm(node.find("pts"))]
+            if len(pts) >= 3:
+                closed.append(pts)
+        elif tag in ("gr_circle", "fp_circle"):
+            c, e = node.find("center"), node.find("end")
+            if c and e:
+                cw = tw(_mm_to_nm(c.num(1)), _mm_to_nm(c.num(2)))
+                ew = tw(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
+                rad = math.hypot(ew[0] - cw[0], ew[1] - cw[1])
+                poly = _circle_polygon_nm(cw[0], cw[1], rad, OFF_BOARD_ARC_NM, outside=False)
+                if len(poly) >= 3:
+                    closed.append(poly)
+        elif tag in ("gr_line", "fp_line"):
+            s, e = node.find("start"), node.find("end")
+            if s and e:
+                a = tw(_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2)))
+                b = tw(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
+                if a != b:
+                    opens.append([a, b])
+        elif tag in ("gr_arc", "fp_arc"):
+            s, m, e = node.find("start"), node.find("mid"), node.find("end")
+            if s and m and e:
+                a = tw(_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2)))
+                mid = tw(_mm_to_nm(m.num(1)), _mm_to_nm(m.num(2)))
+                b = tw(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
+                pts = _arc_points_nm(a, mid, b, GRAPHIC_ARC_NM)
+                if len(pts) >= 2:
+                    opens.append(pts)
+
+    for child in root.items[1:]:
+        if not child.is_list:
+            continue
+        if child.head in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly"):
+            take_node(child)
+        elif child.head in ("footprint", "module"):
+            fx, fy, frot = _parse_at(child)
+            for fc in child.items[1:]:
+                if fc.is_list and fc.head in ("fp_line", "fp_rect", "fp_arc", "fp_circle", "fp_poly"):
+                    take_node(fc, fx, fy, frot, is_fp=True)
+
+    return _chain_edge_cuts(closed, opens)
+
+
+def _footprint_reference(fp_node):
+    for c in fp_node.items[1:]:
+        if not c.is_list:
+            continue
+        if c.head == "property" and c.atom(1) == "Reference":
+            return c.atom(2, "")
+        if c.head == "fp_text" and c.atom(1) == "reference":
+            return c.atom(2, "")
+    return ""
+
+
+def _footprint_value(fp_node):
+    for c in fp_node.items[1:]:
+        if not c.is_list:
+            continue
+        if c.head == "property" and c.atom(1) == "Value":
+            return c.atom(2, "")
+        if c.head == "fp_text" and c.atom(1) == "value":
+            return c.atom(2, "")
+    return ""
+
+
+def _footprint_allows_mask_bridges(fp_node):
+    attr = fp_node.find("attr")
+    if attr is not None:
+        if any(not c.is_list and c.value == "allow_soldermask_bridges" for c in attr.items[1:]):
+            return True
+    for c in fp_node.items[1:]:
+        if c.is_list and c.head == "allow_soldermask_bridges":
+            return c.atom(1, "yes") != "no"
+    return False
+
+
+def _zone_is_temporary_keepout(zone_node):
+    name_n = zone_node.find("name")
+    if name_n is None:
+        return False
+    name = name_n.atom(1, "")
+    if not name.startswith(TMP_KEEPOUT + ":"):
+        return False
+    uid_n = zone_node.find("uuid") or zone_node.find("tstamp")
+    if uid_n is None:
+        return True
+    return name == TMP_KEEPOUT + ":" + uid_n.atom(1, "")
+
+
+def _zone_keepout_flags(zone_node):
+    """Return (is_rule_area, disallow_tracks, disallow_vias)."""
+    ko = zone_node.find("keepout")
+    if ko is None:
+        return False, False, False
+    tracks = ko.find("tracks")
+    vias = ko.find("vias")
+    no_tracks = tracks is not None and tracks.atom(1) == "not_allowed"
+    no_vias = vias is not None and vias.atom(1) == "not_allowed"
+    return True, no_tracks, no_vias
+
+
+def _zone_layers(zone_node, copper_canonical):
+    ln = zone_node.find("layers")
+    if ln is not None:
+        pats = [c.value for c in ln.items[1:] if not c.is_list]
+        return [l for l in _expand_layers(pats, copper_canonical) if l in copper_canonical]
+    l1 = zone_node.find("layer")
+    if l1 is not None:
+        return [l for l in _expand_layers([l1.atom(1)], copper_canonical) if l in copper_canonical]
+    return []
+
+
+def _parse_net_classes(pro, board_nets):
+    """Resolve KiCad `.kicad_pro` net classes -> (default_class, {net_name: class_dict}, all_classes)."""
+    ns = pro.get("net_settings", {}) if isinstance(pro, dict) else {}
+    raw_classes = ns.get("classes") or []
+    classes_by_name = {}
+    for c in raw_classes:
+        name = c.get("name")
+        if not name:
+            continue
+        classes_by_name[name] = {
+            "name": name,
+            "track_width_um": float(c.get("track_width", 0.25)) * 1000.0,
+            "clearance_um": float(c.get("clearance", 0.2)) * 1000.0,
+            "via_diameter_um": float(c.get("via_diameter", 0.8)) * 1000.0,
+            "via_drill_um": float(c.get("via_drill", 0.4)) * 1000.0,
+            "priority": c.get("priority", 2147483647),
+        }
+    default_cls = classes_by_name.get("Default") or {
+        "name": "Default",
+        "track_width_um": 250.0,
+        "clearance_um": 200.0,
+        "via_diameter_um": 800.0,
+        "via_drill_um": 400.0,
+        "priority": 2147483647,
+    }
+    classes_by_name.setdefault("Default", default_cls)
+
+    assignments = ns.get("netclass_assignments") or {}
+    patterns = ns.get("netclass_patterns") or []
+
+    def match_pattern(net_name, pat):
+        if not pat:
+            return False
+        if pat == net_name or fnmatch.fnmatchcase(net_name, pat):
+            return True
+        # KiCad also allows regular expressions in netclass_patterns when enclosed or using regex syntax
+        try:
+            if re.fullmatch(pat, net_name):
+                return True
+        except re.error:
+            pass
+        return False
+
+    net_to_classes = {}
+    for net_name in board_nets:
+        matched = []
+        direct = assignments.get(net_name)
+        if isinstance(direct, str) and direct in classes_by_name:
+            matched.append(direct)
+        elif isinstance(direct, list):
+            for cname in direct:
+                if cname in classes_by_name and cname not in matched:
+                    matched.append(cname)
+        for entry in patterns:
+            cname = entry.get("netclass")
+            pat = entry.get("pattern", "")
+            if cname in classes_by_name and match_pattern(net_name, pat) and cname not in matched:
+                matched.append(cname)
+        non_default = [c for c in matched if c != "Default"]
+        net_to_classes[net_name] = non_default if non_default else ["Default"]
+
+    return default_cls, net_to_classes, classes_by_name
+
+
+def parse_board(text, board_path=None):
+    """Parse a `.kicad_pcb` text (and optional sibling `.kicad_pro`) into a structured dict."""
+    roots = parse_sexpr(text)
+    if not roots or roots[0].head != "kicad_pcb":
+        raise ValueError("not a KiCad .kicad_pcb file")
+    root = roots[0]
+
+    ver_n = root.find("version")
+    version = int(ver_n.num(1, 20240101)) if ver_n is not None else 20240101
+
+    # Layers
+    layers_node = root.find("layers")
+    copper_layers = []  # [{"id", "canonical", "type", "dsn_name", "is_power"}]
+    all_layer_aliases = {}
+    if layers_node is not None:
+        for entry in layers_node.items[1:]:
+            if not entry.is_list or len(entry.items) < 3:
+                continue
+            lid = int(entry.num(0, -1))
+            canon = entry.atom(1)
+            ltype = entry.atom(2)
+            alias = entry.atom(3, "")
+            dsn_name = alias if alias else canon
+            all_layer_aliases[canon] = dsn_name
+            if canon.endswith(".Cu") or ltype in ("signal", "power", "mixed", "jumper"):
+                copper_layers.append({
+                    "id": lid,
+                    "canonical": canon,
+                    "type": ltype,
+                    "dsn_name": dsn_name,
+                    "is_power": ltype == "power",
+                })
+    copper_layers.sort(key=lambda l: _copper_sort_key(l["canonical"]))
+    copper_canonical = [l["canonical"] for l in copper_layers]
+    canonical_to_dsn = {l["canonical"]: l["dsn_name"] for l in copper_layers}
+    dsn_to_canonical = {}
+    for l in copper_layers:
+        dsn_to_canonical[l["dsn_name"]] = l["canonical"]
+        dsn_to_canonical[l["canonical"]] = l["canonical"]
+
+    # Nets
+    nets_by_id = {}
+    nets_by_name = {}
+    top_net_nodes = root.find_all("net")
+    for nn in top_net_nodes:
+        if len(nn.items) >= 3 and nn.atom(1).isdigit():
+            nid = int(nn.atom(1))
+            nname = nn.atom(2)
+            nets_by_id[nid] = nname
+            nets_by_name[nname] = nid
+    inline_nets = version >= 20260000 or not top_net_nodes
+
+    # Design settings from (setup ...) and .kicad_pro
+    pro = _read_project_json(board_path)
+    setup_n = root.find("setup")
+    board_rules = pro.get("board", {}).get("design_settings", {}).get("rules", {}) if isinstance(pro, dict) else {}
+    board_defaults = pro.get("board", {}).get("design_settings", {}).get("defaults", {}) if isinstance(pro, dict) else {}
+
+    def _rule_nm(pro_key, setup_key=None, default_mm=0.0):
+        if pro_key in board_rules and board_rules[pro_key] is not None:
+            return _mm_to_nm(board_rules[pro_key])
+        if setup_key and setup_n is not None:
+            sn = setup_n.find(setup_key)
+            if sn is not None:
+                return _mm_to_nm(sn.num(1, default_mm))
+        return _mm_to_nm(default_mm)
+
+    sm_to_cu_nm = _rule_nm("solder_mask_to_copper_clearance", "solder_mask_to_copper_clearance", 0.0)
+    sm_min_web_nm = _rule_nm("solder_mask_min_width", "solder_mask_min_width", 0.0)
+    sm_expansion_nm = _rule_nm("solder_mask_clearance", "pad_to_mask_clearance", 0.0)
+    min_clearance_nm = _rule_nm("min_clearance", None, 0.0)
+    tent_front = bool(board_defaults.get("tent_vias_front", False))
+    tent_back = bool(board_defaults.get("tent_vias_back", False))
+    if setup_n is not None:
+        tvf = setup_n.find("tent_vias_front")
+        if tvf is not None:
+            tent_front = tvf.atom(1) == "yes"
+        tvb = setup_n.find("tent_vias_back")
+        if tvb is not None:
+            tent_back = tvb.atom(1) == "yes"
+
+    # Footprints and pads
+    footprints = []
+    all_pads = []
+    net_order = [n for _, n in sorted(nets_by_id.items()) if n]
+    seen_nets = set(net_order)
+    for child in root.items[1:]:
+        if not child.is_list or child.head not in ("footprint", "module"):
+            continue
+        fx, fy, frot = _parse_at(child)
+        layer_n = child.find("layer")
+        fp_layer = layer_n.atom(1, "F.Cu") if layer_n is not None else "F.Cu"
+        ref = _footprint_reference(child)
+        val = _footprint_value(child)
+        lib_id = child.atom(1, "")
+        allow_sm_bridges = _footprint_allows_mask_bridges(child)
+        fp_pads = []
+        pin_seen = defaultdict(int)
+        for pnode in child.find_all("pad"):
+            pnum = pnode.atom(1, "")
+            ptype = pnode.atom(2, "thru_hole")
+            px_l, py_l, prot = _parse_at(pnode)
+            rx, ry = kicad_rotate(px_l, py_l, frot)
+            wx, wy = int(round(fx + rx)), int(round(fy + ry))
+            ln = pnode.find("layers")
+            raw_layers = [c.value for c in ln.items[1:] if not c.is_list] if ln is not None else []
+            exp_layers = _expand_layers(raw_layers, copper_canonical)
+            cu_layers = [l for l in exp_layers if l in copper_canonical]
+            mask_layers = [l for l in exp_layers if l in ("F.Mask", "B.Mask")]
+            net_name = _extract_net_from_node(pnode, nets_by_id, inline_nets)
+            if net_name and net_name not in seen_nets:
+                seen_nets.add(net_name)
+                net_order.append(net_name)
+            uid_n = pnode.find("uuid") or pnode.find("tstamp")
+            uid = uid_n.atom(1, "") if uid_n is not None else ""
+            lclr_n = pnode.find("clearance")
+            local_clr_nm = _mm_to_nm(lclr_n.num(1, 0.0)) if lclr_n is not None else 0
+            sm_exp_n = pnode.find("solder_mask_margin")
+            pad_sm_exp_nm = _mm_to_nm(sm_exp_n.num(1, 0.0)) if sm_exp_n is not None else sm_expansion_nm
+            shape_info = _parse_pad_shapes(pnode, wx, wy, prot)
+
+            # Unique pin id inside image (KiCad appends @1, @2 for duplicate pin numbers)
+            if pnum:
+                occ = pin_seen[pnum]
+                pin_seen[pnum] += 1
+                dsn_pin = pnum if occ == 0 else f"{pnum}@{occ}"
+            else:
+                dsn_pin = ""
+
+            pad_rec = {
+                "node": pnode,
+                "ref": ref,
+                "number": pnum,
+                "dsn_pin": dsn_pin,
+                "type": ptype,
+                "pos_nm": (wx, wy),
+                "rot_deg": prot,
+                "cu_layers": cu_layers,
+                "mask_layers": mask_layers,
+                "net": net_name,
+                "uuid": uid,
+                "local_clearance_nm": local_clr_nm,
+                "solder_mask_expansion_nm": pad_sm_exp_nm,
+                "shape": shape_info,
+            }
+            fp_pads.append(pad_rec)
+            all_pads.append(pad_rec)
+
+        footprints.append({
+            "node": child,
+            "lib_id": lib_id,
+            "ref": ref,
+            "value": val,
+            "layer": fp_layer,
+            "pos_nm": (fx, fy),
+            "rot_deg": frot,
+            "allow_sm_bridges": allow_sm_bridges,
+            "pads": fp_pads,
+        })
+
+    # Tracks and vias
+    tracks = []
+    vias = []
+    for child in root.items[1:]:
+        if not child.is_list:
+            continue
+        if child.head == "segment":
+            s, e = child.find("start"), child.find("end")
+            w, l = child.find("width"), child.find("layer")
+            if not (s and e and w and l):
+                continue
+            net_name = _extract_net_from_node(child, nets_by_id, inline_nets)
+            if net_name:
+                seen_nets.add(net_name)
+            tracks.append({
+                "kind": "segment",
+                "node": child,
+                "start_nm": (_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))),
+                "end_nm": (_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))),
+                "width_nm": _mm_to_nm(w.num(1)),
+                "layer": l.atom(1),
+                "net": net_name,
+                "locked": _is_locked(child),
+            })
+        elif child.head == "arc":
+            s, m, e = child.find("start"), child.find("mid"), child.find("end")
+            w, l = child.find("width"), child.find("layer")
+            if not (s and m and e and w and l):
+                continue
+            net_name = _extract_net_from_node(child, nets_by_id, inline_nets)
+            if net_name:
+                seen_nets.add(net_name)
+            tracks.append({
+                "kind": "arc",
+                "node": child,
+                "start_nm": (_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))),
+                "mid_nm": (_mm_to_nm(m.num(1)), _mm_to_nm(m.num(2))),
+                "end_nm": (_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))),
+                "width_nm": _mm_to_nm(w.num(1)),
+                "layer": l.atom(1),
+                "net": net_name,
+                "locked": _is_locked(child),
+            })
+        elif child.head == "via":
+            at = child.find("at")
+            sz = child.find("size")
+            dr = child.find("drill")
+            ln = child.find("layers")
+            if not (at and sz):
+                continue
+            net_name = _extract_net_from_node(child, nets_by_id, inline_nets)
+            if net_name:
+                seen_nets.add(net_name)
+            v_layers = [c.value for c in ln.items[1:] if not c.is_list] if ln is not None else [copper_canonical[0], copper_canonical[-1]]
+            vias.append({
+                "node": child,
+                "pos_nm": (_mm_to_nm(at.num(1)), _mm_to_nm(at.num(2))),
+                "size_nm": _mm_to_nm(sz.num(1)),
+                "drill_nm": _mm_to_nm(dr.num(1)) if dr is not None else 0,
+                "layers": v_layers,
+                "net": net_name,
+                "locked": _is_locked(child),
+            })
+
+    # Zones
+    zones = []
+    for child in root.find_all("zone"):
+        is_rule, no_tracks, no_vias = _zone_keepout_flags(child)
+        z_layers = _zone_layers(child, copper_canonical)
+        net_name = _extract_net_from_node(child, nets_by_id, inline_nets)
+        if net_name:
+            seen_nets.add(net_name)
+        poly_n = child.find("polygon")
+        outline = _parse_pts_nm(poly_n.find("pts")) if poly_n is not None else []
+        filled = []
+        for fp in child.find_all("filled_polygon"):
+            fl = fp.find("layer")
+            flayer = fl.atom(1) if fl is not None else (z_layers[0] if z_layers else "")
+            fpts = _parse_pts_nm(fp.find("pts"))
+            if len(fpts) >= 3:
+                filled.append((flayer, fpts))
+        zones.append({
+            "node": child,
+            "is_rule_area": is_rule,
+            "is_temp_keepout": _zone_is_temporary_keepout(child),
+            "no_tracks": no_tracks,
+            "no_vias": no_vias,
+            "layers": z_layers,
+            "net": net_name,
+            "outline": outline,
+            "filled_polygons": filled,
+        })
+
+    outers, holes = _collect_edge_cuts(root)
+    default_cls, net_to_classes, classes_by_name = _parse_net_classes(pro, sorted(n for n in seen_nets if n))
+    min_class_clr_nm = min((int(round(c["clearance_um"] * 1000.0)) for c in classes_by_name.values()), default=0)
+    copper_floor_nm = max(min_clearance_nm, min_class_clr_nm)
+
+    return {
+        "text": text,
+        "root": root,
+        "version": version,
+        "inline_nets": inline_nets,
+        "copper_layers": copper_layers,
+        "copper_canonical": copper_canonical,
+        "canonical_to_dsn": canonical_to_dsn,
+        "dsn_to_canonical": dsn_to_canonical,
+        "all_layer_aliases": all_layer_aliases,
+        "nets_by_id": nets_by_id,
+        "nets_by_name": nets_by_name,
+        "net_order": net_order,
+        "footprints": footprints,
+        "pads": all_pads,
+        "tracks": tracks,
+        "vias": vias,
+        "zones": zones,
+        "outers": outers,
+        "holes": holes,
+        "pro": pro,
+        "default_class": default_cls,
+        "net_to_classes": net_to_classes,
+        "classes_by_name": classes_by_name,
+        "design_settings": {
+            "solder_mask_to_copper_clearance_nm": sm_to_cu_nm,
+            "solder_mask_min_width_nm": sm_min_web_nm,
+            "solder_mask_expansion_nm": sm_expansion_nm,
+            "copper_floor_nm": copper_floor_nm,
+            "tent_vias_front": tent_front,
+            "tent_vias_back": tent_back,
+        },
+    }
+
+
+def _is_locked(node):
+    for item in node.items[1:]:
+        if not item.is_list and item.value == "locked":
+            return True
+        if item.is_list and item.head == "locked":
+            return item.atom(1, "yes") != "no"
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Lossless `.kicad_pcb` span editing
+# ---------------------------------------------------------------------------
+
+def _apply_span_edits(text, edits):
+    """Apply non-overlapping `(start, end, replacement)` edits to `text`."""
+    if not edits:
+        return text
+    ordered = sorted(edits, key=lambda e: (e[0], e[1]))
+    parts = []
+    pos = 0
+    for start, end, repl in ordered:
+        if start < pos:
+            raise ValueError("overlapping span edits")
+        parts.append(text[pos:start])
+        parts.append(repl)
+        pos = end
+    parts.append(text[pos:])
+    return "".join(parts)
+
+
+def _node_removal_span(text, node):
+    """Return `(start, end)` removing `node` plus its leading line indent and trailing newline."""
+    start = node.start
+    end = node.end
+    line_start = text.rfind("\n", 0, start)
+    prefix_start = 0 if line_start < 0 else line_start + 1
+    if text[prefix_start:start].strip() == "":
+        start = prefix_start
+    if end < len(text) and text[end] == "\r":
+        end += 1
+    if end < len(text) and text[end] == "\n":
+        end += 1
+    return start, end
+
+
+# ---------------------------------------------------------------------------
+# Graphic keepouts (copper graphics and solder-mask openings, no pcbnew)
+# ---------------------------------------------------------------------------
+
+def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
+    """Pure-Python equivalent of `kicad_roundtrip.graphic_keepouts`."""
+    cu_set = set(board["copper_canonical"])
+    mask_to_cu = {"F.Mask": "F.Cu", "B.Mask": "B.Cu"}
+    ds = board["design_settings"]
+    sm_to_cu = ds["solder_mask_to_copper_clearance_nm"]
+    sm_web = ds["solder_mask_min_width_nm"]
+    sm_exp_default = ds["solder_mask_expansion_nm"]
+    copper_floor = ds["copper_floor_nm"]
+
+    # Collect all candidate graphic nodes: (node, fp_or_None, layers)
+    graphics = []
+    root = board["root"]
+    for child in root.items[1:]:
+        if child.is_list and child.head in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly", "gr_text", "gr_text_box"):
+            if _is_hidden(child):
+                continue
+            ln = child.find("layer")
+            if ln is not None:
+                graphics.append((child, None, [ln.atom(1)]))
+    for fp in board["footprints"]:
+        for fc in fp["node"].items[1:]:
+            if not fc.is_list:
+                continue
+            if fc.head in ("fp_line", "fp_rect", "fp_arc", "fp_circle", "fp_poly", "fp_text", "property"):
+                if _is_hidden(fc):
+                    continue
+                ln = fc.find("layer")
+                if ln is not None:
+                    graphics.append((fc, fp, [ln.atom(1)]))
+
+    # Pre-index fixed copper on F.Cu / B.Cu lazily when a mask opening exists
+    fixed_copper_cache = {}
+
+    def fixed_copper_on(cu_layer):
+        if cu_layer in fixed_copper_cache:
+            return fixed_copper_cache[cu_layer]
+        items = []  # (polys, bbox, net_or_None, has_mask, sm_margin_nm, local_clr_nm)
+        mask_layer = "F.Mask" if cu_layer == "F.Cu" else "B.Mask"
+        for pad in board["pads"]:
+            if cu_layer not in pad["cu_layers"]:
+                continue
+            polys = pad["shape"]["polys"]
+            bbox = pad["shape"]["bbox"]
+            if polys and bbox:
+                items.append((polys, bbox, pad["net"] or None, mask_layer in pad["mask_layers"],
+                              pad["solder_mask_expansion_nm"], pad["local_clearance_nm"]))
+        for gnode, gfp, glayers in graphics:
+            if cu_layer not in glayers:
+                continue
+            fx, fy, frot = (gfp["pos_nm"][0], gfp["pos_nm"][1], gfp["rot_deg"]) if gfp else (0, 0, 0.0)
+            gpolys = _graphic_to_polygons_nm(gnode, fx, fy, frot)
+            gbbox = _bbox_of_polys(gpolys)
+            if gpolys and gbbox:
+                items.append((gpolys, gbbox, None, False, 0, 0))
+        if keep_tracks:
+            for tr in board["tracks"]:
+                if tr["layer"] != cu_layer:
+                    continue
+                if tr["kind"] == "segment":
+                    tpolys = [_capsule_polygon_nm(tr["start_nm"], tr["end_nm"], tr["width_nm"] / 2.0)]
+                else:
+                    pts = _arc_points_nm(tr["start_nm"], tr["mid_nm"], tr["end_nm"])
+                    tpolys = [_capsule_polygon_nm(a, b, tr["width_nm"] / 2.0) for a, b in zip(pts, pts[1:])]
+                tpolys = [p for p in tpolys if p]
+                tbbox = _bbox_of_polys(tpolys)
+                if tpolys and tbbox:
+                    items.append((tpolys, tbbox, tr["net"] or None, False, 0, 0))
+            for v in board["vias"]:
+                vpoly = _circle_polygon_nm(v["pos_nm"][0], v["pos_nm"][1], v["size_nm"] / 2.0, GRAPHIC_ARC_NM)
+                vbbox = _bbox_of_polys([vpoly]) if vpoly else None
+                if vpoly and vbbox:
+                    items.append(([vpoly], vbbox, v["net"] or None, False, 0, 0))
+        if keep_pours:
+            for z in board["zones"]:
+                if z["is_rule_area"] or not z["net"]:
+                    continue
+                zpolys = [p for l, p in z["filled_polygons"] if l == cu_layer]
+                if not zpolys and cu_layer in z["layers"] and len(z["outline"]) >= 3:
+                    zpolys = [z["outline"]]
+                zbbox = _bbox_of_polys(zpolys)
+                if zpolys and zbbox:
+                    items.append((zpolys, zbbox, z["net"], False, 0, 0))
+        fixed_copper_cache[cu_layer] = items
+        return items
+
+    entries = []
+    for node, fp, layers in graphics:
+        ref = fp["ref"] if fp is not None else ""
+        fx, fy, frot = (fp["pos_nm"][0], fp["pos_nm"][1], fp["rot_deg"]) if fp else (0, 0, 0.0)
+        for src_layer in layers:
+            if src_layer in cu_set:
+                kind, cu_layer = "copper", src_layer
+            elif src_layer in mask_to_cu:
+                if fp is not None and fp["allow_sm_bridges"]:
+                    continue
+                kind, cu_layer = "mask", mask_to_cu[src_layer]
+            else:
+                continue
+            polys = _graphic_to_polygons_nm(node, fx, fy, frot)
+            if not polys:
+                continue
+            bbox = _bbox_of_polys(polys)
+            cu_dsn = board["canonical_to_dsn"].get(cu_layer, cu_layer)
+            src_dsn = board["all_layer_aliases"].get(src_layer, src_layer)
+            location = {
+                "layer": cu_layer,
+                "layer_name": cu_dsn,
+                "source_layer_name": src_dsn,
+                "ref": ref,
+            }
+            if kind == "mask":
+                reach = max(0, sm_to_cu)
+                copper = fixed_copper_on(cu_layer)
+                exposed = set()
+                has_nearby_fixed = False
+                for cpolys, cbbox, cnet, c_has_mask, c_sm_margin, c_lclr in copper:
+                    if cnet is not None:
+                        c_reach = max(0, sm_to_cu)
+                        if c_has_mask:
+                            c_reach = max(c_reach, max(sm_to_cu, sm_web) + c_sm_margin)
+                        if _boxes_overlap_nm(cbbox, bbox, c_reach) and _poly_distance_within(polys, cpolys, c_reach):
+                            exposed.add(cnet)
+                    if not has_nearby_fixed:
+                        f_reach = max(copper_floor, c_lclr)
+                        if _boxes_overlap_nm(cbbox, bbox, f_reach) and _poly_distance_within(polys, cpolys, f_reach):
+                            has_nearby_fixed = True
+                allowed_net = next(iter(exposed)) if len(exposed) == 1 else None
+                claimable = not exposed
+                clearance_um = reach / 1000.0
+                via_clearance_um = clearance_um
+                tented = ds["tent_vias_front"] if cu_layer == "F.Cu" else ds["tent_vias_back"]
+                if not tented:
+                    via_clearance_um = max(reach, max(sm_web, sm_to_cu) + sm_exp_default) / 1000.0
+                if claimable and not has_nearby_fixed and bbox is not None:
+                    box_poly = [(bbox[0], bbox[1]), (bbox[2], bbox[1]), (bbox[2], bbox[3]), (bbox[0], bbox[3])]
+                    entries.append(dict(location, kind="copper", polygons=[box_poly], clearance_um=None,
+                                        via_clearance_um=None, allowed_net=None, claimable=False))
+                    if clearance_um == 0 and via_clearance_um == 0:
+                        continue
+                    claimable = False
+            else:
+                clearance_um = via_clearance_um = None
+                allowed_net = None
+                claimable = False
+            entries.append(dict(location, kind=kind, polygons=polys, clearance_um=clearance_um,
+                                via_clearance_um=via_clearance_um, allowed_net=allowed_net, claimable=claimable))
+    return entries
+
+
+# ---------------------------------------------------------------------------
+# Stripping and clean-room DSN export
+# ---------------------------------------------------------------------------
+
+def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
+    """Strip tracks/vias/zones from `.kicad_pcb` text losslessly.
+
+    Returns `(stripped_text, pour_nets)` where `pour_nets` lists the unique net names of
+    kept copper pours in board order.
+    """
+    board = parse_board(text, board_path=board_path)
+    edits = []
+    pour_nets = []
+    seen_pours = set()
+
+    if not keep_tracks:
+        for tr in board["tracks"]:
+            s, e = _node_removal_span(text, tr["node"])
+            edits.append((s, e, ""))
+        for v in board["vias"]:
+            s, e = _node_removal_span(text, v["node"])
+            edits.append((s, e, ""))
+
+    for z in board["zones"]:
+        if z["is_temp_keepout"]:
+            s, e = _node_removal_span(text, z["node"])
+            edits.append((s, e, ""))
+        elif z["is_rule_area"]:
+            if not (z["no_tracks"] or z["no_vias"]):
+                s, e = _node_removal_span(text, z["node"])
+                edits.append((s, e, ""))
+        elif keep_pours and z["net"]:
+            if z["net"] not in seen_pours:
+                seen_pours.add(z["net"])
+                pour_nets.append(z["net"])
+        else:
+            s, e = _node_removal_span(text, z["node"])
+            edits.append((s, e, ""))
+
+    return _apply_span_edits(text, edits), pour_nets
+
+
+def _dsn_poly_coords(pts_nm, precise=False):
+    pts = list(pts_nm)
+    if pts and pts[0] != pts[-1]:
+        pts.append(pts[0])
+    fmt = "%.12g %.12g" if precise else "%g %g"
+    return "  ".join(fmt % (x / 1000.0, -y / 1000.0) for x, y in pts)
+
+
+def _dsn_keepout_line(kind, layer_name, pts_nm, *, name="", clearance_um=None, via_clearance_um=None):
+    layer = _dsn_token(layer_name)
+    poly = "(polygon %s 0  %s)" % (layer, _dsn_poly_coords(pts_nm, precise=bool(name)))
+    name_tok = _dsn_token(name) if name else '""'
+    rule = ""
+    if clearance_um is not None:
+        via = ""
+        if via_clearance_um is not None and via_clearance_um > clearance_um:
+            via = " (clearance %.12g (type via_via))" % via_clearance_um
+        rule = " (rule (clearance %.12g)%s)" % (clearance_um, via)
+    return "    (%s %s %s%s)" % (kind, name_tok, poly, rule)
+
+
+def _graphic_keepout_id(entry):
+    def clean(t):
+        return re.sub(r'[|\r\n"]+', "_", str(t or "")).strip()
+
+    scope = clean(entry["ref"]) if entry["ref"] else "board"
+    src_layer = clean(entry["source_layer_name"])
+    label = "kr_graphic|%s|%s|%s" % (entry["kind"], scope, src_layer)
+    if entry.get("allowed_net"):
+        net_hex = _dsn_net_name(entry["allowed_net"]).encode("utf-8").hex()
+        label += "|net=" + net_hex
+    elif entry.get("claimable"):
+        label += "|claim"
+    return label
+
+
+def _pad_clearance_constants(board):
+    """Pure-Python equivalent of `kicad_roundtrip.pad_clearance_constants`."""
+    cu_index = {name: idx for idx, name in enumerate(board["copper_canonical"])}
+    records = []
+    for pad in board["pads"]:
+        floor = pad["local_clearance_nm"]
+        if floor <= 0:
+            continue
+        shapes = []
+        sinfo = pad["shape"]
+        for clayer in pad["cu_layers"]:
+            idx = cu_index.get(clayer)
+            if idx is None:
+                continue
+            if sinfo["shape_kind"] == "circle" and sinfo["size_nm"][0] > 0:
+                scx, scy = sinfo["shape_center_nm"]
+                shapes.append("(circle %d %s %s %s)" % (
+                    idx, _nm_to_um_str(sinfo["size_nm"][0]), _nm_to_um_str(scx), _nm_to_um_str(-scy)))
+            else:
+                for poly in sinfo["polys"]:
+                    if len(poly) >= 3:
+                        coords = " ".join("%s %s" % (_nm_to_um_str(x), _nm_to_um_str(-y)) for x, y in poly)
+                        shapes.append("(polygon %d 0 %s)" % (idx, coords))
+        if sinfo["hole_seg"] is not None:
+            w, a, b = sinfo["hole_seg"]
+            shapes.append("(path hole %s %s %s %s %s)" % (
+                _nm_to_um_str(w), _nm_to_um_str(a[0]), _nm_to_um_str(-a[1]),
+                _nm_to_um_str(b[0]), _nm_to_um_str(-b[1])))
+        if shapes:
+            uid = pad["uuid"] or _deterministic_uuid(f"pad-{pad['ref']}-{pad['number']}-{pad['pos_nm']}")
+            net = _dsn_net_name(pad["net"]).encode("utf-8").hex() if pad["net"] else "-"
+            records.append('    (constant HR_PAD_V1_%s "(%s %s %s)")' % (
+                uid, _nm_to_um_str(floor), net, " ".join(shapes)))
+    return sorted(records)
+
+
+def _via_padstack_name(top_idx, bot_idx, dia_um, drill_um):
+    return "Via[%d-%d]_%s:%s_um" % (top_idx, bot_idx, _fmt_num(dia_um, 3), _fmt_num(drill_um, 3))
+
+
+def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, keep_tracks=False):
+    """Export a clean-room Specctra `.dsn` string directly from `.kicad_pcb` text."""
+    board = parse_board(board_text, board_path=board_path)
+    cu_layers = board["copper_layers"]
+    if not cu_layers:
+        raise ValueError("board has no copper layers")
+    top_idx, bot_idx = 0, len(cu_layers) - 1
+    canon_to_dsn = board["canonical_to_dsn"]
+    default_cls = board["default_class"]
+
+    # Collect via padstacks needed: default class + every other class + any kept existing vias
+    via_specs = {}  # name -> (dia_um, drill_um, [dsn_layer_names])
+    all_dsn_layers = [l["dsn_name"] for l in cu_layers]
+
+    def register_via(dia_um, drill_um, layers_dsn=None):
+        lset = layers_dsn or all_dsn_layers
+        t_i = all_dsn_layers.index(lset[0]) if lset[0] in all_dsn_layers else top_idx
+        b_i = all_dsn_layers.index(lset[-1]) if lset[-1] in all_dsn_layers else bot_idx
+        if t_i > b_i:
+            t_i, b_i = b_i, t_i
+        name = _via_padstack_name(t_i, b_i, dia_um, drill_um)
+        if name not in via_specs:
+            via_specs[name] = (dia_um, drill_um, all_dsn_layers[t_i:b_i + 1])
+        return name
+
+    default_via = register_via(default_cls["via_diameter_um"], default_cls["via_drill_um"])
+    class_vias = {}
+    for cname, cdict in board["classes_by_name"].items():
+        class_vias[cname] = register_via(cdict["via_diameter_um"], cdict["via_drill_um"])
+
+    # Parser section
+    lines = [
+        f'(pcb {_dsn_token(dsn_name)}',
+        '  (parser',
+        '    (string_quote ")',
+        '    (space_in_quoted_tokens on)',
+        '    (host_cad "HyperRoute")',
+        '    (host_version "noswig")',
+    ]
+    lines.extend(_pad_clearance_constants(board))
+    lines.append('  )')
+    lines.append('  (resolution um 10)')
+    lines.append('  (unit um)')
+
+    # Structure section
+    lines.append('  (structure')
+
+    # Graphic keepouts (copper & mask)
+    for entry in _extract_graphic_keepouts(board, keep_pours=keep_pours, keep_tracks=keep_tracks):
+        gname = _graphic_keepout_id(entry)
+        for pts in entry["polygons"]:
+            if len(pts) >= 3:
+                lines.append(_dsn_keepout_line(
+                    "keepout", entry["layer_name"], pts, name=gname,
+                    clearance_um=entry["clearance_um"], via_clearance_um=entry["via_clearance_um"]))
+
+    # Rule-area keepouts (full, wire_keepout, via_keepout)
+    for z in board["zones"]:
+        if z["is_temp_keepout"] or not z["is_rule_area"] or len(z["outline"]) < 3:
+            continue
+        if not (z["no_tracks"] or z["no_vias"]):
+            continue
+        kind = "keepout" if (z["no_tracks"] and z["no_vias"]) else ("wire_keepout" if z["no_tracks"] else "via_keepout")
+        for clayer in z["layers"]:
+            lines.append(_dsn_keepout_line(kind, canon_to_dsn[clayer], z["outline"]))
+
+    # Copper layers
+    for idx, layer in enumerate(cu_layers):
+        ltype = "power" if layer["is_power"] else "signal"
+        lines.append(f'    (layer {_dsn_token(layer["dsn_name"])}')
+        lines.append(f'      (type {ltype})')
+        lines.append('      (property')
+        lines.append(f'        (index {idx})')
+        lines.append('      )')
+        lines.append('    )')
+
+    # Board boundary (outer rings) and cut-outs (holes on layer "signal")
+    for outer in board["outers"]:
+        lines.append('    (boundary')
+        lines.append('      (path pcb 0  %s)' % _dsn_poly_coords(outer))
+        lines.append('    )')
+    for hole in board["holes"]:
+        lines.append('    (keepout "" (polygon signal 0  %s))' % _dsn_poly_coords(hole))
+
+    # Kept copper pours as Specctra planes
+    if keep_pours:
+        for z in board["zones"]:
+            if z["is_rule_area"] or not z["net"] or len(z["outline"]) < 3:
+                continue
+            net_tok = _dsn_token(_dsn_net_name(z["net"]))
+            for clayer in z["layers"]:
+                lines.append('    (plane %s (polygon %s 0  %s))' % (
+                    net_tok, _dsn_token(canon_to_dsn[clayer]), _dsn_poly_coords(z["outline"])))
+
+    # Existing vias must be registered before (via ...) line
+    existing_vias = []
+    if keep_tracks:
+        for v in board["vias"]:
+            v_layers_dsn = [canon_to_dsn[l] for l in v["layers"] if l in canon_to_dsn] or all_dsn_layers
+            vname = register_via(v["size_nm"] / 1000.0, v["drill_nm"] / 1000.0, v_layers_dsn)
+            existing_vias.append((vname, v))
+
+    via_list = " ".join(_dsn_token(vn) for vn in via_specs)
+    lines.append(f'    (via {via_list})')
+    lines.append('    (rule')
+    lines.append(f'      (width {_fmt_num(default_cls["track_width_um"], 3)})')
+    lines.append(f'      (clearance {_fmt_num(default_cls["clearance_um"], 3)})')
+    lines.append('    )')
+    lines.append('  )')
+
+    # Build library padstacks and per-footprint images (world-oriented in front frame so
+    # pads sit at exact board coordinates without back-side mirroring drift)
+    padstacks = {}       # key -> (name, [shape_lines])
+    padstack_list = []   # [(name, [shape_lines])]
+    images = []          # [(img_name, fp, [(ps_name, dsn_pin, dx_um, dy_um)])]
+    net_pins = defaultdict(list)
+
+    def get_padstack(cu_layers_canon, dsn_shapes):
+        layer_names = tuple(canon_to_dsn[l] for l in cu_layers_canon if l in canon_to_dsn)
+        if not layer_names or not dsn_shapes:
+            return None
+        key_shapes = []
+        for sh in dsn_shapes:
+            if sh[0] == "circle":
+                key_shapes.append(("circle", round(sh[1], 3), round(sh[2], 3), round(sh[3], 3)))
+            elif sh[0] == "rect":
+                key_shapes.append(("rect", round(sh[1], 3), round(sh[2], 3), round(sh[3], 3), round(sh[4], 3)))
+            elif sh[0] == "path":
+                key_shapes.append(("path", round(sh[1], 3), round(sh[2], 3), round(sh[3], 3), round(sh[4], 3), round(sh[5], 3)))
+            elif sh[0] == "polygon":
+                key_shapes.append(("polygon", tuple((round(x, 3), round(y, 3)) for x, y in sh[1])))
+        key = (layer_names, tuple(key_shapes))
+        if key in padstacks:
+            return padstacks[key][0]
+        ps_name = f"Pad_{len(padstack_list) + 1}"
+        sh_lines = []
+        for lname in layer_names:
+            ltok = _dsn_token(lname)
+            for sh in dsn_shapes:
+                if sh[0] == "circle":
+                    if abs(sh[2]) < 1e-4 and abs(sh[3]) < 1e-4:
+                        sh_lines.append(f'      (shape (circle {ltok} {_fmt_num(sh[1], 3)}))')
+                    else:
+                        sh_lines.append(f'      (shape (circle {ltok} {_fmt_num(sh[1], 3)} {_fmt_num(sh[2], 3)} {_fmt_num(sh[3], 3)}))')
+                elif sh[0] == "rect":
+                    sh_lines.append('      (shape (rect %s %s %s %s %s))' % (
+                        ltok, _fmt_num(sh[1], 3), _fmt_num(sh[2], 3), _fmt_num(sh[3], 3), _fmt_num(sh[4], 3)))
+                elif sh[0] == "path":
+                    sh_lines.append('      (shape (path %s %s  %s %s  %s %s))' % (
+                        ltok, _fmt_num(sh[1], 3), _fmt_num(sh[2], 3), _fmt_num(sh[3], 3),
+                        _fmt_num(sh[4], 3), _fmt_num(sh[5], 3)))
+                elif sh[0] == "polygon":
+                    pts_list = list(sh[1])
+                    if pts_list and pts_list[0] != pts_list[-1]:
+                        pts_list.append(pts_list[0])
+                    coords = "  ".join(f"{_fmt_num(x, 3)} {_fmt_num(y, 3)}" for x, y in pts_list)
+                    sh_lines.append(f'      (shape (polygon {ltok} 0  {coords}))')
+        padstacks[key] = (ps_name, sh_lines)
+        padstack_list.append((ps_name, sh_lines))
+        return ps_name
+
+    # Deterministic image names per footprint instance
+    for idx, fp in enumerate(board["footprints"]):
+        ref = fp["ref"]
+        if not ref:
+            continue
+        fx, fy = fp["pos_nm"]
+        img_name = f"Img_{idx}_{ref}"
+        pins = []
+        for pad in fp["pads"]:
+            ps_name = get_padstack(pad["cu_layers"], pad["shape"]["dsn_shapes"])
+            if ps_name is None:
+                continue
+            pin_id = pad["dsn_pin"] or f"__nonum_{len(pins)}"
+            px, py = pad["pos_nm"]
+            dx_um = (px - fx) / 1000.0
+            dy_um = -(py - fy) / 1000.0
+            pins.append((ps_name, pin_id, dx_um, dy_um))
+            if pad["net"]:
+                net_pins[pad["net"]].append(_dsn_pin_ref(ref, pin_id))
+        images.append((img_name, fp, pins))
+
+    # Placement section
+    lines.append('  (placement')
+    for img_name, fp, _ in images:
+        fx, fy = fp["pos_nm"]
+        lines.append(f'    (component {_dsn_token(img_name)}')
+        pn = f' (PN {_dsn_token(fp["value"])})' if fp["value"] else ""
+        lines.append(f'      (place {_dsn_token(fp["ref"])} {_fmt_num(fx / 1000.0, 3)} {_fmt_num(-fy / 1000.0, 3)} front 0{pn})')
+        lines.append('    )')
+    lines.append('  )')
+
+    # Library section
+    lines.append('  (library')
+    for img_name, _, pins in images:
+        lines.append(f'    (image {_dsn_token(img_name)}')
+        for ps_name, pin_id, dx_um, dy_um in pins:
+            lines.append(f'      (pin {_dsn_token(ps_name)} {_dsn_token(pin_id)} {_fmt_num(dx_um, 3)} {_fmt_num(dy_um, 3)})')
+        lines.append('    )')
+    for ps_name, sh_lines in padstack_list:
+        lines.append(f'    (padstack {_dsn_token(ps_name)}')
+        lines.extend(sh_lines)
+        lines.append('      (attach off)')
+        lines.append('    )')
+    for vname, (dia_um, _, vlayers) in via_specs.items():
+        lines.append(f'    (padstack {_dsn_token(vname)}')
+        for lname in vlayers:
+            lines.append(f'      (shape (circle {_dsn_token(lname)} {_fmt_num(dia_um, 3)}))')
+        lines.append('      (attach off)')
+        lines.append('    )')
+    lines.append('  )')
+
+    # Network section (preserve board net order to match KiCad's DSN export)
+    lines.append('  (network')
+    order_idx = {n: i for i, n in enumerate(board["net_order"])}
+    ordered_nets = sorted(net_pins.keys(), key=lambda n: (order_idx.get(n, 10**9), n))
+    for net_name in ordered_nets:
+        pins_str = " ".join(net_pins[net_name])
+        lines.append(f'    (net {_dsn_token(_dsn_net_name(net_name))}')
+        lines.append(f'      (pins {pins_str})')
+        lines.append('    )')
+
+    # Net classes: preserve KiCad 8+ composite netclass names ("HV,power") so custom rules
+    # targeting any constituent class apply cleanly.
+    class_groups = defaultdict(list)
+    for net_name in ordered_nets:
+        cnames = board["net_to_classes"].get(net_name, ["Default"])
+        key = tuple(sorted(cnames, key=lambda c: (board["classes_by_name"][c]["priority"], c)))
+        class_groups[key].append(net_name)
+
+    for key in sorted(class_groups.keys(), key=lambda k: (0 if k == ("Default",) else 1, k)):
+        cdicts = [board["classes_by_name"].get(c, default_cls) for c in key]
+        dsn_cname = "kicad_default" if key == ("Default",) else ",".join(key)
+        width_um = max(c["track_width_um"] for c in cdicts)
+        clr_um = max(c["clearance_um"] for c in cdicts)
+        via_name = class_vias.get(key[0], default_via)
+        net_toks = " ".join(_dsn_token(_dsn_net_name(n)) for n in class_groups[key])
+        lines.append(f'    (class {_dsn_token(dsn_cname)} {net_toks}')
+        lines.append('      (circuit')
+        lines.append(f'        (use_via {_dsn_token(via_name)})')
+        lines.append('      )')
+        lines.append('      (rule')
+        lines.append(f'        (width {_fmt_num(width_um, 3)})')
+        lines.append(f'        (clearance {_fmt_num(clr_um, 3)})')
+        lines.append('      )')
+        lines.append('    )')
+    lines.append('  )')
+
+    # Wiring section (for keep_tracks / incremental routing)
+    lines.append('  (wiring')
+    if keep_tracks:
+        for tr in board["tracks"]:
+            if tr["layer"] not in canon_to_dsn:
+                continue
+            ltok = _dsn_token(canon_to_dsn[tr["layer"]])
+            w_str = _fmt_num(tr["width_nm"] / 1000.0, 3)
+            if tr["kind"] == "segment":
+                pts = [tr["start_nm"], tr["end_nm"]]
+            else:
+                pts = _arc_points_nm(tr["start_nm"], tr["mid_nm"], tr["end_nm"], GRAPHIC_ARC_NM)
+            coords = "  ".join(f"{_fmt_num(x / 1000.0, 3)} {_fmt_num(-y / 1000.0, 3)}" for x, y in pts)
+            net_part = f"(net {_dsn_token(_dsn_net_name(tr['net']))})" if tr["net"] else ""
+            lines.append(f'    (wire (path {ltok} {w_str}  {coords}){net_part}(type route))')
+        for vname, v in existing_vias:
+            vx, vy = v["pos_nm"]
+            net_part = f" (net {_dsn_token(_dsn_net_name(v['net']))})" if v["net"] else ""
+            lines.append(f'    (via {_dsn_token(vname)}  {_fmt_num(vx / 1000.0, 3)} {_fmt_num(-vy / 1000.0, 3)}{net_part}(type route))')
+    lines.append('  )')
+    lines.append(')')
+    return "\n".join(lines) + "\n"
+
+
+def prepare(board_path, outdir, keep_pours=False, *, same_file_fn, copy_rules_fn):
+    """SWIG-free `kicad_roundtrip.prepare`: strip board + export DSN + copy project rules."""
+    os.makedirs(outdir, exist_ok=True)
+    name = os.path.splitext(os.path.basename(board_path))[0]
+    stripped = os.path.join(outdir, name + ".kicad_pcb")
+    dsn = os.path.join(outdir, name + ".dsn")
+    for out in (stripped, dsn):
+        if same_file_fn(out, board_path):
+            raise SystemExit("refusing to overwrite the input board")
+    with open(board_path, encoding="utf-8") as f:
+        raw = f.read()
+    stripped_text, pour_nets = strip_pcb_text(raw, keep_pours=keep_pours, keep_tracks=False, board_path=board_path)
+    with open(stripped, "w", encoding="utf-8", newline="\n") as f:
+        f.write(stripped_text)
+    dsn_text = export_dsn_text(stripped_text, dsn, board_path=board_path, keep_pours=keep_pours, keep_tracks=False)
+    with open(dsn, "w", encoding="utf-8", newline="\n") as f:
+        f.write(dsn_text)
+    copy_rules_fn(board_path, stripped)
+    if keep_pours:
+        return stripped, dsn, pour_nets
+    return stripped, dsn
+
+
+def export_for_routing(board_path, dsn, keep_pours=True, *, same_file_fn):
+    """SWIG-free `kicad_roundtrip.export_for_routing`: keep tracks, optionally keep pours, write DSN."""
+    if same_file_fn(dsn, board_path):
+        raise SystemExit("refusing to overwrite the input board")
+    with open(board_path, encoding="utf-8") as f:
+        raw = f.read()
+    stripped_text, pour_nets = strip_pcb_text(raw, keep_pours=keep_pours, keep_tracks=True, board_path=board_path)
+    dsn_text = export_dsn_text(stripped_text, dsn, board_path=board_path, keep_pours=keep_pours, keep_tracks=True)
+    os.makedirs(os.path.dirname(os.path.abspath(dsn)), exist_ok=True)
+    with open(dsn, "w", encoding="utf-8", newline="\n") as f:
+        f.write(dsn_text)
+    return pour_nets
+
+
+# ---------------------------------------------------------------------------
+# Clean-room Specctra `.ses` -> `.kicad_pcb` importer
+# ---------------------------------------------------------------------------
+
+def _net_expr_for_board(board, net_name):
+    """Format `(net ...)` matching the target `.kicad_pcb` version."""
+    if board["inline_nets"]:
+        return f"(net {_quote_kicad_str(net_name)})"
+    nid = board["nets_by_name"].get(net_name)
+    if nid is None:
+        # Handle KiCad's "''" quote escaping from DSN -> SES
+        for k, v in board["nets_by_name"].items():
+            if _dsn_net_name(k) == net_name:
+                nid = v
+                break
+    if nid is None:
+        nid = 0
+    return f"(net {nid})"
+
+
+def _resolve_board_net_name(board, ses_net):
+    """Map a session net name back to the board's exact net name."""
+    if ses_net in board["nets_by_name"]:
+        return ses_net
+    for k in board["nets_by_name"]:
+        if _dsn_net_name(k) == ses_net:
+            return k
+    # For KiCad 10 inline nets, check pad nets
+    for pad in board["pads"]:
+        if pad["net"] == ses_net or _dsn_net_name(pad["net"]) == ses_net:
+            return pad["net"]
+    return ses_net
+
+
+def import_ses_text(board_text, ses_text, board_path=None):
+    """Inject a Specctra `.ses` session into `.kicad_pcb` text without `pcbnew`."""
+    board = parse_board(board_text, board_path=board_path)
+    unit, value = sc.resolution(ses_text)
+    nm_per_unit = sc.UNIT_NM[unit] / value
+    net_items, padstacks = sc.session_items(ses_text)
+    dsn_to_canon = board["dsn_to_canonical"]
+    cu_canonical = board["copper_canonical"]
+    default_via_layers = [cu_canonical[0], cu_canonical[-1]] if cu_canonical else ["F.Cu", "B.Cu"]
+
+    # Remove existing unlocked routed tracks/vias (matching KiCad ImportSpecctraSES) and any
+    # temporary `kr_tmp_keepout:` zones.
+    edits = []
+    for tr in board["tracks"]:
+        if tr["net"] and not tr["locked"]:
+            s, e = _node_removal_span(board_text, tr["node"])
+            edits.append((s, e, ""))
+    for v in board["vias"]:
+        if v["net"] and not v["locked"]:
+            s, e = _node_removal_span(board_text, v["node"])
+            edits.append((s, e, ""))
+    for z in board["zones"]:
+        if z["is_temp_keepout"]:
+            s, e = _node_removal_span(board_text, z["node"])
+            edits.append((s, e, ""))
+
+    new_lines = []
+    seg_idx = 0
+    via_idx = 0
+    for ses_net in sorted(net_items.keys()):
+        bnet = _resolve_board_net_name(board, ses_net)
+        net_clause = _net_expr_for_board(board, bnet)
+        for item in net_items[ses_net]:
+            if item[0] == "wire":
+                layer = dsn_to_canon.get(item[1], item[1])
+                width_nm = int(round(item[2] * nm_per_unit))
+                pts = [(int(round(x * nm_per_unit)), -int(round(y * nm_per_unit))) for x, y in item[3]]
+                for a, b in zip(pts, pts[1:]):
+                    if a == b:
+                        continue
+                    uid = _deterministic_uuid(f"seg/{seg_idx}/{bnet}/{layer}/{width_nm}/{a}/{b}")
+                    seg_idx += 1
+                    new_lines.append(
+                        f'\t(segment (start {_nm_to_mm(a[0])} {_nm_to_mm(a[1])}) '
+                        f'(end {_nm_to_mm(b[0])} {_nm_to_mm(b[1])}) '
+                        f'(width {_nm_to_mm(width_nm)}) (layer {_quote_kicad_str(layer)}) '
+                        f'{net_clause} (uuid "{uid}"))'
+                    )
+            elif item[0] == "via":
+                ps_name = item[1]
+                vx = int(round(item[2] * nm_per_unit))
+                vy = -int(round(item[3] * nm_per_unit))
+                dia_units, ps_layers = padstacks.get(ps_name, (None, []))
+                dia_nm = int(round(dia_units * nm_per_unit)) if dia_units is not None else int(
+                    round(board["default_class"]["via_diameter_um"] * 1000.0))
+                drill_nm = sc.drill_nm(ps_name)
+                if drill_nm is None:
+                    drill_nm = int(round(board["default_class"]["via_drill_um"] * 1000.0))
+                canon_layers = [dsn_to_canon.get(l, l) for l in ps_layers]
+                canon_layers = [l for l in canon_layers if l in cu_canonical]
+                if len(canon_layers) >= 2:
+                    canon_layers.sort(key=_copper_sort_key)
+                    v_span = [canon_layers[0], canon_layers[-1]]
+                else:
+                    v_span = default_via_layers
+                uid = _deterministic_uuid(f"via/{via_idx}/{bnet}/{vx}/{vy}/{dia_nm}/{drill_nm}/{v_span}")
+                via_idx += 1
+                new_lines.append(
+                    f'\t(via (at {_nm_to_mm(vx)} {_nm_to_mm(vy)}) '
+                    f'(size {_nm_to_mm(dia_nm)}) (drill {_nm_to_mm(drill_nm)}) '
+                    f'(layers {_quote_kicad_str(v_span[0])} {_quote_kicad_str(v_span[1])}) '
+                    f'{net_clause} (uuid "{uid}"))'
+                )
+
+    cleaned = _apply_span_edits(board_text, edits)
+    if not new_lines:
+        return cleaned
+    close_idx = cleaned.rfind(")")
+    if close_idx < 0:
+        raise ValueError("board text missing closing ')'")
+    prefix = cleaned[:close_idx]
+    if prefix and not prefix.endswith("\n"):
+        prefix += "\n"
+    return prefix + "\n".join(new_lines) + "\n" + cleaned[close_idx:]
+
+
+def import_ses(board_path, ses_path, out_path, *, same_file_fn, copy_rules_fn):
+    """SWIG-free `kicad_roundtrip.import_ses`."""
+    if same_file_fn(out_path, board_path) or same_file_fn(out_path, ses_path):
+        raise SystemExit("refusing to overwrite an input file")
+    with open(board_path, encoding="utf-8") as f:
+        board_text = f.read()
+    with open(ses_path, encoding="utf-8") as f:
+        ses_text = f.read()
+    out_text = import_ses_text(board_text, ses_text, board_path=board_path)
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(out_text)
+    copy_rules_fn(board_path, out_path)
+    return out_path
+
+
+def finish_routed_board(stripped, routed, *, copy_rules_fn):
+    """SWIG-free `kicad_roundtrip.finish_routed_board`: drop temporary keepouts and copy rules."""
+    with open(routed, encoding="utf-8") as f:
+        text = f.read()
+    board = parse_board(text, board_path=routed)
+    edits = [_node_removal_span(text, z["node"]) + ("",) for z in board["zones"] if z["is_temp_keepout"]]
+    if edits:
+        with open(routed, "w", encoding="utf-8", newline="\n") as f:
+            f.write(_apply_span_edits(text, edits))
+    copy_rules_fn(stripped, routed)
+
+
+# ---------------------------------------------------------------------------
+# Off-board pads, connectivity scoring, copper stats, class widths, pads
+# ---------------------------------------------------------------------------
+
+def off_board_pads_from_board(board, pad_place_fn):
+    """Pure-Python equivalent of `kicad_roundtrip.off_board_pads` -> list of `(pad_rec, entry)`."""
+    outers, holes = board["outers"], board["holes"]
+    if not outers:
+        return []
+    out = []
+    slack = OFF_BOARD_ARC_NM + 1
+    for pad in board["pads"]:
+        if not pad["net"] or not pad["cu_layers"]:
+            continue
+        bbox = pad["shape"]["bbox"]
+        polys = pad["shape"]["polys"]
+        if bbox is None or not polys:
+            continue
+        rect = [
+            (bbox[0] - slack, bbox[1] - slack),
+            (bbox[2] + slack, bbox[1] - slack),
+            (bbox[2] + slack, bbox[3] + slack),
+            (bbox[0] - slack, bbox[3] + slack),
+        ]
+        why = pad_place_fn(outers, holes, [rect])
+        if why and why != "outside the board outline":
+            why = pad_place_fn(outers, holes, polys)
+        if why:
+            px, py = pad["pos_nm"]
+            out.append((pad, {
+                "pad": f"{pad['ref']}-{pad['number']}",
+                "net": pad["net"],
+                "why": why,
+                "x_mm": round(px / 1e6, 4),
+                "y_mm": round(py / 1e6, 4),
+            }))
+    return out
+
+
+def _disconnect_pads_text(text, pads_to_clear, inline_nets):
+    """Return `.kicad_pcb` text with the specified pads' `(net ...)` disconnected."""
+    edits = []
+    for pad in pads_to_clear:
+        nn = pad["node"].find("net")
+        if nn is None:
+            continue
+        repl = '(net "")' if inline_nets else '(net 0 "")'
+        edits.append((nn.start, nn.end, repl))
+    return _apply_span_edits(text, edits)
+
+
+def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
+    """Pure-Python geometric connectivity fallback (used when kicad-cli DRC truncates at 499).
+
+    Computes sum over all nets of `max(0, connected_components - 1)` using exact 2D touch
+    between pads, segments, arcs, vias, and `(filled_polygon ...)` zone copper on shared layers.
+    """
+    # Group pads by net
+    net_pads = defaultdict(list)
+    for idx, pad in enumerate(board["pads"]):
+        if idx in excluded_pad_indices:
+            continue
+        if pad["net"] and pad["cu_layers"] and pad["shape"]["polys"]:
+            net_pads[pad["net"]].append(pad)
+
+    net_tracks = defaultdict(list)
+    for tr in board["tracks"]:
+        if tr["net"]:
+            net_tracks[tr["net"]].append(tr)
+
+    net_vias = defaultdict(list)
+    for v in board["vias"]:
+        if v["net"]:
+            net_vias[v["net"]].append(v)
+
+    net_zones = defaultdict(list)
+    for z in board["zones"]:
+        if not z["is_rule_area"] and z["net"] and z["filled_polygons"]:
+            net_zones[z["net"]].extend(z["filled_polygons"])
+
+    total = 0
+    for net, pads in net_pads.items():
+        if len(pads) <= 1:
+            continue
+        # Build copper primitives: each item is (layers_set, kind, geom, bbox)
+        items = []
+        for p in pads:
+            items.append((set(p["cu_layers"]), "pad", p["shape"]["polys"], p["shape"]["bbox"]))
+        for tr in net_tracks.get(net, ()):
+            r = tr["width_nm"] / 2.0
+            if tr["kind"] == "segment":
+                a, b = tr["start_nm"], tr["end_nm"]
+                bb = (min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r)
+                items.append(({tr["layer"]}, "seg", (a, b, r), bb))
+            else:
+                pts = _arc_points_nm(tr["start_nm"], tr["mid_nm"], tr["end_nm"], GRAPHIC_ARC_NM)
+                for a, b in zip(pts, pts[1:]):
+                    bb = (min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r)
+                    items.append(({tr["layer"]}, "seg", (a, b, r), bb))
+        cu_all = board["copper_canonical"]
+        for v in net_vias.get(net, ()):
+            vl = [l for l in v["layers"] if l in cu_all]
+            if len(vl) >= 2:
+                vl.sort(key=_copper_sort_key)
+                i0, i1 = cu_all.index(vl[0]), cu_all.index(vl[-1])
+                span = set(cu_all[i0:i1 + 1])
+            else:
+                span = set(cu_all)
+            r = v["size_nm"] / 2.0
+            px, py = v["pos_nm"]
+            items.append((span, "via", (px, py, r), (px - r, py - r, px + r, py + r)))
+        for flayer, fpoly in net_zones.get(net, ()):
+            bb = _bbox_of_polys([fpoly])
+            if bb:
+                items.append(({flayer}, "zone", [fpoly], bb))
+
+        n_items = len(items)
+        parent = list(range(n_items))
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def union(a, b):
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[rb] = ra
+
+        def touches(it_a, it_b):
+            la, ka, ga, ba = it_a
+            lb, kb, gb, bb = it_b
+            if not (la & lb) or not _boxes_overlap_nm(ba, bb, _CONNECT_TOL_NM):
+                return False
+            # Fast segment/via primitives
+            if ka == "seg" and kb == "seg":
+                return _seg_seg_dist(ga[0], ga[1], gb[0], gb[1]) <= ga[2] + gb[2] + _CONNECT_TOL_NM
+            if ka == "via" and kb == "via":
+                return math.hypot(ga[0] - gb[0], ga[1] - gb[1]) <= ga[2] + gb[2] + _CONNECT_TOL_NM
+            if (ka == "seg" and kb == "via") or (ka == "via" and kb == "seg"):
+                seg_g, via_g = (ga, gb) if ka == "seg" else (gb, ga)
+                d = math.sqrt(_point_seg_dist_sq(via_g[0], via_g[1], seg_g[0][0], seg_g[0][1], seg_g[1][0], seg_g[1][1]))
+                return d <= seg_g[2] + via_g[2] + _CONNECT_TOL_NM
+            # Convert seg/via to polygon when testing against pad or zone polygon
+            def as_polys(k, g):
+                if k in ("pad", "zone"):
+                    return g
+                if k == "via":
+                    return [_circle_polygon_nm(g[0], g[1], g[2], GRAPHIC_ARC_NM)]
+                return [_capsule_polygon_nm(g[0], g[1], g[2], GRAPHIC_ARC_NM)]
+            return _poly_distance_within(as_polys(ka, ga), as_polys(kb, gb), _CONNECT_TOL_NM)
+
+        for i in range(n_items):
+            for j in range(i + 1, n_items):
+                if find(i) == find(j):
+                    continue
+                if touches(items[i], items[j]):
+                    union(i, j)
+
+        pad_roots = {find(i) for i in range(len(pads))}
+        total += max(0, len(pad_roots) - 1)
+    return total
+
+
+def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn, pad_place_fn):
+    """SWIG-free `kicad_roundtrip.connection_counts` via `kicad-cli pcb drc` + fallback."""
+    with open(board_path, encoding="utf-8") as f:
+        raw_text = f.read()
+    board = parse_board(raw_text, board_path=board_path)
+    off = off_board_pads_from_board(board, pad_place_fn)
+    off_entries = [entry for _, entry in off]
+    has_pours = any(not z["is_rule_area"] and z["net"] for z in board["zones"])
+
+    with tempfile.TemporaryDirectory(prefix="hr-noswig-conn-") as tmp:
+        working_board = board_path
+        working_text = raw_text
+        if refill and has_pours:
+            working_board = os.path.join(tmp, os.path.basename(board_path))
+            shutil.copyfile(board_path, working_board)
+            copy_rules_fn(board_path, working_board)
+            drc_out = os.path.join(tmp, "all.drc.json")
+            cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
+                   "--refill-zones", "--save-board", "--output", drc_out, working_board]
+            proc = run_hidden_fn(cmd, check=False, capture_output=True, text=True)
+            if proc.returncode != 0 or not os.path.exists(drc_out):
+                raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
+            with open(drc_out, encoding="utf-8") as f:
+                unconn_all_cli = len(json.load(f).get("unconnected_items", []))
+            with open(working_board, encoding="utf-8") as f:
+                working_text = f.read()
+            board = parse_board(working_text, board_path=working_board)
+            off = off_board_pads_from_board(board, pad_place_fn)
+        else:
+            drc_out = os.path.join(tmp, "all.drc.json")
+            cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
+                   "--output", drc_out, working_board]
+            proc = run_hidden_fn(cmd, check=False, capture_output=True, text=True)
+            if proc.returncode != 0 or not os.path.exists(drc_out):
+                raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
+            with open(drc_out, encoding="utf-8") as f:
+                unconn_all_cli = len(json.load(f).get("unconnected_items", []))
+
+        if unconn_all_cli < DRC_UNCONNECTED_CAP:
+            unconn_all = unconn_all_cli
+            if not off:
+                unconn_onboard = unconn_all
+            else:
+                disc_board = os.path.join(tmp, "onboard_" + os.path.basename(board_path))
+                disc_text = _disconnect_pads_text(working_text, [p for p, _ in off], board["inline_nets"])
+                with open(disc_board, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(disc_text)
+                copy_rules_fn(working_board, disc_board)
+                drc_on = os.path.join(tmp, "onboard.drc.json")
+                cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
+                       "--output", drc_on, disc_board]
+                proc = run_hidden_fn(cmd, check=False, capture_output=True, text=True)
+                if proc.returncode != 0 or not os.path.exists(drc_on):
+                    raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
+                with open(drc_on, encoding="utf-8") as f:
+                    unconn_on_cli = len(json.load(f).get("unconnected_items", []))
+                if unconn_on_cli < DRC_UNCONNECTED_CAP:
+                    unconn_onboard = unconn_on_cli
+                else:
+                    off_ids = {id(p) for p, _ in off}
+                    excl = {i for i, p in enumerate(board["pads"]) if id(p) in off_ids}
+                    unconn_onboard = _geometric_unconnected_count(board, excl)
+        else:
+            unconn_all = _geometric_unconnected_count(board)
+            if not off:
+                unconn_onboard = unconn_all
+            else:
+                off_ids = {id(p) for p, _ in off}
+                excl = {i for i, p in enumerate(board["pads"]) if id(p) in off_ids}
+                unconn_onboard = _geometric_unconnected_count(board, excl)
+
+    return {
+        "unconnected": unconn_onboard,
+        "unconnected_all": unconn_all,
+        "off_board_pads": off_entries,
+    }
+
+
+def pads(board_path):
+    """SWIG-free `kicad_roundtrip.pads`: {REF-PIN: [[x_um, -y_um], ...]}."""
+    with open(board_path, encoding="utf-8") as f:
+        board = parse_board(f.read(), board_path=board_path)
+    out = {}
+    for fp in board["footprints"]:
+        ref = fp["ref"]
+        for pad in fp["pads"]:
+            num = pad["number"]
+            if not num:
+                continue
+            px, py = pad["pos_nm"]
+            out.setdefault(f"{ref}-{num}", []).append([px / 1000.0, -py / 1000.0])
+    return out
+
+
+def _arc_length_nm(start, mid, end):
+    pts = _arc_points_nm(start, mid, end, OFF_BOARD_ARC_NM)
+    return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+
+
+def copper_stats(board_path):
+    """SWIG-free `kicad_roundtrip.copper_stats`: tracks, track_mm, vias."""
+    with open(board_path, encoding="utf-8") as f:
+        board = parse_board(f.read(), board_path=board_path)
+    tracks = len(board["tracks"])
+    vias = len(board["vias"])
+    length_nm = 0.0
+    for tr in board["tracks"]:
+        if tr["kind"] == "segment":
+            a, b = tr["start_nm"], tr["end_nm"]
+            length_nm += math.hypot(b[0] - a[0], b[1] - a[1])
+        else:
+            length_nm += _arc_length_nm(tr["start_nm"], tr["mid_nm"], tr["end_nm"])
+    return {"tracks": tracks, "track_mm": round(length_nm / 1e6, 1), "vias": vias}
+
+
+def class_width_tracks(board_path):
+    """SWIG-free track tuples `(net, class_name, width_nm, length_mm)` for `class_width_issues`."""
+    with open(board_path, encoding="utf-8") as f:
+        board = parse_board(f.read(), board_path=board_path)
+    out = []
+    for tr in board["tracks"]:
+        if tr["kind"] != "segment" or not tr["net"]:
+            continue
+        cnames = board["net_to_classes"].get(tr["net"], ["Default"])
+        cls = ",".join(cnames)
+        a, b = tr["start_nm"], tr["end_nm"]
+        length_mm = math.hypot(b[0] - a[0], b[1] - a[1]) / 1e6
+        out.append((tr["net"], cls, tr["width_nm"], length_mm))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Incremental routing helpers (`tools/incremental_check.py`)
+# ---------------------------------------------------------------------------
+
+def move_part(src, dst, ref, dx_mm, dy_mm, *, copy_rules_fn):
+    """SWIG-free `incremental_check.move_part`: translate footprint `ref` by `(dx_mm, dy_mm)`."""
+    with open(src, encoding="utf-8") as f:
+        text = f.read()
+    board = parse_board(text, board_path=src)
+    target = None
+    for fp in board["footprints"]:
+        if fp["ref"] == ref:
+            target = fp
+            break
+    if target is None:
+        raise SystemExit(f"no part {ref} on {src}")
+    at_node = target["node"].find("at")
+    if at_node is None:
+        raise SystemExit(f"part {ref} on {src} has no (at ...)")
+    new_x_nm = target["pos_nm"][0] + _mm_to_nm(dx_mm)
+    new_y_nm = target["pos_nm"][1] + _mm_to_nm(dy_mm)
+    if len(at_node.items) >= 4 and not at_node.items[3].is_list:
+        repl = f"(at {_nm_to_mm(new_x_nm)} {_nm_to_mm(new_y_nm)} {at_node.atom(3)})"
+    else:
+        repl = f"(at {_nm_to_mm(new_x_nm)} {_nm_to_mm(new_y_nm)})"
+    moved_text = _apply_span_edits(text, [(at_node.start, at_node.end, repl)])
+    os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+    with open(dst, "w", encoding="utf-8", newline="\n") as f:
+        f.write(moved_text)
+    copy_rules_fn(src, dst)
+    return sorted({pad["net"] for pad in target["pads"] if pad["net"]})
+
+
+def board_copper(path):
+    """SWIG-free `incremental_check.board_copper`: tracks & vias by net in nm."""
+    with open(path, encoding="utf-8") as f:
+        board = parse_board(f.read(), board_path=path)
+    out = {}
+    for tr in board["tracks"]:
+        a, b = tr["start_nm"], tr["end_nm"]
+        ends = sorted([a, b])
+        # KiCad GetLayerName returns user alias if defined, matching pcbnew
+        layer_name = board["canonical_to_dsn"].get(tr["layer"], tr["layer"])
+        item = ("track", layer_name, ends[0][0], ends[0][1], ends[1][0], ends[1][1], tr["width_nm"])
+        out.setdefault(tr["net"], []).append(item)
+    for v in board["vias"]:
+        px, py = v["pos_nm"]
+        item = ("via", "", px, py, px, py, v["size_nm"])
+        out.setdefault(v["net"], []).append(item)
+    return {net: sorted(items) for net, items in out.items()}
+
+
+# ---------------------------------------------------------------------------
+# Rule-corpus helpers (`tools/rule_corpus.py`)
+# ---------------------------------------------------------------------------
+
+def rule_corpus_info(board_path):
+    """Extract pads `[(net, x_mm, y_mm)]`, pour nets, and pad copper geometry without `pcbnew`."""
+    with open(board_path, encoding="utf-8") as f:
+        board = parse_board(f.read(), board_path=board_path)
+    cu_index = {name: idx for idx, name in enumerate(board["copper_canonical"])}
+    pad_list = []
+    copper = []
+    for pad in board["pads"]:
+        px, py = pad["pos_nm"]
+        pad_list.append((pad["net"], px / 1e6, py / 1e6))
+        layers = frozenset(cu_index[l] for l in pad["cu_layers"] if l in cu_index)
+        bbox = pad["shape"]["bbox"]
+        if layers and bbox is not None:
+            copper.append({
+                "net": pad["net"],
+                "layers": layers,
+                "box": (bbox[0] / 1e6, bbox[1] / 1e6, bbox[2] / 1e6, bbox[3] / 1e6),
+                "polys": pad["shape"]["polys"],
+            })
+    pours = sorted({z["net"] for z in board["zones"] if not z["is_rule_area"] and z["net"]})
+    return pad_list, pours, copper
+
+
+def pad_copper_gap_mm(a, b, limit_mm=10.0):
+    """Exact polygon-to-polygon gap (mm) between two SWIG-free pad copper dicts."""
+    if not (a["layers"] & b["layers"]):
+        return float("inf")
+    dx = max(a["box"][0] - b["box"][2], b["box"][0] - a["box"][2], 0.0)
+    dy = max(a["box"][1] - b["box"][3], b["box"][1] - a["box"][3], 0.0)
+    low = math.hypot(dx, dy)
+    if low >= limit_mm:
+        return low
+    best_nm = limit_mm * 1e6
+    for pa in a["polys"]:
+        for pb in b["polys"]:
+            d = _poly_poly_dist_nm(pa, pb)
+            if d == 0.0:
+                return 0.0
+            if d < best_nm:
+                best_nm = d
+    return best_nm / 1e6

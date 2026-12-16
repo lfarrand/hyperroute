@@ -360,8 +360,14 @@ public:
     // existing copper of their nets while routing (see plan_escapes).
     // o: the options with the safety margin folded in (detail::with_margin); raw: as given,
     // for judging existing copper by the board's own rules.
-    GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw)
+    GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw,
+               const detail::EscalatedNetFloorMap* escalated_floors = nullptr)
         : input_(&b), work_(b), b_(work_), opt_(o), raw_opt_(raw) {
+        if (escalated_floors) escalated_floors_ = *escalated_floors;
+        if (opt_.bus_corridors || !opt_.guide_polylines.empty()) {
+            opt_.global_route = true;
+            if (opt_.global_min_cells == 0) opt_.global_min_cells = 1;
+        }
         pages_.configure(opt_.large_pages);
         global_router_.owner = this;
     }
@@ -413,6 +419,23 @@ private:
     double w_def_ = 0, c_def_ = 0;
     // Extra margin static obstacles get over routed copper (detail::static_extra_margin).
     const double sx_ = detail::static_extra_margin(b_, opt_);
+    const double rm_ = detail::routed_margin(b_, opt_);
+    // Plan item 67: pre-compiled .kicad_dru & routing policy tables (zero-overhead when !policy_.active).
+    detail::PolicyContext policy_;
+    detail::EscalatedNetFloorMap escalated_floors_;
+
+    inline double net_layer_width(int net, int layer, bool narrow) const {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        if (narrow && !policy_.is_neckdown_forbidden(net)) return w_def_;
+        if (policy_.dru_active) return policy_.layer_width(net, layer, p.w);
+        return p.w;
+    }
+    double pair_routed_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need) const {
+        if (!policy_.keep_away_hard_active && !policy_.dru_active) return base_need;
+        return policy_.effective_pair_clearance(net_a, net_b, layer, a, b, base_need, rm_);
+    }
+    bool via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 pos, double diameter, double drill,
+                              int l_from, int l_to, ViaKind kind) const;
 
     // The allocator of the grid's large arrays (plan item 34, RouterOptions::large_pages).
     // Declared before every array over it, so that it outlives them. Mutable because worker
@@ -682,6 +705,8 @@ private:
     void partial_exact_via_remove(int net);
     struct RepairOverlay;
     struct Ctx;
+    float soft_keep_away_penalty(int net, int layer, int x, int y, Ctx& cx) const;
+    void route_kelvin_net_work(Ctx& cx, int net);
     bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
                                     const Ctx* cx = nullptr) const;
     bool partial_via_only_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
@@ -1500,6 +1525,7 @@ private:
 
     void plan_escapes(RouteResult& res);
     void plan_directional_escapes(RouteResult& res);
+    void plan_qfn_underpad_escapes(RouteResult& res);
     bool plan_graphic_access();
     bool plan_boxed_pad_access();
     bool plan_no_terminal_pad_access();
@@ -2500,6 +2526,7 @@ private:
 
     void build_coarse();
     void build_global_graph();
+    void plan_bus_and_guides(RouteResult& res, std::vector<int>& order);
     void run_global_route(const std::vector<int>& order);
     void replan_global(const std::vector<int>& order, const std::vector<int>& conflicting);
     void build_heuristic();
@@ -2557,6 +2584,10 @@ private:
     long long global_nodes_ = 0;
     long long global_expansions_ = 0;
     double global_seconds_ = 0.0;
+    // Plan item 70 (PR 2): deterministic bus corridor and User.* guide polyline state (empty when off).
+    BusPlan bus_plan_;
+    std::vector<std::pair<int, int>> net_bus_ref_;  // per net: {cluster_idx, member_idx}, or {-1, -1}
+    std::vector<const GuidePolyline*> net_guide_;   // per net: matched User.* guide polyline, or nullptr
 
     // Fine search confined to the congestion-aware global route's widened corridor. Skipped when
     // `max_win_cells > 0` and the expanded corridor covers at least as many cells as the local window.

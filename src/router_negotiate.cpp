@@ -184,12 +184,14 @@ void GridRouter::allocate_exact_index() {
     exact_layer_words_ = static_cast<std::size_t>(exact_by_) * static_cast<std::size_t>(exact_bw_);
     exact_def_buckets_.assign(static_cast<std::size_t>(nl_) * exact_layer_buckets_, {});
     exact_def_bits_.assign(static_cast<std::size_t>(nl_) * exact_layer_words_, 0);
-    exact_has_wide_class_ = false;
-    for (const auto& p : plans_)
-        if (p.routable && (p.w != w_def_ || p.c != c_def_)) {
-            exact_has_wide_class_ = true;
-            break;
-        }
+    exact_has_wide_class_ = policy_.keep_away_hard_active || policy_.dru_active;
+    if (!exact_has_wide_class_) {
+        for (const auto& p : plans_)
+            if (p.routable && (p.w != w_def_ || p.c != c_def_)) {
+                exact_has_wide_class_ = true;
+                break;
+            }
+    }
     if (exact_has_wide_class_) {
         exact_wide_buckets_.assign(static_cast<std::size_t>(nl_) * exact_layer_buckets_, {});
         exact_wide_bits_.assign(static_cast<std::size_t>(nl_) * exact_layer_words_, 0);
@@ -250,7 +252,8 @@ bool GridRouter::ov_net_exact_conflict(int net, int l, int x, int y, double widt
     const double hw = width * 0.5;
     const double vd_half = is_via ? p.via_dia * 0.5 : 0.0;
     const double vdrill = is_via ? p.via_drill : 0.0;
-    const double need_c = std::max(p.c, q.c);
+    const Vec2 qpt = center(x, y);
+    const double need_c = pair_routed_clearance(net, other, l >= 0 ? l : 0, qpt, qpt, std::max(p.c, q.c));
     const double qvd_half = q.via_dia * 0.5;
     const double qdrill = q.via_drill;
     const double eps = 1e-9 * g_;
@@ -306,7 +309,8 @@ bool GridRouter::ov_segment_exact_conflict_with(int net, int l, int x0, int y0, 
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const NetPlan& q = plans_[static_cast<std::size_t>(other)];
     const double hw = width * 0.5;
-    const double need_c = std::max(p.c, q.c);
+    const double need_c =
+        pair_routed_clearance(net, other, l, center(x0, y0), center(x1, y1), std::max(p.c, q.c));
     const double qvd_half = q.via_dia * 0.5;
     const double qdrill = q.via_drill;
     const double eps = 1e-9 * g_;
@@ -351,6 +355,7 @@ void GridRouter::exact_index_add(int net) {
     auto& vb = net_via_buckets_[ni];
     auto& ll_list = net_long_layers_[ni];
     const int sh = exact_shift_;
+    const bool force_wide = policy_.keep_away_hard_active || policy_.dru_active;
     auto push_track = [&](int ul, int ux, int uy, int8_t dx, int8_t dy, uint8_t fl, double qhw) {
         const int bx = ux >> sh, by = uy >> sh;
         const uint32_t bidx = static_cast<uint32_t>(static_cast<std::size_t>(ul) * exact_layer_buckets_ +
@@ -359,7 +364,7 @@ void GridRouter::exact_index_add(int net) {
         const std::size_t widx = static_cast<std::size_t>(ul) * exact_layer_words_ +
                                  static_cast<std::size_t>(by) * exact_bw_ + static_cast<std::size_t>(bx >> 6);
         const uint64_t mask = uint64_t{1} << (bx & 63);
-        if (qhw == def_hw && qc == c_def_) {
+        if (!force_wide && qhw == def_hw && qc == c_def_) {
             auto& vec = exact_def_buckets_[bidx];
             if (vec.empty()) exact_def_bits_[widx] |= mask;
             vec.push_back(net, ux, uy, dx, dy, fl);
@@ -380,7 +385,7 @@ void GridRouter::exact_index_add(int net) {
             const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
             const bool has_seg = !o_via && j + 1 < sz;
             const bool nar = c.narrow[j] != 0 || (has_seg && c.narrow[j + 1] != 0);
-            const double qhw = (nar ? w_def_ : q.w) * 0.5;
+            const double qhw = net_layer_width(net, ul, nar) * 0.5;
             if (o_via) {
                 if (partial_vias_active_) {
                     partial_exact_via_add(net, c, j, ux, uy, ul, is_stack_mid(c, j) ? 0.0 : qhw);
@@ -580,15 +585,21 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
         struct ViaCb {
             const exact_simd::ExactViaBucket* buckets;
             const NetPlan* p;
+            const GridRouter* self;
             double hw, vd_half, vdrill, extra_margin, eps, inv_g, g, hole_c, hole2_c;
-            int l, x, y;
-            bool fast;
-        } vcb{exact_via_buckets_.data(), &p, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
-              opt_.hole_clearance_um, opt_.hole_to_hole_um, l, x, y, max_b.fast};
+            int net, l, x, y;
+            bool fast, pol_pair;
+        } vcb{exact_via_buckets_.data(), &p, this, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
+              opt_.hole_clearance_um, opt_.hole_to_hole_um, net, l, x, y, max_b.fast,
+              policy_.keep_away_hard_active || policy_.dru_active};
         auto on_via = +[](void* raw, std::size_t bi, uint32_t i, int64_t d2) -> bool {
             const auto& c = *static_cast<const ViaCb*>(raw);
             const auto it = c.buckets[bi].at(i);
-            const double need_c = std::max(c.p->c, it.qc);
+            const double base_need = std::max(c.p->c, it.qc);
+            const double need_c =
+                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l >= 0 ? c.l : it.l,
+                                                           c.self->center(c.x, c.y), c.self->center(c.x, c.y), base_need)
+                           : base_need;
             if (c.fast) {
                 double thr = 0.0;
                 if constexpr (CheckTrack) {
@@ -660,7 +671,8 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
                     const Vec2 du{static_cast<double>(it.x - x) * g_, static_cast<double>(it.y - y) * g_};
                     const Vec2 dv{static_cast<double>(it.x2 - x) * g_, static_cast<double>(it.y2 - y) * g_};
                     const double d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
-                    const double need_c = std::max(p.c, it.qc);
+                    const Vec2 qpt = center(x, y);
+                    const double need_c = pair_routed_clearance(net, it.net, ll, qpt, qpt, std::max(p.c, it.qc));
                     if constexpr (CheckTrack) {
                         if (ll == l && too_near(d, hw + it.qhw, need_c)) return true;
                     }
@@ -726,17 +738,23 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
             struct WideCb {
                 const exact_simd::ExactWideBucket* buckets;
                 const NetPlan* p;
+                const GridRouter* self;
                 double hw, vd_half, vdrill, extra_margin, eps, inv_g, g, hole_c;
-                int l, ll, x, y;
-                bool fast;
-            } wcb{exact_wide_buckets_.data() + lbuck, &p, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
-                  opt_.hole_clearance_um, l, ll, x, y, max_b.fast};
+                int net, l, ll, x, y;
+                bool fast, pol_pair;
+            } wcb{exact_wide_buckets_.data() + lbuck, &p, this, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
+                  opt_.hole_clearance_um, net, l, ll, x, y, max_b.fast,
+                  policy_.keep_away_hard_active || policy_.dru_active};
             auto on_wide = +[](void* raw, std::size_t bi, uint32_t i, int64_t box_d2) -> bool {
                 const auto& c = *static_cast<const WideCb*>(raw);
                 const auto it = c.buckets[bi].at(i);
                 const int64_t ax = static_cast<int64_t>(it.x) - c.x;
                 const int64_t ay = static_cast<int64_t>(it.y) - c.y;
-                const double need_c = std::max(c.p->c, it.qc);
+                const double base_need = std::max(c.p->c, it.qc);
+                const double need_c =
+                    c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.ll, c.self->center(c.x, c.y),
+                                                               c.self->center(c.x, c.y), base_need)
+                               : base_need;
                 if (c.fast) {
                     double thr = 0.0;
                     if constexpr (CheckTrack) {
@@ -870,7 +888,9 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
             const Vec2 du{static_cast<double>(it.x - x0) * g_, static_cast<double>(it.y - y0) * g_};
             const Vec2 dv{static_cast<double>(it.x2 - x0) * g_, static_cast<double>(it.y2 - y0) * g_};
             const double d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
-            if (too_near(d, hw + it.qhw, std::max(p.c, it.qc))) return true;
+            const double need_c =
+                pair_routed_clearance(net, it.net, l, center(x0, y0), center(x1, y1), std::max(p.c, it.qc));
+            if (too_near(d, hw + it.qhw, need_c)) return true;
         }
     }
 
@@ -930,18 +950,24 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         struct SegWideCb {
             const exact_simd::ExactWideBucket* buckets;
             const NetPlan* p;
+            const GridRouter* self;
             Vec2 seg_b;
             double hw, eps, inv_g, g;
             int64_t sdx, sdy;
-            int x0, y0;
-            bool fast;
-        } wcb{exact_wide_buckets_.data() + lbuck, &p, seg_b, hw, eps, inv_g, g_, sdx, sdy, x0, y0, max_b.fast};
+            int net, l, x0, y0, x1, y1;
+            bool fast, pol_pair;
+        } wcb{exact_wide_buckets_.data() + lbuck, &p, this, seg_b, hw, eps, inv_g, g_, sdx, sdy, net, l, x0, y0, x1,
+              y1, max_b.fast, policy_.keep_away_hard_active || policy_.dru_active};
         auto on_wide = +[](void* raw, std::size_t bi, uint32_t i, int64_t box_d2) -> bool {
             const auto& c = *static_cast<const SegWideCb*>(raw);
             const auto it = c.buckets[bi].at(i);
             const int64_t ax = static_cast<int64_t>(it.x) - c.x0;
             const int64_t ay = static_cast<int64_t>(it.y) - c.y0;
-            const double need_c = std::max(c.p->c, it.qc);
+            const double base_need = std::max(c.p->c, it.qc);
+            const double need_c =
+                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l, c.self->center(c.x0, c.y0),
+                                                           c.self->center(c.x1, c.y1), base_need)
+                           : base_need;
             if (c.fast) {
                 const double thr = exact_thr(c.hw + it.qhw, need_c, 0.0, c.eps);
                 const IntBounds ib = make_int_bounds(thr, c.inv_g, true);
@@ -986,19 +1012,24 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         struct SegViaCb {
             const exact_simd::ExactViaBucket* buckets;
             const NetPlan* p;
+            const GridRouter* self;
             Vec2 seg_b;
             double hw, eps, inv_g, g, hole_c;
             int64_t sdx, sdy;
-            int l, x0, y0;
-            bool fast;
-        } vcb{exact_via_buckets_.data(), &p, seg_b, hw, eps, inv_g, g_, opt_.hole_clearance_um, sdx, sdy, l, x0, y0,
-              max_b.fast};
+            int net, l, x0, y0, x1, y1;
+            bool fast, pol_pair;
+        } vcb{exact_via_buckets_.data(), &p, this, seg_b, hw, eps, inv_g, g_, opt_.hole_clearance_um, sdx, sdy, net, l,
+              x0, y0, x1, y1, max_b.fast, policy_.keep_away_hard_active || policy_.dru_active};
         auto on_via = +[](void* raw, std::size_t bi, uint32_t i, int64_t) -> bool {
             const auto& c = *static_cast<const SegViaCb*>(raw);
             const auto it = c.buckets[bi].at(i);
             const int64_t ax = static_cast<int64_t>(it.x) - c.x0;
             const int64_t ay = static_cast<int64_t>(it.y) - c.y0;
-            const double need_c = std::max(c.p->c, it.qc);
+            const double base_need = std::max(c.p->c, it.qc);
+            const double need_c =
+                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l, c.self->center(c.x0, c.y0),
+                                                           c.self->center(c.x1, c.y1), base_need)
+                           : base_need;
             if (c.fast) {
                 double thr = exact_thr(c.hw + it.qvd_half, need_c, 0.0, c.eps);
                 if (it.qdrill > 0.0) thr = std::max(thr, exact_thr(c.hw + it.qdrill * 0.5, c.hole_c, 0.0, c.eps));
@@ -1075,7 +1106,6 @@ int GridRouter::via_exact_occ(int net, int x, int y, const Ctx* cx) const {
 }
 
 bool GridRouter::conn_forward_clean(int net, const Conn& c) const {
-    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const std::size_t sz = c.nodes.size();
     for (std::size_t k = 0; k < sz; ++k) {
         if (vertex_conflict(net, c, k)) return false;
@@ -1083,9 +1113,10 @@ bool GridRouter::conn_forward_clean(int net, const Conn& c) const {
             int l0, x0, y0, l1, x1, y1;
             decode(c.nodes[k], l0, x0, y0);
             decode(c.nodes[k + 1], l1, x1, y1);
-            if (l0 == l1 && x0 != x1 && y0 != y1) {
+            const bool check_seg = (l0 == l1) && ((x0 != x1 && y0 != y1) || policy_.dru_active || policy_.net_has_hard_keep_away(net));
+            if (check_seg) {
                 const bool seg_nar = c.narrow[k] || c.narrow[k + 1];
-                if (segment_exact_conflict(net, l0, x0, y0, x1, y1, seg_nar ? w_def_ : p.w)) return false;
+                if (segment_exact_conflict(net, l0, x0, y0, x1, y1, net_layer_width(net, l0, seg_nar))) return false;
             }
         }
     }
@@ -1137,10 +1168,16 @@ bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ct
             padded_hit = true;
         }
     }
-    if (!padded_hit) return false;
+    if (!padded_hit) {
+        if (policy_.dru_active || policy_.net_has_hard_keep_away(net)) {
+            return vertex_exact_conflict(net, l, x, y, net_layer_width(net, l, narrow), is_via, /*check_track=*/true,
+                                         0.0, cx);
+        }
+        return false;
+    }
     // Plan item 40: confirm padded-disk rim hits against exact routed copper geometry so legal
     // tracks in the +2m disk pad do not trigger false reverse conflicts.
-    return vertex_exact_conflict(net, l, x, y, narrow ? w_def_ : p.w, is_via, /*check_track=*/true, 0.0, cx);
+    return vertex_exact_conflict(net, l, x, y, net_layer_width(net, l, narrow), is_via, /*check_track=*/true, 0.0, cx);
 }
 
 int GridRouter::conflicts_in(int net, const int bx[4], const Ctx* cx) const {
@@ -1171,6 +1208,13 @@ Box GridRouter::net_window(int net) const {
     if (b.empty()) return b;
     double span = std::max(b.x1 - b.x0, b.y1 - b.y0);
     double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_;
+    if (policy_.keep_away_active) {
+        const double ka_r =
+            std::max(policy_.net_max_hard_ka[static_cast<std::size_t>(net)],
+                     policy_.net_max_soft_dist[static_cast<std::size_t>(net)]) /
+            g_;
+        reach = std::max(reach, ka_r);
+    }
     Box w = b.inflated(std::max(30.0, 0.5 * span) + reach + 2);
     // Widen net_window only for parallel batch overlap checks and batch_clip (its only two callers;
     // route_connection computes its own per-connection window and detailed fallback from pad/tree
@@ -1193,9 +1237,203 @@ Box GridRouter::net_window(int net) const {
     return w;
 }
 
+void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) {
+    bus_plan_ = {};
+    net_bus_ref_.assign(plans_.size(), {-1, -1});
+    net_guide_.assign(plans_.size(), nullptr);
+    res.bus_clusters_planned = 0;
+    res.bus_nets_guided = 0;
+    res.guide_polylines_applied = 0;
+    res.bus_stub_layer_swaps = 0;
+
+    if (opt_.bus_corridors) {
+        bus_plan_ = cluster_buses(b_, opt_.bus_options);
+        std::vector<int> sig_layers;
+        for (int l = 0; l < nl_; ++l) {
+            if (!b_.layers[static_cast<std::size_t>(l)].power) sig_layers.push_back(l);
+        }
+        if (sig_layers.empty()) {
+            for (int l = 0; l < nl_; ++l) sig_layers.push_back(l);
+        }
+        for (std::size_t ci = 0; ci < bus_plan_.clusters.size(); ++ci) {
+            BusCluster& cl = bus_plan_.clusters[ci];
+            if (opt_.bus_optimize_stub_layers && sig_layers.size() >= 2) {
+                optimize_bus_stub_layers(cl, sig_layers);
+                res.bus_stub_layer_swaps += static_cast<int>(cl.stub_layer_swaps.size());
+            }
+            int routable_in_cluster = 0;
+            for (std::size_t mi = 0; mi < cl.members.size(); ++mi) {
+                const int nid = cl.members[mi].net_id;
+                if (nid >= 0 && static_cast<std::size_t>(nid) < plans_.size() &&
+                    plans_[static_cast<std::size_t>(nid)].routable &&
+                    !plans_[static_cast<std::size_t>(nid)].fanout) {
+                    net_bus_ref_[static_cast<std::size_t>(nid)] = {static_cast<int>(ci), static_cast<int>(mi)};
+                    ++routable_in_cluster;
+                }
+            }
+            if (routable_in_cluster > 0) {
+                ++res.bus_clusters_planned;
+                res.bus_nets_guided += routable_in_cluster;
+            }
+        }
+        if (res.bus_clusters_planned > 0) {
+            note(res, "bus corridors: planned " + std::to_string(res.bus_clusters_planned) + " cluster(s), " +
+                          std::to_string(res.bus_nets_guided) + " guided net(s), " +
+                          std::to_string(res.bus_stub_layer_swaps) + " stub layer swap(s)");
+        }
+    }
+
+    if (!opt_.guide_polylines.empty()) {
+        auto is_bus_tag = [](const std::string& tag) {
+            if (tag.size() < 4) return false;
+            return (tag[0] == 'b' || tag[0] == 'B') && (tag[1] == 'u' || tag[1] == 'U') &&
+                   (tag[2] == 's' || tag[2] == 'S') && tag[3] == ':';
+        };
+        const double match_tol = std::max(3000.0, opt_.bus_options.endpoint_radius_um);
+        for (const auto& gp : opt_.guide_polylines) {
+            if (gp.pts_um.size() < 2) continue;
+            bool matched_any = false;
+            if (!gp.matched_net.empty()) {
+                if (is_bus_tag(gp.tag)) {
+                    for (int n : order) {
+                        const std::size_t un = static_cast<std::size_t>(n);
+                        if (plans_[un].fanout || net_guide_[un] != nullptr) continue;
+                        if (glob_match(gp.matched_net, b_.nets[un].name, false)) {
+                            net_guide_[un] = &gp;
+                            matched_any = true;
+                        }
+                    }
+                } else {
+                    for (int n : order) {
+                        const std::size_t un = static_cast<std::size_t>(n);
+                        if (plans_[un].fanout || net_guide_[un] != nullptr) continue;
+                        if (b_.nets[un].name == gp.matched_net) {
+                            net_guide_[un] = &gp;
+                            matched_any = true;
+                            break;
+                        }
+                    }
+                    if (!matched_any) {
+                        for (int n : order) {
+                            const std::size_t un = static_cast<std::size_t>(n);
+                            if (plans_[un].fanout || net_guide_[un] != nullptr) continue;
+                            if (glob_match(gp.matched_net, b_.nets[un].name, false)) {
+                                net_guide_[un] = &gp;
+                                matched_any = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            } else if (!gp.closed) {
+                int best_net = -1;
+                double best_score = std::numeric_limits<double>::infinity();
+                for (int n : order) {
+                    const std::size_t un = static_cast<std::size_t>(n);
+                    if (plans_[un].fanout || net_guide_[un] != nullptr) continue;
+                    const auto& npads = b_.nets[un].pads;
+                    if (npads.size() < 2) continue;
+                    for (std::size_t i = 0; i < npads.size(); ++i) {
+                        if (plans_[un].off(i)) continue;
+                        const Vec2 pi = b_.pads[static_cast<std::size_t>(npads[i])].pos;
+                        for (std::size_t j = i + 1; j < npads.size(); ++j) {
+                            if (plans_[un].off(j)) continue;
+                            const Vec2 pj = b_.pads[static_cast<std::size_t>(npads[j])].pos;
+                            const double df = norm(gp.pts_um.front() - pi) + norm(gp.pts_um.back() - pj);
+                            if (norm(gp.pts_um.front() - pi) <= match_tol && norm(gp.pts_um.back() - pj) <= match_tol &&
+                                df < best_score) {
+                                best_score = df;
+                                best_net = n;
+                            }
+                            const double dr = norm(gp.pts_um.front() - pj) + norm(gp.pts_um.back() - pi);
+                            if (norm(gp.pts_um.front() - pj) <= match_tol && norm(gp.pts_um.back() - pi) <= match_tol &&
+                                dr < best_score) {
+                                best_score = dr;
+                                best_net = n;
+                            }
+                        }
+                    }
+                }
+                if (best_net >= 0) {
+                    net_guide_[static_cast<std::size_t>(best_net)] = &gp;
+                    matched_any = true;
+                }
+            }
+            if (matched_any) ++res.guide_polylines_applied;
+        }
+        if (res.guide_polylines_applied > 0) {
+            note(res, "guide polylines: applied " + std::to_string(res.guide_polylines_applied) + " guide(s)");
+        }
+    }
+
+    // Apply deterministic pass-1 priority ordering: explicit override first, else middle-out bus order.
+    if (!opt_.bus_net_order_override.empty()) {
+        std::vector<uint8_t> in_order(plans_.size(), 0);
+        for (int n : order) in_order[static_cast<std::size_t>(n)] = 1;
+        std::vector<uint8_t> placed(plans_.size(), 0);
+        std::vector<int> reordered;
+        reordered.reserve(order.size());
+        for (int n : opt_.bus_net_order_override) {
+            if (n >= 0 && static_cast<std::size_t>(n) < plans_.size() && in_order[static_cast<std::size_t>(n)] &&
+                !placed[static_cast<std::size_t>(n)]) {
+                placed[static_cast<std::size_t>(n)] = 1;
+                reordered.push_back(n);
+            }
+        }
+        for (int n : order) {
+            if (!placed[static_cast<std::size_t>(n)]) reordered.push_back(n);
+        }
+        order.swap(reordered);
+    } else if (opt_.bus_corridors && !bus_plan_.clusters.empty()) {
+        std::vector<uint8_t> in_order(plans_.size(), 0);
+        for (int n : order) in_order[static_cast<std::size_t>(n)] = 1;
+        std::vector<uint8_t> placed(plans_.size(), 0);
+        std::vector<int> reordered;
+        reordered.reserve(order.size());
+        for (const auto& cl : bus_plan_.clusters) {
+            for (std::size_t mi : cl.middle_out_order) {
+                if (mi >= cl.members.size()) continue;
+                const int nid = cl.members[mi].net_id;
+                if (nid >= 0 && static_cast<std::size_t>(nid) < plans_.size() &&
+                    in_order[static_cast<std::size_t>(nid)] && !placed[static_cast<std::size_t>(nid)]) {
+                    placed[static_cast<std::size_t>(nid)] = 1;
+                    reordered.push_back(nid);
+                }
+            }
+        }
+        for (int n : order) {
+            if (!placed[static_cast<std::size_t>(n)]) reordered.push_back(n);
+        }
+        order.swap(reordered);
+    }
+}
+
 void GridRouter::run_global_route(const std::vector<int>& order) {
     if (!global_router_.ready() || cf_ <= 0 || out_of_time()) return;
     const auto t0 = std::chrono::steady_clock::now();
+    const bool any_guidance = opt_.bus_corridors || !opt_.guide_polylines.empty();
+    if (any_guidance) {
+        global_graph_.origin_x = origin_.x;
+        global_graph_.origin_y = origin_.y;
+        global_graph_.fine_g = g_;
+        global_router_.init(global_graph_);
+    }
+    auto pick_open_layer = [&](int cx, int cy, int pref) -> int {
+        const int pl = std::clamp(pref, 0, nl_ - 1);
+        auto layer_open = [&](int l) {
+            const std::size_t ni = global_graph_.nidx(l, cx, cy);
+            if (cx + 1 < cnx_ && global_graph_.cap_x[ni] >= 0.0f) return true;
+            if (cx > 0 && global_graph_.cap_x[global_graph_.nidx(l, cx - 1, cy)] >= 0.0f) return true;
+            if (cy + 1 < cny_ && global_graph_.cap_y[ni] >= 0.0f) return true;
+            if (cy > 0 && global_graph_.cap_y[global_graph_.nidx(l, cx, cy - 1)] >= 0.0f) return true;
+            return false;
+        };
+        if (layer_open(pl)) return pl;
+        for (int l = 0; l < nl_; ++l) {
+            if (layer_open(l)) return l;
+        }
+        return pl;
+    };
     global_inputs_.clear();
     net_to_global_.assign(plans_.size(), -1);
     const double track_pitch = std::max(1.0, w_def_ + c_def_);
@@ -1247,6 +1485,105 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
             in.pad_rep.resize(np, -1);
             for (std::size_t k = 0; k < np; ++k)
                 if (p.group[k] >= 0) in.pad_rep[k] = p.rep[k];
+        }
+        if (any_guidance) {
+            const std::size_t un = static_cast<std::size_t>(net);
+            const GuidePolyline* gp = (un < net_guide_.size()) ? net_guide_[un] : nullptr;
+            const auto bus_ref = (un < net_bus_ref_.size()) ? net_bus_ref_[un] : std::pair<int, int>{-1, -1};
+            if (bus_ref.first >= 0 && static_cast<std::size_t>(bus_ref.first) < bus_plan_.clusters.size()) {
+                const BusCluster& cl = bus_plan_.clusters[static_cast<std::size_t>(bus_ref.first)];
+                if (bus_ref.second >= 0 && static_cast<std::size_t>(bus_ref.second) < cl.members.size()) {
+                    const BusMember& mem = cl.members[static_cast<std::size_t>(bus_ref.second)];
+                    in.bus_cluster = &cl;
+                    in.bus_member_index = bus_ref.second;
+                    in.bus_attraction = opt_.bus_attraction;
+                    in.preferred_layer = std::clamp(mem.assigned_layer, 0, nl_ - 1);
+                }
+            }
+            if (gp != nullptr && gp->pts_um.size() >= 2) {
+                in.guide = gp;
+                in.guide_opt = opt_.guide_options;
+                // Identify the pad pair closest to the guide's start and end points.
+                int pad_a = -1, pad_b = -1;
+                double best_pair = std::numeric_limits<double>::infinity();
+                for (std::size_t ka = 0; ka < np; ++ka) {
+                    if (in.pad_cells[ka].empty()) continue;
+                    const Vec2 pa{in.pad_pos[ka].first, in.pad_pos[ka].second};
+                    for (std::size_t kb = 0; kb < np; ++kb) {
+                        if (kb == ka || in.pad_cells[kb].empty()) continue;
+                        const Vec2 pb{in.pad_pos[kb].first, in.pad_pos[kb].second};
+                        const double d = norm(pa - gp->pts_um.front()) + norm(pb - gp->pts_um.back());
+                        if (d < best_pair) {
+                            best_pair = d;
+                            pad_a = static_cast<int>(ka);
+                            pad_b = static_cast<int>(kb);
+                        }
+                    }
+                }
+                if (pad_a >= 0 && pad_b >= 0) {
+                    const int cl_cells = cnx_ * cny_;
+                    const int pref_l =
+                        (in.preferred_layer >= 0)
+                            ? in.preferred_layer
+                            : (!in.pad_cells[static_cast<std::size_t>(pad_a)].empty()
+                                   ? std::clamp(in.pad_cells[static_cast<std::size_t>(pad_a)][0] / std::max(1, cl_cells),
+                                                0, nl_ - 1)
+                                   : 0);
+                    const double step_um = std::max(global_graph_.cell_um, 500.0);
+                    const std::vector<Vec2> sampled = sample_guide_waypoints(*gp, step_um);
+                    detail::GlobalWaypointConn wc;
+                    wc.pad_a = pad_a;
+                    wc.pad_b = pad_b;
+                    for (const Vec2& pt : sampled) {
+                        const int px = std::clamp(to_cx(pt.x) / cf_, 0, cnx_ - 1);
+                        const int py = std::clamp(to_cy(pt.y) / cf_, 0, cny_ - 1);
+                        const int pl = pick_open_layer(px, py, pref_l);
+                        const int node = static_cast<int>(global_graph_.nidx(pl, px, py));
+                        if (wc.portal_cells.empty() || wc.portal_cells.back() != node) wc.portal_cells.push_back(node);
+                    }
+                    if (!wc.portal_cells.empty()) in.waypoint_conns.push_back(std::move(wc));
+                }
+            } else if (in.bus_cluster != nullptr && in.bus_member_index >= 0) {
+                const BusMember& mem = in.bus_cluster->members[static_cast<std::size_t>(in.bus_member_index)];
+                if (mem.lane_waypoints_um.size() >= 2) {
+                    int pad_a = -1, pad_b = -1;
+                    double best_a = std::numeric_limits<double>::infinity();
+                    double best_b = std::numeric_limits<double>::infinity();
+                    for (std::size_t k = 0; k < np; ++k) {
+                        if (in.pad_cells[k].empty()) continue;
+                        const Vec2 pk{in.pad_pos[k].first, in.pad_pos[k].second};
+                        const double da = norm(pk - mem.start_pad.pos_um);
+                        if (da < best_a) {
+                            best_a = da;
+                            pad_a = static_cast<int>(k);
+                        }
+                        const double db = norm(pk - mem.end_pad.pos_um);
+                        if (db < best_b) {
+                            best_b = db;
+                            pad_b = static_cast<int>(k);
+                        }
+                    }
+                    if (pad_a >= 0 && pad_b >= 0 && pad_a != pad_b) {
+                        const int pref_l = std::clamp(mem.assigned_layer, 0, nl_ - 1);
+                        detail::GlobalWaypointConn wc;
+                        wc.pad_a = pad_a;
+                        wc.pad_b = pad_b;
+                        // Emit interior lane waypoints (skipping exact pad endpoints so pad cells join cleanly).
+                        const std::size_t begin_k = mem.lane_waypoints_um.size() > 2 ? 1 : 0;
+                        const std::size_t end_k =
+                            mem.lane_waypoints_um.size() > 2 ? (mem.lane_waypoints_um.size() - 1) : mem.lane_waypoints_um.size();
+                        for (std::size_t k = begin_k; k < end_k; ++k) {
+                            const Vec2& pt = mem.lane_waypoints_um[k];
+                            const int px = std::clamp(to_cx(pt.x) / cf_, 0, cnx_ - 1);
+                            const int py = std::clamp(to_cy(pt.y) / cf_, 0, cny_ - 1);
+                            const int pl = pick_open_layer(px, py, pref_l);
+                            const int node = static_cast<int>(global_graph_.nidx(pl, px, py));
+                            if (wc.portal_cells.empty() || wc.portal_cells.back() != node) wc.portal_cells.push_back(node);
+                        }
+                        if (!wc.portal_cells.empty()) in.waypoint_conns.push_back(std::move(wc));
+                    }
+                }
+            }
         }
         const int gi = static_cast<int>(global_inputs_.size());
         global_inputs_.push_back(std::move(in));
@@ -1388,6 +1725,25 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
                     break;
                 }
         }
+        if (clear && policy_.keep_away_active) {
+            for (int bn : b.nets) {
+                if (policy_.are_keep_away_partners(todo[k], bn)) {
+                    clear = false;
+                    break;
+                }
+            }
+        }
+        if (clear && opt_.bus_corridors && pass_index_ == 0 && !net_bus_ref_.empty()) {
+            const int cid = net_bus_ref_[static_cast<std::size_t>(todo[k])].first;
+            if (cid >= 0) {
+                for (int existing : b.nets) {
+                    if (net_bus_ref_[static_cast<std::size_t>(existing)].first == cid) {
+                        clear = false;
+                        break;
+                    }
+                }
+            }
+        }
         if (!clear) continue;
         taken[k] = 1;
         b.nets.push_back(todo[k]);
@@ -1435,7 +1791,9 @@ bool GridRouter::pass_is_free(const std::vector<int>& todo, bool partial) const 
     // experiment's groups (snapshot_apart forms them from routes the pass itself lays); a pass
     // that starts with copper to rip up, which the ordinary pass does batch by batch; and a
     // run guided by the global router (plan item 11), with which this has not been checked.
-    if (!opt_.first_pass_at_once || partial || hard_ || pres_ != 0.0f || snapshot_group() != 0 || global_on_) return false;
+    if (!opt_.first_pass_at_once || partial || hard_ || pres_ != 0.0f || snapshot_group() != 0 || global_on_ ||
+        policy_.keep_away_active)
+        return false;
     for (int n : todo)
         if (!states_[n].conns.empty()) return false;
     return true;
@@ -1943,7 +2301,7 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
     if (comp_visits) *comp_visits = 0;
     // Plan item 66: static BFS probe uses through-via-only via_static_ok(); treat partial-via
     // boards as inconclusive so blind/buried/micro-via pads are never falsely pruned.
-    if (partial_vias_active_) return false;
+    if (partial_vias_active_ || policy_.active) return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     if (!p.routable || p.fanout) return false;
     NetState& st = states_[static_cast<std::size_t>(net)];
@@ -2487,6 +2845,9 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     for (std::size_t i = 0; i < plans_.size(); ++i)
         if (plans_[i].routable) order.push_back(static_cast<int>(i));
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return plans_[a].hpwl < plans_[b].hpwl; });
+    if (opt_.bus_corridors || !opt_.guide_polylines.empty() || !opt_.bus_net_order_override.empty()) {
+        plan_bus_and_guides(res, order);
+    }
     res.nets_to_route = static_cast<int>(order.size());
 
     std::vector<int> todo = order;
@@ -2542,7 +2903,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::vector<NetState> rb_states;
     std::vector<int> rb_next;
     for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
-        pres_ = iter == 0 ? 0.0f : pres;
+        pres_ = (iter == 0) ? ((opt_.bus_corridors && res.bus_clusters_planned > 0) ? 0.5f : 0.0f) : pres;
         hard_ = false;
         soft_margin_on_ = cv.soft_margin;
         phase("negotiate " + std::to_string(iter + 1));
@@ -2899,10 +3260,19 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     check_maps();
     if (opt_.cleanup) {
         if (!check_live_stop()) {
+            std::vector<int> cleanup_order = order;
+            if (res.guide_polylines_applied > 0 && !net_guide_.empty()) {
+                cleanup_order.erase(std::remove_if(cleanup_order.begin(), cleanup_order.end(),
+                                                   [&](int n) {
+                                                       return static_cast<std::size_t>(n) < net_guide_.size() &&
+                                                              net_guide_[static_cast<std::size_t>(n)] != nullptr;
+                                                   }),
+                                    cleanup_order.end());
+            }
             phase("cleanup");
             progress("cleanup");
             if (!check_live_stop()) {
-                cleanup(res, order);
+                cleanup(res, cleanup_order);
                 check_maps();
             }
             // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
@@ -2915,7 +3285,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             // Item 16. After the second chance, so a detour cannot put a removed via pair back.
             // router_negotiate.cpp is the negotiation lane; this is the call site only.
             if (!check_live_stop()) {
-                reduce_layer_changes(res, order);
+                reduce_layer_changes(res, cleanup_order);
                 check_maps();
             }
             (void)check_live_stop();

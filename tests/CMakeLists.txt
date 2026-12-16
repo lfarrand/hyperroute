@@ -4,6 +4,7 @@ add_executable(kr_tests
   test_dsn_reader.cpp
   test_kicad_pcb.cpp
   test_dru_rules.cpp
+  test_dru_router.cpp
   test_placement_io.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
@@ -58,6 +59,7 @@ add_executable(kr_tests
   test_teardrops.cpp
   test_live_view.cpp
   test_bus_guidance.cpp
+  test_bus_router.cpp
   test_conflict_sat.cpp
   test_rnd_endgame.cpp
   test_via_renegotiate.cpp
@@ -183,4 +185,10 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_native_roundtrip PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Plan item 43 (Step T2 PR 1): part data lookup, provenance, deterministic cache & audit helper (mocked, no network).
   add_test(NAME python_part_data_fetch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_data_fetch.py)
+  # Step P4 (item 18): SWIG-free harness (pure-Python + kicad-cli, no import pcbnew).
+  add_test(NAME python_no_swig_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_no_swig_harness.py)
+  set_tests_properties(python_no_swig_harness PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
+  add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
+  set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

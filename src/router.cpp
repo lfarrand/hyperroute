@@ -172,6 +172,8 @@ bool GridRouter::prepare(RouteResult& res) {
     }
     phase("setup");
     plan_nets();
+    for (const auto& msg : policy_.errors) note(res, "policy error: " + msg);
+    for (const auto& msg : policy_.warnings) note(res, "policy warning: " + msg);
     // Plan item 36: said even when nothing can be routed.
     res.off_board_pads = off_board_pads_;
     res.connections_off_board = 0;
@@ -350,7 +352,19 @@ RouteResult GridRouter::run(long long test_budget) {
     // straighten an escape's dog-leg away from a path that ends part-way along its stub.
     if (opt_.cleanup) {
         phase("smoothing");
-        smoothed = detail::pull_tight(b_, res, opt_);
+        std::vector<uint8_t> skip_smooth;
+        if (!net_guide_.empty()) {
+            bool any_guided = false;
+            skip_smooth.assign(b_.nets.size(), 0);
+            for (std::size_t ni = 0; ni < b_.nets.size() && ni < net_guide_.size(); ++ni) {
+                if (net_guide_[ni] != nullptr) {
+                    skip_smooth[ni] = 1;
+                    any_guided = true;
+                }
+            }
+            if (!any_guided) skip_smooth.clear();
+        }
+        smoothed = detail::pull_tight(b_, res, opt_, skip_smooth.empty() ? nullptr : &skip_smooth);
         if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
         if (opt_.explain_unrouted) {
             smoothed_wire_counts.resize(b_.nets.size(), 0);
@@ -371,9 +385,20 @@ RouteResult GridRouter::run(long long test_budget) {
     for (const auto& c : detail::contested_mask_claims(b_, res, opt_))
         res.contested_mask_apertures.push_back({static_cast<int>(c.keepout), c.keep});
     // Safety net: exact verification, dropping offenders until clean.
+    RouterOptions verify_opt = opt_;
+    if (!escalated_floors_.empty()) {
+        res.used_fab_floor_escalation = true;
+        res.escalated_nets.clear();
+        for (const auto& [nm, fl] : escalated_floors_) {
+            (void)fl;
+            res.escalated_nets.push_back(nm);
+        }
+        std::sort(res.escalated_nets.begin(), res.escalated_nets.end());
+        verify_opt.escalation.mode = EscalationMode::Disclosed;
+    }
     int guard = opt_.verify ? static_cast<int>(b_.nets.size()) + 1 : 0;
     while (guard-- > 0) {
-        auto v = detail::verify_routes_raw(b_, res, opt_);  // opt_ already includes the margin
+        auto v = detail::verify_routes_raw(b_, res, verify_opt);  // verify_opt already includes the margin
         if (v.empty()) break;
         std::map<int, int> hits;
         for (const auto& x : v) {
@@ -415,6 +440,7 @@ RouteResult GridRouter::run(long long test_budget) {
         res.nets_dropped_by_verifier++;
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
+    if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);
     if (plane_plan_.enabled) finalize_power_plane_report(res);
     if (opt_.allow_partial_vias) tally_partial_vias(res);
     if (opt_.escape_lanes) finalize_escape_lanes_report(res);
@@ -958,7 +984,12 @@ void GridRouter::export_result(RouteResult& res) {
             std::vector<int> run;
             std::vector<uint8_t> nar;
             auto flush = [&]() {
-                if (run.size() >= 2) emit_wires(run, nar, p.w, w_def_, keep, out.wires);
+                if (run.size() >= 2) {
+                    const int run_layer = node_l(run.front());
+                    const double lw = net_layer_width(static_cast<int>(ni), run_layer, false);
+                    const double nw = policy_.is_neckdown_forbidden(static_cast<int>(ni)) ? lw : w_def_;
+                    emit_wires(run, nar, lw, nw, keep, out.wires);
+                }
                 run.clear();
                 nar.clear();
             };
@@ -1421,9 +1452,274 @@ RoutedWire GridRouter::make_wire(const std::vector<int>& run, double width, cons
 namespace kr {
 
 namespace {
-RouteResult route_once(const Board& board, const RouterOptions& opt) {
-    grid_router::GridRouter r(board, detail::with_margin(opt), opt);
+RouteResult route_once(const Board& board, const RouterOptions& opt,
+                       const detail::EscalatedNetFloorMap* escalated_floors = nullptr) {
+    grid_router::GridRouter r(board, detail::with_margin(opt), opt, escalated_floors);
     return r.run();
+}
+
+void maybe_apply_disclosed_escalation(const Board& board, const RouterOptions& opt, RouteResult& best) {
+    if (opt.escalation.mode != EscalationMode::Disclosed || best.stopped_early ||
+        best.connections_routed >= best.connections) {
+        return;
+    }
+
+    // Collect incomplete nets in deterministic board order.
+    std::vector<int> incomplete;
+    for (std::size_t ni = 0; ni < best.nets.size() && ni < board.nets.size(); ++ni) {
+        if (best.nets[ni].connections > 0 && !best.nets[ni].complete()) {
+            incomplete.push_back(static_cast<int>(ni));
+        }
+    }
+    if (incomplete.empty()) return;
+
+    const detail::PolicyContext base_pol = detail::PolicyContext::build(board, opt);
+    const FabTier effective_tier =
+        (opt.dru_engine && opt.dru_engine->escalation_policy().fab_tier != FabTier::None)
+            ? opt.dru_engine->escalation_policy().fab_tier
+            : opt.escalation.fab_tier;
+    FabFloorSpec floor =
+        (opt.dru_engine && opt.dru_engine->escalation_policy().fab_tier != FabTier::None)
+            ? opt.dru_engine->active_fab_floor()
+            : fab_tier_preset(opt.escalation.fab_tier);
+    if (opt.escalation.overrides.min_track_width_um)
+        floor.min_track_width_um = *opt.escalation.overrides.min_track_width_um;
+    if (opt.escalation.overrides.min_clearance_um) floor.min_clearance_um = *opt.escalation.overrides.min_clearance_um;
+    if (opt.escalation.overrides.min_via_diameter_um)
+        floor.min_via_diameter_um = *opt.escalation.overrides.min_via_diameter_um;
+    if (opt.escalation.overrides.min_via_drill_um) floor.min_via_drill_um = *opt.escalation.overrides.min_via_drill_um;
+
+    const EscalationStep effective_max_step =
+        (opt.escalation.max_step != EscalationStep::None)
+            ? opt.escalation.max_step
+            : (effective_tier != FabTier::None ? EscalationStep::FabFloorStepDown : EscalationStep::None);
+
+    std::vector<EscalationDisclosureEntry> entries;
+    detail::EscalatedNetFloorMap accepted_floors;
+    Board esc_board = board;
+    double min_esc_clr = opt.min_clearance_um;
+
+    // Preserve strict board-wide min_clearance_um on non-escalated nets before lowering esc_opt.min_clearance_um.
+    for (auto& bn : esc_board.nets) {
+        bn.clearance = std::max(bn.clearance > 0.0 ? bn.clearance : esc_board.default_clearance, opt.min_clearance_um);
+    }
+
+    for (int ni : incomplete) {
+        const Net& bn = board.nets[static_cast<std::size_t>(ni)];
+        const double orig_w = bn.width > 0.0 ? bn.width : board.default_width;
+        const double orig_c = std::max(bn.clearance > 0.0 ? bn.clearance : board.default_clearance, opt.min_clearance_um);
+        const bool has_via = bn.via >= 0 && static_cast<std::size_t>(bn.via) < board.vias.size();
+        const double orig_vd = has_via ? board.vias[static_cast<std::size_t>(bn.via)].diameter : 0.0;
+        const double orig_vdr = has_via ? board.vias[static_cast<std::size_t>(bn.via)].drill : 0.0;
+        const bool no_neck = base_pol.is_neckdown_forbidden(ni);
+
+        const double target_w = (!no_neck && floor.min_track_width_um > 0.0 && floor.min_track_width_um < orig_w)
+                                    ? floor.min_track_width_um
+                                    : orig_w;
+        const double target_c = (floor.min_clearance_um > 0.0 && floor.min_clearance_um < orig_c)
+                                    ? floor.min_clearance_um
+                                    : orig_c;
+        const double target_vd =
+            (has_via && floor.min_via_diameter_um > 0.0 && floor.min_via_diameter_um < orig_vd)
+                ? floor.min_via_diameter_um
+                : orig_vd;
+        const double target_vdr = (has_via && floor.min_via_drill_um > 0.0 && floor.min_via_drill_um < orig_vdr)
+                                      ? floor.min_via_drill_um
+                                      : orig_vdr;
+
+        EscalationDisclosureEntry entry;
+        if (opt.dru_engine && opt.dru_engine->escalation_policy().mode == EscalationMode::Disclosed) {
+            EscalationRequest req;
+            req.net_name = bn.name;
+            req.layer_idx = -1;
+            if (!no_neck && target_w < orig_w - 1e-6) req.requested_width_um = target_w;
+            if (target_c < orig_c - 1e-6) req.requested_clearance_um = target_c;
+            if (has_via && target_vd < orig_vd - 1e-6) req.requested_via_diameter_um = target_vd;
+            if (has_via && target_vdr < orig_vdr - 1e-6) req.requested_via_drill_um = target_vdr;
+            req.needs_neckdown = (!no_neck && target_w < orig_w - 1e-6);
+            entry = opt.dru_engine->evaluate_escalation(req);
+            if (!entry.accepted && (req.requested_via_diameter_um || req.requested_via_drill_um) &&
+                (req.requested_width_um || req.requested_clearance_um)) {
+                // Retry planar width/clearance escalation without shrinking vias if the fab-tier
+                // via preset was rejected by a board annular-ring or drill floor.
+                EscalationRequest planar_req = req;
+                planar_req.requested_via_diameter_um.reset();
+                planar_req.requested_via_drill_um.reset();
+                const EscalationDisclosureEntry planar_entry = opt.dru_engine->evaluate_escalation(planar_req);
+                if (planar_entry.accepted) entry = planar_entry;
+            }
+            if (no_neck && entry.effective_width_um + 1e-3 < orig_w) {
+                entry.neckdown_protected = true;
+                entry.effective_width_um = orig_w;
+                if (entry.effective_clearance_um >= orig_c - 1e-3 &&
+                    (!has_via || entry.effective_via_diameter_um >= orig_vd - 1e-3)) {
+                    entry.accepted = false;
+                    entry.reason = "refused: track width narrowing forbidden by --no-neckdown-classes";
+                }
+            }
+        } else {
+            entry.net_name = bn.name;
+            entry.net_classes = bn.class_name.empty() ? std::vector<std::string>{"Default"}
+                                                      : std::vector<std::string>{bn.class_name};
+            entry.neckdown_protected = no_neck;
+            entry.original_width_um = orig_w;
+            entry.effective_width_um = orig_w;
+            entry.original_clearance_um = orig_c;
+            entry.effective_clearance_um = orig_c;
+            entry.original_via_diameter_um = orig_vd;
+            entry.effective_via_diameter_um = orig_vd;
+            entry.original_via_drill_um = orig_vdr;
+            entry.effective_via_drill_um = orig_vdr;
+
+            if (effective_max_step == EscalationStep::None || effective_tier == FabTier::None) {
+                entry.accepted = false;
+                entry.reason = "refused: no disclosed fab tier configured";
+            } else if (no_neck && target_c >= orig_c - 1e-6 && target_vd >= orig_vd - 1e-6) {
+                entry.accepted = false;
+                entry.reason = "refused: track narrowing forbidden by --no-neckdown-classes";
+            } else if (target_w >= orig_w - 1e-6 && target_c >= orig_c - 1e-6 && target_vd >= orig_vd - 1e-6) {
+                entry.accepted = false;
+                entry.reason = "refused: net already at or below active fab floor";
+            } else {
+                entry.accepted = true;
+                entry.step_applied = effective_max_step;
+                entry.effective_width_um = no_neck ? orig_w : target_w;
+                entry.effective_clearance_um = target_c;
+                entry.effective_via_diameter_um = target_vd;
+                entry.effective_via_drill_um = target_vdr;
+                entry.reason = std::string("accepted disclosed fab-tier ") + fab_tier_name(effective_tier) +
+                               (no_neck ? " (width preserved by --no-neckdown-classes)" : "");
+            }
+        }
+
+        const bool planar_change =
+            (entry.effective_width_um < orig_w - 1e-6) || (entry.effective_clearance_um < orig_c - 1e-6);
+        int chosen_via = -1;
+        if (entry.accepted && has_via && entry.effective_via_diameter_um > 0.0 &&
+            entry.effective_via_diameter_um < orig_vd - 1e-6) {
+            // Never invent a padstack index >= board.vias.size(): select an existing compatible
+            // smaller padstack from board.vias (same kind & effective span, deterministic tie-break).
+            const ViaPadstack& orig_vp = board.vias[static_cast<std::size_t>(bn.via)];
+            const LayerSpan orig_sp = effective_via_span(board, orig_vp);
+            const double min_dia = entry.effective_via_diameter_um - 1e-6;
+            const double min_drill = entry.effective_via_drill_um > 0.0 ? entry.effective_via_drill_um - 1e-6 : 0.0;
+            for (std::size_t vi = 0; vi < board.vias.size(); ++vi) {
+                const ViaPadstack& cand = board.vias[vi];
+                if (cand.kind != orig_vp.kind) continue;
+                if (effective_via_span(board, cand) != orig_sp) continue;
+                if (!(cand.diameter > 0.0) || !(cand.diameter < orig_vd - 1e-6)) continue;
+                if (cand.diameter < min_dia) continue;
+                if (min_drill > 0.0 && cand.drill > 0.0 && cand.drill < min_drill) continue;
+                if (chosen_via < 0) {
+                    chosen_via = static_cast<int>(vi);
+                } else {
+                    const ViaPadstack& prev = board.vias[static_cast<std::size_t>(chosen_via)];
+                    if (cand.diameter < prev.diameter - 1e-6 ||
+                        (std::fabs(cand.diameter - prev.diameter) <= 1e-6 && cand.drill < prev.drill - 1e-6)) {
+                        chosen_via = static_cast<int>(vi);
+                    }
+                }
+            }
+            if (chosen_via >= 0) {
+                entry.effective_via_diameter_um = board.vias[static_cast<std::size_t>(chosen_via)].diameter;
+                entry.effective_via_drill_um = board.vias[static_cast<std::size_t>(chosen_via)].drill;
+            } else {
+                entry.effective_via_diameter_um = orig_vd;
+                entry.effective_via_drill_um = orig_vdr;
+                if (!planar_change) {
+                    entry.accepted = false;
+                    entry.reason =
+                        "refused: no compatible smaller via padstack in board.vias and no planar width/clearance step-down";
+                }
+            }
+        }
+
+        const bool any_change = planar_change || (chosen_via >= 0);
+        if (entry.accepted && any_change) {
+            Net& en = esc_board.nets[static_cast<std::size_t>(ni)];
+            en.width = entry.effective_width_um > 0.0 ? entry.effective_width_um : orig_w;
+            en.min_width = std::min(en.min_width > 0.0 ? en.min_width : en.width, en.width);
+            en.clearance = entry.effective_clearance_um > 0.0 ? entry.effective_clearance_um : orig_c;
+            min_esc_clr = std::min(min_esc_clr, en.clearance);
+            if (chosen_via >= 0) en.via = chosen_via;
+            accepted_floors[bn.name] = detail::EscalatedNetFloor{en.width, en.clearance};
+        } else {
+            entry.accepted = false;
+        }
+        entries.push_back(std::move(entry));
+    }
+
+    auto build_report_json = [&]() -> std::string {
+        EscalationReport rep;
+        rep.mode = opt.escalation.mode;
+        rep.fab_tier = effective_tier;
+        rep.active_fab_floor = floor;
+        rep.entries = entries;
+        return rep.to_json();
+    };
+
+    if (accepted_floors.empty()) {
+        best.escalation_report_json = build_report_json();
+        return;
+    }
+
+    RouterOptions esc_opt = opt;
+    esc_opt.min_clearance_um = min_esc_clr;
+    esc_opt.escalation.mode = EscalationMode::StrictSizes;  // prevent recursion
+    RouteResult esc = route_once(esc_board, esc_opt, &accepted_floors);
+    const bool take_esc =
+        esc.connections_routed > best.connections_routed && esc.kelvin_violations <= best.kelvin_violations;
+
+    std::vector<PhaseProfile> phases;
+    phases.reserve(best.phases.size() + esc.phases.size());
+    for (const RouteResult* pass : {&best, &esc}) {
+        for (PhaseProfile ph : pass->phases) {
+            if ((pass == &esc) != take_esc) ph.name = "fab-tier escalation, discarded: " + ph.name;
+            phases.push_back(std::move(ph));
+        }
+    }
+
+    if (take_esc) {
+        const long long prev_exp = best.expansions;
+        const long long prev_srch = best.searches;
+        const double prev_sec = best.seconds;
+        const bool prev_stop = best.stopped_early;
+        best = std::move(esc);
+        best.expansions += prev_exp;
+        best.searches += prev_srch;
+        best.seconds += prev_sec;
+        best.stopped_early = best.stopped_early || prev_stop;
+        best.phases = std::move(phases);
+
+        std::vector<std::string> used_names;
+        for (const auto& [nm, fl] : accepted_floors) {
+            (void)fl;
+            const int ni = board.net_index(nm);
+            if (ni >= 0 && static_cast<std::size_t>(ni) < best.nets.size() &&
+                (!best.nets[static_cast<std::size_t>(ni)].wires.empty() ||
+                 !best.nets[static_cast<std::size_t>(ni)].vias.empty())) {
+                used_names.push_back(nm);
+            }
+        }
+        std::sort(used_names.begin(), used_names.end());
+        best.used_fab_floor_escalation = !used_names.empty();
+        best.escalated_nets = std::move(used_names);
+        best.escalation_report_json = build_report_json();
+        std::ostringstream ss;
+        ss << "disclosed fab-tier escalation (" << fab_tier_name(effective_tier) << "): escalated "
+           << best.escalated_nets.size() << " net(s) to route " << best.connections_routed << "/" << best.connections
+           << " connections";
+        best.notes.push_back(ss.str());
+    } else {
+        best.expansions += esc.expansions;
+        best.searches += esc.searches;
+        best.seconds += esc.seconds;
+        best.stopped_early = best.stopped_early || esc.stopped_early;
+        best.phases = std::move(phases);
+        best.used_fab_floor_escalation = false;
+        best.escalated_nets.clear();
+        best.escalation_report_json = build_report_json();
+    }
 }
 }  // namespace
 
@@ -1477,6 +1773,7 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
         return fallback;
     }
     if (first.contested_mask_apertures.empty() || first.stopped_early) {
+        maybe_apply_disclosed_escalation(board, opt, first);
         if (opt.on_checkpoint && !first.stopped_early) opt.on_checkpoint(first, "final", first.iterations);
         return first;
     }
@@ -1513,6 +1810,7 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
     best.seconds += other.seconds;
     best.stopped_early = best.stopped_early || other.stopped_early;
     best.phases = std::move(phases);
+    maybe_apply_disclosed_escalation(board, opt, best);
     if (opt.on_checkpoint && !best.stopped_early) opt.on_checkpoint(best, "final", best.iterations);
     return best;
 }
