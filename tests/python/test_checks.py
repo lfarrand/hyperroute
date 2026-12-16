@@ -145,6 +145,77 @@ class VersionParsing(unittest.TestCase):
                     f.write(text)
             self.assertEqual(cv.spelled_out("1.2.3", d, dirs=("src", "missing")), ["src/a.cpp"])
 
+    def test_a_version_of_three_parts_counts_wherever_it_is_written(self):
+        # It cannot be a number, so no string and no version word is asked for: as before item 88.
+        for text in ('x = "1.2.3";', "// since 1.2.3", "v1.2.3", "a\nb 1.2.3\n", "(1.2.3)"):
+            self.assertTrue(cv.spells_out(text, "1.2.3"), text)
+        for text in ('x = "11.2.3";', 'x = "1.2.34";', "1.2.3.4", "0.1.2.3", "1.2", ""):
+            self.assertFalse(cv.spells_out(text, "1.2.3"), text)
+
+    def test_in_string(self):
+        def at(line, version="1.0"):
+            start = line.index(version)
+            return cv.in_string(line, start, start + len(version))
+        for line in ('s = "1.0";', 's = "hyperroute 1.0 (x)";', 'os << "\\"version\\": \\"1.0\\"";',
+                     "v = '1.0'", "v = 'v1.0'", 'a = "x"; b = "v1.0";'):
+            self.assertTrue(at(line), line)
+        for line in ("s = 1.0;", 'a = "x"; b = 1.0;', 'f("a", 1.0, "b")', "n = 40'000 * 1.0;", "it's 1.0 here",
+                     "v = '1.0", "v = 'x 1.0'", 'os << "\\"" << 1.0;'):
+            self.assertFalse(at(line), line)
+
+    def test_a_short_version_is_not_an_ordinary_number(self):
+        # Plan item 88: with the version 1.0, the numbers of ordinary code are not copies of it.
+        numbers = [
+            "double w = 1.0;", "float f = 1.0f;", "x = y * 1.0 / 2;", "if (r >= 1.0) {}", "double e = 1.0e-3;",
+            "f(a, 1.0, 3);", "std::string json_opt_num(double scale = 1.0, int decimals = 4);",
+            "scale = 1.0", '{"clearance": 1.0}',
+            # a number in a message is not a version: nothing on the line names one
+            'res.error = "width_escalation_factor must be > 1.0";', 'push("min_routed_ratio must be within [0.0, 1.0]");',
+            "# (e.g. '1.0')", '// keeps one decimal digit (e.g. "1.0").',
+            # a line that names a version, and a number that is not text
+            "double format_version = 1.0;", '{"format_version": 1.0}', "// version 1.0 of the format",
+            "SCHEMA_VERSION = 1.0  # hyperroute", 'os << "(version " << 1.0 << ")";',
+            # the version inside a longer number, in a string on a line that names one
+            'os << "hyperroute 11.0";', '__version__ = "1.05"', '{"version": "1.0.3"}', 'v = "version 0.1.0"',
+        ]
+        copies = ['out << "hyperroute 1.0";', "__version__ = '1.0'", 'VERSION = "v1.0"', '{"version": "1.0"}',
+                  'os << "\\"version\\": \\"1.0\\"";', '#define KR_VERSION "1.0"', 'print("HyperRoute", "1.0")',
+                  "tag = 'v1.0'  # the version"]
+        for text in numbers:
+            self.assertFalse(cv.spells_out(text, "1.0"), text)
+            self.assertFalse(cv.spells_out("x = 0;\n" + text + "\ny = 0;\n", "1.0"), text)
+        for text in copies:
+            self.assertTrue(cv.spells_out(text, "1.0"), text)
+            self.assertTrue(cv.spells_out("\n".join(numbers) + "\n" + text + "\n", "1.0"), text)
+        # A version of one part is read the same way.
+        self.assertFalse(cv.spells_out("int version = 2; n = 2;", "2"))
+        self.assertTrue(cv.spells_out('const char* kVersion = "2";', "2"))
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "src"))
+            files = {"num.cpp": "\n".join(numbers), "num.py": "scale = 1.0\nGAP_VERSION = 1.0\n",
+                     "num.json": '{"clearance": 1.0, "format_version": 1.0}',
+                     "v.cpp": 'out << "hyperroute 1.0";', "v.py": "__version__ = '1.0'", "v.json": '{"version": "1.0"}'}
+            for name, text in files.items():
+                with open(os.path.join(d, "src", name), "w") as f:
+                    f.write(text)
+            self.assertEqual(cv.spelled_out("1.0", d, dirs=("src",)), ["src/v.cpp", "src/v.json", "src/v.py"])
+
+    def test_main_sources_with_a_short_version(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._tree(d, version="1.0", source='#include "kr/version.hpp"\ndouble scale = 1.0;\nfloat half = 1.0f / 2;')
+            self.assertEqual(run_main(cv, ["--tag", "v1.0", "--sources"], root=d), (0, "1.0\n"))
+        with tempfile.TemporaryDirectory() as d:
+            self._tree(d, version="1.0", source='double scale = 1.0;\nout << "hyperroute 1.0";')
+            code, out = run_main(cv, ["--sources"], root=d)
+            self.assertEqual(code, 1)
+            self.assertIn("FAIL: src/cli.cpp spells out the version 1.0", out)
+
+    def test_this_repository_with_a_short_version(self):
+        # The sources hold over a thousand ordinary 1.0 literals (74 files of them when this was
+        # written); none is a copy of the version, whichever short version ships.
+        for version in ("1.0", "2.0", "0.2", "0.5", "1.5", "10.0"):
+            self.assertEqual(cv.spelled_out(version), [], version)
+
     def _tree(self, d, version="1.2.3", source='#include "kr/version.hpp"'):
         os.makedirs(os.path.join(d, "src"))
         with open(os.path.join(d, "CMakeLists.txt"), "w") as f:
