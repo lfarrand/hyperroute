@@ -1,0 +1,32 @@
+CONTEXT (the same in every prompt of this round)
+
+We maintain an open-source, deterministic autorouter for KiCad printed circuit boards, written in C++20 for the CPU (Windows, Linux, macOS). How it works today:
+- A uniform routing grid per copper layer; negotiated-congestion rip-up and re-route (PathFinder style) with A* (monotone radix heap, obstacle-aware backward heuristics, corridors); 45-degree tracks; through, blind, buried and micro vias.
+- An exact continuous-geometry clearance verifier that is independent of the grid. Hard gate: zero new KiCad DRC violations.
+- Output is bit-identical on every machine, operating system and thread count: budgets are counted in A* expansions and parallel work is committed in a fixed order.
+- Parallel batch negotiation and parallel repair (16 workers), an escape planner for fine-pitch pads, regional rip-up and repair, a bounded CDCL / UNSAT-core solver for small conflict zones, post-route via reduction and pull-tight.
+- Coupled differential pairs, skew tuning, single-ended and group length matching, a stackup impedance solver, post-route signal-integrity and manufacturing audits, teardrops.
+- Native .kicad_pcb / .kicad_pro / .kicad_dru reading and writing beside Specctra DSN/SES; KiCad custom rules; automatic power planes and pours; IPC-2152 current sizing; a DC and thermal solver; an analytical placer with a place-route-verify loop; a KiCad IPC-API plugin with route preview; a live browser viewer; checkpoints and resume.
+- Measured today on 29 public boards (2 to 6 layers, 20 to 1,458 connections each): 89.5% of connections routed, 15 of 29 boards complete, about 364 s of router time in total on a 16-core / 32-thread AMD Zen 5 X3D desktop (two 8-core CCDs, AVX-512, 128 GB RAM, Windows 11).
+
+Already tried and rejected on measurement (do not propose again without new evidence): single tuning knobs (present-cost growth, history increment, A* weight, layer-direction cost, more iterations); finer grids; fixed-point costs with bucket queues; negotiation convergence schedules; global routing as the default; a third multilevel level; read-set thread-level speculation; fine-grid GPU A* and wavefront kernels; choosing among earlier paths by a conflict graph; line-exploration and expansion-rectangle gridless search in hard windows; mimalloc, LTO and PGO builds.
+
+OUTPUT RULES
+- Prefer primary sources: papers, source code, official documentation, standards, vendor technical notes. Give a URL and a date for every claim. Say plainly whether a figure is measured by the source, claimed by a vendor, or your own estimate.
+- Separate what was published in 2025-2026 from older material. Today is 16 December 2026.
+- Do not repeat what the context says is built or rejected. For each recommendation give: what it is, the evidence, what it needs from a router like ours, the expected benefit and the board size it is for, the cost to build (small, medium or large), the risk, and the cheapest experiment that would confirm or kill it.
+- End with a ranked table of at most 12 recommendations, and a list of what you looked for and did not find.
+
+QUESTION 10: How should a grid-based router's data structures and algorithms change to route boards 10 to 100 times larger than today's (20,000 to 100,000 connections, 8 to 20 layers, 300 x 400 mm, 0.4 mm pitch BGAs) within 64 to 128 GB of RAM and with deterministic output?
+
+Facts: our fine grid is capped at 60 million cells and coarsens above that. On a synthetic board tiled 16 times (23,328 connections), 60 to 70% of router time is in serial end-game phases, per-worker A* scratch is tile-paged, and a two-level coarse global stage costs under 1.4% of the time.
+
+Investigate, with sources:
+1. How production PCB and package routers represent very large designs: shape-based (gridless) against gridded, a coarse grid plus exact geometry, corner stitching, quadtrees, k-d trees and R-trees of free space, interval and track-based representations, non-uniform grids aligned to pad pitch, multi-resolution grids with fine cells only near pads. What Allegro, Xpedition, Specctra, CR-8000, TopoR and Freerouting use, from manuals, patents and source.
+2. Memory-lean storage of occupancy and cost: sparse and hierarchical bitmaps, run-length or interval encoding per track, compressed per-net ownership, lazy cost fields, hashing only the touched cells, memory-mapped out-of-core tiles.
+3. Hierarchical and partitioned routing that keeps determinism: region decomposition with fixed boundaries, assignment of crossing points, confining detailed routing to global corridors, incremental re-partitioning; results of ASIC detailed routers on multi-million-net designs and what transfers.
+4. End-game scaling: making rip-up, repair and clean-up local and parallel (disjoint windows, colouring, independent sets), and bounding the work per failed connection.
+5. Models that estimate run time and memory before routing.
+6. Data: the largest public designs, and how commercial vendors quote capacity.
+
+Deliver: a staged architecture path (what to change first, what each stage buys in connections and memory, what stays bit-identical), with the measurement that should trigger each stage.

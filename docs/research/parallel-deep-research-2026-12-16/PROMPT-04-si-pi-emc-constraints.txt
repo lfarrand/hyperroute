@@ -1,0 +1,30 @@
+CONTEXT (the same in every prompt of this round)
+
+We maintain an open-source, deterministic autorouter for KiCad printed circuit boards, written in C++20 for the CPU (Windows, Linux, macOS). How it works today:
+- A uniform routing grid per copper layer; negotiated-congestion rip-up and re-route (PathFinder style) with A* (monotone radix heap, obstacle-aware backward heuristics, corridors); 45-degree tracks; through, blind, buried and micro vias.
+- An exact continuous-geometry clearance verifier that is independent of the grid. Hard gate: zero new KiCad DRC violations.
+- Output is bit-identical on every machine, operating system and thread count: budgets are counted in A* expansions and parallel work is committed in a fixed order.
+- Parallel batch negotiation and parallel repair (16 workers), an escape planner for fine-pitch pads, regional rip-up and repair, a bounded CDCL / UNSAT-core solver for small conflict zones, post-route via reduction and pull-tight.
+- Coupled differential pairs, skew tuning, single-ended and group length matching, a stackup impedance solver, post-route signal-integrity and manufacturing audits, teardrops.
+- Native .kicad_pcb / .kicad_pro / .kicad_dru reading and writing beside Specctra DSN/SES; KiCad custom rules; automatic power planes and pours; IPC-2152 current sizing; a DC and thermal solver; an analytical placer with a place-route-verify loop; a KiCad IPC-API plugin with route preview; a live browser viewer; checkpoints and resume.
+- Measured today on 29 public boards (2 to 6 layers, 20 to 1,458 connections each): 89.5% of connections routed, 15 of 29 boards complete, about 364 s of router time in total on a 16-core / 32-thread AMD Zen 5 X3D desktop (two 8-core CCDs, AVX-512, 128 GB RAM, Windows 11).
+
+Already tried and rejected on measurement (do not propose again without new evidence): single tuning knobs (present-cost growth, history increment, A* weight, layer-direction cost, more iterations); finer grids; fixed-point costs with bucket queues; negotiation convergence schedules; global routing as the default; a third multilevel level; read-set thread-level speculation; fine-grid GPU A* and wavefront kernels; choosing among earlier paths by a conflict graph; line-exploration and expansion-rectangle gridless search in hard windows; mimalloc, LTO and PGO builds.
+
+OUTPUT RULES
+- Prefer primary sources: papers, source code, official documentation, standards, vendor technical notes. Give a URL and a date for every claim. Say plainly whether a figure is measured by the source, claimed by a vendor, or your own estimate.
+- Separate what was published in 2025-2026 from older material. Today is 16 December 2026.
+- Do not repeat what the context says is built or rejected. For each recommendation give: what it is, the evidence, what it needs from a router like ours, the expected benefit and the board size it is for, the cost to build (small, medium or large), the risk, and the cheapest experiment that would confirm or kill it.
+- End with a ranked table of at most 12 recommendations, and a list of what you looked for and did not find.
+
+QUESTION 4: Beyond what the context lists, which electrical, safety and manufacturing constraints do professional constraint-driven routers enforce or check automatically, and which can an open-source router implement with closed-form or fast numerical models whose error is known?
+
+Investigate with standards, application notes and tool documentation:
+1. Crosstalk: limits on parallel-run length and spacing, 3W and 5W rules against computed NEXT and FEXT, closed-form coupled-microstrip and stripline models and their error against field solvers, how Allegro, Xpedition, Altium and HyperLynx express crosstalk constraints.
+2. Return path: signal vias that change reference plane, rules for return and stitching via placement and distance against rise time, crossing plane splits and voids, anti-pad overlap, reference-plane change checks.
+3. Topology constraints: fly-by, T, star and daisy-chain; pin-pair delay constraints; stub length limits; via stubs and backdrill criteria against data rate. Current interface layout guidelines (DDR4, DDR5, LPDDR5, PCIe 4/5/6, USB 3.2 and USB4, HDMI 2.1, MIPI D-PHY and C-PHY, 1G/2.5G/10G Ethernet, RGMII, SD and eMMC, QSPI) reduced to checkable numbers, each with its source.
+4. Power integrity: decoupling loop inductance estimates, via count for current, plane resonance, target-impedance checks that work from the layout alone.
+5. EMC and safety: edge keep-back, guard traces and stitching fences (when they help and when they hurt), creepage and clearance by IEC 62368-1, IEC 60664-1, IPC-2221B and UL 796 tables including pollution degree and material group, slots; how KiCad 9 and 10 creepage rules work.
+6. Manufacturing: acid traps, copper balance and thieving, solder-mask slivers, annular ring by IPC class, tombstoning from unequal thermal connection, and the current capability tiers of fabricators (JLCPCB, PCBWay, OSH Park, Eurocircuits, AISLER) as machine-readable rule sets.
+
+For each constraint give: the checkable rule, the formula or table with its source, its accuracy, whether it belongs as a routing cost, a hard rule or a post-route audit, and what KiCad already checks.
