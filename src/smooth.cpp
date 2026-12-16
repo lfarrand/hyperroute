@@ -195,10 +195,15 @@ std::vector<Vec2> octilinear_projections(Vec2 b_pt, Vec2 u, Vec2 v) {
 
 }  // namespace
 
-int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
+int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
+               const std::vector<uint8_t>* skip_nets) {
+    auto is_skipped = [skip_nets](std::size_t ni) {
+        return skip_nets != nullptr && ni < skip_nets->size() && (*skip_nets)[ni] != 0;
+    };
     // Stage 1: join degree-2 same-layer same-width wire-to-wire junctions before building the
     // dynamic index so straightening can pull tight across connection splices.
-    for (auto& nr : r.nets) merge_degree2_wires(nr);
+    for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+        if (!is_skipped(ni)) merge_degree2_wires(r.nets[ni]);
     // Everything the wires must keep clear of.
     // Claimable apertures stay closed here: straightening never makes a new claim.
     auto statics = build_static_items(b, opt, true);
@@ -345,6 +350,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
 
     int improved = 0;
     for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
+        if (is_skipped(ni)) continue;
         NetRoute& nr = r.nets[ni];
         const int net = static_cast<int>(ni);
         // Preserve Kelvin star-point branch isolation and soft keep-away detours untouched.
@@ -583,6 +589,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
     // parallel track toward open space on the opposite side, keeping exact clearance, octilinear
     // geometry, and all same-net pad/fixed-copper contacts.
     for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
+        if (is_skipped(ni)) continue;
         NetRoute& nr = r.nets[ni];
         const int net = static_cast<int>(ni);
         if (pol_on && (pol.is_kelvin_net(net) || pol.net_has_soft_keep_away(net))) continue;

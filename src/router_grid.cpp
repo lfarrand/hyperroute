@@ -3442,7 +3442,7 @@ void GridRouter::build_global_graph() {
     // consult the global routes: it keeps the option (the coarse grid's size follows it) and
     // skips the graph.
     if (spec_master_) return;
-    if (policy_.active) return;
+    if (policy_.active && !opt_.bus_corridors && opt_.guide_polylines.empty()) return;
     if (!opt_.global_route || cf_ == 0 || cnx_ <= 0 || cny_ <= 0 || nl_ <= 0) return;
 
     const auto t0 = std::chrono::steady_clock::now();

@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bus_guidance.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
@@ -362,6 +363,17 @@ struct RouterOptions {
     double blind_via_cost_mult = 1.0;     // cost multiplier relative to via_cost for blind vias
     double buried_via_cost_mult = 1.15;   // cost multiplier relative to via_cost for buried vias
     double microvia_cost_mult = 0.85;     // cost multiplier relative to via_cost for micro-vias
+    // Plan item 70 (PR 2): opt-in endpoint-clustered bus corridors, middle-out ordering,
+    // neighbour attraction, User.* guide polylines, and QFN under-pad/paired escape parity.
+    // All off/empty by default so default routing stays 100% bit-identical ([golden]).
+    bool bus_corridors = false;
+    bool bus_optimize_stub_layers = true;
+    BusClusterOptions bus_options;
+    BusAttractionParams bus_attraction;
+    std::vector<GuidePolyline> guide_polylines;  // in Board Y-up frame (um)
+    GuideCorridorOptions guide_options;
+    std::vector<int> bus_net_order_override;     // optional deterministic priority order for pass 1
+    bool qfn_underpad_escape = false;
     // Plan item 67 (PR 2): opt-in .kicad_dru custom rules, rule areas, keepouts, routing
     // policies, Kelvin star-point routing, and disclosed fab-tier recovery ladder.
     // All off/empty by default so default routing stays 100% bit-identical ([golden]).
@@ -991,6 +1003,11 @@ struct RouteResult {
     int partial_vias_placed = 0;
     int microvias_placed = 0;
     int via_in_pad_placed = 0;
+    // Plan item 70 (PR 2): deterministic telemetry for bus corridors and User.* guide polylines.
+    int bus_clusters_planned = 0;
+    int bus_nets_guided = 0;
+    int guide_polylines_applied = 0;
+    int bus_stub_layer_swaps = 0;
     // Plan item 67 (PR 2): disclosed fab-tier recovery ladder and Kelvin star-point audit telemetry.
     bool used_fab_floor_escalation = false;
     std::vector<std::string> escalated_nets;

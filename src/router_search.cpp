@@ -5286,7 +5286,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
 }
 
 bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, int win[4]) {
-    if (policy_.active) return false;
+    if (policy_.active && !opt_.bus_corridors && opt_.guide_polylines.empty()) return false;
     const NetPlan& p = plans_[net];
     const int cl = cnx_ * cny_;
     auto cnode = [&](int n) { return (node_l(n) * cny_ + node_y(n) / cf_) * cnx_ + node_x(n) / cf_; };
@@ -5422,8 +5422,14 @@ bool GridRouter::global_corridor_search(Ctx& cx, int net, const std::vector<int>
     }
     int win[4];
     uint64_t lhash = 0;
+    const std::size_t un = static_cast<std::size_t>(net);
+    const bool net_has_guide = un < net_guide_.size() && net_guide_[un] != nullptr;
+    const bool net_has_bus = un < net_bus_ref_.size() && net_bus_ref_[un].first >= 0;
+    const bool force_guided = net_has_guide || net_has_bus;
+    const bool tight_corridor = net_has_guide && opt_.guide_options.mode == GuideCorridorMode::Hard;
     const int marked = detail::GlobalRouter::expand_corridor(global_graph_, *cpath, kGlobalCorridorR, cx.corr, cx.corr_gen,
-                                                             cx.corr_hash, cx.layer_pref, lhash, win, &global_congested_);
+                                                             cx.corr_hash, cx.layer_pref, lhash, win, &global_congested_,
+                                                             force_guided, tight_corridor);
     if (marked <= 0) return false;
     // Skip when the normal local window is already no larger than this corridor.
     if (max_win_cells > 0.0 &&

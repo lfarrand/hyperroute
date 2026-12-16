@@ -45,6 +45,7 @@ add_library(kr_core STATIC
   src/audit_report.cpp
   src/conflict_sat.cpp
   src/region_infer.cpp
+  src/thermal_placement.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
@@ -69,6 +70,7 @@ add_library(kr_core STATIC
   src/routing_plan.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
+  src/bus_router.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp

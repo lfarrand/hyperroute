@@ -364,6 +364,10 @@ public:
                const detail::EscalatedNetFloorMap* escalated_floors = nullptr)
         : input_(&b), work_(b), b_(work_), opt_(o), raw_opt_(raw) {
         if (escalated_floors) escalated_floors_ = *escalated_floors;
+        if (opt_.bus_corridors || !opt_.guide_polylines.empty()) {
+            opt_.global_route = true;
+            if (opt_.global_min_cells == 0) opt_.global_min_cells = 1;
+        }
         pages_.configure(opt_.large_pages);
         global_router_.owner = this;
     }
@@ -1521,6 +1525,7 @@ private:
 
     void plan_escapes(RouteResult& res);
     void plan_directional_escapes(RouteResult& res);
+    void plan_qfn_underpad_escapes(RouteResult& res);
     bool plan_graphic_access();
     bool plan_boxed_pad_access();
     bool plan_no_terminal_pad_access();
@@ -2521,6 +2526,7 @@ private:
 
     void build_coarse();
     void build_global_graph();
+    void plan_bus_and_guides(RouteResult& res, std::vector<int>& order);
     void run_global_route(const std::vector<int>& order);
     void replan_global(const std::vector<int>& order, const std::vector<int>& conflicting);
     void build_heuristic();
@@ -2578,6 +2584,10 @@ private:
     long long global_nodes_ = 0;
     long long global_expansions_ = 0;
     double global_seconds_ = 0.0;
+    // Plan item 70 (PR 2): deterministic bus corridor and User.* guide polyline state (empty when off).
+    BusPlan bus_plan_;
+    std::vector<std::pair<int, int>> net_bus_ref_;  // per net: {cluster_idx, member_idx}, or {-1, -1}
+    std::vector<const GuidePolyline*> net_guide_;   // per net: matched User.* guide polyline, or nullptr
 
     // Fine search confined to the congestion-aware global route's widened corridor. Skipped when
     // `max_win_cells > 0` and the expanded corridor covers at least as many cells as the local window.
