@@ -949,6 +949,15 @@ bool validate_candidate_route(const Board& board, const RouterOptions& opt,
             reason = "through via padstack does not match net's assigned via class";
             return false;
         }
+        const DrillPairRule* matched_dp =
+            match_drill_pair(board.via_span_rules, vp.kind, raw_sp, net.class_name, nl);
+        if (matched_dp && matched_dp->min_diameter_um > 0.0) {
+            const double qdia = quantize_ses_um(vp.diameter, board.units_per_um());
+            if (qdia < matched_dp->min_diameter_um - 1e-3) {
+                reason = "serialized via diameter below drill-pair minimum";
+                return false;
+            }
+        }
     }
     if (route.connections < 0 || route.connections_routed < 0 ||
         route.connections_routed > route.connections) {
@@ -1326,10 +1335,12 @@ MisResult select_conflict_mis(const MisConflictGraph& graph,
         }
     }
 
-    // Phase B: Globally synchronized Blelloch/Luby MIS rounds dispatched in
-    // WDDM-TDR-bounded chunks. Evaluating active neighbors globally across all
-    // chunks guarantees chunk boundaries never override candidate priority, so
-    // chunked and unchunked dispatch produce the exact same independent set.
+    // Phase B: Globally synchronized Blelloch/Luby MIS rounds using an O(V + E)
+    // incremental local-maxima frontier. Round-1 higher-neighbor degrees are computed
+    // chunk-by-chunk across WDDM-TDR-bounded chunks (in parallel when requested_threads > 1);
+    // subsequent rounds track only vertices newly unlocked by deactivated neighbors or
+    // displaced same-net leaders, avoiding quadratic re-scans on long fixed-priority chains
+    // while preserving bit-identical round-by-round selection and chunked == unchunked invariance.
     const int requested_threads = std::max(1, opt.threads);
     std::vector<std::vector<int>> chunk_canon_verts;
     chunk_canon_verts.reserve(result.chunks.size());
@@ -1342,88 +1353,162 @@ MisResult select_conflict_mis(const MisConflictGraph& graph,
         chunk_canon_verts.push_back(std::move(verts));
     }
 
-    int remaining_active = 0;
-    for (int cu = 0; cu < n; ++cu) {
-        if (active[static_cast<std::size_t>(cu)]) ++remaining_active;
+    std::unordered_map<int, std::size_t> net_cursor;
+    if (graph.enforce_one_per_net) {
+        for (auto& [net, members] : net_members) {
+            std::sort(members.begin(), members.end(), higher_priority);
+            std::size_t cur = 0;
+            while (cur < members.size() && !active[static_cast<std::size_t>(members[cur])]) {
+                ++cur;
+            }
+            net_cursor[net] = cur;
+        }
+    }
+    auto net_best = [&](int net) -> int {
+        const auto mit = net_members.find(net);
+        if (mit == net_members.end()) return -1;
+        const auto cit = net_cursor.find(net);
+        if (cit == net_cursor.end() || cit->second >= mit->second.size()) return -1;
+        return mit->second[cit->second];
+    };
+    auto is_net_leader = [&](int cu) -> bool {
+        if (!graph.enforce_one_per_net) return true;
+        const int net = cg.keys[static_cast<std::size_t>(cu)].net_id;
+        if (net < 0) return true;
+        return net_best(net) == cu;
+    };
+
+    std::vector<int> higher_deg(static_cast<std::size_t>(n), 0);
+    for (const auto& verts : chunk_canon_verts) {
+        std::vector<int> chunk_active;
+        chunk_active.reserve(verts.size());
+        for (int cu : verts) {
+            if (active[static_cast<std::size_t>(cu)]) chunk_active.push_back(cu);
+        }
+        if (chunk_active.empty()) continue;
+
+        const std::size_t m = chunk_active.size();
+        auto eval_range = [&](std::size_t lo, std::size_t hi) {
+            for (std::size_t idx = lo; idx < hi; ++idx) {
+                const int cu = chunk_active[idx];
+                int hd = 0;
+                for (int cv : cg.adj[static_cast<std::size_t>(cu)]) {
+                    if (active[static_cast<std::size_t>(cv)] && higher_priority(cv, cu)) {
+                        ++hd;
+                    }
+                }
+                higher_deg[static_cast<std::size_t>(cu)] = hd;
+            }
+        };
+
+        if (requested_threads > 1 && m >= 64) {
+            const std::size_t workers = std::min<std::size_t>(
+                static_cast<std::size_t>(requested_threads), std::max<std::size_t>(1, m / 32));
+            ScopedThreadPool pool;
+            pool.threads.reserve(workers - 1);
+            for (std::size_t w = 0; w < workers; ++w) {
+                const std::size_t lo = (m * w) / workers;
+                const std::size_t hi = (m * (w + 1)) / workers;
+                if (w + 1 == workers) {
+                    eval_range(lo, hi);
+                } else {
+                    pool.threads.emplace_back(eval_range, lo, hi);
+                }
+            }
+            pool.join_all();
+        } else {
+            eval_range(0, m);
+        }
     }
 
-    std::vector<std::uint8_t> round_winner(static_cast<std::size_t>(n), 0);
-    while (remaining_active > 0) {
-        ++result.report.luby_rounds;
-        std::fill(round_winner.begin(), round_winner.end(), std::uint8_t{0});
+    std::vector<int> frontier;
+    frontier.reserve(static_cast<std::size_t>(n));
+    for (int cu = 0; cu < n; ++cu) {
+        if (active[static_cast<std::size_t>(cu)] && higher_deg[static_cast<std::size_t>(cu)] == 0 &&
+            is_net_leader(cu)) {
+            frontier.push_back(cu);
+        }
+    }
 
-        std::unordered_map<int, int> best_active_net;
+    std::vector<std::uint8_t> queued(static_cast<std::size_t>(n), 0);
+    std::vector<int> touched;
+    auto deactivate_vertex = [&](int w) {
+        if (!active[static_cast<std::size_t>(w)]) return;
+        active[static_cast<std::size_t>(w)] = 0;
+        for (int x : cg.adj[static_cast<std::size_t>(w)]) {
+            if (!active[static_cast<std::size_t>(x)]) continue;
+            if (higher_priority(w, x)) {
+                --higher_deg[static_cast<std::size_t>(x)];
+                if (higher_deg[static_cast<std::size_t>(x)] == 0 &&
+                    !queued[static_cast<std::size_t>(x)]) {
+                    queued[static_cast<std::size_t>(x)] = 1;
+                    touched.push_back(x);
+                }
+            }
+        }
         if (graph.enforce_one_per_net) {
-            for (int cu = 0; cu < n; ++cu) {
-                if (!active[static_cast<std::size_t>(cu)]) continue;
+            const int net = cg.keys[static_cast<std::size_t>(w)].net_id;
+            if (net >= 0) {
+                const auto mit = net_members.find(net);
+                const auto cit = net_cursor.find(net);
+                if (mit != net_members.end() && cit != net_cursor.end() &&
+                    cit->second < mit->second.size() && mit->second[cit->second] == w) {
+                    std::size_t cur = cit->second + 1;
+                    while (cur < mit->second.size() &&
+                           !active[static_cast<std::size_t>(mit->second[cur])]) {
+                        ++cur;
+                    }
+                    cit->second = cur;
+                    if (cur < mit->second.size()) {
+                        const int next_best = mit->second[cur];
+                        if (higher_deg[static_cast<std::size_t>(next_best)] == 0 &&
+                            !queued[static_cast<std::size_t>(next_best)]) {
+                            queued[static_cast<std::size_t>(next_best)] = 1;
+                            touched.push_back(next_best);
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    while (!frontier.empty()) {
+        ++result.report.luby_rounds;
+        touched.clear();
+        for (int cu : frontier) {
+            selected_canon[static_cast<std::size_t>(cu)] = 1;
+            if (graph.enforce_one_per_net) {
                 const int net = cg.keys[static_cast<std::size_t>(cu)].net_id;
-                if (net < 0) continue;
-                auto [it, inserted] = best_active_net.emplace(net, cu);
-                if (!inserted && higher_priority(cu, it->second)) it->second = cu;
-            }
-        }
-
-        // Dispatch winner predicates chunk-by-chunk (bounded per TDR chunk),
-        // reading the immutable global `active` bitmap and writing disjoint slots.
-        for (const auto& verts : chunk_canon_verts) {
-            std::vector<int> chunk_active;
-            chunk_active.reserve(verts.size());
-            for (int cu : verts) {
-                if (active[static_cast<std::size_t>(cu)]) chunk_active.push_back(cu);
-            }
-            if (chunk_active.empty()) continue;
-
-            const std::size_t m = chunk_active.size();
-            auto eval_range = [&](std::size_t lo, std::size_t hi) {
-                for (std::size_t idx = lo; idx < hi; ++idx) {
-                    const int cu = chunk_active[idx];
-                    if (graph.enforce_one_per_net) {
-                        const int net = cg.keys[static_cast<std::size_t>(cu)].net_id;
-                        if (net >= 0) {
-                            const auto it = best_active_net.find(net);
-                            if (it != best_active_net.end() && it->second != cu) continue;
-                        }
-                    }
-                    bool local_max = true;
-                    for (int cv : cg.adj[static_cast<std::size_t>(cu)]) {
-                        if (active[static_cast<std::size_t>(cv)] && higher_priority(cv, cu)) {
-                            local_max = false;
-                            break;
-                        }
-                    }
-                    if (local_max) round_winner[static_cast<std::size_t>(cu)] = 1;
-                }
-            };
-
-            if (requested_threads > 1 && m >= 64) {
-                const std::size_t workers = std::min<std::size_t>(
-                    static_cast<std::size_t>(requested_threads), std::max<std::size_t>(1, m / 32));
-                ScopedThreadPool pool;
-                pool.threads.reserve(workers - 1);
-                for (std::size_t w = 0; w < workers; ++w) {
-                    const std::size_t lo = (m * w) / workers;
-                    const std::size_t hi = (m * (w + 1)) / workers;
-                    if (w + 1 == workers) {
-                        eval_range(lo, hi);
-                    } else {
-                        pool.threads.emplace_back(eval_range, lo, hi);
+                if (net >= 0) {
+                    const auto mit = net_members.find(net);
+                    if (mit != net_members.end()) {
+                        net_cursor[net] = mit->second.size();
                     }
                 }
-                pool.join_all();
-            } else {
-                eval_range(0, m);
+            }
+            deactivate_vertex(cu);
+            for (int cv : cg.adj[static_cast<std::size_t>(cu)]) {
+                deactivate_vertex(cv);
+            }
+            if (graph.enforce_one_per_net) {
+                const int net = cg.keys[static_cast<std::size_t>(cu)].net_id;
+                if (net >= 0) {
+                    const auto mit = net_members.find(net);
+                    if (mit != net_members.end()) {
+                        for (int sib : mit->second) deactivate_vertex(sib);
+                    }
+                }
             }
         }
-
-        // Synchronously commit all winners from the global round.
-        for (int cu = 0; cu < n; ++cu) {
-            if (round_winner[static_cast<std::size_t>(cu)]) accept_canonical(cu);
+        std::vector<int> next_frontier;
+        for (int x : touched) {
+            queued[static_cast<std::size_t>(x)] = 0;
+            if (active[static_cast<std::size_t>(x)] &&
+                higher_deg[static_cast<std::size_t>(x)] == 0 && is_net_leader(x)) {
+                next_frontier.push_back(x);
+            }
         }
-
-        remaining_active = 0;
-        for (int cu = 0; cu < n; ++cu) {
-            if (active[static_cast<std::size_t>(cu)]) ++remaining_active;
-        }
+        frontier = std::move(next_frontier);
     }
 
     // Collect selected candidates in strict canonical (net_id, cand_id) order.

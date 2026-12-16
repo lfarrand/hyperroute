@@ -2435,4 +2435,79 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-5 review findings", "[gpu
         CHECK(m_l2.bend_count == 1);
         CHECK(score_candidate_fixed_point(m_l1) == score_candidate_fixed_point(m_l2));
     }
+
+    SECTION("Round-5 #8: rejects serialized via diameter falling below drill-pair min_diameter_um") {
+        Board board = make_three_net_board();
+        REQUIRE(board.units_per_um() == 10.0);
+        board.pads[1].copper.push_back({1, Shape::circle({21000.0, 4000.0}, 400.0)});
+        // 600.04 um padstack passes unrounded 600.04 um drill-pair floor,
+        // yet SES writes 600.0 um (< 600.04 um) -> MUST be rejected!
+        board.vias[0].diameter = 600.04;
+        DrillPairRule dp;
+        dp.kind = ViaKind::Through;
+        dp.layer_from = 0;
+        dp.layer_to = 1;
+        dp.min_diameter_um = 600.04;
+        board.via_span_rules.drill_pairs.push_back(dp);
+
+        RouteResult base;
+        base.nets.resize(board.nets.size());
+        MisCandidateRoute via_floor_fail;
+        via_floor_fail.key = {0, 0};
+        via_floor_fail.route.connections = 1;
+        via_floor_fail.route.connections_routed = 1;
+        via_floor_fail.route.wires.push_back({0, 250.0, {{3000, 4000}, {12000, 4000}}});
+        via_floor_fail.route.vias.push_back({0, {12000, 4000}});
+        via_floor_fail.route.wires.push_back({1, 250.0, {{12000, 4000}, {21000, 4000}}});
+
+        MisResult m0;
+        m0.selected_indices = {0};
+        const CommitResult cr =
+            commit_advisory_mis(board, test_opts(), base, {via_floor_fail}, m0);
+        CHECK(cr.report.committed_count == 0);
+        CHECK(cr.report.clearance_rejected_count == 1);
+        REQUIRE(cr.rejected_candidates.size() == 1);
+        CHECK(cr.rejected_candidates[0].reason.find("drill-pair minimum") != std::string::npos);
+
+        // Rounding up to 600.1 um satisfies the 600.04 um drill-pair minimum -> ACCEPTED!
+        board.vias[0].diameter = 600.06;  // SES rounds to 600.1 >= 600.04
+        const CommitResult cr_ok =
+            commit_advisory_mis(board, test_opts(), base, {via_floor_fail}, m0);
+        CHECK(cr_ok.report.committed_count == 1);
+        CHECK(cr_ok.report.final_violations == 0);
+    }
+
+    SECTION("Round-5 #9: O(V+E) incremental frontier handles 4,096-vertex equal-score path cleanly") {
+        constexpr int kN = 4096;
+        MisConflictGraph path;
+        path.keys.reserve(kN);
+        path.edges.reserve(kN - 1);
+        for (int i = 0; i < kN; ++i) {
+            path.keys.push_back({i, 0});
+            if (i + 1 < kN) path.edges.emplace_back(i, i + 1);
+        }
+        const std::vector<std::int64_t> eq_scores(kN, 42);
+
+        MisOptions opt_1t;
+        opt_1t.threads = 1;
+        opt_1t.use_chunked_dispatch = false;
+        MisOptions opt_8t_chunked;
+        opt_8t_chunked.threads = 8;
+        opt_8t_chunked.use_chunked_dispatch = true;
+        opt_8t_chunked.chunking.max_chunk_candidates = 512;
+
+        const MisResult r1 = select_conflict_mis(path, eq_scores, {}, opt_1t);
+        const MisResult r8 = select_conflict_mis(path, eq_scores, {}, opt_8t_chunked);
+
+        REQUIRE(r1.selected_indices.size() == kN / 2);
+        CHECK(r1.selected_indices == r8.selected_indices);
+        CHECK(r1.report.selection_hash == r8.report.selection_hash);
+        CHECK(r1.report.luby_rounds == kN / 2);
+        CHECK(r8.report.luby_rounds == kN / 2);
+        CHECK(r1.report.independent_verified);
+        CHECK(r1.report.maximal_verified);
+        for (int k = 0; k < kN / 2; ++k) {
+            CHECK(r1.selected_indices[static_cast<std::size_t>(k)] == 2 * k);
+        }
+    }
 }
