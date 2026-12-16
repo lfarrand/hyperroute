@@ -205,49 +205,60 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         }
     }
     for (const auto& v : b.fixed_vias) {
+        if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= b.vias.size()) continue;
         const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
-        const bool has_backdrill =
-            (v.layer_from < 0 && v.layer_to < 0 && vp.backdrill_from >= 0 && vp.backdrill_to >= 0);
-        LayerSpan raw_sp = resolve_via_span(b, v);
-        if (nl >= 2 && v.layer_from < 0 && v.layer_to < 0 && vp.layer_from < 0 && vp.layer_to < 0) {
-            const LayerSpan tb = normalize_span(vp.top, vp.bot);
-            if (tb.valid(nl) && !tb.is_full_through(nl)) raw_sp = tb;
-        }
-        const LayerSpan cu_sp = has_backdrill ? effective_via_span(b, vp) : raw_sp;
-        const bool full_cu = (nl <= 1 || cu_sp.is_full_through(nl));
-        const bool full_drill = (nl <= 1 || raw_sp.is_full_through(nl));
-
-        StaticItem it;
-        it.kind = StaticItem::Kind::FixedCopper;
-        it.net = v.net;
-        it.clearance = net_clearance(b, v.net, opt);
-        it.multilayer = true;
-        it.shape = Shape::circle(v.pos, vp.diameter / 2);
-        if (full_cu) {
-            it.layer = -1;
-            items.push_back(it);
+        LayerSpan raw_span{-1, -1};
+        LayerSpan eff_span{-1, -1};
+        if (v.layer_from >= 0 || v.layer_to >= 0) {
+            raw_span = resolve_via_span(b, v);
+            eff_span = raw_span;
         } else {
-            for (int l = cu_sp.from; l <= cu_sp.to; ++l) {
-                it.layer = l;
-                items.push_back(it);
+            const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.backdrill_from >= 0 ||
+                                      vp.backdrill_to >= 0 || vp.kind != ViaKind::Through;
+            if (has_explicit) {
+                raw_span = resolve_via_span(b, vp);
+                eff_span = effective_via_span(b, vp);
+            } else if (vp.top >= 0 && vp.bot >= 0 && vp.top != vp.bot) {
+                raw_span = normalize_span(vp.top, vp.bot);
+                eff_span = raw_span;
+            } else {
+                raw_span = resolve_via_span(b, vp);
+                eff_span = effective_via_span(b, vp);
             }
         }
-        // Its hole, with hole clearance: keeps other nets' copper (and new vias' holes)
-        // away from the drill as well as from the annular ring.
-        const double drill = vp.drill;
-        if (drill > 0) {
-            it.shape = Shape::circle(v.pos, drill / 2);
+        auto emit_copper = [&](int layer) {
+            StaticItem it;
+            it.kind = StaticItem::Kind::FixedCopper;
+            it.layer = layer;
+            it.net = v.net;
+            it.clearance = net_clearance(b, v.net, opt);
+            it.multilayer = true;
+            it.shape = Shape::circle(v.pos, vp.diameter / 2);
+            items.push_back(std::move(it));
+        };
+        auto emit_drill = [&](int layer) {
+            if (vp.drill <= 0) return;
+            StaticItem it;
+            it.kind = StaticItem::Kind::FixedCopper;
+            it.layer = layer;
+            it.net = v.net;
             it.clearance = opt.hole_clearance_um;
-            it.drill = drill;
-            if (full_drill) {
-                it.layer = -1;
-                items.push_back(it);
-            } else {
-                for (int l = raw_sp.from; l <= raw_sp.to; ++l) {
-                    it.layer = l;
-                    items.push_back(it);
-                }
-            }
+            it.multilayer = true;
+            it.drill = vp.drill;
+            it.shape = Shape::circle(v.pos, vp.drill / 2);
+            items.push_back(std::move(it));
+        };
+        const bool eff_partial = eff_span.valid(nl) && !eff_span.is_full_through(nl);
+        const bool raw_partial = raw_span.valid(nl) && !raw_span.is_full_through(nl);
+        if (!eff_partial) {
+            emit_copper(-1);
+        } else {
+            for (int l = eff_span.from; l <= eff_span.to; ++l) emit_copper(l);
+        }
+        if (!raw_partial) {
+            emit_drill(-1);
+        } else {
+            for (int l = raw_span.from; l <= raw_span.to; ++l) emit_drill(l);
         }
     }
     const std::vector<uint8_t> boundary_holes = classify_boundary_holes(b);

@@ -1271,6 +1271,12 @@ class LiveKiCadConnectivityDiffTest(unittest.TestCase):
             self.assertEqual(vt["candidate_total"], 2)
             self.assertEqual(vt["by_layer_pair"]["B.Cu <-> F.Cu"]["delta"], 2)
 
+    def test_escape_lanes_phase_stage_order(self):
+        self.assertLess(cd._phase_order_key("setup"), cd._phase_order_key("escape lanes"))
+        self.assertLess(cd._phase_order_key("escape lanes"), cd._phase_order_key("static build"))
+        self.assertLess(cd._phase_order_key("escape lanes"), cd._phase_order_key("cleanup"))
+        self.assertEqual(cd._phase_order_key("escape lanes")[0], cd._phase_order_key("escape planning")[0])
+
 
 if __name__ == "__main__":
     unittest.main()

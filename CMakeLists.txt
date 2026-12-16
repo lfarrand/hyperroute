@@ -42,6 +42,7 @@ add_library(kr_core STATIC
   src/placer.cpp
   src/board_audit.cpp
   src/conflict_sat.cpp
+  src/region_infer.cpp
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
@@ -56,6 +57,7 @@ add_library(kr_core STATIC
   src/router_repair.cpp
   src/router_speculate.cpp
   src/router_escape.cpp
+  src/escape_lanes.cpp
   src/router_cleanup.cpp
   src/router_incremental.cpp
   src/router_portfolio.cpp
