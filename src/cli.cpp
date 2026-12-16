@@ -1661,22 +1661,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitError;
     }
     for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
-    if (!opt.initial_session.empty()) {
-        try {
-            const SesData ses = read_ses_file(opt.initial_session);
-            const InitialSessionStats stats = apply_initial_session(board, ses, opt);
-            for (const auto& w : stats.warnings) err << "warning: initial session: " << w << "\n";
-            if (opt.verbose)
-                err << "initial session: loaded " << stats.wires_loaded << " wires, " << stats.vias_loaded
-                    << " vias from " << opt.initial_session << "\n";
-        } catch (const ParseError& e) {
-            err << "error: " << opt.initial_session << ": " << e.what() << "\n";
-            return kExitError;
-        } catch (const std::exception& e) {
-            err << "error: " << e.what() << "\n";
-            return kExitError;
-        }
-    }
     if (opt.obstacle_zones && pcb_in_doc && board.planes.empty()) {
         for (const KiCadZone& kz : pcb_in_doc->zones) {
             if (kz.is_keepout || kz.outline_um.size() < 3) continue;
@@ -1691,6 +1675,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 for (const Vec2& p : kz.outline_um) pl.outline.push_back({p.x, -p.y});
                 board.planes.push_back(std::move(pl));
             }
+        }
+    }
+    if (!opt.initial_session.empty()) {
+        try {
+            const SesData ses = read_ses_file(opt.initial_session);
+            const InitialSessionStats stats = apply_initial_session(board, ses, opt);
+            for (const auto& w : stats.warnings) err << "warning: initial session: " << w << "\n";
+            if (opt.verbose)
+                err << "initial session: loaded " << stats.wires_loaded << " wires, " << stats.vias_loaded
+                    << " vias from " << opt.initial_session << "\n";
+        } catch (const ParseError& e) {
+            err << "error: " << opt.initial_session << ": " << e.what() << "\n";
+            return kExitError;
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
         }
     }
     std::mutex err_mu;
@@ -1763,10 +1763,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                                                   in_path.filename().string(), std::move(ckpt_info_log),
                                                   std::move(ckpt_err_log), /*write_to_disk=*/true);
         route_opt.on_checkpoint = [&board, &opt, &ckpt](const RouteResult& snap, const std::string& stage, int pass) {
-            const int viols = static_cast<int>(verify_routes(board, snap, opt).size());
+            if (stage == "invalidate") {
+                ckpt->invalidate();
+                return;
+            }
             const bool finalized =
-                (stage == "verify") || (stage.rfind("portfolio:", 0) == 0 && stage.find('/') == std::string::npos);
-            ckpt->consider(snap, score_route_result(snap, viols, finalized), stage, pass);
+                (stage == "final") ||
+                (stage.rfind("portfolio:", 0) == 0 && stage.find('/') == std::string::npos);
+            if (!finalized) {
+                RouteResult clean = snap;
+                const int viols = strip_conflicting_nets_for_checkpoint(board, clean, opt);
+                ckpt->consider(clean, score_route_result(clean, viols, /*finalized=*/false), stage, pass);
+            } else {
+                const int viols = static_cast<int>(verify_routes(board, snap, opt).size());
+                ckpt->consider(snap, score_route_result(snap, viols, /*finalized=*/true), stage, pass);
+            }
         };
     }
 
@@ -1828,9 +1839,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             page_diag = &(*last);
     }
 
-    // Write atomically and durably: render the session in memory, create a fresh temporary file
-    // exclusively next to the target, write + flush + fsync/_commit, rename over the target, and
-    // sync the parent directory on POSIX. If anything fails, any existing target is left alone.
+    // Render the session in memory first so a write/format error never truncates an existing file.
+    // Always write via sibling temp file + atomic rename; perform durable fsync/_commit + POSIX
+    // parent-dir sync only when --checkpoint is active or flushing after a stop signal so ordinary
+    // non-checkpointed runs preserve their unchanged I/O overhead.
     std::ostringstream ses;
     try {
         write_ses(ses, board, res, out_path.filename().string(), in_path.filename().string());
@@ -1839,9 +1851,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitError;
     }
     const std::string text = ses.str();
+    const bool durable_sync = opt.checkpoint || stop_requested();
     std::string write_err;
     bool target_replaced = false;
-    if (!write_file_atomic(out_path, text, &write_err, &target_replaced)) {
+    if (!write_file_atomic(out_path, text, &write_err, &target_replaced, durable_sync)) {
         err << "error: " << write_err << (target_replaced ? "\n" : " (existing output left unchanged)\n");
         return kExitError;
     }

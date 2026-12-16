@@ -10,7 +10,9 @@
 #include <stdexcept>
 #include <unordered_map>
 
+#include "kr/current_sizing.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/power_planes.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
@@ -203,7 +205,8 @@ int find_or_add_padstack(Board& board, const std::string& name, const std::map<s
 bool check_via_static(const detail::StaticChecker& checker, const Board& board, const FixedVia& fv,
                       const ViaPadstack& ps, std::vector<Violation>& viols) {
     const int nl = static_cast<int>(board.layers.size());
-    const LayerSpan sp = resolve_via_span(board, ps);
+    const LayerSpan sp = (ps.backdrill_from >= 0 && ps.backdrill_to >= 0) ? effective_via_span(board, ps)
+                                                                          : resolve_via_span(board, fv);
     const Shape circle = Shape::circle(fv.pos, ps.diameter * 0.5);
     viols.clear();
     if (nl <= 1 || sp.is_full_through(nl)) {
@@ -287,41 +290,62 @@ bool check_via_policies(const Board& board, const FixedVia& fv, const ViaPadstac
     return true;
 }
 
-// Deterministic spatial index of already-accepted session imports so inter-import copper and
-// hole clearances are enforced in O(1) amortized time per item.
+// Deterministic spatial index of already-accepted session imports so inter-import copper,
+// drill-spacing, and via-pair rules are enforced in O(1) amortized time with bounded memory.
 struct AcceptedImportIndex {
     struct Item {
         int net = -1;
         LayerSpan span;
         Shape shape;
+        Box bbox;
         Vec2 center;
         double drill = 0.0;
         double clearance = 0.0;
+        bool is_via = false;
+        ViaKind via_kind = ViaKind::Through;
     };
 
     static constexpr double kCellUm = 2000.0;
     static constexpr double kTolUm = 1e-3;
+    static constexpr int64_t kMaxCellsPerItem = 64;
+    static constexpr int64_t kMaxCellsPerQuery = 1024;
     std::vector<Item> items;
     std::unordered_map<uint64_t, std::vector<std::size_t>> grid;
+    std::vector<std::size_t> large_items;
     mutable std::vector<uint32_t> visited;
     mutable uint32_t stamp = 0;
     double max_clearance = 0.0;
     double max_drill_r = 0.0;
 
+    static bool boxes_overlap(const Box& a, const Box& b) {
+        return !(a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0);
+    }
+    static bool import_too_close(double gap, double need) { return gap < need - kTolUm || gap <= kZeroGap; }
     static int64_t cell_of(double v) { return static_cast<int64_t>(std::floor(v / kCellUm)); }
     static uint64_t cell_key(int64_t cx, int64_t cy) {
         return hash_mix(hash_mix(0xcbf29ce484222325ULL, static_cast<uint64_t>(cx)), static_cast<uint64_t>(cy));
     }
 
-    void insert(const Item& item) {
+    void insert(Item item) {
+        item.bbox = item.shape.bbox();
         const std::size_t idx = items.size();
-        items.push_back(item);
+        const Box b = item.bbox;
+        items.push_back(std::move(item));
         visited.push_back(0);
-        max_clearance = std::max(max_clearance, item.clearance);
-        if (item.drill > 0.0) max_drill_r = std::max(max_drill_r, item.drill * 0.5);
-        const Box b = item.shape.bbox();
-        const int64_t x0 = cell_of(b.x0), x1 = cell_of(b.x1);
-        const int64_t y0 = cell_of(b.y0), y1 = cell_of(b.y1);
+        max_clearance = std::max(max_clearance, items[idx].clearance);
+        if (items[idx].drill > 0.0) max_drill_r = std::max(max_drill_r, items[idx].drill * 0.5);
+        const double fx0 = std::floor(b.x0 / kCellUm);
+        const double fx1 = std::floor(b.x1 / kCellUm);
+        const double fy0 = std::floor(b.y0 / kCellUm);
+        const double fy1 = std::floor(b.y1 / kCellUm);
+        const double span_cells = (fx1 - fx0 + 1.0) * (fy1 - fy0 + 1.0);
+        if (!std::isfinite(span_cells) || span_cells > static_cast<double>(kMaxCellsPerItem) ||
+            fx0 < -2e9 || fx1 > 2e9 || fy0 < -2e9 || fy1 > 2e9) {
+            large_items.push_back(idx);
+            return;
+        }
+        const auto x0 = static_cast<int64_t>(fx0), x1 = static_cast<int64_t>(fx1);
+        const auto y0 = static_cast<int64_t>(fy0), y1 = static_cast<int64_t>(fy1);
         for (int64_t cx = x0; cx <= x1; ++cx)
             for (int64_t cy = y0; cy <= y1; ++cy) grid[cell_key(cx, cy)].push_back(idx);
     }
@@ -333,8 +357,27 @@ struct AcceptedImportIndex {
             std::fill(visited.begin(), visited.end(), 0);
             stamp = 1;
         }
-        const int64_t x0 = cell_of(q.x0), x1 = cell_of(q.x1);
-        const int64_t y0 = cell_of(q.y0), y1 = cell_of(q.y1);
+        const double fx0 = std::floor(q.x0 / kCellUm);
+        const double fx1 = std::floor(q.x1 / kCellUm);
+        const double fy0 = std::floor(q.y0 / kCellUm);
+        const double fy1 = std::floor(q.y1 / kCellUm);
+        const double span_cells = (fx1 - fx0 + 1.0) * (fy1 - fy0 + 1.0);
+        if (!std::isfinite(span_cells) || span_cells > static_cast<double>(kMaxCellsPerQuery) ||
+            fx0 < -2e9 || fx1 > 2e9 || fy0 < -2e9 || fy1 > 2e9) {
+            for (std::size_t idx = 0; idx < items.size(); ++idx) {
+                if (!boxes_overlap(q, items[idx].bbox)) continue;
+                if (!fn(items[idx])) return false;
+            }
+            return true;
+        }
+        for (std::size_t idx : large_items) {
+            if (visited[idx] == stamp) continue;
+            visited[idx] = stamp;
+            if (!boxes_overlap(q, items[idx].bbox)) continue;
+            if (!fn(items[idx])) return false;
+        }
+        const auto x0 = static_cast<int64_t>(fx0), x1 = static_cast<int64_t>(fx1);
+        const auto y0 = static_cast<int64_t>(fy0), y1 = static_cast<int64_t>(fy1);
         for (int64_t cx = x0; cx <= x1; ++cx) {
             for (int64_t cy = y0; cy <= y1; ++cy) {
                 auto it = grid.find(cell_key(cx, cy));
@@ -342,6 +385,7 @@ struct AcceptedImportIndex {
                 for (std::size_t idx : it->second) {
                     if (visited[idx] == stamp) continue;
                     visited[idx] = stamp;
+                    if (!boxes_overlap(q, items[idx].bbox)) continue;
                     if (!fn(items[idx])) return false;
                 }
             }
@@ -355,7 +399,7 @@ struct AcceptedImportIndex {
         return query_box(q, [&](const Item& o) {
             if (o.net == net || !via_touches_layer(o.span, layer)) return true;
             const double need_cu = std::max(clearance, o.clearance);
-            if (dist_shape_shape(seg, o.shape) < need_cu - kTolUm) {
+            if (import_too_close(dist_shape_shape(seg, o.shape), need_cu)) {
                 reason = "inter-import copper clearance violation";
                 return false;
             }
@@ -367,17 +411,73 @@ struct AcceptedImportIndex {
         });
     }
 
-    bool check_via(int net, LayerSpan span, Vec2 pos, const Shape& circle, double drill, double clearance,
-                   double hole_clr, double hole_to_hole, std::string& reason) const {
+    bool check_via(const Board& board, int net, ViaKind via_kind, LayerSpan span, Vec2 pos, const Shape& circle,
+                   double drill, double clearance, double hole_clr, double hole_to_hole, std::string& reason) const {
         const double dr = drill > 0.0 ? drill * 0.5 : 0.0;
         const double pad =
-            std::max({clearance, max_clearance, dr + hole_clr, max_drill_r + hole_clr, dr + max_drill_r + hole_to_hole}) +
+            std::max({clearance, max_clearance, dr + hole_clr, max_drill_r + hole_clr, dr + max_drill_r + hole_to_hole,
+                      circle.r * 2.0}) +
             1.0;
         const Box q = circle.bbox().inflated(pad);
+        const int nl = static_cast<int>(board.layers.size());
+        const double align_tol = board.via_span_rules.stack_alignment_tol_um;
+        const std::string& net_class =
+            (net >= 0 && static_cast<std::size_t>(net) < board.nets.size())
+                ? board.nets[static_cast<std::size_t>(net)].class_name
+                : std::string{};
         return query_box(q, [&](const Item& o) {
-            if (o.net == net || !spans_overlap(span, o.span)) return true;
+            if (!spans_overlap(span, o.span)) return true;
+            if (o.is_via) {
+                // Match verify.cpp: same-net adjacent micro-vias follow stack/stagger rules.
+                if (o.net == net && via_kind == ViaKind::Micro && o.via_kind == ViaKind::Micro &&
+                    spans_adjacent(span, o.span)) {
+                    const DrillPairRule* ra = match_drill_pair(board.via_span_rules, via_kind, span, net_class, nl);
+                    const DrillPairRule* rb =
+                        match_drill_pair(board.via_span_rules, o.via_kind, o.span, net_class, nl);
+                    bool allow_stack = board.via_span_rules.allow_stacked_microvias;
+                    int max_stack = board.via_span_rules.max_stacked_microvias;
+                    double min_stagger = board.via_span_rules.min_stagger_um;
+                    for (const DrillPairRule* r : {ra, rb}) {
+                        if (!r) continue;
+                        allow_stack = allow_stack && r->allow_stacked;
+                        max_stack = std::min(max_stack, r->max_stacked_microvias);
+                        min_stagger = std::max(min_stagger, r->min_stagger_um);
+                    }
+                    const double dist = norm(pos - o.center);
+                    if (dist <= align_tol) {
+                        if (!allow_stack || max_stack < 2) {
+                            reason = "inter-import stacked micro-vias forbidden";
+                            return false;
+                        }
+                    } else {
+                        const double req =
+                            min_stagger > 0.0
+                                ? min_stagger
+                                : std::max(circle.r + o.shape.r, 0.5 * (drill + o.drill) + hole_to_hole);
+                        if (dist < req - kTolUm) {
+                            reason = "inter-import staggered micro-vias too close";
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                // Match verify.cpp: via-to-via hole-to-hole spacing applies to both same-net and foreign-net vias.
+                if (drill > 0.0 && o.drill > 0.0 &&
+                    norm(pos - o.center) < dr + 0.5 * o.drill + hole_to_hole - kTolUm) {
+                    reason = "inter-import hole-to-hole clearance violation";
+                    return false;
+                }
+                if (o.net == net) {
+                    if (norm(pos - o.center) < circle.r + o.shape.r - kTolUm) {
+                        reason = "inter-import overlapping vias";
+                        return false;
+                    }
+                    return true;
+                }
+            }
+            if (o.net == net) return true;
             const double need_cu = std::max(clearance, o.clearance);
-            if (dist_shape_shape(circle, o.shape) < need_cu - kTolUm) {
+            if (import_too_close(dist_shape_shape(circle, o.shape), need_cu)) {
                 reason = "inter-import copper clearance violation";
                 return false;
             }
@@ -389,12 +489,144 @@ struct AcceptedImportIndex {
                 reason = "inter-import hole clearance violation";
                 return false;
             }
-            if (drill > 0.0 && o.drill > 0.0 && norm(pos - o.center) < dr + 0.5 * o.drill + hole_to_hole - kTolUm) {
-                reason = "inter-import hole-to-hole clearance violation";
-                return false;
-            }
             return true;
         });
+    }
+};
+
+std::vector<double> compute_current_width_floors(const Board& board, const RouterOptions& opt) {
+    std::vector<double> floors(board.nets.size(), 0.0);
+    if (opt.net_currents.empty() || board.layers.empty()) return floors;
+    const KiCadStackup stackup = build_effective_stackup(board, opt);
+    const int nl = static_cast<int>(board.layers.size());
+    std::vector<uint8_t> planned_plane_net(board.nets.size(), 0);
+    std::vector<uint8_t> plane_wire_barred(static_cast<std::size_t>(nl), 0);
+    if (opt.auto_planes || !opt.plane_specs.empty()) {
+        const PowerPlanePlanReport plan = plan_power_planes(board, opt);
+        for (const auto& pz : plan.zones) {
+            if (pz.net >= 0 && static_cast<std::size_t>(pz.net) < planned_plane_net.size())
+                planned_plane_net[static_cast<std::size_t>(pz.net)] = 1;
+            if (pz.layer > 0 && pz.layer < nl - 1 && pz.topology == PlaneTopology::Whole)
+                plane_wire_barred[static_cast<std::size_t>(pz.layer)] = 1;
+        }
+    }
+    std::vector<int> cand_layers;
+    for (int l = 0; l < nl; ++l) {
+        if (!plane_wire_barred[static_cast<std::size_t>(l)]) cand_layers.push_back(l);
+    }
+    if (cand_layers.empty()) {
+        for (int l = 0; l < nl; ++l) cand_layers.push_back(l);
+    }
+    std::vector<uint8_t> seen(board.nets.size(), 0);
+    for (const NetCurrentSpec& spec : opt.net_currents) {
+        const int ni = board.net_index(spec.net);
+        if (ni < 0 || static_cast<std::size_t>(ni) >= board.nets.size()) continue;
+        if (seen[static_cast<std::size_t>(ni)] || planned_plane_net[static_cast<std::size_t>(ni)]) continue;
+        seen[static_cast<std::size_t>(ni)] = 1;
+        const ReconciledNetDemands rd = reconcile_net_current_demands(board, ni, opt);
+        if (rd.has_disjoint_multi_conn) continue;
+        const Net& wn = board.nets[static_cast<std::size_t>(ni)];
+        const double nominal_w = wn.width > 0.0 ? wn.width : board.default_width;
+        for (const auto& dem : rd.demands) {
+            CurrentSizingConfig cfg;
+            cfg.delta_t_c = dem.temp_rise_c;
+            cfg.ambient_temp_c = dem.ambient_temp_c;
+            bool all_ok = true;
+            double worst_elec_w = 0.0;
+            for (int l : cand_layers) {
+                const bool is_outer = (l == 0 || l == nl - 1);
+                const TraceSizingResult tsr =
+                    required_width_for_layer_um(dem.current_a, stackup, board.layers[static_cast<std::size_t>(l)].name,
+                                                is_outer, cfg);
+                if (!tsr.resolved) {
+                    all_ok = false;
+                    break;
+                }
+                worst_elec_w = std::max(worst_elec_w, tsr.width_um);
+            }
+            if (!all_ok || worst_elec_w <= 0.0) continue;
+            const WidthFloorResult wf =
+                apply_width_floors_and_ses_ceil(nominal_w, wn.min_width, worst_elec_w, board.units_per_um());
+            if (wf.resolved) floors[static_cast<std::size_t>(ni)] = std::max(floors[static_cast<std::size_t>(ni)], wf.encoded_um);
+        }
+    }
+    return floors;
+}
+
+void validate_ses_data(const SesData& ses) {
+    for (const auto& sp : ses.padstacks) {
+        if (!std::isfinite(sp.diameter_um) || sp.diameter_um < 0.0 || sp.diameter_um > kMaxLengthUm) {
+            throw std::invalid_argument("initial session padstack '" + sp.name + "' diameter is out of range");
+        }
+        if (!std::isfinite(sp.drill_um) || sp.drill_um < 0.0 || sp.drill_um > kMaxLengthUm) {
+            throw std::invalid_argument("initial session padstack '" + sp.name + "' drill is out of range");
+        }
+    }
+    for (const auto& sw : ses.wires) {
+        if (!valid_length_um(sw.width_um) || sw.width_um <= 0.0) {
+            throw std::invalid_argument("initial session wire on net '" + sw.net + "' has invalid width");
+        }
+        for (const Vec2& pt : sw.pts) {
+            if (!valid_coord_um(pt.x) || !valid_coord_um(pt.y)) {
+                throw std::invalid_argument("initial session wire on net '" + sw.net + "' has out-of-range coordinate");
+            }
+        }
+    }
+    for (const auto& sv : ses.vias) {
+        if (!valid_coord_um(sv.pos.x) || !valid_coord_um(sv.pos.y)) {
+            throw std::invalid_argument("initial session via on net '" + sv.net + "' has out-of-range coordinate");
+        }
+    }
+}
+
+// Tracks ownership of claimable unowned solder-mask apertures during import using the exact
+// face- and via-span-aware contact rules of verify.cpp::contested_mask_claims().
+struct ClaimableMaskTracker {
+    struct Aperture {
+        const Keepout* ko = nullptr;
+        double reach = 0.0;
+        double via_reach = 0.0;
+        Box box;
+        int owner_net = -1;
+    };
+    std::vector<Aperture> apertures;
+
+    explicit ClaimableMaskTracker(const Board& board) {
+        for (const auto& ko : board.keepouts) {
+            if (ko.kind != Keepout::Kind::Mask || !ko.claimable) continue;
+            const double reach = std::max(0.0, ko.clearance);
+            const double via_reach = std::max(reach, ko.via_clearance);
+            apertures.push_back({&ko, reach, via_reach, ko.shape.bbox().inflated(via_reach + 1.0), -1});
+        }
+    }
+
+    static bool touches(const Aperture& ap, int layer, const Shape& s, bool is_via, LayerSpan vspan) {
+        if (!is_via && layer >= 0 && ap.ko->layer >= 0 && layer != ap.ko->layer) return false;
+        if (is_via && ap.ko->layer >= 0 && !via_touches_layer(vspan, ap.ko->layer)) return false;
+        const Box sb = s.bbox();
+        if (sb.x1 < ap.box.x0 || sb.x0 > ap.box.x1 || sb.y1 < ap.box.y0 || sb.y0 > ap.box.y1) return false;
+        return AcceptedImportIndex::import_too_close(dist_shape_shape(s, ap.ko->shape), is_via ? ap.via_reach : ap.reach);
+    }
+
+    bool check(const Board& board, int net, int layer, const Shape& s, bool is_via, LayerSpan vspan,
+               std::vector<std::size_t>& touched_out, std::string& reason) const {
+        for (std::size_t i = 0; i < apertures.size(); ++i) {
+            const Aperture& ap = apertures[i];
+            if (!touches(ap, layer, s, is_via, vspan)) continue;
+            if (ap.owner_net >= 0 && ap.owner_net != net) {
+                reason = "solder-mask aperture " + (ap.ko->name.empty() ? std::string("<unnamed>") : ap.ko->name) +
+                         " already claimed by net '" + board.nets[static_cast<std::size_t>(ap.owner_net)].name + "'";
+                return false;
+            }
+            touched_out.push_back(i);
+        }
+        return true;
+    }
+
+    void claim(const std::vector<std::size_t>& touched, int net) {
+        for (std::size_t i : touched) {
+            if (apertures[i].owner_net < 0) apertures[i].owner_net = net;
+        }
     }
 };
 
@@ -470,9 +702,11 @@ SesData read_ses(std::string_view text) {
     for (const SNode* net : net_out->find_all("net")) {
         const std::string& net_name = net->atom_at(1);
         for (const SNode* wire : net->find_all("wire")) {
+            bool found_path = false;
             for (const auto& item : wire->items) {
                 if (!item.is_list) continue;
                 if (item.head() != "path" && item.head() != "polyline_path") continue;
+                found_path = true;
                 SesWire sw;
                 sw.net = net_name;
                 sw.layer = item.atom_at(1);
@@ -500,6 +734,10 @@ SesData read_ses(std::string_view text) {
                 }
                 out.wires.push_back(std::move(sw));
             }
+            if (!found_path) {
+                throw ParseError("wire on net '" + net_name + "' has no supported (path ...) or (polyline_path ...) geometry",
+                                 wire->line);
+            }
         }
         for (const SNode* via : net->find_all("via")) {
             SesVia sv;
@@ -520,6 +758,10 @@ SesData read_ses(std::string_view text) {
 SesData read_ses_file(const std::string& path) { return read_ses(read_file(path)); }
 
 InitialSessionStats apply_initial_session(Board& board, const SesData& ses, const RouterOptions& opt) {
+    // Validate all caller-supplied SesData dimensions and coordinates BEFORE mutating `board`
+    // or reaching spatial-index float-to-int conversions.
+    validate_ses_data(ses);
+
     InitialSessionStats stats;
     std::map<std::string, const SesPadstack*> ses_ps;
     for (const auto& sp : ses.padstacks) ses_ps[sp.name] = &sp;
@@ -540,20 +782,29 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
     board.fixed_wires = std::move(netless_wires);
     board.fixed_vias = std::move(netless_vias);
 
-    // Validate imported copper against the current board's pads, keepouts, outline, edge, holes,
-    // and netless copper using the board's exact rules (zero extra safety margin).
+    // Validate imported copper against the current board's pads, keepouts (including --obstacle-zones
+    // pour keepouts), outline, edge, holes, and netless copper using the board's exact rules.
     RouterOptions check_opt = opt;
     check_opt.clearance_margin_um = 0.0;
     check_opt.routed_margin_um = 0.0;
+    const std::size_t orig_keepout_count = board.keepouts.size();
+    if (opt.obstacle_zones && !board.planes.empty()) {
+        detail::build_obstacle_zone_keepouts(board, board.planes.size(), board.keepouts, nullptr);
+    }
     const detail::StaticChecker checker(board, check_opt);
+    board.keepouts.resize(orig_keepout_count);
+
+    const std::vector<double> current_width_floors = compute_current_width_floors(board, opt);
 
     WireDedupIndex wire_index;
     for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) wire_index.insert(board.fixed_wires[i], i);
     ViaDedupIndex via_index;
     for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) via_index.insert(board.fixed_vias[i], i);
     AcceptedImportIndex import_index;
+    ClaimableMaskTracker mask_tracker(board);
 
     std::vector<Violation> viols;
+    std::vector<std::size_t> touched_masks;
     for (const auto& sw : ses.wires) {
         const int net = board.net_index(sw.net);
         if (net < 0) {
@@ -579,17 +830,13 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         fw.pts = sw.pts;
         if (wire_index.contains(board.fixed_wires, fw)) continue;
 
+        // Enforce only explicit minimum-width floors (Net::min_width from --net-width-um /
+        // --class-width-um, plus IPC-2152 current-derived floors from --net-current / --currents-file),
+        // preserving valid router neckdowns and sub-nominal user tracks. Use only a negligible
+        // floating-point epsilon (not the 0.25 um dedup tolerance) so undersized wires never pass.
         const Net& net_info = board.nets[static_cast<std::size_t>(net)];
-        const double nominal_w = net_info.width > 0.0 ? net_info.width : board.default_width;
-        double width_floor = 0.0;
-        if (net_info.min_width > 0.0) {
-            width_floor = net_info.min_width;
-        } else if (opt.neckdown_um <= 0.0) {
-            width_floor = nominal_w;
-        } else {
-            width_floor = std::min(nominal_w, board.default_width);
-        }
-        if (width_floor > 0.0 && fw.width + kDedupTolUm < width_floor) {
+        const double width_floor = std::max(net_info.min_width, current_width_floors[static_cast<std::size_t>(net)]);
+        if (width_floor > 0.0 && fw.width + 1e-9 < width_floor) {
             ++stats.wires_skipped;
             ++stats.wires_invalid;
             stats.warnings.push_back("wire on net '" + sw.net + "' rejected (width " +
@@ -602,6 +849,7 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         const double clr = detail::net_clearance(board, fw.net, check_opt);
         bool valid = true;
         std::string reason;
+        touched_masks.clear();
         for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
             const Shape seg = Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5);
             viols.clear();
@@ -615,6 +863,11 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
                 valid = false;
                 break;
             }
+            if (!mask_tracker.check(board, fw.net, fw.layer, seg, false, LayerSpan{fw.layer, fw.layer},
+                                    touched_masks, reason)) {
+                valid = false;
+                break;
+            }
         }
         if (!valid) {
             ++stats.wires_skipped;
@@ -623,11 +876,12 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
             continue;
         }
 
+        mask_tracker.claim(touched_masks, fw.net);
         const std::size_t idx = board.fixed_wires.size();
         for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
             import_index.insert({fw.net, LayerSpan{fw.layer, fw.layer},
-                                 Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5),
-                                 (fw.pts[k] + fw.pts[k + 1]) * 0.5, 0.0, clr});
+                                 Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5), Box{},
+                                 (fw.pts[k] + fw.pts[k + 1]) * 0.5, 0.0, clr, false, ViaKind::Through});
         }
         board.fixed_wires.push_back(std::move(fw));
         wire_index.insert(board.fixed_wires[idx], idx);
@@ -654,9 +908,15 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         fv.net = net;
         fv.padstack = ps_idx;
         fv.pos = sv.pos;
-        fv.kind = ps.kind;
-        fv.layer_from = ps.layer_from;
-        fv.layer_to = ps.layer_to;
+        // Leave backdrilled padstacks' instance metadata inherited from the padstack so
+        // fixed_via_span() applies effective_via_span() instead of treating the full raw span
+        // as an explicit instance override.
+        const bool has_backdrill = (ps.backdrill_from >= 0 && ps.backdrill_to >= 0);
+        if (!has_backdrill) {
+            fv.kind = ps.kind;
+            fv.layer_from = ps.layer_from;
+            fv.layer_to = ps.layer_to;
+        }
         if (via_index.contains(board.fixed_vias, fv)) continue;
 
         std::string policy_why;
@@ -677,12 +937,15 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
             continue;
         }
 
-        const LayerSpan via_span = resolve_via_span(board, fv);
+        const ViaKind via_kind = resolve_via_kind(board, fv);
+        const LayerSpan via_span = has_backdrill ? effective_via_span(board, ps) : resolve_via_span(board, fv);
         const Shape via_circle = Shape::circle(fv.pos, ps.diameter * 0.5);
         const double via_clr = detail::net_clearance(board, fv.net, check_opt);
         std::string inter_why;
-        if (!import_index.check_via(fv.net, via_span, fv.pos, via_circle, ps.drill, via_clr,
-                                    check_opt.hole_clearance_um, check_opt.hole_to_hole_um, inter_why)) {
+        touched_masks.clear();
+        if (!import_index.check_via(board, fv.net, via_kind, via_span, fv.pos, via_circle, ps.drill, via_clr,
+                                    check_opt.hole_clearance_um, check_opt.hole_to_hole_um, inter_why) ||
+            !mask_tracker.check(board, fv.net, -1, via_circle, true, via_span, touched_masks, inter_why)) {
             if (board.vias.size() > vias_before) board.vias.pop_back();
             ++stats.vias_skipped;
             ++stats.vias_invalid;
@@ -690,7 +953,8 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
             continue;
         }
 
-        import_index.insert({fv.net, via_span, via_circle, fv.pos, ps.drill, via_clr});
+        mask_tracker.claim(touched_masks, fv.net);
+        import_index.insert({fv.net, via_span, via_circle, Box{}, fv.pos, ps.drill, via_clr, true, via_kind});
         const std::size_t idx = board.fixed_vias.size();
         board.fixed_vias.push_back(fv);
         via_index.insert(board.fixed_vias[idx], idx);

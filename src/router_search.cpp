@@ -3633,6 +3633,11 @@ void GridRouter::mark_net_terms(Ctx& cx, int net) {
 void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
     NetState& st = state_mut(cx, net);
     const NetPlan& p = plans_[net];
+    // Preserve prior copper via O(1) move so an out_of_time()/cancel interrupt mid-net never
+    // leaves a previously routed net wiped empty (zero heap copy on uninterrupted runs).
+    std::vector<Conn> prev_conns = std::move(st.conns);
+    std::vector<int> prev_junctions = std::move(st.junctions);
+    const int prev_routed = st.routed;
     st.conns.clear();
     st.junctions.clear();
     const auto& terms = p.terms;
@@ -3645,6 +3650,11 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
     mark_net_terms(cx, net);
     if (p.fanout) {
         route_fanout(cx, net);
+        if (out_of_time() && st.routed < prev_routed) {
+            st.conns = std::move(prev_conns);
+            st.junctions = std::move(prev_junctions);
+            st.routed = prev_routed;
+        }
         return;
     }
 
@@ -3798,6 +3808,11 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         }
     }
     st.routed = routed_count(net, connected);
+    if (out_of_time() && st.routed < prev_routed) {
+        st.conns = std::move(prev_conns);
+        st.junctions = std::move(prev_junctions);
+        st.routed = prev_routed;
+    }
 }
 
 void GridRouter::route_fanout(Ctx& cx, int net) {

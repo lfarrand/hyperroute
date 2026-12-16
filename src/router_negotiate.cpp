@@ -1934,6 +1934,10 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
     std::size_t last_conflicts = std::numeric_limits<std::size_t>::max();
     long long best_vertices = std::numeric_limits<long long>::max();
+    long long saved_best_routed = -1;
+    std::size_t saved_best_conflicts = std::numeric_limits<std::size_t>::max();
+    long long saved_best_vertices = std::numeric_limits<long long>::max();
+    long long last_routed = 0;
     std::vector<NetState> best_states;
     int since_best = 0;
     // Plan item 28's experiments (ConvergenceOptions; all off by default).
@@ -1951,6 +1955,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         const bool tail = cv.tail_partial > 0 && iter > 0 && todo.size() <= static_cast<std::size_t>(cv.tail_partial);
         pass_corr_prof_ = opt_.profile_corridors;
         route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
+        const bool pass_interrupted = out_of_time() || live_stop_requested();
         if (pass_corr_prof_) {
             finish_corridor_pass();
             pass_corr_prof_ = false;
@@ -1992,15 +1997,31 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         progress("negotiate", iter + 1, static_cast<int>(next.size()));
         live_publish("negotiate", iter + 1, static_cast<int>(next.size()));
         last_conflicts = next.size();
+        const long long pass_routed = total_routed();
+        last_routed = pass_routed;
+        // Only copy full pass snapshots when checkpointing, time-limited, or live-viewing;
+        // ordinary default CLI runs avoid per-pass state copies while route_net_work() still
+        // preserves each net's previous route via O(1) move if cancelled mid-pass.
+        const bool track_stop_best =
+            opt_.checkpoint || has_deadline_ || ((opt_.live_view || opt_.live_stop_source) && !spec_master_);
         if (next.size() < best_conflicts) {
             best_conflicts = next.size();
             best_vertices = conflict_vertices;
             since_best = 0;
-            if (opt_.wide_batch || opt_.cancel || ((opt_.live_view || opt_.live_stop_source) && !spec_master_))
+            if (opt_.wide_batch && !pass_interrupted) {
                 best_states = states_;
+                saved_best_routed = pass_routed;
+                saved_best_conflicts = next.size();
+                saved_best_vertices = conflict_vertices;
+            }
         } else if (opt_.wide_batch && next.size() == best_conflicts && conflict_vertices < best_vertices) {
             best_vertices = conflict_vertices;
-            best_states = states_;
+            if (!pass_interrupted) {
+                best_states = states_;
+                saved_best_routed = pass_routed;
+                saved_best_conflicts = next.size();
+                saved_best_vertices = conflict_vertices;
+            }
             if (++since_best >= opt_.stall_iterations && opt_.stall_iterations > 0) {
                 note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes without progress");
                 ++iter;
@@ -2010,6 +2031,22 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes without progress");
             ++iter;
             break;
+        }
+        // For cooperative cancellation or live-viewer Stop, retain the best COMPLETED pass by
+        // (most routed connections -> fewest conflicting nets -> fewest conflict vertices) so a
+        // mid-pass cancellation that cleared nets can never overwrite a better completed pass.
+        if (!opt_.wide_batch && track_stop_best && !pass_interrupted) {
+            const bool better_stop =
+                best_states.empty() || pass_routed > saved_best_routed ||
+                (pass_routed == saved_best_routed && next.size() < saved_best_conflicts) ||
+                (pass_routed == saved_best_routed && next.size() == saved_best_conflicts &&
+                 conflict_vertices < saved_best_vertices);
+            if (better_stop) {
+                best_states = states_;
+                saved_best_routed = pass_routed;
+                saved_best_conflicts = next.size();
+                saved_best_vertices = conflict_vertices;
+            }
         }
         if (cv.endgame_handoff > 0 && !next.empty() && next.size() <= static_cast<std::size_t>(cv.endgame_handoff)) {
             note(res, "negotiation handed " + std::to_string(next.size()) + " nets in conflict to the endgame after " +
@@ -2059,9 +2096,15 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     (void)check_live_stop();
     // Under --wide-batch, Jacobi passes can drift into more conflicting nets during the
     // stall tail; restore the lowest-conflict pass before settle_conflicts so late Jacobi
-    // oscillation cannot lose connections already separated earlier. Also restore on an
-    // early cancel/signal stop or live viewer Stop button so negotiation flushes the best pass.
-    if ((opt_.wide_batch || stopped_early_.load() || live_stopped) && !best_states.empty() && last_conflicts > best_conflicts) {
+    // oscillation cannot lose connections already separated earlier. On an early cancel/signal
+    // stop or live-viewer Stop, restore the saved completed pass whenever it routed more
+    // connections (or tied routed connections with fewer conflicts).
+    const bool stopped_now = stopped_early_.load() || live_stopped;
+    const bool restore_for_stop =
+        stopped_now && !best_states.empty() &&
+        (saved_best_routed > last_routed || (saved_best_routed == last_routed && last_conflicts > saved_best_conflicts));
+    const bool restore_for_wide = opt_.wide_batch && !stopped_now && !best_states.empty() && last_conflicts > best_conflicts;
+    if (restore_for_stop || restore_for_wide) {
         for (std::size_t i = 0; i < states_.size(); ++i) {
             const bool copper = !(states_[i].conns == best_states[i].conns);
             if (copper) stamp_net(static_cast<int>(i), -1);

@@ -240,4 +240,11 @@ private:
     int cy(double y) const;
 };
 
+// Convert the first `plane_count` pre-existing copper pour planes on `board` into hard
+// obstacle-zone keepouts (shared by GridRouter::apply_obstacle_zones() and --initial-session
+// import validation so both enforce identical --obstacle-zones rules).
+void build_obstacle_zone_keepouts(const Board& board, std::size_t plane_count,
+                                  std::vector<Keepout>& out_keepouts,
+                                  std::vector<std::string>* out_notes = nullptr);
+
 }  // namespace kr::detail

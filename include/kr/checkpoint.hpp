@@ -25,13 +25,14 @@ namespace kr {
 // Returns false and populates `error` on failure.
 bool sync_directory(const std::filesystem::path& dir, std::string* error = nullptr);
 
-// Durable atomic file write: creates a uniquely named sibling temp file exclusively, writes,
-// flushes, fsyncs/_commits it to storage, closes it, atomically renames it over `target`, and
-// syncs the parent directory on POSIX. Removes the temp file on pre-rename failure, leaving any
-// existing `target` untouched (`*target_replaced == false`). If rename succeeded but parent
-// directory sync failed, returns false with `*target_replaced == true` and an explicit error.
+// Atomic file write: creates a uniquely named sibling temp file exclusively, writes and closes
+// it, and atomically renames it over `target`. When `durable_sync` is true (default, used for
+// checkpoints and stop-signal flushes), also fsyncs/_commits the file and syncs the parent
+// directory on POSIX. Removes the temp file on pre-rename failure, leaving any existing `target`
+// untouched (`*target_replaced == false`). If rename succeeded but parent directory sync failed,
+// returns false with `*target_replaced == true` and an explicit error.
 bool write_file_atomic(const std::filesystem::path& target, std::string_view content, std::string* error = nullptr,
-                       bool* target_replaced = nullptr);
+                       bool* target_replaced = nullptr, bool durable_sync = true);
 
 // Lexicographic quality score for best-so-far checkpoint selection:
 // fewer violations -> more connections routed -> fewer vias -> shorter total track length (1 um quantum).
@@ -50,6 +51,12 @@ bool checkpoint_better(const CheckpointScore& candidate, const CheckpointScore& 
 // Compute a CheckpointScore from a RouteResult and its verified violation count.
 CheckpointScore score_route_result(const RouteResult& res, int violations, bool finalized = false);
 
+// Strip the minimal deterministic set of conflicting routed nets from `snap` (matching the
+// router's verifier rollback) so intermediate negotiation checkpoints can persist clean
+// partial routing progress rather than being blocked by an empty 0-violation baseline.
+// Returns the number of remaining violations (0 when all routed conflicts are removed).
+int strip_conflicting_nets_for_checkpoint(const Board& board, RouteResult& snap, const RouterOptions& opt);
+
 // Thread-safe best-so-far checkpoint tracker and optional atomic disk writer.
 // When `write_to_disk` is true, atomically writes `<output>` only when a new candidate strictly
 // improves upon the best score recorded so far. When `write_to_disk` is false, retains the best
@@ -64,6 +71,10 @@ public:
     // (and atomically write `.ses` to `output_path` when `write_to_disk` is true) and return true;
     // otherwise leave `output_path` untouched and return false.
     bool consider(const RouteResult& res, const CheckpointScore& score, const std::string& stage, int pass = 0);
+
+    // Clear all retained best-so-far and finalized candidates (e.g. when a driver-level
+    // rollback discards an unsafe auto-plane attempt so earlier snapshots cannot be restored).
+    void invalidate();
 
     int writes() const;
     bool has_best() const;

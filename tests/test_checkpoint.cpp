@@ -11,7 +11,9 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <csignal>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -20,6 +22,26 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#ifdef near
+#undef near
+#endif
+#ifdef far
+#undef far
+#endif
+#else
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#endif
 
 #include "fixtures.hpp"
 #include "kr/checkpoint.hpp"
@@ -712,7 +734,8 @@ TEST_CASE("checkpoint: progress watchdog formatting, short-interval emission, an
     CHECK(verified_checkpoints >= 2);
     REQUIRE(!stages.empty());
     CHECK(stages.front() == "escape");
-    CHECK(stages.back() == "verify");
+    CHECK(std::find(stages.begin(), stages.end(), "verify") != stages.end());
+    CHECK(stages.back() == "final");
 
     // CLI with --watchdog-s 0.002 exercises CLI watchdog_log sink cleanly.
     TempDir d;
@@ -1331,7 +1354,8 @@ TEST_CASE("checkpoint: mid-pass watchdog commit, clean escape snapshots, repair 
         const RouteResult r = route_board(b, o);
         CHECK(verify_routes(b, r, o).empty());
         REQUIRE(!stages.empty());
-        CHECK(stages.back() == "verify");
+        CHECK(std::find(stages.begin(), stages.end(), "verify") != stages.end());
+        CHECK(stages.back() == "final");
         for (const auto& line : wd_lines) CHECK_THAT(line, ContainsSubstring("watchdog: stage="));
     }
 }
@@ -1706,4 +1730,976 @@ TEST_CASE("cli: --initial-session + --pcb-out reconciles copper arcs, via drill/
     // Thread 9: exactly kBulkSegs/2 kept + 1 main A segment, and kBulkVias/2 kept + 2 replaced vias.
     CHECK(total_a_segs == kBulkSegs / 2 + 1);
     CHECK(total_a_vias == kBulkVias / 2 + 2);
+}
+
+#ifdef _WIN32
+namespace kr::detail {
+bool invoke_console_ctrl_for_test(unsigned long ctrl_type);
+}  // namespace kr::detail
+#endif
+
+namespace {
+
+fs::path current_test_exe_path() {
+#ifdef _WIN32
+    std::wstring buf(32768, L'\0');
+    const DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+    if (len == 0 || len >= buf.size()) return {};
+    buf.resize(len);
+    return fs::path(buf);
+#elif defined(__APPLE__)
+    uint32_t sz = 0;
+    _NSGetExecutablePath(nullptr, &sz);
+    std::string buf(sz, '\0');
+    if (_NSGetExecutablePath(buf.data(), &sz) != 0) return {};
+    return fs::canonical(fs::path(buf.c_str()));
+#else
+    std::error_code ec;
+    return fs::read_symlink("/proc/self/exe", ec);
+#endif
+}
+
+int spawn_hidden_test_and_wait(const std::string& filter_tag) {
+    const fs::path exe = current_test_exe_path();
+    if (exe.empty()) return -1;
+#ifdef _WIN32
+    std::wstring cmd = L"\"" + exe.wstring() + L"\" " + std::wstring(filter_tag.begin(), filter_tag.end());
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+        return -1;
+    const DWORD wait_rc = WaitForSingleObject(pi.hProcess, 15000);
+    DWORD exit_code = 0;
+    if (wait_rc != WAIT_OBJECT_0) {
+        TerminateProcess(pi.hProcess, 99);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return -2;
+    }
+    GetExitCodeProcess(pi.hProcess, &exit_code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return static_cast<int>(exit_code);
+#else
+    const pid_t pid = ::fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        std::string exe_s = exe.string();
+        std::string tag_s = filter_tag;
+        char* argv[] = {exe_s.data(), tag_s.data(), nullptr};
+        ::execv(exe_s.c_str(), argv);
+        std::_Exit(127);
+    }
+    int status = 0;
+    while (::waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return -2;
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -3;
+#endif
+}
+
+std::atomic<int> g_prev_sig_sentinel{0};
+extern "C" void test_prev_sig_sentinel(int sig) {
+#ifdef _WIN32
+    std::signal(sig, test_prev_sig_sentinel);
+#endif
+    g_prev_sig_sentinel.fetch_add(1, std::memory_order_relaxed);
+    (void)sig;
+}
+
+}  // namespace
+
+TEST_CASE("ses_reader: current-derived floors, unsupported wire error, neckdown/sub-nominal retention, and backdrilled via span (round 3 threads 1, 7, 9, 10)",
+          "[ses_reader][checkpoint][cli]") {
+    TempDir d;
+
+    // Round 3 Thread 1: --net-current computes IPC-2152 minimum width floor BEFORE apply_initial_session()
+    // validates imported wires (both API and CLI), rejecting undersized resumed copper so it routes fresh.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.comps = {{"TP1", "T1", 4000, 8000}, {"TP1", "T2", 20000, 8000}};
+        s.nets = {{"PWR", {"T1-1", "T2-1"}}};
+        const std::string dsn_text = krtest::make_dsn(s);
+        Board b = read_dsn(dsn_text);
+
+        SesData init;
+        init.wires.push_back({"PWR", "F.Cu", 250.0, {{4000, 8000}, {20000, 8000}}});
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        NetCurrentSpec ncs;
+        ncs.net = "PWR";
+        ncs.current_a = 5.0;
+        ncs.temp_rise_c = 10.0;
+        ncs.ambient_temp_c = 25.0;
+        opt.net_currents.push_back(ncs);
+        const InitialSessionStats st = apply_initial_session(b, init, opt);
+        CHECK(st.wires_loaded == 0);
+        CHECK(st.wires_invalid == 1);
+        REQUIRE(!st.warnings.empty());
+        CHECK_THAT(st.warnings.front(), ContainsSubstring("below minimum width floor"));
+
+        const std::string dsn_path = d.file("curr.dsn", dsn_text);
+        const std::string init_ses = d.file(
+            "curr_init.ses",
+            "(session \"curr_init.ses\"\n"
+            "  (base_design \"curr.dsn\")\n"
+            "  (routes (resolution um 10)\n"
+            "    (network_out\n"
+            "      (net PWR (wire (path F.Cu 2500 40000 80000 200000 80000)))\n"
+            "    )\n"
+            "  )\n"
+            ")\n");
+        const std::string out_ses = d.at("curr_out.ses");
+        const CliRun cli = run_cli_capture(
+            {"--input", dsn_path, "--output", out_ses, "--initial-session", init_ses, "--net-current", "PWR:5A",
+             "--edge-clearance-um", "300", "--watchdog-s", "0"});
+        INFO(cli.err);
+        REQUIRE(cli.code == kExitOk);
+        CHECK_THAT(cli.err, ContainsSubstring("below minimum width floor"));
+        const SesData routed = read_ses_file(out_ses);
+        REQUIRE(!routed.wires.empty());
+        for (const auto& w : routed.wires) {
+            if (w.net == "PWR") CHECK(w.width_um > 1500.0);
+        }
+    }
+
+    // Round 3 Thread 7: Wire without supported (path ...) or (polyline_path ...) throws ParseError
+    // instead of silently dropping the wire and wiping original board copper.
+    {
+        CHECK_THROWS_AS(
+            read_ses("(session x (routes (resolution um 10) (network_out (net A (wire (bogus_path F.Cu 2500 0 0 100 0))))))"),
+            ParseError);
+        CHECK_THROWS_AS(
+            read_ses("(session x (routes (resolution um 10) (network_out (net A (wire (type protect))))))"),
+            ParseError);
+        const std::string dsn_path = d.file("badwire.dsn", krtest::make_dsn(multi_net_board()));
+        const std::string bad_ses = d.file(
+            "badwire.ses",
+            "(session \"badwire.ses\" (routes (resolution um 10) (network_out (net A0 (wire (pat F.Cu 2500 0 0 100 0))))))");
+        const CliRun cli = run_cli_capture(
+            {"--input", dsn_path, "--output", d.at("badwire_out.ses"), "--initial-session", bad_ses, "--watchdog-s", "0"});
+        CHECK(cli.code == kExitError);
+        CHECK_THAT(cli.err, ContainsSubstring("no supported"));
+    }
+
+    // Round 3 Thread 9: Nominal board/net width does NOT reject valid router neckdowns or sub-nominal user tracks;
+    // only explicit Net::min_width (or current-derived floors) rejects narrow wires.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.comps = {{"TP1", "T1", 4000, 4000}, {"TP1", "T2", 20000, 4000},
+                   {"TP1", "T3", 4000, 12000}, {"TP1", "T4", 20000, 12000}};
+        s.nets = {{"WIDE_NECK", {"T1-1", "T2-1"}}, {"SUB_NOM", {"T3-1", "T4-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        // Net WIDE_NECK has wide nominal width 500 um (no explicit min_width floor); default board width is 250 um.
+        b.nets[0].width = 500.0;
+        b.nets[0].min_width = 0.0;
+        b.nets[1].min_width = 0.0;
+
+        SesData ses;
+        // Router neckdown segment at 250 um + nominal 500 um segment on WIDE_NECK.
+        ses.wires.push_back({"WIDE_NECK", "F.Cu", 250.0, {{4000, 4000}, {8000, 4000}}});
+        ses.wires.push_back({"WIDE_NECK", "F.Cu", 500.0, {{8000, 4000}, {20000, 4000}}});
+        // Sub-nominal user track at 150 um (< 250 um board default) on SUB_NOM.
+        ses.wires.push_back({"SUB_NOM", "F.Cu", 150.0, {{4000, 12000}, {20000, 12000}}});
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        const InitialSessionStats st = apply_initial_session(b, ses, opt);
+        CHECK(st.wires_loaded == 3);
+        CHECK(st.wires_invalid == 0);
+        CHECK(st.warnings.empty());
+
+        const RouteResult r = route_board(b, opt);
+        CHECK(r.connections_routed == r.connections);
+        CHECK(r.connections_existing == 2);
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+
+    // Round 3 Thread 10: Backdrilled padstacks keep FixedVia layer_from/layer_to inherited (-1) so
+    // fixed_via_span() applies effective_via_span() instead of turning the raw full span into an override.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 14000;
+        s.layers = 4;
+        s.comps = {{"SMD1", "U1", 4000, 4000}, {"SMD1", "U2", 20000, 4000}};
+        s.nets = {{"SIG", {"U1-1", "U2-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        // Move U2's pad to B.Cu (layer 3) so reaching U2 requires electrical continuity to layer 3.
+        b.pads[1].copper[0].layer = 3;
+        b.via_span_rules.backdrill_allowed = true;
+
+        ViaPadstack bd = b.vias[0];
+        bd.name = "Via[0-3]_600:300_um_bd";
+        bd.layer_from = 0;
+        bd.layer_to = 3;
+        bd.backdrill_from = 2;
+        bd.backdrill_to = 3;  // removes layers 2..3 -> effective conducting span is [0, 1]
+        b.vias.push_back(bd);
+
+        // (a) A B.Cu wire touching the backdrilled via must NOT join F.Cu to B.Cu, and
+        // validate_via_span_rules() must see the inherited padstack backdrill (not a copied override).
+        {
+            Board b_cut = b;
+            SesData ses_cut;
+            ses_cut.wires.push_back({"SIG", "F.Cu", 250.0, {{4000, 4000}, {4000, 11000}}});
+            ses_cut.vias.push_back({"SIG", "Via[0-3]_600:300_um_bd", {4000, 11000}});
+            ses_cut.wires.push_back({"SIG", "B.Cu", 250.0, {{4000, 11000}, {20000, 11000}, {20000, 4000}}});
+            RouterOptions opt;
+            opt.edge_clearance_um = 300;
+            const InitialSessionStats st = apply_initial_session(b_cut, ses_cut, opt);
+            REQUIRE(st.vias_loaded == 1);
+            REQUIRE(b_cut.fixed_vias.size() == 1);
+            CHECK(b_cut.fixed_vias[0].layer_from == -1);
+            CHECK(b_cut.fixed_vias[0].layer_to == -1);
+            const LayerSpan span =
+                effective_via_span(b_cut, b_cut.vias[static_cast<std::size_t>(b_cut.fixed_vias[0].padstack)]);
+            CHECK(span.from == 0);
+            CHECK(span.to == 1);
+            const auto issues = validate_via_span_rules(b_cut);
+            CHECK(std::any_of(issues.begin(), issues.end(),
+                              [](const ViaSpanIssue& vi) { return vi.code == "backdrill_cuts_copper"; }));
+            const RouteResult r_cut = route_board(b_cut, opt);
+            CHECK(r_cut.connections_existing == 0);
+        }
+
+        // (b) Clean resume: F.Cu -> backdrilled [0,1] via -> In1.Cu completes SIG as existing copper
+        // (100% valid backdrill), while unrouted SIG2 routes cleanly on the resumed board.
+        {
+            krtest::BoardSpec s2;
+            s2.w = 24000;
+            s2.h = 14000;
+            s2.layers = 4;
+            s2.comps = {{"SMD1", "U1", 4000, 4000},
+                        {"SMD1", "U2", 14000, 4000},
+                        {"SMD1", "U3", 4000, 10000},
+                        {"SMD1", "U4", 20000, 10000}};
+            s2.nets = {{"SIG", {"U1-1", "U2-1"}}, {"SIG2", {"U3-1", "U4-1"}}};
+            Board b_ok = read_dsn(krtest::make_dsn(s2));
+            b_ok.pads[1].copper[0].layer = 1;  // U2 on In1.Cu (within [0, 1] conducting span)
+            b_ok.via_span_rules.backdrill_allowed = true;
+            b_ok.vias.push_back(bd);
+
+            SesData ses;
+            ses.wires.push_back({"SIG", "F.Cu", 250.0, {{4000, 4000}, {9000, 4000}}});
+            ses.vias.push_back({"SIG", "Via[0-3]_600:300_um_bd", {9000, 4000}});
+            ses.wires.push_back({"SIG", "In1.Cu", 250.0, {{9000, 4000}, {14000, 4000}}});
+            RouterOptions opt;
+            opt.edge_clearance_um = 300;
+            const InitialSessionStats st = apply_initial_session(b_ok, ses, opt);
+            REQUIRE(st.vias_loaded == 1);
+            CHECK(b_ok.fixed_vias[0].layer_from == -1);
+            CHECK(b_ok.fixed_vias[0].layer_to == -1);
+            CHECK(validate_via_span_rules(b_ok).empty());
+
+            const RouteResult r = route_board(b_ok, opt);
+            CHECK(r.connections_existing == 1);
+            CHECK(r.connections_routed == 2);
+            CHECK(verify_routes(b_ok, r, opt).empty());
+            CHECK(krtest::copper_connected(b_ok, r, 0, /*existing=*/true));
+            CHECK(krtest::copper_connected(b_ok, r, 1, /*existing=*/true));
+        }
+    }
+}
+
+TEST_CASE("ses_reader: bounded large-diagonal spatial index, zero-clearance shorts, same-net via spacing, and --obstacle-zones validation (round 3 threads 4, 5, 6, 8)",
+          "[ses_reader][checkpoint][cli]") {
+    TempDir d;
+
+    // Round 3 Thread 4: Long 2m diagonal wires use bounded spatial grid + exact oversized-item fallback
+    // (no O(L^2) cell explosion) while still catching crossing shorts and accepting non-crossing diagonals.
+    {
+        krtest::BoardSpec s;
+        s.w = 2200000;
+        s.h = 2200000;
+        s.comps = {{"TP1", "T1", 10000, 10000}, {"TP1", "T2", 2100000, 2100000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+
+        SesData ses;
+        // 2-metre diagonal on A.
+        ses.wires.push_back({"A", "F.Cu", 250.0, {{50000, 50000}, {2050000, 2050000}}});
+        // Crossing 2-metre diagonal on B (must be rejected by oversized-item exact check).
+        ses.wires.push_back({"B", "F.Cu", 250.0, {{50000, 2050000}, {2050000, 50000}}});
+        // Parallel non-crossing 2-metre diagonal on B shifted by 5000 um (must be accepted).
+        ses.wires.push_back({"B", "F.Cu", 250.0, {{55000, 50000}, {2055000, 2050000}}});
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        const InitialSessionStats st = apply_initial_session(b, ses, opt);
+        CHECK(st.wires_loaded == 2);
+        CHECK(st.wires_invalid == 1);
+        REQUIRE(!st.warnings.empty());
+        CHECK_THAT(st.warnings.front(), ContainsSubstring("inter-import"));
+    }
+
+    // Round 3 Thread 5: Zero copper clearance still rejects crossing foreign-net wires and
+    // overlapping foreign-net via annular rings (matching verify.cpp::too_close()).
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 21000, 3000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        b.default_clearance = 0.0;
+        for (auto& net : b.nets) net.clearance = 0.0;
+        ViaPadstack small_drill = b.vias[0];
+        small_drill.name = "Via[0-1]_600:100_um";
+        small_drill.diameter = 600.0;
+        small_drill.drill = 100.0;
+        b.vias.push_back(small_drill);
+
+        SesData ses;
+        // Crossing foreign-net wires at (12000, 8000).
+        ses.wires.push_back({"A", "F.Cu", 250.0, {{8000, 8000}, {16000, 8000}}});
+        ses.wires.push_back({"B", "F.Cu", 250.0, {{12000, 6000}, {12000, 10000}}});
+        // Non-overlapping foreign-net wire with 50 um gap under zero clearance (allowed).
+        ses.wires.push_back({"B", "F.Cu", 250.0, {{8000, 8300}, {16000, 8300}}});
+        // Foreign-net vias 500 um apart: annular rings (r=300+300=600) overlap while drills (r=50+50=100) do not.
+        ses.vias.push_back({"A", "Via[0-1]_600:100_um", {10000, 12000}});
+        ses.vias.push_back({"B", "Via[0-1]_600:100_um", {10500, 12000}});
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.min_clearance_um = 0.0;
+        opt.hole_clearance_um = 0.0;
+        opt.hole_to_hole_um = 0.0;
+        const InitialSessionStats st = apply_initial_session(b, ses, opt);
+        CHECK(st.wires_loaded == 2);
+        CHECK(st.wires_invalid == 1);
+        CHECK(st.vias_loaded == 1);
+        CHECK(st.vias_invalid == 1);
+    }
+
+    // Round 3 Thread 6: Same-net via-pair hole-to-hole spacing and overlapping-via checks run BEFORE
+    // same-net copper exemption, while permitted stacked adjacent micro-vias are accepted.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 21000, 3000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+
+        ViaPadstack small_drill = b.vias[0];
+        small_drill.name = "Via[0-3]_600:100_um";
+        small_drill.diameter = 600.0;
+        small_drill.drill = 100.0;
+        b.vias.push_back(small_drill);
+
+        ViaPadstack uvia01;
+        uvia01.name = "uVia[0-1]_250:100_um";
+        uvia01.diameter = 250.0;
+        uvia01.drill = 100.0;
+        uvia01.kind = ViaKind::Micro;
+        uvia01.layer_from = 0;
+        uvia01.layer_to = 1;
+        b.vias.push_back(uvia01);
+
+        ViaPadstack uvia12 = uvia01;
+        uvia12.name = "uVia[1-2]_250:100_um";
+        uvia12.layer_from = 1;
+        uvia12.layer_to = 2;
+        b.vias.push_back(uvia12);
+
+        // (a) Same-net through vias 400 um apart violate default 550 um hole-to-hole spacing.
+        {
+            Board b1 = b;
+            SesData ses;
+            ses.vias.push_back({"A", "Via[0-3]_600:300_um", {10000, 10000}});
+            ses.vias.push_back({"A", "Via[0-3]_600:300_um", {10400, 10000}});
+            RouterOptions opt;
+            opt.edge_clearance_um = 300;
+            const InitialSessionStats st = apply_initial_session(b1, ses, opt);
+            CHECK(st.vias_loaded == 1);
+            CHECK(st.vias_invalid == 1);
+            REQUIRE(!st.warnings.empty());
+            CHECK_THAT(st.warnings.front(), ContainsSubstring("hole-to-hole"));
+        }
+
+        // (b) Even with hole_to_hole_um == 0, overlapping same-net through vias are rejected.
+        {
+            Board b2 = b;
+            SesData ses;
+            ses.vias.push_back({"A", "Via[0-3]_600:100_um", {10000, 10000}});
+            ses.vias.push_back({"A", "Via[0-3]_600:100_um", {10400, 10000}});
+            RouterOptions opt;
+            opt.edge_clearance_um = 300;
+            opt.hole_to_hole_um = 0.0;
+            const InitialSessionStats st = apply_initial_session(b2, ses, opt);
+            CHECK(st.vias_loaded == 1);
+            CHECK(st.vias_invalid == 1);
+            REQUIRE(!st.warnings.empty());
+            CHECK_THAT(st.warnings.front(), ContainsSubstring("overlapping vias"));
+        }
+
+        // (c) Permitted stacked same-net adjacent micro-vias are accepted; disallowed ones are rejected.
+        {
+            Board b_ok = b;
+            b_ok.via_span_rules.allow_stacked_microvias = true;
+            SesData ses;
+            ses.vias.push_back({"A", "uVia[0-1]_250:100_um", {12000, 10000}});
+            ses.vias.push_back({"A", "uVia[1-2]_250:100_um", {12000, 10000}});
+            RouterOptions opt;
+            opt.edge_clearance_um = 300;
+            const InitialSessionStats st_ok = apply_initial_session(b_ok, ses, opt);
+            CHECK(st_ok.vias_loaded == 2);
+            CHECK(st_ok.vias_invalid == 0);
+
+            Board b_no = b;
+            b_no.via_span_rules.allow_stacked_microvias = false;
+            const InitialSessionStats st_no = apply_initial_session(b_no, ses, opt);
+            CHECK(st_no.vias_loaded == 1);
+            CHECK(st_no.vias_invalid == 1);
+            REQUIRE(!st_no.warnings.empty());
+            CHECK_THAT(st_no.warnings.front(), ContainsSubstring("stacked micro-vias"));
+        }
+    }
+
+    // Round 3 Thread 8: --obstacle-zones rejects imported foreign-net wires crossing protected pours
+    // (both Board::planes in API and native KiCad zones loaded from --pcb-in BEFORE apply_initial_session()).
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.comps = {{"TP1", "T1", 4000, 8000}, {"TP1", "T2", 20000, 8000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}, {"GND", {}}};
+        const std::string dsn_text = krtest::make_dsn(s);
+
+        // API check with Board::planes.
+        Board b_api = read_dsn(dsn_text);
+        Plane gnd_pour;
+        gnd_pour.net = b_api.net_index("GND");
+        gnd_pour.layer = 0;  // F.Cu
+        gnd_pour.outline = {{9000, 6000}, {15000, 6000}, {15000, 10000}, {9000, 10000}};
+        b_api.planes.push_back(gnd_pour);
+
+        SesData ses;
+        ses.wires.push_back({"A", "F.Cu", 250.0, {{4000, 8000}, {20000, 8000}}});
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        opt.obstacle_zones = true;
+        const InitialSessionStats st_obs = apply_initial_session(b_api, ses, opt);
+        CHECK(st_obs.wires_loaded == 0);
+        CHECK(st_obs.wires_invalid == 1);
+        // Ensure temporary obstacle-zone keepouts are cleaned up from board.keepouts after validation.
+        CHECK(b_api.keepouts.empty());
+
+        // CLI check with --pcb-in native KiCad zone + --obstacle-zones + --initial-session.
+        const std::string dsn_path = d.file("obs_zone.dsn", dsn_text);
+        const std::string pcb_in = d.file(
+            "obs_zone.kicad_pcb",
+            "(kicad_pcb\n"
+            "\t(version 20260206)\n"
+            "\t(generator \"pcbnew\")\n"
+            "\t(generator_version \"10.0\")\n"
+            "\t(general (thickness 1.6))\n"
+            "\t(layers\n"
+            "\t\t(0 \"F.Cu\" signal)\n"
+            "\t\t(2 \"B.Cu\" signal)\n"
+            "\t\t(25 \"Edge.Cuts\" user)\n"
+            "\t)\n"
+            "\t(net 0 \"\")\n"
+            "\t(net 1 \"A\")\n"
+            "\t(net 2 \"GND\")\n"
+            "\t(zone (net 2) (net_name \"GND\") (layer \"F.Cu\")\n"
+            "\t\t(polygon (pts (xy 9 -6) (xy 15 -6) (xy 15 -10) (xy 9 -10)))\n"
+            "\t)\n"
+            ")\n");
+        const std::string init_ses = d.file(
+            "obs_init.ses",
+            "(session \"obs_init.ses\"\n"
+            "  (base_design \"obs_zone.dsn\")\n"
+            "  (routes (resolution um 10)\n"
+            "    (network_out\n"
+            "      (net A (wire (path F.Cu 2500 40000 80000 200000 80000)))\n"
+            "    )\n"
+            "  )\n"
+            ")\n");
+        const std::string out_ses = d.at("obs_out.ses");
+        const CliRun cli = run_cli_capture(
+            {"--input", dsn_path, "--output", out_ses, "--pcb-in", pcb_in, "--initial-session", init_ses,
+             "--obstacle-zones", "--edge-clearance-um", "300", "--watchdog-s", "0"});
+        INFO(cli.err);
+        REQUIRE(cli.code == kExitOk);
+        CHECK_THAT(cli.err, ContainsSubstring("rejected against current board"));
+        // Routed output must avoid the F.Cu zone (either detouring around it or using B.Cu).
+        const SesData routed = read_ses_file(out_ses);
+        bool straight_through_zone = false;
+        for (const auto& w : routed.wires) {
+            if (w.layer == "F.Cu" && w.pts.size() == 2 && std::abs(w.pts[0].y - 8000.0) < 10.0 &&
+                std::abs(w.pts[1].y - 8000.0) < 10.0) {
+                straight_through_zone = true;
+            }
+        }
+        CHECK_FALSE(straight_through_zone);
+    }
+}
+
+TEST_CASE("router: auto_outer_rollback invalidation, negotiation cancel best_states preservation, and portfolio cancel latching (round 3 threads 2, 3, 11)",
+          "[checkpoint][router][portfolio][power_planes]") {
+    TempDir d;
+
+    // Round 3 Thread 2: CheckpointWriter::invalidate() clears both best_ and best_finalized_, and a
+    // 2-layer --auto-planes rollback invalidates earlier checkpoints on both normal fallback and early stop.
+    {
+        Board b = read_dsn(krtest::make_dsn(multi_net_board()));
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        const RouteResult r = route_board(b, o);
+        CheckpointWriter w(b, d.path / "inv.ses", "inv.ses", "m.dsn", nullptr, nullptr, /*write_to_disk=*/false);
+        CHECK(w.consider(r, score_route_result(r, 0, /*finalized=*/true), "final", 1));
+        CHECK(w.has_best());
+        CHECK(w.has_best_finalized());
+        w.invalidate();
+        CHECK_FALSE(w.has_best());
+        CHECK_FALSE(w.has_best_finalized());
+        CHECK_FALSE(w.best_result().has_value());
+        CHECK_FALSE(w.best_finalized_result().has_value());
+        CHECK(w.consider(r, score_route_result(r, 0, /*finalized=*/true), "final", 2));
+        CHECK(w.has_best());
+        CHECK(w.has_best_finalized());
+
+        // Build a 2-layer board with GND + B.Cu keepouts covering >75% of B.Cu so automatic outer
+        // B.Cu GND pour triggers auto_outer_rollback (matching test_power_planes.cpp).
+        krtest::BoardSpec s;
+        s.w = 30000;
+        s.h = 18000;
+        s.layers = 2;
+        s.comps = {{"TP1", "G1", 5000, 9000}, {"TP1", "G2", 25000, 9000}};
+        s.nets = {{"GND", {"G1-1", "G2-1"}}};
+        Board bp = read_dsn(krtest::make_dsn(s));
+        for (const std::vector<Vec2>& poly : std::vector<std::vector<Vec2>>{
+                 {{7500, 0}, {22500, 0}, {22500, 18000}, {7500, 18000}},
+                 {{0, 0}, {30000, 0}, {30000, 6500}, {0, 6500}},
+                 {{0, 11500}, {30000, 11500}, {30000, 18000}, {0, 18000}},
+             }) {
+            Keepout kb;
+            kb.kind = Keepout::Kind::All;
+            kb.layer = 1;
+            kb.shape = Shape::polygon(poly);
+            bp.keepouts.push_back(kb);
+        }
+
+        RouterOptions po;
+        po.edge_clearance_um = 300;
+        po.auto_planes = true;
+        po.checkpoint = true;
+        po.threads = 1;
+        std::vector<std::string> stages;
+        po.on_checkpoint = [&](const RouteResult&, const std::string& stage, int) { stages.push_back(stage); };
+        const RouteResult pr = route_board(bp, po);
+        REQUIRE(pr.power_planes.auto_outer_rollback);
+        CHECK(pr.power_planes.zones.empty());
+        CHECK(pr.connections_routed == pr.connections);
+        CHECK(verify_routes(bp, pr, po).empty());
+        CHECK(std::find(stages.begin(), stages.end(), "invalidate") != stages.end());
+        CHECK(std::find(stages.begin(), stages.end(), "final") != stages.end());
+        // "invalidate" must precede the surviving "final" emission.
+        const auto inv_it = std::find(stages.begin(), stages.end(), "invalidate");
+        const auto fin_it = std::find(stages.rbegin(), stages.rend(), "final");
+        CHECK(inv_it < fin_it.base());
+
+        // Early stop on the same rollback board must also invalidate earlier rejected checkpoints.
+        RouterOptions po_stop = po;
+        po_stop.cancel = []() { return true; };
+        po_stop.cancel_poll_ms = 0;
+        CheckpointWriter cw(bp, d.path / "rb_stop.ses", "rb_stop.ses", "bp.dsn", nullptr, nullptr, false);
+        bool saw_inv_on_stop = false;
+        po_stop.on_checkpoint = [&](const RouteResult& snap, const std::string& stage, int pass) {
+            if (stage == "invalidate") {
+                saw_inv_on_stop = true;
+                cw.invalidate();
+                return;
+            }
+            const int v = static_cast<int>(verify_routes(bp, snap, po_stop).size());
+            cw.consider(snap, score_route_result(snap, v, stage == "final"), stage, pass);
+        };
+        const RouteResult pr_stop = route_board(bp, po_stop);
+        CHECK(pr_stop.stopped_early);
+        REQUIRE(pr_stop.power_planes.auto_outer_rollback);
+        CHECK(saw_inv_on_stop);
+        CHECK_FALSE(cw.has_best());
+        for (const auto& pz : pr_stop.power_planes.zones) CHECK_FALSE(pz.auto_outer_pour);
+    }
+
+    // Round 3 Thread 3: Cancellation mid-pass in negotiation (with --checkpoint OFF) must preserve the
+    // completed earlier pass in best_states instead of letting an interrupted pass that cleared nets win.
+    {
+        // Single-layer crossing board forces pass 1 into conflict so pass 2 definitely runs.
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 18000;
+        s.layers = 1;
+        s.comps = {{"SMD1", "U1", 4000, 4000},  {"SMD1", "U2", 20000, 14000},
+                   {"SMD1", "U3", 4000, 14000}, {"SMD1", "U4", 20000, 4000},
+                   {"SMD1", "U5", 4000, 9000},  {"SMD1", "U6", 20000, 9000}};
+        s.nets = {{"N0", {"U1-1", "U2-1"}}, {"N1", {"U3-1", "U4-1"}}, {"N2", {"U5-1", "U6-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+
+        // First confirm this board takes >= 2 negotiation passes normally.
+        RouterOptions base;
+        base.edge_clearance_um = 300;
+        base.threads = 1;
+        base.max_iterations = 20;
+        const RouteResult full = route_board(b, base);
+        REQUIRE(full.connections == 3);
+        REQUIRE(full.iterations >= 2);
+
+        // Cancel mid-way through pass 2 (after pass 1 completes cleanly and pass 2 begins ripping up
+        // conflicting nets) with checkpoint OFF so negotiation's internal best_states recovery runs.
+        RouterOptions o = base;
+        o.checkpoint = false;
+        o.verbose = true;
+        o.cancel_poll_ms = 0;
+        std::atomic<bool> pass1_done{false};
+        std::atomic<int> post_pass1_polls{0};
+        o.log = [&](const std::string& line) {
+            if (line.find("iteration 1:") != std::string::npos) pass1_done.store(true, std::memory_order_relaxed);
+        };
+        o.cancel = [&]() {
+            if (!pass1_done.load(std::memory_order_relaxed)) return false;
+            return post_pass1_polls.fetch_add(1, std::memory_order_relaxed) >= 2;
+        };
+        const RouteResult r = route_board(b, o);
+        CHECK(r.stopped_early);
+        CHECK(r.connections_routed >= 1);
+        CHECK(verify_routes(b, r, o).empty());
+    }
+
+    // Round 3 Thread 11: Cooperative cancellation latches in route_board_portfolio() and skips queued
+    // attempts while still completing attempt 0 as a baseline result.
+    {
+        Board b = read_dsn(krtest::make_dsn(multi_net_board()));
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.portfolio = 8;
+        o.threads = 1;
+        std::atomic<int> cancel_calls{0};
+        o.cancel = [&]() {
+            cancel_calls.fetch_add(1, std::memory_order_relaxed);
+            return true;
+        };
+        const RouteResult r = route_board(b, o);
+        CHECK(r.stopped_early);
+        CHECK(r.portfolio.size == 8);
+        REQUIRE(r.portfolio.attempts.size() == 1);
+        CHECK(r.portfolio.attempts[0].index == 0);
+        CHECK(cancel_calls.load() >= 1);
+        CHECK(verify_routes(b, r, o).empty());
+    }
+}
+
+TEST_CASE("checkpoint: real OS signal delivery, handler restoration, and second-signal immediate exit (round 3 thread 12)",
+          "[checkpoint]") {
+    reset_stop_state();
+
+    // (a) Real in-process std::raise(SIGINT) and std::raise(SIGTERM) through installed OS handlers,
+    // plus verifying ScopedSignalStop restores the prior signal handler cleanly on destruction.
+    {
+        g_prev_sig_sentinel.store(0, std::memory_order_relaxed);
+        auto prev_int = std::signal(SIGINT, test_prev_sig_sentinel);
+        auto prev_term = std::signal(SIGTERM, test_prev_sig_sentinel);
+
+        {
+            ScopedSignalStop guard;
+            CHECK_FALSE(stop_requested());
+            CHECK(std::raise(SIGINT) == 0);
+            CHECK(stop_requested());
+            CHECK(stop_signal_count() == 1);
+            CHECK(g_prev_sig_sentinel.load(std::memory_order_relaxed) == 0);
+        }
+
+        // Guard exit must reset stop state and restore prior handlers.
+        CHECK_FALSE(stop_requested());
+        CHECK(stop_signal_count() == 0);
+        CHECK(std::raise(SIGINT) == 0);
+        CHECK(std::raise(SIGTERM) == 0);
+        CHECK(g_prev_sig_sentinel.load(std::memory_order_relaxed) == 2);
+        CHECK_FALSE(stop_requested());
+
+        std::signal(SIGINT, prev_int);
+        std::signal(SIGTERM, prev_term);
+    }
+
+    // (b) Synchronized subprocess test: second real SIGINT invokes std::_Exit(128 + SIGINT).
+    const int double_rc = spawn_hidden_test_and_wait("[.signal_child_double_sigint]");
+    CHECK(double_rc == 128 + SIGINT);
+
+#ifdef _WIN32
+    // (c) Windows console ctrl handler: ignored event returns false, 1st CTRL_C_EVENT latches stop,
+    // 2nd CTRL_BREAK_EVENT triggers immediate std::_Exit(130) inside isolated child process.
+    const int ctrl_rc = spawn_hidden_test_and_wait("[.signal_child_win_ctrl]");
+    CHECK(ctrl_rc == 130);
+#else
+    // (c) POSIX external signal delivery: parent synchronizes over pipe, sends SIGTERM (cooperative stop),
+    // confirms child observes count == 1, then sends SIGINT and confirms immediate _Exit(130).
+    int p2c_ready[2] = {-1, -1};
+    REQUIRE(::pipe(p2c_ready) == 0);
+    const fs::path exe = current_test_exe_path();
+    REQUIRE(!exe.empty());
+    const pid_t pid = ::fork();
+    REQUIRE(pid >= 0);
+    if (pid == 0) {
+        ::close(p2c_ready[0]);
+        const std::string fd_str = std::to_string(p2c_ready[1]);
+        ::setenv("KR_SIG_PIPE_FD", fd_str.c_str(), 1);
+        std::string exe_s = exe.string();
+        std::string tag_s = "[.signal_child_posix_ext]";
+        char* argv[] = {exe_s.data(), tag_s.data(), nullptr};
+        ::execv(exe_s.c_str(), argv);
+        std::_Exit(127);
+    }
+    ::close(p2c_ready[1]);
+    char byte = 0;
+    REQUIRE(::read(p2c_ready[0], &byte, 1) == 1);
+    CHECK(byte == 'R');
+    REQUIRE(::kill(pid, SIGTERM) == 0);
+    REQUIRE(::read(p2c_ready[0], &byte, 1) == 1);
+    CHECK(byte == '1');
+    REQUIRE(::kill(pid, SIGINT) == 0);
+    ::close(p2c_ready[0]);
+    int status = 0;
+    while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    REQUIRE(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) == 128 + SIGINT);
+#endif
+}
+
+TEST_CASE("signal child: second SIGINT exits immediately", "[.signal_child_double_sigint]") {
+    reset_stop_state();
+    ScopedSignalStop guard;
+    (void)std::raise(SIGINT);
+    if (stop_signal_count() != 1) std::_Exit(201);
+    (void)std::raise(SIGINT);
+    std::_Exit(202);  // unreachable if 2nd signal exits immediately
+}
+
+#ifdef _WIN32
+TEST_CASE("signal child: Windows console ctrl handler first stop and second immediate exit", "[.signal_child_win_ctrl]") {
+    reset_stop_state();
+    ScopedSignalStop guard;
+    if (kr::detail::invoke_console_ctrl_for_test(CTRL_LOGOFF_EVENT)) std::_Exit(203);
+    if (stop_signal_count() != 0) std::_Exit(204);
+    if (!kr::detail::invoke_console_ctrl_for_test(CTRL_C_EVENT)) std::_Exit(205);
+    if (!stop_requested() || stop_signal_count() != 1) std::_Exit(206);
+    (void)kr::detail::invoke_console_ctrl_for_test(CTRL_BREAK_EVENT);
+    std::_Exit(207);  // unreachable if 2nd console ctrl event exits immediately
+}
+#else
+TEST_CASE("signal child: POSIX external SIGTERM then SIGINT", "[.signal_child_posix_ext]") {
+    reset_stop_state();
+    ScopedSignalStop guard;
+    const char* fd_env = std::getenv("KR_SIG_PIPE_FD");
+    if (!fd_env) std::_Exit(208);
+    const int fd = std::atoi(fd_env);
+    const char ready = 'R';
+    if (::write(fd, &ready, 1) != 1) std::_Exit(209);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!stop_requested() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    if (!stop_requested() || stop_signal_count() != 1) std::_Exit(210);
+    const char got1 = '1';
+    if (::write(fd, &got1, 1) != 1) std::_Exit(211);
+    while (std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    std::_Exit(212);  // unreachable if 2nd external signal exits immediately
+}
+#endif
+
+TEST_CASE("ses_reader & checkpoint: SesData validation, claimable mask tracking, strict width floor, and clean negotiation checkpoint subset (round 3 threads 15, 16, 18, 20, 21)",
+          "[ses_reader][checkpoint][cli]") {
+    TempDir d;
+
+    // Thread 15: apply_initial_session() validates all caller-supplied SesData numbers before mutating Board.
+    {
+        krtest::BoardSpec s;
+        s.w = 20000;
+        s.h = 12000;
+        s.comps = {{"TP1", "T1", 4000, 6000}, {"TP1", "T2", 16000, 6000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}};
+        s.wiring = "    (wire (path F.Cu 250 4000 6000 16000 6000) (net A))\n";
+        Board b = read_dsn(krtest::make_dsn(s));
+        REQUIRE(b.fixed_wires.size() == 1);
+
+        SesData bad_nan_wire;
+        bad_nan_wire.wires.push_back({"A", "F.Cu", 250.0, {{std::numeric_limits<double>::quiet_NaN(), 6000}, {16000, 6000}}});
+        CHECK_THROWS_AS(apply_initial_session(b, bad_nan_wire), std::invalid_argument);
+        CHECK(b.fixed_wires.size() == 1);  // board untouched
+
+        SesData bad_width;
+        bad_width.wires.push_back({"A", "F.Cu", -10.0, {{4000, 6000}, {16000, 6000}}});
+        CHECK_THROWS_AS(apply_initial_session(b, bad_width), std::invalid_argument);
+        CHECK(b.fixed_wires.size() == 1);
+
+        SesData bad_via;
+        bad_via.vias.push_back({"A", "Via[0-1]_600:300_um", {1e20, 6000}});
+        CHECK_THROWS_AS(apply_initial_session(b, bad_via), std::invalid_argument);
+        CHECK(b.fixed_wires.size() == 1);
+
+        SesData bad_ps_dia;
+        SesPadstack sp;
+        sp.name = "BadDia";
+        sp.diameter_um = std::numeric_limits<double>::infinity();
+        bad_ps_dia.padstacks.push_back(sp);
+        CHECK_THROWS_AS(apply_initial_session(b, bad_ps_dia), std::invalid_argument);
+        CHECK(b.fixed_wires.size() == 1);
+
+        SesData bad_ps_drill;
+        SesPadstack sp2;
+        sp2.name = "BadDrill";
+        sp2.diameter_um = 600.0;
+        sp2.drill_um = -1.0;
+        bad_ps_drill.padstacks.push_back(sp2);
+        CHECK_THROWS_AS(apply_initial_session(b, bad_ps_drill), std::invalid_argument);
+        CHECK(b.fixed_wires.size() == 1);
+    }
+
+    // Thread 16: Claimable unowned solder-mask apertures track ownership during import with face- and
+    // via-span-aware contact rules so two foreign nets can never both claim the same aperture.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 4;
+        s.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 21000, 3000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+
+        ViaPadstack buried;
+        buried.name = "Buried[2-3]_600:300_um";
+        buried.diameter = 600.0;
+        buried.drill = 300.0;
+        buried.kind = ViaKind::Buried;
+        buried.layer_from = 2;
+        buried.layer_to = 3;
+        b.vias.push_back(buried);
+
+        Keepout mask;
+        mask.kind = Keepout::Kind::Mask;
+        mask.layer = 0;  // F.Cu only
+        mask.claimable = true;
+        mask.clearance = 0.0;
+        mask.via_clearance = 100.0;
+        mask.name = "M1";
+        mask.shape = Shape::rect(8000, 7000, 16000, 11000);
+        b.keepouts.push_back(mask);
+
+        SesData ses;
+        // Net A wire on F.Cu claims M1 at y=8000.
+        ses.wires.push_back({"A", "F.Cu", 250.0, {{6000, 8000}, {18000, 8000}}});
+        // Net B wire on F.Cu at y=10000 is 2000 um from A's copper (well-separated!) but also inside M1 -> REJECT.
+        ses.wires.push_back({"B", "F.Cu", 250.0, {{6000, 10000}, {18000, 10000}}});
+        // Net B wire on B.Cu (opposite face) at y=10000 does NOT touch F.Cu mask M1 -> ACCEPT.
+        ses.wires.push_back({"B", "B.Cu", 250.0, {{6000, 10000}, {18000, 10000}}});
+        // Net B buried via [2,3] at (12000, 10000) does NOT touch F.Cu mask M1 -> ACCEPT.
+        ses.vias.push_back({"B", "Buried[2-3]_600:300_um", {12000, 10000}});
+        // Net B through-via [0,3] at (14000, 10000) touches F.Cu mask M1 -> REJECT.
+        ses.vias.push_back({"B", "Via[0-3]_600:300_um", {14000, 10000}});
+
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+        const InitialSessionStats st = apply_initial_session(b, ses, opt);
+        CHECK(st.wires_loaded == 2);
+        CHECK(st.wires_invalid == 1);
+        CHECK(st.vias_loaded == 1);
+        CHECK(st.vias_invalid == 1);
+        int mask_warns = 0;
+        for (const auto& w : st.warnings)
+            if (w.find("solder-mask aperture M1 already claimed by net 'A'") != std::string::npos) ++mask_warns;
+        CHECK(mask_warns == 2);
+    }
+
+    // Thread 18: Hard minimum-width floor uses 1e-9 um epsilon (NOT 0.25 um dedup tolerance),
+    // so a 499.8 um wire is rejected against a 500 um --net-width-um floor.
+    {
+        krtest::BoardSpec s;
+        s.w = 22000;
+        s.h = 12000;
+        s.comps = {{"TP1", "T1", 4000, 6000}, {"TP1", "T2", 18000, 6000}};
+        s.nets = {{"A", {"T1-1", "T2-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        (void)apply_rule_floors(b, {{RuleFloor::Target::Net, "A", 500.0, 0.0}});
+
+        SesData ses_sub;
+        ses_sub.wires.push_back({"A", "F.Cu", 499.8, {{4000, 6000}, {18000, 6000}}});
+        const InitialSessionStats st_sub = apply_initial_session(b, ses_sub);
+        CHECK(st_sub.wires_loaded == 0);
+        CHECK(st_sub.wires_invalid == 1);
+
+        SesData ses_exact;
+        ses_exact.wires.push_back({"A", "F.Cu", 500.0, {{4000, 6000}, {18000, 6000}}});
+        const InitialSessionStats st_exact = apply_initial_session(b, ses_exact);
+        CHECK(st_exact.wires_loaded == 1);
+        CHECK(st_exact.wires_invalid == 0);
+    }
+
+    // Thread 20: strip_conflicting_nets_for_checkpoint() derives a clean 0-violation subset from a
+    // conflicting negotiation snapshot so intermediate routing progress beats an empty prepare checkpoint.
+    {
+        krtest::BoardSpec s;
+        s.w = 24000;
+        s.h = 18000;
+        s.layers = 1;
+        s.comps = {{"SMD1", "U1", 4000, 4000},  {"SMD1", "U2", 20000, 4000},
+                   {"SMD1", "U3", 4000, 10000}, {"SMD1", "U4", 20000, 14000},
+                   {"SMD1", "U5", 4000, 14000}, {"SMD1", "U6", 20000, 10000}};
+        s.nets = {{"CLEAN", {"U1-1", "U2-1"}}, {"X1", {"U3-1", "U4-1"}}, {"X2", {"U5-1", "U6-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        RouterOptions opt;
+        opt.edge_clearance_um = 300;
+
+        RouteResult empty_prep;
+        empty_prep.connections = 3;
+        empty_prep.nets.resize(3);
+        for (auto& nr : empty_prep.nets) nr.connections = 1;
+
+        RouteResult neg_snap = empty_prep;
+        neg_snap.nets[0].wires.push_back({0, 250.0, {{4000, 4000}, {20000, 4000}}});
+        neg_snap.nets[0].connections_routed = 1;
+        neg_snap.nets[1].wires.push_back({0, 250.0, {{4000, 10000}, {20000, 14000}}});
+        neg_snap.nets[1].connections_routed = 1;
+        neg_snap.nets[2].wires.push_back({0, 250.0, {{4000, 14000}, {20000, 10000}}});
+        neg_snap.nets[2].connections_routed = 1;
+        neg_snap.connections_routed = 3;
+        REQUIRE(!verify_routes(b, neg_snap, opt).empty());
+
+        const int rem_viols = strip_conflicting_nets_for_checkpoint(b, neg_snap, opt);
+        CHECK(rem_viols == 0);
+        CHECK(neg_snap.connections_routed == 2);  // CLEAN + one of {X1, X2} survived conflict-free
+        CHECK(verify_routes(b, neg_snap, opt).empty());
+
+        CheckpointWriter cw(b, d.path / "neg_clean.ses", "neg_clean.ses", "s.dsn", nullptr, nullptr, true);
+        CHECK(cw.consider(empty_prep, score_route_result(empty_prep, 0, false), "prepare", 0));
+        CHECK(cw.consider(neg_snap, score_route_result(neg_snap, rem_viols, false), "negotiate 1", 1));
+        CHECK(cw.writes() == 2);
+        CHECK(cw.best_score().routed == 2);
+        CHECK(cw.best_score().violations == 0);
+    }
+
+    // Thread 21: Default non-checkpointed CLI write path produces valid identical .ses without --checkpoint.
+    {
+        const std::string dsn_path = d.file("defio.dsn", krtest::make_dsn(multi_net_board()));
+        const std::string out_def = d.at("defio_default.ses");
+        const std::string out_ckpt = d.at("defio_ckpt.ses");
+        const CliRun r1 = run_cli_capture({"--input", dsn_path, "--output", out_def, "--edge-clearance-um", "300",
+                                           "--watchdog-s", "0"});
+        const CliRun r2 = run_cli_capture({"--input", dsn_path, "--output", out_ckpt, "--edge-clearance-um", "300",
+                                           "--checkpoint", "--watchdog-s", "0"});
+        REQUIRE(r1.code == kExitOk);
+        REQUIRE(r2.code == kExitOk);
+        const SesData s1 = read_ses_file(out_def);
+        const SesData s2 = read_ses_file(out_ckpt);
+        CHECK(s1.wires.size() == s2.wires.size());
+        CHECK(s1.vias.size() == s2.vias.size());
+    }
 }

@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iomanip>
+#include <map>
 #include <random>
 #include <sstream>
 
@@ -155,7 +156,8 @@ extern "C" void handle_stop_signal(int sig) {
 
 bool sync_directory(const fs::path& dir, std::string* error) { return sync_directory_impl(dir, error); }
 
-bool write_file_atomic(const fs::path& target, std::string_view content, std::string* error, bool* target_replaced) {
+bool write_file_atomic(const fs::path& target, std::string_view content, std::string* error, bool* target_replaced,
+                       bool durable_sync) {
     if (target_replaced) *target_replaced = false;
     std::error_code ec;
     fs::path tmp;
@@ -170,7 +172,7 @@ bool write_file_atomic(const fs::path& target, std::string_view content, std::st
         return false;
     }
     bool ok = content.empty() || std::fwrite(content.data(), 1, content.size(), f) == content.size();
-    ok = ok && sync_file_handle(f);
+    if (durable_sync) ok = ok && sync_file_handle(f);
     ok = (std::fclose(f) == 0) && ok;
     if (!ok) {
         if (error) *error = "write or sync failed for '" + tmp.string() + "'";
@@ -198,13 +200,15 @@ bool write_file_atomic(const fs::path& target, std::string_view content, std::st
         return false;
     }
     if (target_replaced) *target_replaced = true;
-    std::string dir_err;
-    if (!sync_directory_impl(target.parent_path(), &dir_err)) {
-        if (error) {
-            *error = "replaced '" + target.string() + "', but parent directory sync failed (" + dir_err +
-                     "; durability not guaranteed)";
+    if (durable_sync) {
+        std::string dir_err;
+        if (!sync_directory_impl(target.parent_path(), &dir_err)) {
+            if (error) {
+                *error = "replaced '" + target.string() + "', but parent directory sync failed (" + dir_err +
+                         "; durability not guaranteed)";
+            }
+            return false;
         }
-        return false;
     }
     return true;
 }
@@ -238,6 +242,39 @@ CheckpointScore score_route_result(const RouteResult& res, int violations, bool 
     }
     s.track_mm = len_um / 1000.0;
     return s;
+}
+
+int strip_conflicting_nets_for_checkpoint(const Board& board, RouteResult& snap, const RouterOptions& opt) {
+    std::vector<Violation> viols = verify_routes(board, snap, opt);
+    while (!viols.empty()) {
+        std::map<int, int> hits;
+        for (const auto& x : viols) {
+            if (x.net_a >= 0 && static_cast<std::size_t>(x.net_a) < snap.nets.size()) {
+                const auto& nr = snap.nets[static_cast<std::size_t>(x.net_a)];
+                if (!nr.wires.empty() || !nr.vias.empty()) hits[x.net_a]++;
+            }
+            if (x.net_b >= 0 && static_cast<std::size_t>(x.net_b) < snap.nets.size()) {
+                const auto& nr = snap.nets[static_cast<std::size_t>(x.net_b)];
+                if (!nr.wires.empty() || !nr.vias.empty()) hits[x.net_b]++;
+            }
+        }
+        if (hits.empty()) break;
+        const int worst =
+            std::max_element(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.second < b.second; })
+                ->first;
+        NetRoute& nr = snap.nets[static_cast<std::size_t>(worst)];
+        nr.wires.clear();
+        nr.vias.clear();
+        nr.connections_routed = nr.connections_existing;
+        viols = verify_routes(board, snap, opt);
+    }
+    snap.connections_routed = 0;
+    snap.nets_complete = 0;
+    for (const auto& nr : snap.nets) {
+        snap.connections_routed += nr.connections_routed;
+        if (nr.connections > 0 && nr.complete()) ++snap.nets_complete;
+    }
+    return static_cast<int>(viols.size());
 }
 
 CheckpointWriter::CheckpointWriter(const Board& board, fs::path output_path, std::string session_name,
@@ -345,6 +382,16 @@ std::string CheckpointWriter::best_finalized_stage() const {
 std::optional<RouteResult> CheckpointWriter::best_finalized_result() const {
     std::lock_guard<std::mutex> lk(mu_);
     return best_finalized_result_;
+}
+
+void CheckpointWriter::invalidate() {
+    std::lock_guard<std::mutex> lk(mu_);
+    best_score_ = {};
+    best_stage_.clear();
+    best_result_.reset();
+    best_finalized_score_ = {};
+    best_finalized_stage_.clear();
+    best_finalized_result_.reset();
 }
 
 bool stop_requested() { return g_stop_signals.load(std::memory_order_relaxed) > 0; }
@@ -500,5 +547,13 @@ void ProgressWatchdog::run_loop() {
         lk.lock();
     }
 }
+
+#ifdef _WIN32
+namespace detail {
+bool invoke_console_ctrl_for_test(unsigned long ctrl_type) {
+    return handle_console_ctrl(static_cast<DWORD>(ctrl_type)) != 0;
+}
+}  // namespace detail
+#endif
 
 }  // namespace kr

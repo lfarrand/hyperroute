@@ -242,6 +242,31 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     std::vector<PortfolioAttemptReport> reports(static_cast<std::size_t>(n));
     std::vector<std::uint8_t> completed(static_cast<std::size_t>(n), 0);
     const LiveViewServer* stop_src = opt.live_stop_source ? opt.live_stop_source : opt.live_view;
+    std::atomic<bool> cancel_latched{false};
+    auto portfolio_cancelled = [&]() -> bool {
+        if (cancel_latched.load(std::memory_order_relaxed)) return true;
+        if (stop_src && stop_src->stop_requested()) {
+            cancel_latched.store(true, std::memory_order_relaxed);
+            return true;
+        }
+        if (opt.cancel && opt.cancel()) {
+            cancel_latched.store(true, std::memory_order_relaxed);
+            return true;
+        }
+        return false;
+    };
+    if (opt.cancel) {
+        for (auto& s : specs) {
+            s.opt.cancel = [&opt, &cancel_latched]() {
+                if (cancel_latched.load(std::memory_order_relaxed)) return true;
+                if (opt.cancel && opt.cancel()) {
+                    cancel_latched.store(true, std::memory_order_relaxed);
+                    return true;
+                }
+                return false;
+            };
+        }
+    }
     std::atomic<int> next_idx{0};
     std::mutex err_mu;
     std::mutex emit_mu;
@@ -315,8 +340,8 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
             const int i = next_idx.fetch_add(1, std::memory_order_relaxed);
             if (i >= n) break;
             // Always execute attempt 0 so at least one real result is produced; skip unstarted
-            // queued attempts once Stop has been requested to avoid wasted grid setup/verify work.
-            if (i > 0 && stop_src && stop_src->stop_requested()) continue;
+            // queued attempts once Stop or cooperative cancel has been requested.
+            if (i > 0 && portfolio_cancelled()) continue;
             try {
                 run_attempt(i);
             } catch (...) {
@@ -365,7 +390,8 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
 
     RouteResult winner = std::move(results[static_cast<std::size_t>(best_idx)]);
     winner.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    winner.stopped_early = any_stopped_early || (stop_src && stop_src->stop_requested());
+    winner.stopped_early =
+        any_stopped_early || cancel_latched.load(std::memory_order_relaxed) || (stop_src && stop_src->stop_requested());
     winner.workers = std::min(total_threads, max_concurrent * std::max(1, winner.workers));
     winner.portfolio.size = n;
     winner.portfolio.winner_index = best_kept_pos;

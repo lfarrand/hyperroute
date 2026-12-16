@@ -434,7 +434,8 @@ RouteResult GridRouter::run(long long test_budget) {
     if (live_stop_requested()) stopped_early_.store(true, std::memory_order_relaxed);
     res.stopped_early = stopped_early_.load();
     res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    if (monitor.emit_all_checkpoints || monitor.emit_settled_checkpoints) opt_.on_checkpoint(res, "verify", res.iterations);
+    if ((monitor.emit_all_checkpoints || monitor.emit_settled_checkpoints) && !res.power_planes.auto_outer_rollback)
+        opt_.on_checkpoint(res, "verify", res.iterations);
     if (monitor.watchdog) monitor.watchdog->stop();
     live_publish("verify", res.iterations, 0, &res, false);
     progress("done");
@@ -1423,6 +1424,9 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
     // insufficient surviving coverage or unstitchable disconnected islands, cleanly fall back
     // to normal routing so 2-layer --auto-planes never leaves silent opens.
     if (opt.auto_planes && board.layers.size() == 2 && first.power_planes.auto_outer_rollback) {
+        // Invalidate any checkpoints captured during the rejected 2-layer auto-outer-pour attempt
+        // so neither early stop nor fallback completion can restore the unsafe pour.
+        if (opt.on_checkpoint) opt.on_checkpoint(RouteResult{}, "invalidate", 0);
         if (first.stopped_early) {
             // Fail closed on cancellation/deadline: strip unsafe automatic outer pours without
             // starting another full route pass.
@@ -1458,7 +1462,10 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
         }
         return fallback;
     }
-    if (first.contested_mask_apertures.empty() || first.stopped_early) return first;
+    if (first.contested_mask_apertures.empty() || first.stopped_early) {
+        if (opt.on_checkpoint && !first.stopped_early) opt.on_checkpoint(first, "final", first.iterations);
+        return first;
+    }
     // KiCad lets one net claim a solder-mask aperture that exposes no net. Two nets reached
     // some, and the verifier rolled back every net but the one kept. Route again with each
     // such aperture given to that net, closed to the others, and keep the pass that routes
@@ -1492,6 +1499,7 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
     best.seconds += other.seconds;
     best.stopped_early = best.stopped_early || other.stopped_early;
     best.phases = std::move(phases);
+    if (opt.on_checkpoint && !best.stopped_early) opt.on_checkpoint(best, "final", best.iterations);
     return best;
 }
 

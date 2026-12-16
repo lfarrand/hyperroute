@@ -1073,4 +1073,93 @@ int SpatialIndex::cy(double y) const {
     return std::clamp(v, 0, ny_ - 1);
 }
 
+void build_obstacle_zone_keepouts(const Board& board, std::size_t plane_count,
+                                  std::vector<Keepout>& out_keepouts,
+                                  std::vector<std::string>* out_notes) {
+    const int nl = static_cast<int>(board.layers.size());
+    if (plane_count == 0 || nl <= 0) return;
+    const Box board_bb = board.outline_bbox();
+    const double board_area = board_bb.empty() ? 0.0 : (board_bb.x1 - board_bb.x0) * (board_bb.y1 - board_bb.y0);
+    auto poly_area = [](const std::vector<Vec2>& pts) {
+        if (pts.size() < 3) return 0.0;
+        double a = 0.0;
+        for (std::size_t i = 0; i < pts.size(); ++i) {
+            const Vec2& p = pts[i];
+            const Vec2& q = pts[(i + 1) % pts.size()];
+            a += p.x * q.y - q.x * p.y;
+        }
+        return std::abs(0.5 * a);
+    };
+    for (std::size_t pi = 0; pi < plane_count && pi < board.planes.size(); ++pi) {
+        const Plane& pl = board.planes[pi];
+        if (pl.outline.size() < 3 || pl.layer < 0 || pl.layer >= nl) continue;
+        const bool is_inner = (pl.layer > 0 && pl.layer < nl - 1);
+        const double zarea = poly_area(pl.outline);
+        bool encloses_foreign_tht_pad = false;
+        bool encloses_foreign_sole_layer_pad = false;
+        std::string stranded_pad_label;
+        for (const Pad& pad : board.pads) {
+            if (pad.net == pl.net && pl.net >= 0) continue;
+            if (!pad.on_layer(pl.layer)) continue;
+            if (!point_in_polygon(pad.pos, pl.outline)) continue;
+            bool in_win = false;
+            for (const auto& w : pl.windows) {
+                if (point_in_polygon(pad.pos, w)) {
+                    in_win = true;
+                    break;
+                }
+            }
+            if (in_win) continue;
+            bool has_other_layer = false;
+            for (int l2 = 0; l2 < nl; ++l2) {
+                if (l2 != pl.layer && pad.on_layer(l2)) {
+                    has_other_layer = true;
+                    break;
+                }
+            }
+            if (has_other_layer) {
+                encloses_foreign_tht_pad = true;
+            } else {
+                encloses_foreign_sole_layer_pad = true;
+                if (stranded_pad_label.empty()) stranded_pad_label = pad.ref + "-" + pad.pin;
+            }
+        }
+        Keepout ko;
+        ko.layer = pl.layer;
+        ko.shape = Shape::polygon(pl.outline);
+        for (const auto& w : pl.windows) {
+            if (w.size() >= 3) ko.shape.holes.push_back(Shape::polygon(w));
+        }
+        const std::string net_lbl =
+            (pl.net >= 0 && static_cast<std::size_t>(pl.net) < board.nets.size())
+                ? board.nets[static_cast<std::size_t>(pl.net)].name
+                : std::string("netless");
+        ko.name = "obstacle_zone_" + board.layers[static_cast<std::size_t>(pl.layer)].name + "_" + net_lbl;
+        if (is_inner && board_area > 0.0 && zarea > 0.65 * board_area) {
+            // Whole-board inner pour: bar foreign tracks from slicing it while allowing through-vias with antipads.
+            ko.kind = Keepout::Kind::Wire;
+            ko.allowed_net = -1;
+        } else if (!encloses_foreign_sole_layer_pad && !encloses_foreign_tht_pad) {
+            // Local/partial copper pour zone: hard copper obstacle owned by pl.net (blocks foreign tracks and vias).
+            ko.kind = Keepout::Kind::All;
+            ko.allowed_net = pl.net;
+        } else if (!encloses_foreign_sole_layer_pad && encloses_foreign_tht_pad) {
+            // Pour encloses only foreign through-hole/multi-layer pads (which escape on other layers):
+            // keep Wire keepout so foreign tracks cannot slice the kept pour while allowing THT/vias.
+            ko.kind = Keepout::Kind::Wire;
+            ko.allowed_net = pl.net;
+        } else {
+            // Foreign sole-layer pad lies inside this zone without a cutout window: cannot block its sole layer
+            // without stranding it; record explicit diagnostic note.
+            if (out_notes) {
+                out_notes->push_back(
+                    "obstacle-zones: skipped obstacle for zone '" + ko.name +
+                    "' because foreign sole-layer pad '" + stranded_pad_label + "' lies inside its outline");
+            }
+            continue;
+        }
+        out_keepouts.push_back(std::move(ko));
+    }
+}
+
 }  // namespace kr::detail
