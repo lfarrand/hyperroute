@@ -131,11 +131,31 @@ struct ViaDedupIndex {
     }
 };
 
+void normalize_dsn_padstack_span(ViaPadstack& ps, int nl) {
+    if (nl < 2 || ps.layer_from >= 0 || ps.layer_to >= 0) return;
+    const LayerSpan tb = normalize_span(ps.top, ps.bot);
+    if (!tb.valid(nl) || tb.is_full_through(nl)) return;
+    ps.layer_from = tb.from;
+    ps.layer_to = tb.to;
+    if (ps.kind == ViaKind::Through) ps.kind = tb.touches_outer(nl) ? ViaKind::Blind : ViaKind::Buried;
+}
+
+double quantize_to_board_ses(double um, double upu) {
+    if (!(upu > 0.0) || !std::isfinite(upu)) return um;
+    return static_cast<double>(std::llround(um * upu)) / upu;
+}
+
 int find_or_add_padstack(Board& board, const std::string& name, const std::map<std::string, const SesPadstack*>& ses_ps,
                          std::string& why) {
-    // Authoritative padstack definitions already on the board always win.
+    // Authoritative padstack definitions already on the board always win; normalize any
+    // DSN partial-span top/bot metadata into explicit span/kind so resolve_via_span() and
+    // --pcb-out never expand a blind/buried padstack into a full-stack through via.
+    const int nl = static_cast<int>(board.layers.size());
     for (std::size_t i = 0; i < board.vias.size(); ++i)
-        if (board.vias[i].name == name) return static_cast<int>(i);
+        if (board.vias[i].name == name) {
+            normalize_dsn_padstack_span(board.vias[i], nl);
+            return static_cast<int>(i);
+        }
 
     auto it = ses_ps.find(name);
     if (it == ses_ps.end() || it->second->diameter_um <= 0) {
@@ -152,7 +172,6 @@ int find_or_add_padstack(Board& board, const std::string& name, const std::map<s
         return -1;
     }
 
-    const int nl = static_cast<int>(board.layers.size());
     int lo = nl;
     int hi = -1;
     bool all_layers = false;
@@ -208,12 +227,29 @@ bool check_via_static(const detail::StaticChecker& checker, const Board& board, 
     const LayerSpan sp = (ps.backdrill_from >= 0 && ps.backdrill_to >= 0) ? effective_via_span(board, ps)
                                                                           : resolve_via_span(board, fv);
     const Shape circle = Shape::circle(fv.pos, ps.diameter * 0.5);
+    // When via-in-pad policy explicitly permits via-in-multilayer-pad (already validated by
+    // check_via_policies() for this via), honor it by filtering out StaticChecker's unconditional
+    // same-net "via drilled into a through-hole pad" check while keeping all hole-spacing and
+    // clearance checks intact (matching verify_routes_span_aware()).
+    const bool vip_allows_th =
+        board.via_span_rules.via_in_pad.active() && board.via_span_rules.via_in_pad.allow_through_hole_pad;
+    auto filter_vip_th = [&]() {
+        if (!vip_allows_th) return;
+        viols.erase(std::remove_if(viols.begin(), viols.end(),
+                                   [&](const Violation& v) {
+                                       return v.net_a == fv.net && v.net_b == fv.net &&
+                                              v.what.find("via drilled into a through-hole pad") != std::string::npos;
+                                   }),
+                    viols.end());
+    };
     viols.clear();
     if (nl <= 1 || sp.is_full_through(nl)) {
         checker.check(fv.net, -1, true, circle, ps.drill, viols);
+        filter_vip_th();
     } else {
         for (int l = sp.from; l <= sp.to; ++l) {
             checker.check(fv.net, l, true, circle, ps.drill, viols);
+            filter_vip_th();
             if (!viols.empty()) break;
         }
     }
@@ -244,7 +280,7 @@ bool check_via_policies(const Board& board, const FixedVia& fv, const ViaPadstac
             ? board.nets[static_cast<std::size_t>(fv.net)].class_name
             : std::string{};
     const DrillPairRule* matched = match_drill_pair(rules, kind, raw_span, net_class, nl);
-    if ((rules.enforce_drill_pairs || !rules.drill_pairs.empty()) && !matched) {
+    if (rules.enforce_drill_pairs && !matched) {
         reason = "via " + std::string(via_kind_name(kind)) + " [" + std::to_string(raw_span.from) + "," +
                  std::to_string(raw_span.to) + "] is not in allowed drill-pair rules";
         return false;
@@ -414,13 +450,14 @@ struct AcceptedImportIndex {
     bool check_via(const Board& board, int net, ViaKind via_kind, LayerSpan span, Vec2 pos, const Shape& circle,
                    double drill, double clearance, double hole_clr, double hole_to_hole, std::string& reason) const {
         const double dr = drill > 0.0 ? drill * 0.5 : 0.0;
-        const double pad =
-            std::max({clearance, max_clearance, dr + hole_clr, max_drill_r + hole_clr, dr + max_drill_r + hole_to_hole,
-                      circle.r * 2.0}) +
-            1.0;
+        const double align_tol = board.via_span_rules.stack_alignment_tol_um;
+        double max_stagger = board.via_span_rules.min_stagger_um;
+        for (const auto& dp : board.via_span_rules.drill_pairs) max_stagger = std::max(max_stagger, dp.min_stagger_um);
+        const double pad = std::max({clearance, max_clearance, dr + hole_clr, max_drill_r + hole_clr,
+                                     dr + max_drill_r + hole_to_hole, circle.r * 2.0, max_stagger, align_tol}) +
+                           1.0;
         const Box q = circle.bbox().inflated(pad);
         const int nl = static_cast<int>(board.layers.size());
-        const double align_tol = board.via_span_rules.stack_alignment_tol_um;
         const std::string& net_class =
             (net >= 0 && static_cast<std::size_t>(net) < board.nets.size())
                 ? board.nets[static_cast<std::size_t>(net)].class_name
@@ -795,6 +832,7 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
     board.keepouts.resize(orig_keepout_count);
 
     const std::vector<double> current_width_floors = compute_current_width_floors(board, opt);
+    const double out_upu = board.units_per_um();
 
     WireDedupIndex wire_index;
     for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) wire_index.insert(board.fixed_wires[i], i);
@@ -826,8 +864,19 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         FixedWire fw;
         fw.net = net;
         fw.layer = layer;
-        fw.width = sw.width_um;
-        fw.pts = sw.pts;
+        // Quantize imported wire geometry to the board's SES output resolution before validating
+        // clearances and floors so finer-resolution sessions cannot pass before rounding below DRC.
+        fw.width = quantize_to_board_ses(sw.width_um, out_upu);
+        if (!(fw.width > 0.0)) {
+            ++stats.wires_skipped;
+            ++stats.wires_invalid;
+            stats.warnings.push_back("wire on net '" + sw.net + "' rejected (width rounds to 0 at board resolution)");
+            continue;
+        }
+        fw.pts.reserve(sw.pts.size());
+        for (const Vec2& pt : sw.pts) {
+            fw.pts.push_back({quantize_to_board_ses(pt.x, out_upu), quantize_to_board_ses(pt.y, out_upu)});
+        }
         if (wire_index.contains(board.fixed_wires, fw)) continue;
 
         // Enforce only explicit minimum-width floors (Net::min_width from --net-width-um /
@@ -888,6 +937,12 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         ++stats.wires_loaded;
     }
 
+    bool span_rules_active = board.via_span_rules.enabled();
+    for (const auto& vp : board.vias) {
+        if (vp.kind == ViaKind::Micro || vp.backdrill_from >= 0 || vp.backdrill_to >= 0) span_rules_active = true;
+    }
+    std::size_t base_span_issues = span_rules_active ? validate_via_span_rules(board).size() : 0;
+
     for (const auto& sv : ses.vias) {
         const int net = board.net_index(sv.net);
         if (net < 0) {
@@ -907,7 +962,7 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         FixedVia fv;
         fv.net = net;
         fv.padstack = ps_idx;
-        fv.pos = sv.pos;
+        fv.pos = {quantize_to_board_ses(sv.pos.x, out_upu), quantize_to_board_ses(sv.pos.y, out_upu)};
         // Leave backdrilled padstacks' instance metadata inherited from the padstack so
         // fixed_via_span() applies effective_via_span() instead of treating the full raw span
         // as an explicit instance override.
@@ -953,10 +1008,30 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
             continue;
         }
 
-        mask_tracker.claim(touched_masks, fv.net);
-        import_index.insert({fv.net, via_span, via_circle, Box{}, fv.pos, ps.drill, via_clr, true, via_kind});
         const std::size_t idx = board.fixed_vias.size();
         board.fixed_vias.push_back(fv);
+        // Validate multi-via stack depth (e.g. 3-deep stacked microvias), backdrill-cuts-copper,
+        // and stub-span rules against already-staged fixed wires and vias before committing.
+        if (span_rules_active || via_kind == ViaKind::Micro || has_backdrill) {
+            if (!span_rules_active) {
+                span_rules_active = true;
+                board.fixed_vias.pop_back();
+                base_span_issues = validate_via_span_rules(board).size();
+                board.fixed_vias.push_back(fv);
+            }
+            const std::vector<ViaSpanIssue> span_issues = validate_via_span_rules(board);
+            if (span_issues.size() > base_span_issues) {
+                board.fixed_vias.pop_back();
+                if (board.vias.size() > vias_before) board.vias.pop_back();
+                ++stats.vias_skipped;
+                ++stats.vias_invalid;
+                stats.warnings.push_back("via on net '" + sv.net + "' rejected against board rules (" +
+                                         span_issues.back().message + ")");
+                continue;
+            }
+        }
+        mask_tracker.claim(touched_masks, fv.net);
+        import_index.insert({fv.net, via_span, via_circle, Box{}, fv.pos, ps.drill, via_clr, true, via_kind});
         via_index.insert(board.fixed_vias[idx], idx);
         ++stats.vias_loaded;
     }

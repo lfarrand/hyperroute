@@ -1806,6 +1806,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (ckpt) {
         const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
+        const bool needs_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled || opt.auto_planes ||
+                                            !opt.plane_specs.empty() || !opt.net_currents.empty();
         auto restore_checkpoint = [&](RouteResult best, const std::string& stage) {
             res.nets = std::move(best.nets);
             res.connections_routed = best.connections_routed;
@@ -1819,25 +1821,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             res.audit = detail::audit_copper(board, res, opt);
             res.notes.push_back("checkpoint: kept better earlier checkpoint from " + stage);
         };
-        if (!res.stopped_early) {
-            // On a completed run, only a finalized candidate (which includes power-plane
-            // stitching/return/parallel vias and reports) may beat the finalized result.
+        if (needs_finalized_extras) {
+            // When power-plane or current-sizing finalization is active, never replace `res`
+            // with an unfinalized intermediate snapshot that lacks planned zones or reports.
             if (ckpt->has_best_finalized() && checkpoint_better(ckpt->best_finalized_score(), final_score)) {
                 if (auto best = ckpt->best_finalized_result()) {
                     restore_checkpoint(std::move(*best), ckpt->best_finalized_stage());
                 }
             }
-        } else if (ckpt->has_best()) {
-            const CheckpointScore best_score = ckpt->best_score();
-            const bool has_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled;
-            const bool strictly_more_complete =
-                best_score.violations < final_score.violations ||
-                (best_score.violations == final_score.violations && best_score.routed > final_score.routed);
-            const bool allow_restore = best_score.finalized || !has_finalized_extras || strictly_more_complete;
-            if (allow_restore && checkpoint_better(best_score, final_score)) {
-                if (auto best = ckpt->best_result()) {
-                    restore_checkpoint(std::move(*best), ckpt->best_stage());
-                }
+        } else if (ckpt->has_best() && checkpoint_better(ckpt->best_score(), final_score)) {
+            // Without plane/current-sizing finalization, compare `res` against the best verified
+            // candidate on both normal completion and early stop so a worse final state never
+            // overwrites a strictly better verified checkpoint.
+            if (auto best = ckpt->best_result()) {
+                restore_checkpoint(std::move(*best), ckpt->best_stage());
             }
         }
     }
@@ -2042,14 +2039,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (fv.net < 0 || static_cast<std::size_t>(fv.net) >= board.nets.size()) continue;
                 if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
                 const ViaPadstack& ps = board.vias[static_cast<std::size_t>(fv.padstack)];
-                const LayerSpan sp = resolve_via_span(board, ps);
+                const int nl_pcb = static_cast<int>(board.layers.size());
+                LayerSpan sp = resolve_via_span(board, ps);
+                ViaKind ps_kind = ps.kind;
+                if (nl_pcb >= 2 && ps.layer_from < 0 && ps.layer_to < 0) {
+                    const LayerSpan tb = normalize_span(ps.top, ps.bot);
+                    if (tb.valid(nl_pcb) && !tb.is_full_through(nl_pcb)) {
+                        sp = tb;
+                        if (ps_kind == ViaKind::Through)
+                            ps_kind = tb.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
+                    }
+                }
                 if (sp.from < 0 || sp.to < 0 || static_cast<std::size_t>(sp.from) >= board.layers.size() ||
                     static_cast<std::size_t>(sp.to) >= board.layers.size())
                     continue;
                 const std::string& net_name = board.nets[static_cast<std::size_t>(fv.net)].name;
                 const Vec2 pos{fv.pos.x, -fv.pos.y};
                 const double expected_drill = ps.drill > 0.0 ? ps.drill : std::max(150.0, ps.diameter * 0.5);
-                const std::string expected_type = kicad_via_type(ps.kind);
+                const std::string expected_type = kicad_via_type(ps_kind);
                 const std::string sl = canonical_layer(sp.from, board.layers[static_cast<std::size_t>(sp.from)].name);
                 const std::string el = canonical_layer(sp.to, board.layers[static_cast<std::size_t>(sp.to)].name);
                 const int64_t px = qcell(pos.x), py = qcell(pos.y);
@@ -2117,7 +2124,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             for (const RoutedVia& v : nr.vias) {
                 if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
                 const ViaPadstack& ps = board.vias[static_cast<std::size_t>(v.padstack)];
-                const LayerSpan sp = resolve_via_span(board, ps);
+                const int nl_pcb = static_cast<int>(board.layers.size());
+                LayerSpan sp = resolve_via_span(board, ps);
+                ViaKind ps_kind = ps.kind;
+                if (nl_pcb >= 2 && ps.layer_from < 0 && ps.layer_to < 0) {
+                    const LayerSpan tb = normalize_span(ps.top, ps.bot);
+                    if (tb.valid(nl_pcb) && !tb.is_full_through(nl_pcb)) {
+                        sp = tb;
+                        if (ps_kind == ViaKind::Through)
+                            ps_kind = tb.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
+                    }
+                }
                 if (sp.from < 0 || sp.to < 0 || static_cast<std::size_t>(sp.from) >= board.layers.size() ||
                     static_cast<std::size_t>(sp.to) >= board.layers.size())
                     continue;
@@ -2125,7 +2142,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 kv.position_um = {v.pos.x, -v.pos.y};
                 kv.size_um = ps.diameter;
                 kv.drill_um = ps.drill > 0.0 ? ps.drill : std::max(150.0, ps.diameter * 0.5);
-                kv.via_type = kicad_via_type(ps.kind);
+                kv.via_type = kicad_via_type(ps_kind);
                 kv.start_layer = canonical_layer(sp.from, board.layers[static_cast<std::size_t>(sp.from)].name);
                 kv.end_layer = canonical_layer(sp.to, board.layers[static_cast<std::size_t>(sp.to)].name);
                 kv.net_name = net_name;
@@ -2333,6 +2350,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
           << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks << "\n}\n";
     }
+    // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that
+    // all outputs and reports have been flushed to disk.
+    notify_stop_flushed();
     // A pin that was not found leaves the board short of a connection however the routing went.
     return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;
 }

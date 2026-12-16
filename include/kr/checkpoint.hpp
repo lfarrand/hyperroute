@@ -74,6 +74,8 @@ public:
 
     // Clear all retained best-so-far and finalized candidates (e.g. when a driver-level
     // rollback discards an unsafe auto-plane attempt so earlier snapshots cannot be restored).
+    // If this writer previously wrote a checkpoint file to `output_path`, also removes that
+    // on-disk checkpoint so a crash during fallback cannot recover the rejected session.
     void invalidate();
 
     int writes() const;
@@ -95,6 +97,7 @@ private:
     std::function<void(const std::string&)> info_log_;
     std::function<void(const std::string&)> error_log_;
     bool write_to_disk_ = true;
+    bool owns_output_file_ = false;
 
     mutable std::mutex mu_;
     CheckpointScore best_score_{};
@@ -113,6 +116,10 @@ bool stop_requested();
 int stop_signal_count();
 void request_stop();
 void reset_stop_state();
+
+// Signal to any waiting OS shutdown handler (Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT)
+// that the routing thread has finished flushing its output and the process may exit.
+void notify_stop_flushed();
 
 // RAII signal handler installer (SIGINT/SIGTERM on POSIX; SIGINT/SIGTERM/SIGBREAK +
 // SetConsoleCtrlHandler on Windows). Nestable and safe across repeated in-process CLI runs:

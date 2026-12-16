@@ -286,6 +286,10 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
                                                                    int pass) {
             if (stage == "verify") return;  // final attempt-0 delivery happens cleanly as "portfolio:baseline"
             std::lock_guard<std::mutex> lk(emit_mu);
+            if (stage == "invalidate") {
+                opt.on_checkpoint(snap, stage, pass);
+                return;
+            }
             opt.on_checkpoint(snap, base_prefix + stage, pass);
         };
     }

@@ -2625,11 +2625,12 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         live_publish("negotiate", iter + 1, static_cast<int>(next.size()));
         last_conflicts = next.size();
         long long pass_routed = total_routed();
-        // Only copy full pass snapshots when checkpointing, time-limited, or live-viewing;
-        // ordinary default CLI runs avoid per-pass state copies while route_net_work() still
-        // preserves each net's previous route via O(1) move if cancelled mid-pass.
+        // Retain the best completed pass whenever cooperative cancellation (SIGINT/SIGTERM/--cancel-file),
+        // checkpointing, time-limit, or live-viewing is active. Copies only occur when a completed pass
+        // strictly improves (routed -> conflicts -> conflict_vertices) — O(log passes) (~2-6 times total,
+        // < 1 ms) — while route_net_work()'s O(1) move-restore protects mid-pass interruptions.
         const bool track_stop_best =
-            opt_.checkpoint || has_deadline_ || ((opt_.live_view || opt_.live_stop_source) && !spec_master_);
+            opt_.checkpoint || has_deadline_ || opt_.cancel || ((opt_.live_view || opt_.live_stop_source) && !spec_master_);
         bool rolled_back_this_pass = false;
         if (opt_.pass_rollback) {
             const PassRollbackAction act =

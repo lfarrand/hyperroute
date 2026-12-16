@@ -112,6 +112,8 @@ SigHandler g_prev_sigint = SIG_DFL;
 SigHandler g_prev_sigterm = SIG_DFL;
 SigHandler g_prev_sigbreak = SIG_DFL;
 bool g_console_handler_installed = false;
+std::atomic<HANDLE> g_shutdown_flush_event{nullptr};
+std::atomic<unsigned long> g_shutdown_wait_ms{4000};
 
 extern "C" void handle_stop_signal(int sig) {
     // Re-arm on Windows CRT where signal disposition resets to SIG_DFL on delivery.
@@ -125,12 +127,26 @@ extern "C" void handle_stop_signal(int sig) {
 BOOL WINAPI handle_console_ctrl(DWORD ctrl_type) {
     switch (ctrl_type) {
         case CTRL_C_EVENT:
-        case CTRL_BREAK_EVENT:
+        case CTRL_BREAK_EVENT: {
+            const int count = g_stop_signals.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (count >= 2) {
+                std::_Exit(130);
+            }
+            return TRUE;
+        }
         case CTRL_CLOSE_EVENT:
         case CTRL_SHUTDOWN_EVENT: {
             const int count = g_stop_signals.fetch_add(1, std::memory_order_relaxed) + 1;
             if (count >= 2) {
                 std::_Exit(130);
+            }
+            // Windows terminates the process as soon as this handler returns for CLOSE/SHUTDOWN.
+            // Wait briefly within the OS shutdown grace window until the routing thread signals
+            // that it has finished flushing the best-so-far session.
+            const HANDLE ev = g_shutdown_flush_event.load(std::memory_order_acquire);
+            if (ev != nullptr) {
+                const DWORD wait_ms = static_cast<DWORD>(g_shutdown_wait_ms.load(std::memory_order_relaxed));
+                (void)WaitForSingleObject(ev, wait_ms);
             }
             return TRUE;
         }
@@ -245,27 +261,66 @@ CheckpointScore score_route_result(const RouteResult& res, int violations, bool 
 }
 
 int strip_conflicting_nets_for_checkpoint(const Board& board, RouteResult& snap, const RouterOptions& opt) {
+    auto has_routed = [&](int ni) {
+        if (ni < 0 || static_cast<std::size_t>(ni) >= snap.nets.size()) return false;
+        const auto& nr = snap.nets[static_cast<std::size_t>(ni)];
+        return !nr.wires.empty() || !nr.vias.empty();
+    };
+
     std::vector<Violation> viols = verify_routes(board, snap, opt);
     while (!viols.empty()) {
-        std::map<int, int> hits;
+        // Peel a deterministic vertex cover of all currently reported violations in one batch
+        // before re-running verify_routes(), bounding full-board verifications to ~2-3 calls
+        // even when dozens of nets conflict while still re-checking multi-net rules (e.g.
+        // solder-mask aperture re-claims) on the next verification pass.
+        std::vector<uint8_t> drop(snap.nets.size(), 0);
+        bool any_dropped = false;
+        std::vector<std::pair<int, int>> pair_edges;
+        pair_edges.reserve(viols.size());
         for (const auto& x : viols) {
-            if (x.net_a >= 0 && static_cast<std::size_t>(x.net_a) < snap.nets.size()) {
-                const auto& nr = snap.nets[static_cast<std::size_t>(x.net_a)];
-                if (!nr.wires.empty() || !nr.vias.empty()) hits[x.net_a]++;
-            }
-            if (x.net_b >= 0 && static_cast<std::size_t>(x.net_b) < snap.nets.size()) {
-                const auto& nr = snap.nets[static_cast<std::size_t>(x.net_b)];
-                if (!nr.wires.empty() || !nr.vias.empty()) hits[x.net_b]++;
+            const bool ra = has_routed(x.net_a);
+            const bool rb = has_routed(x.net_b) && x.net_b != x.net_a;
+            if (ra && !rb) {
+                if (!drop[static_cast<std::size_t>(x.net_a)]) {
+                    drop[static_cast<std::size_t>(x.net_a)] = 1;
+                    any_dropped = true;
+                }
+            } else if (!ra && rb) {
+                if (!drop[static_cast<std::size_t>(x.net_b)]) {
+                    drop[static_cast<std::size_t>(x.net_b)] = 1;
+                    any_dropped = true;
+                }
+            } else if (ra && rb) {
+                pair_edges.emplace_back(x.net_a, x.net_b);
             }
         }
-        if (hits.empty()) break;
-        const int worst =
-            std::max_element(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.second < b.second; })
-                ->first;
-        NetRoute& nr = snap.nets[static_cast<std::size_t>(worst)];
-        nr.wires.clear();
-        nr.vias.clear();
-        nr.connections_routed = nr.connections_existing;
+        // Greedy highest-degree cover over remaining uncovered pairwise violations (tie: lowest net index).
+        while (!pair_edges.empty()) {
+            std::map<int, int> deg;
+            std::vector<std::pair<int, int>> active;
+            active.reserve(pair_edges.size());
+            for (const auto& [a, b] : pair_edges) {
+                if (drop[static_cast<std::size_t>(a)] || drop[static_cast<std::size_t>(b)]) continue;
+                active.emplace_back(a, b);
+                deg[a]++;
+                deg[b]++;
+            }
+            if (deg.empty()) break;
+            const int worst =
+                std::max_element(deg.begin(), deg.end(), [](const auto& a, const auto& b) { return a.second < b.second; })
+                    ->first;
+            drop[static_cast<std::size_t>(worst)] = 1;
+            any_dropped = true;
+            pair_edges.swap(active);
+        }
+        if (!any_dropped) break;
+        for (std::size_t ni = 0; ni < snap.nets.size(); ++ni) {
+            if (!drop[ni]) continue;
+            NetRoute& nr = snap.nets[ni];
+            nr.wires.clear();
+            nr.vias.clear();
+            nr.connections_routed = nr.connections_existing;
+        }
         viols = verify_routes(board, snap, opt);
     }
     snap.connections_routed = 0;
@@ -314,6 +369,7 @@ bool CheckpointWriter::consider(const RouteResult& res, const CheckpointScore& s
             report_error("checkpoint: write failed at " + stage + ": " + err);
             if (!replaced) return false;
         }
+        owns_output_file_ = true;
         ++writes_;
     }
 
@@ -392,6 +448,25 @@ void CheckpointWriter::invalidate() {
     best_finalized_score_ = {};
     best_finalized_stage_.clear();
     best_finalized_result_.reset();
+    if (write_to_disk_ && owns_output_file_) {
+        std::error_code ec;
+        const bool removed = fs::remove(output_path_, ec);
+        if (ec) {
+            const std::string msg =
+                "checkpoint: failed to remove invalidated file '" + output_path_.string() + "': " + ec.message();
+            if (error_log_) error_log_(msg);
+            else if (info_log_) info_log_(msg);
+        } else if (removed) {
+            std::string dir_err;
+            if (!sync_directory_impl(output_path_.parent_path(), &dir_err)) {
+                const std::string msg = "checkpoint: parent directory sync failed after invalidating '" +
+                                        output_path_.string() + "': " + dir_err;
+                if (error_log_) error_log_(msg);
+                else if (info_log_) info_log_(msg);
+            }
+        }
+        owns_output_file_ = false;
+    }
 }
 
 bool stop_requested() { return g_stop_signals.load(std::memory_order_relaxed) > 0; }
@@ -402,10 +477,19 @@ void request_stop() { g_stop_signals.fetch_add(1, std::memory_order_relaxed); }
 
 void reset_stop_state() { g_stop_signals.store(0, std::memory_order_relaxed); }
 
+void notify_stop_flushed() {
+#ifdef _WIN32
+    const HANDLE ev = g_shutdown_flush_event.load(std::memory_order_acquire);
+    if (ev != nullptr) SetEvent(ev);
+#endif
+}
+
 ScopedSignalStop::ScopedSignalStop() {
     std::lock_guard<std::mutex> lk(g_signal_mu);
     if (g_signal_refcount++ == 0) {
 #ifdef _WIN32
+        HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        g_shutdown_flush_event.store(ev, std::memory_order_release);
         g_prev_sigint = std::signal(SIGINT, handle_stop_signal);
         g_prev_sigterm = std::signal(SIGTERM, handle_stop_signal);
         g_prev_sigbreak = std::signal(SIGBREAK, handle_stop_signal);
@@ -422,6 +506,7 @@ ScopedSignalStop::ScopedSignalStop() {
 }
 
 ScopedSignalStop::~ScopedSignalStop() {
+    notify_stop_flushed();
     std::lock_guard<std::mutex> lk(g_signal_mu);
     if (--g_signal_refcount == 0) {
 #ifdef _WIN32
@@ -429,6 +514,8 @@ ScopedSignalStop::~ScopedSignalStop() {
             SetConsoleCtrlHandler(handle_console_ctrl, FALSE);
             g_console_handler_installed = false;
         }
+        const HANDLE ev = g_shutdown_flush_event.exchange(nullptr, std::memory_order_acq_rel);
+        if (ev != nullptr) CloseHandle(ev);
         std::signal(SIGINT, g_prev_sigint);
         std::signal(SIGTERM, g_prev_sigterm);
         std::signal(SIGBREAK, g_prev_sigbreak);
@@ -552,6 +639,9 @@ void ProgressWatchdog::run_loop() {
 namespace detail {
 bool invoke_console_ctrl_for_test(unsigned long ctrl_type) {
     return handle_console_ctrl(static_cast<DWORD>(ctrl_type)) != 0;
+}
+void set_shutdown_wait_ms_for_test(unsigned long ms) {
+    g_shutdown_wait_ms.store(ms, std::memory_order_relaxed);
 }
 }  // namespace detail
 #endif

@@ -5,6 +5,8 @@
 #include <cmath>
 #include <sstream>
 
+#include "kr/via_spans.hpp"
+
 namespace kr::detail {
 
 double net_clearance(const Board& b, int net, const RouterOptions& opt) {
@@ -203,22 +205,49 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         }
     }
     for (const auto& v : b.fixed_vias) {
+        const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
+        const bool has_backdrill =
+            (v.layer_from < 0 && v.layer_to < 0 && vp.backdrill_from >= 0 && vp.backdrill_to >= 0);
+        LayerSpan raw_sp = resolve_via_span(b, v);
+        if (nl >= 2 && v.layer_from < 0 && v.layer_to < 0 && vp.layer_from < 0 && vp.layer_to < 0) {
+            const LayerSpan tb = normalize_span(vp.top, vp.bot);
+            if (tb.valid(nl) && !tb.is_full_through(nl)) raw_sp = tb;
+        }
+        const LayerSpan cu_sp = has_backdrill ? effective_via_span(b, vp) : raw_sp;
+        const bool full_cu = (nl <= 1 || cu_sp.is_full_through(nl));
+        const bool full_drill = (nl <= 1 || raw_sp.is_full_through(nl));
+
         StaticItem it;
         it.kind = StaticItem::Kind::FixedCopper;
-        it.layer = -1;
         it.net = v.net;
         it.clearance = net_clearance(b, v.net, opt);
         it.multilayer = true;
-        it.shape = Shape::circle(v.pos, b.vias[v.padstack].diameter / 2);
-        items.push_back(it);
+        it.shape = Shape::circle(v.pos, vp.diameter / 2);
+        if (full_cu) {
+            it.layer = -1;
+            items.push_back(it);
+        } else {
+            for (int l = cu_sp.from; l <= cu_sp.to; ++l) {
+                it.layer = l;
+                items.push_back(it);
+            }
+        }
         // Its hole, with hole clearance: keeps other nets' copper (and new vias' holes)
         // away from the drill as well as from the annular ring.
-        double drill = b.vias[v.padstack].drill;
+        const double drill = vp.drill;
         if (drill > 0) {
             it.shape = Shape::circle(v.pos, drill / 2);
             it.clearance = opt.hole_clearance_um;
             it.drill = drill;
-            items.push_back(it);
+            if (full_drill) {
+                it.layer = -1;
+                items.push_back(it);
+            } else {
+                for (int l = raw_sp.from; l <= raw_sp.to; ++l) {
+                    it.layer = l;
+                    items.push_back(it);
+                }
+            }
         }
     }
     const std::vector<uint8_t> boundary_holes = classify_boundary_holes(b);
