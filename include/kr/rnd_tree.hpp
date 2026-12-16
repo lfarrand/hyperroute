@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -252,13 +253,15 @@ struct RndStitchResult {
 
 // Build the deterministic, thread-count-independent fixed spatial region tree over the board's
 // on-board pads. Output is invariant to net/pad input ordering and thread count.
-RndRegionTree build_rnd_tree(const Board& board, const RndOptions& opt = {});
+// Polls `stop` (when provided) during tree construction and returns an empty tree if cancelled.
+RndRegionTree build_rnd_tree(const Board& board, const RndOptions& opt = {},
+                             const std::function<bool()>& stop = {});
 
 // Decompose `board` into leaf-region sub-problems and exact-clearance-verified seam portals.
 // Returns `activated == false` with zero portals and zero split overhead when the board falls
-// below the adaptive thresholds (`min_nets_for_rnd`, `min_spanning_conns`).
+// below the adaptive thresholds (`min_nets_for_rnd`, `min_spanning_conns`) or `stop` fires.
 RndDecomposition decompose_board_rnd(const Board& board, const RouterOptions& router_opt,
-                                     const RndOptions& rnd_opt = {});
+                                     const RndOptions& rnd_opt = {}, const std::function<bool()>& stop = {});
 
 // Independently verify every allocated portal in `decomp` against `StaticChecker` (pads,
 // keepouts, cutouts, fixed copper, board edge) AND exact pairwise portal-to-portal clearance
