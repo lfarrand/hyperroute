@@ -358,9 +358,47 @@ def copy_project_rules(board_path, dest_board_path):
             shutil.copyfile(src_stem + ext, dst_stem + ext)
 
 
+_NO_SWIG = None  # None = auto (KR_NO_SWIG env var, else pcbnew if importable, else SWIG-free fallback)
+
+
+def set_no_swig(enabled):
+    """Explicitly select (True/False) or reset to auto (None) the SWIG-free backend."""
+    global _NO_SWIG
+    _NO_SWIG = None if enabled is None else bool(enabled)
+
+
 def _pcbnew():
     import pcbnew  # noqa: imported lazily so --help works without KiCad
     return pcbnew
+
+
+def _noswig():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import kicad_noswig  # noqa: imported lazily
+    return kicad_noswig
+
+
+def use_no_swig():
+    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
+
+    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
+    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
+    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
+    """
+    if _NO_SWIG is not None:
+        return _NO_SWIG
+    env = os.environ.get("KR_NO_SWIG", "").strip().lower()
+    if env in ("1", "true", "yes", "on"):
+        return True
+    if env in ("0", "false", "no", "off"):
+        return False
+    try:
+        _pcbnew()
+        return False
+    except ImportError:
+        return True
 
 
 def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
@@ -462,6 +500,9 @@ def export_dsn(pcbnew, board, dsn):
 
 
 def prepare(board_path, outdir, keep_pours=False):
+    if use_no_swig():
+        return _noswig().prepare(board_path, outdir, keep_pours=keep_pours,
+                                 same_file_fn=same_file, copy_rules_fn=copy_project_rules)
     pcbnew = _pcbnew()
     os.makedirs(outdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -488,6 +529,8 @@ def export_for_routing(board_path, dsn, keep_pours=True):
     """Export a DSN for routing the saved board at board_path as it stands: existing tracks
     stay (the router keeps them), pours are kept if keep_pours, graphics become keepouts.
     Works on a copy loaded from disk; board_path isn't touched. Returns the pour nets."""
+    if use_no_swig():
+        return _noswig().export_for_routing(board_path, dsn, keep_pours=keep_pours, same_file_fn=same_file)
     pcbnew = _pcbnew()
     if same_file(dsn, board_path):
         raise SystemExit("refusing to overwrite the input board")
@@ -1289,6 +1332,9 @@ def partial_rule_area_keepouts(pcbnew, board):
 
 
 def import_ses(board_path, ses_path, out_path):
+    if use_no_swig():
+        return _noswig().import_ses(board_path, ses_path, out_path,
+                                    same_file_fn=same_file, copy_rules_fn=copy_project_rules)
     pcbnew = _pcbnew()
     if same_file(out_path, board_path) or same_file(out_path, ses_path):
         raise SystemExit("refusing to overwrite an input file")
@@ -1398,6 +1444,8 @@ def drc(board_path, report=None, refill=False):
 
 def pads(board_path):
     """Pad centres in DSN orientation (y up), micrometres, keyed REF-PIN."""
+    if use_no_swig():
+        return _noswig().pads(board_path)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
     out = {}
@@ -1638,6 +1686,9 @@ def connection_counts(board_path, refill=False):
 
     KiCad's own count is used instead of the length of the DRC report's unconnected list, which
     KiCad truncates on big boards (video: 499 listed of 1458)."""
+    if use_no_swig():
+        return _noswig().connection_counts(board_path, refill=refill, run_hidden_fn=run_hidden,
+                                           copy_rules_fn=copy_project_rules, pad_place_fn=pad_place)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
     if refill and board.Zones():
@@ -1727,7 +1778,9 @@ def scored(stripped, routed, refill_stripped, refill_routed, report=None):
 
 
 def copper_stats(board_path):
-    """Track count, total track length (mm) and via count of a board, read with pcbnew."""
+    """Track count, total track length (mm) and via count of a board."""
+    if use_no_swig():
+        return _noswig().copper_stats(board_path)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
     tracks = vias = 0
@@ -1774,10 +1827,13 @@ def class_width_issues(board_path, tracks=None, widths=None):
     if widths is None:
         widths = class_track_widths(board_path)
     if tracks is None:
-        pcbnew = _pcbnew()
-        board = pcbnew.LoadBoard(board_path)
-        tracks = [(t.GetNetname(), t.GetNet().GetNetClassName(), t.GetWidth(), t.GetLength() / 1e6)
-                  for t in board.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetNetname()]
+        if use_no_swig():
+            tracks = _noswig().class_width_tracks(board_path)
+        else:
+            pcbnew = _pcbnew()
+            board = pcbnew.LoadBoard(board_path)
+            tracks = [(t.GetNetname(), t.GetNet().GetNetClassName(), t.GetWidth(), t.GetLength() / 1e6)
+                      for t in board.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetNetname()]
     per_net = {}
     for net, cls, width, length in tracks:
         if cls not in widths:
@@ -1808,6 +1864,8 @@ def session_usable(ses):
 def finish_routed_board(stripped, routed):
     """For a router that wrote a board: drop the temporary keepouts the stripped board carried
     (as import_ses does) and give the board the project's rules."""
+    if use_no_swig():
+        return _noswig().finish_routed_board(stripped, routed, copy_rules_fn=copy_project_rules)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(routed)
     for zone in list(board.Zones()):
@@ -1951,6 +2009,16 @@ def split_run_options(extra):
 
 
 def main(argv):
+    args = [argv[0]]
+    no_swig = False
+    for tok in argv[1:]:
+        if tok == "--no-swig":
+            no_swig = True
+        else:
+            args.append(tok)
+    if no_swig:
+        set_no_swig(True)
+    argv = args
     if len(argv) < 2 or argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0

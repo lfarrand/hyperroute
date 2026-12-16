@@ -303,8 +303,13 @@ def make_variant(board_path, outdir, pcbnew=None, suffix="-rules", sealed=False,
     kept, so their nets take neither class. name: the variant's file stem (default: the
     board's, plus suffix). hv_nets: the HV nets, chosen by the caller (the stand-in).
     gap_limit_mm: how far copper gaps are measured exactly (see copper_gap_mm)."""
+    use_noswig = False
     if pcbnew is None:
-        import pcbnew  # noqa: F811
+        import kicad_roundtrip as kr
+        if kr.use_no_swig():
+            use_noswig = True
+        else:
+            import pcbnew  # noqa: F811
     stem = name or os.path.splitext(os.path.basename(board_path))[0] + suffix
     os.makedirs(outdir, exist_ok=True)
     dst = os.path.join(outdir, stem + ".kicad_pcb")
@@ -316,10 +321,15 @@ def make_variant(board_path, outdir, pcbnew=None, suffix="-rules", sealed=False,
             pro = json.load(f)
     ns = pro.get("net_settings", {})
     power_patterns = [p["pattern"] for p in ns.get("netclass_patterns", []) if p.get("netclass") == "POWER"]
-    board = pcbnew.LoadBoard(board_path)
-    pads = board_pads(board)
+    if use_noswig:
+        noswig = kr._noswig()
+        pads, board_pours, copper = noswig.rule_corpus_info(board_path)
+        exclude = board_pours if keep_pours else []
+    else:
+        board = pcbnew.LoadBoard(board_path)
+        pads = board_pads(board)
+        exclude = pour_nets(board) if keep_pours else []
     counts = pad_counts(pads)
-    exclude = pour_nets(board) if keep_pours else []
     two = [n for n in counts if counts[n] == 2]
     rooms = net_rooms(pads, two)
     power, hv = choose_nets(counts, power_patterns, None if sealed else rooms, min_room_mm, exclude)
@@ -335,7 +345,10 @@ def make_variant(board_path, outdir, pcbnew=None, suffix="-rules", sealed=False,
         f.write(dru_text(hv_clearance_mm, power_width_mm))
     chosen = {"power": power or (power_patterns if power_width_mm is not None else []), "hv": hv}
     if hv:
-        gaps = net_gaps(board_copper(board), hv, gap_limit_mm)
+        if use_noswig:
+            gaps = net_gaps(copper, hv, gap_limit_mm, gap=noswig.pad_copper_gap_mm)
+        else:
+            gaps = net_gaps(board_copper(board), hv, gap_limit_mm)
         chosen["hv_room_mm"] = [round(rooms[n], 3) for n in hv]
         chosen["hv_gap_mm"] = [round(gaps[n], 3) for n in hv]
     return dst, chosen
@@ -468,22 +481,36 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
         if len(set(tags)) != len(tags):  # the boards are named by the figure in tenths of a millimetre
             raise ValueError("two figures of %s give boards the same name (names carry tenths of a millimetre)"
                              % ", ".join("%g" % v for v in values))
+    use_noswig = False
     if pcbnew is None:
-        import pcbnew  # noqa: F811
+        import kicad_roundtrip as kr
+        if kr.use_no_swig():
+            use_noswig = True
+        else:
+            import pcbnew  # noqa: F811
     gap_limit = max([GAP_LIMIT_MM] + list(clearances))  # a gap past the limit is only a lower bound
     made, keep, notes = [], [], {}
     for path, keep_pours in boards:
         stem = os.path.splitext(os.path.basename(path))[0]
-        board = pcbnew.LoadBoard(path)
-        counts = pad_counts(board_pads(board))
+        if use_noswig:
+            noswig = kr._noswig()
+            pads_list, board_pours, copper = noswig.rule_corpus_info(path)
+            counts = pad_counts(pads_list)
+            exclude = board_pours if keep_pours else []
+        else:
+            board = pcbnew.LoadBoard(path)
+            counts = pad_counts(board_pads(board))
+            exclude = pour_nets(board) if keep_pours else []
         pro_path, patterns = os.path.splitext(path)[0] + ".kicad_pro", []
         if os.path.exists(pro_path):
             with open(pro_path, encoding="utf-8") as f:
                 patterns = [p["pattern"] for p in json.load(f).get("net_settings", {}).get("netclass_patterns", [])
                             if p.get("netclass") == "POWER"]
-        exclude = pour_nets(board) if keep_pours else []
         two = sorted(n for n in counts if counts[n] == 2)
-        gaps = net_gaps(board_copper(board), two, gap_limit)
+        if use_noswig:
+            gaps = net_gaps(copper, two, gap_limit, gap=noswig.pad_copper_gap_mm)
+        else:
+            gaps = net_gaps(board_copper(board), two, gap_limit)
         hv_nets, hv_steps = stand_in_hv_nets(counts, patterns, gaps, clearances, exclude)
         base = stand_in_name(stem, "base", keep_pours=keep_pours)
         made.append((copy_control(path, outdir, base), {"power": [], "hv": []}))
@@ -571,6 +598,17 @@ def stand_in_main(outdir, options):
 
 
 def main(argv):
+    args = [argv[0]]
+    no_swig = False
+    for tok in argv[1:]:
+        if tok == "--no-swig":
+            no_swig = True
+        else:
+            args.append(tok)
+    if no_swig:
+        import kicad_roundtrip as kr
+        kr.set_no_swig(True)
+    argv = args
     if len(argv) < 3 or argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0 if len(argv) > 1 and argv[1] in ("-h", "--help") else 64
