@@ -154,6 +154,20 @@ Options:
   --parallel-astar       plan item 77: opt-in single-CCD sharded-ownership deterministic parallel
                          A* for slow solo default-class searches (> 100,000 expansions; default
                          off; byte-identical across any --threads count)
+  --rnd-decompose        plan item 81: opt-in fixed-tree Region-Based Net Decomposition. A board
+                         of 500 or more routable nets with 16 or more connections across a region
+                         seam is cut into up to 16 fixed regions (a smaller board is left whole);
+                         with --global-route the corridors of a net that crosses a seam pass
+                         through exact-clearance portals on it, and the endgame and the second
+                         chance run in waves as with --parallel-endgame, a wave taking one net
+                         from each region first (default off; the same routes at any --threads
+                         count; the report's "rnd_endgame" says what was done)
+  --parallel-endgame     plan item 81: opt-in deterministic parallel endgame and second chance:
+                         their nets are tried in waves of up to 32, each net on its own sparse
+                         overlay, and committed in a fixed order; a net whose result clashes with
+                         one committed before it waits for a later wave (default off; the same
+                         routes at any --threads count; the report's "rnd_endgame" says what was
+                         done)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -1059,6 +1073,38 @@ std::string phases_json(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
+// Plan item 81 (Step MC9): what --rnd-decompose and --parallel-endgame did. Written only when one
+// of them is on, so a report without them is unchanged. A phase is listed when it has a count
+// that is not zero. The regions and portals are one decomposition, so the total is the most any
+// phase saw; waves, nets and deferred conflicts are summed over the phases.
+std::string rnd_endgame_json(const RouterOptions& opt, const RouteResult& res) {
+    int regions = 0, portals = 0;
+    long long waves = 0, nets = 0, deferred = 0;
+    std::ostringstream ph;
+    bool first = true;
+    for (const PhaseProfile& p : res.phases) {
+        if (p.rnd_regions == 0 && p.rnd_portals_placed == 0 && p.parallel_endgame_waves == 0 &&
+            p.parallel_endgame_nets == 0 && p.parallel_endgame_conflicts_deferred == 0)
+            continue;
+        regions = std::max(regions, p.rnd_regions);
+        portals = std::max(portals, p.rnd_portals_placed);
+        waves += p.parallel_endgame_waves;
+        nets += p.parallel_endgame_nets;
+        deferred += p.parallel_endgame_conflicts_deferred;
+        ph << (first ? "" : ", ") << "{\"phase\": " << json_str(p.name) << ", \"rnd_regions\": " << p.rnd_regions
+           << ", \"rnd_portals_placed\": " << p.rnd_portals_placed << ", \"waves\": " << p.parallel_endgame_waves
+           << ", \"nets\": " << p.parallel_endgame_nets << ", \"conflicts_deferred\": "
+           << p.parallel_endgame_conflicts_deferred << "}";
+        first = false;
+    }
+    std::ostringstream o;
+    o << "{\"rnd_decompose\": " << (opt.rnd_decompose ? "true" : "false") << ", \"parallel_endgame\": "
+      << (opt.parallel_endgame ? "true" : "false") << ", \"rnd_regions\": " << regions
+      << ", \"rnd_portals_placed\": " << portals << ", \"waves\": " << waves << ", \"nets\": " << nets
+      << ", \"conflicts_deferred\": " << deferred << ", \"phases\": [" << ph.str() << "]}";
+    return o.str();
+}
+
 std::string work_json(const WorkProfile& w) {
     std::ostringstream o;
     o << "{\"stamps\": " << w.stamps << ", \"stamp_seconds\": " << w.stamp_seconds
@@ -1820,6 +1866,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.wide_batch = false;
         } else if (a == "--parallel-astar") {
             opt.parallel_astar = true;
+        } else if (a == "--rnd-decompose") {
+            opt.rnd_decompose = true;
+        } else if (a == "--parallel-endgame") {
+            opt.parallel_endgame = true;
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {
@@ -3660,6 +3710,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
         if (res.escape_lanes.enabled)
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
+        if (opt.rnd_decompose || opt.parallel_endgame)
+            r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)
