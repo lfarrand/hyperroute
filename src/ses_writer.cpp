@@ -2,11 +2,15 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ses_writer.hpp"
 #include "kr/version.hpp"
+#include "kr/via_spans.hpp"
 
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <set>
 #include <stdexcept>
+#include <tuple>
+#include <vector>
 
 namespace kr {
 
@@ -40,19 +44,94 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
     // removed in part is written as the pieces of it that remain.
     auto wire_kept = [&](std::size_t i) { return i >= r.fixed_wire_removed.size() || !r.fixed_wire_removed[i]; };
     auto via_kept = [&](std::size_t i) { return i >= r.fixed_via_removed.size() || !r.fixed_via_removed[i]; };
+    const int nl = static_cast<int>(b.layers.size());
+    // Resolve a ViaPadstack's SES layer span: use effective_via_span() when explicit span,
+    // backdrill, or non-through kind metadata is present; otherwise preserve non-degenerate
+    // legacy DSN top/bot bounds (e.g. blind/buried padstacks parsed from DSN), expanding only
+    // degenerate default-through bounds (top == bot) to the full stackup.
+    auto padstack_ses_span = [&](const ViaPadstack& vp) -> LayerSpan {
+        const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.backdrill_from >= 0 ||
+                                  vp.backdrill_to >= 0 || vp.kind != ViaKind::Through;
+        if (has_explicit) {
+            const LayerSpan sp = effective_via_span(b, vp);
+            if (sp.valid(nl)) return sp;
+        }
+        if (vp.top >= 0 && vp.bot >= 0 && vp.top != vp.bot) {
+            const LayerSpan sp = normalize_span(vp.top, vp.bot);
+            if (sp.valid(nl)) return sp;
+        }
+        const LayerSpan sp = effective_via_span(b, vp);
+        if (sp.valid(nl)) return sp;
+        return normalize_span(vp.top, vp.bot);
+    };
+    auto fixed_via_ses_span = [&](const FixedVia& fv, const ViaPadstack& vp) -> LayerSpan {
+        if (fv.layer_from >= 0 || fv.layer_to >= 0) {
+            const LayerSpan sp = resolve_via_span(b, fv);
+            if (sp.valid(nl)) return sp;
+        }
+        return padstack_ses_span(vp);
+    };
+
     std::set<int> used_vias;
     for (const auto& n : r.nets)
         for (const auto& v : n.vias)
             if (v.padstack >= 0) used_vias.insert(v.padstack);
-    for (std::size_t i = 0; i < b.fixed_vias.size(); ++i)
-        if (b.fixed_vias[i].padstack >= 0 && via_kept(i)) used_vias.insert(b.fixed_vias[i].padstack);
+
+    // Track kept FixedVia instances whose resolved span overrides their base padstack so each
+    // distinct (padstack, span) pair gets its own SES padstack definition and reference.
+    std::set<std::string> used_names;
+    for (const auto& vp : b.vias) used_names.insert(vp.name);
+    using SpanOverrideKey = std::tuple<int, int, int>;  // (padstack_idx, from, to)
+    std::map<SpanOverrideKey, std::string> override_names;
+    std::vector<std::string> fixed_via_ps_name(b.fixed_vias.size());
+    for (std::size_t i = 0; i < b.fixed_vias.size(); ++i) {
+        const FixedVia& fv = b.fixed_vias[i];
+        if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b.vias.size() || !via_kept(i)) continue;
+        const ViaPadstack& vp = b.vias[static_cast<std::size_t>(fv.padstack)];
+        const LayerSpan base_sp = padstack_ses_span(vp);
+        const LayerSpan inst_sp = fixed_via_ses_span(fv, vp);
+        if (inst_sp == base_sp) {
+            used_vias.insert(fv.padstack);
+            fixed_via_ps_name[i] = vp.name;
+        } else {
+            const SpanOverrideKey key{fv.padstack, inst_sp.from, inst_sp.to};
+            auto it = override_names.find(key);
+            if (it == override_names.end()) {
+                const std::string stem =
+                    vp.name + "__span_" + std::to_string(inst_sp.from) + "_" + std::to_string(inst_sp.to);
+                std::string cand = stem;
+                for (int suffix = 1; used_names.count(cand) != 0; ++suffix)
+                    cand = stem + "_" + std::to_string(suffix);
+                used_names.insert(cand);
+                it = override_names.emplace(key, std::move(cand)).first;
+            }
+            fixed_via_ps_name[i] = it->second;
+        }
+    }
+
     os << "    (library_out\n";
+    auto write_padstack = [&](const std::string& name, double diameter, LayerSpan span, int fallback_top,
+                              int fallback_bot) {
+        const int l_from = span.valid(nl) ? span.from : fallback_top;
+        const int l_to = span.valid(nl) ? span.to : fallback_bot;
+        os << "      (padstack " << ses_token(name) << "\n";
+        for (int l = l_from; l <= l_to; ++l)
+            os << "        (shape (circle " << L(l) << " " << coord(diameter, upu) << " 0 0))\n";
+        os << "        (attach off)\n      )\n";
+    };
     for (int vi : used_vias) {
         const ViaPadstack& v = b.vias.at(static_cast<std::size_t>(vi));
-        os << "      (padstack " << ses_token(v.name) << "\n";
-        for (int l = v.top; l <= v.bot; ++l)
-            os << "        (shape (circle " << L(l) << " " << coord(v.diameter, upu) << " 0 0))\n";
-        os << "        (attach off)\n      )\n";
+        if (v.backdrill_from >= 0 || v.backdrill_to >= 0) {
+            throw std::invalid_argument(
+                "write_ses: padstack '" + v.name +
+                "' uses backdrilling, which Specctra SES cannot represent; use native .kicad_pcb write-back");
+        }
+        write_padstack(v.name, v.diameter, padstack_ses_span(v), v.top, v.bot);
+    }
+    for (const auto& [key, name] : override_names) {
+        const auto [vi, l_from, l_to] = key;
+        const ViaPadstack& v = b.vias.at(static_cast<std::size_t>(vi));
+        write_padstack(name, v.diameter, LayerSpan{l_from, l_to}, l_from, l_to);
     }
     os << "    )\n";
 
@@ -84,8 +163,8 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
         }
         for (std::size_t i = 0; i < b.fixed_vias.size(); ++i) {
             const FixedVia& v = b.fixed_vias[i];
-            if (v.net == net && via_kept(i))
-                os << "        (via " << ses_token(b.vias[v.padstack].name) << " " << coord(v.pos.x, upu) << " "
+            if (v.net == net && via_kept(i) && !fixed_via_ps_name[i].empty())
+                os << "        (via " << ses_token(fixed_via_ps_name[i]) << " " << coord(v.pos.x, upu) << " "
                    << coord(v.pos.y, upu) << ")\n";
         }
         if (nr) {

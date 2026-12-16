@@ -57,6 +57,7 @@ _CONFLICT_COLUMNS_DEFAULT = ["net", "name", "vertices", "x0", "y0", "x1", "y1", 
 _PHASE_STAGE_ORDER = {
     "setup": 0,
     "escape planning": 1,
+    "escape lanes": 1,
     "static build": 2,
     "global route": 3,
     "negotiate": 10,
