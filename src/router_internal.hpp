@@ -539,6 +539,7 @@ private:
     mutable std::vector<DiskClass> disk_classes_;
     detail::PageVec<uint8_t> no_via_{paged<uint8_t>("no_via")};    // per (x,y)
     std::vector<std::size_t> boxed_via_cells_;                     // 2D cells unlocked for exact via-in-pad
+    std::vector<std::size_t> fine_pitch_via_cells_;                // 2D cells unlocked for exact fine-pitch breakout vias
     detail::PageVec<uint16_t> count_{paged<uint16_t>("count")};    // per node: number of nets whose stamp covers it (exact radius)
     detail::PageVec<uint16_t> count_m_{paged<uint16_t>("count_m")};  // same with a grid margin: safe one-sided test for hard mode
     // 2D collapsed occupancy maps for via_check(): per (x,y), max_l count_ and number of layers
@@ -1466,6 +1467,7 @@ private:
                                std::vector<uint32_t>& seen, uint32_t& gen, std::vector<std::pair<int, int>>& pocket,
                                double& width) const;
     void mark_boxed_via_sites();
+    void mark_fine_pitch_via_sites();
 
     void build_via_classes();
     void build_stamp_tables();

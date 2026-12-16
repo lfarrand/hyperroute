@@ -42,6 +42,7 @@ add_executable(kr_tests
   test_pad_access_interval.cpp
   test_krt_boxed_in.cpp
   test_krt_no_terminal.cpp
+  test_fine_pitch_access.cpp
   test_parallel_repair.cpp
   test_parallel_via_reduce.cpp
   test_endgame_budget.cpp
