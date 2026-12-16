@@ -1893,6 +1893,17 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 if (const auto* bls = bd->find("layers"); bls && bls->size() >= 3) {
                     via.backdrill_start_layer = bls->atom_at(1);
                     via.backdrill_end_layer = bls->atom_at(2);
+                    // Shorten electrical span_layers by removing backdrilled layers while retaining
+                    // raw start_layer/end_layer endpoints for lossless serialization.
+                    const auto bd_layers = expand_via_span(via.backdrill_start_layer, via.backdrill_end_layer, board_copper);
+                    if (!bd_layers.empty()) {
+                        via.span_layers.erase(
+                            std::remove_if(via.span_layers.begin(), via.span_layers.end(),
+                                           [&](const std::string& ln) {
+                                               return std::find(bd_layers.begin(), bd_layers.end(), ln) != bd_layers.end();
+                                           }),
+                            via.span_layers.end());
+                    }
                 }
             }
             if (const auto* ps = item.find("padstack");
@@ -3932,44 +3943,54 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
         return dsn_name;
     };
 
-    if (padstack_index >= 0 && static_cast<std::size_t>(padstack_index) < board.vias.size()) {
-        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack_index)];
-        if (vp.diameter <= 0.0 || !std::isfinite(vp.diameter)) {
-            throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has non-positive diameter");
+    if (padstack_index < 0 || static_cast<std::size_t>(padstack_index) >= board.vias.size()) {
+        throw std::invalid_argument("make_kicad_via: invalid padstack index " + std::to_string(padstack_index));
+    }
+    const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack_index)];
+    if (vp.diameter <= 0.0 || !std::isfinite(vp.diameter)) {
+        throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has non-positive diameter");
+    }
+    v.size_um = vp.diameter;
+    // Resolve unknown drill (drill == 0 from DSN without encoded drill) using the CLI fallback
+    // while keeping drill strictly below copper diameter for fine micro-vias.
+    v.drill_um = vp.drill > 0.0 ? vp.drill : std::min(vp.diameter * 0.75, std::max(150.0, vp.diameter * 0.5));
+    if (vp.plugged_or_capped) {
+        v.filled = true;
+        v.capped = true;
+    }
+    // Match write_ses(): when a padstack has no explicit span, kind or backdrill, take legacy
+    // DSN top..bot bounds when top < bot (leaving 0/0 defaults as full-stack through copper).
+    const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.kind != ViaKind::Through ||
+                              vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
+    const LayerSpan sp =
+        (!has_explicit && vp.top >= 0 && vp.bot > vp.top && vp.bot < nl) ? LayerSpan{vp.top, vp.bot}
+                                                                         : resolve_via_span(vp, nl);
+    if (vp.kind == ViaKind::Micro) {
+        v.via_type = "micro";
+    } else if (vp.kind == ViaKind::Blind || vp.kind == ViaKind::Buried ||
+               (sp.valid(nl) && !sp.is_full_through(nl))) {
+        v.via_type = "blind";
+    } else {
+        v.via_type = "through";
+    }
+    LayerSpan eff = sp;
+    if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
+        const LayerSpan bd = normalize_span(vp.backdrill_from, vp.backdrill_to);
+        const bool valid_bd = sp.valid(nl) && bd.valid(nl) && bd.from >= sp.from && bd.to <= sp.to &&
+                              (bd.from == sp.from || bd.to == sp.to) && !(bd.from == sp.from && bd.to == sp.to);
+        if (!valid_bd) {
+            throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has invalid backdrill span");
         }
-        v.size_um = vp.diameter;
-        // Resolve unknown drill (drill == 0 from DSN without encoded drill) using the CLI fallback
-        // while keeping drill strictly below copper diameter for fine micro-vias.
-        v.drill_um = vp.drill > 0.0 ? vp.drill : std::min(vp.diameter * 0.75, std::max(150.0, vp.diameter * 0.5));
-        if (vp.plugged_or_capped) {
-            v.filled = true;
-            v.capped = true;
-        }
-        const LayerSpan sp = resolve_via_span(vp, nl);
-        if (vp.kind == ViaKind::Micro) {
-            v.via_type = "micro";
-        } else if (vp.kind == ViaKind::Blind || vp.kind == ViaKind::Buried ||
-                   (sp.valid(nl) && !sp.is_full_through(nl))) {
-            v.via_type = "blind";
-        } else {
-            v.via_type = "through";
-        }
-        if (sp.valid(nl)) {
-            v.start_layer = canonical_layer(sp.from);
-            v.end_layer = canonical_layer(sp.to);
-            for (int l = sp.from; l <= sp.to; ++l) {
-                v.span_layers.push_back(canonical_layer(l));
-            }
-        }
-        if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
-            const LayerSpan bd = normalize_span(vp.backdrill_from, vp.backdrill_to);
-            const bool valid_bd = sp.valid(nl) && bd.valid(nl) && bd.from >= sp.from && bd.to <= sp.to &&
-                                  (bd.from == sp.from || bd.to == sp.to) && !(bd.from == sp.from && bd.to == sp.to);
-            if (!valid_bd) {
-                throw std::invalid_argument("make_kicad_via: padstack '" + vp.name + "' has invalid backdrill span");
-            }
-            v.backdrill_start_layer = canonical_layer(bd.from);
-            v.backdrill_end_layer = canonical_layer(bd.to);
+        v.backdrill_start_layer = canonical_layer(bd.from);
+        v.backdrill_end_layer = canonical_layer(bd.to);
+        eff = (bd.from == sp.from) ? LayerSpan{bd.to + 1, sp.to} : LayerSpan{sp.from, bd.from - 1};
+    }
+    if (sp.valid(nl)) {
+        v.start_layer = canonical_layer(sp.from);
+        v.end_layer = canonical_layer(sp.to);
+        const LayerSpan cu = eff.valid(nl) ? eff : sp;
+        for (int l = cu.from; l <= cu.to; ++l) {
+            v.span_layers.push_back(canonical_layer(l));
         }
     }
     if (v.start_layer.empty() && nl > 0) {

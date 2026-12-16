@@ -269,7 +269,8 @@ struct KiCadPcb;
 // DSN layer aliases (e.g. "Top_layer") are mapped to canonical KiCad layer names ("F.Cu", etc.).
 // Preserves plugged/capped via-in-pad treatment (`filled`/`capped`), backdrill layer spans, and
 // resolves unknown (`drill == 0`) drills using the CLI fallback (`std::min(0.75*d, max(150, 0.5*d))`).
-// Throws std::invalid_argument if an indexed padstack has non-positive diameter or an invalid backdrill span.
+// Throws std::invalid_argument if `padstack_index` is out of range, or the padstack has
+// non-positive diameter or an invalid backdrill span.
 KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um,
                         bool flip_y = true, const KiCadPcb* target_pcb = nullptr);
 

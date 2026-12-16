@@ -4618,7 +4618,7 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
         const int n = order[i];
         order_rank[static_cast<std::size_t>(n)] = static_cast<int>(i);
         const NetPlan& plan = plans_[static_cast<std::size_t>(n)];
-        if (!plan.routable || plan.fanout || plan.via < 0) continue;
+        if (!plan.routable || plan.fanout || !net_can_via(n)) continue;
         if (states_[static_cast<std::size_t>(n)].conns.empty() || conflicts(n) > 0) continue;
         if (via_len(n).first > 0) via_nets.push_back(n);
     }

@@ -382,7 +382,7 @@ void GridRouter::exact_index_add(int net) {
             const double qhw = (nar ? w_def_ : q.w) * 0.5;
             if (o_via) {
                 if (partial_vias_active_) {
-                    partial_exact_via_add(net, c, j, ux, uy, ul, qhw);
+                    partial_exact_via_add(net, c, j, ux, uy, ul, is_stack_mid(c, j) ? 0.0 : qhw);
                 } else {
                     const int bx = ux >> sh, by = uy >> sh;
                     const uint32_t bidx =

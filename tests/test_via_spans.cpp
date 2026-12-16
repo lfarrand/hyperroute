@@ -511,6 +511,8 @@ TEST_CASE("stacked vs staggered micro-via enforcement and stack depth limits", "
     }
 
     SECTION("off-center micro-via below min_stagger_um is rejected; >= min_stagger_um accepted") {
+        // Keep hole_to_hole_um below min_stagger_um so min_stagger_um=250 is the binding tightening floor.
+        o.hole_to_hole_um = 100.0;
         RouteResult r;
         r.nets.resize(2);
         r.nets[0].vias.push_back({u01, xy});
@@ -541,6 +543,7 @@ TEST_CASE("stacked vs staggered micro-via enforcement and stack depth limits", "
     }
 
     SECTION("stacking forbidden rejects concentric L0-L1 + L1-L2 and enforces stagger against fixed micro-via") {
+        o.hole_to_hole_um = 100.0;
         b.via_span_rules.allow_stacked_microvias = false;
         RouteResult r;
         r.nets.resize(2);
@@ -858,6 +861,7 @@ TEST_CASE("span-aware edge cases: DrillPairRule micro limits, static obstacles, 
         CHECK(has_issue_code(validate_via_span_rules(b), "microvia_stack_depth"));
 
         // Routed pair staggered below DrillPairRule's 260 um floor is rejected, >= 260 accepted.
+        o.hole_to_hole_um = 100.0;
         b.fixed_vias.clear();
         RouteResult r;
         r.nets.resize(2);
@@ -1000,6 +1004,17 @@ std::string find_kicad_cli() {
         if (fs::exists(p, ec)) return p;
     }
     return {};
+}
+
+bool require_live_kicad() {
+#ifdef _WIN32
+    char buf[16]{};
+    const DWORD n = GetEnvironmentVariableA("KR_REQUIRE_LIVE", buf, static_cast<DWORD>(sizeof(buf)));
+    return n > 0 && buf[0] == '1';
+#else
+    const char* v = std::getenv("KR_REQUIRE_LIVE");
+    return v != nullptr && v[0] == '1';
+#endif
 }
 
 Board make_blind_above_bottom_board(bool use_microvia) {
@@ -1508,8 +1523,29 @@ TEST_CASE("native KiCad (via blind/micro ...) write-back round-trips losslessly 
         CHECK(v.end_layer == "In1.Cu");
     }
 
+    // 3. Through-via conversion and out-of-range padstack rejection in make_kicad_via() (R2 #1).
+    {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "SIG_TOP", 200, 150);
+        const int ps_th2 = add_via_padstack(b, "TH_FULL", 600, 300, ViaKind::Through, 0, 3);
+        const KiCadVia v_th = make_kicad_via(b, n0, ps_th2, {1000, 2000}, /*flip_y=*/true);
+        CHECK(v_th.via_type == "through");
+        CHECK(v_th.start_layer == "F.Cu");
+        CHECK(v_th.end_layer == "B.Cu");
+        CHECK(v_th.position_um.y == -2000.0);
+
+        CHECK_THROWS_AS(make_kicad_via(b, n0, -1, {500, 500}, /*flip_y=*/false), std::invalid_argument);
+        CHECK_THROWS_AS(make_kicad_via(b, n0, 99, {500, 500}, /*flip_y=*/false), std::invalid_argument);
+    }
+
     const std::string kicad_cli = find_kicad_cli();
-    if (!kicad_cli.empty()) {
+    if (kicad_cli.empty()) {
+        if (require_live_kicad()) {
+            FAIL("KR_REQUIRE_LIVE=1 but kicad-cli was not found");
+        } else {
+            SKIP("kicad-cli not found; skipping live KiCad DRC check (set KR_REQUIRE_LIVE=1 to require)");
+        }
+    } else {
         namespace fs = std::filesystem;
         const fs::path tmp = fs::temp_directory_path() / "hr_test_via_spans_drc";
         std::error_code ec;
@@ -1548,23 +1584,6 @@ TEST_CASE("native KiCad (via blind/micro ...) write-back round-trips losslessly 
         CHECK(rpt.find("\"violations\": []") != std::string::npos);
         CHECK(rpt.find("\"unconnected_items\": []") != std::string::npos);
         fs::remove_all(tmp, ec);
-    }
-
-    // 3. Through-via and out-of-range padstack fallback in make_kicad_via().
-    {
-        Board b = make_multilayer_board(4);
-        const int n0 = add_net(b, "SIG_TOP", 200, 150);
-        const int ps_th2 = add_via_padstack(b, "TH_FULL", 600, 300, ViaKind::Through, 0, 3);
-        const KiCadVia v_th = make_kicad_via(b, n0, ps_th2, {1000, 2000}, /*flip_y=*/true);
-        CHECK(v_th.via_type == "through");
-        CHECK(v_th.start_layer == "F.Cu");
-        CHECK(v_th.end_layer == "B.Cu");
-        CHECK(v_th.position_um.y == -2000.0);
-
-        const KiCadVia v_fb = make_kicad_via(b, n0, -1, {500, 500}, /*flip_y=*/false);
-        CHECK(v_fb.start_layer == "F.Cu");
-        CHECK(v_fb.end_layer == "B.Cu");
-        CHECK(v_fb.span_layers.size() == 4);
     }
 }
 
@@ -1861,26 +1880,8 @@ TEST_CASE("PR #246 review regressions: native KiCad via conversion and write_ses
     CHECK(rt.vias[2].backdrill_end_layer == "B.Cu");
     CHECK(rt.vias[2].backdrill_size_um == 350.0);
 
-    // Live KiCad 10.0.8 syntax validation of (filling yes), (capping yes), and (backdrill ...).
-    const std::string kicad_cli = find_kicad_cli();
-    if (!kicad_cli.empty()) {
-        namespace fs = std::filesystem;
-        const fs::path tmp = fs::temp_directory_path() / "hr_test_via_spans_native_meta";
-        std::error_code ec;
-        fs::create_directories(tmp, ec);
-        const fs::path pcb_file = tmp / "meta.kicad_pcb";
-        const fs::path rpt_file = tmp / "drc.json";
-        {
-            std::ofstream out(pcb_file, std::ios::binary);
-            out << out_pcb;
-        }
-        const std::string cmd = "\"" + kicad_cli + "\" pcb drc --severity-error --format json --output \"" +
-                                rpt_file.string() + "\" \"" + pcb_file.string() + "\"";
-        CHECK(run_hidden_command(cmd) == 0);
-        fs::remove_all(tmp, ec);
-    }
-
     // #5: write_ses() honors explicit layer_from/layer_to even when legacy top == bot == 0.
+    // R2 #12: write_ses() rejects backdrilled vias rather than silently downgrading them to blind vias.
     Board sb = make_multilayer_board(4);
     const int sn = add_net(sb, "SNET", 200, 150);
     ViaPadstack vp_explicit;
@@ -1903,6 +1904,38 @@ TEST_CASE("PR #246 review regressions: native KiCad via conversion and write_ses
     CHECK(ses_txt.find("(shape (circle F.Cu 3000 0 0))") != std::string::npos);
     CHECK(ses_txt.find("(shape (circle In1.Cu 3000 0 0))") != std::string::npos);
     CHECK(ses_txt.find("(shape (circle In2.Cu") == std::string::npos);
+
+    const int ps_bd_ses = add_via_padstack(sb, "BD_SES_0_3", 500, 250, ViaKind::Through, 0, 3, false, 2, 3);
+    RouteResult sr_bd;
+    sr_bd.nets.resize(1);
+    sr_bd.nets[static_cast<std::size_t>(sn)].vias.push_back({ps_bd_ses, {6000, 6000}});
+    std::ostringstream ses_bd_os;
+    CHECK_THROWS_AS(write_ses(ses_bd_os, sb, sr_bd, "bd.ses", "bd.dsn"), std::invalid_argument);
+
+    // Live KiCad 10.0.8 syntax validation of (filling yes), (capping yes), and (backdrill ...) (R2 #15).
+    const std::string kicad_cli = find_kicad_cli();
+    if (kicad_cli.empty()) {
+        if (require_live_kicad()) {
+            FAIL("KR_REQUIRE_LIVE=1 but kicad-cli was not found");
+        } else {
+            SKIP("kicad-cli not found; skipping live KiCad native via-metadata check (set KR_REQUIRE_LIVE=1 to require)");
+        }
+    } else {
+        namespace fs = std::filesystem;
+        const fs::path tmp = fs::temp_directory_path() / "hr_test_via_spans_native_meta";
+        std::error_code ec;
+        fs::create_directories(tmp, ec);
+        const fs::path pcb_file = tmp / "meta.kicad_pcb";
+        const fs::path rpt_file = tmp / "drc.json";
+        {
+            std::ofstream out(pcb_file, std::ios::binary);
+            out << out_pcb;
+        }
+        const std::string cmd = "\"" + kicad_cli + "\" pcb drc --severity-error --format json --output \"" +
+                                rpt_file.string() + "\" \"" + pcb_file.string() + "\"";
+        CHECK(run_hidden_command(cmd) == 0);
+        fs::remove_all(tmp, ec);
+    }
 }
 
 TEST_CASE("PR #246 review regressions: router_grid span, drill, stack, and class rules (#6-#10)",
@@ -1943,7 +1976,7 @@ TEST_CASE("PR #246 review regressions: router_grid span, drill, stack, and class
         add_smd_pad(b, n0, "U2", "1", 1, {17000, 6000}, 300);
         b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
         const int ps_bd = add_via_padstack(b, "TH_BD_2_3", 500, 250, ViaKind::Through, 0, 3, false, 2, 3);
-        b.nets[0].via = -1;
+        b.nets[0].via = ps_bd;
         b.via_span_rules.backdrill_allowed = true;
 
         RouterOptions opt = clean_opts();
@@ -2128,5 +2161,655 @@ TEST_CASE("PR #246 review regressions: cleanup, self_check, same-net copper over
         for (std::size_t i = 0; i < r.nets[0].vias.size(); ++i)
             for (std::size_t j = i + 1; j < r.nets[0].vias.size(); ++j)
                 CHECK(norm(r.nets[0].vias[i].pos - r.nets[0].vias[j].pos) >= 800.0 - 1e-3);
+    }
+}
+
+TEST_CASE("PR #246 Round-2 review regressions: fixed spans, fanout, drills, hole-to-hole, stagger, backdrill (#2-#8)",
+          "[via_spans][router]") {
+    SECTION("R2 #2: foreign fixed F.Cu-In1.Cu via does not block B.Cu tracks or In2.Cu-B.Cu landings") {
+        Board b = make_multilayer_board(4);
+        const int nBot = add_net(b, "BOT_NET", 200, 150);
+        const int nTop = add_net(b, "TOP_FIXED", 200, 150);
+        add_smd_pad(b, nBot, "U1", "1", 2, {3000, 6000}, 300);   // In2.Cu
+        add_smd_pad(b, nBot, "U2", "1", 3, {17000, 6000}, 300);  // B.Cu
+        // Narrow horizontal corridor on In2.Cu & B.Cu around y=6000; place foreign fixed F.Cu-In1.Cu
+        // blind via squarely on the corridor centerline (10000, 6000).
+        b.keepouts.push_back({Keepout::Kind::All, 2, Shape::rect(0, 0, 20000, 5200)});
+        b.keepouts.push_back({Keepout::Kind::All, 2, Shape::rect(0, 6800, 20000, 12000)});
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 5200)});
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 6800, 20000, 12000)});
+
+        const int bl_top = add_via_padstack(b, "BL_0_1", 500, 200, ViaKind::Blind, 0, 1);
+        const int bl_bot = add_via_padstack(b, "BL_2_3", 300, 120, ViaKind::Blind, 2, 3);
+        b.fixed_vias.push_back({nTop, bl_top, {10000, 6000}});
+        b.nets[static_cast<std::size_t>(nBot)].via = -1;
+        (void)bl_bot;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, nBot));
+    }
+
+    SECTION("R2 #3: plane-fanout net with net.via == -1 fans out using legal partial vias") {
+        Board b = make_multilayer_board(4);
+        const int nGnd = add_net(b, "GND", 200, 150);
+        b.nets[static_cast<std::size_t>(nGnd)].via = -1;  // no assigned through via
+        add_smd_pad(b, nGnd, "U1", "1", 0, {6000, 6000}, 300);
+        add_smd_pad(b, nGnd, "U2", "1", 0, {14000, 6000}, 300);
+        Plane pl;
+        pl.net = nGnd;
+        pl.layer = 1;  // In1.Cu plane
+        pl.outline = {{1000, 1000}, {19000, 1000}, {19000, 11000}, {1000, 11000}};
+        b.planes.push_back(pl);
+        add_via_padstack(b, "UV_0_1", 260, 100, ViaKind::Micro, 0, 1);
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        opt.skip_nets = {"GND"};
+        opt.plane_fanout_um = 2500.0;
+        RouteResult r = route_board(b, opt);
+        CHECK(r.connections_routed == 2);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(r.microvias_placed >= 2);
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+
+    SECTION("R2 #4: unknown-drill (drill == 0) via padstack is rejected in allow_partial_vias mode") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "NO_DRILL_NET", 200, 150);
+        add_smd_pad(b, n0, "U1", "1", 0, {3000, 6000}, 300);
+        add_smd_pad(b, n0, "U2", "1", 1, {17000, 6000}, 300);
+        add_via_padstack(b, "BL_ZERO_DRILL", 300, 0, ViaKind::Blind, 0, 1);
+        b.nets[0].via = -1;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        CHECK(r.connections_routed == 0);
+        CHECK(r.nets[0].vias.empty());
+    }
+
+    SECTION("R2 #5: dimensioned through padstack with default unset top == bot == 0 remains usable") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "UNSET_LEGACY_TH", 200, 150);
+        add_smd_pad(b, n0, "U1", "1", 0, {3000, 6000}, 300);
+        add_smd_pad(b, n0, "U2", "1", 3, {17000, 6000}, 300);
+        ViaPadstack vp;
+        vp.name = "TH_UNSET_BOUNDS";
+        vp.diameter = 500;
+        vp.drill = 250;
+        vp.top = 0;
+        vp.bot = 0;  // unset legacy bounds -> full-stack through copper
+        vp.kind = ViaKind::Through;
+        vp.layer_from = -1;
+        vp.layer_to = -1;
+        b.vias.push_back(vp);
+        b.nets[0].via = 0;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+    }
+
+    SECTION("R2 #6: large hole_to_hole_um does not falsely block legal nearby tracks while separating foreign vias") {
+        Board b = make_multilayer_board(4);
+        const int nVia = add_net(b, "VIA_A", 200, 150);
+        const int nTrk = add_net(b, "TRK_PASS", 200, 150);
+        const int nViaB = add_net(b, "VIA_B", 200, 150);
+        // VIA_A must place its 200/100 um blind via near (10000, 6000).
+        add_smd_pad(b, nVia, "A1", "1", 0, {9000, 6000}, 260);
+        add_smd_pad(b, nVia, "A2", "1", 1, {11000, 6000}, 260);
+        // TRK_PASS must run on F.Cu in a narrow channel at y=6500 (500 um from VIA_A -> clears 200um track + 100um via_r + 150um c = 350um,
+        // and clears 100um track_r + 50um drill_r + 200um hole_c = 350um, but would be blocked if hole_to_hole_um=1000 inflated pv.stamp_r!).
+        add_smd_pad(b, nTrk, "T1", "1", 0, {4000, 6500}, 260);
+        add_smd_pad(b, nTrk, "T2", "1", 0, {16000, 6500}, 260);
+        b.keepouts.push_back({Keepout::Kind::All, 0, Shape::rect(0, 6900, 20000, 12000)});
+        // VIA_B also transitions F.Cu -> In1.Cu and must stay >= 100 + 1000 = 1100 um from VIA_A's via.
+        add_smd_pad(b, nViaB, "B1", "1", 0, {9000, 4500}, 260);
+        add_smd_pad(b, nViaB, "B2", "1", 1, {11000, 4500}, 260);
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
+
+        const int bl = add_via_padstack(b, "BL_200_100", 200, 100, ViaKind::Blind, 0, 1);
+        for (auto& net : b.nets) net.via = bl;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.hole_clearance_um = 200.0;
+        opt.hole_to_hole_um = 1000.0;
+        opt.allow_partial_vias = true;
+        opt.self_check = true;
+        RouteResult r = route_board(b, opt);
+        CHECK(r.connections_routed == 3);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(r.work.self_check.occupancy == 0);
+        CHECK(r.work.self_check.site_maps == 0);
+        CHECK(r.work.self_check.net_boxes == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        for (const auto& va : r.nets[static_cast<std::size_t>(nVia)].vias)
+            for (const auto& vb : r.nets[static_cast<std::size_t>(nViaB)].vias)
+                CHECK(norm(va.pos - vb.pos) >= 1100.0 - 1e-3);
+    }
+
+    SECTION("R2 #7: unset min_stagger_um applies hole_to_hole_um fallback against fixed adjacent micro-via") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "STAG_FIX", 180, 120);
+        const int u01 = add_via_padstack(b, "U01", 200, 100, ViaKind::Micro, 0, 1);
+        const int u12 = add_via_padstack(b, "U12", 200, 100, ViaKind::Micro, 1, 2);
+        b.fixed_vias.push_back({n0, u01, {10000, 6000}});
+        b.via_span_rules.allow_stacked_microvias = false;
+        b.via_span_rules.min_stagger_um = 0.0;  // unset -> fallback max(200, 100 + 250) = 350 um
+
+        RouterOptions opt = clean_opts();
+        opt.hole_to_hole_um = 250.0;
+
+        // Direct verifier check: 250 um spacing fails, 350 um passes.
+        RouteResult r250;
+        r250.nets.resize(1);
+        r250.nets[0].vias.push_back({u12, {10250, 6000}});
+        CHECK(!verify_routes(b, r250, opt).empty());
+
+        RouteResult r350;
+        r350.nets.resize(1);
+        r350.nets[0].vias.push_back({u12, {10350, 6000}});
+        CHECK(verify_routes(b, r350, opt).empty());
+
+        // End-to-end router check: routed U12 stays >= 350 um from fixed U01.
+        add_smd_pad(b, n0, "P1", "1", 1, {9500, 6000}, 240);
+        add_smd_pad(b, n0, "P2", "1", 2, {12000, 6000}, 240);
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
+        b.nets[0].via = -1;
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult rr = route_board(b, opt);
+        REQUIRE(rr.connections_routed == 1);
+        CHECK(rr.nets_dropped_by_verifier == 0);
+        CHECK(verify_routes(b, rr, opt).empty());
+        for (const auto& rv : rr.nets[0].vias) CHECK(norm(rv.pos - Vec2{10000, 6000}) >= 350.0 - 1e-3);
+    }
+
+    SECTION("R2 #8: backdrilled via avoids same-net fixed B.Cu copper and later same-net tracks avoid removed layers") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "BD_NET", 200, 150);
+        // Pad 0 on F.Cu, Pad 1 on In1.Cu; same-net fixed wire sits on B.Cu across x=[7000..11000], y=6000.
+        add_smd_pad(b, n0, "U1", "1", 0, {5000, 6000}, 300);
+        add_smd_pad(b, n0, "U2", "1", 1, {15000, 6000}, 300);
+        b.fixed_wires.push_back({n0, 3, 400, {{7000, 6000}, {11000, 6000}}});
+        // Add a 3rd pad on B.Cu at (16000, 8000) and a 4th pad on B.Cu at (4000, 8000) to force a
+        // later same-net B.Cu connection that must route around any backdrilled via's removed B.Cu footprint.
+        add_smd_pad(b, n0, "U3", "1", 3, {16000, 8000}, 300);
+        add_smd_pad(b, n0, "U4", "1", 3, {4000, 8000}, 300);
+        // Only a backdrilled 0-3 (backdrill 2-3, eff 0-1) via connects F.Cu to In1.Cu, plus a blind 1-3 for B.Cu.
+        const int bd = add_via_padstack(b, "BD_03_23", 400, 200, ViaKind::Through, 0, 3, false, 2, 3);
+        add_via_padstack(b, "BL_1_3", 400, 200, ViaKind::Blind, 1, 3);
+        b.nets[0].via = bd;
+        b.via_span_rules.backdrill_allowed = true;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        CHECK(r.connections_routed == 3);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(validate_via_span_rules(b, r).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+    }
+}
+
+TEST_CASE("PR #246 Round-2 review regressions: atomic micro-via stacks, barrel targets, spatial index, prev_via (#9-#14)",
+          "[via_spans][router]") {
+    SECTION("R2 #9: stacked micro-via (UV_0_1 + UV_1_2) crosses In1.Cu WireKeepout with zero intermediate track stamp") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "STACK_WIREKO", 200, 150);
+        add_smd_pad(b, n0, "U1", "1", 0, {3000, 6000}, 300);   // F.Cu
+        add_smd_pad(b, n0, "U2", "1", 2, {17000, 6000}, 300);  // In2.Cu
+        // Full-board WireKeepout on In1.Cu forbids ANY track on In1.Cu (only concentric micro-via
+        // stacking is legal!), and full-board All keepout on B.Cu forbids through-vias.
+        b.keepouts.push_back({Keepout::Kind::Wire, 1, Shape::rect(0, 0, 20000, 12000)});
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
+        add_via_padstack(b, "UV_0_1", 240, 100, ViaKind::Micro, 0, 1);
+        add_via_padstack(b, "UV_1_2", 240, 100, ViaKind::Micro, 1, 2);
+        b.via_span_rules.allow_stacked_microvias = true;
+        b.via_span_rules.max_stacked_microvias = 2;
+        b.nets[0].via = -1;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        opt.self_check = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(r.microvias_placed >= 2);
+        CHECK(r.work.self_check.occupancy == 0);
+        CHECK(r.work.self_check.site_maps == 0);
+        CHECK(r.work.self_check.net_boxes == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(validate_via_span_rules(b, r).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+
+        // Also test the ascending layer direction (source on F.Cu, target on In2.Cu -> l0 < l1).
+        Board b_asc = make_multilayer_board(4);
+        const int n_asc = add_net(b_asc, "STACK_ASC", 200, 150);
+        add_smd_pad(b_asc, n_asc, "U2", "1", 2, {17000, 6000}, 300);  // pad 0 (tree root) on In2.Cu
+        add_smd_pad(b_asc, n_asc, "U1", "1", 0, {3000, 6000}, 300);   // pad 1 (A* source) on F.Cu
+        b_asc.keepouts.push_back({Keepout::Kind::Wire, 1, Shape::rect(0, 0, 20000, 12000)});
+        b_asc.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
+        add_via_padstack(b_asc, "UV_0_1", 240, 100, ViaKind::Micro, 0, 1);
+        add_via_padstack(b_asc, "UV_1_2", 240, 100, ViaKind::Micro, 1, 2);
+        b_asc.via_span_rules.allow_stacked_microvias = true;
+        b_asc.via_span_rules.max_stacked_microvias = 2;
+        b_asc.nets[0].via = -1;
+        RouterOptions opt_asc = opt;
+        opt_asc.prune_unroutable = true;
+        RouteResult r_asc = route_board(b_asc, opt_asc);
+        REQUIRE(r_asc.connections_routed == 1);
+        CHECK(r_asc.microvias_placed >= 2);
+        CHECK(verify_routes(b_asc, r_asc, opt_asc).empty());
+        CHECK(krtest::copper_connected(b_asc, r_asc, 0));
+    }
+
+    SECTION("R2 #10: cheaper non-stackable BL_0_1 never dominates and hides legal UV_0_1 + UV_1_2 stack") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "NO_DOM_STACK", 200, 150);
+        add_smd_pad(b, n0, "U1", "1", 0, {3000, 6000}, 300);   // F.Cu
+        add_smd_pad(b, n0, "U2", "1", 2, {17000, 6000}, 300);  // In2.Cu
+        // In1.Cu is completely blocked for planar tracks by a WireKeepout; B.Cu blocked for through-vias.
+        // BL_0_1 is cheaper than UV_0_1, so without atomic stack transitions BL_0_1 would dominate In1.Cu!
+        b.keepouts.push_back({Keepout::Kind::Wire, 1, Shape::rect(0, 0, 20000, 12000)});
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
+        add_via_padstack(b, "BL_0_1", 320, 140, ViaKind::Blind, 0, 1);
+        add_via_padstack(b, "UV_0_1", 240, 100, ViaKind::Micro, 0, 1);
+        add_via_padstack(b, "UV_1_2", 240, 100, ViaKind::Micro, 1, 2);
+        b.via_span_rules.allow_stacked_microvias = true;
+        b.via_span_rules.max_stacked_microvias = 2;
+        b.nets[0].via = -1;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        opt.blind_via_cost_mult = 0.5;   // cheaper than micro-via!
+        opt.microvia_cost_mult = 1.5;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(r.microvias_placed >= 2);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(validate_via_span_rules(b, r).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+    }
+
+    SECTION("R2 #11: intermediate-layer pad joins existing committed via barrel directly") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "BARREL_JOIN", 200, 150);
+        // Pads 0 (F.Cu) and 1 (B.Cu) force a single through-via inside a tiny 1-cell keepout window
+        // at (10000, 6000). Pad 2 on In1.Cu can ONLY reach the net by tapping that barrel on In1.Cu!
+        add_smd_pad(b, n0, "P0", "1", 0, {4000, 6000}, 300);
+        add_smd_pad(b, n0, "P1", "1", 3, {16000, 6000}, 300);
+        add_smd_pad(b, n0, "P2", "1", 1, {10000, 9500}, 300);
+        // ViaKeepout everywhere on the board except a small pocket around (10000, 6000) so only ONE via fits.
+        b.keepouts.push_back({Keepout::Kind::Via, -1, Shape::rect(0, 0, 9500, 12000)});
+        b.keepouts.push_back({Keepout::Kind::Via, -1, Shape::rect(10500, 0, 20000, 12000)});
+        b.keepouts.push_back({Keepout::Kind::Via, -1, Shape::rect(9500, 0, 10500, 5500)});
+        b.keepouts.push_back({Keepout::Kind::Via, -1, Shape::rect(9500, 6500, 10500, 12000)});
+
+        const int th = add_via_padstack(b, "TH_0_3", 400, 200, ViaKind::Through, 0, 3);
+        b.nets[0].via = th;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 2);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(r.nets[0].vias.size() == 1);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+    }
+
+    SECTION("R2 #13 & #14: spatial-block partial via index + O(vias) prev_via_node chain stay exact in flat and paged modes") {
+        Board b = make_multilayer_board(4);
+        const int uv01 = add_via_padstack(b, "UV01", 240, 100, ViaKind::Micro, 0, 1);
+        const int uv12 = add_via_padstack(b, "UV12", 240, 100, ViaKind::Micro, 1, 2);
+        const int uv23 = add_via_padstack(b, "UV23", 240, 100, ViaKind::Micro, 2, 3);
+        (void)uv01;
+        (void)uv12;
+        (void)uv23;
+        // Multi-net serpentine barriers forcing multiple layer hops along long paths.
+        b.keepouts.push_back({Keepout::Kind::All, 0, Shape::rect(6000, 0, 6500, 12000)});
+        b.keepouts.push_back({Keepout::Kind::All, 1, Shape::rect(10000, 0, 10500, 12000)});
+        b.keepouts.push_back({Keepout::Kind::All, 2, Shape::rect(14000, 0, 14500, 12000)});
+        for (int i = 0; i < 6; ++i) {
+            const int ni = add_net(b, "SP_" + std::to_string(i), 180, 140);
+            b.nets[static_cast<std::size_t>(ni)].via = -1;
+            add_smd_pad(b, ni, "L", std::to_string(i + 1), 0, {2500.0, 2000.0 + i * 1600.0}, 260);
+            add_smd_pad(b, ni, "R", std::to_string(i + 1), 3, {17500.0, 2000.0 + i * 1600.0}, 260);
+        }
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 2;
+        opt.allow_partial_vias = true;
+        opt.self_check = true;
+        RouteResult r_flat = route_board(b, opt);
+        CHECK(r_flat.connections_routed == 6);
+        CHECK(r_flat.nets_dropped_by_verifier == 0);
+        CHECK(r_flat.work.self_check.occupancy == 0);
+        CHECK(r_flat.work.self_check.site_maps == 0);
+        CHECK(r_flat.work.self_check.net_boxes == 0);
+        CHECK(verify_routes(b, r_flat, opt).empty());
+
+        RouterOptions opt_paged = opt;
+        opt_paged.force_paged_scratch = true;
+        RouteResult r_paged = route_board(b, opt_paged);
+        CHECK(r_paged.scratch_tiles.scratch_mode == "paged");
+        CHECK(r_paged.expansions == r_flat.expansions);
+        CHECK(r_paged.work.self_check.occupancy == 0);
+        CHECK(r_paged.work.self_check.site_maps == 0);
+        CHECK(r_paged.work.self_check.net_boxes == 0);
+        CHECK(verify_routes(b, r_paged, opt_paged).empty());
+    }
+}
+
+TEST_CASE("PR #246 Round-2b review regressions: incremental spans, backdrill span_layers, legacy top/bot, 32-bit index, stagger tightening (#16-#25)",
+          "[via_spans][router][kicad_pcb]") {
+    SECTION("R2b #1: incremental add_existing_terms uses resolved fixed-via span, never fake B.Cu target") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "INC_PARTIAL", 200, 150);
+        add_smd_pad(b, n0, "U1", "1", 0, {5000, 6000}, 300);   // F.Cu
+        add_smd_pad(b, n0, "U2", "1", 3, {12000, 6000}, 300);  // B.Cu
+        const int ps_th = add_via_padstack(b, "TH_0_3", 450, 200, ViaKind::Through, 0, 3);
+        // Fixed via uses TH_0_3 padstack (top=0, bot=3) with per-instance span override 0-1 (F.Cu-In1.Cu).
+        // Existing wire connects U1 on F.Cu to the fixed via at (8000, 6000).
+        b.fixed_wires.push_back({n0, 0, 200, {{5000, 6000}, {8000, 6000}}});
+        FixedVia fv;
+        fv.net = n0;
+        fv.padstack = ps_th;
+        fv.pos = {8000, 6000};
+        fv.kind = ViaKind::Blind;
+        fv.layer_from = 0;
+        fv.layer_to = 1;
+        b.fixed_vias.push_back(fv);
+        // Block ALL vias everywhere on the board: U2 (on B.Cu) CANNOT connect to the 0-1 fixed via!
+        b.keepouts.push_back({Keepout::Kind::Via, -1, Shape::rect(0, 0, 20000, 12000)});
+        b.nets[0].via = ps_th;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.incremental = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        // Must NOT falsely report connected by terminating on a nonexistent B.Cu barrel at (8000, 6000)!
+        CHECK(r.connections_routed == 0);
+        CHECK(!krtest::copper_connected(b, r, 0, /*existing=*/true));
+
+        // Also test padstack-level blind fixed via (no per-instance override) with a pad on In1.Cu:
+        // incremental terms expose In1.Cu (electrical span 0-1) so U2_IN1 connects directly!
+        Board b2 = make_multilayer_board(4);
+        const int n2 = add_net(b2, "INC_BLIND_PS", 200, 150);
+        add_smd_pad(b2, n2, "U1", "1", 0, {5000, 6000}, 300);
+        add_smd_pad(b2, n2, "U2", "1", 1, {12000, 6000}, 300);
+        const int ps_bl = add_via_padstack(b2, "BL_0_1", 450, 200, ViaKind::Blind, 0, 1);
+        b2.fixed_wires.push_back({n2, 0, 200, {{5000, 6000}, {8000, 6000}}});
+        b2.fixed_vias.push_back({n2, ps_bl, {8000, 6000}});
+        b2.keepouts.push_back({Keepout::Kind::Via, -1, Shape::rect(0, 0, 20000, 12000)});
+        b2.nets[0].via = -1;
+        RouteResult r2 = route_board(b2, opt);
+        CHECK(r2.connections_routed == 1);
+        CHECK(verify_routes(b2, r2, opt).empty());
+        CHECK(krtest::copper_connected(b2, r2, 0, /*existing=*/true));
+    }
+
+    SECTION("R2b #2 & #3: backdrill shortens KiCadVia::span_layers and make_kicad_via matches write_ses legacy top<bot") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "SIG_META", 200, 150);
+        const int ps_bd = add_via_padstack(b, "BD_03_23", 500, 250, ViaKind::Through, 0, 3, false, 2, 3);
+        KiCadVia v_bd = make_kicad_via(b, n0, ps_bd, {5000, 6000}, /*flip_y=*/false);
+        CHECK(v_bd.via_type == "through");
+        CHECK(v_bd.start_layer == "F.Cu");
+        CHECK(v_bd.end_layer == "B.Cu");
+        CHECK(v_bd.backdrill_start_layer == "In2.Cu");
+        CHECK(v_bd.backdrill_end_layer == "B.Cu");
+        // Electrical copper span_layers must be shortened to F.Cu & In1.Cu only!
+        REQUIRE(v_bd.span_layers.size() == 2);
+        CHECK(v_bd.span_layers[0] == "F.Cu");
+        CHECK(v_bd.span_layers[1] == "In1.Cu");
+
+        // Round-trip through read_kicad_pcb() must ALSO shorten span_layers to F.Cu & In1.Cu!
+        const std::string base_text =
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+            "\t(layers\n"
+            "\t\t(0 \"F.Cu\" signal)\n"
+            "\t\t(1 \"In1.Cu\" signal)\n"
+            "\t\t(2 \"In2.Cu\" signal)\n"
+            "\t\t(31 \"B.Cu\" signal)\n"
+            "\t)\n"
+            "\t(net 0 \"\")\n"
+            "\t(net 1 \"SIG_META\")\n"
+            ")\n";
+        KiCadPcb base = read_kicad_pcb(base_text);
+        KiCadEditSet edits;
+        edits.add_vias.push_back(v_bd);
+        const KiCadPcb rt = read_kicad_pcb(base.write_with_edits(edits));
+        REQUIRE(rt.vias.size() == 1);
+        CHECK(rt.vias[0].start_layer == "F.Cu");
+        CHECK(rt.vias[0].end_layer == "B.Cu");
+        CHECK(rt.vias[0].backdrill_start_layer == "In2.Cu");
+        CHECK(rt.vias[0].backdrill_end_layer == "B.Cu");
+        REQUIRE(rt.vias[0].span_layers.size() == 2);
+        CHECK(rt.vias[0].span_layers[0] == "F.Cu");
+        CHECK(rt.vias[0].span_layers[1] == "In1.Cu");
+
+        // R2b #3: legacy DSN partial-span padstack (kind=Through, layer_from/to=-1, top=0, bot=1)
+        // matches write_ses() as a F.Cu-In1.Cu blind via, while default 0/0 remains full-stack through.
+        ViaPadstack vp_leg;
+        vp_leg.name = "DSN_LEG_0_1";
+        vp_leg.diameter = 320;
+        vp_leg.drill = 140;
+        vp_leg.top = 0;
+        vp_leg.bot = 1;
+        vp_leg.kind = ViaKind::Through;
+        vp_leg.layer_from = -1;
+        vp_leg.layer_to = -1;
+        b.vias.push_back(vp_leg);
+        const int ps_leg = static_cast<int>(b.vias.size()) - 1;
+        const KiCadVia v_leg = make_kicad_via(b, n0, ps_leg, {8000, 6000}, /*flip_y=*/false);
+        CHECK(v_leg.via_type == "blind");
+        CHECK(v_leg.start_layer == "F.Cu");
+        CHECK(v_leg.end_layer == "In1.Cu");
+        REQUIRE(v_leg.span_layers.size() == 2);
+
+        ViaPadstack vp_def00;
+        vp_def00.name = "DEF_0_0";
+        vp_def00.diameter = 500;
+        vp_def00.drill = 250;
+        vp_def00.top = 0;
+        vp_def00.bot = 0;
+        b.vias.push_back(vp_def00);
+        const int ps_def00 = static_cast<int>(b.vias.size()) - 1;
+        const KiCadVia v_def00 = make_kicad_via(b, n0, ps_def00, {9000, 6000}, /*flip_y=*/false);
+        CHECK(v_def00.via_type == "through");
+        CHECK(v_def00.start_layer == "F.Cu");
+        CHECK(v_def00.end_layer == "B.Cu");
+        CHECK(v_def00.span_layers.size() == 4);
+    }
+
+    SECTION("R2b #4: allow_partial_vias + cleanup + via_renegotiate preserves validated padstacks") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "CLN_UV", 200, 150);
+        add_smd_pad(b, n0, "U1", "1", 0, {3000, 6000}, 300);
+        add_smd_pad(b, n0, "U2", "1", 2, {17000, 6000}, 300);
+        b.keepouts.push_back({Keepout::Kind::Wire, 1, Shape::rect(0, 0, 20000, 12000)});
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
+        add_via_padstack(b, "UV_0_1", 240, 100, ViaKind::Micro, 0, 1);
+        add_via_padstack(b, "UV_1_2", 240, 100, ViaKind::Micro, 1, 2);
+        b.via_span_rules.allow_stacked_microvias = true;
+        b.via_span_rules.max_stacked_microvias = 2;
+        b.nets[0].via = -1;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        opt.cleanup = true;
+        opt.via_renegotiate = true;
+        opt.self_check = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(r.microvias_placed >= 2);
+        CHECK(r.work.self_check.occupancy == 0);
+        CHECK(r.work.self_check.site_maps == 0);
+        CHECK(r.work.self_check.net_boxes == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(validate_via_span_rules(b, r).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+    }
+
+    SECTION("R2b #5: net assigned 700/300um through-via cannot borrow another class's 400/200um backdrilled through-via") {
+        Board b = make_multilayer_board(4);
+        const int nPwr = add_net(b, "PWR_BIG", 300, 150);
+        add_smd_pad(b, nPwr, "P1", "1", 0, {3000, 6000}, 400);
+        add_smd_pad(b, nPwr, "P2", "1", 1, {17000, 6000}, 400);
+        const int th_big = add_via_padstack(b, "TH_700", 700, 300, ViaKind::Through, 0, 3);
+        const int bd_small = add_via_padstack(b, "BD_400", 400, 200, ViaKind::Through, 0, 3, false, 2, 3);
+        b.nets[static_cast<std::size_t>(nPwr)].via = th_big;
+        b.via_span_rules.backdrill_allowed = true;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 1);
+        REQUIRE(!r.nets[0].vias.empty());
+        for (const auto& rv : r.nets[0].vias) {
+            CHECK(rv.padstack == th_big);
+            CHECK(rv.padstack != bd_small);
+        }
+    }
+
+    SECTION("R2b #6: 32-bit partial-via transition storage handles padstack indices >= 32768 without overflow") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "HIGH_IDX", 200, 150);
+        add_smd_pad(b, n0, "U1", "1", 0, {3000, 6000}, 300);
+        add_smd_pad(b, n0, "U2", "1", 1, {17000, 6000}, 300);
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
+        // Populate 32,800 dummy zero-diameter padstacks (filtered out) followed by a valid blind via at index 32800.
+        b.vias.resize(32800);
+        const int ps_hi = add_via_padstack(b, "BL_HI_32800", 300, 120, ViaKind::Blind, 0, 1);
+        REQUIRE(ps_hi == 32800);
+        b.nets[0].via = -1;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        REQUIRE(!r.nets[0].vias.empty());
+        CHECK(r.nets[0].vias[0].padstack == 32800);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+    }
+
+    SECTION("R2b #7: min_stagger_um tightens and never relaxes hole_to_hole_um in router and verifier") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "STAG_TIGHT", 180, 120);
+        const int u01 = add_via_padstack(b, "U01", 200, 100, ViaKind::Micro, 0, 1);
+        const int u12 = add_via_padstack(b, "U12", 200, 100, ViaKind::Micro, 1, 2);
+        b.via_span_rules.allow_stacked_microvias = false;
+        b.via_span_rules.min_stagger_um = 200.0;  // smaller than hole-to-hole (100 + 250 = 350 um)!
+
+        RouterOptions opt = clean_opts();
+        opt.hole_to_hole_um = 250.0;
+
+        // Verifier: routed vs routed at 250 um MUST fail (needs >= 350 um); 350 um passes.
+        RouteResult rr_bad;
+        rr_bad.nets.resize(1);
+        rr_bad.nets[0].vias.push_back({u01, {10000, 6000}});
+        rr_bad.nets[0].vias.push_back({u12, {10250, 6000}});
+        CHECK(!verify_routes(b, rr_bad, opt).empty());
+
+        RouteResult rr_ok;
+        rr_ok.nets.resize(1);
+        rr_ok.nets[0].vias.push_back({u01, {10000, 6000}});
+        rr_ok.nets[0].vias.push_back({u12, {10350, 6000}});
+        CHECK(verify_routes(b, rr_ok, opt).empty());
+
+        // Router: staggered F.Cu -> In1.Cu -> In2.Cu must separate U01 and U12 by >= 350 um.
+        add_smd_pad(b, n0, "P1", "1", 0, {3000, 6000}, 260);
+        add_smd_pad(b, n0, "P2", "1", 2, {17000, 6000}, 260);
+        b.keepouts.push_back({Keepout::Kind::All, 3, Shape::rect(0, 0, 20000, 12000)});
+        b.nets[0].via = -1;
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        REQUIRE(r.nets[0].vias.size() >= 2);
+        CHECK(norm(r.nets[0].vias[0].pos - r.nets[0].vias[1].pos) >= 350.0 - 1e-3);
+    }
+
+    SECTION("R2b #8: weighted A* final-path stack-depth re-check blocks 3-deep stacks with fixed micro-vias") {
+        Board b = make_multilayer_board(4);
+        const int n0 = add_net(b, "WEIGHTED_STACK", 180, 140);
+        const int u01 = add_via_padstack(b, "U01", 240, 100, ViaKind::Micro, 0, 1);
+        const int u12 = add_via_padstack(b, "U12", 240, 100, ViaKind::Micro, 1, 2);
+        const int u23 = add_via_padstack(b, "U23", 240, 100, ViaKind::Micro, 2, 3);
+        (void)u12;
+        (void)u23;
+        add_smd_pad(b, n0, "P1", "1", 1, {3000, 6000}, 260);
+        add_smd_pad(b, n0, "P2", "1", 3, {17000, 6000}, 260);
+        add_smd_pad(b, n0, "P3", "1", 2, {10000, 9000}, 260);
+        b.fixed_vias.push_back({n0, u01, {10000, 6000}});
+        b.via_span_rules.allow_stacked_microvias = true;
+        b.via_span_rules.max_stacked_microvias = 2;
+        DrillPairRule mr;
+        mr.kind = ViaKind::Micro;
+        mr.layer_from = 0;
+        mr.layer_to = 1;
+        mr.allow_stacked = true;
+        mr.max_stacked_microvias = 2;
+        b.via_span_rules.drill_pairs = {mr};
+        b.nets[0].via = -1;
+
+        RouterOptions opt = clean_opts();
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.astar_weight = 2.0;  // weighted A* can re-open nodes
+        opt.allow_partial_vias = true;
+        RouteResult r = route_board(b, opt);
+        REQUIRE(r.connections_routed == 2);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(validate_via_span_rules(b, r).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
     }
 }

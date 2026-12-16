@@ -162,10 +162,19 @@ void GridRouter::add_existing_terms(Ctx& cx, int net) {
         for (std::size_t v = 0; v < existing_vias_.size(); ++v) {
             if (existing_.via_group[v] != g) continue;
             const FixedVia& fv = existing_vias_[v];
+            if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) continue;
             const ViaPadstack& ps = b_.vias[static_cast<std::size_t>(fv.padstack)];
+            const bool has_explicit = ps.layer_from >= 0 || ps.layer_to >= 0 || ps.backdrill_from >= 0 ||
+                                      ps.backdrill_to >= 0 || ps.kind != ViaKind::Through;
+            const LayerSpan vspan =
+                (fv.layer_from >= 0 || fv.layer_to >= 0)
+                    ? resolve_via_span(b_, fv)
+                    : ((!has_explicit && ps.top >= 0 && ps.bot > ps.top) ? normalize_span(ps.top, ps.bot)
+                                                                         : effective_via_span(b_, ps));
+            if (!vspan.valid(nl_)) continue;
             Box bb;
             bb.add(fv.pos);
-            for (int l = std::min(ps.top, ps.bot); l <= std::max(ps.top, ps.bot) && l < nl_; ++l)
+            for (int l = vspan.from; l <= vspan.to; ++l)
                 cells(l, bb.inflated(ps.diameter / 2), [&](Vec2 c) { return norm(c - fv.pos) <= ps.diameter / 2 + 1e-6; });
         }
     }

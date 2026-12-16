@@ -214,6 +214,7 @@ struct PartialViaInfo {
     ViaKind kind = ViaKind::Through;
     LayerSpan raw_span;
     LayerSpan eff_span;
+    LayerSpan backdrill_span;  // removed layers when backdrilled ({-1, -1} if none)
     double diameter = 0.0;
     double drill = 0.0;
     bool plugged_or_capped = false;
@@ -224,6 +225,17 @@ struct PartialViaInfo {
     int stamp_class = -1;     // index into GridRouter::via_stamp_classes_
     bool padded = false;
     float cost_mult = 1.0f;
+};
+
+// Plan item 66 (PR 2): atomic via transition for a layer pair (either a single via padstack
+// or a complete legal concentric micro-via stack ordered monotonically from lower to higher layer).
+struct PartialTransition {
+    std::vector<int> hops;     // indices into NetPlan::partial_vias (1 = single via, >= 2 = micro-via stack)
+    LayerSpan union_raw_span;
+    LayerSpan union_eff_span;
+    float cost_mult = 1.0f;    // sum of hop cost_mults
+    double max_diameter = 0.0;
+    double max_drill = 0.0;
 };
 
 struct NetPlan {
@@ -287,10 +299,12 @@ struct NetPlan {
     int on_board = 0;          // pads on the board
     int off_board_conns = 0;   // connections left out of the count because of off-board pads
     bool off(std::size_t k) const { return k < off_board.size() && off_board[k] != 0; }
-    // Plan item 66 (PR 2): legal via padstacks for this net when RouterOptions::allow_partial_vias is on.
-    // `partial_pair_cands[l0 * nl + l1]` (with l0 < l1) lists indices into `partial_vias` in
-    // deterministic preference order (tightest span, lowest cost_mult, smallest dia/drill, padstack index).
+    // Plan item 66 (PR 2): legal via padstacks and atomic transitions (single vias + legal
+    // stacked micro-via chains) for this net when RouterOptions::allow_partial_vias is on.
+    // `partial_pair_cands[l0 * nl + l1]` (with l0 < l1) lists indices into `partial_transitions`
+    // in deterministic preference order.
     std::vector<PartialViaInfo> partial_vias;
+    std::vector<PartialTransition> partial_transitions;
     std::vector<std::vector<int>> partial_pair_cands;
     int partial_via_idx(int padstack) const {
         for (std::size_t i = 0; i < partial_vias.size(); ++i)
@@ -602,6 +616,7 @@ private:
         int pad_index = -1;
         bool is_fixed_via = false;
         ViaKind via_kind = ViaKind::Through;
+        double fixed_via_drill = 0.0;
     };
     std::vector<SpanStaticItem> partial_statics_;
     SpatialIndex partial_sidx_;
@@ -617,9 +632,18 @@ private:
         double qhw = 0.0;
     };
     std::vector<std::vector<PartialExactVia>> partial_exact_vias_by_net_;
+    std::vector<std::vector<PartialExactVia>> partial_exact_via_buckets_;
+    std::vector<uint64_t> partial_exact_via_bits_;
+    std::vector<std::vector<uint32_t>> partial_exact_via_net_buckets_;
     bool net_can_via(int net) const {
         const NetPlan& p = plans_[static_cast<std::size_t>(net)];
         return partial_vias_active_ ? !p.partial_vias.empty() : (p.via >= 0);
+    }
+    bool net_has_partial_via_candidate(int net) const;
+    bool is_stack_mid(const Conn& c, std::size_t k) const {
+        if (!partial_vias_active_ || k == 0 || k + 1 >= c.nodes.size()) return false;
+        const int l = node_l(c.nodes[k]);
+        return node_l(c.nodes[k - 1]) != l && node_l(c.nodes[k + 1]) != l;
     }
     std::size_t partial_pair_index(int l0, int l1) const {
         const int a = std::min(l0, l1), b = std::max(l0, l1);
@@ -645,6 +669,8 @@ private:
     struct Ctx;
     bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
                                     const Ctx* cx = nullptr) const;
+    bool partial_via_only_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
+                                         const Ctx* cx = nullptr) const;
     bool partial_exact_vias_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
                                             double extra_margin, int only_other, const RepairOverlay* ov) const;
     bool partial_exact_vias_seg_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other,
@@ -887,9 +913,19 @@ private:
             int x = 0, y = 0;
             int padstack = -1;
         };
+        struct OwnBackdrill {
+            int x = 0, y = 0;
+            int8_t lo = -1, hi = -1;
+            double r = 0.0;
+        };
+        struct PartialViaMeta {
+            int32_t prev_via_p1 = 0;  // (previous via node index + 1) along A* path; 0 = none
+            int32_t trans_p1 = 0;     // (chosen PartialTransition index + 1) when reached via kDirVia; 0 = unset
+        };
         std::vector<OwnPartialVia> own_partial_vias;
+        std::vector<OwnBackdrill> own_backdrills;
         std::vector<std::pair<std::size_t, int>> bad_partial_sites;  // (2D cell, padstack) blocked in retry loop
-        detail::PagedGrid3D<int16_t> via_ps_choice;                  // per 3D node: (padstack + 1) when reached via kDirVia (0 = unset)
+        detail::PagedGrid3D<PartialViaMeta> via_meta;                // per 3D node partial-via transition & prev-via chain
         std::vector<int> last_path_vias;                             // parallel to last reconstructed `path`
         std::vector<std::size_t> marked_own_nodes;
         std::vector<std::size_t> marked_own_stamp_sites;
@@ -1147,8 +1183,8 @@ private:
             cx.goal_hash = 0;
             cx.hcache_valid = false;
             cx.nodes.recycle_warm(lim.node_retain_bytes, lim.node_high_water_bytes);
-            if (!cx.via_ps_choice.empty())
-                cx.via_ps_choice.recycle_warm(lim.node_retain_bytes / 8, lim.node_high_water_bytes / 8);
+            if (!cx.via_meta.empty())
+                cx.via_meta.recycle_warm(lim.node_retain_bytes / 2, lim.node_high_water_bytes / 2);
         }
         if (cx.sites.allocated_tiles() >= lim.site_recycle_tiles || cx.sites.slab_bytes() > lim.site_high_water_bytes) {
             clear_own_sites(cx);
@@ -1561,6 +1597,7 @@ private:
                             const bool interior = x >= pvc->reach && x < nx_ - pvc->reach && y >= pvc->reach && y < ny_ - pvc->reach;
                             apply_via_span(pvc->rows, x, y, lo, hi, interior);
                         }
+                        if (is_stack_mid(c, k)) continue;  // intermediate micro-via stack landing has no planar track
                     } else if (vc) {
                         const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
                         apply_via_span(vc->rows, x, y, 0, nl_ - 1, interior);
@@ -2178,6 +2215,7 @@ private:
             cx.marked_own_sites.clear();
         }
         cx.own_partial_vias.clear();
+        cx.own_backdrills.clear();
         cx.bad_partial_sites.clear();
         cx.own_hash = 0;
     }
@@ -2187,9 +2225,11 @@ private:
     int partial_via_occ_impl(const Ctx& cx, int net, const PartialViaInfo& pv, int x, int y) const;
     bool partial_via_pair_conflicts(int net, int x1, int y1, const PartialViaInfo& a, int x2, int y2,
                                     const PartialViaInfo& b) const;
-    bool partial_via_own_conflict(const Ctx& cx, int net, int cur_node, int x, int y, const PartialViaInfo& pv) const;
+    bool partial_transition_own_conflict(const Ctx& cx, int net, int cur_node, int x, int y,
+                                         const PartialTransition& tr) const;
     void mark_own_partial_vias(Ctx& cx, int net, const std::vector<int>& path, const std::vector<int>& path_vias) const;
-    int bad_via_in_path_partial(int net, const std::vector<int>& path, const std::vector<int>& path_vias) const;
+    int bad_via_in_path_partial(int net, const std::vector<int>& path, const std::vector<int>& path_vias,
+                                const Ctx* cx = nullptr) const;
     int resolve_path_via_padstack(const NetPlan& p, const std::vector<int>& path, const std::vector<int>& path_vias,
                                   std::size_t k) const;
     bool reject_bad_partial_via(Ctx& cx, int net, const std::vector<int>& path) const;

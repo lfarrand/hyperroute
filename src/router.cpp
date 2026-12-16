@@ -719,12 +719,12 @@ void GridRouter::finish_profile(RouteResult& res) {
             st.recycles += static_cast<long long>(c.forbid.recycle_count());
             st.slab_frees += static_cast<long long>(c.forbid.slab_frees());
             st.warm_reuses += static_cast<long long>(c.forbid.warm_reuses());
-            if (!c.via_ps_choice.empty()) {
-                st.slab_bytes_total += static_cast<long long>(c.via_ps_choice.slab_bytes());
-                st.dir_bytes_total += static_cast<long long>(c.via_ps_choice.dir_bytes());
-                st.recycles += static_cast<long long>(c.via_ps_choice.recycle_count());
-                st.slab_frees += static_cast<long long>(c.via_ps_choice.slab_frees());
-                st.warm_reuses += static_cast<long long>(c.via_ps_choice.warm_reuses());
+            if (!c.via_meta.empty()) {
+                st.slab_bytes_total += static_cast<long long>(c.via_meta.slab_bytes());
+                st.dir_bytes_total += static_cast<long long>(c.via_meta.dir_bytes());
+                st.recycles += static_cast<long long>(c.via_meta.recycle_count());
+                st.slab_frees += static_cast<long long>(c.via_meta.slab_frees());
+                st.warm_reuses += static_cast<long long>(c.via_meta.warm_reuses());
             }
         }
         res.scratch_tiles = st;

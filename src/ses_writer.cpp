@@ -51,11 +51,15 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
     os << "    (library_out\n";
     for (int vi : used_vias) {
         const ViaPadstack& v = b.vias.at(static_cast<std::size_t>(vi));
+        if (v.backdrill_from >= 0 || v.backdrill_to >= 0) {
+            throw std::invalid_argument(
+                "write_ses: padstack '" + v.name +
+                "' uses backdrilling, which Specctra SES cannot represent; use native .kicad_pcb write-back");
+        }
         int l_lo = v.top, l_hi = v.bot;
-        const bool has_explicit = v.layer_from >= 0 || v.layer_to >= 0 || v.kind != ViaKind::Through ||
-                                  v.backdrill_from >= 0 || v.backdrill_to >= 0;
+        const bool has_explicit = v.layer_from >= 0 || v.layer_to >= 0 || v.kind != ViaKind::Through;
         if (has_explicit) {
-            const LayerSpan sp = effective_via_span(b, v);
+            const LayerSpan sp = resolve_via_span(b, v);
             if (sp.valid(nl)) {
                 l_lo = sp.from;
                 l_hi = sp.to;
