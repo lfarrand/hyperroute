@@ -241,6 +241,10 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --target hyperroute kr_tests --parallel 4
+      - name: Verify live KiCad via-span write-back DRC
+        env:
+          KR_REQUIRE_LIVE: "1"
+        run: ./build/tests/kr_tests "[via_spans][kicad_pcb]"
       - name: Route the demos and the rule-fidelity corpus
         # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
         # The corpus boards carry a POWER width and an HV clearance as KiCad custom rules, which
