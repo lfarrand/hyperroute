@@ -103,4 +103,7 @@ bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit);
 double dist_shape_shape(const Shape& s, const Shape& t);
 bool point_in_shape(Vec2 p, const Shape& s);
 
+// Area of the union in square micrometers. Supply solid shapes without holes.
+double solid_union_area(const std::vector<Shape>& solids);
+
 }  // namespace kr

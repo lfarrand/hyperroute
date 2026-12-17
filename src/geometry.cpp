@@ -415,6 +415,79 @@ static double point_interior_depth(Vec2 p, const Shape& h) {
     return 0.0;
 }
 
+// Use Green's theorem on the exposed parts of lines and circular arcs.
+// Split each edge at intersections. Each open interval then has one owner or none.
+double solid_union_area(const std::vector<Shape>& solids) {
+    if (solids.empty()) return 0;
+    std::vector<Box> boxes;
+    for (const auto& s : solids) boxes.push_back(s.bbox());
+    const Vec2 origin{boxes.front().x0, boxes.front().y0};
+    double twice_area = 0;
+    for (std::size_t i = 0; i < solids.size(); ++i) {
+        std::vector<std::size_t> adjacent;
+        for (std::size_t j = 0; j < solids.size(); ++j) {
+            if (i != j && boxes_overlap(boxes[i], boxes[j])) adjacent.push_back(j);
+        }
+        // On a common edge, discard both copies if copper covers both sides.
+        // Otherwise the first shape owns the edge.
+        auto exposed = [&](Vec2 p, Vec2 outward) {
+            for (auto j : adjacent) {
+                if (point_interior_depth(p, solids[j]) > kZeroGap) return false;
+                if (dist_point_solid(p, solids[j]) <= kZeroGap &&
+                    (j < i || point_in_shape(p + outward * (2 * kZeroGap), solids[j]))) return false;
+            }
+            return true;
+        };
+        std::vector<BSeg> lines;
+        std::vector<BArc> arcs;
+        solid_boundary(solids[i], lines, arcs);
+        // Orient the lines counterclockwise, as for the arcs.
+        double winding = 0;
+        for (auto e : lines) winding += cross(e.a - origin, e.b - origin);
+        for (auto e : lines) {
+            if (solids[i].kind == Shape::Kind::Capsule || winding < 0) std::swap(e.a, e.b);
+            const Vec2 d = e.b - e.a;
+            const double length = norm(d);
+            if (length == 0) continue;
+            const Vec2 outward{d.y / length, -d.x / length};
+            std::vector<double> ts{0, 1};
+            for (auto j : adjacent) seg_splits_against_solid(e.a, e.b, solids[j], ts);
+            sort_dedup(ts);
+            for (std::size_t k = 1; k < ts.size(); ++k) {
+                if (exposed(e.a + d * ((ts[k - 1] + ts[k]) / 2), outward))
+                    twice_area += cross(e.a - origin, d) * (ts[k] - ts[k - 1]);
+            }
+        }
+        for (const auto& arc : arcs) {
+            std::vector<double> angles{arc.a0, arc.a1};
+            for (auto j : adjacent) {
+                const auto& other = solids[j];
+                arc_splits_against_solid(arc, other, angles);
+                // Coincident circles do not give two intersection points.
+                // Split at the ends of each coincident capsule cap instead.
+                if (other.kind == Shape::Kind::Capsule && other.r == arc.r &&
+                    (norm(arc.c - other.a) <= kZeroGap || norm(arc.c - other.b) <= kZeroGap)) {
+                    Vec2 axis = other.b - other.a;
+                    const double a = std::atan2(axis.y, axis.x) + kPi / 2;
+                    for (double t : {a, a + kPi}) {
+                        const double angle = wrap_from(t, arc.a0);
+                        if (angle < arc.a1) angles.push_back(angle);
+                    }
+                }
+            }
+            sort_dedup(angles);
+            for (std::size_t k = 1; k < angles.size(); ++k) {
+                const double a = angles[k - 1], b = angles[k];
+                const Vec2 mid = arc_pt(arc, (a + b) / 2);
+                if (exposed(mid, (mid - arc.c) * (1 / arc.r)))
+                    twice_area += cross(arc.c - origin, arc_pt(arc, b) - arc_pt(arc, a)) +
+                                  arc.r * arc.r * (b - a);
+            }
+        }
+    }
+    return twice_area / 2;
+}
+
 // Compute the exposed boundary of a union of solid holes: every segment/arc of each hole's
 // boundary that does not lie strictly inside any other hole in `holes`. If `component` is
 // non-empty, only holes in `component` are emitted (still clipped against all `holes`).
