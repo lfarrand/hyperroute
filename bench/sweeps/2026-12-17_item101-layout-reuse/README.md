@@ -199,6 +199,14 @@ StickHub-rules passed the 17.5 second guard at 2.339 seconds.
 The router completed 217 of 226 connections with 7,580,273 expansions and no new DRC violations.
 The PC was in use. These values do not measure the effect of a change in build flags.
 
+The [complete run](after-item89/release/relgate.log.gz) passed the original regression limits for all eight cases.
+The [comparison](after-item89/release/comparison.json) gives the session hashes, expansion counts and routed counts.
+All eight sessions matched the control and the instrumented run byte for byte.
+The expansion and routed counts also matched. KiCad 10.0.9 found no new DRC violations.
+The [raw results](after-item89/release/bench.json.gz) include three synthetic cases and five demos.
+The [checksums](after-item89/release/uncompressed.sha256) include all 16 KiCad reports.
+All 331 Git objects and 60 input hashes still matched after the final group.
+
 ## Review corrections
 
 The [first replay](review/negativeReview.log.gz) and [repository tests](review/reviewRed.log.gz)
@@ -265,3 +273,33 @@ All [970 offline cases](after-item41/offline41.log.gz) passed 5,345,928 assertio
 These include the new test of recovery after via removal.
 The [offline coverage](after-item41/coverageOffline41.log.gz) used only `all-034f0637-42492.profraw`.
 It covered 436 of 445 changed executable lines against `2b7a1377` (97.98%).
+
+### Placement and arc checks
+
+The [placement commands](after-item41/c10Verify.ps1.gz) used the new build with KiCad 10.0.9.
+The [results](after-item41/c10Verify.log.gz) show identical boards and deltas at one and four threads.
+I compared all six files with the corrected outputs from `a49d354c`. Each pair matched byte for byte.
+KiCad found zero violations and three unconnected items on each of the five unrouted boards.
+I checked all five pad assignments on each board and the exact positions of R5 and C1 for `keep`.
+The [checksums](after-item41/pair.sha256) identify the reports and boards after decompression.
+
+For a separate check, I used the synthetic arc board from item 90 as both inputs to `keep`.
+The [delta](after-item41/arc-placed.json.gz) shows that U1 and U2 kept their positions.
+The arc and three segments in the [result](after-item41/arc-placed.kicad_pcb.gz) match the original text.
+KiCad reported no violations or unconnected items [before](after-item41/arc-pair.drc.json.gz)
+or [after](after-item41/arc-placed.drc.json.gz) placement.
+This test does not move parts that have tracks. Use an unrouted target for layout changes.
+
+The [Python checks](after-item41/c10Verify.err.gz) passed all 22 placement evaluation tests, including four live cases.
+They also passed the 16 regression tests, the phase group test and the test of the C10 recovery order.
+There were no skips in this group.
+
+### Coverage
+
+The via tests passed 591 assertions in 25 cases. The same test executable passed all 995 C++ cases.
+I combined only the two [test profiles](after-item41/profiles.sha256) for the [test report](after-item41/full.txt.gz).
+The [CLI report](after-item41/main.txt.gz) used a separate profile for the four lines in `src/main.cpp`.
+Together the reports cover 132,700 of 138,862 executable lines in `src` and `include` (95.56%).
+The [changed line check](after-item41/coverageFull41.log.gz) used the [LCOV data](after-item41/full.lcov.gz)
+and the diff from `2b7a1377`. It covers 436 of 445 changed executable lines (97.98%).
+The [commands](after-item41/coverageFull41.cmd.gz) exclude all other profiles.
