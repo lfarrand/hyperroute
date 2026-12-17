@@ -56,6 +56,87 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
+## Native copper arcs and differential pairs
+
+The native reader keeps the start, middle and end points of each copper arc in
+`KiCadPcb::arcs`. The writer keeps the original bytes of each unchanged arc.
+`KiCadEditSet::add_arcs` adds new arcs. A new arc needs all three points, a
+positive width and a layer. Collinear points give a straight chord.
+
+Length calculations use the radius times the absolute sweep through the middle
+point. The pair inspector divides arcs at track endpoints, arc endpoints,
+via centers and terminal pad centers on the same layer. It uses the same
+1 µm centerline tolerance as the straight tracks. It divides the exact length
+of each part among equal-angle chords for the local profiles.
+The audits also use chords for contact and clearance checks.
+
+The target sagitta is 0.5 µm. The limit is 4096 chords per arc. The router and tuner
+increase the obstacle radius by the actual sagitta.
+
+The tuner can replace only complete, unlocked straight tracks. It first tries one track. If that
+fails, it divides the remaining deficit among consecutive tracks on one layer.
+It checks the complete result against the area, clearance and skew limits.
+The hygiene repair graph still excludes arcs. The repair function refuses
+boards with copper arcs.
+
+`LeadAndFollow` uses the layer sequence of the lead leg. Each follower via
+must use the same transition. The distance between via centers must equal
+the minimum via pitch or exceed it by at most one grid step. A failed search
+discards both legs.
+
+To route a fly-by pair, specify the source and load pads.
+Set `DiffPairRouteOptions::route_fly_by` to `true`.
+
+Each footprint must have one P pad and one N pad. The router projects the pad pair centers onto
+the source-to-load axis. It rejects ties and intermediate centers outside
+the open interval. Both strategies reserve each hop until all hops succeed.
+
+### Optional analytical estimates
+
+The C++ API disables both corrections by default. Delay calibration takes
+precedence for each layer or transition. These estimates do not establish
+hardware accuracy.
+
+#### Conformal mask
+
+Set `DiffPairInspectOptions::model_solder_mask` to `true` for the conformal
+mask correction.
+
+Each outer layer uses its own mask thickness `t` and
+relative permittivity `Em`. The reference plane depth is `h`. The board
+audit and inspector use the same correction
+`dE = (Em - 1) (1 - exp(-4.6 t / h)) / 4`.
+
+The inspector adds `dE` to the
+effective permittivity `E` and limits the result `E'` to the larger material
+permittivity. Delay per unit length is `sqrt(E') / c`. Impedance scales by
+`sqrt(E / E')`.
+
+If either input is missing, the report identifies the layer
+and uses bare copper. The microstrip estimates retain the 5% delay and
+8% impedance uncertainty bands. A reference gap adds 3 percentage points
+to the delay estimate uncertainty.
+
+#### Via barrel
+
+Set `via_return_diameter_um` to the effective return diameter `D` for the
+coaxial barrel estimate. Set `via_reference_impedance_ohm` to the
+single-ended reference impedance `R` (default 50 Ω).
+
+The drill diameter
+`d` approximates the barrel diameter. The model requires `D > d > 0` and
+`R > 0`. For barrel length `l` and thickness-weighted dielectric
+permittivity `Er`, the transit time is `T = l sqrt(Er) / c`.
+
+The impedance is `Z = 376.730313668 ln(D/d) / (2 pi sqrt(Er))` Ω.
+The barrel has series inductance `L = T Z` and shunt capacitance `C = T / Z`.
+The group delay at zero frequency is `(L/R + R C) / 2`. It equals `T` at
+match.
+
+The model excludes stubs, pad capacitance and discrete return vias.
+The report uses at least 20% uncertainty for an estimated delay with this
+option. This allowance is an estimate. No hardware measurements support it.
+
 ## DSN interpretation (observed from KiCad 10 exports)
 
 The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for
@@ -842,7 +923,16 @@ heuristic-guided search and 4,000-expansion cap. Tier 2 retries small through-ho
 multi-connection nets (2 to 6 connections) as a whole with early via-budget and join aborts.
 Both passes check the pads joined to the net's tree before and after the change, including pads
 joined by kept existing copper. Each pass restores the old route if any joined pad leaves the
-tree, the routed count falls, the via count fails to drop, or a new conflict appears. `--no-cleanup` turns all three passes off.
+tree, the routed count falls, the via count fails to drop, or a new conflict appears.
+
+**Access after via removal (item 41).** If the shared budget is empty at the start of
+`cleanup second chance`, the router can use the reserve from item 39.
+Via removal can then open a channel to a pad.
+
+The `post-via recovery` phase uses only the remaining reserve after at least one via
+removal. It skips guided nets, plane fan-out and nets with more than one open connection.
+The exact search must complete the net without a new conflict.
+It does not move other nets. `--no-cleanup` disables cleanup, via reduction and this search.
 
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets

@@ -42,9 +42,9 @@ Install:
    `Documents\KiCad\10.0\plugins`, on macOS `~/Documents/KiCad/10.0/plugins`, on Linux
    `~/.local/share/kicad/10.0/plugins` (lower case). (This is not the "scripting/plugins" folder the older
    plugin uses.) From a source checkout: copy `kicad_plugin/hyperroute_ipc`, and put
-   `tools/kicad_roundtrip.py`, `tools/session_copper.py`, `tools/connectivity_score.py`,
-   `tools/connectivity_diff.py` and `tools/board_fact_verify.py` into the copy (the plugin
-   imports all five; the release zip already holds them).
+   `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/session_copper.py`,
+   `tools/connectivity_score.py`, `tools/connectivity_diff.py` and `tools/board_fact_verify.py` into the copy.
+   The release archive contains all six files.
 2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH, or
    set the environment variable `HYPERROUTE` to its full path.
 3. In KiCad: **Preferences > Preferences...**, the **Plugins** page: tick **Enable KiCad API**.

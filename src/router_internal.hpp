@@ -3261,8 +3261,8 @@ private:
     // the result is deterministic. Via-pair removal and the elevated reroute are
     // reduce_layer_changes, after clean-up's second chance.
     void cleanup(RouteResult& res, const std::vector<int>& order);
-    // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
-    void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // Number of vias removed by pair removal and the elevated via-cost reroute.
+    int reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
     // RAII guard that temporarily saves and clears all non-zero negotiation history entries
     // via blk_nz_h_ and restores them on exit (shared by reduce_layer_changes and soft_via_renegotiate).
     struct ScopedHistoryClear {
@@ -3290,7 +3290,7 @@ private:
                           const Ctx* cx = nullptr) const;
     bool has_return_pair(int net) const;
     void restore_stamped(int net, NetState saved, const std::vector<std::pair<int, int>>& saved_c);
-    bool remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp);
+    int remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp);
     // Partition net's pads and connections (excluding skip_ci) into the two components joined by skip_ci.
     bool split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b,
                             const Ctx* cx = nullptr) const;
