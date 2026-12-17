@@ -42,3 +42,31 @@ The complete list had 971 C++ cases. The offline run passed 936 cases and 5,345,
 The second run passed all 35 cases and 1,380 assertions with `[via_spans],[net_bounds]`.
 This run required both live KiCad checks. The two lists had no common names.
 Both `kicad-cli` and `pcbnew` reported 10.0.9.
+
+## Repeat after item 96
+
+I merged `main` at `f76b85bc` into the test branch. The new test commit was `d3a44e00`.
+The 950 offline cases passed 5,345,430 assertions. All 35 cases in the second run passed 1,380 assertions.
+The two lists matched all 985 case names from `--list-tests`.
+Both KiCad programs reported 10.0.9.
+
+The CLI wrote new files in fresh directories. The two complete sessions matched.
+The two complete native boards also matched. The measurements, sizes and digests in
+the new JSON file matched [the original results](proof.json) byte for byte.
+The coverage run again passed 1,152 assertions and covered 596 of 599 changed executable lines.
+
+## Regression checks at `d3a44e00`
+
+The regression and determinism checks passed on five KiCad demos and three synthetic rule boards.
+The [board results](gates.json) give the routed counts, expansions, new violations and session digests.
+KiCad 10.0.9 found zero new violations on each board.
+Each determinism check compared two runs with all threads and one run with one thread.
+
+The incremental check moved Q1 by 3 mm on `pic_programmer`.
+The move opened three connections. The new route used 7,163 expansions.
+It left no open connections and no new DRC violations.
+
+The 29 Python suites without board work passed. I repeated the IPC unit suite with the isolated
+`kicad-python` 0.9.3 package and the KiCad 10.0.9 schema. All 98 IPC tests passed.
+Windows skipped the POSIX archive test that needs a shell script as the executable.
+I excluded the earlier visual report result because that test could start DRC without the shared lock.
