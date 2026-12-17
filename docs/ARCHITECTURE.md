@@ -766,7 +766,7 @@ Each trial restores the occupancy maps before the next search.
 
 Each net can have four candidates. Each zone permits 24 solver calls with 4,096 decisions
 and 2,048 conflict edges per call. The pass permits 2,000,000 fine A* expansions.
-Each candidate can use up to 240,000 of these expansions, including retries.
+Each candidate can use up to 240,000 of these expansions. This limit includes retries.
 The solver checks the full assignment at SES resolution.
 It checks clearance on the whole board and physical connectivity on each net in the zone.
 Only a complete assignment that closes the target can change the result.

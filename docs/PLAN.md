@@ -1202,7 +1202,7 @@ than a wave has items, take them in the order the wave lists them.
    **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
    **41** (account for remaining 32 demo opens and lock final proven floors, Steps `C10`/`C11`),
    **81** (`MC9` record the failed quality check in #262 before any timing claim), and
-   **82** (`MC10` Track B solver merged as a library, repair integration and Track A profiling remain).
+   **82** (`MC10` Track B joint repair checks and Track A IBS measurements).
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
 2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
    **83** (`GPU1` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel after 81),
@@ -7359,6 +7359,13 @@ routed loss, `0` new DRC, and `1t == 8t == 16t` determinism (or closes with reco
 ### 82. uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair
 
 **Status:** in progress
+
+**Progress (2026-12-17, PR #271).** The new `--conflict-repair` option calls the solver from
+`src/router_repair.cpp`. The router uses minimal UNSAT cores to select nets for new routes.
+It checks exact clearance and physical connectivity at SES resolution before each commit.
+A synthetic case with five blockers gains the last connection. A keepout prevents the gain in the second case.
+Both cases give the same session with one and four threads.
+Track A needs an exclusive PC slot. Only an IBS result above 25% DRAM stalls permits an AMAC prototype.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Track B is a library that nothing calls: `conflict_sat` is used only by `src/conflict_sat.cpp`, its header and two test files, and `src/router_repair.cpp` does not include it. No Track B evidence is under `bench/sweeps/`. What remains: wire Track B into repair behind an option, with 29-board DRC and PC evidence, and all of Track A.
 
