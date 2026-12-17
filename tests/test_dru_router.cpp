@@ -198,6 +198,22 @@ TEST_CASE("Native zones supply missing DSN pours without new obstacles", "[pour_
     CHECK(kr::detail::pour_cover(b, &pcb) == std::vector<double>{1, 0, 0, 0});
 }
 
+TEST_CASE("The CLI rejects a pour cost outside a DSN route in either option order", "[pour_cost][cli]") {
+    TempDir d("pour_usage");
+    for (bool first : {true, false}) {
+        for (const std::string mode : {"--inspect-diff-pair", "--match-lengths", "--save-plan"}) {
+            std::vector<std::string> args{mode, mode == "--inspect-diff-pair" ? "DP" : d.at("plan.json")};
+            if (mode != "--save-plan") {
+                args.insert(args.end(), {"--input", d.at("missing.kicad_pcb"), "--output", d.at("out.kicad_pcb")});
+            }
+            args.insert(first ? args.begin() : args.end(), "--pour-layer-cost");
+            std::ostringstream out, err;
+            CHECK(kr::run_cli(args, out, err) == kr::kExitUsage);
+            CHECK_THAT(err.str(), ContainsSubstring("DSN input and a session output"));
+        }
+    }
+}
+
 TEST_CASE("The CLI compares new track length with and without the automatic cost", "[pour_cost][cli]") {
     TempDir d("pour_cost");
     krtest::BoardSpec s;

@@ -1526,10 +1526,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool pour_layer_cost = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
-        if (a == "--pour-layer-cost") {
-            pour_layer_cost = true;
-            continue;
-        }
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
         auto need = [&](double& dst, double lo, double hi) -> bool {
             if (i + 1 >= args.size() || !to_double(args[i + 1], dst)) {
@@ -2013,7 +2009,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             length_report = args[++i];
-        } else if (a == "--layer-cost") {
+        } else if (a == "--layer-cost" || a == "--pour-layer-cost") {
+            if (a == "--pour-layer-cost") {
+                pour_layer_cost = true;
+                continue;
+            }
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --layer-cost needs LAYER:MULT\n";
                 return kExitUsage;
@@ -2221,6 +2221,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
+        return kExitUsage;
+    }
+    if (pour_layer_cost && (input.empty() || output.empty() || !inspect_diff_pair_name.empty() ||
+                            !match_lengths_file.empty() || !floorplan_file.empty() || place_mode != PlacementMode::Off)) {
+        err << "error: --pour-layer-cost needs a DSN input and a session output.\n";
         return kExitUsage;
     }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
