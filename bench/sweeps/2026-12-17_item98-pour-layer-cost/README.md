@@ -86,6 +86,11 @@ I built the production executable again at `c3d038ab` after the merge of `9ef908
 The SHA-256 values match after exclusion of the Windows executable timestamp and checksum.
 Every section matches byte for byte. The `merge_build` object gives both hashes for this check.
 
+The next merge added the item 96 solver and placement changes from `f76b85bc`.
+I made a separate build at `88c935a8`. All 77 selected tests passed 3,242 assertions.
+These tests include the solver, placement, DRU engine, pour cover and golden sessions.
+The `merge96_build` object gives the hashes and test selection. The board comparisons kept their original executables.
+
 Each group used the same project rules. Each check used the same DSN within a group of three runs.
 
 | Field | Run |

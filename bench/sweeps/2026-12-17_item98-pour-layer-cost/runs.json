@@ -16,6 +16,18 @@
    "sha256": "f0ffeecabe66b15c335da8b51fccd719147d29d3cda6d5b2fec3be5743cba36b",
    "same_code_sha256": "46cb9f28a6be8cef237010bc709b03c0006f26ec3ca542c1752c7c8cd97ab9a8",
    "same_file_without_pe_timestamp_and_checksum_sha256": "476dc6d2783ae58a36bc1ec90876aa405bfa465e679e76cd002252a86e58ba7e"
+  },
+  "merge96_build": {
+   "commit": "88c935a816e4bebafa30eb9667cd91947a37bb72",
+   "base": "f76b85bc87402fd5c9eddea72adde233719b6545",
+   "sha256": "809ff2f5654c4276e102cb89ba2cd938e3308149db2d92a11eeb2cd4186d5fa8",
+   "tests_sha256": "48d4fef784cfc163928b8a8a8f51a5a3a2982e0bf03bb654ef86de462df0dacc",
+   "focused_tests": [
+    "Filters: [pour_cost],[golden],[dru_router],[gpu_bga_escape],[thermal_dc],[thermal_placement],[placer],[region_infer],[item96]",
+    "Randomness seeded to: 98",
+    "===============================================================================",
+    "All tests passed (3242 assertions in 77 test cases)"
+   ]
   }
  },
  "rows": [
