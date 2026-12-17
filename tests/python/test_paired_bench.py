@@ -824,7 +824,12 @@ class TestResumablePairedBench(unittest.TestCase):
         os.makedirs(staging_dir, exist_ok=True)
         _write_text(os.path.join(staging_dir, "attempt.json"), "{corrupt")
         _write_text(os.path.join(staging_dir, "arm_base.json"), "{corrupt")
-        meta = store.preserve_incomplete_staging("alpha", "alpha", ["base", "cand"])
+        move = pb.shutil.move
+        with mock.patch.object(pb.os, "name", "nt"), mock.patch.object(pb.time, "sleep") as sleep, \
+                mock.patch.object(pb.shutil, "move", side_effect=[PermissionError(), mock.DEFAULT], wraps=move):
+            meta = store.preserve_incomplete_staging("alpha", "alpha", ["base", "cand"])
+            sleep.assert_called_once_with(0.01)
+        self.assertFalse(os.path.exists(staging_dir))
         self.assertEqual(meta["completed_arms"], [])
         self.assertEqual(meta["missing_arms"], ["base", "cand"])
         self.assertEqual(len(meta["corrupt_files"]), 2)
@@ -1107,7 +1112,7 @@ class TestDefaultRunnersCollectionAndCLI(unittest.TestCase):
         self.assertIn("missing or invalid output", rec_bad["error"])
 
         # DRC mode requires .kicad_pcb
-        vm_drc = pb.make_verification_mode(verify="drc", keep_pours=True)
+        vm_drc = pb.make_verification_mode(verify="drc", keep_pours=True, refill=False)
         with self.assertRaises(ValueError):
             pb._default_arm_runner(board_info, arm_cfg, work, vm_drc)
 
@@ -1116,7 +1121,9 @@ class TestDefaultRunnersCollectionAndCLI(unittest.TestCase):
         board_info_pcb = dict(board_info, pcb_path=pcb)
         work_drc = os.path.join(self.root, "work_drc")
 
-        def fake_rt(src_pcb, outdir, exe, rargs, keep_pours=False, route_timeout=None):
+        def fake_rt(src_pcb, outdir, exe, rargs, keep_pours=False, route_timeout=None, refill=None):
+            self.assertTrue(keep_pours)
+            self.assertIs(refill, False)
             _write_text(os.path.join(outdir, "board_a.ses"), "(session x\n  (routes ok))\n")
             _write_text(os.path.join(outdir, "board_a.route.json"), "{}")
             _write_text(os.path.join(outdir, "board_a.routed.kicad_pcb"), "(kicad_pcb)")

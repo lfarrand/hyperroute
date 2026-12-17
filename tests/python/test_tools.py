@@ -410,6 +410,7 @@ class RunPipeline(unittest.TestCase):
                                                   "unconnected_count", "connection_counts", "finish_routed_board",
                                                   "class_width_issues")}
         self.refills = []
+        self.drc_refills = []
         out = os.path.join(d, "out")
 
         def prepare(board, outdir, keep_pours=False):
@@ -420,6 +421,7 @@ class RunPipeline(unittest.TestCase):
             return (stripped, dsn, ["GND"]) if keep_pours else (stripped, dsn)
 
         def drc(path, report=None, refill=False):
+            self.drc_refills.append((os.path.basename(path), refill))
             routed = path.endswith(".routed.kicad_pcb")
             sigs = ["clearance|u1|u2"] if routed else []
             return {"unconnected": 3 if routed else 10, "signatures": sigs, "violations": len(sigs),
@@ -453,9 +455,17 @@ class RunPipeline(unittest.TestCase):
             setattr(kr, n, f)
         self.tmp.cleanup()
 
-    def run_mode(self, mode, timeout=None, keep_pours=False):
+    def run_mode(self, mode, timeout=None, keep_pours=False, refill=None):
         router = f"{sys.executable} {self.script} {{dsn}} {{ses}} {mode}"
-        return kr.run("/boards/b.kicad_pcb", self.out, router, [], keep_pours=keep_pours, route_timeout=timeout)
+        return kr.run("/boards/b.kicad_pcb", self.out, router, [], keep_pours=keep_pours,
+                      route_timeout=timeout, refill=refill)
+
+    def test_explicit_refill_controls_both_drc_and_scoring(self):
+        for enabled in (False, True):
+            self.run_mode("ok", keep_pours=not enabled, refill=enabled)
+            expected = [("b.kicad_pcb", enabled), ("b.routed.kicad_pcb", enabled)]
+            self.assertEqual(self.drc_refills[-2:], expected)
+            self.assertEqual(self.refills[-3:], expected + [("b.kicad_pcb", False)])  # original, as saved
 
     def test_success_is_scored_by_kicad(self):
         r = self.run_mode("ok", keep_pours=True)

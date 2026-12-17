@@ -62,7 +62,7 @@ import ab_bench  # noqa: E402
 import bench  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # v1 DRC checkpoints could have ignored an explicit refill override.
 
 RESUMABLE_MODES = ("paired", "correctness")
 ALWAYS_FRESH_MODES = ("timing", "determinism")
@@ -153,17 +153,21 @@ def _fsync_dir(directory):
                 pass
 
 
-def _atomic_replace(src, dst):
-    """Replace dst with src atomically, with bounded retries on Windows transient lock errors."""
+def _retry_locked(operation, src, dst):
+    """Retry a transient Windows lock without overwriting a partially moved directory."""
     attempts = 5 if os.name == "nt" else 1
     for i in range(attempts):
         try:
-            os.replace(src, dst)
+            operation(src, dst)
             return
         except PermissionError:
-            if i + 1 >= attempts:
+            if i + 1 >= attempts or (operation is shutil.move and os.path.exists(dst)):
                 raise
             time.sleep(0.01 * (i + 1))
+
+
+def _atomic_replace(src, dst):
+    _retry_locked(os.replace, src, dst)
 
 
 def atomic_write_bytes(path, data):
@@ -406,7 +410,7 @@ def compute_rules_inputs(source_board_path, derived_project_rules=(), explicit_r
 
 
 def detect_kicad_build(run_cmd=kr.run_hidden):
-    """Return a deterministic KiCad build/version string from kicad-cli and/or pcbnew."""
+    """Record the CLI and, only for the legacy backend, the loaded KiCad version."""
     cli_ver = None
     try:
         proc = run_cmd(["kicad-cli", "--version"], capture_output=True, text=True, timeout=15)
@@ -416,8 +420,7 @@ def detect_kicad_build(run_cmd=kr.run_hidden):
         pass
     pcbnew_ver = None
     try:
-        import pcbnew  # type: ignore
-        ver = pcbnew.Version()
+        ver = None if kr.use_no_swig() else kr._pcbnew().Version()
         if ver:
             pcbnew_ver = str(ver).strip()
     except (ImportError, OSError, AttributeError, RuntimeError):
@@ -781,7 +784,7 @@ class CheckpointStore:
 
         dest_parent = os.path.join(self.incomplete_dir, board_slug)
         dest_dir = self._unique_child_dir(dest_parent, attempt_id)
-        shutil.move(staging, dest_dir)
+        _retry_locked(shutil.move, staging, dest_dir)
         rel_dest = os.path.relpath(dest_dir, self.out_dir).replace("\\", "/")
         meta = {
             "board": board_name,
@@ -970,6 +973,7 @@ def _default_arm_runner(
             drc_router_args,
             keep_pours=verification_mode["keep_pours"],
             route_timeout=verification_mode["route_timeout"],
+            refill=verification_mode["refill"],
         )
         rc = res.get("router_exit")
         if _is_signal_exit(rc):
