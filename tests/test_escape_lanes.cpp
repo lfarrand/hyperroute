@@ -436,7 +436,17 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias == 0);
     opt.allow_partial_vias = true;
     SECTION("A microvia can reach the first inner layer") {
-        b.vias.back().kind = ViaKind::Micro;
+        // Only the assigned through via can supply a full span for this net.
+        Board other = b;
+        auto& via = other.vias.back();
+        via.kind = ViaKind::Through;
+        via.layer_to = via.bot = 3;
+        CHECK(plan_directional_escape_lanes(other, opt).report.escape_vias == 0);
+
+        // The small via fits the gap, but a microvia cannot span two layers here.
+        via.kind = ViaKind::Micro;
+        via.layer_to = via.bot = 2;
+        CHECK(plan_directional_escape_lanes(other, opt).report.escape_vias == 0);
     }
     SECTION("A blind via can also reach the first inner layer") {
         b.vias.back().kind = ViaKind::Blind;
@@ -487,6 +497,11 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     opt.threads = 8;
     const RouteResult many = route_board(b, opt);
     CHECK(many.expansions == one.expansions);
+    CHECK(many.searches == one.searches);
+    CHECK(many.connections_routed == one.connections_routed);
+    CHECK(verify_routes(b, many, opt).empty());
+    CHECK(validate_via_span_rules(b, many).empty());
+    check_all_routed_connected(b, many);
     CHECK(render_ses(b, many) == render_ses(b, one));
 }
 
