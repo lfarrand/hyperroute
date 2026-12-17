@@ -15,7 +15,17 @@ Add the positive and negative differences separately.
 
 Some nets lost a total of 62 connections. Other nets gained 9.
 The largest loss was on `/sheetHyperRAM/RAM_VDD`, from 3 opens to 15.
-U4 has a pitch of 0.8 mm. The board also has 0.4 mm arrays.
+
+The [net table](orangecrab-net-deltas.csv) lists all 42 nets with a change.
+To check the last column, read the pads in the [source board](../../corpus/krt/orangecrab_ext_pll.kicad_pcb).
+For each net, list the references of the BGA and CSP parts with a pad on that net.
+An empty cell means that no such part has a pad on that net.
+
+U1, U2 and U7 have a pitch of 0.4 mm. U3 has a pitch of 0.5 mm.
+U4 has a pitch of 0.8 mm.
+
+The three rows with only U4 lost 16 connections.
+Ten nets have no pad on these arrays. They lost 13 connections and gained 2.
 The counts alone do not identify which reservations caused the losses.
 
 The [C12 check](../2026-12-16_phase-p-c12-m2-qualification/README.md)
