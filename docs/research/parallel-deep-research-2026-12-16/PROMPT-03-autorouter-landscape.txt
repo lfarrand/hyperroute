@@ -1,0 +1,29 @@
+CONTEXT (the same in every prompt of this round)
+
+We maintain an open-source, deterministic autorouter for KiCad printed circuit boards, written in C++20 for the CPU (Windows, Linux, macOS). How it works today:
+- A uniform routing grid per copper layer; negotiated-congestion rip-up and re-route (PathFinder style) with A* (monotone radix heap, obstacle-aware backward heuristics, corridors); 45-degree tracks; through, blind, buried and micro vias.
+- An exact continuous-geometry clearance verifier that is independent of the grid. Hard gate: zero new KiCad DRC violations.
+- Output is bit-identical on every machine, operating system and thread count: budgets are counted in A* expansions and parallel work is committed in a fixed order.
+- Parallel batch negotiation and parallel repair (16 workers), an escape planner for fine-pitch pads, regional rip-up and repair, a bounded CDCL / UNSAT-core solver for small conflict zones, post-route via reduction and pull-tight.
+- Coupled differential pairs, skew tuning, single-ended and group length matching, a stackup impedance solver, post-route signal-integrity and manufacturing audits, teardrops.
+- Native .kicad_pcb / .kicad_pro / .kicad_dru reading and writing beside Specctra DSN/SES; KiCad custom rules; automatic power planes and pours; IPC-2152 current sizing; a DC and thermal solver; an analytical placer with a place-route-verify loop; a KiCad IPC-API plugin with route preview; a live browser viewer; checkpoints and resume.
+- Measured today on 29 public boards (2 to 6 layers, 20 to 1,458 connections each): 89.5% of connections routed, 15 of 29 boards complete, about 364 s of router time in total on a 16-core / 32-thread AMD Zen 5 X3D desktop (two 8-core CCDs, AVX-512, 128 GB RAM, Windows 11).
+
+Already tried and rejected on measurement (do not propose again without new evidence): single tuning knobs (present-cost growth, history increment, A* weight, layer-direction cost, more iterations); finer grids; fixed-point costs with bucket queues; negotiation convergence schedules; global routing as the default; a third multilevel level; read-set thread-level speculation; fine-grid GPU A* and wavefront kernels; choosing among earlier paths by a conflict graph; line-exploration and expansion-rectangle gridless search in hard windows; mimalloc, LTO and PGO builds.
+
+OUTPUT RULES
+- Prefer primary sources: papers, source code, official documentation, standards, vendor technical notes. Give a URL and a date for every claim. Say plainly whether a figure is measured by the source, claimed by a vendor, or your own estimate.
+- Separate what was published in 2025-2026 from older material. Today is 16 December 2026.
+- Do not repeat what the context says is built or rejected. For each recommendation give: what it is, the evidence, what it needs from a router like ours, the expected benefit and the board size it is for, the cost to build (small, medium or large), the risk, and the cheapest experiment that would confirm or kill it.
+- End with a ranked table of at most 12 recommendations, and a list of what you looked for and did not find.
+
+QUESTION 3: Which PCB autorouters and AI layout tools were active in 2025-2026, what do they do that ours does not, and what can be learned from their public material?
+
+We have already studied in detail: Freerouting, fastroute (a Rust port of Freerouting), AutoRoute (pingpongshow), KiCad Routing Tools (drandyhaas), pcb-routing (9thAxis), the tscircuit capacity autorouter, TraceMaker, OrthoRoute, metalrouter, Copperhead (copperheadhq), kicad-pcb-workflow and TopoR. Do not describe those again, except where something changed since October 2026.
+
+Find and study:
+1. Every other open-source autorouter or auto-placer with commits in 2025-2026 (for example Topola, route-rnd and pcb-rnd, routing work in LibrePCB and Horizon EDA, KiCad autorouting or placement plugins on GitHub, GitLab, Codeberg and the KiCad Plugin and Content Manager, and research code released with papers). For each: licence, the algorithm as read from the source, input and output formats, features, benchmark claims, activity.
+2. Commercial and cloud tools: Quilter, DeepPCB (InstaDeep), Flux, JITX, Cadence Allegro X AI, Zuken CR-8000 AIPR, Siemens Xpedition and PADS sketch routing, Altium ActiveRoute and Situs, EasyEDA Pro, Celus, CircuitMind, Diode and others. What they say in public about method, the constraints they handle, completion and time claims, pricing model, and how users rate the results (forum posts, reviews, case studies with numbers).
+3. KiCad's own direction: what KiCad's lead developers said in 2025-2026 about autorouting and the interactive router, and features planned for versions 10.x and 11.
+
+Deliver: a feature-gap table (feature, who has it, evidence, how users value it), the five most useful ideas to adopt, and any public benchmark or leaderboard a router could enter.
