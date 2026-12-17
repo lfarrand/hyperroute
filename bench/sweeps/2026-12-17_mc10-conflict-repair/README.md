@@ -1,7 +1,9 @@
 # Item 82, MC10 Track B
 
-KiCad 10.0.9 found no new DRC violations on the first 22 boards.
+KiCad 10.0.9 found no new DRC violations on the first 24 boards.
 The router gained one connection each on `StickHub` and `fb_t2q_human`.
+All 24 DSN files match the ledger after removal of the export path.
+The routing expansion counts agree after exclusion of the diagnostic and joint repair phases.
 The 29-board check and the last single-thread replays remain open.
 
 ## StickHub
@@ -81,6 +83,9 @@ The SES hash includes every byte.
 The `baseline_*` fields refer to the [16 December ledger](../2026-12-16_open-connection-ledger/README.md).
 That ledger used KiCad 10.0.9.
 A different DSN hash prevents a direct comparison with that record.
+The ledger used `--explain-unrouted`.
+The comparison excludes its diagnostic expansions and excludes the additional repair phase from the new run.
+The `ledger_routing_expansions` and `ledger_explain_expansions` fields separate the two parts of the ledger total.
 
 The router counts a commit only after the solver and the exact checks accept a complete assignment.
 The `gained` value counts new connections in that assignment.

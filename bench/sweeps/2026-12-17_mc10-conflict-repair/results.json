@@ -66,6 +66,8 @@
         }
       },
       "baseline_routed": 20,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 51955,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -157,6 +159,8 @@
         }
       },
       "baseline_routed": 198,
+      "ledger_explain_expansions": 1097667,
+      "ledger_routing_expansions": 32889047,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -245,6 +249,8 @@
         }
       },
       "baseline_routed": 125,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 3247439,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -336,6 +342,8 @@
         }
       },
       "baseline_routed": 222,
+      "ledger_explain_expansions": 139993,
+      "ledger_routing_expansions": 8840897,
       "baseline_dsn_match": true,
       "baseline_ses_match": false,
       "one": {
@@ -445,6 +453,8 @@
         }
       },
       "baseline_routed": 160,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 4342918,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -535,6 +545,8 @@
         }
       },
       "baseline_routed": 112,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 1029658,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -623,6 +635,8 @@
         }
       },
       "baseline_routed": 4,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 3252,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -715,6 +729,8 @@
         }
       },
       "baseline_routed": 45,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 880948,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -823,6 +839,8 @@
         }
       },
       "baseline_routed": 115,
+      "ledger_explain_expansions": 12913832,
+      "ledger_routing_expansions": 155564367,
       "baseline_dsn_match": true,
       "baseline_ses_match": true
     },
@@ -898,6 +916,8 @@
         }
       },
       "baseline_routed": 118,
+      "ledger_explain_expansions": 10626082,
+      "ledger_routing_expansions": 127332988,
       "baseline_dsn_match": true,
       "baseline_ses_match": false,
       "control": {
@@ -911,6 +931,84 @@
         "nets_dropped_by_verifier": 0,
         "ses_match": false
       }
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt",
+      "dsn_body_sha256": "1f8d27f7a47edd24987e075f8232e2128d69224a93d80ae9a02f8eb890873ae4",
+      "ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+      "score": {
+        "connections": 139,
+        "routed": 115,
+        "unconnected": 24,
+        "percent": 82.73,
+        "off_board": 0
+      },
+      "new_violations": [],
+      "open_not_reported": [],
+      "copper": {
+        "tracks": 786,
+        "track_mm": 1038.3,
+        "vias": 124
+      },
+      "class_width_issues": [],
+      "router_exit": 2,
+      "drc": {
+        "violations": 0,
+        "violation_types": {},
+        "unconnected": 24,
+        "unconnected_nets": {
+          "GND": 6,
+          "/DDR3 16x1/SDQM1": 1,
+          "/DDR3 16x1/SDQS0P": 1,
+          "/DDR3 16x1/SDQ0": 1,
+          "/DDR3 16x1/SDQ6": 1,
+          "/DDR3 16x1/SRAS": 1,
+          "/DDR3 16x1/SCKE0": 1,
+          "/DDR3 16x1/SA10": 1,
+          "/DDR3 16x1/SBA2": 1,
+          "/DDR3 16x1/SA15": 1,
+          "/DDR3 16x1/SA0": 1,
+          "/DDR3 16x1/SBA1": 1,
+          "/DDR3 16x1/SA5": 1,
+          "/DDR3 16x1/SA2": 1,
+          "/DDR3 16x1/SA1": 1,
+          "/DDR3 16x1/SA4": 1,
+          "/DDR3 16x1/SA9": 1,
+          "/DDR3 16x1/SRST": 1,
+          "/DDR3 16x1/SA14": 1
+        }
+      },
+      "phase": {
+        "searches": 146,
+        "expansions": 2000864,
+        "coarse_expansions": 864
+      },
+      "router": {
+        "workers": 8,
+        "connections": 139,
+        "connections_routed": 115,
+        "searches": 8329,
+        "expansions": 157565231,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 13,
+          "zones": 2,
+          "candidates": 50,
+          "cores": 9,
+          "decisions": 21,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      },
+      "baseline_routed": 115,
+      "ledger_explain_expansions": 12913832,
+      "ledger_routing_expansions": 155564367,
+      "baseline_dsn_match": true,
+      "baseline_ses_match": true
     },
     {
       "board": "fb_t2q_pairs2",
@@ -987,6 +1085,8 @@
         }
       },
       "baseline_routed": 118,
+      "ledger_explain_expansions": 13811779,
+      "ledger_routing_expansions": 117171525,
       "baseline_dsn_match": true,
       "baseline_ses_match": true
     },
@@ -1045,6 +1145,8 @@
         }
       },
       "baseline_routed": 127,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 5283358,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1079,6 +1181,112 @@
         "nets_dropped_by_verifier": 0,
         "ses_match": true
       }
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "dsn_body_sha256": "7a83e5646957ef104bf96d61d31f1690f4ee9f67a34926f6332483b8571ac086",
+      "ses_sha256": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad",
+      "score": {
+        "connections": 811,
+        "routed": 742,
+        "unconnected": 69,
+        "percent": 91.49,
+        "off_board": 0
+      },
+      "new_violations": [],
+      "open_not_reported": [],
+      "copper": {
+        "tracks": 2394,
+        "track_mm": 3589.8,
+        "vias": 278
+      },
+      "class_width_issues": [],
+      "router_exit": 2,
+      "drc": {
+        "violations": 74,
+        "violation_types": {
+          "clearance": 1,
+          "courtyards_overlap": 68,
+          "copper_edge_clearance": 5
+        },
+        "unconnected": 69,
+        "unconnected_nets": {
+          "/SCL": 1,
+          "/SDA": 1,
+          "+3V3": 5,
+          "/IO_Banks/U5": 1,
+          "/CLKREF": 1,
+          "/RD": 1,
+          "/WR": 1,
+          "/CLKIF": 1,
+          "/D2": 1,
+          "/D3": 1,
+          "/D6": 1,
+          "/FLAGB": 1,
+          "/~{ALERT}": 1,
+          "/OE": 1,
+          "/FLAGD": 1,
+          "/LED_ACT": 1,
+          "/IO_Banks/U2": 1,
+          "/IO_Banks/DB3": 1,
+          "/IO_Banks/VIOB": 1,
+          "/IO_Banks/IO_Buffer_B/X1": 1,
+          "/IO_Banks/DB1": 1,
+          "/IO_Banks/DA5": 1,
+          "/IO_Banks/DA2": 1,
+          "/IO_Banks/QA7": 1,
+          "/IO_Banks/QA4": 1,
+          "/IO_Banks/Z1_N": 1,
+          "/IO_Banks/Z1_P": 1,
+          "/GNDPLL1": 2,
+          "/VCCPLL1": 3,
+          "/IO_Banks/DA0": 1,
+          "/IO_Banks/DA1": 1,
+          "/IO_Banks/QB1": 1,
+          "/IO_Banks/Z4_N": 1,
+          "+1V2": 15,
+          "/IO_Banks/Z5_N": 1,
+          "/IO_Banks/VIO_AUX": 4,
+          "/IO_Banks/U3": 1,
+          "/IO_Banks/QB4": 1,
+          "/IO_Banks/Z7_P": 1,
+          "/IO_Banks/U1": 1,
+          "/IO_Banks/DB2": 1,
+          "/VCCPLL0": 3,
+          "/IO_Banks/IO_Buffer_B/Y2": 1
+        }
+      },
+      "phase": {
+        "searches": 220,
+        "expansions": 505258,
+        "coarse_expansions": 1637
+      },
+      "router": {
+        "workers": 8,
+        "connections": 879,
+        "connections_routed": 811,
+        "searches": 37502,
+        "expansions": 222324181,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 16,
+          "zones": 1,
+          "candidates": 30,
+          "cores": 7,
+          "decisions": 29,
+          "expansions": 503621,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      },
+      "baseline_routed": 742,
+      "ledger_explain_expansions": 18581613,
+      "ledger_routing_expansions": 221818923,
+      "baseline_dsn_match": true,
+      "baseline_ses_match": true
     },
     {
       "board": "lvds_converter_dualclk",
@@ -1133,6 +1341,8 @@
         }
       },
       "baseline_routed": 54,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 1547820,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1221,6 +1431,8 @@
         }
       },
       "baseline_routed": 4,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 1511886,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1309,6 +1521,8 @@
         }
       },
       "baseline_routed": 1,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 4,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1397,6 +1611,8 @@
         }
       },
       "baseline_routed": 3,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 38,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1485,6 +1701,8 @@
         }
       },
       "baseline_routed": 0,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 0,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1613,6 +1831,8 @@
         }
       },
       "baseline_routed": 181,
+      "ledger_explain_expansions": 6442501,
+      "ledger_routing_expansions": 109503618,
       "baseline_dsn_match": true,
       "baseline_ses_match": true
     },
@@ -1671,6 +1891,8 @@
         }
       },
       "baseline_routed": 66,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 1221785,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1761,6 +1983,8 @@
         }
       },
       "baseline_routed": 201,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 9764432,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1856,6 +2080,8 @@
         }
       },
       "baseline_routed": 290,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 16381098,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
@@ -1965,6 +2191,8 @@
         }
       },
       "baseline_routed": 178,
+      "ledger_explain_expansions": 0,
+      "ledger_routing_expansions": 7169693,
       "baseline_dsn_match": true,
       "baseline_ses_match": true,
       "one": {
