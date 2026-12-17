@@ -52,6 +52,14 @@ The default gate and the full gate passed again. The eight demos matched all eig
 KiCad counted 2,805 of 2,835 connections with zero new DRC violations.
 The `video` result kept both connections that item 41 added. It had 1,434 of 1,458 connections and 927 vias.
 
+All 21 KRT boards matched their reference sessions.
+KiCad counted 3,938 of 4,688 connections with zero new DRC violations.
+The check kept all six gains from the recovery step on Glasgow, Haasoscope, OrangeCrab and `ulx3s`.
+
+The total was 6,743 of 7,523 connections, 3,189 vias and 5,109,129,554 expansions.
+Each board had the same counts as its reference. No board had a class width error.
+Only `qfn_underpad_coupling` had no applicable segment. It gave two null values.
+
 The determinism check passed again on five demos and the three synthetic rule variants.
 It used two runs with 32 threads and one run with one thread.
 The session hashes, expansion counts and search counts agreed in each case.
