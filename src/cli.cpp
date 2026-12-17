@@ -1655,19 +1655,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data";
         if (!native_value && a != "--infer-currents" && a != "--input" && a != "--output" && a != "--report")
             other_options = true;
+        // Early exits keep the option chain below the MSVC nesting limit (C1061).
         if (a == "-h" || a == "--help") {
             out << kUsage;
             return kExitOk;
-        } else if (a == "--version") {
+        }
+        if (a == "--version") {
             out << "hyperroute " KR_VERSION "\n";
             return kExitOk;
-        } else if (a == "--input" || a == "--output" || a == "--report") {
+        }
+        if (a == "--input" || a == "--output" || a == "--report") {
             if (i + 1 >= args.size()) {
                 err << "error: " << a << " needs a path\n";
                 return kExitUsage;
             }
             (a == "--input" ? input : a == "--output" ? output : report) = args[++i];
-        } else if (native_value || a == "--infer-currents") {
+            continue;
+        }
+        if (native_value || a == "--infer-currents") {
             if (native.active() && !(a == "--pin-swap" && !native.groups.empty())) {
                 err << "error: Specify one native board operation.\n";
                 return kExitUsage;
@@ -1685,13 +1690,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: Use --pin-swap REF:PAD,PAD with distinct pads.\n";
                 return kExitUsage;
             }
-        } else if (a == "--skip-net") {
+            continue;
+        }
+        if (a == "--skip-net") {
             if (i + 1 >= args.size()) {
                 err << "error: --skip-net needs a net name\n";
                 return kExitUsage;
             }
             opt.skip_nets.push_back(args[++i]);
-        } else if (a == "--class-width-um" || a == "--class-clearance-um" || a == "--net-width-um" ||
+            continue;
+        }
+        if (a == "--class-width-um" || a == "--class-clearance-um" || a == "--net-width-um" ||
                    a == "--net-clearance-um") {
             // NAME=N: the name may itself contain '=', so split at the last one.
             const std::string arg = i + 1 < args.size() ? args[i + 1] : std::string();
@@ -1706,39 +1715,59 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             f.pattern = arg.substr(0, eq);
             (a.find("width") != std::string::npos ? f.width : f.clearance) = v;
             floors.push_back(f);
-        } else if (a == "--grid-um") {
+            continue;
+        }
+        if (a == "--grid-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.grid_um = v;
-        } else if (a == "--edge-clearance-um") {
+            continue;
+        }
+        if (a == "--edge-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.edge_clearance_um = v;
             edge_clearance_set = true;
-        } else if (a == "--min-clearance-um") {
+            continue;
+        }
+        if (a == "--min-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.min_clearance_um = v;
             min_clearance_set = true;
-        } else if (a == "--hole-clearance-um") {
+            continue;
+        }
+        if (a == "--hole-clearance-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_clearance_um = v;
             hole_clearance_set = true;
-        } else if (a == "--hole-to-hole-um") {
+            continue;
+        }
+        if (a == "--hole-to-hole-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_to_hole_um = v;
             hole_to_hole_set = true;
-        } else if (a == "--clearance-margin-um") {
+            continue;
+        }
+        if (a == "--clearance-margin-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.clearance_margin_um = v;
             clearance_margin_set = true;
-        } else if (a == "--neckdown-um") {
+            continue;
+        }
+        if (a == "--neckdown-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.neckdown_um = v;
-        } else if (a == "--max-iterations") {
+            continue;
+        }
+        if (a == "--max-iterations") {
             if (!need(v, 1, kMaxCount)) return kExitUsage;
             opt.max_iterations = static_cast<int>(v);
             max_iterations_set = true;
-        } else if (a == "--self-check") {
+            continue;
+        }
+        if (a == "--self-check") {
             opt.self_check = true;
-        } else if (a == "--yield-stop-exp") {
+            continue;
+        }
+        if (a == "--yield-stop-exp") {
             const std::string_view value = ++i < args.size() ? std::string_view(args[i]) : std::string_view("");
             const auto end = value.data() + value.size();
             const auto parsed = std::from_chars(value.data(), end, opt.yield_stop_exp_per_cleared);
@@ -1747,18 +1776,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             yield_set = true;
-        } else if (a == "--normalize-existing") {
+            continue;
+        }
+        if (a == "--normalize-existing") {
             normalize = true;
-        } else if (a == "--edge-pad-windows") {
+            continue;
+        }
+        if (a == "--edge-pad-windows") {
             opt.edge_pad_windows = true;
-        } else if (a == "--via-span") {
+            continue;
+        }
+        if (a == "--via-span") {
             if (++i >= args.size() || args[i].empty() || args[i].starts_with("--")) {
                 err << "error: --via-span needs a layer span and a via type.\n";
                 return kExitUsage;
             }
             via_spans.push_back(args[i]);
             opt.allow_partial_vias = true;
-        } else if (a == "--stall-iterations") {
+            continue;
+        }
+        if (a == "--stall-iterations") {
             if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.stall_iterations = static_cast<int>(v);
         } else if (a == "--via-cost") {
