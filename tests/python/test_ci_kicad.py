@@ -145,10 +145,10 @@ class ThisRepository(unittest.TestCase):
         self.assertIn(" --boards bench/corpus/krt", body)
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "bench", "corpus", "krt", "corpus.json")))
         self.assertIn("for suite in demos krt-boards; do", body)
-        self.assertIn("name: benchmark-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}", body)
+        self.assertIn("name: benchmark-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}", body)
         self.assertIn('rows_file="rows-${{ matrix.suite }}-${{ matrix.router }}${suffix}.json"', body)
         self.assertIn('"parts/benchmark-$suite-$r/rows-$suite-$r.json"', body)
-        self.assertIn('parts/benchmark-"$suite"-"$r"-*/rows-"$suite"-"$r"-*.json', body)
+        self.assertIn('parts/benchmark-"$suite"-"$r"--shard-*/rows-"$suite"-"$r"--shard-*.json', body)
         self.assertIn("--others ", body)
         self.assertIn("--route-timeout 1200", body)             # the cap of every comparison on record
         self.assertIn("bench.py --merge ", body)                # one table of all of them
@@ -168,6 +168,52 @@ class ThisRepository(unittest.TestCase):
         self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
         self.assertNotIn("secrets.", body)
         self.assertNotIn("GITHUB_TOKEN", body)
+
+    def test_benchmark_shard_names_are_read_one_way_only(self):
+        # Plan item 88. A shard's artefact was benchmark-<suite>-<router>-<shard>, and the table
+        # job found a router's shards with benchmark-<suite>-<router>-*: the pattern of a router
+        # "krt" also answered for the whole run of a router named "krt-fast". The delimiter is now
+        # "--shard-", which no label, suite or shard can hold.
+        import fnmatch
+        text = self.texts["benchmark.yml"]
+        body = code(text)
+        delimiter = "--shard-"
+        # Every place that writes or reads a shard's name uses the delimiter; the old form is gone.
+        self.assertEqual(body.count("format('--shard-{0}', matrix.shard)"), 4)  # suffix, artefact, rows, runner
+        self.assertNotIn("format('-{0}', matrix.shard)", body)
+        for old in ('"$r"-*/', '"$r"-*)', '$r"-*)'):
+            self.assertNotIn(old, body)
+        self.assertEqual(body.count('"$r"--shard-*'), 3)  # the rows' folder and file, and update.txt
+        self.assertIn('ufiles=(parts/benchmark-"$suite"-"$r"/update.txt parts/benchmark-"$suite"-"$r"--shard-*/update.txt)', body)
+        self.assertIn('"parts/benchmark-$suite-$r"|"parts/benchmark-$suite-$r"--shard-*) r_skip=1 ;;', body)
+        # No name that goes into an artefact holds two hyphens in a row.
+        routers = re.search(r"(?m)^\s+router: \[([^\]]+)\]", body).group(1).split(", ")
+        suites = re.search(r"(?m)^\s+suite: \[([^\]]+)\]", body).group(1).split(", ")
+        shards = re.findall(r"(?m)^\s+shard:\s*(\S+)", body)
+        self.assertIn("pcb-routing", routers)  # a label with a hyphen is in use today
+        self.assertTrue(shards)
+        for name in routers + suites + shards:
+            self.assertNotIn("--", name)
+            self.assertRegex(name, r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+        def artefact(suite, router, shard=None, delimiter=delimiter):
+            return "benchmark-%s-%s%s" % (suite, router, delimiter + shard if shard else "")
+
+        def shard_pattern(suite, router, delimiter=delimiter):
+            return "benchmark-%s-%s%s*" % (suite, router, delimiter)
+        # A router whose label is another's plus a hyphen: each pattern finds its own shards only.
+        labels = routers + ["krt-fast", "pcb"]
+        produced = [artefact(s, r) for s in suites for r in labels] + \
+                   [artefact(s, r, sh) for s in suites for r in labels for sh in shards]
+        for suite in suites:
+            for router in labels:
+                found = fnmatch.filter(produced, shard_pattern(suite, router))
+                self.assertEqual(sorted(found), sorted(artefact(suite, router, sh) for sh in shards), (suite, router))
+        # The single hyphen it replaces did not: krt's pattern took krt-fast's run, pcb's took pcb-routing's.
+        old = [artefact(s, r, delimiter="-") for s in suites for r in labels] + \
+              [artefact(s, r, sh, delimiter="-") for s in suites for r in labels for sh in shards]
+        self.assertIn("benchmark-demos-krt-fast", fnmatch.filter(old, shard_pattern("demos", "krt", "-")))
+        self.assertIn("benchmark-demos-pcb-routing", fnmatch.filter(old, shard_pattern("demos", "pcb", "-")))
 
     def test_benchmark_tracemaker_demos_shards_cover_all_demos_and_guard_memory(self):
         body = code(self.texts["benchmark.yml"])

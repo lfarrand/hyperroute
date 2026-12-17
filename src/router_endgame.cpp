@@ -132,6 +132,11 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     wave.push_back(std::move(cs));
                 }
                 if (wave.empty()) break;
+                if (test_wave_hook_) {
+                    std::vector<int> wave_nets;
+                    for (const CandSeed& cs : wave) wave_nets.push_back(cs.net);
+                    test_wave_hook_("second chance", wave_nets);
+                }
                 ++phase_open_.batches;
                 phase_open_.batched_nets += static_cast<int>(wave.size());
                 std::vector<NetState> old_states(wave.size());
@@ -373,18 +378,24 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
             for (int n : order)
                 if (states_[n].routed < states_[n].connections) all_cand.push_back(n);
             const std::size_t chunk_sz = penalised ? kPenalisedWave : all_cand.size();
+            // The chunks, each one wave: soft keep-away partners never share one (soft_keep_away_groups).
+            std::vector<std::vector<int>> chunks;
             for (std::size_t off = 0; off < all_cand.size(); off += std::max<std::size_t>(1, chunk_sz)) {
+                const std::size_t end = std::min(all_cand.size(), off + chunk_sz);
+                const std::vector<int> chunk(all_cand.begin() + static_cast<std::ptrdiff_t>(off),
+                                             all_cand.begin() + static_cast<std::ptrdiff_t>(end));
+                for (std::vector<int>& part : soft_keep_away_groups(chunk)) chunks.push_back(std::move(part));
+            }
+            for (std::size_t ci = 0; ci < chunks.size(); ++ci) {
                 if (out_of_time()) break;
                 if (penalised && !extra_left()) {
-                    for (std::size_t k = off; k < all_cand.size(); ++k)
-                        if (states_[all_cand[k]].routed < states_[all_cand[k]].connections) denied.push_back(all_cand[k]);
+                    for (std::size_t cj = ci; cj < chunks.size(); ++cj)
+                        for (int n : chunks[cj])
+                            if (states_[n].routed < states_[n].connections) denied.push_back(n);
                     starved = true;
                     break;
                 }
-                const std::size_t end = std::min(all_cand.size(), off + chunk_sz);
-                std::vector<int> chunk(all_cand.begin() + static_cast<std::ptrdiff_t>(off),
-                                       all_cand.begin() + static_cast<std::ptrdiff_t>(end));
-                run_pass(pass, std::move(chunk));
+                run_pass(pass, std::move(chunks[ci]));
             }
             if (total_routed() > before_routed) maybe_checkpoint("second chance", pass + 1);
         }

@@ -22,6 +22,13 @@ Schema 2 (plan item 3) adds, per hyperroute row, the router's work and its per-p
 shows them as a phase table and a stage table. Schema 1 records have neither and render as
 before.
 
+Plan item 88 adds three fields to a row, with no new schema number: a record without them reads
+and renders as it did. `router_routed` is the router's own count of routed connections, kept
+beside KiCad's (`routed`), so that the `routed` floor of tools/ci_regression.py can be checked
+against a record. `gap_groups` and `gap_stripped_pours` are tools/gap_report.py's open
+connections by group and the nets whose copper pour the run stripped; each is a column of a
+run's table when a row of that table has it.
+
 Series (plan item 25). The records in bench/history/ itself are the KiCad demos. A run of
 another corpus (`tools/bench.py --boards DIR`) is recorded with `--series NAME` into
 bench/history/NAME/, numbered on its own, and shown in its own section of the page with the
@@ -42,7 +49,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus  # noqa: E402
-from gap_report import counts_text  # noqa: E402
+from gap_report import GROUP_ORDER, counts_text  # noqa: E402
 from kicad_roundtrip import run_hidden  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
@@ -89,7 +96,8 @@ def condense(row):
             out["seconds"] = round(row["route_seconds"], 2)
         return out
     sc = row.get("score")
-    for field in ("gap_counts", "gap_excluded", "gap_congestion", "gap_after_exclusion"):
+    for field in ("gap_counts", "gap_excluded", "gap_congestion", "gap_after_exclusion",
+                  "gap_groups", "gap_stripped_pours"):
         if field in row:
             out[field] = row[field]
     rep = row.get("router") or {}
@@ -105,6 +113,10 @@ def condense(row):
         out["measure"] = "router"
         if "connections_off_board" in rep:
             out["off_board"] = rep["connections_off_board"]
+    # Plan item 88: the router's own count, kept whichever count `routed` is. The `routed` floor
+    # of a baseline in tools/ci_regression.py is of this count, not of KiCad's.
+    if rep.get("connections_routed") is not None:
+        out["router_routed"] = rep["connections_routed"]
     secs = rep.get("seconds") if not sc and rep.get("seconds") is not None else row.get("route_seconds")
     out["seconds"] = round(secs or 0.0, 2)
     if row.get("timed_out"):
@@ -427,6 +439,30 @@ def off_text(n):
     return f" ({n} off-board)" if n else ""
 
 
+# The page's words for tools/gap_report.py's groups: the headings of its own grouped table.
+GROUP_LABELS = {"stripped_pour": "stripped pour", "pad_access": "pad access", "congestion": "congestion",
+                "cap_timeout": "cap / limit", "other": "other"}
+
+
+def groups_text(groups):
+    """A row's open connections by group, in gap_report's order and without the groups that
+    hold none; a group this file has no word for keeps its own name, after the others."""
+    names = [g for g in GROUP_ORDER if g in groups] + sorted(g for g in groups if g not in GROUP_ORDER)
+    return ", ".join(f"{GROUP_LABELS.get(g, g)} {groups[g]}" for g in names if groups[g]) or "none"
+
+
+def pours_text(nets):
+    """The nets whose copper pour a run stripped, each as a code span in a table cell: a `|` is
+    escaped for the table, and the span's fence is longer than any run of ` in the name."""
+    spans = []
+    for net in nets:
+        name = str(net).replace("|", "\\|")
+        fence = "`" * (1 + max((len(run) for run in re.findall("`+", name)), default=0))
+        pad = " " if name.startswith("`") or name.endswith("`") else ""
+        spans.append(f"{fence}{pad}{name}{pad}{fence}")
+    return ", ".join(spans) or "none"
+
+
 def cell(r):
     if r is None:
         return "–"
@@ -510,9 +546,14 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         block += ["", f"**{label}**" + (f" {ver}" if ver else "") +
                   (f" (change against {before[0]})" if before else ""), ""]
         gaps = any("gap_counts" in r for r in rows)
-        gap_heading = " open by cause (other edges) | off-board edges / excluded |" if gaps else ""
+        # Plan item 88: the open connections by group, and the nets whose pour the run stripped,
+        # each a column only where a row of this table has it.
+        grouped = any("gap_groups" in r for r in rows)
+        pours = any("gap_stripped_pours" in r for r in rows)
+        gap_heading = (" open by cause (other edges) | off-board edges / excluded |" if gaps else "") + \
+            (" open by group |" if grouped else "") + (" stripped pours |" if pours else "")
         block.append(f"| board | routed |{gap_heading} % | change | time (s) | change | vias | track (mm) | new DRC violations |")
-        block.append("|" + "---|" * (11 if gaps else 9))
+        block.append("|" + "---|" * (9 + 2 * gaps + grouped + pours))
         prev_rows = by_board(before[1]) if before else {}
         for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
             b = r["board"]
@@ -523,6 +564,13 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
                     counts = r["gap_counts"]
                     text = counts_text(counts, r.get("gap_congestion"), r.get("gap_after_exclusion", 0))
                     causes = f" {text} | {counts.get('off-board', 0)} / {r.get('gap_excluded', '?')} |"
+            if grouped:
+                causes += f" {groups_text(r['gap_groups'])} |" if "gap_groups" in r else " unknown |"
+            if pours:
+                # gap_report leaves the list out of a row whose run stripped no pour, so a row
+                # with its groups and no list stripped none; a row with neither was not analysed.
+                analysed = "gap_groups" in r or "gap_stripped_pours" in r
+                causes += f" {pours_text(r.get('gap_stripped_pours', ()))} |" if analysed else " unknown |"
             if "error" in r:
                 block.append(f"| {shown(b)} | {r['error'][:60]} |{causes} | | {time_cell(r)} | | | | |")
                 continue
@@ -542,7 +590,7 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         conns = sum(entry_board_conns(e).get(r["board"], 0) for r in rows)  # a failed board routed nothing
         pct = f"{100.0 * routed / conns:.1f}" if conns else ""
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
-        block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' | |' if gaps else ''} {pct} | | {secs:.1f} | | | | "
+        block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' |' * (2 * gaps + grouped + pours)} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
         for extra in (quality_table(rows, boards, synthetic), phase_table(rows, boards, synthetic),
                       stage_table(rows, boards, synthetic)):

@@ -1755,6 +1755,34 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
     return true;
 }
 
+std::vector<std::vector<int>> GridRouter::soft_keep_away_groups(const std::vector<int>& nets) const {
+    std::vector<std::vector<int>> groups;
+    if (nets.empty()) return groups;
+    if (!policy_.keep_away_soft_active) {
+        groups.push_back(nets);
+        return groups;
+    }
+    std::vector<int> group_of(states_.size(), -1);
+    std::vector<char> barred;  // per group: it holds a partner of the net being placed
+    for (int n : nets) {
+        barred.assign(groups.size(), 0);
+        if (policy_.net_has_soft_keep_away(n)) {
+            // The edges soft_keep_away_penalty follows to another net's NetState.
+            for (const auto& edge : policy_.keep_away_adj[static_cast<std::size_t>(n)]) {
+                if (edge.soft_dist_um <= 0.0 || edge.soft_penalty <= 0.0) continue;
+                const int og = group_of[static_cast<std::size_t>(edge.other)];
+                if (og >= 0) barred[static_cast<std::size_t>(og)] = 1;
+            }
+        }
+        std::size_t at = 0;
+        while (at < groups.size() && barred[at]) ++at;
+        if (at == groups.size()) groups.emplace_back();
+        groups[at].push_back(n);
+        group_of[static_cast<std::size_t>(n)] = static_cast<int>(at);
+    }
+    return groups;
+}
+
 void GridRouter::profile_batch_net(const PassBatch& b, std::size_t k, int batch_index, long long expansions,
                                    long long solo_expansions, bool solo, const std::array<int, 4>& read,
                                    const std::array<int, 4>& old_box) {
@@ -2008,6 +2036,12 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     waves[static_cast<std::size_t>(w)].push_back(n);
                 }
             }
+            if (policy_.keep_away_soft_active) {  // partners take a wave each (soft_keep_away_groups)
+                std::vector<std::vector<int>> apart;
+                for (const auto& W : waves)
+                    for (std::vector<int>& part : soft_keep_away_groups(W)) apart.push_back(std::move(part));
+                waves.swap(apart);
+            }
             for (const auto& W : waves) {
                 if (W.empty() || out_of_time()) continue;
                 const bool use_seed = partial && pass_index_ > 0;
@@ -2020,6 +2054,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                             seeds[k].ok = clean_seed(W[k], seeds[k].conns, seeds[k].pads, /*need_conflict=*/!capped);
                     }
                 }
+                if (test_wave_hook_) test_wave_hook_("negotiate", W);
                 std::vector<NetState> old_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) old_states[k] = states_[W[k]];
                 const long long e0 = W.size() > 1 ? work_now().expansions : 0;

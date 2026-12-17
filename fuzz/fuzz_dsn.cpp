@@ -8,12 +8,25 @@
 // folder and the corpus and then runs a fixed number of mutations (the fuzz job in ci.yml).
 // Keep such inputs out of fuzz/corpus when they are slow: mutations of the first one, a track
 // 25 m from the board, cut the harness from 900 runs a second to under 20.
+// The router's work is limited by a count of A* expansions, never by a time (plan item 88): how
+// far a run gets, and so the coverage it adds and the mutations libFuzzer makes from it, does
+// not depend on the machine's speed.
+// A run that must be the same each time, as CI's is: give it a seed (-seed=1), a count of runs
+// (-runs=N, not -max_total_time) and -use_cmp=0. Without the last, libFuzzer also mutates with
+// the values the code compared, which take in addresses and clock readings: two runs from one
+// seed then try different inputs. Leave it out of a search for new bugs, which it helps.
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+
+namespace {
+// The work one input may cost the router, in A* expansions of its fine searches. The run stops
+// at the first check after this many, so one search may go past it.
+constexpr long long kMaxExpansions = 1'000'000;
+}  // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     kr::Board b;
@@ -26,7 +39,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     kr::RouterOptions o;
     o.max_iterations = 2;
     o.max_cells = 1e6;
-    o.time_limit_s = 1;
+    o.max_expansions = kMaxExpansions;
     o.threads = 1;
     try {
         kr::RouteResult r = kr::route_board(b, o);

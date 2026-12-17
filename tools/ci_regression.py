@@ -100,7 +100,8 @@ PLANNER_BASELINES = {
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
 # .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with
 # KiCad 10.0.8: KiCad's count, the expansions and the seconds are benchmark record 0012's (the
-# 2-core VM; routing unchanged since), and the router's own count, which a record does not hold,
+# 2-core VM; routing unchanged since), and the router's own count, which a record did not hold
+# then (one filed since plan item 88 does, as `router_routed`, and record_problems reads it),
 # is from a run of the same router on that VM. A pull request that changes output updates these
 # lines from its own benchmark run (`--baselines full` on the benchmark's JSON prints them);
 # tests/python/test_tools.py fails while they disagree with the newest benchmark record or with
@@ -211,8 +212,10 @@ def suggestions(results, baselines=None):
 
 def record_problems(record, baselines, column="hyperroute"):
     """How a set of baselines disagrees with a benchmark record (a file of bench/history, read
-    as JSON): the record's KiCad count and expansions of every board must be the baseline's.
-    The record does not hold the router's own count or a comparable time, so neither is read."""
+    as JSON): the record's KiCad count and expansions of every board must be the baseline's, and
+    so must the router's own count where the record holds it (`router_routed`, in records filed
+    since plan item 88; an older record does not hold it, and nothing is read in its place). The
+    record holds no comparable time, so that is not read."""
     rows = {r.get("board"): r for r in record.get("routers", {}).get(column, [])}
     problems = []
     for board, base in baselines.items():
@@ -223,6 +226,9 @@ def record_problems(record, baselines, column="hyperroute"):
         kicad = row.get("routed") if row.get("measure") == "kicad" else None  # else the router's own count
         if kicad != base.get("kicad"):
             problems.append("%s: the record has KiCad counting %s routed, the baseline %s" % (board, kicad, base.get("kicad")))
+        own = row.get("router_routed")
+        if own is not None and own != base.get("routed"):
+            problems.append("%s: the record has the router counting %s routed, the baseline %s" % (board, own, base.get("routed")))
         if row.get("expansions") != base.get("expansions"):
             problems.append("%s: the record has %s expansions, the baseline %s"
                             % (board, row.get("expansions"), base.get("expansions")))
