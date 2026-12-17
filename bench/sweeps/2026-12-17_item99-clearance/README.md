@@ -61,11 +61,14 @@ All 29 tests in `python_native_roundtrip` passed without a skip at `decc798a`.
 The live case checked DRC, DSN and C++ parity on all 29 boards.
 These checks use the native board reader. The separate comparison above checks the two router executables.
 
-I used this command with the build at `decc798a` for the native tests.
+The eight power plane tests also passed without a skip.
+The invalid input test gave the expected error for `--net-current BAD`.
+I used these commands with the build at `decc798a`.
 The launcher set `KR_REQUIRE_LIVE=1` and checked both KiCad versions before each group.
 
 ```text
 ctest --test-dir <build> -j1 --no-tests=error -V -R ^python_native_roundtrip$
+ctest --test-dir <build> -j1 --no-tests=error -V -R ^python_power_planes$
 ```
 
 The SHA-256 of `kr_tests.exe` was `3ab1781746da4c32a78dd4d68a73d9ccf3f563a8ff73e729fcf452cc8f1d172a`.

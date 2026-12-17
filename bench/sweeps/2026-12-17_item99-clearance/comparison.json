@@ -468,6 +468,28 @@
       "candidate_searches": 2301,
       "class_width_issues": 0,
       "segments": 890
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a",
+      "reference_ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+      "candidate_ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+      "reference_routed": 534,
+      "candidate_routed": 534,
+      "reference_expansions": 251654514,
+      "candidate_expansions": 251654514,
+      "kicad_routed": 534,
+      "kicad_connections": 534,
+      "new_drc": 0,
+      "workers": 20,
+      "clearance_min_ratio": 1.0570141036336729,
+      "tight_segment_share": 0.028996865203761754,
+      "reference_vias": 359,
+      "candidate_vias": 359,
+      "reference_searches": 15586,
+      "candidate_searches": 15586,
+      "class_width_issues": 0,
+      "segments": 2552
     }
   ]
 }
