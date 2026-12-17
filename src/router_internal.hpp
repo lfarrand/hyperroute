@@ -28,6 +28,9 @@
 //   batch's seeds (batch_seeds_, filled by route_pass) and the search settings (pres_, hard_,
 //   penalised_, want_clean_). The routing thread changes them only between batches (stamp_net,
 //   route_pass, negotiate, the endgame, repair, clean-up).
+// - A search reads the NetState of one net other than its own: a soft keep-away partner's
+//   (soft_keep_away_penalty). So the two never route in one batch or in one wide-batch wave
+//   (form_batch, soft_keep_away_groups).
 // - Exceptions, all thread-safe: edge_val_ (atomics filled lazily; every thread computes the
 //   same value), stopped_early_, cancelled_ and last_cancel_poll_ (atomics). The profile
 //   counters (stamps_, conflict_calls_, ...) and phase_open_ are touched on the routing thread
@@ -489,6 +492,11 @@ public:
     void set_test_parallel_threshold(long long limit) { test_parallel_threshold_ = limit; }
     // Tests only: callback invoked inside parallel endgame workers when a net evaluation begins.
     void set_test_endgame_worker_hook(std::function<void(int)> hook) { test_endgame_worker_hook_ = std::move(hook); }
+    // Tests only: callback invoked on the routing thread with the nets of each wide-batch wave
+    // ("negotiate", "second chance" or "cleanup") before the pool routes them side by side.
+    void set_test_wave_hook(std::function<void(const char*, const std::vector<int>&)> hook) {
+        test_wave_hook_ = std::move(hook);
+    }
     // Tests only: inspect the computed global route for `net` and the RND decomposition.
     const detail::GlobalNetRoute* test_global_route_of(int net) const {
         if (net < 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return nullptr;
@@ -2874,6 +2882,13 @@ private:
     // windows, or the experiment's groups); marks its nets taken and moves `first` on.
     // False when no net is left.
     bool form_batch(const std::vector<int>& todo, std::vector<char>& taken, std::size_t& first, PassBatch& b) const;
+    // `nets` in order, as groups none of which holds two nets with a soft keep-away between
+    // them (first fit). A search of such a net reads its partner's NetState
+    // (soft_keep_away_penalty), which is frozen only while the partner is not being routed.
+    // form_batch keeps the two out of one batch; a wide-batch wave takes its nets from here.
+    // One group, `nets`, on a board without a soft keep-away.
+    std::vector<std::vector<int>> soft_keep_away_groups(const std::vector<int>& nets) const;
+    std::function<void(const char*, const std::vector<int>&)> test_wave_hook_;  // tests only
     // RouterOptions::profile_nets: record entry k of batch b.
     void profile_batch_net(const PassBatch& b, std::size_t k, int batch_index, long long expansions, long long solo_expansions,
                            bool solo, const std::array<int, 4>& read, const std::array<int, 4>& old_box);

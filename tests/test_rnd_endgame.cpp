@@ -7,11 +7,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "fixtures.hpp"
+#include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -86,7 +89,7 @@ void check_bit_identical(const Board& b, const RouteResult& want, const RouteRes
 
 // Multi-region synthetic board (>= 28 nets across 4 quadrants + board-spanning multi-terminal
 // nets + contested crossing pairs in every quadrant that force endgame conflict settlement).
-Board make_multi_region_contested_board(int layers = 2, bool add_wide_class = false) {
+BoardSpec multi_region_contested_spec(int layers, bool add_wide_class) {
     BoardSpec s;
     s.w = 36000;
     s.h = 28000;
@@ -153,7 +156,11 @@ Board make_multi_region_contested_board(int layers = 2, bool add_wide_class = fa
     if (add_wide_class) {
         s.classes = "    (class wide Q0_XA Q1_XA HSPAN_0 (rule (width 320) (clearance 320)))\n";
     }
-    return read_dsn(make_dsn(s));
+    return s;
+}
+
+Board make_multi_region_contested_board(int layers = 2, bool add_wide_class = false) {
+    return read_dsn(make_dsn(multi_region_contested_spec(layers, add_wide_class)));
 }
 
 // 1-layer funnel board specifically designed to trigger wave-conflict deferral:
@@ -1808,4 +1815,248 @@ TEST_CASE("parallel endgame: partial keep_clean_part gain still requeues conflic
     const RouteResult r4 = route_board(b, o);
     check_clean_and_connected(b, r4);
     check_bit_identical(b, r1, r4);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The command line: --rnd-decompose and --parallel-endgame (plan item 81, Step MC9).
+// ---------------------------------------------------------------------------------------------
+namespace {
+
+struct CliRouted {
+    int code = -1;
+    std::string ses, report, err;
+};
+
+std::string slurp(const std::filesystem::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    std::ostringstream o;
+    o << f.rdbuf();
+    return o.str();
+}
+
+// Routes `dsn` through run_cli into its own directory `dir/tag`. Every run writes the same file
+// names, because the session's header names its file.
+CliRouted cli_route(const std::filesystem::path& dir, const std::filesystem::path& dsn, const std::string& tag,
+                    const std::vector<std::string>& extra) {
+    const auto run_dir = dir / tag;
+    std::filesystem::create_directories(run_dir);
+    const auto ses = run_dir / "board.ses";
+    const auto rep = run_dir / "board.json";
+    std::vector<std::string> args = {"--input", dsn.string(), "--output", ses.string(), "--report", rep.string()};
+    args.insert(args.end(), extra.begin(), extra.end());
+    std::ostringstream out, err;
+    CliRouted r;
+    r.code = run_cli(args, out, err);
+    r.ses = slurp(ses);
+    r.report = slurp(rep);
+    r.err = err.str();
+    return r;
+}
+
+// A count, or a flag as 1 or 0, of the report's "rnd_endgame" object; -1 when the report has no
+// such object or the object no such key. The totals come before the object's "phases", so the
+// first match after the object opens is the total.
+long long rnd_endgame_field(const std::string& report, const std::string& key) {
+    const auto at = report.find("\"rnd_endgame\": {");
+    if (at == std::string::npos) return -1;
+    const std::string needle = "\"" + key + "\": ";
+    const auto k = report.find(needle, at);
+    if (k == std::string::npos) return -1;
+    const std::string rest = report.substr(k + needle.size(), 24);
+    if (rest.rfind("true", 0) == 0) return 1;
+    if (rest.rfind("false", 0) == 0) return 0;
+    return std::stoll(rest);
+}
+
+const char* const kRndEndgameFields[] = {"rnd_decompose",      "parallel_endgame", "rnd_regions",
+                                         "rnd_portals_placed", "waves",            "nets",
+                                         "conflicts_deferred"};
+
+// 528 two-pad local nets in a 22 x 24 array, and 24 long nets, one in the channel under each row,
+// that cross the middle of the board. Above the production gates of the decomposition (500
+// routable nets, 16 connections across a seam), and every net has a straight, free route.
+BoardSpec rnd_gate_spec() {
+    BoardSpec s;
+    s.w = 69000;
+    s.h = 39500;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library = small_pad_lib(2);
+    int cid = 0;
+    auto add_pad = [&](double x, double y) -> std::string {
+        const std::string ref = "U" + std::to_string(++cid);
+        s.comps.push_back({"P1", ref, x, y});
+        return ref + "-1";
+    };
+    for (int r = 0; r < 24; ++r) {
+        const double y0 = 1500.0 + r * 1500.0;
+        for (int c = 0; c < 22; ++c) {
+            const double x0 = 1500.0 + c * 3000.0;
+            const std::string a = add_pad(x0 + 600.0, y0 + 500.0);
+            const std::string b = add_pad(x0 + 2000.0, y0 + 500.0);
+            s.nets.push_back({"L" + std::to_string(r) + "_" + std::to_string(c), {a, b}});
+        }
+        const std::string a = add_pad(21000.0, y0 + 1250.0);
+        const std::string b = add_pad(48000.0, y0 + 1250.0);
+        s.nets.push_back({"SPAN_" + std::to_string(r), {a, b}});
+    }
+    return s;
+}
+
+std::filesystem::path fresh_cli_dir(const char* name) {
+    const auto dir = std::filesystem::temp_directory_path() / name;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir);
+    return dir;
+}
+
+}  // namespace
+
+TEST_CASE("cli: --rnd-decompose and --parallel-endgame are documented, reported, and reach the endgame",
+          "[rnd_endgame][cli]") {
+    {
+        std::ostringstream hout, herr;
+        CHECK(run_cli({"--help"}, hout, herr) == kExitOk);
+        const std::string help = hout.str();
+        CHECK(help.find("--rnd-decompose") != std::string::npos);
+        CHECK(help.find("--parallel-endgame") != std::string::npos);
+    }
+
+    const auto dir = fresh_cli_dir("kr_test_mc9_cli_endgame");
+    const auto dsn = dir / "board.dsn";
+    {
+        // One layer and one negotiation pass: nets reach the endgame still in conflict.
+        std::ofstream f(dsn, std::ios::binary);
+        REQUIRE(f.good());
+        f << make_dsn(multi_region_contested_spec(/*layers=*/1, /*add_wide_class=*/true));
+    }
+    auto run = [&](const std::string& tag, std::initializer_list<std::string> more) {
+        std::vector<std::string> a = {"--grid-um", "200", "--edge-clearance-um", "300", "--max-iterations", "1"};
+        a.insert(a.end(), more);
+        return cli_route(dir, dsn, tag, a);
+    };
+    auto wrote = [](const CliRouted& r) { return (r.code == kExitOk || r.code == kExitPartial) && !r.ses.empty(); };
+
+    // Neither switch: the report has no "rnd_endgame", as before the switches existed.
+    const CliRouted def = run("default", {"--threads", "1"});
+    INFO(def.err);
+    REQUIRE(wrote(def));
+    CHECK(def.report.find("rnd_endgame") == std::string::npos);
+
+    // --parallel-endgame alone: waves in the endgame, no decomposition.
+    const CliRouted pe1 = run("pe1", {"--parallel-endgame", "--threads", "1"});
+    const CliRouted pe4 = run("pe4", {"--threads", "4", "--parallel-endgame"});
+    INFO(pe1.err);
+    REQUIRE(wrote(pe1));
+    REQUIRE(wrote(pe4));
+    CHECK(rnd_endgame_field(pe1.report, "parallel_endgame") == 1);
+    CHECK(rnd_endgame_field(pe1.report, "rnd_decompose") == 0);
+    CHECK(rnd_endgame_field(pe1.report, "rnd_regions") == 0);
+    CHECK(rnd_endgame_field(pe1.report, "rnd_portals_placed") == 0);
+    CHECK(rnd_endgame_field(pe1.report, "waves") >= 1);
+    CHECK(rnd_endgame_field(pe1.report, "nets") >= 2);
+    CHECK(pe1.report.find("{\"phase\": \"endgame\", \"rnd_regions\": 0, \"rnd_portals_placed\": 0, \"waves\": ") !=
+          std::string::npos);
+
+    // --rnd-decompose alone: this board is under the 500-net gate, so it is not cut, and the
+    // endgame runs in waves exactly as with --parallel-endgame.
+    const CliRouted rd1 = run("rd1", {"--rnd-decompose", "--threads", "1"});
+    const CliRouted rd4 = run("rd4", {"--threads", "4", "--rnd-decompose"});
+    INFO(rd1.err);
+    REQUIRE(wrote(rd1));
+    REQUIRE(wrote(rd4));
+    CHECK(rnd_endgame_field(rd1.report, "rnd_decompose") == 1);
+    CHECK(rnd_endgame_field(rd1.report, "parallel_endgame") == 0);
+    CHECK(rnd_endgame_field(rd1.report, "rnd_regions") == 0);
+    CHECK(rnd_endgame_field(rd1.report, "waves") >= 1);
+    CHECK(rd1.ses == pe1.ses);
+
+    // Both switches.
+    const CliRouted both1 = run("both1", {"--rnd-decompose", "--parallel-endgame", "--threads", "1"});
+    const CliRouted both4 = run("both4", {"--parallel-endgame", "--rnd-decompose", "--threads", "4"});
+    INFO(both1.err);
+    REQUIRE(wrote(both1));
+    REQUIRE(wrote(both4));
+    CHECK(rnd_endgame_field(both1.report, "rnd_decompose") == 1);
+    CHECK(rnd_endgame_field(both1.report, "parallel_endgame") == 1);
+    CHECK(both1.ses == pe1.ses);
+
+    // The same session, exit code and counts at one thread and at four, for each setting.
+    const std::pair<const CliRouted*, const CliRouted*> pairs[] = {{&pe1, &pe4}, {&rd1, &rd4}, {&both1, &both4}};
+    for (const auto& [one, four] : pairs) {
+        CHECK(four->ses == one->ses);
+        CHECK(four->code == one->code);
+        for (const char* key : kRndEndgameFields) {
+            INFO(key);
+            CHECK(rnd_endgame_field(four->report, key) == rnd_endgame_field(one->report, key));
+        }
+    }
+
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+TEST_CASE("cli: --rnd-decompose cuts a board above the production gates, and --parallel-endgame does not",
+          "[rnd_endgame][cli]") {
+    const auto dir = fresh_cli_dir("kr_test_mc9_cli_gate");
+    const auto dsn = dir / "board.dsn";
+    {
+        std::ofstream f(dsn, std::ios::binary);
+        REQUIRE(f.good());
+        f << make_dsn(rnd_gate_spec());
+    }
+    // A 100 um grid gives the 250,000 cells a layer that --global-route needs to build its graph.
+    auto run = [&](const std::string& tag, std::initializer_list<std::string> more) {
+        std::vector<std::string> a = {"--grid-um", "100", "--edge-clearance-um", "300"};
+        a.insert(a.end(), more);
+        return cli_route(dir, dsn, tag, a);
+    };
+
+    const CliRouted def = run("default", {"--threads", "2"});
+    INFO(def.err);
+    REQUIRE(def.code == kExitOk);
+    CHECK(def.report.find("rnd_endgame") == std::string::npos);
+
+    // --parallel-endgame never builds the region tree.
+    const CliRouted pe = run("pe", {"--parallel-endgame", "--threads", "2"});
+    INFO(pe.err);
+    REQUIRE(pe.code == kExitOk);
+    CHECK(rnd_endgame_field(pe.report, "parallel_endgame") == 1);
+    CHECK(rnd_endgame_field(pe.report, "rnd_decompose") == 0);
+    CHECK(rnd_endgame_field(pe.report, "rnd_regions") == 0);
+    CHECK(rnd_endgame_field(pe.report, "rnd_portals_placed") == 0);
+
+    // --rnd-decompose does: 552 routable nets and 24 connections across the middle seam.
+    const CliRouted rd1 = run("rd1", {"--rnd-decompose", "--threads", "1"});
+    const CliRouted rd4 = run("rd4", {"--rnd-decompose", "--threads", "4"});
+    INFO(rd1.err);
+    REQUIRE(rd1.code == kExitOk);
+    REQUIRE(rd4.code == kExitOk);
+    CHECK(rnd_endgame_field(rd1.report, "rnd_decompose") == 1);
+    CHECK(rnd_endgame_field(rd1.report, "parallel_endgame") == 0);
+    CHECK(rnd_endgame_field(rd1.report, "rnd_regions") >= 2);
+    CHECK(rnd_endgame_field(rd1.report, "rnd_portals_placed") >= 24);
+    CHECK(rd1.report.find("{\"phase\": \"endgame\", \"rnd_regions\": ") != std::string::npos);
+    CHECK(rd4.ses == rd1.ses);
+    for (const char* key : kRndEndgameFields) {
+        INFO(key);
+        CHECK(rnd_endgame_field(rd4.report, key) == rnd_endgame_field(rd1.report, key));
+    }
+
+    // With --global-route the corridors take the portals: the global route phase reports the
+    // same decomposition, and the session is the same at one thread and at four.
+    const CliRouted gr1 = run("gr1", {"--rnd-decompose", "--global-route", "--threads", "1"});
+    const CliRouted gr4 = run("gr4", {"--rnd-decompose", "--global-route", "--threads", "4"});
+    INFO(gr1.err);
+    REQUIRE(gr1.code == kExitOk);
+    REQUIRE(gr4.code == kExitOk);
+    CHECK(gr1.report.find("{\"phase\": \"global route\", \"rnd_regions\": ") != std::string::npos);
+    CHECK(rnd_endgame_field(gr1.report, "rnd_regions") == rnd_endgame_field(rd1.report, "rnd_regions"));
+    CHECK(rnd_endgame_field(gr1.report, "rnd_portals_placed") == rnd_endgame_field(rd1.report, "rnd_portals_placed"));
+    CHECK(gr4.ses == gr1.ses);
+
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
 }
