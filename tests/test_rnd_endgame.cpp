@@ -230,12 +230,12 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     base.threads = 1;
     base.self_check = true;
     base.profile_searches = 10;
+    base.profile_endgame = true;
     const RouteResult r_serial = route_board(b, base);
     check_clean_and_connected(b, r_serial);
 
     RouterOptions par = base;
     par.parallel_endgame = true;
-    par.profile_endgame = true;
     par.threads = 1;
     const RouteResult r1 = route_board(b, par);
     check_clean_and_connected(b, r1);
@@ -247,6 +247,20 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     CHECK(eg1->parallel_endgame_nets >= 2);
     REQUIRE(eg1->endgame_attempts.has_value());
     CHECK_FALSE(eg1->endgame_attempts->empty());
+    // A candidate can pass the clearance check after a different net takes its path.
+    // Compare each decision with the serial order, even if the totals agree.
+    const PhaseProfile* serial = find_phase(r_serial, "endgame");
+    REQUIRE(serial != nullptr);
+    REQUIRE(serial->endgame_attempts.has_value());
+    const auto& expected = *serial->endgame_attempts;
+    const auto& actual = *eg1->endgame_attempts;
+    REQUIRE(actual.size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CAPTURE(i);
+        CHECK(actual[i].net == expected[i].net);
+        CHECK(actual[i].kept == expected[i].kept);
+    }
+    CHECK(to_ses(b, r1) == to_ses(b, r_serial));
 
     for (int t : {4, 8, 16}) {
         RouterOptions pt = par;

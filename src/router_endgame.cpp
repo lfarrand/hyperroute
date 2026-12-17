@@ -1280,21 +1280,23 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
     const bool shuffled = opt_.pool_shuffle != 0;
     const bool want_profile = phase_open_.endgame_attempts.has_value();
 
+    // A wave can skip a higher priority net if its copper overlaps another net in the wave.
+    // Keep independent results until the serial rule selects their nets.
+    std::map<int, EndgameTaskResult> pending;
+    std::vector<uint8_t> deferred(states_.size(), 0);
+    auto priority = [&](int a, int b) {
+        const int ca = states_[a].connections, cb = states_[b].connections;
+        if (ca != cb) return ca < cb;
+        if (net_conflicts_[a] != net_conflicts_[b]) return net_conflicts_[a] > net_conflicts_[b];
+        return order_pos[a] < order_pos[b];
+    };
     for (int guard = 0; guard < 4 * static_cast<int>(order.size()) + 4; ++guard) {
         std::vector<int> cand;
         for (int n : order)
             if (net_conflicts_[static_cast<std::size_t>(n)] > 0) cand.push_back(n);
         if (cand.empty() || out_of_time()) break;
 
-        std::stable_sort(cand.begin(), cand.end(), [&](int a, int b) {
-            const int ca = states_[static_cast<std::size_t>(a)].connections;
-            const int cb = states_[static_cast<std::size_t>(b)].connections;
-            if (ca != cb) return ca < cb;
-            const int na = net_conflicts_[static_cast<std::size_t>(a)];
-            const int nb = net_conflicts_[static_cast<std::size_t>(b)];
-            if (na != nb) return na > nb;
-            return order_pos[static_cast<std::size_t>(a)] < order_pos[static_cast<std::size_t>(b)];
-        });
+        std::stable_sort(cand.begin(), cand.end(), priority);
 
         // Deterministic thread-count-independent disjoint spatial / RND-region wave formation.
         std::vector<std::array<int, 4>> cand_boxes(cand.size());
@@ -1311,7 +1313,10 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
         std::vector<std::array<int, 4>> wave_boxes;
         std::vector<uint8_t> picked(cand.size(), 0);
         auto try_add = [&](std::size_t i) -> bool {
-            if (picked[i] || wave.size() >= kEndgameWaveMax) return false;
+            if (picked[i] || wave.size() + pending.size() >= kEndgameWaveMax) return false;
+            // Retry a stale result only at its turn. A soft keep-away rule can read distant copper.
+            const int n = cand[i];
+            if (i && (deferred[n] || pending.contains(n) || policy_.net_has_soft_keep_away(n))) return false;
             if (cand_has_box[i]) {
                 for (const auto& wb : wave_boxes) {
                     if (boxes_overlap(cand_boxes[i].data(), wb.data())) return false;
@@ -1357,18 +1362,13 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
                     : 0);
         }
 
-        std::vector<std::size_t> commit_order(wave.size());
-        std::iota(commit_order.begin(), commit_order.end(), std::size_t{0});
-        std::sort(commit_order.begin(), commit_order.end(),
-                  [&](std::size_t a, std::size_t b) { return wave[a] < wave[b]; });
-
         ++phase_open_.batches;
         phase_open_.batched_nets += static_cast<int>(wave.size());
         ++phase_open_.parallel_endgame_waves;
         phase_open_.parallel_endgame_nets += static_cast<int>(wave.size());
 
         long long wave_exp = 0;
-        for (std::size_t k : commit_order) {
+        for (std::size_t k = 0; k < wave.size(); ++k) {
             OvStats& s = results[k].stats;
             if (!s.completed) continue;
             for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
@@ -1387,14 +1387,18 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
                 for (const auto& rec : s.top) keep_top(cx.top, rec, static_cast<std::size_t>(opt_.profile_searches));
             stamps_ += s.stamps;
             conflict_calls_ += s.conflict_calls;
+            pending.emplace(wave[k], std::move(results[k]));
         }
         if (wave.size() > 1) phase_open_.parallel_expansions += wave_exp;
 
-        for (std::size_t k : commit_order) {
-            EndgameTaskResult& r = results[k];
-            if (!r.stats.completed) continue;
-            const int n = wave[k];
-            if (net_conflicts_[static_cast<std::size_t>(n)] == 0) continue;
+        while (!pending.empty()) {
+            // Each commit can change the priority of other nets or clear their conflicts.
+            int n = -1;
+            for (int other : cand)
+                if (net_conflicts_[other] > 0 && (n < 0 || priority(other, n))) n = other;
+            auto task = pending.extract(n);
+            if (task.empty()) break;
+            EndgameTaskResult& r = task.mapped();
 
             const NetState saved = states_[static_cast<std::size_t>(n)];
             int obx[4];
@@ -1414,6 +1418,25 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
                 else if (r.kept_kind == 2) ++t.trimmed;
                 else if (r.kept_kind == 3) ++t.clashes;
                 if (phase_open_.endgame_attempts) phase_open_.endgame_attempts->push_back(std::move(r.choice));
+
+                // A search can miss a path that the previous commit opened. Check all search
+                // windows and the original seed against both the old and the new stamp.
+                int nbx[4];
+                const bool has_box = net_widen_box(n, nbx);
+                auto changed = [&](const int* box) {
+                    return (had_box && boxes_overlap(box, obx)) || (has_box && boxes_overlap(box, nbx));
+                };
+                std::erase_if(pending, [&](const auto& entry) {
+                    const int other = entry.first;
+                    if (!net_conflicts_[other]) return true;
+                    const auto& reads = entry.second.stats.seen;
+                    if (!changed(net_box_[other].data()) &&
+                        std::none_of(reads.begin(), reads.end(), [&](const auto& e) { return changed(e.win); }))
+                        return false;
+                    deferred[other] = 1;
+                    ++phase_open_.parallel_endgame_conflicts_deferred;
+                    return true;
+                });
             } else {
                 stamp_net(n, -1);
                 states_[static_cast<std::size_t>(n)] = std::move(saved);
@@ -1421,6 +1444,8 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
                 net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
                 for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
                 ++phase_open_.parallel_endgame_conflicts_deferred;
+                deferred[n] = 1;
+                break;
             }
         }
     }
