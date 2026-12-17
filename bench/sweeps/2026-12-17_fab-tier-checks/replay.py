@@ -67,6 +67,35 @@ def replay_complete(args):
         print(name, args.tier, sha(ses), flush=True)
 
 
+def check_cli(args, boards, rows):
+    """Keep the repeat checks separate from the 116 board and tier results."""
+    controls = []
+    for name, tier, expected in (("watchy", "hdi", 3), ("ecc83-pp", "none", 0)):
+        folder = args.work / ("smoke-" + name)
+        row, = read(folder / "bench.json")
+        code = int((folder / "bench.exit").read_text())
+        require(row["board"] == name and row["router_exit"] == code == expected, name)
+        original = next(r for r in rows if r["board"] == name and r["requested_tier"] == tier)
+        ses = sha(folder / (name + ".ses"))
+        dsn = hashlib.sha256((folder / (name + ".dsn")).read_bytes().split(b"\n", 1)[1]).hexdigest()
+        require(ses == original["ses_sha256"] and dsn == original["dsn_body_sha256"], name)
+        source = boards[name]
+        copies = [folder / (name + suffix) for suffix in (".kicad_pcb", ".routed.kicad_pcb")]
+        require(kr.same_project_rules(source, *copies), name)
+        for field, suffix in (("drc", ".routed.drc.json"), ("unrouted_baseline", ".unrouted.drc.json")):
+            path = folder / (name + suffix)
+            require(read(path)["kicad_version"] == "10.0.9", name)
+            row[field]["report"] = str(path)
+        result = kr.evaluate_fab_rules(row, tier, True)
+        require(result == row["fab_check"] and result["exit_code"] == expected, name)
+        require(result["changes_um"] == original["changes_um"], name)
+        checks = row["router"]["rule_checks"]
+        require(checks["requested_tier"] == tier and checks["original_kicad_drc"] == "unchecked", name)
+        controls.append(dict(board=name, dsn_body_sha256=dsn, ses_sha256=ses, router_exit=row["router_exit"],
+                             bench_exit=code, rule_checks=checks, score=row["score"], fab_check=result))
+    (args.dest / "controls.json").write_text(json.dumps(controls, indent=1) + "\n", encoding="utf-8")
+
+
 def collect(args):
     boards = sources()
     strict = strict_rows()
@@ -160,6 +189,8 @@ def collect(args):
     with (args.dest / "findings.jsonl").open("w", encoding="utf-8") as f:
         for detail in details:
             f.write(json.dumps(detail, separators=(",", ":")) + "\n")
+    if not args.partial or (args.work / "smoke-ecc83-pp/bench.exit").exists():
+        check_cli(args, boards, summary)
 
 
 def verify(dest):
@@ -202,6 +233,14 @@ def verify(dest):
             verdict = "complete-escalated" if row["changes_um"] else "complete-clean"
             require(code == 0 and row["verdict"] == verdict, key)
     require(not errors and not keys, ("Unmatched errors or missing results", list(errors), sorted(keys)))
+    controls = read(dest / "controls.json")
+    require(len(controls) == 2 and {c["board"] for c in controls} == {"watchy", "ecc83-pp"}, "CLI controls")
+    for control in controls:
+        expected = 3 if control["board"] == "watchy" else 0
+        check = control["fab_check"]
+        require(control["router_exit"] == control["bench_exit"] == check["exit_code"] == expected, control["board"])
+        require(check["original_kicad_drc"] == ("failed" if expected else "passed"), control["board"])
+        require(bool(check["findings"]) == bool(expected), control["board"])
     print(f"Verified {len(rows)} results for {len(strict)} boards.")
 
 

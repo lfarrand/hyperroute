@@ -90,6 +90,36 @@
   "class_width_issues": []
  },
  {
+  "board": "ecc83-pp",
+  "suite": "demos",
+  "source_sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb",
+  "rules_sha256": {
+   ".kicad_pro": "84cf9a3cbd96164bfb9c381c84772341f9a70b35f7645d03efef32a12503d9eb",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "bd702de0ac09856362d26ccdd5fd781f0f1678347978e17c22f1a06de1568c14",
+  "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "566c0e5664c1b1f276460599aca94882d6d8a58715026741d0c21a82b5b3526f",
+  "routed_drc_sha256": "7774735826570e6e0c4f659a7670b96f8458b6d575da19ff80121505f4015e41",
+  "router_exit": 2,
+  "score": {
+   "connections": 20,
+   "routed": 20,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
   "board": "interf_u",
   "suite": "demos",
   "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
@@ -202,6 +232,36 @@
   },
   "errors": {},
   "requested_tier": "advanced",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
+  "board": "pic_programmer",
+  "suite": "demos",
+  "source_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+  "rules_sha256": {
+   ".kicad_pro": "af03568672387ff66ed600a8f5b125075bf3f70b5c6a8204059628dd0d72aafc",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "c328c96a8b90b0b042b6f06075e5b1e28530268fcf3e78c4cd23928665be0f27",
+  "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "457b21850523e8a81f0b8d47e3b986eac0c53baeacf9eb5e80c49d2ca99d16f4",
+  "routed_drc_sha256": "bfee5c77f80aacfe894946abb205307e4fbbf9d1b228e091713f9ef85a1ab415",
+  "router_exit": 2,
+  "score": {
+   "connections": 125,
+   "routed": 125,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
   "original_kicad_drc": "passed",
   "routing_rules": "strict",
   "verdict": "complete-clean",
@@ -330,6 +390,36 @@
   "class_width_issues": []
  },
  {
+  "board": "multichannel_mixer-unrouted",
+  "suite": "demos",
+  "source_sha256": "c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "16e9cfb5f63f0330b4101c05fbca3f6003808b957ef2836dde639c9d2382b8ab",
+  "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "0b10379957a442ecdb7e58b61ea92964b2da818260441d549a7e44bdeede434a",
+  "routed_drc_sha256": "d0bb2fd95ec11d526f8476b5d90d65160a702077964e345a8107c57e9572d904",
+  "router_exit": 2,
+  "score": {
+   "connections": 160,
+   "routed": 160,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 40
+  },
+  "errors": {},
+  "requested_tier": "hdi",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
   "board": "complex_hierarchy",
   "suite": "demos",
   "source_sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34",
@@ -420,6 +510,36 @@
   "class_width_issues": []
  },
  {
+  "board": "complex_hierarchy",
+  "suite": "demos",
+  "source_sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34",
+  "rules_sha256": {
+   ".kicad_pro": "8f5cb40fd1e8d353e2630f3865aedeebbf3438c2707bab672c80165e30f8d335",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "645f9c7c46b11ce8174227e078c03145a9ac32e2f06fa5e3231357150761338e",
+  "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "d33de3fcb42b41b9414420f2c60cd8844972052ba930038feaffc4e0987b0fb2",
+  "routed_drc_sha256": "1b4fbd95043d96d17298a054e96531729de61b27c354168c7f2d9e3783d4218c",
+  "router_exit": 2,
+  "score": {
+   "connections": 112,
+   "routed": 112,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
   "board": "kit-dev-coldfire-xilinx_5213",
   "suite": "demos",
   "source_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
@@ -502,6 +622,36 @@
   },
   "errors": {},
   "requested_tier": "advanced",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
+  "board": "kit-dev-coldfire-xilinx_5213",
+  "suite": "demos",
+  "source_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+  "rules_sha256": {
+   ".kicad_pro": "5021b698c318134d96686bd7c31bb28086d23e6657cd1f21ec1f531599c5d8aa",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a",
+  "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "e1381e69b97491cd02866abdd68fbdbaccfab9760cb5cdaf8bb591c3f7e8858d",
+  "routed_drc_sha256": "7b2a8834c5583b456d466c1b2b0617804e78b166b2509fda2c67e31f9239b315",
+  "router_exit": 2,
+  "score": {
+   "connections": 534,
+   "routed": 534,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
   "original_kicad_drc": "passed",
   "routing_rules": "strict",
   "verdict": "complete-clean",
@@ -910,6 +1060,376 @@
   "class_width_issues": []
  },
  {
+  "board": "video",
+  "suite": "demos",
+  "source_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+  "rules_sha256": {
+   ".kicad_pro": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+  "ses_sha256": "e25d182adc1298f28c76a178840186f95bba810961b070bc7e82a6795f96b2b2",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "e22880ea1d0725e1ef621954c9f70a9ef3042e2b2b9b4815fb2aa301398efbdd",
+  "routed_drc_sha256": "b57edeb4caa598c10db0bf30ba1252397495e13d2e7cc67c31a782cc0ef610b2",
+  "router_exit": 2,
+  "score": {
+   "connections": 1458,
+   "routed": 1456,
+   "unconnected": 2,
+   "percent": 99.86,
+   "off_board": 0
+  },
+  "errors": {
+   "clearance": 65,
+   "track_width": 199
+  },
+  "requested_tier": "advanced",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "/IRQ_SRL": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/buspci.sch/EA9": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/DQ1": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/DQ5": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/DQ12": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/graphic/HDOUT": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/graphic/HDREFOUT": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVG6": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVG4": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVG3": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVG1": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVR5": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVR1": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVR0": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/CSYNC-OUT": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/CLKCDA": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/BT812_WR-": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/F_PALIN": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/BE-2": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/ADR4": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/PTWR": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/PTBE-1": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/ADR6": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/X_CLK": {
+    "width": [
+     200,
+     90
+    ],
+    "clearance": [
+     200,
+     90
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
   "board": "cap_chain",
   "suite": "krt",
   "source_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
@@ -992,6 +1512,36 @@
   },
   "errors": {},
   "requested_tier": "advanced",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
+  "board": "cap_chain",
+  "suite": "krt",
+  "source_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "1ee14d01e7e48f91c4ba110635466d3b7a56a65af70918d49e20ef2af15221a2",
+  "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "8d0f2f4dcfa54b594237dc71cfcd23d62d45eaf7bade4e2f11dcdc46d32d8cca",
+  "routed_drc_sha256": "4543f30730a73753ffb8378c11acaf4fcbea130029cdab6c8d12135cd0fa6d9b",
+  "router_exit": 2,
+  "score": {
+   "connections": 4,
+   "routed": 4,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
   "original_kicad_drc": "passed",
   "routing_rules": "strict",
   "verdict": "complete-clean",
@@ -3384,6 +3934,36 @@
   },
   "errors": {},
   "requested_tier": "advanced",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
+  "board": "flat_hierarchy",
+  "suite": "krt",
+  "source_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+  "rules_sha256": {
+   ".kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "16b1fcb4ff59599d084b9b7dfd68997551ecde65e6fc63e6669f835474b7a89c",
+  "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "4bf4afdadf5603bfbbea6c8e490ce467724410ceca6061acb0cc2160127ac76b",
+  "routed_drc_sha256": "e6fb2cb4655bb1490f8c57219a700b7d3caf772a460d19049c7a73f4889ffd0a",
+  "router_exit": 2,
+  "score": {
+   "connections": 127,
+   "routed": 127,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
   "original_kicad_drc": "passed",
   "routing_rules": "strict",
   "verdict": "complete-clean",
@@ -6672,6 +7252,36 @@
   "class_width_issues": []
  },
  {
+  "board": "lvds_converter_dualclk",
+  "suite": "krt",
+  "source_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "a0b0e8aedbe011ce68685f31e368db6ce56901ac6d9963c35e7a48d91e74101b",
+  "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "db0f2431b2ea80b8b92007122e0ea286153d451188e4bda8ab35d58ed573874b",
+  "routed_drc_sha256": "856dc049451f4fe61d7ab51a76f673704531ba7f7d24a8a092f807aaf8e978db",
+  "router_exit": 2,
+  "score": {
+   "connections": 54,
+   "routed": 54,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
   "board": "orangecrab_ext_pll",
   "suite": "krt",
   "source_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
@@ -7540,6 +8150,490 @@
   "class_width_issues": []
  },
  {
+  "board": "orangecrab_ext_pll",
+  "suite": "krt",
+  "source_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "691b3ca34d7b9bca32db545aca68b22f845af2f1c094ac350ac524600e9c59ff",
+  "ses_sha256": "09ef7071abd501b5600a2b47babaa673a8bf37d8f82379680d0974bef0f1d127",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "2d97d583ad80e695945a9d69a481bd511817f15e47a064da44f819025631c7e1",
+  "routed_drc_sha256": "e1da57707a073465014d4f8c0db9001c85c17e6f0d90e026bf449cb443a3dd7d",
+  "router_exit": 2,
+  "score": {
+   "connections": 735,
+   "routed": 608,
+   "unconnected": 127,
+   "percent": 82.72,
+   "off_board": 0
+  },
+  "errors": {
+   "clearance": 499,
+   "track_width": 199
+  },
+  "requested_tier": "hdi",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "/sheetHyperRAM/RAM_VDDQ": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GND": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/sheetHyperRAM/RAM_VDD": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_D9": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_LDQS+": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_D2": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "ECP5_VREF": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_D7": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_CK+": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_ODT": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_CS#": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_WE#": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_BA0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_BA2": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A15": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A3": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A4": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A7": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A11": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A6": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "RAM_A8": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "P1.35V": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "P3.3V": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "P1.1V": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "IO_11": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "P2.5V": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "ADC_CTRL1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "ADC_MUX1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "ADC_MUX0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "ADC_CTRL0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "ADC_MUX3": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SD0_CLK": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "IO_1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "USB_D+": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "IO_A1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "FPGA_RESET": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SPI_CONFIG_SS": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SPI_CONFIG_MOSI": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "JTAG_TMS": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/sheetIO/A1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/sheetIO/A5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/sheetIO/_USB_D_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
   "board": "qfn_csi_underpad_diff",
   "suite": "krt",
   "source_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
@@ -7622,6 +8716,36 @@
   },
   "errors": {},
   "requested_tier": "advanced",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
+  "board": "qfn_csi_underpad_diff",
+  "suite": "krt",
+  "source_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "54ce9ab4e2a9692c3a00eaba08cccb03e7b8b5fe36343bca944e7bd2009f0b0e",
+  "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "ae37861d79ef5ec81d1624608fad63a733cb2a3134e47ded11d0542f573947e6",
+  "routed_drc_sha256": "3b985e28be112755fa5145fe753ee977d0249acdd5de73ad4f669f509d57262a",
+  "router_exit": 2,
+  "score": {
+   "connections": 4,
+   "routed": 4,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
   "original_kicad_drc": "passed",
   "routing_rules": "strict",
   "verdict": "complete-clean",
@@ -7720,6 +8844,36 @@
   "class_width_issues": []
  },
  {
+  "board": "qfn_diffpair_escape",
+  "suite": "krt",
+  "source_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "e81e335fe20837152d112a34b561044583df7d7bb74bf93ad874d49cd0615e3e",
+  "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "21c58e10a7798939c9bd602b7255b38eee3fb47e1480dc91ba9f52c2450d5e04",
+  "routed_drc_sha256": "cc6f69e42965fb876afcc3a6b89cee6fadf1c633ed5cb0040ec9fc8c870d958c",
+  "router_exit": 2,
+  "score": {
+   "connections": 1,
+   "routed": 1,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
   "board": "qfn_interior_pads",
   "suite": "krt",
   "source_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
@@ -7810,6 +8964,36 @@
   "class_width_issues": []
  },
  {
+  "board": "qfn_interior_pads",
+  "suite": "krt",
+  "source_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "f4820b05a2b56b7c58814711c7faffdc475158a2016cf7d82db247d01458e9d2",
+  "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "f44b384cb679e67edd2f6935f8595ee6feba7f38c004c1adb0cea4210fa35d21",
+  "routed_drc_sha256": "84f1a66ca7f4194abe9a472ba5045c799d3cfc98a31834e7290aea894f460a1d",
+  "router_exit": 2,
+  "score": {
+   "connections": 3,
+   "routed": 3,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
   "board": "qfn_underpad_coupling",
   "suite": "krt",
   "source_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
@@ -7892,6 +9076,36 @@
   },
   "errors": {},
   "requested_tier": "advanced",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
+  "board": "qfn_underpad_coupling",
+  "suite": "krt",
+  "source_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "77491145a9b0a05d5bfc51f3dd8a79fb86f9190e8e7495b7284d3f92fa9b3389",
+  "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "ed52c7194603972834dcee03db7002c78571ba483120b175e7954b4806e629a9",
+  "routed_drc_sha256": "b0cfe56426063fa3cb7a7eb88bffc13a0b6f297c9cf371f6e206556deed3f0b6",
+  "router_exit": 2,
+  "score": {
+   "connections": 0,
+   "routed": 0,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
   "original_kicad_drc": "passed",
   "routing_rules": "strict",
   "verdict": "complete-clean",
@@ -8632,6 +9846,36 @@
   "class_width_issues": []
  },
  {
+  "board": "sonde_u",
+  "suite": "krt",
+  "source_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "59b4177f5b5abbb7199bfae4f28ec7b660e1633c680874af4c8cc8feb1151e49",
+  "ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "a5d2971bde079ae9185bb8266bf76a0585f6e949f76b3aebf8fb1a556cbb3aa3",
+  "routed_drc_sha256": "78110138ac27b713e2aeef092a2e95ae6a96c7f81e3f374a19c0aa3b5c9797b4",
+  "router_exit": 2,
+  "score": {
+   "connections": 66,
+   "routed": 66,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
   "board": "splitflap_driver",
   "suite": "krt",
   "source_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
@@ -8722,6 +9966,36 @@
   "class_width_issues": []
  },
  {
+  "board": "splitflap_driver",
+  "suite": "krt",
+  "source_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "ef99e5b2865840d401376f12e01b6013b4b5b205883dd4646830c1af70ee80ca",
+  "ses_sha256": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "ad519904dd81b3ca80f7d8a3282b64c470fb8166f35017ef1902d4f5d9f60ec9",
+  "routed_drc_sha256": "3d7576fc54b36392b412fbe388100f38ba3566f7bbe6532e4f1a1bcc76c7f99c",
+  "router_exit": 2,
+  "score": {
+   "connections": 201,
+   "routed": 201,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
   "board": "tigard",
   "suite": "krt",
   "source_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
@@ -8804,6 +10078,36 @@
   },
   "errors": {},
   "requested_tier": "advanced",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "complete-clean",
+  "exit_code": 0,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
+  "board": "tigard",
+  "suite": "krt",
+  "source_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "17ff1ca382d0d9288ba7f2c2663a5cc8b51e677267cc455082ce8488f9981ecc",
+  "ses_sha256": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+  "reused_strict_drc": true,
+  "baseline_drc_sha256": "0c56a893e4cb45bebb8592e0a73d4a0b4192b015a6cb88a65e3e5fcf13975425",
+  "routed_drc_sha256": "f73d81b64cb8e8a45cf805893e821136b9c016429140fae0fd54e422d8166f5c",
+  "router_exit": 2,
+  "score": {
+   "connections": 290,
+   "routed": 290,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
   "original_kicad_drc": "passed",
   "routing_rules": "strict",
   "verdict": "complete-clean",
