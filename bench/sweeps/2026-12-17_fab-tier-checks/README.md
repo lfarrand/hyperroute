@@ -99,6 +99,20 @@ The first report contains 90 clearance errors and 60 solder mask bridges.
 The repeat contains 85 clearance errors and 62 bridges. Both reports contain
 199 track width errors. Both results fail.
 
+## Local regression checks
+
+The [gate results](gate.json) cover five demos and three synthetic boards
+from `tools/rule_corpus.py`. I used the Release build at `74e8d1ea` with
+AMD Clang 24.0.0git. The executable SHA-256 was
+`06639e45ab807ebb45968daca8129df95b9f42c430ee409c8c873e3c8242dd71`.
+Both the CLI and the Python module reported KiCad 10.0.9.
+
+`tools/ci_regression.py` passed all eight cases. KiCad found no new errors.
+`tools/determinism.py --project-rules` compared two runs with 32 threads
+and one run with one thread. All three runs gave the same session bytes,
+expansions and searches for each board. The benchmark sessions also matched
+the recorded SHA-256 values.
+
 ## Replay
 
 Use the [PR #263 procedure](../2026-12-16_open-connection-ledger/README.md#replay)
