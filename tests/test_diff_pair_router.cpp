@@ -251,6 +251,35 @@ TEST_CASE("Strategy names and straight/obstacle coupled routing for Joint and Le
     }
 }
 
+TEST_CASE("LeadAndFollow refuses an unmatched layer change and an arc across the corridor", "[diff_pair][item90]") {
+    const auto raw = make_synthetic_pair_pcb({});
+    DiffPairRouteOptions opt;
+    opt.strategy = DiffPairStrategy::LeadAndFollow;
+    opt.max_lead_follow_retries = 2;
+    auto intent = make_pair_intent();
+    intent.allowed_layers = {"F.Cu", "B.Cu"};
+    SECTION("Only N must change layers") {
+        auto pcb = read_kicad_pcb(raw);
+        pcb.footprints[1].pads[1].copper_layers = {"B.Cu"};
+        const auto result = route_diff_pair(pcb, intent, {}, opt);
+        CHECK_FALSE(result.routed);
+        CHECK(result.vias_p.empty());
+        CHECK(result.vias_n.empty());
+        CHECK(result.segments_p.empty());
+        CHECK(result.segments_n.empty());
+    }
+    SECTION("The arc blocks both legs") {
+        auto board = raw;
+        board.insert(board.rfind(')'), R"pcb(
+           (arc (start 15 0) (mid 15.1 8) (end 15 16) (width 0.25) (layer "F.Cu") (net "OBS"))
+        )pcb");
+        opt.allow_vias = false;
+        opt.max_expansions = 10000;
+        opt.grid_pitch_um = 500;
+        CHECK_FALSE(route_diff_pair(read_kicad_pcb(board), intent, {}, opt).routed);
+    }
+}
+
 TEST_CASE("Fly-by routes connect both legs at each intermediate footprint or emit no copper", "[diff_pair][item90]") {
     auto raw = make_synthetic_pair_pcb({});
     auto intent = make_pair_intent();

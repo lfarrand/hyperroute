@@ -797,7 +797,7 @@ Vec2 compute_outward_normal(const RoutedSpan& sp, const RoutedPairLeg& mate_leg)
     for (const auto& m : mate_leg.spans) {
         if (m.layer != sp.layer || m.length_um <= kEpsUm) continue;
         const Vec2 md = m.end_um - m.start_um;
-        const double u = std::clamp(dot(mid - m.start_um, md) / (m.length_um * m.length_um), 0.0, 1.0);
+        const double u = std::clamp(dot(mid - m.start_um, md) / dot(md, md), 0.0, 1.0);
         const Vec2 proj = m.start_um + md * u;
         const double d = norm(mid - proj);
         if (d < best_d) {
@@ -1365,12 +1365,12 @@ void evaluate_candidate_metrics_and_checks(MeanderCandidateReport& cand,
                            0.01 * (cand.geometry.distance_from_onset_um / 1000.0);
 }
 
-void record_tuned_span(KiCadEditSet& edits, const KiCadPcb& pcb, const DiffPairIntent& intent,
-                       const MeanderCandidateReport& trial, const std::string& net,
+void record_tuned_span(MeanderCandidateReport& trial, const KiCadPcb& pcb, const DiffPairIntent& intent,
+                       const std::string& net,
                        const std::vector<std::string>& uuids) {
     auto entries = read_tuned_spans_from_pcb(pcb);
     entries.push_back({intent.name, trial.geometry.tuned_leg, net, trial.geometry.tuned_layer, trial.kind, uuids});
-    edits.upsert_properties.push_back(encode_tuned_spans_property(entries));
+    trial.edits.upsert_properties.push_back(encode_tuned_spans_property(entries));
 }
 
 // Evaluate one concrete meander candidate kind across eligible spans and shifts.
@@ -1556,7 +1556,7 @@ MeanderCandidateReport build_and_evaluate_candidate(MeanderCandidateKind kind, c
                     return trial;
                 }
                 if (options.record_preserved_metadata) {
-                    record_tuned_span(trial.edits, pcb, intent, trial, tuned_net, locked_uuids);
+                    record_tuned_span(trial, pcb, intent, tuned_net, locked_uuids);
                 }
                 const auto cand_pcb = read_kicad_pcb(pcb.write_with_edits(trial.edits));
                 trial.inspect = inspect_diff_pair(cand_pcb, intent, rules, inspect_opts);
@@ -1817,7 +1817,7 @@ DiffPairTuneResult tune_diff_pair_skew(const KiCadPcb& pcb, const DiffPairIntent
                 }
                 if (trial.edits.remove_top_level_indices.size() != count) continue;
                 if (options.record_preserved_metadata) {
-                    record_tuned_span(trial.edits, pcb, intent, trial, tuned_net, uuids);
+                    record_tuned_span(trial, pcb, intent, tuned_net, uuids);
                 }
                 const auto tuned = read_kicad_pcb(pcb.write_with_edits(trial.edits));
                 trial.inspect = inspect_diff_pair(tuned, res.baseline_inspect.intent, rules, inspect_opts);

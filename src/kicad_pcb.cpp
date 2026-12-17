@@ -1377,7 +1377,7 @@ Shape KiCadPad::copper_shape_world() const {
 
 namespace {
 struct ArcGeometry {
-    Vec2 offset;  // circle centre relative to start, to avoid cancellation far from the origin
+    Vec2 offset;  // Circle center relative to the start point.
     double radius = 0.0;
     double sweep = 0.0;
 };
@@ -1390,7 +1390,7 @@ ArcGeometry arc_geometry(const KiCadArc& arc) {
     const Vec2 c{(dot(a, a) * b.y - dot(b, b) * a.y) / d,
                  (dot(b, b) * a.x - dot(a, a) * b.x) / d};
     const double r = norm(c);
-    // Signed inscribed angle, including a major sweep when mid lies on the long side.
+    // Twice the signed angle gives the sweep through the middle point.
     const double sweep = 2.0 * std::atan2(cross(a, b), dot(a, b - a));
     if (!std::isfinite(r) || !std::isfinite(sweep)) throw std::invalid_argument("invalid copper arc");
     return {c, r, sweep};
@@ -1405,7 +1405,7 @@ double KiCadArc::length_um() const {
 std::vector<KiCadSegment> KiCadArc::chords(bool enclose_copper) const {
     const auto g = arc_geometry(*this);
     if (g.radius == 0.0) return {*this};
-    // Target 0.5 um. Cap allocation even for malformed radii, using the true error below.
+    // Limit the number of chords for large radii. Use the actual sagitta if it exceeds 0.5 um.
     const double step = 4.0 * std::asin(std::sqrt(std::min(1.0, 0.25 / g.radius)));
     const int count = static_cast<int>(std::clamp(std::ceil(std::abs(g.sweep) / step), 2.0, 4096.0));
     const double delta = g.sweep / count;
