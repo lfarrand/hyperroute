@@ -1,0 +1,74 @@
+{
+ "meta": {
+  "compiler": "MinGW GCC 16.2.0",
+  "build": "Release -O3 -DNDEBUG -ffp-contract=off -static",
+  "kicad": "10.0.9",
+  "pc": "Ryzen 9 9950X3D2, Windows 11, in use",
+  "pages": "ordinary",
+  "threads": "default unless specified",
+  "source": "74ff21a55c83c27a8bf3fb1cb9bc5c3b80cb0162",
+  "router_sha256": "d8ccfb0c18f8e7564abb7432a85780a72ba6d644641ddc4cd5ef9cc9fa370a0e",
+  "tests_sha256": "08c6e0f8b058d91f6793f836d25a5d732e6e2ac5077a95b69b0a142761a52820",
+  "reference": "2b7a1377bee9d1a5ba6c0065e9fc9e5229f3c824",
+  "reference_records": [
+   "pc/0027",
+   "krt-boards/0020"
+  ]
+ },
+ "checks": {
+  "native": [
+   "Filters: [kicad_pcb],[pour_cost],[golden],[item90],[dru_router],[endgame_budget]",
+   "Randomness seeded to: 98",
+   "All tests passed (31612 assertions in 57 test cases)"
+  ],
+  "synthetic": {
+   "same_checks_as_original": true,
+   "determinism": [
+    {
+     "board": "cost",
+     "ok": true,
+     "sha256": "4075755673a93319e17b7c316b976812ffb1214c3cac957f188bb0a2ed6a6030",
+     "connections_routed": 1,
+     "expansions": 113,
+     "searches": 1
+    }
+   ]
+  },
+  "python_tools": {
+   "run": 256,
+   "skipped": 7
+  },
+  "python_paired_bench": {
+   "run": 22,
+   "skipped": 0
+  },
+  "python_checks": {
+   "run": 48,
+   "skipped": 1
+  },
+  "python_item32_prep": {
+   "run": 11,
+   "skipped": 0
+  },
+  "python_gap_report": {
+   "run": 19,
+   "skipped": 2
+  },
+  "python_connectivity_score": {
+   "run": 23,
+   "skipped": 3
+  },
+  "python_connectivity_diff": {
+   "run": 15,
+   "skipped": 3
+  },
+  "python_placement_eval": {
+   "run": 22,
+   "skipped": 0
+  }
+ },
+ "standard": [],
+ "rules": [],
+ "determinism": [],
+ "pours": []
+}

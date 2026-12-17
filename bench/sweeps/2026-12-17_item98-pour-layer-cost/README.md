@@ -290,3 +290,18 @@ The plugin and incremental tests that need the Linux demo paths still need a che
 
 The synthetic check at `88c935a8` gave the same session hashes, report fields and expansion counts as the first check.
 The determinism check also passed.
+
+## Checks after the C10 update
+
+I merged `main` at `2b7a1377`. This update includes the Python harness, native copper arcs and recovery after via removal.
+The [new checks](c10.json) use a separate Release build at `74ff21a5` with KiCad 10.0.9.
+The PC is in use. The checks use ordinary pages and give no speed result.
+
+The [C10 results](../2026-12-17_c10-final-access/results.json) supply the new reference for all 29 boards.
+The DSN body hashes match the first set. The reference sessions changed on five boards.
+The expansion counts changed on ten boards.
+Use `pc/0027` and `krt-boards/0020` for this comparison only.
+
+All 57 selected C++ tests passed 31,612 assertions.
+These tests include the native arcs, DRU, pour costs, golden sessions and recovery after via removal.
+The synthetic sessions, report fields and expansion counts match the first check. The determinism check passed.
