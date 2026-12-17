@@ -1584,12 +1584,8 @@ TEST_CASE("parallel endgame: pass-2 starvation enqueues seedless and incomplete 
         return ref + "-1";
     };
 
-    // SC0 (x=800..2000), SC1 (x=30800..32000), and NO_SEED (x=4200, 2-pad seedless, disjoint from
-    // SC0 and SC1 so all three enter Wave 1 together with used==1!) are all > 120 cells from the
-    // two 1-track slots at x=17000 and x=19200. In pass 2 Wave 1, NO_SEED is marked `used=1` and
-    // skipped for lacking a clean seed while SC0+SC1 collide and exhaust the tiny budget; when
-    // pass 2 starves, NO_SEED (despite used==1) MUST be recorded as denied and recovered by
-    // starved_clear_pass without duplicating deferred retries.
+    // Pass 2 skips NO_SEED because it has no clean seed. SC0 and SC1 compete for a slot.
+    // The reserve must include NO_SEED if the budget runs out before pass 3.
     s.nets.push_back({"SC0", {add_pad(2000, 3500), add_pad(800, 3500), add_pad(2000, 8500)}});
     s.nets.push_back({"SC1", {add_pad(32000, 3500), add_pad(30800, 3500), add_pad(32000, 8500)}});
     s.nets.push_back({"NO_SEED", {add_pad(4200, 3500), add_pad(4200, 8500)}});
@@ -1749,6 +1745,42 @@ TEST_CASE("parallel endgame: partially routed nets union copper and unrouted ter
     const RouteResult r4 = route_board(b, o);
     check_clean_and_connected(b, r4);
     check_bit_identical(b, r1, r4);
+
+    // A soft keep-away rule puts the two incomplete nets in separate batches.
+    // With no budget, pass 2 must record both denials, including the net in the next batch.
+    // Here the seeded searches spend no expansions. A budget of one lets both nets reach pass 3.
+    o.profile_budget = true;
+    o.keep_away_rules = {
+        {"apart", {KeepAwaySelector::Kind::Net, "U0"}, {KeepAwaySelector::Kind::Net, "U1"}, 0, 800, 1},
+    };
+    const std::set<int> partners{b.net_index("U0"), b.net_index("U1")};
+    for (int budget : {0, 1}) {
+        CAPTURE(budget);
+        const auto result = run_with_budget(b, o, budget, 0);
+        check_clean_and_connected(b, result);
+        const auto* phase = find_phase(result, "second chance");
+        REQUIRE(phase != nullptr);
+        std::set<int> seeded;
+        std::set<int> visited;
+        for (const auto& unit : phase->budget_units) {
+            if (budget && unit.pass == 2) {
+                CHECK(seeded.insert(unit.net).second);
+                CHECK(unit.state == PhaseProfile::BudgetUnit::admitted);
+                CHECK(unit.spent == 0);
+                continue;
+            }
+            CHECK(unit.pass == (budget ? 3 : 2));
+            if (budget && visited.empty()) {
+                CHECK(unit.state == PhaseProfile::BudgetUnit::admitted);
+                CHECK(unit.spent > 0);
+            } else {
+                CHECK(unit.state == PhaseProfile::BudgetUnit::denied);
+            }
+            CHECK(visited.insert(unit.net).second);
+        }
+        if (budget) CHECK(seeded == partners);
+        CHECK(visited == partners);
+    }
 }
 
 // Regression (PR #245 round-2b thread #10): run_sc_wave must not drop deferred nets after 4 retry
