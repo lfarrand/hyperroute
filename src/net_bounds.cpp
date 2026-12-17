@@ -9,6 +9,7 @@
 #include <stdexcept>
 
 #include "kr/kicad_pcb.hpp"
+#include "kr/sexpr.hpp"
 #include "strict_json.hpp"
 
 namespace kr {
@@ -185,7 +186,7 @@ bool has_arc(const KiCadPcb& pcb, const std::string& name) {
         const auto* net = arc->find("net");
         if (!net || net->size() < 2) continue;
         const auto& ref = net->atom_at(1);
-        if (pcb.uses_named_nets || net->items[1].quoted) {
+        if (net->items[1].quoted) {
             if (ref == name) return true;
         } else {
             int id = 0;
@@ -300,7 +301,11 @@ NetBoundsReport audit_net_bounds(const KiCadPcb& pcb, const NetBoundsMap& bounds
         NetBoundsResult row;
         row.net = net;
         Measurements m;
-        row.reason = measure(pcb, net, b, m);
+        try {
+            row.reason = measure(pcb, net, b, m);
+        } catch (const ParseError& error) {
+            row.reason = error.what();
+        }
         row.pad_gap_tree_mm = m.tree;
         row.passed = row.reason.empty();
         auto check = [&](const char* key, std::optional<double> value, std::optional<double> limit, bool minimum) {

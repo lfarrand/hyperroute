@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -101,6 +102,8 @@ TEST_CASE("Net bounds: the schema accepts only named nets and positive limits", 
                                               number + "}}}"), std::invalid_argument);
     }
     CHECK_THROWS_AS(parse_net_bounds_json(limits + "x"), std::invalid_argument);
+    for (auto bad : {R"({"schema_version":1)", "{\"\\", R"({"\u0)", R"({"\r":0})"})
+        CHECK_THROWS_AS(parse_net_bounds_json(bad), std::invalid_argument);
 }
 
 TEST_CASE("Net bounds: the area counts common copper once", "[net_bounds]") {
@@ -117,6 +120,21 @@ TEST_CASE("Net bounds: the area counts common copper once", "[net_bounds]") {
     std::reverse(rect.pts.begin(), rect.pts.end());
     CHECK(solid_union_area({rect, Shape::rect(3, 2, 4, 3)}) == Catch::Approx(16));
     CHECK(solid_union_area({}) == 0);
+}
+
+TEST_CASE("Net bounds: rotation does not change the area at a common track end", "[net_bounds]") {
+    const Vec2 origin{100000.123, 200000.987};
+    for (int angle = 0; angle < 360; ++angle) {
+        CAPTURE(angle);
+        const auto delta = rotate({3000, 0}, angle);
+        const auto a = Shape::capsule(origin, origin + delta, 250);
+        const auto b = Shape::capsule(origin + delta, origin + delta * 2, 250);
+        const auto pad = Shape::rect(-1000, -1000, 1000, 1000);
+        const auto left = Transform{origin, double(angle)}.apply(pad);
+        const auto right = Transform{origin + delta * 2, double(angle)}.apply(pad);
+        const auto area = solid_union_area({left, right, a, b}) - solid_union_area({left, right});
+        CHECK(std::abs(area - 2000000) < 0.0005);
+    }
 }
 
 TEST_CASE("Net bounds: measure the synthetic power stage after the last edit", "[net_bounds]") {
@@ -268,12 +286,21 @@ TEST_CASE("Net bounds: refuse invalid geometry on the specified net", "[net_boun
         pcb = read_kicad_pcb(power_stage(R"((segment (end 14 8) (width 1) (layer "F.Cu") (net 1)))"));
     }
     SECTION("unknown pad shape") { pad.pad_shape = "custom"; }
+    SECTION("invalid corner radius") {
+        std::string text = power_stage(direct);
+        text.replace(text.find("smd rect"), 8, "smd roundrect (roundrect_rratio bad)");
+        pcb = read_kicad_pcb(text);
+    }
     SECTION("invalid pad size") { pad.size_um.x = -1; }
     SECTION("invalid pad layer") { pad.copper_layers = {"Bad.Cu"}; }
     SECTION("one pad") { pcb.footprints[1].pads.clear(); }
     SECTION("unsupported arc") {
         pcb = read_kicad_pcb(power_stage(direct + R"(
           (arc (start 8 8) (mid 11 5) (end 14 8) (width 1) (layer "F.Cu") (net 1)))"));
+    }
+    SECTION("arc with a net name") {
+        pcb = read_kicad_pcb(power_stage(direct + R"(
+          (arc (start 8 8) (mid 11 5) (end 14 8) (width 1) (layer "F.Cu") (net "SW")))"));
     }
     const auto sw = measure_sw(pcb);
     CHECK_FALSE(sw.passed);

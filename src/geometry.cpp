@@ -294,7 +294,8 @@ double dist_arc_arc(const BArc& p, const BArc& q) {
 }
 
 // Collect parameter values t in (0, 1) where segment [u, v] meets the boundary of solid shape h.
-void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double>& ts) {
+void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double>& ts,
+                              double tangent_tolerance = 0) {
     const Vec2 d = v - u;
     const double len2 = dot(d, d);
     if (len2 <= 0.0) return;
@@ -322,7 +323,10 @@ void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double
         const Vec2 f = u - a.c;
         const double B = dot(f, d);
         const double C = dot(f, f) - a.r * a.r;
-        const double disc = B * B - len2 * C;
+        double disc = B * B - len2 * C;
+        // At a tangent, cancellation can split one contact into two false intersections.
+        if (tangent_tolerance > 0 && std::abs(norm(f - d * (B / len2)) - a.r) <= tangent_tolerance)
+            disc = 0;
         if (disc < 0.0) continue;
         const double sd = std::sqrt(disc);
         for (double t : {(-B - sd) / len2, (-B + sd) / len2})
@@ -331,7 +335,8 @@ void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double
 }
 
 // Collect angular parameters in (arc.a0, arc.a1) where `arc` meets the boundary of solid shape h.
-void arc_splits_against_solid(const BArc& arc, const Shape& h, std::vector<double>& angs) {
+void arc_splits_against_solid(const BArc& arc, const Shape& h, std::vector<double>& angs,
+                              double tangent_tolerance = 0) {
     if (arc.r <= 0.0) return;
     auto push_ang = [&](double ang) {
         const double w = wrap_from(ang, arc.a0);
@@ -347,7 +352,9 @@ void arc_splits_against_solid(const BArc& arc, const Shape& h, std::vector<doubl
         const Vec2 f = e.a - arc.c;
         const double B = dot(f, d);
         const double C = dot(f, f) - arc.r * arc.r;
-        const double disc = B * B - A * C;
+        double disc = B * B - A * C;
+        if (tangent_tolerance > 0 && std::abs(norm(f - d * (B / A)) - arc.r) <= tangent_tolerance)
+            disc = 0;
         if (disc < 0.0) continue;
         const double sd = std::sqrt(disc);
         for (double t : {(-B - sd) / A, (-B + sd) / A}) {
@@ -451,7 +458,7 @@ double solid_union_area(const std::vector<Shape>& solids) {
             if (length == 0) continue;
             const Vec2 outward{d.y / length, -d.x / length};
             std::vector<double> ts{0, 1};
-            for (auto j : adjacent) seg_splits_against_solid(e.a, e.b, solids[j], ts);
+            for (auto j : adjacent) seg_splits_against_solid(e.a, e.b, solids[j], ts, kZeroGap);
             sort_dedup(ts);
             for (std::size_t k = 1; k < ts.size(); ++k) {
                 if (exposed(e.a + d * ((ts[k - 1] + ts[k]) / 2), outward))
@@ -462,7 +469,7 @@ double solid_union_area(const std::vector<Shape>& solids) {
             std::vector<double> angles{arc.a0, arc.a1};
             for (auto j : adjacent) {
                 const auto& other = solids[j];
-                arc_splits_against_solid(arc, other, angles);
+                arc_splits_against_solid(arc, other, angles, kZeroGap);
                 // Coincident circles do not give two intersection points.
                 // Split at the ends of each coincident capsule cap instead.
                 if (other.kind == Shape::Kind::Capsule && other.r == arc.r &&
