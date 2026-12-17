@@ -3,6 +3,7 @@
 #include "kr/geometry.hpp"
 
 #include <cstdint>
+#include <limits>
 
 namespace kr {
 
@@ -118,11 +119,18 @@ static double scaled_area2(Vec2 a, Vec2 b, Vec2 p) {
     return area;
 }
 
+// Reserve a factor of 16 for roundoff in the dot products, division and projection.
+// Use the same coordinate limit for the distance and the fast clearance check.
+static constexpr double kProjectionLimit = kZeroGap / (16 * std::numeric_limits<double>::epsilon());
+
+static double projection_extent(Vec2 p, Vec2 a, Vec2 b) {
+    return std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(a.x),
+                     std::fabs(a.y), std::fabs(b.x), std::fabs(b.y)});
+}
+
 double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
-    const double extent = std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(a.x),
-                                    std::fabs(a.y), std::fabs(b.x), std::fabs(b.y)});
-    // Use the upper coordinate scale of norm() for the extreme case.
-    if (extent >= 1e140 && std::isfinite(extent)) {
+    const double extent = projection_extent(p, a, b);
+    if (extent >= kProjectionLimit && std::isfinite(extent)) {
         // A large common coordinate can make the scaled squared length of a short segment zero.
         // For a horizontal or vertical segment, clamp the point directly to the segment.
         if (a.x == b.x || a.y == b.y) {
@@ -665,6 +673,10 @@ double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
 }
 
 static double dist_point_segment_sq(Vec2 p, Vec2 a, Vec2 b) {
+    if (projection_extent(p, a, b) >= kProjectionLimit) {
+        const double d = dist_point_segment(p, a, b);
+        return d * d;
+    }
     const Vec2 ab = b - a;
     const double len2 = dot(ab, ab);
     if (len2 <= 0) {

@@ -246,7 +246,7 @@ TEST_CASE("Extreme diagonals retain the perpendicular gap inside the segment", "
         CHECK(dist_point_segment(p, a, b) == Approx(gap));
         CHECK(dist_point_segment(p, b, a) == Approx(gap));
     };
-    for (double h : {1e140, 1e150, 1e155, 1e308}) {
+    for (double h : {1e17, std::nextafter(1e140, 0.0), 1e140, 1e150, 1e155, 1e308}) {
         CAPTURE(h);
         check({3, 3}, {-h, -h}, {h, h}, 0);
         check({4, 3}, {-h, -h}, {h, h}, std::sqrt(0.5));
@@ -257,6 +257,24 @@ TEST_CASE("Extreme diagonals retain the perpendicular gap inside the segment", "
         // All three points can also be close to one large offset.
         const double u = std::nextafter(h, std::numeric_limits<double>::infinity()) - h;
         check({h + u, h + u}, {h, h}, {h + 4 * u, h + 2 * u}, u / std::sqrt(5.0));
+    }
+}
+
+TEST_CASE("The clearance check keeps small gaps on long diagonals", "[geometry]") {
+    const Shape on = Shape::circle({3, 3}, 1);
+    const Shape off = Shape::circle({3, -3}, 1);
+    for (double h : {1e17, std::nextafter(1e140, 0.0), 1e140, 1e150, 1e155, 1e308}) {
+        Vec2 a{-h, -h}, b{h, h};
+        for (int order : {0, 1}) {
+            CAPTURE(h, order);
+            CHECK(dist_segment_shape(a, b, on) == 0);
+            CHECK(segment_closer_than(a, b, on, 1));
+            const double gap = dist_segment_shape(a, b, off);
+            CHECK(gap == Approx(std::sqrt(18.0) - 1));
+            CHECK_FALSE(segment_closer_than(a, b, off, gap));
+            CHECK(segment_closer_than(a, b, off, gap + kZeroGap));
+            std::swap(a, b);
+        }
     }
 }
 
