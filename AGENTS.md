@@ -193,7 +193,7 @@ Lee, 2026-11-21: a comparison on a 2-core cloud machine can miss improvements th
 the machine the router is used on. His PC is an AMD Ryzen 9 9950X3D2 (16 cores, 32 threads; the name the machine reports, read
 2026-11-21: pages written before then say 9950X3D) with
 128 GB installed (Windows reports 126 GB, the figure plan decision 2 and `docs/PERFORMANCE.md`
-carry), Windows 11 Pro and KiCad 10.0.8.
+carry), Windows 11 Pro and KiCad 10.0.9.
 
 - **Every check of speed is run on the PC.** That is every timing and every comparison of
   speed: an A/B test of a change, a thread sweep, a speed-up claimed for a pull request or a plan
@@ -338,18 +338,20 @@ When reading the second suite:
 - **Build and unit tests** need CMake 3.20+, a C++20 compiler and Python 3. Catch2 is fetched from
   GitHub at configure time. `ctest` runs the C++ cases and the Python tool tests; none of them needs
   KiCad.
-- **The gate and the benchmarks** need KiCad 10 with its demos and its Python module (`pcbnew`), and
-  `kicad-cli`. CI installs the exact release its workflows name (10.0.8, the one the baselines were
-  set with), packages `kicad` and `kicad-demos`, with the `lfarrand/kicad-packages` action: KiCad's
-  Ubuntu packages stored as GitHub release assets, one release per KiCad version, because the KiCad
-  PPA's download server fails for minutes at a time and serves only the newest release. Do not go
-  back to `add-apt-repository`. To install the same KiCad on Ubuntu 24.04 yourself:
-  `python3 kicad_cache.py get --version 10.0.8 --packages "kicad kicad-demos" --dest debs` (the
-  script is in that repository's tools folder), then `sudo apt-get install ./debs/*.deb`.
-- **A cloud session starts empty.** Clone the repository, install KiCad 10, and run
-  `tools/other_routers.py update` again (Freerouting needs a JDK; pcb-routing needs the Python
-  that has KiCad's `pcbnew`, so run it with `/usr/bin/python3`). Earlier workspaces do not
-  survive.
+- **Use KiCad 10.0.9 for all remaining plan items.** Use this version for the editor, demos,
+  `kicad-cli` and the Python module (`pcbnew`). Before a gate or benchmark run, make sure that
+  `kicad-cli version` gives `10.0.9`. If the run uses `pcbnew`, also verify `pcbnew.GetBuildVersion()`
+  in the same Python environment. Keep the original version in past results.
+- CI installs `kicad` and `kicad-demos` with the `lfarrand/kicad-packages` action.
+  The GitHub releases keep the Ubuntu packages for each version. The KiCad PPA supplies only
+  the latest release. Do not use `add-apt-repository`.
+- On Ubuntu 24.04, use `kicad_cache.py` from the tools folder of that repository.
+  Run `python3 kicad_cache.py get --version 10.0.9 --packages "kicad kicad-demos" --dest debs`.
+  Then run `sudo apt-get install ./debs/*.deb`.
+- **A cloud session starts empty.** Clone the repository. Install KiCad 10.0.9.
+  Run `/usr/bin/python3 tools/other_routers.py update` again.
+  Freerouting needs a JDK. The Python interpreter for pcb-routing needs KiCad's `pcbnew` module.
+  A new cloud session does not keep the previous workspace.
 - **Lee's PC** is Windows, and is where speed is measured ("Speed is measured on Lee's PC",
   above). The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
   describe it from memory: look at it, and check how far behind `main` it is. A session linked to
