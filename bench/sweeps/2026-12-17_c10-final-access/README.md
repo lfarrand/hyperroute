@@ -79,18 +79,45 @@ With the test reserve of 100,000 expansions, one search connects net B.
 The test checks clearance, copper connectivity and the two checkpoints before and after the search.
 It compares the sessions and expansion counts at one thread without diagnostics and four threads with diagnostics.
 
+## Local checks
+
+[checks.json](checks.json) gives the session hashes and the results of the two incremental checks.
+The regression check used five small demos and three synthetic variants with custom rules.
+For each input, two runs with 32 threads and one with one thread gave the same session, expansion count and search count.
+
+The full demo check used all eight boards at the default settings.
+The `coldfire` result also met the planner limits.
+The incremental checks moved Q1 by 3 mm on `pic_programmer` and C105 by −1.5 mm on `coldfire`.
+Both boards kept all connections after the new route. KiCad found no new violations.
+
 ## Replay
 
 Use the Release build at `35664b4a` with KiCad 10.0.9 and its demos.
 Run each command from the repository root.
 Use the Python interpreter that can import `pcbnew`.
 Set `BUILD` to the build directory outside the repository.
+Set `DEMO` to the KiCad demos directory.
+Use the gate scripts from this PR with the new `video` limits.
 
 ```sh
+kicad-cli version
+python -c "import pcbnew; print(pcbnew.GetBuildVersion())"
 "$BUILD/tests/kr_tests" "[post_via]"
 python tools/bench.py --router "$BUILD/hyperroute" --demos --route-timeout 3600 --out demos --json demos.json
 python tools/bench.py --router "$BUILD/hyperroute" --boards bench/corpus/krt --route-timeout 3600 --out krt --json krt.json
 python tools/ci_regression.py --baselines full demos.json
+```
+
+For the small regression and determinism checks, add the three synthetic boards.
+
+```sh
+python tools/rule_corpus.py rules "$DEMO/pic_programmer/pic_programmer.kicad_pcb" \
+  "$DEMO/complex_hierarchy/complex_hierarchy.kicad_pcb" "$DEMO/stickhub/StickHub.kicad_pcb"
+python tools/bench.py --router "$BUILD/hyperroute" --route-timeout 1200 --out gate --json rules.json rules/*.kicad_pcb
+python tools/bench.py --merge demos.json rules.json --json gate.json
+python tools/ci_regression.py gate.json
+python tools/determinism.py --router "$BUILD/hyperroute" --project-rules --timeout 1200 \
+  demos/ecc83-pp.dsn demos/complex_hierarchy.dsn demos/pic_programmer.dsn demos/StickHub.dsn demos/interf_u.dsn gate/*.dsn
 ```
 
 For the previous result, repeat the demo run with a build of `8f44be78` in a separate directory.
