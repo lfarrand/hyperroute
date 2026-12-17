@@ -16,6 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import kicad_roundtrip as rt  # noqa: E402
+from placement_eval import compute_placement_proxies  # noqa: E402
 
 CORPUS = ROOT / "bench/corpus/copperhead"
 BOARDS = CORPUS / "test/fixtures/microboards"
@@ -61,15 +62,16 @@ class Provenance(unittest.TestCase):
                 self.assertTrue((folder / "board.kicad_pro").is_file())
 
 
-def verify(pcb, dsn=None):
+def verify(pcb, dsn=None, rule=""):
     """Read only the checks from kr_tests. An empty report or a failed check must fail the test."""
     report = pcb.with_suffix(".tsv")
     env = dict(os.environ, KR_MICROBOARD=str(pcb), KR_MICROBOARD_REPORT=str(report),
-               KR_MICROBOARD_DSN=str(dsn) if dsn else "")
+               KR_MICROBOARD_DSN=str(dsn) if dsn else "", KR_MICROBOARD_RULE=rule)
     proc = rt.run_hidden([env["KR_TESTS"], "[.microboard]"], env=env, capture_output=True, text=True)
     if proc.returncode:
         raise AssertionError(proc.stdout + proc.stderr)
-    rows = {"net": {}, "violation": [], "profile": [], "placement": []}
+    rows = {"net": {}, "violation": [], "profile": [], "placement": [], "width": [],
+            "distant": [], "checked": [], "west_gap": []}
     for line in report.read_text(encoding="utf-8").splitlines():
         key, *fields = line.split("\t")
         if key == "board":
@@ -78,6 +80,8 @@ def verify(pcb, dsn=None):
             rows[key][fields[0]] = tuple(map(int, fields[1:]))
         else:
             rows[key].append(fields)
+    if "board" not in rows or not rows["net"]:
+        raise AssertionError(f"Incomplete native report in {report}")
     return rows
 
 
@@ -177,6 +181,127 @@ class Verification(unittest.TestCase):
             self.assertEqual(result["violation"], [])
 
 
+class Intent(unittest.TestCase):
+    """Bind the fields in these frozen files to native checks. No general YAML support."""
+
+    def check_copy(self, case, rule, edits=()):
+        with tempfile.TemporaryDirectory() as tmp:
+            pcb = copy_board(case, Path(tmp) / case)
+            text = pcb.read_text(encoding="utf-8")
+            for before, after, count in edits:
+                self.assertEqual(text.count(before), count)
+                text = text.replace(before, after)
+            if edits:
+                pcb.write_text(text, encoding="utf-8")
+            result = verify(pcb, rule=rule)
+            self.assertEqual(result["violation"], [])
+            self.assertEqual(result["profile"], [])
+            if edits or rule.startswith(("capacitor ", "width ")):
+                self.assertEqual(result["placement"], [])
+            return result
+
+    def intent(self, case):
+        return (BOARDS / case / "intent.yaml").read_text(encoding="utf-8")
+
+    def references(self, case, code):
+        diagnostic, = expected(case)["diagnostics"]
+        self.assertEqual(diagnostic["code"], code)
+        return diagnostic["entityReferences"]
+
+    def test_supply_pad_distances(self):
+        # Independent distances in micrometers between supply pad centers. The LDO has two pads numbered 2.
+        cases = {
+            "decoupling-far": [("C1", '["8", "4"]', "VCC", [24978.22])],
+            "decoupling-qfn": [("C1", '["16"]', "VDD", [16877.19]), ("C2", '["8"]', "VDDA", [])],
+            "ldo-caps": [("C1", '["3"]', "VIN", [3725]), ("C2", '["2"]', "VOUT", [15300.51, 21240.07])],
+        }
+        for case, rails in cases.items():
+            limits = re.findall(r'- component: (\w+)\s+target: \{ component: U1, pins: (\[.*?\]) \}\s+'
+                                r'max_distance_mm: ([\d.]+)', self.intent(case))
+            self.assertEqual(len(limits), len(rails))
+            found = set()
+            for (cap, pins, mm), (ref, targets, rail, distances) in zip(limits, rails):
+                with self.subTest(case=case, rail=rail):
+                    self.assertEqual((cap, pins), (ref, targets))
+                    rule = f"capacitor {rail} {mm}"
+                    result = self.check_copy(case, rule)
+                    self.assertEqual(result["checked"], [["2" if rail == "VOUT" else "1"]])
+                    self.assertEqual(len(result["distant"]), len(distances))
+                    for row, distance in zip(sorted(result["distant"], key=lambda r: float(r[3])), distances):
+                        self.assertEqual(row[:3], ["U1", json.loads(pins)[0], cap])
+                        self.assertAlmostEqual(float(row[3]), distance, delta=0.1)
+                        self.assertGreater(distance, float(mm) * 1000)
+                        found.add((row[2], row[0]))
+                    if case == "decoupling-far":
+                        close = self.check_copy(case, rule, [("(at 134 122)", "(at 115.2 108.095)", 1)])
+                        self.assertEqual(close["checked"], [["1"]])
+                        self.assertEqual(close["distant"], [])
+            # The extra VIN finding is specific to the native center distance.
+            seed = tuple(self.references(case, "intent.relative.attached"))
+            self.assertEqual(found, {seed, ("C1", "U1")} if case == "ldo-caps" else {seed})
+
+    def test_width(self):
+        case = "power-width"
+        (net, mm), = re.findall(r'- net: (\w+)\s+min_width_mm: ([\d.]+)', self.intent(case))
+        self.assertEqual([net], self.references(case, "intent.routing.width"))
+        rule = f"width {net} {mm}"
+        result = self.check_copy(case, rule)
+        self.assertEqual([ref for ref, _ in result["width"]], [net, net])
+        for _, message in result["width"]:
+            self.assertIn(f"width 250 um < {float(mm) * 1000:g} um", message)
+        wide = self.check_copy(case, rule, [("(width 0.25)\n\t\t(layer", f"(width {mm})\n\t\t(layer", 2)])
+        self.assertEqual(wide["width"], [])
+
+    def test_mounting_hole(self):
+        case = "keepout"
+        mm, = re.findall(r'region: mounting_hole_ring\s+radius_mm: ([\d.]+)', self.intent(case))
+        rule = f"ring H1 {mm}"
+        ref, = self.references(case, "intent.manufacturing.keepout")
+        self.assertEqual(self.check_copy(case, rule)["placement"], [["keepout_collision", ref, "H1"]])
+        clear = self.check_copy(case, rule, [("(at 110.3 110.8)", "(at 112 112)", 1)])
+        self.assertEqual(clear["placement"], [])
+
+    def test_separation(self):
+        case = "separation"
+        text = self.intent(case)
+        groups = dict(re.findall(r'- id: (\w+)\s+components: \[([^\]]+)\]', text))
+        (a, b, mm), = re.findall(r'groups: \[(\w+), (\w+)\]\s+minimum_mm: ([\d.]+)', text)
+        rule = f"separation {a} {mm} {b} {groups[a]} {groups[b]}".replace(",", "")
+        result = self.check_copy(case, rule)
+        # Independent courtyard box gaps in mm. Copperhead names only the nearest pair.
+        gaps = {("U1", "U2"): 1.1, ("R1", "U2"): 4.198488, ("R2", "U1"): 4.198488, ("R1", "R2"): 5.54}
+        self.assertEqual(tuple(self.references(case, "intent.functional.separation")), min(gaps, key=gaps.get))
+        pairs = [(kind, *sorted([x, y])) for kind, x, y in result["placement"]]
+        self.assertCountEqual(pairs, [("hard_fence_violation", *p) for p, gap in gaps.items() if gap < float(mm)])
+        clear = self.check_copy(case, rule, [("(at 118.5 ", "(at 128.5 ", 2)])
+        self.assertEqual(clear["placement"], [])
+
+    def test_connector_edge(self):
+        case = "fixed-connector"
+        (ref, edge), = re.findall(r'- component: (\w+)\s+edge: (\w+)', self.intent(case))
+        self.assertEqual([ref], self.references(case, "intent.mechanical.edge"))
+        self.assertEqual(edge, "west")
+        # Copperhead 313cc2a6, checkIntent, uses a default tolerance of 3 mm.
+        rule = f"{edge} {ref} 3"
+        result = self.check_copy(case, rule)
+        self.assertEqual(result["west_gap"], [["14230"]])
+        self.assertEqual(result["placement"], [["hard_fence_violation", ref, edge]])
+        clear = self.check_copy(case, rule, [("(at 116 109)", "(at 104.77 109)", 1)])
+        self.assertEqual(clear["west_gap"], [["3000"]])
+
+    def test_congestion_proxy(self):
+        # This proxy measures demand. It cannot identify a capacity violation at J2.
+        self.assertEqual(self.references("congestion", "quality.congestion"), ["J2"])
+        results = []
+        for case in ("congestion", "six-layer"):
+            text = (BOARDS / case / "board.kicad_pcb").read_text(encoding="utf-8")
+            proxy = compute_placement_proxies(text)
+            self.assertEqual(proxy["proxy_hpwl_mm"], 847.185)
+            self.assertEqual(proxy["proxy_congestion"], 1.437)
+            results.append(proxy["per_net_hpwl_mm"])
+        self.assertEqual(*results)
+
+
 class Routes(unittest.TestCase):
     def test_round_trips(self):
         try:
@@ -201,12 +326,14 @@ class Routes(unittest.TestCase):
                 self.assertEqual(row["router"]["connections"], count)
                 self.assertEqual(row["router"]["connections_routed"], count)
                 self.assertEqual(row["router"]["pins_not_found"], [])
+                self.assertEqual(row["router"]["nets_dropped_by_verifier"], 0)
+                self.assertEqual(row["router"]["unrouted_nets"], [])
                 self.assertEqual(row["score"]["routed"], count)
                 self.assertEqual(row["new_violations"], [])
                 self.assertEqual(row["drc"]["unconnected"], 0)
                 self.assertEqual(row["drc"]["violations"], 0)
                 routed = verify(out / "board.routed.kicad_pcb", out / "board.dsn")
-                self.assertEqual(routed["board"][0], layers)
+                self.assertEqual(routed["board"], (layers, row["copper"]["tracks"], row["copper"]["vias"]))
                 self.assertGreater(routed["board"][1], 0)
                 self.assertEqual(routed["violation"], [])
                 self.assertEqual(routed["profile"], [])
