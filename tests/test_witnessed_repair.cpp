@@ -510,6 +510,55 @@ TEST_CASE("Step C5 Tier 1 direct approach repair: recovers open net past 5 block
     }
 }
 
+TEST_CASE("MC10: the solver moves five blockers or restores the original session", "[conflict_repair]") {
+    bool sealed = false;
+    SECTION("All five bridges can move to B.Cu") {}
+    SECTION("A keepout across B.Cu prevents the move") { sealed = true; }
+    auto spec = tier1_five_blocker_approach_spec();
+    if (sealed) spec.extra_structure += "    (keepout \"\" (rect B.Cu -10 9700 34010 10300))\n";
+    const Board b = read_dsn(make_dsn(spec));
+    RouterOptions o;
+    o.grid_um = 158.75;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.threads = 1;
+    const auto base = route_board(b, o);
+    check_all_sound(b, o, base);
+    REQUIRE(base.connections_routed == 15);
+    CHECK(base.conflict_repair == ConflictRepairStats{});
+
+    o.conflict_repair = true;
+    const auto one = route_board(b, o);
+    const auto& s = one.conflict_repair;
+    CAPTURE(s.probes, s.zones, s.candidates, s.cores, s.rejected, s.expansions);
+    check_all_sound(b, o, one);
+    REQUIRE(s.zones == 1);
+    CHECK(s.cores > 0);
+    CHECK(s.expansions <= 2'000'000);
+    if (sealed) {
+        CHECK(s.commits == 0);
+        CHECK(s.gained == 0);
+        CHECK(session_text(b, one) == session_text(b, base));
+    } else {
+        CHECK(s.candidates >= 11);
+        CHECK(s.commits == 1);
+        CHECK(s.gained == 1);
+        CHECK(one.connections_routed == 16);
+    }
+    o.threads = 4;
+    const auto many = route_board(b, o);
+    CHECK(session_text(b, many) == session_text(b, one));
+    CHECK(many.conflict_repair == s);
+    CHECK(many.expansions == one.expansions);
+    for (const auto* r : {&one, &many}) {
+        CHECK(verify_routes(b, *r, o).empty());
+        for (int n = 0; n < static_cast<int>(b.nets.size()); ++n)
+            if (r->nets[n].complete()) CHECK(copper_connected(b, *r, n));
+    }
+}
+
 // =============================================================================
 // 3. Strict width-floor enforcement & budget-cap rollback
 // =============================================================================

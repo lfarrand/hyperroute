@@ -336,6 +336,11 @@ RouteResult GridRouter::run(long long test_budget) {
     negotiate(res, test_budget);
     phase("export");
     export_result(res);
+    if (opt_.conflict_repair && !out_of_time() && !live_stop_requested()) {
+        phase("conflict repair");
+        conflict_repair_pass(res);
+        check_maps();
+    }
     // Snapshot exported wire polylines only when --explain-unrouted needs to sync smoothed
     // copper after pull-tight (zero cost on default runs).
     std::vector<std::vector<std::vector<Vec2>>> pre_smooth;

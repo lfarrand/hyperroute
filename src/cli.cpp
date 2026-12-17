@@ -213,6 +213,7 @@ Options:
                          their way aside (default 3, 0 = off)
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
+  --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
   --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
@@ -1705,6 +1706,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.repair_rounds = static_cast<int>(v);
         } else if (a == "--repair-bar-locked") {
             opt.repair_bar_locked = true;
+        } else if (a == "--conflict-repair") {
+            opt.conflict_repair = true;
         } else if (a == "--explain-unrouted") {
             opt.explain_unrouted = true;
         } else if (a == "--escape-planner") {
@@ -3712,6 +3715,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
+        if (opt.conflict_repair) {
+            const auto& s = res.conflict_repair;
+            r << ",\n  \"conflict_repair\": {\"probes\": " << s.probes << ", \"zones\": " << s.zones
+              << ", \"candidates\": " << s.candidates << ", \"cores\": " << s.cores
+              << ", \"decisions\": " << s.decisions << ", \"expansions\": " << s.expansions
+              << ", \"rejected\": " << s.rejected << ", \"commits\": " << s.commits
+              << ", \"gained\": " << s.gained << "}";
+        }
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)
