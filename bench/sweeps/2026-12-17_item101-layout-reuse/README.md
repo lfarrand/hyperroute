@@ -186,6 +186,19 @@ All 42 connections were complete. KiCad found no new violations.
 The [StickHub check](after-item89/incremental/resumeFirst.log.gz) retained all previously connected GND pad pairs after refill.
 The router returned 2 with +5V incomplete. KiCad counted 100 of 128 connections and no new violations.
 
+### Release repeat on the original inputs
+
+The [original launcher](after-item89/release/relgate.ps1.gz) used the same export at `3da6a6fa`.
+The control came from `f76b85bc87402fd5c9eddea72adde233719b6545`.
+The candidate came from `aab34ebe8725dd7b4adbb75f9760d21fdbd69ef4`.
+Its C++ sources, headers and CMake configuration match `3da6a6fa`.
+Both Release builds used `/O2 /Ob2 /DNDEBUG` without LLVM coverage options.
+
+The [three synthetic boards](after-item89/release/custom.json.gz) passed the [original limits](after-item89/release/guardCustom.log.gz).
+StickHub-rules passed the 17.5 second guard at 2.339 seconds.
+The router completed 217 of 226 connections with 7,580,273 expansions and no new DRC violations.
+The PC was in use. These values do not measure the effect of a change in build flags.
+
 ## Review corrections
 
 The [first replay](review/negativeReview.log.gz) and [repository tests](review/reviewRed.log.gz)
@@ -218,3 +231,21 @@ The integration trial used an export of `f545f9ac` with the test change from [PR
 Its tree was `fd7e87b4d9fd6464677bf0e32f3b5cbf87ad06e5`.
 The [trial](review/green-item101.log.gz) passed 22 RunPipeline tests with the installed KiCad 10.0.9 interpreter.
 One POSIX case did not run. The item 101 branch contains no copy of that test change.
+
+## Check after the item 90 merge
+
+I merged main at `3ede37d5d4724cc0bdf71ea5423a35d0efe35b04` into the branch at
+`f4db245c4ea9cb238f5aed3e01cb3f68d7c68c44`. The native reader now stores copper arcs in the board.
+I rebuilt the [executables](after-item90/executables.sha256) in a separate directory.
+The [build log](after-item90/build90.log.gz) includes two existing warnings about `getenv` in the router tests.
+GCC accepted all three changed C++ source files with warnings as errors.
+
+I used the [same program](after-item90/probe.cpp.gz) with the two Release libraries.
+The [build commands](after-item90/build90.cmd.gz) include six binary comparisons.
+The [staged poses, placement report and board](after-item90/reference-free.sha256) match main byte for byte.
+They also match the earlier control from `f76b85bc` on the corrected target.
+
+All [969 offline cases](after-item90/offline90.log.gz) passed 5,345,897 assertions.
+The same run checked the 125 options and passed all 45 document tests.
+The [offline coverage](after-item90/coverageOffline90.log.gz) used only `all-f4db245c-96364.profraw`.
+It covered 436 of 445 changed executable lines against `3ede37d5` (97.98%).
