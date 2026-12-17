@@ -434,7 +434,12 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     CHECK(one.partial_vias_placed > 0);
     CHECK(one.connections_routed == 16);
     CHECK(verify_routes(b, one, opt).empty());
+    CHECK(validate_via_span_rules(b, one).empty());
     check_all_routed_connected(b, one);
+    RouterOptions unguided = opt;
+    unguided.escape_lanes = false;
+    const RouteResult control = route_board(b, unguided);
+    CHECK(one.expansions != control.expansions);
     opt.threads = 8;
     const RouteResult many = route_board(b, opt);
     CHECK(many.expansions == one.expansions);
