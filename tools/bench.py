@@ -294,10 +294,6 @@ def merge_rows(runs):
                 out.append(have[label])
                 continue
             row = {"board": b, "label": label, "error": "no result: its run did not reach this board", "route_seconds": 0}
-            report = row.get("router") or {}
-            for key in ("clearance_min_ratio", "tight_segment_share"):
-                if key in report:
-                    row[key] = report[key]
             if label in versions:
                 row["router_version"] = versions[label]
             out.append(row)
@@ -509,6 +505,10 @@ def main():
                     row["corpus_source"] = manifest["source"]
             if sweep:
                 row["sweep_router"], row["threads"] = sweep
+            report = row.get("router") or {}
+            for key in ("clearance_min_ratio", "tight_segment_share"):
+                if key in report:
+                    row[key] = report[key]
             if label in versions:
                 row["router_version"] = versions[label]
             rows.append(row)
