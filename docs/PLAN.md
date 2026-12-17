@@ -7921,9 +7921,13 @@ and single-via ampacity test cases.
 **Status:** open
 
 **Escape checks (2026-12-17, [evidence](../bench/sweeps/2026-12-17_item94-escape-lanes/README.md)).**
-The optional guides raised OrangeCrab from 494 to 540 of 735 connections. The default gave 547.
-Only OrangeCrab used guides. With `--escape-lanes`, KiCad 10.0.9 counted 6712 of 7523 connections and zero new violations on 29 boards.
-The default ledger gave 6735. Keep the option off by default.
+Against the 16 December ledger, the optional guides raised OrangeCrab from 494 to 540 of 735 connections.
+The default gave 547. Only OrangeCrab used guides.
+With `--escape-lanes`, KiCad 10.0.9 counted 6,712 of 7,523 connections. The default ledger gave 6,735.
+
+After C10, the repeat at `d4949d78` gave 6,719 of 7,523 connections on 29 boards with zero new violations.
+The C10 default gave 6,743. By net, the lane option gained 151 connections and lost 175.
+OrangeCrab kept 540 against 548. Glasgow kept 731 against 743. Keep the option off by default.
 
 The synthetic blind via and microvia cases each reached 16 of 16.
 The separate prune check traced the OrangeCrab loss to the limit on whole-net rip-up.

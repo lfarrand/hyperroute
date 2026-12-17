@@ -312,3 +312,126 @@ The violation signatures and the open counts by net matched the saved results.
 KiCad lists only the first 499 opens on some boards.
 I used the ledger totals and the open counts after routing to check all 29 scores.
 All scores agreed.
+
+### Sequential route stages
+
+The [synthetic board](fixture/fine.dsn) has one BGA and a net named `LOCK`.
+The [first plan](fixture/one.plan) excludes `LOCK` from routing.
+The [second plan](fixture/two.plan) first selects only `LOCK`. Then it selects the BGA nets.
+
+Copy the DSN to `unit.dsn` and the selected plan to `input.plan` in a new directory.
+Run this command for each plan.
+
+```
+hyperroute --input unit.dsn --output unit.ses --grid-um 50 --edge-clearance-um 300 --threads 1 --repair-rounds 0 --max-iterations 1 --hole-clearance-um 70 --hole-to-hole-um 100 --plan input.plan --report report.json --escape-lanes --layer-cost In1.Cu:3
+```
+
+For the control, use the second plan. Omit `--escape-lanes` and `--layer-cost In1.Cu:3`.
+The [results](live.json) give the input hashes and the SES hash for each run.
+
+At `e78ded9c`, the second plan kept the first stage's skip reason for U1.
+The report gave zero guides. The first plan gave 12 guides.
+
+At `c6af714c`, both plans reported 12 guides on U1 and zero fixed lanes in use.
+Each run connected 15 of 17 connections with 86 searches and 22,030,878 expansions.
+The SES bytes matched across both plans and both revisions.
+The two control runs also agreed on the SES bytes, 88 searches and 7,835,729 expansions.
+
+The report keeps the last accepted proposal for each component.
+The tests cover disjoint groups of connectors, repeated skips, an empty selection and a rejected stage.
+The 31 escape, plan and golden cases passed 3,106 assertions.
+Gcov recorded execution on all 29 changed lines with counters in `routing_plan.cpp`.
+MSVC passed the syntax check with `/W4 /WX`.
+
+### Live tests before C10
+
+I ran the [23 Python suites](live.json) under the shared lock with `KR_REQUIRE_LIVE=1`.
+The CLI and Python module gave KiCad 10.0.9 before each group.
+I used the executables at `e78ded9c` with the Python files at `6bd1e648`.
+I set `KR_ROUTER` and `KR_TESTS` to those executables.
+I set `TILED_VIDEO_DEMO` to the installed video demo directory.
+
+For each suite, I ran `python tests/python/test_NAME.py -v` with KiCad Python.
+The first plug-in import stopped at `PgmOrNull()` in `register_action()`.
+I stopped that process and kept its log.
+For the repeat, the launcher replaced only the editor registration call during import.
+It checked the call and restored the method before the tests.
+The board calls used the real KiCad module.
+
+The launcher used the Windows demo directory for the plug-in and incremental tests.
+The route preview and pad explanation tests used an isolated copy of `kicad-python` 0.9.3.
+All 68 tests in these four suites passed.
+
+In total, 635 tests passed. Windows skipped four POSIX cases and one executable script case.
+One test in `test_tools.py` failed. Its command did not quote the path to KiCad Python under `Program Files`.
+The same test passed with the substitute router under Python 3.15 in a path without spaces.
+
+At `c6af714c`, 976 offline C++ cases passed 5,346,142 assertions.
+The three live via cases passed 140 assertions at each revision under the lock.
+
+## Repeat after C10
+
+The [repeat](c10-lanes.json) used `d4949d78` with `main` at `2b7a1377`.
+The [C10 results](../2026-12-17_c10-final-access/results.json) give the default for this comparison.
+The DSN content after the first line matched on all 29 boards.
+I used KiCad 10.0.9 and ordinary pages on the PC in use.
+
+Use `tools/bench.py` with `--escape-lanes --threads 8` after the option separator.
+Omit `--explain-unrouted` for this comparison. I checked the CLI and the Python module before each group.
+I checked both DRC reports for each board.
+
+| Suite | Connections | C10 default | C10 with lanes | Gains by net | Losses by net | Change | New DRC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 8 demos | 2835 | 2805 | 2793 | 19 | 31 | -12 | 0 |
+| 21 KRT boards | 4688 | 3938 | 3926 | 132 | 144 | -12 | 0 |
+| Total | 7523 | 6743 | 6719 | 151 | 175 | -24 | 0 |
+
+The [changes by net](c10-net-deltas.csv) use the same sign as the earlier table.
+The lane option used 3,454 vias and 5,370,346,019 expansions.
+The default used 3,189 vias and 5,109,129,554 expansions.
+
+Only OrangeCrab used guides. It kept the previous session with 540 of 735 connections and 127 vias.
+One and eight threads gave the same SES bytes, 19,798 searches and 210,022,665 expansions.
+The default now closes `/sheetIO/_USB_D_N` and gives 548 connections.
+With lanes, 16 nets gained 21 connections and 21 nets lost 29.
+
+Glasgow kept the previous lane session with 731 of 811 connections.
+The default now closes the last open connection on `/IO_Banks/VIOB` and gives 743 connections.
+With lanes, that net has two opens. Ten nets gained one connection each. Nineteen nets lost 22 connections.
+Keep the option off by default.
+
+### Changes from the earlier lane runs
+
+Of the 29 earlier lane sessions, 27 stayed the same.
+C10 closed five more connections on `video` and two on `ulx3s`. No net lost a connection in this comparison.
+
+| Board | Earlier lanes | C10 with lanes | C10 default | Nets that gained one connection with lanes after C10 |
+|---|---:|---:|---:|---|
+| `video` | 1423 | 1428 | 1434 | `/PTBE-0`, `/PTRDY-`, `/TVG5`, `/TVR7`, `/buspci.sch/EA11` |
+| `ulx3s` | 686 | 688 | 691 | `AUDIO_V3`, `FPDI_D2-` |
+
+I subtracted the expansions in the `explain` phase from the earlier lane runs.
+That gave 5,360,852,904 expansions. The C10 repeat added 9,493,115 expansions.
+On each board, the difference matched the work in `post-via recovery`.
+
+### Checks on the merged source
+
+All 984 offline C++ cases passed 5,346,327 assertions.
+These cases include the native arc, differential pair, cleanup, escape and sequential routing tests.
+The three live via cases passed 140 assertions. The 45 brief tests and the check of 123 options passed.
+The two sequential plans and the control kept the same sessions, escape reports and work counts as at `c6af714c`.
+
+I repeated `test_tools.py -v` with the short Windows path to the same KiCad Python executable.
+The template case passed. The suite passed 258 cases and skipped the same five cases.
+All 18 cases in `test_connectivity_diff.py` and all 29 in `test_native_roundtrip.py` passed.
+
+The [manual planner gate](https://github.com/lfarrand/hyperroute/actions/runs/50161647225) passed at `d4949d78`.
+The local check with `--escape-planner --threads 8` gave 534 of 534 connections on coldfire.
+It used 359 vias, 15,586 searches and 251,654,514 expansions with no new DRC violations.
+The separate lane check gave 533 of 534.
+
+I repeated the regression gate with five demos and the three synthetic boards with class rules.
+All eight passed. I used `tools/determinism.py --project-rules --threads 8` on their DSN files.
+Each one-thread session matched both eight-thread sessions. The counts of routes, searches and expansions also agreed.
+
+These checks give no speed result. The exclusive M2 checks and benchmark records remain open.
