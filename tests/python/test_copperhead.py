@@ -16,7 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import kicad_roundtrip as rt  # noqa: E402
-from placement_eval import compute_placement_proxies  # noqa: E402
+from placement_eval import compute_domain_separation, compute_placement_proxies, parse_kicad_pcb  # noqa: E402
 
 CORPUS = ROOT / "bench/corpus/copperhead"
 BOARDS = CORPUS / "test/fixtures/microboards"
@@ -114,8 +114,7 @@ class Verification(unittest.TestCase):
             distance, limit = map(float, gap.groups())
             self.assertLess(distance, limit)
             code = "conn.short" if distance <= 0 else "drc.clearance"
-            if code == "drc.clearance":
-                self.assertAlmostEqual(distance, 50.0)
+            self.assertAlmostEqual(distance, 0.0 if code == "conn.short" else 50.0)
             actual.append((code, sorted([a, b])))
         self.assertEqual(actual, [(code, refs) for code, refs in diagnostics.items()
                                   if code in ("conn.short", "drc.clearance")])
@@ -150,11 +149,13 @@ class Verification(unittest.TestCase):
         self.assertEqual(placement, [(kinds[k], refs) for k, refs in diagnostics.items() if k in kinds])
 
     def test_controls(self):
-        # Move one endpoint in each scratch copy. The GND net stays untouched on the open board.
+        # Move one endpoint or one part per copy. The GND net stays untouched on the open board.
         for case, before, after in [
             ("short", "(end 117.175 110.095)", "(end 116 110.095)"),
             ("clearance", "(end 124 110.395)", "(end 124 110.695)"),
             ("open", "(end 122 110.095)", "(end 127.175 110.095)"),
+            ("overlap", "(at 119.05 112)", "(at 121 112)"),
+            ("outside-board", "(at 133 112)", "(at 123 112)"),
         ]:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 pcb = copy_board(case, Path(tmp) / case)
@@ -163,6 +164,8 @@ class Verification(unittest.TestCase):
                 pcb.write_text(text.replace(before, after), encoding="utf-8")
                 result = verify(pcb)
                 self.assertEqual(result["violation"], [])
+                self.assertEqual(result["placement"], [])
+                self.assertEqual(result["profile"], [])
                 if case == "open":
                     self.assertEqual(result["net"], {"SIG1": (0, 1, 0), "GND": (1, 0, 0)})
 
@@ -289,6 +292,23 @@ class Intent(unittest.TestCase):
         clear = self.check_copy(case, rule, [("(at 116 109)", "(at 104.77 109)", 1)])
         self.assertEqual(clear["west_gap"], [["3000"]])
 
+    def test_crystal_distances(self):
+        # Two single-part blocks give an anchor distance. The placement tool has no group spread diagnostic.
+        case = "crystal"
+        (refs, mm), = re.findall(r'components: \[([^\]]+)\]\s+max_spread_mm: (\d+)', self.intent(case))
+        self.assertIn("4 mm spread budget", expected(case)["fault"])
+        self.assertEqual(mm, "8")
+        anchor, *others = refs.split(", ")
+        text = (BOARDS / case / "board.kicad_pcb").read_text(encoding="utf-8")
+        for x, y, distances in [(121, 118, [6, 7.2111, 12.53]), (116, 116, [6, 7.2111, 7.2111])]:
+            with self.subTest(x=x, y=y):
+                board = parse_kicad_pcb(text.replace("(at 121 118)", f"(at {x} {y})"))
+                offsets = [compute_domain_separation(board, {anchor: anchor, ref: ref})["mean_inter_block_distance_mm"]
+                           for ref in others]
+                self.assertEqual(offsets, distances)
+                over = [ref for ref, distance in zip(others, offsets) if distance > float(mm)]
+                self.assertEqual(over, self.references(case, "intent.functional.group.spread") if x == 121 else [])
+
     def test_congestion_proxy(self):
         # This proxy measures demand. It cannot identify a capacity violation at J2.
         self.assertEqual(self.references("congestion", "quality.congestion"), ["J2"])
@@ -299,7 +319,7 @@ class Intent(unittest.TestCase):
             self.assertEqual(proxy["proxy_hpwl_mm"], 847.185)
             self.assertEqual(proxy["proxy_congestion"], 1.437)
             results.append(proxy["per_net_hpwl_mm"])
-        self.assertEqual(*results)
+        self.assertEqual(results[0], results[1])
 
 
 class Routes(unittest.TestCase):
@@ -337,6 +357,7 @@ class Routes(unittest.TestCase):
                 self.assertGreater(routed["board"][1], 0)
                 self.assertEqual(routed["violation"], [])
                 self.assertEqual(routed["profile"], [])
+                self.assertEqual(routed["placement"], [])
                 self.assertEqual({name: net[0] for name, net in routed["net"].items()},
                                  dict.fromkeys(pad_connections(case), 0))
 
