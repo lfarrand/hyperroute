@@ -163,12 +163,9 @@ Board make_multi_region_contested_board(int layers = 2, bool add_wide_class = fa
     return read_dsn(make_dsn(multi_region_contested_spec(layers, add_wide_class)));
 }
 
-// 1-layer funnel board specifically designed to trigger wave-conflict deferral:
-// Two spatially disjoint nets (left and right of center) each clash with a local blocker on
-// pass 1 (so their initial copper boxes are disjoint and both enter Wave 0 of settle_conflicts).
-// When both reroute in parallel in Wave 0, both detour through the closer narrow center gap
-// between keepout walls, colliding during canonical net-index commit so the lower-index net
-// commits and the higher-index net defers and re-routes cleanly through the outer bypass.
+// Two nets clash with separate blockers in pass 1. Their initial copper areas do not overlap.
+// Both searches in the first wave use the narrow gap between the walls.
+// After the first commit, the other net must find a path around the outside.
 Board make_wave_conflict_deferral_board() {
     BoardSpec s;
     s.w = 28000;
@@ -377,7 +374,7 @@ TEST_CASE("parallel endgame: the first net keeps the slot and the second net get
     CHECK(total_waves >= 1);
     CHECK(total_deferred >= 1);
 
-    // Lower-index net N0 must win the center slot and both N0 and N1 must be cleanly routed.
+    // Both nets must connect after the retry.
     CHECK(r1.nets[0].complete());
     CHECK(r1.nets[1].complete());
 
@@ -1401,7 +1398,7 @@ TEST_CASE("parallel endgame: second_chance_parallel wave collision defers retry 
     // SC0/SC1/SC2 cross BL0/BL1 straight across instead of occupying x=17000; hard settle_conflicts
     // trims all three to their local seeds (leaving x=17000 empty); hard second_chance cannot reach
     // x=17000; then SC0 and SC1 enter penalised pass 2 in the SAME wave and collide at x=17000!
-    // SC2 overlaps SC0's widened seed box so it sits in wave 2 and exercises outer deny_unused().
+    // SC2 overlaps the seed area of SC0. It runs in a later wave of the same batch.
     s.nets.push_back({"SC0", {add_pad(2000, 3500), add_pad(800, 3500), add_pad(2000, 6500)}});
     s.nets.push_back({"SC1", {add_pad(32000, 3500), add_pad(30800, 3500), add_pad(32000, 6500)}});
     s.nets.push_back({"SC2", {add_pad(2000, 2900), add_pad(800, 2900), add_pad(2000, 7100)}});
@@ -1435,19 +1432,24 @@ TEST_CASE("parallel endgame: second_chance_parallel wave collision defers retry 
     check_clean_and_connected(b, r4);
     check_bit_identical(b, r1, r4);
 
-    // Tight penalised budget (shared_limit=1): wave 1 round 0 runs SC0 + SC1, exhausts budget,
-    // and defers SC1 to retry_round=1 -> run_sc_wave records unfinished deferred SC1 as denied,
-    // sets starved=true, outer loop denies remaining wave 2 net SC2, and reserve recovers cleanly!
+    // All three nets start pass 2 before the first batch spends the budget.
+    // The router must record a denial for each net that still needs a retry.
     o.pool_shuffle = 0;
     o.threads = 1;
     const RouteResult rp1 = run_with_budget(b, o, 1, 50000);
     check_clean_and_connected(b, rp1);
     const PhaseProfile* psc = find_phase(rp1, "second chance");
     REQUIRE(psc != nullptr);
-    int denied_sc = 0;
-    for (const auto& u : psc->budget_units)
-        if (u.state == PhaseProfile::BudgetUnit::denied) ++denied_sc;
-    CHECK(denied_sc >= 2);
+    std::set<int> admitted_sc;
+    std::set<int> denied_sc;
+    for (const auto& u : psc->budget_units) {
+        if (u.state == PhaseProfile::BudgetUnit::denied) CHECK(denied_sc.insert(u.net).second);
+        if (u.pass == 2 && u.state == PhaseProfile::BudgetUnit::admitted) admitted_sc.insert(u.net);
+    }
+    const std::set<int> seeded{b.net_index("SC0"), b.net_index("SC1"), b.net_index("SC2")};
+    CHECK(admitted_sc == seeded);
+    CHECK(denied_sc.size() == 2);
+    for (int n : denied_sc) CHECK(seeded.contains(n));
     o.threads = 4;
     const RouteResult rp4 = run_with_budget(b, o, 1, 50000);
     check_clean_and_connected(b, rp4);
@@ -1611,8 +1613,7 @@ TEST_CASE("parallel endgame: pass-2 starvation enqueues seedless and incomplete 
     o.self_check = true;
     o.threads = 1;
 
-    // Shared budget = 1 lets pass 2 wave 1 run and exhaust budget -> starves pass 2!
-    // Positive starved_reserve allows cleanup second chance's starved_clear_pass to recover NO_SEED!
+    // The first batch in pass 2 spends the budget. The reserve lets the router recover NO_SEED.
     const RouteResult r1 = run_with_budget(b, o, 1, 500000);
     check_clean_and_connected(b, r1);
     CHECK(r1.nets[static_cast<std::size_t>(no_seed_idx)].complete());
@@ -1783,9 +1784,7 @@ TEST_CASE("parallel endgame: partially routed nets union copper and unrouted ter
     }
 }
 
-// Regression (PR #245 round-2b thread #10): run_sc_wave must not drop deferred nets after 4 retry
-// rounds; 6 spatially disjoint nets colliding sequentially on 6 distinct 1-track slots need 5
-// retry rounds (6 total rounds) and all 6 must route cleanly in one pass with 1t == 4t bit-identity.
+// PR #245, thread 10. Six nets compete for six slots. The last net needs five retries.
 TEST_CASE("parallel endgame: second_chance_parallel retries past 4 collision rounds without dropping nets",
           "[rnd_endgame][router]") {
     BoardSpec s;

@@ -197,7 +197,7 @@ The test checks clearance and connectivity and compares the sessions at 1, 8 and
 The [new LLVM counts](batch-coverage.tsv) cover 111 of the 113 executable lines that changed from `8f44be78`.
 The MC9 tests missed two lines for a final conflict.
 All 1,013 CTest cases passed before the extra budget checks.
-The 26 MC9 tests then passed with 7,811 assertions.
+The 26 MC9 tests then passed with 7,816 assertions.
 
 The budget test puts two incomplete nets in separate batches with a soft keep-away rule.
 With zero budget, the router must record both denials in pass 2.
