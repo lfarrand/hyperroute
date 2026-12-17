@@ -20,7 +20,7 @@ partial run.
 
 ## Additional checks on 17 December 2026
 
-The [results](checks.json) now include 113 of 116 checks. The
+The [results](checks.json) now include 114 of 116 checks. The
 [error list](findings.jsonl) gives the KiCad description and the affected nets
 for each new error. Each row keeps the KiCad signature. Some reports stop at
 199 track width errors or 499 clearance errors. The counts apply to the errors
@@ -40,9 +40,9 @@ seven results. The project gate rejects them.
 | Strict | 29 | 15 | 14 | 0 | 0 |
 | Standard | 29 | 15 | 2 | 12 | 3,002 |
 | Advanced | 29 | 15 | 1 | 13 | 3,348 |
-| HDI | 26 | 15 | 2 | 9 | 2,800 |
+| HDI | 27 | 15 | 2 | 10 | 3,400 |
 
-The table excludes the HDI results for `ulx3s`, `haasoscope_pro_max_test` and
+The table excludes the HDI results for `haasoscope_pro_max_test` and
 `video`. A failure takes priority over an incomplete route.
 The 15 complete boards gave identical session bytes under all four settings.
 
@@ -51,6 +51,17 @@ supply the strict sessions and the first 28 tier results. I used the same
 Release executable for the additional runs on incomplete boards.
 I used KiCad 10.0.9 on Lee's PC with ordinary pages and the default worker count.
 The PC was in use. These results give no speed comparison.
+
+I used the PR #263 executable at `d59a3ce9449e472ba4c964393054fc19edf65c19`.
+I checked its SHA-256 before and after the HDI run on `ulx3s`.
+Both checks gave `a124f84cdc1f2f05e0b1dccc68297504675db61af1de6063f849e6d82c452122`.
+Another worker ran the CTest case `python_power_planes` on `coldfire` in a
+separate directory during this run. I discarded all times.
+
+The HDI run on `ulx3s` used the same DSN data as the strict run.
+It finished without a timeout after 9,990,622,689 expansions. It connected 752
+of 827 connections. KiCad found 401 clearance errors and 199 track width errors.
+All 600 errors match dimensions on the 75 selected nets. The result fails.
 
 The [replay script](replay.py) checks the source rule files and DSN data.
 It checks each new KiCad error against the dimensions for the selected nets.

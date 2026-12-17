@@ -11989,6 +11989,790 @@
   "class_width_issues": []
  },
  {
+  "board": "ulx3s",
+  "suite": "krt",
+  "source_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "41ed3a426ad19321ac639c25182381b206a97f27f7c2326320392aa363ce417a",
+  "ses_sha256": "3d0af4692eda0111d2a4545c8cf807038cb1c6da34e86f4a17b3b8e7c9c41e52",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "896643b515a1c2e87e6cb315e00fc55dfc18b4183a8030d0d6bb91a03652a852",
+  "routed_drc_sha256": "e2bb28337cdb8480494f41f96d4ae76651783e9309e4b3dd558f00a7d37fe41f",
+  "router_exit": 2,
+  "score": {
+   "connections": 827,
+   "routed": 752,
+   "unconnected": 75,
+   "percent": 90.93,
+   "off_board": 0
+  },
+  "errors": {
+   "clearance": 401,
+   "track_width": 199
+  },
+  "requested_tier": "hdi",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "GP7": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP2": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "FPDI_CLK+": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "LED0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN7": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP22": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP23": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "AUDIO_L2": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP10": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "AUDIO_R3": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN6": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "USB_FPGA_PULL_D-": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP24": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_D11": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "LED3": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "AUDIO_R2": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "BTN_PWRn": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN24": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_D10": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_D9": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "LED5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SW4": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SW1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "FPDI_SCL": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_D12": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN12": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "+2V5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "+3V3": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP19": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_CLK": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP12": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN13": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SHUTDOWN": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN19": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP13": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "AUDIO_V0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "BTN_R": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN18": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SD_D0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "WIFI_EN": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SD_D3": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "WIFI_TXD": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "WIFI_GPIO26": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "WIFI_GPIO22": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "FTDI_RXD": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP17": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_A3": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "FTDI_TXD": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "FTDI_nRTS": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN16": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_A1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "OLED_CS": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_A10": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "OLED_RES": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "OLED_CLK": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN15": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_nCS": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "JTAG_TDI": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "BTN_U": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_D5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "SDRAM_nCAS": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/flash/FLASH_SCK": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "JTAG_TMS": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "ADC_MISO": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GN14": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GP14": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/flash/FPGA_INITN": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "JTAG_TDO": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/flash/FLASH_MOSI": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GPDI_SDA": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "USB_FTDI_D-": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
   "board": "watchy",
   "suite": "krt",
   "source_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
