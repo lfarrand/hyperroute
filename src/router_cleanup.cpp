@@ -2290,6 +2290,9 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
                 found_tree = true;
                 for (std::size_t k = 0; k < np; ++k)
                     if (!p.terms[k].empty() && find(static_cast<int>(k)) == root) joined[k] = 1;
+                if (std::find(joined.begin(), joined.end(), 0) != joined.end())
+                    for (std::size_t i = 0; i < nc; ++i)
+                        if (find(static_cast<int>(np + i)) == root) add_via_contacts(net, st.conns[i], joined);
             }
         }
         if (!found_tree) {
@@ -2643,6 +2646,18 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
         std::vector<int> accepted_attempt_indices;
     };
 
+    // Another change in this wave can move a junction or remove the last contact
+    // to a branch. The pad count alone cannot detect a branch without pads.
+    auto rejoins_current_tree = [&](const ViaTaskResult& r) {
+        std::vector<int> a, b;
+        if (r.repl_path.empty() || !split_stretch_fast(nullptr, r.net, r.ci, r.cut_a, r.cut_b, a, b)) return false;
+        const int first = r.repl_path.front(), last = r.repl_path.back();
+        auto contains = [](const std::vector<int>& nodes, int n) {
+            return std::binary_search(nodes.begin(), nodes.end(), n);
+        };
+        return (contains(a, first) && contains(b, last)) || (contains(b, first) && contains(a, last));
+    };
+
     auto record_ov = [&](const Ctx& cx, ViaTaskResult& out, int net, const char* mode, const char* outcome, int old_v,
                          int new_v, long long e0, long long c0, long long s0, bool accepted = false) {
         const long long srch = cx.searches - s0;
@@ -2941,9 +2956,7 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
                         }
                     } else if (r.single_stretch_0via && r.changes.size() == 1 && r.net >= 0 &&
                                !wave_whole_mod[static_cast<std::size_t>(r.net)] &&
-                               !wave_mod_ci.count({r.net, r.ci}) && r.ci >= 0 &&
-                               static_cast<std::size_t>(r.ci) < states_[r.net].conns.size() &&
-                               r.cut_b < states_[r.net].conns[static_cast<std::size_t>(r.ci)].nodes.size()) {
+                               !wave_mod_ci.count({r.net, r.ci}) && rejoins_current_tree(r)) {
                         // Same-net 0-via stretch fast-path merge (works for both full connections
                         // and sub-stretches because apply_stretch_nar replaces conns[ci] in place
                         // and appends split parts at the back without shifting other indices).
