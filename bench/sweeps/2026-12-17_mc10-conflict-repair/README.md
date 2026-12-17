@@ -1,5 +1,50 @@
 # Item 82, MC10 Track B
 
+## Repeat after C10
+
+The [new run](after-c10.json) used `abfef32893c6ff596c3b0865d64626eb7cc22739` after the merge of `2b7a1377`.
+The reference uses [C10](../2026-12-17_c10-final-access/README.md) at `35664b4a` with the records `pc/0027` and `krt-boards/0020`.
+Both KiCad tools reported 10.0.9.
+The PC was in use. These results give no speed comparison.
+
+The eight demos gained one connection and reached 2,806 of 2,835.
+The 21 KRT boards gained one connection and reached 3,939 of 4,688.
+The total increased from 6,743 to 6,745 of 7,523.
+KiCad found zero new DRC violations. No net lost a connection.
+
+The pass closed the same two connections on `StickHub` and `fb_t2q_human`.
+The other 27 sessions match C10 byte for byte.
+Both controls without the option match C10.
+One and eight threads produced identical sessions, work counts and solver counters on all 29 boards.
+
+All ten boards with C10 recovery kept their search and expansion counts for that phase.
+The pass tried 149 targets and used 1,512 searches.
+It added 17,470,526 fine expansions and 89,101 coarse expansions.
+The 18 zones had 372 candidates. The solver used 72 minimal UNSAT cores and 267 decisions.
+Both complete assignments passed certification.
+
+The [separate check of earlier results](rescore-89.json) used `kicad_roundtrip.rescore()` from the same merge.
+It checked the original input hashes before and after each calculation.
+The input manifest at `f9151c12` names the first executable from `f9695392`.
+All 29 scores, off-board results and copper counts agree.
+
+The Release build passed 1,530 assertions in 35 focused cases.
+It reported deprecation warnings for `_wfopen` and `getenv` in unchanged code.
+All 45 document checks and 124 option checks passed.
+MSVC 19.52.37032 accepted the five C++ source files with `/Zs /W4 /WX /permissive-`.
+The focused LLVM tests covered 219 of 225 changed executable lines in those files.
+
+All 1,016 offline CTest entries passed. The Python suites skipped 19 internal cases.
+The separate IPC run passed 97 tests and skipped the schema check.
+The updated regression, determinism and incremental checks passed.
+The incremental check used 7,163 expansions and left no open connections or new DRC violations.
+
+Both live via tests passed under the lock.
+The 22 Python suites passed 615 tests and skipped the same five platform cases.
+The headless plugin test used real board operations. It excluded editor registration.
+
+## Original run before C10
+
 KiCad 10.0.9 found zero new DRC violations on all 29 boards.
 The option raised the total from 6,735 to 6,737 of 7,523 connections.
 The eight demos gained one connection on `StickHub` and reached 2,804 of 2,835.
@@ -124,7 +169,29 @@ The tests cover both stage orders, repeat the repair stage and check unsuccessfu
 They also check the default, the exact session and the total expansion count.
 All 1,526 assertions in 34 cases passed with the correction.
 
-## Method
+### Original gates after the item 96 merge
+
+The gate used router and test binaries from `64eafc3c248ef447ea6dcd174de3afe5c2e496fb`.
+The checkout at `f3a3e5ce` had identical Python tests, tools and plugin files.
+Each group held the router lock until all its children exited.
+KiCad CLI and `pcbnew` both reported 10.0.9.
+
+All five demos and three synthetic rule boards passed `ci_regression.py` and `determinism.py`.
+The incremental check moved Q1 by 3 mm on `pic_programmer`.
+It used 7,163 expansions and left no open connections or new DRC violations.
+
+Both C++ via tests passed. The initial filter also ran two more cases.
+All four passed, but the external script expected exactly two.
+The corrected script verified the two requested names in the log.
+
+The 22 Python suites ran 603 tests. They passed 598 and skipped five.
+Four tests need POSIX signals or process groups. One uses an executable script in place of a router.
+
+The plugin test intercepted editor registration only during import.
+It used real board operations and the installed Windows demos.
+The tools test used the short Windows path to the same KiCad interpreter.
+
+## Method for the first 29 boards
 
 The test used commit `f96953920095273d768ae31511eec7e71a891f0e` with `5e76d9db` as the main branch reference.
 The worker checked the executable hash before and after each group.
