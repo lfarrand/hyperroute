@@ -21,9 +21,15 @@ The default board comparisons do not use the placement or thermal options.
 
 ## Comparison of the default routes
 
-The [comparison](comparison.json) contains the completed pairs. The full set has 29 boards.
+The [comparison](comparison.json) covers all eight demos and all 21 KRT boards.
 Both builds use ordinary pages, the same DSN and the same project rules.
 Neither build gets a plan or a scale. Each session file has the same name in a separate folder.
+
+The sessions were identical on all 29 boards. Both builds used 5,101,172,977 expansions.
+KiCad counted 6,735 of 7,523 connections. No board lost a connection.
+KiCad found no new DRC violations. The class width check found no errors.
+
+Both fields were present on every board. Only `qfn_underpad_coupling` gave two nulls. It had no track segments.
 
 The comparison records the Git tree IDs of the tools and the Python tests before item 89.
 Each board row gives the SHA-256 of the source board, the DSN, both sessions and the project files.
@@ -41,6 +47,10 @@ The session hashes and work counts must also agree with the comparison run.
 The [default regression gate](regression.json) passed on five demos and three synthetic rule variants.
 The variants use `tools/rule_corpus.py` on `pic_programmer`, `complex_hierarchy` and `StickHub`.
 Each of the eight results met both connection floors. Each had zero new DRC violations and zero class width errors.
+
+The full gate used `tools/ci_regression.py --baselines full` on the eight demos in the comparison.
+All eight passed. KiCad counted 2,803 of 2,835 demo connections and 3,932 of 4,688 KRT connections.
+The comparison is a functional check. It does not change the numbered PC or KRT records.
 
 ## KiCad checks
 
