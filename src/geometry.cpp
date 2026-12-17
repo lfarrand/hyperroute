@@ -82,6 +82,14 @@ Shape Transform::apply(const Shape& s) const {
 }
 
 double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
+    // Scale all three points by the same power of two before subtraction. Each difference
+    // then fits below 2^502, so both products and their sum fit in a double.
+    const double extent = std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(a.x),
+                                    std::fabs(a.y), std::fabs(b.x), std::fabs(b.y)});
+    if (extent > 0x1p500 && std::isfinite(extent)) {
+        const double scale = std::scalbn(1.0, 499 - std::ilogb(extent));
+        return dist_point_segment(p * scale, a * scale, b * scale) / scale;
+    }
     Vec2 ab = b - a;
     double len2 = dot(ab, ab);
     if (len2 <= 0) return norm(p - a);
@@ -107,6 +115,11 @@ bool segments_intersect(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
     if (std::max(a.x, b.x) < std::min(c.x, d.x) - 1e-9 || std::max(c.x, d.x) < std::min(a.x, b.x) - 1e-9 ||
         std::max(a.y, b.y) < std::min(c.y, d.y) - 1e-9 || std::max(c.y, d.y) < std::min(a.y, b.y) - 1e-9)
         return false;
+    // The first point sets the scale in orient. Use the same origin in both directions.
+    // An exchange of the two segments only exchanges the two pairs of tests below.
+    auto after = [](Vec2 p, Vec2 q) { return p.x > q.x || (p.x == q.x && p.y > q.y); };
+    if (after(a, b)) std::swap(a, b);
+    if (after(c, d)) std::swap(c, d);
     int o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
     if (o1 != o2 && o3 != o4) return true;
     if (o1 == 0 && on_segment(a, b, c)) return true;
