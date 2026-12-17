@@ -16,6 +16,7 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
 
 #include "kr/audit_report.hpp"
@@ -309,7 +310,8 @@ In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Spec
 
 Exit codes: 0 all routed (or audit clean), 2 outputs written but some connections unrouted,
             a pin the DSN names was not found, or audit incomplete, 3 outputs written but
-            audit/DRC check failed, 1 error (nothing written), 64 bad command line.
+            audit/DRC check failed, 1 error, 64 bad command line.
+Layout reuse writes a delta on a placement error and leaves the output board unchanged.
 A pad that is not wholly inside the board outline is off the board: nothing is routed to it
 and its connections are not counted, so a board with every pad on the board joined exits 0.
 The summary line and the report (connections_off_board, off_board_pads) say what was left out.

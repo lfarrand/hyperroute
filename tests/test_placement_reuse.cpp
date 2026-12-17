@@ -80,13 +80,15 @@ TEST_CASE("Reuse applies each match tier to the remaining parts only", "[reuse]"
     text = change(text, "\"TP1\"", "\"D9\"");
     text = change(text, "Test:TestPoint", "Test:LED");
     text = change(text, "\"TestPoint\"", "\"LED\"");
-    const auto delta = reuse_layout(reference(), read_kicad_pcb(text), ReuseVariant::Keep).to_json();
+    const auto matched = reuse_layout(reference(), read_kicad_pcb(text), ReuseVariant::Keep);
+    legal(matched);
+    const auto delta = matched.to_json();
     CHECK_THAT(delta, ContainsSubstring(R"("reference":"J1","target":"J1","tier":3)"));
     CHECK_THAT(delta, ContainsSubstring(R"("reference":"C1","target":"C9","tier":4)"));
     CHECK_THAT(delta, ContainsSubstring(R"("reference":"D1","target":"D9","tier":5)"));
     CHECK_THAT(delta, ContainsSubstring(R"("changed_nets":["BIAS","VCC"])"));
 
-    const auto family = change(target().raw_text, "(path ", "(unused ");
+    const auto family = change(target().raw_text, "(path \"/00000000-0000-4000-8000-000000000003\")", "");
     const auto result = reuse_layout(reference(), read_kicad_pcb(family), ReuseVariant::Keep);
     legal(result);
     CHECK_THAT(result.to_json(), ContainsSubstring(R"("reference":"R1","target":"R5","tier":6)"));
@@ -159,10 +161,29 @@ TEST_CASE("Reuse honors hard fences, group locks and conflicting poses", "[reuse
     CHECK(resolved.kept == std::vector<std::string>{"R5"});
 }
 
+TEST_CASE("A new rule can invalidate a transferred pose", "[reuse]") {
+    KiCadDesignRules rules;
+    rules.board_rules.min_clearance_um = 8500;
+    const auto adjusted = reuse_layout(reference(), target(), ReuseVariant::Keep, {}, &rules);
+    const auto board = legal(adjusted);
+    CHECK(adjusted.kept == std::vector<std::string>{"C1"});
+    const auto& r = part(board, "R5");
+    const auto& j = part(board, "J1");
+    CHECK(norm({r.x_um - j.x_um, r.y_um - j.y_um}) >= 9500);
+
+    auto text = target().raw_text;
+    text.insert(text.rfind(')'), R"((zone (net "") (layer "F.Cu") (name "mechanical")
+        (keepout (footprints not_allowed))
+        (polygon (pts (xy 68 38) (xy 72 38) (xy 72 42) (xy 68 42)))))");
+    const auto moved = reuse_layout(reference(), read_kicad_pcb(text), ReuseVariant::Keep);
+    legal(moved);
+    CHECK(moved.kept == std::vector<std::string>{"R5"});
+}
+
 TEST_CASE("An impossible new footprint has a name and produces no output board", "[reuse]") {
     auto text = target().raw_text;
-    text.replace(text.rfind("(start -1 -0.75) (end 1 0.75)"), std::string("(start -1 -0.75) (end 1 0.75)").size(),
-                 "(start -50 -50) (end 50 50)");
+    const std::string courtyard = "(start -1 -0.75) (end 1 0.75)";
+    text.replace(text.rfind(courtyard), courtyard.size(), "(start -50 -50) (end 50 50)");
     for (auto variant : {ReuseVariant::Keep, ReuseVariant::Pull, ReuseVariant::Ignore}) {
         const auto result = reuse_layout(reference(), read_kicad_pcb(text), variant);
         CHECK_FALSE(result.ok());
@@ -172,9 +193,19 @@ TEST_CASE("An impossible new footprint has a name and produces no output board",
     }
     const auto duplicate = change(reference().raw_text, "\"J1\"", "\"J2\"");
     CHECK_FALSE(reuse_layout(read_kicad_pcb(duplicate), target(), ReuseVariant::Keep).ok());
+    CHECK_FALSE(reuse_layout(target(), read_kicad_pcb(duplicate), ReuseVariant::Keep).ok());
     auto no_outline = change(reference().raw_text, "\"Edge.Cuts\"))", "\"F.Fab\"))");
     const auto unlocked = change(target().raw_text, "(locked yes)", "");
-    CHECK_FALSE(reuse_layout(read_kicad_pcb(no_outline), read_kicad_pcb(unlocked), ReuseVariant::Keep).ok());
+    const auto missing = reuse_layout(read_kicad_pcb(no_outline), read_kicad_pcb(unlocked), ReuseVariant::Keep);
+    CHECK_FALSE(missing.ok());
+    CHECK_THAT(missing.to_json(), ContainsSubstring(R"("transform":null)"));
+    const auto failed = reuse_layout(target(), read_kicad_pcb(no_outline), ReuseVariant::Keep);
+    CHECK_FALSE(failed.ok());
+    CHECK(failed.added == std::vector<std::string>{"D1"});
+    FloorplanSpec invalid;
+    invalid.blocks.emplace_back().name = "empty";
+    invalid.blocks.front().refs = {"unknown"};
+    CHECK_FALSE(reuse_layout(reference(), target(), ReuseVariant::Pull, invalid).ok());
 }
 
 TEST_CASE("Ignore uses only the reference-free placement and pull responds to the reference", "[reuse]") {

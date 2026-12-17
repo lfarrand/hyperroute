@@ -215,7 +215,8 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 
 Exit codes: `0` everything routed (or audit clean), `2` outputs written but some connections
 unrouted, a pin the DSN names was not found (see below), or audit incomplete, `3` outputs written
-but audit/DRC check failed, `1` error (nothing written), `64` bad command line.
+but audit/DRC check failed, `1` error, `64` bad command line.
+With `--reuse-layout`, a placement error writes a delta and leaves the output board unchanged.
 
 A pad that is not wholly inside the board outline is **off the board**: outside it, across it
 (a pad that touches or crosses the outline could not be manufactured), or in a cut-out. Nothing

@@ -49,7 +49,8 @@ Key match_key(const PlacementPart& p, int tier) {
             if (fp.empty() || p.value.empty()) return {};
             return {fp, p.value};
         default: {
-            const auto name = fp.substr(fp.rfind(':') + 1);
+            const auto colon = fp.rfind(':');
+            const auto name = colon == std::string::npos ? fp : fp.substr(colon + 1);
             const auto family = name.substr(0, name.find_first_of("_-"));
             if (family.empty() || p.value.empty()) return {};
             return {family, p.value};
@@ -278,6 +279,18 @@ void apply_group_locks(PlacementBoard& board) {
     }
 }
 
+PlacerBoard target_board(const PlacementBoard& placement, const KiCadPcb& pcb,
+                         const KiCadDesignRules* rules) {
+    auto board = build_placer_board_from_placement(placement, pcb, rules);
+    // The adapter sets the net class clearance. The project minimum also applies.
+    if (rules && rules->board_rules.min_clearance_um) {
+        for (auto& net : board.nets) {
+            net.min_clearance_um = std::max(net.min_clearance_um, *rules->board_rules.min_clearance_um);
+        }
+    }
+    return board;
+}
+
 }  // namespace
 
 LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target,
@@ -295,14 +308,20 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
             return result;
         }
     }
-    const auto original = build_placer_board_from_placement(current, target, rules);
-    if (!validate_placer_board(original, {}, &result.error)) return result;
-    for (const auto& p : current.parts) after.emplace(p.reference, &p);
+    for (const auto& p : current.parts) {
+        if (p.reference.empty() || !after.emplace(p.reference, &p).second) {
+            result.error = "Missing or duplicate reference on the target board: " + p.reference;
+            return result;
+        }
+    }
     match_parts(before, after, result);
     compare_nets(reference, target, before, after, result);
+    const auto original = target_board(current, target, rules);
+    if (!validate_placer_board(original, {}, &result.error)) return result;
     if (variant != ReuseVariant::Ignore) {
         fit(old, current, before, after, result);
         if (!result.ok()) return result;
+        result.fitted = true;
     }
 
     auto board = original;
@@ -329,7 +348,7 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
     const auto pcb = read_kicad_pcb(written.pcb_text);
     auto placed = extract_placement_board(pcb);
     apply_group_locks(placed);
-    const auto final_board = build_placer_board_from_placement(placed, pcb, rules);
+    const auto final_board = target_board(placed, pcb, rules);
     const auto check = verify_placement_legality(final_board, floorplan, {}, &original);
     if (!check.ok) {
         result.error = check.violations.front().detail;

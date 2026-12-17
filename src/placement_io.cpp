@@ -1999,7 +1999,7 @@ std::string LayoutReuseResult::to_json() const {
     out += ",\"variant\":";
     out += variant == ReuseVariant::Keep ? "\"keep\"" : variant == ReuseVariant::Pull ? "\"pull\"" : "\"ignore\"";
     out += ",\"transform\":";
-    if (variant == ReuseVariant::Ignore) {
+    if (!fitted) {
         out += "null";
     } else {
         out += "{\"basis\":";

@@ -23,6 +23,7 @@ struct LayoutReuseResult {
     std::vector<LayoutMatch> matches;
     std::vector<std::string> added, removed, ambiguous, changed_footprints, changed_nets;
     std::vector<std::string> anchors, kept, unplaced;
+    bool fitted = false;
     int rotation_deg = 0;
     Vec2 translation_um;  // KiCad coordinates, positive Y down.
     std::string error;
