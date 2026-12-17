@@ -341,6 +341,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
   - **81 (`MC9`).** [PR #267](https://github.com/lfarrand/hyperroute/pull/267) changes the commit order in the parallel endgame and the second chance.
     The [results](bench/sweeps/2026-12-17_mc9-wave-losses/README.md) include the first different decision on each of the three boards that lost connections in #262.
+    RND matched the default counts on all 29 benchmark boards with zero new KiCad 10.0.9 violations.
+    It lost the previous gains on seven boards. Only `interf_u` changed its session from the default.
+
     RND alone gained three connections on synthetic `video-4x` against the default. KiCad 10.0.9 found zero new violations on that run.
     With global routing, RND still lost seven connections against global routing alone.
     On synthetic `video-8x`, RND alone lost three against the default with no new DRC violations.

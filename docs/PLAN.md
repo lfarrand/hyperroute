@@ -7326,6 +7326,11 @@ The default second chance restored both connections and the default session.
 Commit `672b6319` keeps the copper constant across all spatial waves in a second chance batch.
 The router checks and commits the results in batch order.
 
+At 16 requested threads, RND matched the default connection counts on all 29 benchmark boards.
+KiCad 10.0.9 found zero new violations. The session hashes matched the default on 28 boards.
+The new order also lost the 13 gains from the old waves on seven boards.
+Only the RND session on `interf_u` differed from the default. It used three fewer vias.
+
 With global routing and the default endgame, the portals cost seven connections on synthetic `video-4x`.
 The old waves with those portals lost another 51.
 The new waves matched the default endgame session with portals.

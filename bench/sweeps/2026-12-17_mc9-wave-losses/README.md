@@ -248,6 +248,62 @@ KiCad counted 183 errors before and after the run.
 | `video-4x` | `--rnd-decompose --global-route` | `--global-route` | 5,520 | 5,513 | 0 |
 | `video-8x` | `--rnd-decompose` | Default at `672b6319` | 11,197 | 11,194 | 0 |
 
+## All 29 benchmark boards
+
+The table compares the [default and RND runs in #262](../2026-12-16_mc9-rnd-switches/results.json) with the new RND run at 16 requested threads.
+The connection counts come from KiCad 10.0.9.
+
+The last column compares the session SHA-256 with the default.
+The waves and expansions refer to the new RND run.
+The PC was in use. The figures exclude all times.
+
+All 29 boards matched their default counts. KiCad counted 6,735 of 7,523 connections in each set.
+The router counted 6,848 in each set. It includes connections to pads outside the board.
+
+No board had a new DRC violation. The verifier rejected no net.
+The new RND run used 5,176,301,474 expansions against 5,101,172,977 by default.
+
+The new order recovered the five losses on the three boards from #262.
+It also lost the 13 gains that the old waves made on seven other boards.
+These seven boards now match the default sessions.
+Only the session on `interf_u` changed from the default.
+
+None of these boards triggered a region split.
+The test used `--rnd-decompose`. It did not repeat all the combinations from #262.
+Both switches select the same endgame. The separate small checks above exercise each switch.
+
+| Suite | Board | Total | Default | #262 RND | RND | New DRC | Waves | Expansions | Default SES |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| demos | StickHub | 226 | 222 | 222 | 222 | 0 | 21 | 8840897 | Yes |
+| demos | complex_hierarchy | 112 | 112 | 112 | 112 | 0 | 0 | 1029658 | Yes |
+| demos | ecc83-pp | 20 | 20 | 20 | 20 | 0 | 0 | 51955 | Yes |
+| demos | interf_u | 200 | 198 | 197 | 198 | 0 | 40 | 35277166 | No |
+| demos | kit-dev-coldfire-xilinx_5213 | 534 | 534 | 533 | 534 | 0 | 55 | 253359970 | Yes |
+| demos | multichannel_mixer-unrouted | 160 | 160 | 160 | 160 | 0 | 0 | 4342918 | Yes |
+| demos | pic_programmer | 125 | 125 | 125 | 125 | 0 | 0 | 3247439 | Yes |
+| demos | video | 1458 | 1432 | 1432 | 1432 | 0 | 181 | 1054117361 | Yes |
+| krt | cap_chain | 4 | 4 | 4 | 4 | 0 | 0 | 3252 | Yes |
+| krt | esp_prog | 46 | 45 | 45 | 45 | 0 | 6 | 880948 | Yes |
+| krt | fb_t2q_fresh | 139 | 115 | 117 | 115 | 0 | 103 | 156926755 | Yes |
+| krt | fb_t2q_human | 139 | 118 | 121 | 118 | 0 | 133 | 128389833 | Yes |
+| krt | fb_t2q_pairs | 139 | 115 | 117 | 115 | 0 | 103 | 156926755 | Yes |
+| krt | fb_t2q_pairs2 | 139 | 118 | 120 | 118 | 0 | 104 | 117297234 | Yes |
+| krt | flat_hierarchy | 127 | 127 | 127 | 127 | 0 | 0 | 5283358 | Yes |
+| krt | glasgow_revC | 811 | 742 | 743 | 742 | 0 | 107 | 224697007 | Yes |
+| krt | haasoscope_pro_max_test | 544 | 334 | 334 | 334 | 0 | 295 | 2045448329 | Yes |
+| krt | lvds_converter_dualclk | 54 | 54 | 54 | 54 | 0 | 0 | 1547820 | Yes |
+| krt | orangecrab_ext_pll | 735 | 547 | 544 | 547 | 0 | 220 | 250819170 | Yes |
+| krt | qfn_csi_underpad_diff | 4 | 4 | 4 | 4 | 0 | 0 | 1511886 | Yes |
+| krt | qfn_diffpair_escape | 1 | 1 | 1 | 1 | 0 | 0 | 4 | Yes |
+| krt | qfn_interior_pads | 3 | 3 | 3 | 3 | 0 | 0 | 38 | Yes |
+| krt | qfn_underpad_coupling | 0 | 0 | 0 | 0 | 0 | 0 | 0 | Yes |
+| krt | rp2350_fpga_eensy_prePlane | 227 | 181 | 182 | 181 | 0 | 60 | 109600380 | Yes |
+| krt | sonde_u | 66 | 66 | 66 | 66 | 0 | 0 | 1221785 | Yes |
+| krt | splitflap_driver | 201 | 201 | 201 | 201 | 0 | 0 | 9764432 | Yes |
+| krt | tigard | 290 | 290 | 290 | 290 | 0 | 0 | 16381098 | Yes |
+| krt | ulx3s | 827 | 689 | 691 | 689 | 0 | 339 | 582164333 | Yes |
+| krt | watchy | 192 | 178 | 178 | 178 | 0 | 27 | 7169693 | Yes |
+
 ## Portal guidance fails the quality requirement
 
 The `new` run in the [phase data](portals.json) uses both RND and global routing at 16 threads.
