@@ -388,18 +388,25 @@ TEST_CASE("Net bounds: the CLI protects its input and checks the final copper", 
             (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 1 "SW")))
           (footprint "Synthetic:SMD1" (layer "F.Cu") (at 15 -5) (property "Reference" "L1")
             (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 1 "SW")))))");
-        const auto base = files.path("base.kicad_pcb");
-        const auto baseline = files.path("base.ses"), session = files.path("sw.ses");
+        // The session header contains the file name. Use separate, empty directories.
+        REQUIRE(std::filesystem::create_directory(files.path("without")));
+        REQUIRE(std::filesystem::create_directory(files.path("with")));
+        const auto baseline = files.path("without/sw.ses"), session = files.path("with/sw.ses");
+        const auto base = files.path("without/sw.kicad_pcb"), checked = files.path("with/sw.kicad_pcb");
         const auto narrow = files.write("sw.json", R"({"schema_version":1,"nets":{"SW":{"min_width_mm":1}}})");
         REQUIRE(run_cli({"--input", dsn, "--output", baseline, "--pcb-in", blank, "--pcb-out", base,
                          "--audit-json", json, "--report-html", html}, out, err) == 0);
         CHECK(read_file(json).find("net_bounds") == std::string::npos);
         CHECK(read_file(html).find("Net bounds") == std::string::npos);
-        REQUIRE(run_cli({"--input", dsn, "--output", session, "--pcb-in", blank, "--pcb-out", copy,
+        REQUIRE(run_cli({"--input", dsn, "--output", session, "--pcb-in", blank, "--pcb-out", checked,
                          "--net-bounds", narrow, "--audit-json", json, "--report-html", html}, out, err) == 0);
-        CHECK_FALSE(read_kicad_pcb_file(copy).segments.empty());
+        for (const auto& file : {baseline, session, base, checked}) {
+            REQUIRE(std::filesystem::is_regular_file(file));
+            REQUIRE(std::filesystem::file_size(file) > 0);
+        }
+        REQUIRE_FALSE(read_kicad_pcb_file(checked).segments.empty());
         CHECK(read_file(baseline) == read_file(session));
-        CHECK(read_file(base) == read_file(copy));
+        CHECK(read_file(base) == read_file(checked));
         CHECK(read_file(json).find(R"("measured":0.25,"passed":false,"permitted":1)") != std::string::npos);
         CHECK(read_file(html).find("min_width_mm</td><td>0.25</td><td>1</td><td>FAIL") != std::string::npos);
     }
