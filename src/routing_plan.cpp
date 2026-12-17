@@ -800,6 +800,17 @@ void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, Diff
     }
 }
 
+void read_clearance_scale(const JsonValue& v, const std::string& path, RouteStageParams& out,
+                          std::vector<PlanValidationError>& errors) {
+    double scale = 0;
+    if (!read_double(v, path, scale, errors)) return;
+    if (scale < 1.0) {
+        push_err(errors, path, "clearance_scale must be at least 1", &v);
+        return;
+    }
+    out.clearance_scale = scale;
+}
+
 void parse_route_params(const JsonValue& obj, const std::string& path, RouteStageParams& out,
                         std::vector<PlanValidationError>& errors) {
     for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
@@ -818,6 +829,8 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
             read_int(v, kp, out.threads, errors);
         } else if (k == "max_iterations") {
             read_int(v, kp, out.max_iterations, errors);
+        } else if (k == "clearance_scale") {
+            read_clearance_scale(v, kp, out, errors);
         } else if (k == "net_patterns") {
             read_string_array(v, kp, out.net_patterns, errors);
         } else if (k == "protect_nets") {
@@ -1785,6 +1798,21 @@ int count_new_violations(const std::vector<Violation>& before, const std::vector
     return added;
 }
 
+// Apply the scale to the copper rule before the router adds its safety margins.
+// The 500 um limit applies only to the increase. Keep larger rules intact.
+RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const RouteStageParams& params) {
+    if (!params.clearance_scale || *params.clearance_scale == 1.0) return route_board(board, opt);
+    const double scale = *params.clearance_scale;
+    auto scaled = [scale](double rule) {
+        if (rule <= 0 || rule >= 500.0) return rule;
+        return rule >= 500.0 / scale ? 500.0 : rule * scale;
+    };
+    Board stage = board;
+    stage.default_clearance = scaled(std::max(board.default_clearance, opt.min_clearance_um));
+    for (Net& net : stage.nets) net.clearance = scaled(std::max(net.clearance, opt.min_clearance_um));
+    return route_board(stage, opt);
+}
+
 PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx,
                                    const RoutingPlanRunnerOptions& runner_opt,
                                    std::set<std::string>& protected_nets) {
@@ -2026,7 +2054,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
 
             if (!has_prior_route_state(ctx)) {
                 PowerPlanePlanReport prev_planes = std::move(ctx.result.power_planes);
-                RouteResult routed = route_board(ctx.board, stage_opt);
+                RouteResult routed = route_with_scale(ctx.board, stage_opt, p);
                 out.expansions = routed.expansions;
                 out.searches = routed.searches;
                 out.escalated = (p.portfolio > 1 && routed.portfolio.winner_index > 0);
@@ -2060,7 +2088,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 working_opt.incremental = (p.incremental == IncrementalMode::Off) ? 0 : 1;
                 working_opt.drop_dangling = false;
 
-                RouteResult step = route_board(wmap.working, working_opt);
+                RouteResult step = route_with_scale(wmap.working, working_opt, p);
                 out.expansions = step.expansions;
                 out.searches = step.searches;
                 out.escalated = (p.portfolio > 1 && step.portfolio.winner_index > 0);
@@ -2282,6 +2310,9 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
                 }
                 if (p.max_iterations < 1 || p.max_iterations > 10000) {
                     push_err(errors, join_path(pp, "max_iterations"), "max_iterations must be in range [1, 10000]");
+                }
+                if (p.clearance_scale && (!std::isfinite(*p.clearance_scale) || *p.clearance_scale < 1.0)) {
+                    push_err(errors, join_path(pp, "clearance_scale"), "clearance_scale must be finite and at least 1");
                 }
                 check_non_empty_strings(p.net_patterns, join_path(pp, "net_patterns"), errors);
                 check_non_empty_strings(p.protect_nets, join_path(pp, "protect_nets"), errors);
@@ -2738,6 +2769,8 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             read_int(ov, okp, rp.threads, res.errors);
                         } else if (ok == "max_iterations") {
                             read_int(ov, okp, rp.max_iterations, res.errors);
+                        } else if (ok == "clearance_scale") {
+                            read_clearance_scale(ov, okp, rp, res.errors);
                         } else if (ok == "time_limit_s" || ok == "watchdog_s") {
                             if (read_int(ov, okp, iv, res.errors) && iv < 0) {
                                 push_err(res.errors, okp, "must be >= 0", &ov);
@@ -3122,6 +3155,8 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 os << "        \"portfolio\": " << p.portfolio << ",\n";
                 os << "        \"threads\": " << p.threads << ",\n";
                 os << "        \"max_iterations\": " << p.max_iterations << ",\n";
+                if (p.clearance_scale)
+                    os << "        \"clearance_scale\": " << json_double(*p.clearance_scale) << ",\n";
                 os << "        \"net_patterns\": ";
                 write_string_array(os, p.net_patterns);
                 os << ",\n";
@@ -3360,6 +3395,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "        \"portfolio\": " << rp.portfolio << ",\n";
     os << "        \"threads\": " << rp.threads << ",\n";
     os << "        \"max_iterations\": " << rp.max_iterations << ",\n";
+    if (rp.clearance_scale)
+        os << "        \"clearance_scale\": " << json_double(*rp.clearance_scale) << ",\n";
     os << "        \"time_limit_s\": 0,\n";
     os << "        \"live\": false,\n";
     os << "        \"live_port\": 0,\n";
