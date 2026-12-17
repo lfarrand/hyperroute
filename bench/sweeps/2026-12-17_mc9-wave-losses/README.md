@@ -377,3 +377,23 @@ On `video-4x`, one net lost one connection and four nets gained four.
 The phase totals do not establish the first different route on `video-8x`.
 The next diagnostic needs the net and the candidate copper at each commit and each reverse clearance retry.
 The quality loss alone prevents qualification. The shared PC cannot supply a speed result.
+
+## Live checks before the C10 change
+
+The [test results](live-27d23095.json) cover 343 cases in seven groups.
+The binaries came from `27d23095`. The test files came from `831c1fbf`.
+I compared the hashes of both binaries before the checks.
+
+I held the shared lock until the last child process in each group stopped.
+All 343 cases passed without skips. These results replace the earlier live CTest results.
+
+Each group checked the KiCad CLI and the Python module for version 10.0.9.
+The tests used `KR_REQUIRE_LIVE=1` and the full paths to `hyperroute` and `kr_tests`.
+For the Linux demo paths, the launcher used the Windows demo directory.
+The IPC tests used a separate copy of `kicad-python` 0.9.3.
+
+The plugin test ran without the editor.
+The launcher intercepted only the call to register the action at import.
+It checked the registration argument and restored the original method.
+The tests used the actual board reader, writer and live route function.
+I did not check the editor window.
