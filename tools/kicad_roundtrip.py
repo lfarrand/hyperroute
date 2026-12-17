@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Lee Farrand
 """KiCad round-trip harness for HyperRoute (`hyperroute`) and the benchmark.
 
-Uses KiCad's own Python API (pcbnew) and kicad-cli, so results are judged by KiCad itself.
+KiCad CLI checks the result. KiCad 10 can also supply its editor API through the plugin.
 
 Sub-commands
   prepare BOARD OUTDIR        strip tracks/vias/zones, save <name>.kicad_pcb + export <name>.dsn
@@ -368,8 +368,15 @@ def set_no_swig(enabled):
 
 
 def _pcbnew():
-    import pcbnew  # noqa: imported lazily so --help works without KiCad
-    return pcbnew
+    """Use the open editor or the optional KiCad 10 plugin adapter."""
+    if sys.modules.get("pcbnew") is not None:
+        return sys.modules["pcbnew"]
+    here = os.path.dirname(os.path.realpath(__file__))
+    bridge = os.path.join(os.path.dirname(here), "kicad_plugin", "hyperroute_ipc")
+    if os.path.isdir(bridge) and bridge not in sys.path:
+        sys.path.append(bridge)
+    import hr_legacy
+    return hr_legacy.api()
 
 
 def _noswig():

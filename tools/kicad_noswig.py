@@ -2351,11 +2351,18 @@ def _disconnect_pads_text(text, pads_to_clear, inline_nets):
     return _apply_span_edits(text, edits)
 
 
-def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
-    """Pure-Python geometric connectivity fallback (used when kicad-cli DRC truncates at 499).
+def via_layers(board, via):
+    """Return all copper layers in the drill span, in stack order."""
+    copper = board["copper_canonical"]
+    ends = [copper.index(layer) for layer in via["layers"] if layer in copper]
+    return copper[min(ends):max(ends) + 1] if ends else copper
 
-    Computes sum over all nets of `max(0, connected_components - 1)` using exact 2D touch
-    between pads, segments, arcs, vias, and `(filled_polygon ...)` zone copper on shared layers.
+
+def pad_components(board, excluded_pad_indices=frozenset(), *, links=None):
+    """Group pad indices by copper contact on each net.
+
+    For route comparisons, supply a list for direct contacts. These exclude zones.
+    Use board indices for pads because two pads can have the same UUID.
     """
     # Group pads by net
     net_pads = defaultdict(list)
@@ -2363,7 +2370,7 @@ def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
         if idx in excluded_pad_indices:
             continue
         if pad["net"] and pad["cu_layers"] and pad["shape"]["polys"]:
-            net_pads[pad["net"]].append(pad)
+            net_pads[pad["net"]].append(idx)
 
     net_tracks = defaultdict(list)
     for tr in board["tracks"]:
@@ -2380,38 +2387,40 @@ def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
         if not z["is_rule_area"] and z["net"] and z["filled_polygons"]:
             net_zones[z["net"]].extend(z["filled_polygons"])
 
-    total = 0
-    for net, pads in net_pads.items():
-        if len(pads) <= 1:
-            continue
+    result = {}
+    nets = set(net_pads)
+    if links is not None:
+        nets.update(net_tracks)
+        nets.update(net_vias)
+    for net in sorted(nets):
+        pads = net_pads[net]
         # Build copper primitives: each item is (layers_set, kind, geom, bbox)
         items = []
-        for p in pads:
+        owners = []
+        for idx in pads:
+            p = board["pads"][idx]
             items.append((set(p["cu_layers"]), "pad", p["shape"]["polys"], p["shape"]["bbox"]))
+            owners.append(p)
         for tr in net_tracks.get(net, ()):
             r = tr["width_nm"] / 2.0
             if tr["kind"] == "segment":
                 a, b = tr["start_nm"], tr["end_nm"]
                 bb = (min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r)
                 items.append(({tr["layer"]}, "seg", (a, b, r), bb))
+                owners.append(tr)
             else:
                 pts = _arc_points_nm(tr["start_nm"], tr["mid_nm"], tr["end_nm"], GRAPHIC_ARC_NM)
                 for a, b in zip(pts, pts[1:]):
                     bb = (min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r)
                     items.append(({tr["layer"]}, "seg", (a, b, r), bb))
-        cu_all = board["copper_canonical"]
+                    owners.append(tr)
         for v in net_vias.get(net, ()):
-            vl = [l for l in v["layers"] if l in cu_all]
-            if len(vl) >= 2:
-                vl.sort(key=_copper_sort_key)
-                i0, i1 = cu_all.index(vl[0]), cu_all.index(vl[-1])
-                span = set(cu_all[i0:i1 + 1])
-            else:
-                span = set(cu_all)
+            span = set(via_layers(board, v))
             r = v["size_nm"] / 2.0
             px, py = v["pos_nm"]
             items.append((span, "via", (px, py, r), (px - r, py - r, px + r, py + r)))
-        for flayer, fpoly in net_zones.get(net, ()):
+            owners.append(v)
+        for flayer, fpoly in net_zones.get(net, ()) if links is None else ():
             bb = _bbox_of_polys([fpoly])
             if bb:
                 items.append(({flayer}, "zone", [fpoly], bb))
@@ -2453,19 +2462,33 @@ def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
                 return [_capsule_polygon_nm(g[0], g[1], g[2], GRAPHIC_ARC_NM)]
             return _poly_distance_within(as_polys(ka, ga), as_polys(kb, gb), _CONNECT_TOL_NM)
 
-        for i in range(n_items):
-            for j in range(i + 1, n_items):
-                if find(i) == find(j):
+        active = []
+        for i in sorted(range(n_items), key=lambda k: items[k][3][0]):
+            left = items[i][3][0] - _CONNECT_TOL_NM
+            active = [j for j in active if items[j][3][2] >= left]
+            for j in active:
+                if links is None and find(i) == find(j):
                     continue
                 if touches(items[i], items[j]):
                     union(i, j)
+                    if links is not None and owners[i] is not owners[j]:
+                        links.append((owners[i], owners[j]))
+            active.append(i)
 
-        pad_roots = {find(i) for i in range(len(pads))}
-        total += max(0, len(pad_roots) - 1)
-    return total
+        groups = defaultdict(list)
+        for i, idx in enumerate(pads):
+            groups[find(i)].append(idx)
+        result[net] = list(groups.values())
+    return result
 
 
-def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn, pad_place_fn):
+def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
+    """Count the open connections when KiCad truncates its DRC report."""
+    return sum(len(groups) - 1 for groups in pad_components(board, excluded_pad_indices).values())
+
+
+def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn, pad_place_fn,
+                      include_board=False):
     """SWIG-free `kicad_roundtrip.connection_counts` via `kicad-cli pcb drc` + fallback."""
     with open(board_path, encoding="utf-8") as f:
         raw_text = f.read()
@@ -2475,33 +2498,26 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
     has_pours = any(not z["is_rule_area"] and z["net"] for z in board["zones"])
 
     with tempfile.TemporaryDirectory(prefix="hr-noswig-conn-") as tmp:
-        working_board = board_path
+        # KiCad can write a .kicad_prl file even for a read-only DRC.
+        working_board = os.path.join(tmp, os.path.basename(board_path))
+        shutil.copyfile(board_path, working_board)
+        copy_rules_fn(board_path, working_board)
         working_text = raw_text
+        drc_out = os.path.join(tmp, "all.drc.json")
+        cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error"]
         if refill and has_pours:
-            working_board = os.path.join(tmp, os.path.basename(board_path))
-            shutil.copyfile(board_path, working_board)
-            copy_rules_fn(board_path, working_board)
-            drc_out = os.path.join(tmp, "all.drc.json")
-            cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
-                   "--refill-zones", "--save-board", "--output", drc_out, working_board]
-            proc = run_hidden_fn(cmd, check=False, capture_output=True, text=True)
-            if proc.returncode != 0 or not os.path.exists(drc_out):
-                raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
-            with open(drc_out, encoding="utf-8") as f:
-                unconn_all_cli = len(json.load(f).get("unconnected_items", []))
+            cmd.extend(["--refill-zones", "--save-board"])
+        proc = run_hidden_fn(cmd + ["--output", drc_out, working_board],
+                             check=False, capture_output=True, text=True)
+        if proc.returncode != 0 or not os.path.exists(drc_out):
+            raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
+        with open(drc_out, encoding="utf-8") as f:
+            unconn_all_cli = len(json.load(f).get("unconnected_items", []))
+        if refill and has_pours:
             with open(working_board, encoding="utf-8") as f:
                 working_text = f.read()
             board = parse_board(working_text, board_path=working_board)
             off = off_board_pads_from_board(board, pad_place_fn)
-        else:
-            drc_out = os.path.join(tmp, "all.drc.json")
-            cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
-                   "--output", drc_out, working_board]
-            proc = run_hidden_fn(cmd, check=False, capture_output=True, text=True)
-            if proc.returncode != 0 or not os.path.exists(drc_out):
-                raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
-            with open(drc_out, encoding="utf-8") as f:
-                unconn_all_cli = len(json.load(f).get("unconnected_items", []))
 
         if unconn_all_cli < DRC_UNCONNECTED_CAP:
             unconn_all = unconn_all_cli
@@ -2536,11 +2552,22 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
                 excl = {i for i, p in enumerate(board["pads"]) if id(p) in off_ids}
                 unconn_onboard = _geometric_unconnected_count(board, excl)
 
-    return {
+    result = {
         "unconnected": unconn_onboard,
         "unconnected_all": unconn_all,
         "off_board_pads": off_entries,
     }
+    if include_board:
+        result.update(board=board, off=off)
+    return result
+
+
+def read_for_scoring(board_path, refill=False):
+    """Read the same board copy that KiCad checks, with any new zone fills."""
+    import kicad_roundtrip as rt
+    return connection_counts(board_path, refill, run_hidden_fn=rt.run_hidden,
+                             copy_rules_fn=rt.copy_project_rules, pad_place_fn=rt.pad_place,
+                             include_board=True)
 
 
 def pads(board_path):
@@ -2568,6 +2595,10 @@ def copper_stats(board_path):
     """SWIG-free `kicad_roundtrip.copper_stats`: tracks, track_mm, vias."""
     with open(board_path, encoding="utf-8") as f:
         board = parse_board(f.read(), board_path=board_path)
+    return board_copper_stats(board)
+
+
+def board_copper_stats(board):
     tracks = len(board["tracks"])
     vias = len(board["vias"])
     length_nm = 0.0

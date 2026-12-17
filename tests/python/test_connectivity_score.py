@@ -524,6 +524,20 @@ class MissingAndTimedOutSessionsTest(unittest.TestCase):
 
 
 class CopperBenchAssertionsTest(unittest.TestCase):
+    def test_compact_reports_cannot_hide_a_split_or_an_illegal_join(self):
+        refusal = {"expect_refusal": True, "expected_refusal": {
+            "require_unjoined_targets": [{"net": "TARGET", "pad_ids": ["t1", "t2"]}]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "edit_case.kicad_pcb"), "w"):
+                pass
+            for split, spec in ((True, {}), (False, refusal)):
+                full = self._two_net_scores(target_routed=True, split_neighbour=split)
+                self.assertTrue(cs.evaluate_assertions(spec, full)["false_accept"])
+                with mock.patch.object(cs, "score_kicad_pair", return_value=full):
+                    summary = cs.score_bench_run([{"board": "edit_case"}], tmp, compact_nets=True)
+                with self.assertRaisesRegex(ValueError, "full pad groups"):
+                    cs.evaluate_assertions(spec, summary["boards"][0])
+
     def _two_net_scores(self, target_routed=True, target_drc_error=False, split_neighbour=False):
         pads = [
             make_pad("t1", "R1", "1", 0, 0, "TARGET"),
@@ -840,6 +854,7 @@ class CliAndBenchReplayTest(unittest.TestCase):
             with open(out_json, encoding="utf-8") as f:
                 compact = json.load(f)
             for board in summary["boards"]:
+                board["compact_nets"] = True
                 for key in ("baseline_pad_groups", "pad_groups", "joined_groups", "split_groups"):
                     del board["nets"]["N1"][key]
             self.assertEqual(compact, summary)
