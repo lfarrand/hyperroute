@@ -3,11 +3,19 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
+#include "fixtures.hpp"
 #include "kr/audit_report.hpp"
+#include "kr/cli.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/net_bounds.hpp"
 
 using namespace kr;
@@ -40,6 +48,15 @@ const std::string detour = R"(
 const std::string limits = R"({"schema_version":1,"nets":{
     "SW":{"max_area_mm2":2,"max_length_mm":6,"min_width_mm":0.5},
     "VIN":{"min_width_mm":1}}})";
+
+NetBoundsResult measure_sw(const KiCadPcb& pcb) {
+    const auto report = audit_net_bounds(pcb, parse_net_bounds_json(limits));
+    REQUIRE(report.size() == 2);
+    REQUIRE(report[0].net == "SW");
+    REQUIRE(report[0].checks.size() == 3);
+    REQUIRE(report[1].passed);
+    return report[0];
+}
 
 }  // namespace
 
@@ -100,4 +117,265 @@ TEST_CASE("Net bounds: the area counts common copper once", "[net_bounds]") {
     std::reverse(rect.pts.begin(), rect.pts.end());
     CHECK(solid_union_area({rect, Shape::rect(3, 2, 4, 3)}) == Catch::Approx(16));
     CHECK(solid_union_area({}) == 0);
+}
+
+TEST_CASE("Net bounds: measure the synthetic power stage after the last edit", "[net_bounds]") {
+    UnifiedAuditOptions opt;
+    opt.board_audit.net_bounds = parse_net_bounds_json(limits);
+    for (const auto& route : {direct, detour}) {
+        const bool good = route == direct;
+        const auto pcb = read_kicad_pcb(power_stage(route));
+        const auto result = run_unified_board_audit(pcb, nullptr, opt);
+        CHECK(result.read_only);
+        CHECK_FALSE(result.pcb_modified);
+        CHECK(result.verdict.exit_code == 0);
+        const auto& rows = result.board_audit.net_bounds;
+        REQUIRE(rows.size() == 2);
+        CHECK(rows[1].passed);
+        const auto& sw = rows[0];
+        REQUIRE(sw.checks.size() == 3);
+        CHECK(sw.passed == good);
+        CHECK(sw.pad_gap_tree_mm == 4);
+        CHECK(sw.reason.empty());
+        for (const auto& check : sw.checks) CHECK(check.passed == good);
+        if (good) CHECK(sw.checks[0].measured == 2);
+        else CHECK(sw.checks[0].measured > 9);
+        CHECK(sw.checks[1].measured == (good ? 6 : 14));
+        CHECK(sw.checks[2].measured == (good ? 0.5 : 0.25));
+        const auto json = format_unified_audit_json(result);
+        const auto html = render_unified_audit_html(result);
+        CHECK(json.find(format_net_bounds_json(rows)) != std::string::npos);
+        CHECK(format_board_audit_json(result.board_audit).find(format_net_bounds_json(rows)) != std::string::npos);
+        for (const auto& c : sw.checks) {
+            CHECK(json.find("\"bound\":\"" + c.bound + "\",\"measured\":" + net_bound_number(c.measured) +
+                            ",\"passed\":" + (good ? "true" : "false") + ",\"permitted\":" +
+                            net_bound_number(c.permitted)) != std::string::npos);
+            CHECK(html.find(c.bound + "</td><td>" + net_bound_number(c.measured) + "</td><td>" +
+                            net_bound_number(c.permitted) + "</td><td>" + (good ? "PASS" : "FAIL")) != std::string::npos);
+        }
+        CHECK(format_unified_audit_json(run_unified_board_audit(pcb, nullptr, opt)) == json);
+        CHECK(pcb.serialize() == power_stage(route));
+    }
+}
+
+TEST_CASE("Net bounds: count the exact pad overlap on each copper layer", "[net_bounds]") {
+    auto pcb = read_kicad_pcb(power_stage(direct));
+    auto& pad = pcb.footprints[0].pads[0];
+    SECTION("a duplicate track adds length but no area") {
+        pcb.segments.push_back(pcb.segments.back());
+        const auto sw = measure_sw(pcb);
+        CHECK(sw.checks[0].measured == 2);
+        CHECK(sw.checks[1].measured == 12);
+    }
+    SECTION("a track under a rotated pad is not extra copper") {
+        pad.size_um = {2000, 4000};
+        pad.rotation_deg = 90;
+        CHECK(measure_sw(pcb).checks[0].measured == 1.5);
+    }
+    SECTION("a circle excludes only its intersection with the track") {
+        pad.pad_shape = "circle";
+        const auto sw = measure_sw(pcb);
+        REQUIRE(sw.checks[0].measured);
+        CHECK(*sw.checks[0].measured == Catch::Approx(2.5 - std::asin(0.25) - 0.25 * std::sqrt(0.9375)));
+        pad.pad_shape = "oval";
+        pad.size_um.x = 4000;
+        CHECK(*measure_sw(pcb).checks[0].measured == Catch::Approx(*sw.checks[0].measured - 0.5));
+    }
+    SECTION("the corner radius changes the exposed area") {
+        std::string text = power_stage(direct);
+        text.replace(text.find("smd rect"), 8, "smd roundrect (roundrect_rratio 0.5)");
+        pad.pad_shape = "circle";
+        CHECK(measure_sw(read_kicad_pcb(text)).checks[0].measured == measure_sw(pcb).checks[0].measured);
+        text.replace(text.find("rratio 0.5"), 10, "rratio 0.25");
+        CHECK(measure_sw(read_kicad_pcb(text)).checks[0].measured == 2);
+    }
+    SECTION("copper on another layer has full area and does not join the pads") {
+        pcb.segments.back().layer = "B.Cu";
+        const auto sw = measure_sw(pcb);
+        CHECK_FALSE(sw.passed);
+        CHECK(*sw.checks[0].measured == Catch::Approx(3 + std::acos(-1.0) / 16));
+        CHECK(sw.checks[2].measured == 0);
+    }
+}
+
+TEST_CASE("Net bounds: every pad needs a path at the specified width", "[net_bounds]") {
+    auto pcb = read_kicad_pcb(power_stage(detour + direct));
+    CHECK(measure_sw(pcb).checks[2].measured == 0.5);
+    SECTION("a branch can join the middle of a segment") {
+        auto pad = pcb.footprints[0].pads[0];
+        pad.position_um = {11000, 12000};
+        pcb.footprints[0].pads.push_back(pad);
+        auto branch = pcb.segments.back();
+        branch.start_um = {11000, 8000};
+        branch.end_um = pad.position_um;
+        branch.width_um = 350;
+        pcb.segments.push_back(branch);
+        const auto sw = measure_sw(pcb);
+        CHECK(sw.checks[2].measured == 0.35);
+        CHECK(*sw.pad_gap_tree_mm == Catch::Approx(2 * std::sqrt(5.0)));
+        pcb.segments.back().layer = "B.Cu";
+        CHECK(measure_sw(pcb).checks[2].measured == 0);
+    }
+    SECTION("a via connects the two layers and its hole removes copper on each layer") {
+        auto via_pcb = read_kicad_pcb(power_stage(R"(
+          (segment (start 8 8) (end 11 8) (width 0.5) (layer "F.Cu") (net 1))
+          (via (at 11 8) (size 1) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+          (segment (start 11 8) (end 14 8) (width 0.75) (layer "B.Cu") (net 1)))"));
+        via_pcb.footprints[1].pads[0].copper_layers = {"B.Cu"};
+        const auto sw = measure_sw(via_pcb);
+        CHECK(sw.checks[2].measured == 0.5);
+        via_pcb.vias[0].drill_um = 500;
+        CHECK(*sw.checks[0].measured - *measure_sw(via_pcb).checks[0].measured ==
+              Catch::Approx(2 * std::acos(-1.0) * (0.25 * 0.25 - 0.15 * 0.15)));
+        via_pcb.vias[0].drill_um = 1100;
+        CHECK_FALSE(measure_sw(via_pcb).checks[0].measured);
+        via_pcb.vias.clear();
+        CHECK(measure_sw(via_pcb).checks[2].measured == 0);
+    }
+    SECTION("a plated pad connects two layers") {
+        auto& pad = pcb.footprints[0].pads[0];
+        pad.pad_type = "thru_hole";
+        pad.copper_layers.push_back("B.Cu");
+        pad.drill_um = 600;
+        pcb.footprints[1].pads[0].copper_layers = {"B.Cu"};
+        pcb.segments.back().layer = "B.Cu";
+        CHECK(measure_sw(pcb).checks[2].measured == 0.5);
+        pad.drill_um = 0;
+        CHECK_FALSE(measure_sw(pcb).checks[2].measured);
+    }
+    SECTION("a disconnected net cannot pass with only an upper limit") {
+        const auto empty = read_kicad_pcb(power_stage(""));
+        const auto row = audit_net_bounds(empty, {{"SW", {2, {}, {}}}}).front();
+        CHECK_FALSE(row.passed);
+        CHECK_FALSE(row.reason.empty());
+        CHECK(row.checks[0].measured == 0);
+    }
+    SECTION("a direct connection between pads has no track width") {
+        pcb.footprints[1].pads[0].position_um = {9000, 8000};
+        CHECK_FALSE(measure_sw(pcb).checks[2].measured);
+    }
+}
+
+TEST_CASE("Net bounds: refuse invalid geometry on the specified net", "[net_bounds]") {
+    auto pcb = read_kicad_pcb(power_stage(direct));
+    auto& pad = pcb.footprints[0].pads[0];
+    auto& track = pcb.segments.back();
+    SECTION("zero width") { track.width_um = 0; }
+    SECTION("zero length") { track.end_um = track.start_um; }
+    SECTION("nonfinite position") { track.start_um.y = std::numeric_limits<double>::infinity(); }
+    SECTION("invalid layer") { track.layer = "Edge.Cuts"; }
+    SECTION("no start point") {
+        pcb = read_kicad_pcb(power_stage(R"((segment (end 14 8) (width 1) (layer "F.Cu") (net 1)))"));
+    }
+    SECTION("unknown pad shape") { pad.pad_shape = "custom"; }
+    SECTION("invalid pad size") { pad.size_um.x = -1; }
+    SECTION("invalid pad layer") { pad.copper_layers = {"Bad.Cu"}; }
+    SECTION("one pad") { pcb.footprints[1].pads.clear(); }
+    SECTION("unsupported arc") {
+        pcb = read_kicad_pcb(power_stage(direct + R"(
+          (arc (start 8 8) (mid 11 5) (end 14 8) (width 1) (layer "F.Cu") (net 1)))"));
+    }
+    const auto sw = measure_sw(pcb);
+    CHECK_FALSE(sw.passed);
+    CHECK_FALSE(sw.reason.empty());
+    for (const auto& c : sw.checks) {
+        CHECK_FALSE(c.measured);
+        CHECK_FALSE(c.passed);
+    }
+}
+
+TEST_CASE("Net bounds: escape names and report limits even for an unknown net", "[net_bounds]") {
+    UnifiedAuditOptions opt;
+    opt.board_audit.net_bounds = parse_net_bounds_json(R"({"schema_version":1,"nets":{"<x>\"&":{"min_width_mm":1e-12}}})");
+    const auto result = run_unified_board_audit(read_kicad_pcb(power_stage(direct)), nullptr, opt);
+    const auto json = format_unified_audit_json(result);
+    const auto html = render_unified_audit_html(result);
+    CHECK(json.find(R"("net":"<x>\"&")") != std::string::npos);
+    CHECK(json.find(R"("measured":null,"passed":false,"permitted":1e-12)") != std::string::npos);
+    CHECK(html.find("<x>") == std::string::npos);
+    CHECK(html.find("&lt;x&gt;") != std::string::npos);
+    CHECK(html.find("Unavailable</td><td>1e-12</td><td>FAIL") != std::string::npos);
+    CHECK(html.find("Unknown net.") != std::string::npos);
+}
+
+namespace {
+
+struct Files {
+    std::filesystem::path dir = std::filesystem::temp_directory_path() /
+                                ("kr_bounds_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+    Files() { REQUIRE(std::filesystem::create_directory(dir)); }
+    ~Files() {
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+    std::string path(const std::string& name) const { return (dir / name).string(); }
+    std::string write(const std::string& name, const std::string& text) const {
+        std::ofstream file(path(name), std::ios::binary);
+        REQUIRE((file << text).good());
+        return path(name);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("Net bounds: the CLI protects its input and checks the final copper", "[net_bounds][cli]") {
+    Files files;
+    const auto pcb = files.write("stage.kicad_pcb", power_stage(detour));
+    const auto bounds = files.write("bounds.json", limits);
+    const auto json = files.path("audit.json");
+    const auto html = files.path("report.html");
+    const auto copy = files.path("out.kicad_pcb");
+    std::ostringstream out, err;
+    SECTION("the standalone audit cannot modify its input") {
+        REQUIRE(run_cli({"--pcb-in", pcb, "--net-bounds", bounds, "--pcb-out", copy,
+                         "--audit-json", json, "--report-html", html}, out, err) == 0);
+        CHECK(read_file(copy) == power_stage(detour));
+        CHECK(read_file(json).find(R"("measured":14,"passed":false,"permitted":6)") != std::string::npos);
+        CHECK(read_file(html).find("Net bounds") != std::string::npos);
+        CHECK(out.str().find("net_bounds_passed=1/2") != std::string::npos);
+    }
+    SECTION("reject invalid arguments before any write") {
+        CHECK(run_cli({"--net-bounds"}, out, err) == 64);
+        CHECK(run_cli({"--net-bounds", bounds}, out, err) == 64);
+        CHECK(run_cli({"--net-bounds", bounds, "--net-bounds", bounds, "--pcb-in", pcb}, out, err) == 64);
+        CHECK(run_cli({"--pcb-in", pcb, "--net-bounds", files.path("absent")}, out, err) == 1);
+        CHECK(run_cli({"--pcb-in", pcb, "--net-bounds", files.write("bad.json", "{}"),
+                       "--audit-json", json}, out, err) == 64);
+        for (auto flag : {"--audit-json", "--report-html", "--pcb-out", "--output", "--report",
+                          "--plan-report", "--save-plan"}) {
+            CAPTURE(flag);
+            CHECK(run_cli({"--pcb-in", pcb, "--net-bounds", bounds, flag, bounds}, out, err) == 64);
+        }
+        CHECK_FALSE(std::filesystem::exists(json));
+    }
+    SECTION("a failed limit leaves both the session and the native board byte-identical") {
+        krtest::BoardSpec spec;
+        spec.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "L1", 15000, 5000}};
+        spec.nets = {{"SW", {"U1-1", "L1-1"}}};
+        const auto dsn = files.write("sw.dsn", krtest::make_dsn(spec));
+        const auto blank = files.write("sw.kicad_pcb", R"((kicad_pcb (version 20240108)
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+          (net 0 "") (net 1 "SW")
+          (gr_rect (start 0 -10) (end 20 0) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (footprint "Synthetic:SMD1" (layer "F.Cu") (at 5 -5) (property "Reference" "U1")
+            (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 1 "SW")))
+          (footprint "Synthetic:SMD1" (layer "F.Cu") (at 15 -5) (property "Reference" "L1")
+            (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 1 "SW")))))");
+        const auto base = files.path("base.kicad_pcb");
+        const auto baseline = files.path("base.ses"), session = files.path("sw.ses");
+        const auto narrow = files.write("sw.json", R"({"schema_version":1,"nets":{"SW":{"min_width_mm":1}}})");
+        REQUIRE(run_cli({"--input", dsn, "--output", baseline, "--pcb-in", blank, "--pcb-out", base,
+                         "--audit-json", json, "--report-html", html}, out, err) == 0);
+        CHECK(read_file(json).find("net_bounds") == std::string::npos);
+        CHECK(read_file(html).find("Net bounds") == std::string::npos);
+        REQUIRE(run_cli({"--input", dsn, "--output", session, "--pcb-in", blank, "--pcb-out", copy,
+                         "--net-bounds", narrow, "--audit-json", json, "--report-html", html}, out, err) == 0);
+        CHECK_FALSE(read_kicad_pcb_file(copy).segments.empty());
+        CHECK(read_file(baseline) == read_file(session));
+        CHECK(read_file(base) == read_file(copy));
+        CHECK(read_file(json).find(R"("measured":0.25,"passed":false,"permitted":1)") != std::string::npos);
+        CHECK(read_file(html).find("min_width_mm</td><td>0.25</td><td>1</td><td>FAIL") != std::string::npos);
+    }
+    CHECK(read_file(bounds) == limits);
+    CHECK(read_file(pcb) == power_stage(detour));
 }

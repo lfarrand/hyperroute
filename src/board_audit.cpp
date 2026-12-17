@@ -4751,6 +4751,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.stackup_impedances = solve_stackup_impedances(pcb.stackup, options.impedance_request);
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
@@ -4796,6 +4797,37 @@ void write_grade_json(std::ostringstream& o, const BoardGrade& g) {
 }
 
 }  // namespace
+
+// Use the shortest number that preserves the limit, even for very small values.
+std::string net_bound_number(std::optional<double> value) {
+    if (!value || !std::isfinite(*value)) return "null";
+    char buf[64];
+    const auto result = std::to_chars(buf, buf + sizeof(buf), *value);
+    return std::string(buf, result.ptr);
+}
+
+std::string format_net_bounds_json(const NetBoundsReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::boolalpha << "[";
+    for (const auto& row : report) {
+        if (&row != &report.front()) o << ",";
+        o << "\n    {\"checks\":[";
+        for (const auto& check : row.checks) {
+            if (&check != &row.checks.front()) o << ",";
+            o << "{\"bound\":" << json_escape(check.bound)
+              << ",\"measured\":" << net_bound_number(check.measured)
+              << ",\"passed\":" << check.passed
+              << ",\"permitted\":" << net_bound_number(check.permitted) << "}";
+        }
+        o << "],\"net\":" << json_escape(row.net)
+          << ",\"pad_gap_tree_mm\":" << net_bound_number(row.pad_gap_tree_mm)
+          << ",\"passed\":" << row.passed
+          << ",\"reason\":" << json_escape(row.reason) << "}";
+    }
+    o << "\n  ]";
+    return o.str();
+}
 
 std::string format_board_audit_json(const BoardAuditReport& report) {
     std::ostringstream o;
@@ -4944,6 +4976,9 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "}" << (i + 1 < report.gate_history.size() ? "," : "") << "\n";
     }
     o << "  ],\n";
+
+    if (!report.net_bounds.empty())
+        o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";

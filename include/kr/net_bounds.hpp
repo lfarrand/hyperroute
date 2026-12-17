@@ -39,6 +39,7 @@ struct NetBoundsResult {
 
 using NetBoundsReport = std::vector<NetBoundsResult>;
 NetBoundsReport audit_net_bounds(const KiCadPcb& pcb, const NetBoundsMap& bounds);
+std::string net_bound_number(std::optional<double> value);
 std::string format_net_bounds_json(const NetBoundsReport& report);
 
 }  // namespace kr

@@ -1882,6 +1882,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     o << "  },\n";
 
+    if (!res.board_audit.net_bounds.empty())
+        o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
@@ -2283,6 +2285,28 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     o << "</div>\n";
 
     // 3. Signal Integrity Findings
+    if (!res.board_audit.net_bounds.empty()) {
+        o << "<h2>Net bounds</h2>\n<div class=\"panel\">\n"
+          << "<p>These checks do not change the board verdict.</p>\n";
+        for (const auto& row : res.board_audit.net_bounds) {
+            o << "<h3><code>" << html_escape(row.net) << "</code> &mdash; "
+              << (row.passed ? "PASS" : "FAIL") << "</h3>\n";
+            if (!row.reason.empty()) o << "<p>" << html_escape(row.reason) << "</p>\n";
+            if (row.pad_gap_tree_mm)
+                o << "<p>Minimum pad gap tree length " << net_bound_number(row.pad_gap_tree_mm) << " mm</p>\n";
+            o << "<table><thead><tr><th>Bound</th><th>Measured</th><th>Permitted</th>"
+              << "<th>Result</th></tr></thead><tbody>\n";
+            for (const auto& check : row.checks) {
+                o << "<tr><td>" << html_escape(check.bound) << "</td><td>"
+                  << (check.measured ? net_bound_number(check.measured) : "Unavailable")
+                  << "</td><td>" << net_bound_number(check.permitted) << "</td><td>"
+                  << (check.passed ? "PASS" : "FAIL") << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+        }
+        o << "</div>\n";
+    }
+
     o << "<h2>Signal Integrity Audit</h2>\n<div class=\"panel\">\n"
       << "<p class=\"meta\">Checks: Impedance=<code>" << html_escape(check_status_name(res.board_audit.si.check_impedance))
       << "</code>, Reference Planes=<code>" << html_escape(check_status_name(res.board_audit.si.check_reference_planes))

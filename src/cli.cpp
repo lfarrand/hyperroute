@@ -15,6 +15,7 @@
 #include <iomanip>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <unordered_map>
 
 #include "kr/audit_report.hpp"
@@ -111,6 +112,7 @@ Options:
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --report-html FILE     write self-contained single-file HTML5 audit report (implies --audit-board)
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
@@ -608,6 +610,11 @@ void print_audit_summary(std::ostream& out,
         << ", hygiene=" << ures.board_audit.hygiene.counts.total()
         << ", fab_drills=" << ures.fab_drills.violations.size()
         << ", decoupling=" << ures.decoupling.findings.size();
+    if (!ures.board_audit.net_bounds.empty()) {
+        const auto& rows = ures.board_audit.net_bounds;
+        const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
+        out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
             << (ures.hygiene_repair->removed_stub_segments + ures.hygiene_repair->removed_dangling_vias);
@@ -1408,6 +1415,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
     std::string audit_json_path, report_html_path;
+    std::string bounds_path;
     std::string floorplan_file, place_report_path;
     std::string plan_file, save_plan_file, plan_report_path;
     PlacementMode place_mode = PlacementMode::Off;
@@ -1454,6 +1462,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         constexpr double kMaxLength = 1e6;   // um (1 m)
         constexpr double kMaxCount = 1e6;    // iterations
         constexpr double kMaxSeconds = 1e7;  // ~116 days
+        if (a == "--net-bounds") {
+            if (!bounds_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --net-bounds\n";
+                return kExitUsage;
+            }
+            bounds_path = args[++i];
+            list_file_inputs.emplace_back(bounds_path);
+            audit_board_flag = true;
+            continue;
+        }
         double v = 0;
         if (a == "-h" || a == "--help") {
             out << kUsage;
@@ -2131,6 +2150,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
         return kExitUsage;
     }
+    NetBoundsMap net_bounds;
+    if (!bounds_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --net-bounds requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(bounds_path, "--net-bounds",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            net_bounds = parse_net_bounds_json(read_file(bounds_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --net-bounds '" << bounds_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --net-bounds '" << bounds_path << "': " << e.what() << "\n";
+            return kExitError;
+        }
+    }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
     if (!inspect_diff_pair_name.empty()) {
         if (input.empty()) {
@@ -2679,6 +2718,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
+        uopt.board_audit.net_bounds = std::move(net_bounds);
 
         UnifiedAuditResult ures;
         try {
@@ -3561,6 +3601,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
+                uopt.board_audit.net_bounds = std::move(net_bounds);
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;
