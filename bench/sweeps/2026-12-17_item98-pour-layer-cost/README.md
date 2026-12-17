@@ -150,8 +150,8 @@ KiCad confirmed the same connection count on each board. No board had a new DRC 
 | Total | 29 | 6,735/7,523 | 0 |
 
 The local check with `tools/ci_regression.py --baselines full` passed for all eight demos with the option on.
-I also ran the reference and default executables on 18 of the same DSNs.
-The three sessions, expansion counts and search counts matched for each of these 18 boards.
+I also ran the reference and default executables on 19 of the same DSNs.
+The three sessions, expansion counts and search counts matched for each of these 19 boards.
 
 ## Coldfire with pours
 
@@ -165,9 +165,11 @@ Neither run added a DRC violation.
 
 | Measure | Cost off | Cost on |
 |---|---:|---:|
+| Connections that the router reported | 478/478 | 478/478 |
 | Connections that KiCad confirmed | 453/478 | 469/478 |
-| Open on GND | 9 | 5 |
-| Open on +3.3V | 16 | 4 |
+| Open on the two power nets in the router report | 0 | 0 |
+| Open on GND in KiCad | 9 | 5 |
+| Open on +3.3V in KiCad | 16 | 4 |
 | Inner share | 42.36% | 6.29% |
 | New track length on inner layers | 3,045.59 mm | 438.99 mm |
 | Vias | 446 | 488 |
@@ -190,10 +192,13 @@ KiCad checked each board after a refill. Neither run added a DRC violation.
 
 | Measure | Cost off | Cost on |
 |---|---:|---:|
+| Connections that the router reported | 1,328/1,345 | 1,340/1,345 |
 | Connections that KiCad confirmed | 1,203/1,345 | 1,327/1,345 |
-| Open on GND | 67 | 10 |
-| Open on +5V | 63 | 7 |
-| Open on other nets | 12 | 1 |
+| Open on GND in the router report | 0 | 0 |
+| Open on +5V in the router report | 5 | 4 |
+| Open on GND in KiCad | 67 | 10 |
+| Open on +5V in KiCad | 63 | 7 |
+| Open on signal nets in both checks | 12 | 1 |
 | Inner share | 48.74% | 10.90% |
 | New track length on inner layers | 15,043.86 mm | 3,354.04 mm |
 | Vias | 1,068 | 1,447 |
@@ -205,10 +210,24 @@ KiCad checked each board after a refill. Neither run added a DRC violation.
 | In2.Cu | 93.92% | 3 | 23.67% | 5.31% |
 | B.Cu | 0% | 1 | 23.99% | 46.90% |
 
-The automatic cost closed the 12 open signal connections but left a new open connection on `/X_IRQ`.
-KiCad identified pad 11 of U24 and a track on `top_copper`. The router also listed `/X_IRQ` as incomplete.
+The harness passes `--skip-net` for each power net with a pour.
+The router can still report missing connections to a plane. KiCad checks the actual copper after a refill.
+
+Before the change, KiCad found 130 open power connections. The router reported 5.
+After the change, KiCad found 17. The router reported 4.
+This difference on the power nets needs review.
+
+KiCad confirmed 124 additional connections. The net gain was 113 power connections and 11 signal connections.
+
+- **Power nets.** The number of open connections fell by 113 after the refill.
+- **Signal connections made.** The router closed all 12 previous open connections on 11 signal nets.
+  Two were on `/PTBE-1`.
+- **Signal connection lost.** KiCad found one new open connection on `/X_IRQ` at pad 11 of U24.
+  The other end was a track on `top_copper`.
+  The router reported that other tracks left no space at `U24-11`.
+
 The `open_signal_items` arrays give the KiCad descriptions and positions for both runs.
-The gain of 124 connections does not guarantee that each net keeps its connections.
+The `router_unrouted_details` arrays give each net, the number of missing connections and the cause that the router reported.
 
 Each layer share agrees with the session lengths within 0.01 percentage point.
 The standard benchmark removes the pours. It has 1,458 connections and uses a different input.

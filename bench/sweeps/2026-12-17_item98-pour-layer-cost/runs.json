@@ -1715,7 +1715,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 192,
+    "connections_routed": 178,
+    "expansions": 7169693,
+    "searches": 1534,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a"
+   },
+   "default": {
+    "connections": 192,
+    "connections_routed": 178,
+    "expansions": 7169693,
+    "searches": 1534,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a"
+   }
   },
   {
    "board": "rp2350_fpga_eensy_prePlane",
@@ -2228,6 +2246,7 @@
     "+3.3V"
    ],
    "router_unrouted_nets": [],
+   "router_unrouted_details": [],
    "open_signal_items": [],
    "drc_unconnected_nets": {
     "+3.3V": 16,
@@ -2308,6 +2327,7 @@
     "+3.3V"
    ],
    "router_unrouted_nets": [],
+   "router_unrouted_details": [],
    "open_signal_items": [],
    "drc_unconnected_nets": {
     "+3.3V": 4,
@@ -2365,6 +2385,93 @@
     "/PTBE-1",
     "/X_DATA",
     "/graphic/CLK10MHz"
+   ],
+   "router_unrouted_details": [
+    {
+     "net": "+5V",
+     "missing": 5,
+     "reasons": [
+      "no legal via site in the pour within --plane-fanout-um: L2-1",
+      "no room left by other nets' routing: U10-57 U22-37 U23-92 C24-1"
+     ]
+    },
+    {
+     "net": "/buspci.sch/EA5",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-89"
+     ]
+    },
+    {
+     "net": "/DQ1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-99"
+     ]
+    },
+    {
+     "net": "/graphic/HDOUT",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-7"
+     ]
+    },
+    {
+     "net": "/CSYNCIN-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-54"
+     ]
+    },
+    {
+     "net": "/TVG7",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-81"
+     ]
+    },
+    {
+     "net": "/CSYNC-OUT",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-13"
+     ]
+    },
+    {
+     "net": "/CLKCDA",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-79"
+     ]
+    },
+    {
+     "net": "/BT812_WR-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-70"
+     ]
+    },
+    {
+     "net": "/PTBE-1",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U23-21 U24-157"
+     ]
+    },
+    {
+     "net": "/X_DATA",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-118"
+     ]
+    },
+    {
+     "net": "/graphic/CLK10MHz",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-2"
+     ]
+    }
    ],
    "open_signal_items": [
     [
@@ -2652,6 +2759,23 @@
    "router_unrouted_nets": [
     "+5V",
     "/X_IRQ"
+   ],
+   "router_unrouted_details": [
+    {
+     "net": "+5V",
+     "missing": 4,
+     "reasons": [
+      "no legal via site in the pour within --plane-fanout-um: L2-1",
+      "no room left by other nets' routing: U22-12 U22-89 U24-60"
+     ]
+    },
+    {
+     "net": "/X_IRQ",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-11"
+     ]
+    }
    ],
    "open_signal_items": [
     [

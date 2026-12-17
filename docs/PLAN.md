@@ -8082,7 +8082,8 @@ The [checks](../bench/sweeps/2026-12-17_item98-pour-layer-cost/README.md) separa
 All 29 standard sessions match the ledger for 16 December. KiCad found no lost connections or new DRC violations.
 With pours, the inner share fell from 42.36% to 6.29% on coldfire and from 48.74% to 10.90% on video.
 KiCad confirmed 16 more connections on coldfire and 124 more on video. Both boards used more vias.
-Video has one new open connection on `/X_IRQ` with the option on. The direct comparisons and benchmark records remain open.
+On video the option closed 12 signal connections. It left one new open connection on `/X_IRQ` at pad 11 of U24.
+The power net counts need review. The direct comparisons and benchmark records remain open.
 
 **Why.** Copperhead measures the pour cover of each inner layer (`src/routing-engine/specctra-helper.py`: `poured_inner_layers`, `add_layer_costs` at `f6a29b36`; `docs/src/content/docs/reference/routing-survey.md`). A layer with `>= 80%` pour cover gets a track cost of `3`, cutting HackRF One's inner-layer route share from `64%` to `1%`. HyperRoute applies plane discipline only to planes created by `--auto-planes` or `--plane`; `--layer-cost` is manual and `--obstacle-zones` is a hard block.
 
