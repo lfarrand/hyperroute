@@ -1619,7 +1619,8 @@ def execution_status_from_bench_row(row):
     return "ok", ""
 
 
-def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, count_timed_out_as_zero=True):
+def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, compact_nets=False,
+                    count_timed_out_as_zero=True):
     """Replay every board in a `tools/bench.py` result list from its saved artifacts."""
     scores = []
     for row in bench_rows:
@@ -1669,6 +1670,12 @@ def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, count_time
                 sc_entry["denominators"]["total_independent_connections"] == b_sc.get("connections")
                 and sc_entry["independent_connections"]["raw_connected"] == b_sc.get("routed")
             )
+        if compact_nets:
+            groups = {"baseline_pad_groups", "pad_groups", "joined_groups", "split_groups"}
+            sc_entry["nets"] = {
+                net: {k: v for k, v in row.items() if k not in groups}
+                for net, row in sc_entry["nets"].items()
+            }
         scores.append(sc_entry)
     return summarize_scores(scores)
 
@@ -1697,6 +1704,8 @@ def main(argv=None):
     p_bench.add_argument("--bench-json", required=True, nargs="+", help="One or more bench.py JSON files")
     p_bench.add_argument("--artifacts-dir", required=True, nargs="+", help="Artifact directory per bench JSON")
     p_bench.add_argument("--include-pads", action="store_true", help="Include per-pad records in JSON")
+    p_bench.add_argument("--compact-nets", action="store_true",
+                         help="Omit per-net pad groups from JSON, retaining scores and counts")
     p_bench.add_argument("--json", help="Write suite JSON summary to this path")
     p_bench.add_argument("--markdown", help="Write Markdown table to this path")
 
@@ -1743,7 +1752,7 @@ def main(argv=None):
         for bj, adir in zip(args.bench_json, args.artifacts_dir):
             with open(bj, encoding="utf-8") as f:
                 rows = json.load(f)
-            suite = score_bench_run(rows, adir, include_pads=args.include_pads)
+            suite = score_bench_run(rows, adir, include_pads=args.include_pads, compact_nets=args.compact_nets)
             all_scores.extend(suite["boards"])
         summary = summarize_scores(all_scores)
         md = format_markdown_table(summary)

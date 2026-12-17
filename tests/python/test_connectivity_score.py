@@ -834,6 +834,16 @@ class CliAndBenchReplayTest(unittest.TestCase):
             with open(out_md, encoding="utf-8") as f:
                 self.assertIn("0 discrepancies", f.read())
 
+            with mock.patch.object(cs, "score_kicad_pair", side_effect=[fake_ok, fake_miss]):
+                self.assertEqual(cs.main(["score-bench", "--bench-json", bj, "--artifacts-dir", tmp,
+                                          "--compact-nets", "--include-pads", "--json", out_json]), 0)
+            with open(out_json, encoding="utf-8") as f:
+                compact = json.load(f)
+            for board in summary["boards"]:
+                for key in ("baseline_pad_groups", "pad_groups", "joined_groups", "split_groups"):
+                    del board["nets"]["N1"][key]
+            self.assertEqual(compact, summary)
+
             # stdout mode for score-bench + mismatched arg count error + missing stripped FileNotFoundError
             buf = io.StringIO()
             with mock.patch.object(cs, "score_kicad_pair", side_effect=[fake_ok, fake_miss]):
