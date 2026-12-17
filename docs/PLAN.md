@@ -7372,6 +7372,11 @@ KiCad 10.0.9 counted 6,743 of 7,523 connections in each set with zero new violat
 RND matched the default counts on all 29 boards and the sessions on 28.
 The 24 small determinism checks passed at 1 and 32 threads.
 
+**Check against item 172 at `b8630592`.**
+The [repeat at `509c8294`](../bench/sweeps/2026-12-17_mc9-wave-losses/v172.json) kept both additional connections on Glasgow.
+KiCad 10.0.9 counted 6,745 of 7,523 connections in both sets and found zero new violations.
+RND matched all 29 default counts and 28 default sessions.
+
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.
 
 **2026-12-17, [PR #262](https://github.com/lfarrand/hyperroute/pull/262) fails the no-loss criterion.**

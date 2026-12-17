@@ -468,3 +468,38 @@ The [live results](live-c10.json) cover all 350 cases in 23 entries at `1298b516
 All passed without skips. Each group held the shared lock until the last child process stopped.
 I used the same headless plugin setup as before C10.
 The Release build also passed 982 offline C++ tests, 45 brief tests and 123 option checks.
+
+## Check against item 172
+
+I merged `b8630592` into the branch at `509c8294`.
+The [results](v172.json) use the same 29 input files and options as the C10 check.
+I checked each DSN body against the [item 172 reference](../2026-12-17_glasgow-transition/results.json).
+The reference uses `pc/0028` and `krt-boards/0021`.
+The checks used ordinary pages on the shared PC and exclude all times.
+
+KiCad 10.0.9 counted 2,805 of 2,835 connections on the demos and 3,940 of 4,688 on the KRT boards.
+RND matched all 29 default counts. The router counted 6,857 connections in each set.
+The checks found zero new violations. The verifier rejected no net.
+
+Only `interf_u` had a different session from its default.
+RND used 5,184,245,498 expansions. The default used 5,109,117,001.
+
+These three rows replace the C10 rows above for the item 172 comparison.
+The other 26 boards kept their session hashes, connection counts and expansions in each configuration.
+
+| Suite | Board | Total | Default | RND | New DRC | Default expansions | RND expansions | Default SES |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| krt | glasgow_revC | 811 | 745 | 745 | 0 | 221876514 | 224754598 | Yes |
+| krt | haasoscope_pro_max_test | 544 | 336 | 336 | 0 | 2043978323 | 2045972709 | Yes |
+| krt | ulx3s | 827 | 691 | 691 | 0 | 578770111 | 584312775 | Yes |
+
+The [small gate](small-gate-v172.json) passed on all eight cases.
+All 24 determinism checks passed at 1 and 32 threads.
+The Release build passed 987 offline C++ tests, 45 brief tests and 123 option checks.
+
+The [live results](live-v172.json) cover 351 cases in 23 entries. All passed without skips.
+The checks used the same lock and headless plugin setup as the C10 checks.
+
+The separate Windows run of `test_tools.py` passed 256 cases and skipped seven.
+The live checks covered the two cases that needed KiCad.
+Four other cases need POSIX process control. One needs an executable script as the router.
