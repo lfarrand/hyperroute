@@ -21,6 +21,7 @@
 #include "kr/board.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
+#include "kr/via_spans.hpp"
 #include "route_checks.hpp"
 
 namespace krtest {
@@ -33,9 +34,12 @@ namespace krtest {
 inline int copper_connections_routed(const kr::Board& b, const kr::RouteResult& r, int ni, bool existing = true) {
     if (ni < 0 || static_cast<std::size_t>(ni) >= b.nets.size() || r.nets.size() != b.nets.size()) return 0;
     struct Item {
-        int layer;  // -1: every layer
+        kr::LayerSpan span;
         kr::Shape shape;
         int pad;  // index into on-board pad list, or -1
+    };
+    auto layer_span = [](int layer) {
+        return layer < 0 ? kr::LayerSpan{-1, -1} : kr::LayerSpan{layer, layer};
     };
     std::vector<Item> items;
     const kr::Net& net = b.nets[static_cast<std::size_t>(ni)];
@@ -44,17 +48,18 @@ inline int copper_connections_routed(const kr::Board& b, const kr::RouteResult& 
         const kr::Pad& pad = b.pads[static_cast<std::size_t>(pad_idx)];
         if (b.pad_place(pad) != kr::PadPlace::OnBoard) continue;
         const int slot = on_board_pads++;
-        for (const auto& cs : pad.copper) items.push_back({cs.layer, cs.shape, slot});
+        for (const auto& cs : pad.copper) items.push_back({layer_span(cs.layer), cs.shape, slot});
     }
     if (on_board_pads <= 1) return 0;
 
     const kr::NetRoute& nr = r.nets[static_cast<std::size_t>(ni)];
     for (const auto& w : nr.wires)
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
-            items.push_back({w.layer, kr::Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), -1});
+            items.push_back({layer_span(w.layer), kr::Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), -1});
     for (const auto& v : nr.vias) {
         if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= b.vias.size()) continue;
-        items.push_back({-1, kr::Shape::circle(v.pos, b.vias[static_cast<std::size_t>(v.padstack)].diameter / 2), -1});
+        const auto& via = b.vias[static_cast<std::size_t>(v.padstack)];
+        items.push_back({kr::effective_via_span(b, via), kr::Shape::circle(v.pos, via.diameter / 2), -1});
     }
 
     if (existing) {
@@ -62,7 +67,7 @@ inline int copper_connections_routed(const kr::Board& b, const kr::RouteResult& 
             if (w.net != ni || w.pts.empty()) return;
             for (std::size_t k = 0; k == 0 || k + 1 < w.pts.size(); ++k) {
                 const kr::Vec2 c = w.pts.size() > 1 ? w.pts[k + 1] : w.pts[k];
-                items.push_back({w.layer, kr::Shape::capsule(w.pts[k], c, w.width / 2), -1});
+                items.push_back({layer_span(w.layer), kr::Shape::capsule(w.pts[k], c, w.width / 2), -1});
             }
         };
         for (std::size_t i = 0; i < b.fixed_wires.size(); ++i)
@@ -71,8 +76,12 @@ inline int copper_connections_routed(const kr::Board& b, const kr::RouteResult& 
         for (std::size_t i = 0; i < b.fixed_vias.size(); ++i) {
             const kr::FixedVia& v = b.fixed_vias[i];
             if (v.net == ni && (i >= r.fixed_via_removed.size() || !r.fixed_via_removed[i]) &&
-                v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b.vias.size())
-                items.push_back({-1, kr::Shape::circle(v.pos, b.vias[static_cast<std::size_t>(v.padstack)].diameter / 2), -1});
+                v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b.vias.size()) {
+                const auto& via = b.vias[static_cast<std::size_t>(v.padstack)];
+                const bool has_override = v.layer_from >= 0 || v.layer_to >= 0 || v.kind != kr::ViaKind::Through;
+                const auto span = has_override ? kr::resolve_via_span(b, v) : kr::effective_via_span(b, via);
+                items.push_back({span, kr::Shape::circle(v.pos, via.diameter / 2), -1});
+            }
         }
     }
 
@@ -91,7 +100,7 @@ inline int copper_connections_routed(const kr::Board& b, const kr::RouteResult& 
     for (std::size_t i = 0; i < items.size(); ++i)
         for (std::size_t j = i + 1; j < items.size(); ++j) {
             const auto &a = items[i], &c = items[j];
-            if (a.layer >= 0 && c.layer >= 0 && a.layer != c.layer) continue;
+            if (!kr::spans_overlap(a.span, c.span)) continue;
             if (kr::dist_shape_shape(a.shape, c.shape) <= 1e-6) up[find(static_cast<int>(i))] = find(static_cast<int>(j));
         }
 
