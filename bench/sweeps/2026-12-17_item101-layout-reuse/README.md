@@ -249,3 +249,19 @@ All [969 offline cases](after-item90/offline90.log.gz) passed 5,345,897 assertio
 The same run checked the 125 options and passed all 45 document tests.
 The [offline coverage](after-item90/coverageOffline90.log.gz) used only `all-f4db245c-96364.profraw`.
 It covered 436 of 445 changed executable lines against `3ede37d5` (97.98%).
+
+## Check after the item 41 merge
+
+I merged main at `2b7a1377bee9d1a5ba6c0065e9fc9e5229f3c824` into the branch at
+`034f0637d3a3699f4663ee55f11b2af0002a1a19`.
+The [record check](after-item41/record41.log.gz) compared the shared router files, Python files, gates and records with main.
+They match. I checked the counts in `pc/0027` and `krt-boards/0020` and the new limits for `video`.
+This check read the existing records. It did not run the 29 boards again.
+
+The [new build](after-item41/build41.log.gz) uses a separate directory and [new executables](after-item41/executables.sha256).
+I ran the [control program](after-item90/probe.cpp.gz) again with the two Release libraries.
+The [six hashes](after-item41/reference-free.sha256) still match the earlier comparisons.
+All [970 offline cases](after-item41/offline41.log.gz) passed 5,345,928 assertions.
+These include the new test of recovery after via removal.
+The [offline coverage](after-item41/coverageOffline41.log.gz) used only `all-034f0637-42492.profraw`.
+It covered 436 of 445 changed executable lines against `2b7a1377` (97.98%).
