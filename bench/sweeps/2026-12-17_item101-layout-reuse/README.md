@@ -163,6 +163,29 @@ Together they covered 132,344 of 138,536 lines (95.53%).
 The [LCOV data](after-item89/correctedFull.lcov.gz) covered 404 of 413 changed lines (97.82%).
 These figures precede the review corrections.
 
+The [live group](after-item89/qualifyFixed.log.gz) used the same executable and unchanged Python files from `3da6a6fa`.
+The gap report, gridless extraction, reverse path and tiled video suites passed 21, 5, 17 and 5 tests.
+The [tools suite failed](after-item89/qualifyFixed.err.gz). Of 263 tests, 257 passed and five required POSIX.
+The paired refill test inserted the KiCad Python path into a command without quotes.
+The space in `Program Files` split the executable name.
+This test uses a substitute router. The failure stopped the queue before the incremental checks.
+
+### Incremental routing and refill
+
+I ran the remaining checks on an export of `3da6a6fa`.
+The [331 Git objects](after-item89/incremental/git-blobs.json.gz) matched that commit.
+I verified [60 SHA-256 values](after-item89/incremental/original-inputs.sha256.gz) before and after this group.
+These include the Release executables, the original inputs, the sessions and the scripts.
+Both KiCad version checks gave 10.0.9.
+
+The [single refill test](after-item89/incremental/resumeFirst.err.gz) passed with the short Windows path to the same interpreter.
+This diagnostic does not qualify the original tools suite.
+The [incremental test](after-item89/incremental/incremental.json.gz) moved Q1 by 3 mm on pic_programmer.
+The router restored the three open connections in 7,163 expansions.
+All 42 connections were complete. KiCad found no new violations.
+The [StickHub check](after-item89/incremental/resumeFirst.log.gz) retained all previously connected GND pad pairs after refill.
+The router returned 2 with +5V incomplete. KiCad counted 100 of 128 connections and no new violations.
+
 ## Review corrections
 
 The [first replay](review/negativeReview.log.gz) and [repository tests](review/reviewRed.log.gz)
@@ -186,3 +209,12 @@ The [independent replay](review/result.log.gz) passed 68 regression assertions a
 The [37 option pairs](review/optionchecks.log.gz) passed 306 assertions in both orders.
 The [new build](review/build.sha256) still [matches the reference-free control](review/reviewProbe.log.gz) byte for byte.
 The [Release build](review/releaseReview.log.gz) uses a separate directory.
+
+All [962 offline C++ cases](review/reviewOffline.log.gz) passed 5,345,743 assertions.
+The [offline coverage](review/reviewOffCov.log.gz) used only `all-f545f9ac-11912.profraw`.
+It covered 436 of 445 changed executable lines against `28987340` (97.98%).
+
+The integration trial used an export of `f545f9ac` with the test change from [PR #279](https://github.com/lfarrand/hyperroute/pull/279).
+Its tree was `fd7e87b4d9fd6464677bf0e32f3b5cbf87ad06e5`.
+The [trial](review/green-item101.log.gz) passed 22 RunPipeline tests with the installed KiCad 10.0.9 interpreter.
+One POSIX case did not run. The item 101 branch contains no copy of that test change.
