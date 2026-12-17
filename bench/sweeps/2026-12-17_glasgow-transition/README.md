@@ -116,6 +116,7 @@ It meets these three limits.
 The round SMD pad has a diameter of 0.35 mm and a mask margin of 0.075 mm.
 The distance between the centers is 0.1414 mm.
 The drill overlaps the pad center. The pad has openings for the mask and the paste.
+
 The board specifies tenting on both sides. It specifies no plugging, filling or capping.
 The project files give no approval for this via in the BGA pad.
 
@@ -133,17 +134,21 @@ The clearance check passed after removal. The copper check failed with 1 and 4 t
 The export check also missed a pad that touched the ring away from the center of the via.
 The via center was at (6.0, 5.0) mm. Its radius was 0.30 mm.
 The square pad had sides of 0.35 mm. Its center was at (6.3, 5.1) mm.
+
 KiCad 10.0.9 and `copper_connected()` found the contact.
 At X = 6.5 mm, both checks found the 0.025 mm gap.
 
 The new check uses the pad shape, the via radius and the effective layer span.
 Only vias on the connected tree can add a contact.
 The cleanup checks use the same test as the export report.
-The two cases failed 7 assertions before the correction.
+
+The [two cases](contact-tests.txt) failed 7 assertions before the correction.
 After the correction, the 98 focused C++ tests passed 32,546 assertions with MSVC 19.52.
 All 22 gap tests and 45 brief tests passed. The CLI and Python module both reported KiCad 10.0.9.
+
 The 10 tests with the `[glasgow],[parallel_via_reduce]` filter passed 8,161 assertions with Clang 24.
 LLVM recorded execution of all 49 changed lines with counters in the two C++ source files.
+
 The board results above apply to the earlier code. Repeat the Glasgow run after the merge of item 41.
 
 ## Regression tests
