@@ -150,8 +150,8 @@ KiCad confirmed the same connection count on each board. No board had a new DRC 
 | Total | 29 | 6,735/7,523 | 0 |
 
 The local check with `tools/ci_regression.py --baselines full` passed for all eight demos with the option on.
-I also ran the reference and default executables on 19 of the same DSNs.
-The three sessions, expansion counts and search counts matched for each of these 19 boards.
+I also ran the reference and default executables on 20 of the same DSNs.
+The three sessions, expansion counts and search counts matched for each of these 20 boards.
 
 ## Coldfire with pours
 
@@ -211,11 +211,12 @@ KiCad checked each board after a refill. Neither run added a DRC violation.
 | B.Cu | 0% | 1 | 23.99% | 46.90% |
 
 The harness passes `--skip-net` for each power net with a pour.
-The router can still report missing connections to a plane. KiCad checks the actual copper after a refill.
+For these nets, `GridRouter::route_fanout` counts a path to a via site inside the input pour outline.
+KiCad checks the actual copper after a refill. Use the KiCad result for board connectivity.
 
 Before the change, KiCad found 130 open power connections. The router reported 5.
 After the change, KiCad found 17. The router reported 4.
-This difference on the power nets needs review.
+The cause of each open power connection still needs review.
 
 KiCad confirmed 124 additional connections. The net gain was 113 power connections and 11 signal connections.
 
@@ -225,12 +226,38 @@ KiCad confirmed 124 additional connections. The net gain was 113 power connectio
 - **Signal connection lost.** KiCad found one new open connection on `/X_IRQ` at pad 11 of U24.
   The other end was a track on `top_copper`.
   The router reported that other tracks left no space at `U24-11`.
+  This result does not prove that a physical obstruction prevents a route.
 
 The `open_signal_items` arrays give the KiCad descriptions and positions for both runs.
 The `router_unrouted_details` arrays give each net, the number of missing connections and the cause that the router reported.
 
 Each layer share agrees with the session lengths within 0.01 percentage point.
 The standard benchmark removes the pours. It has 1,458 connections and uses a different input.
+
+### Power connections on video
+
+The [KiCad endpoints](video-power.jsonl) include all 130 open power connections with the option off and all 17 with it on.
+Each line keeps the original pair of items. The `index` starts at zero in the KiCad `unconnected_items` array.
+The coordinates are in millimeters.
+
+With the option on, KiCad found 13 more open power connections than the router.
+Two of the ten GND entries have the same zone UUID at both ends.
+Entries 10 and 11 also have the same coordinates on `In1.Cu`. Both count in the KiCad total.
+
+Each of the four +5V pads in the router report occurs in one KiCad entry.
+These pads are `L2-1`, `U22-12`, `U22-89` and `U24-60`.
+The other three +5V entries have these endpoints.
+
+| Index | First endpoint | Second endpoint |
+|---|---|---|
+| 1 | U11-91 | C25-1 |
+| 2 | C26-1 | Via |
+| 3 | U24-38 | Via |
+
+With the option off, KiCad found 125 more open power connections than the router.
+KiCad lists `U23-92` twice and does not list `C24-1` as an endpoint. The router lists each pad once.
+An open connection can end at a different point on the same copper.
+The endpoint lists alone do not show the cause of the differences.
 
 ## Test conditions
 

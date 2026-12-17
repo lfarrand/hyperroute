@@ -1814,7 +1814,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 241,
+    "connections_routed": 195,
+    "expansions": 109503618,
+    "searches": 10317,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa"
+   },
+   "default": {
+    "connections": 241,
+    "connections_routed": 195,
+    "expansions": 109503618,
+    "searches": 10317,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa"
+   }
   },
   {
    "board": "glasgow_revC",
