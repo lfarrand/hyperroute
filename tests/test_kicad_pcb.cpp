@@ -453,6 +453,7 @@ TEST_CASE("A copper arc needs two coordinates at each point", "[kicad_pcb][item9
     const auto flat = parse("(start 0 0) (mid 1 0) (end 2 0)");
     CHECK(flat.arcs.front().length_um() == 2000.0);
     CHECK(flat.arcs.front().chords().size() == 1);
+    CHECK(flat.arcs.front().distance_um({1000, 100}) == Approx(100));
 }
 
 TEST_CASE("Native copper arcs retain handedness, metadata and unrelated raw bytes", "[kicad_pcb][item90]") {

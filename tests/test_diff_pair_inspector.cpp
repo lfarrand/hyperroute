@@ -313,6 +313,79 @@ BoardBuilder make_opposing_bend_board(bool include_stackup, bool invert_bends = 
 
 }  // namespace
 
+TEST_CASE("An arc can connect to a track or pad between its endpoints", "[diff_pair_inspector][item90]") {
+    auto pcb = read_kicad_pcb_file(std::string(KR_SOURCE_DIR) + "/tests/fixtures/arc-pair.kicad_pcb");
+    DiffPairIntent intent;
+    intent.name = "DP";
+    intent.net_p = "DP_P";
+    intent.net_n = "DP_N";
+    auto& arc = pcb.arcs.front();
+    auto& track = pcb.segments.front();
+    REQUIRE(track.net_name == intent.net_p);
+    track.start_um = {10000, 12000};
+    track.end_um = {18000, 12000};
+    auto tail = track;
+    tail.start_um = track.end_um;
+    tail.end_um = {18000, 14000};
+    pcb.segments.push_back(tail);
+
+    SECTION("The track starts on the arc") {
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(10000 + 1000 * std::acos(-1.0)));
+    }
+    SECTION("The order of the arc points does not change the path") {
+        std::swap(arc.start_um, arc.end_um);
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(10000 + 1000 * std::acos(-1.0)));
+    }
+    SECTION("The track stops 0.5 mm from the centerline") {
+        pcb.segments.front().start_um.y -= 500;
+        pcb.segments.front().end_um.y -= 500;
+        pcb.segments.back().start_um.y -= 500;
+        CHECK_FALSE(inspect_diff_pair(pcb, intent).geometry_complete);
+    }
+    SECTION("The other half of the circle has no copper") {
+        pcb.segments.front().start_um.y = 16000;
+        CHECK_FALSE(inspect_diff_pair(pcb, intent).geometry_complete);
+    }
+    SECTION("An arc can start on another arc") {
+        KiCadArc next = arc;
+        next.start_um = pcb.segments.front().start_um;
+        next.mid_um = {14000, 8000};
+        next.end_um = pcb.segments.front().end_um;
+        pcb.arcs.push_back(next);
+        pcb.segments.erase(pcb.segments.begin());
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(2000 + 5000 * std::acos(-1.0)));
+    }
+    SECTION("A via connects the arc to the track on the back") {
+        for (auto& s : pcb.segments) {
+            if (s.net_name == intent.net_p) s.layer = "B.Cu";
+        }
+        pcb.footprints.back().pads.front().copper_layers = {"B.Cu"};
+        CHECK_FALSE(inspect_diff_pair(pcb, intent).geometry_complete);
+        KiCadVia via;
+        via.net_name = intent.net_p;
+        via.size_um = 600;
+        via.drill_um = 300;
+        via.position_um = arc.mid_um;
+        via.span_layers = {"F.Cu", "B.Cu"};
+        pcb.vias.push_back(via);
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(10000 + 1000 * std::acos(-1.0)));
+    }
+    SECTION("The source pad touches the interior of a longer arc") {
+        arc.start_um = {10000, 16000};
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(10000 + 1000 * std::acos(-1.0)));
+    }
+}
+
 TEST_CASE("The inspector measures both directions of a semicircular pair", "[diff_pair_inspector][item90]") {
     BoardBuilder b;
     b.pads = {

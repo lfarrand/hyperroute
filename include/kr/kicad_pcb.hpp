@@ -202,6 +202,7 @@ struct KiCadArc : KiCadSegment {
     Vec2 mid_um;
 
     double length_um() const;
+    double distance_um(Vec2 point) const;  // Distance to the arc centerline.
     // Equal-angle chords. For clearance tests grow the radius by the actual sagitta.
     std::vector<KiCadSegment> chords(bool enclose_copper = false) const;
 };

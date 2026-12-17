@@ -499,6 +499,20 @@ TEST_CASE("length_match: pad die_length, die_delay, and stackup via-barrel delay
 
     CHECK(ma.chain.via_count == 1);
     CHECK(ma.chain.via_barrel_length_um == Approx(1565.0).margin(1.0));
+
+    // The via touches the middle of an arc on In1.Cu. Only the part from F.Cu to In1.Cu carries the signal.
+    auto inner = bb;
+    inner.pads[1].layer = "In1.Cu";
+    inner.segs.erase(inner.segs.begin() + 1);
+    auto inner_text = inner.build();
+    inner_text.insert(inner_text.rfind(')'), R"pcb(
+       (arc (start 20 10) (mid 15 10) (end 17.5 12.5) (width 0.2) (layer "In1.Cu") (net "NET_A"))
+    )pcb");
+    const auto arc_result = match_board_lengths(read_kicad_pcb(inner_text), nullptr, opts);
+    REQUIRE(arc_result.groups.size() == 1);
+    const auto& arc_chain = arc_result.groups.front().members.at(0).chain;
+    CHECK(arc_chain.copper_length_um == Approx(10000 + 3750 * std::acos(-1.0)));
+    CHECK(arc_chain.via_barrel_length_um == Approx(235.0));
     const double expected_via_ps = 1565.0 * std::sqrt(4.3) / 299.792458;
     CHECK(ma.chain.via_barrel_delay_ps == Approx(expected_via_ps).margin(0.05));
     CHECK(ma.chain.die_length_um == Approx(2500.0).margin(1.0));

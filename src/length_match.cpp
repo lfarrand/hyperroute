@@ -1906,8 +1906,9 @@ SeriesChainBreakdown measure_chain(const KiCadPcb& pcb, const NetChainSpec& chai
                 }
             }
             for (const auto* arc : arcs) {
-                if (norm(arc->start_um - v->position_um) <= touch_r ||
-                    norm(arc->end_um - v->position_um) <= touch_r) add_layer_touch(arc->layer);
+                if (v->spans_layer(arc->layer) && arc->distance_um(v->position_um) <= touch_r) {
+                    add_layer_touch(arc->layer);
+                }
             }
             for (const auto* p : pads) {
                 if (norm(p->position_um - v->position_um) <= touch_r + std::max(p->size_um.x, p->size_um.y) * 0.5) {

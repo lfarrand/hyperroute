@@ -64,15 +64,16 @@ The native reader keeps the start, middle and end points of each copper arc in
 positive width and a layer. Collinear points give a straight chord.
 
 Length calculations use the radius times the absolute sweep through the middle
-point. The pair inspector treats each arc as one edge between its endpoints.
-It divides the exact length among equal-angle chords for the local profiles.
+point. The pair inspector divides arcs at track endpoints, arc endpoints,
+via centers and terminal pad centers on the same layer. It uses the same
+1 µm centerline tolerance as the straight tracks. It divides the exact length
+of each part among equal-angle chords for the local profiles.
 The audits also use chords for contact and clearance checks.
 
 The target sagitta is 0.5 µm. The limit is 4096 chords per arc. The router and tuner
 increase the obstacle radius by the actual sagitta.
 
-The tuner can replace
-only complete, unlocked straight tracks. It first tries one track. If that
+The tuner can replace only complete, unlocked straight tracks. It first tries one track. If that
 fails, it divides the remaining deficit among consecutive tracks on one layer.
 It checks the complete result against the area, clearance and skew limits.
 The hygiene repair graph still excludes arcs. The repair function refuses

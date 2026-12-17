@@ -1380,6 +1380,29 @@ struct ArcGeometry {
     Vec2 offset;  // Circle center relative to the start point.
     double radius = 0.0;
     double sweep = 0.0;
+
+    Vec2 point_at(const KiCadArc& arc, double t) const {
+        if (t == 0.0) return arc.start_um;
+        if (t == 1.0) return arc.end_um;
+        if (radius == 0.0) return arc.start_um + (arc.end_um - arc.start_um) * t;
+        const double theta = sweep * t;
+        const double half = std::sin(theta / 2.0);
+        return arc.start_um + offset * (2.0 * half * half) + Vec2{offset.y, -offset.x} * std::sin(theta);
+    }
+
+    double nearest_fraction(const KiCadArc& arc, Vec2 p) const {
+        const Vec2 a = p - arc.start_um;
+        if (radius == 0.0) {
+            const Vec2 d = arc.end_um - arc.start_um;
+            return dot(d, d) > 0 ? std::clamp(dot(a, d) / dot(d, d), 0.0, 1.0) : 0.0;
+        }
+        // Measure the angle in the direction of the sweep. The sweep can exceed 180 degrees.
+        double angle = std::atan2(cross(a, offset), dot(offset, offset - a));
+        if (angle * sweep < 0) angle += std::copysign(2.0 * kPi, sweep);
+        const double t = angle / sweep;
+        if (t <= 1.0) return t;
+        return norm(a) <= norm(p - arc.end_um) ? 0.0 : 1.0;
+    }
 };
 
 ArcGeometry arc_geometry(const KiCadArc& arc) {
@@ -1402,28 +1425,38 @@ double KiCadArc::length_um() const {
     return g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();
 }
 
-std::vector<KiCadSegment> KiCadArc::chords(bool enclose_copper) const {
+double KiCadArc::distance_um(Vec2 point) const {
     const auto g = arc_geometry(*this);
-    if (g.radius == 0.0) return {*this};
+    return norm(point - g.point_at(*this, g.nearest_fraction(*this, point)));
+}
+
+namespace {
+std::vector<KiCadSegment> arc_chords(const KiCadArc& arc, double from, double to, bool enclose_copper) {
+    const auto g = arc_geometry(arc);
+    KiCadSegment chord = arc;
+    chord.start_um = g.point_at(arc, from);
+    chord.end_um = g.point_at(arc, to);
+    if (g.radius == 0.0) return {chord};
     // Limit the number of chords for large radii. Use the actual sagitta if it exceeds 0.5 um.
     const double step = 4.0 * std::asin(std::sqrt(std::min(1.0, 0.25 / g.radius)));
-    const int count = static_cast<int>(std::clamp(std::ceil(std::abs(g.sweep) / step), 2.0, 4096.0));
-    const double delta = g.sweep / count;
-    const double s = std::sin(delta / 4.0);
+    const double sweep = g.sweep * (to - from);
+    const int count = static_cast<int>(std::clamp(std::ceil(std::abs(sweep) / step), 2.0, 4096.0));
+    const double s = std::sin(sweep / (4.0 * count));
     const double sagitta = 2.0 * g.radius * s * s;
-    KiCadSegment chord = *this;
     if (enclose_copper) chord.width_um += 2.0 * sagitta;
     std::vector<KiCadSegment> out;
     out.reserve(count);
     for (int i = 1; i <= count; ++i) {
-        const double theta = delta * i;
-        const double half = std::sin(theta / 2.0);
-        const Vec2 perp{g.offset.y, -g.offset.x};
-        chord.end_um = i == count ? end_um : start_um + g.offset * (2.0 * half * half) + perp * std::sin(theta);
+        chord.end_um = g.point_at(arc, i == count ? to : from + (to - from) * i / count);
         out.push_back(chord);
         chord.start_um = chord.end_um;
     }
     return out;
+}
+}  // namespace
+
+std::vector<KiCadSegment> KiCadArc::chords(bool enclose_copper) const {
+    return arc_chords(*this, 0.0, 1.0, enclose_copper);
 }
 
 bool KiCadVia::spans_layer(std::string_view layer) const {
@@ -3322,6 +3355,8 @@ struct SubSegment {
     std::string uuid;
     std::size_t orig_index = 0;
     const KiCadArc* arc = nullptr;
+    double from = 0.0;
+    double to = 1.0;
 };
 
 struct GraphVertex {
@@ -3419,12 +3454,37 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
         }
     }
 
-    // Each arc is one graph edge. Synthetic vertices inside a pad or via must
-    // never offer a shortcut across the first or last part of the curve.
+    // Split only at contacts. Chord vertices inside pads must not shorten a path.
     for (std::size_t i = 0; i < net_arcs.size(); ++i) {
         const auto* arc = net_arcs[i];
-        subsegs.push_back({arc->start_um, arc->end_um, arc->width_um, arc->layer, arc->uuid,
-                           net_segs.size() + i, arc});
+        const auto g = arc_geometry(*arc);
+        std::vector<double> cuts = {0.0, 1.0};
+        auto maybe_cut = [&](Vec2 p) {
+            const double t = g.nearest_fraction(*arc, p);
+            if (t > 0 && t < 1 && norm(g.point_at(*arc, t) - p) <= kConnectTolUm) cuts.push_back(t);
+        };
+        for (const auto* seg : net_segs) {
+            if (seg->layer != arc->layer) continue;
+            maybe_cut(seg->start_um);
+            maybe_cut(seg->end_um);
+        }
+        for (const auto* other : net_arcs) {
+            if (other == arc || other->layer != arc->layer) continue;
+            maybe_cut(other->start_um);
+            maybe_cut(other->end_um);
+        }
+        for (const auto* via : net_vias) {
+            if (via->spans_layer(arc->layer)) maybe_cut(via->position_um);
+        }
+        if (src_pad->on_layer(arc->layer)) maybe_cut(src_pad->position_um);
+        if (dst_pad->on_layer(arc->layer)) maybe_cut(dst_pad->position_um);
+        std::sort(cuts.begin(), cuts.end());
+        cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+        for (std::size_t k = 1; k < cuts.size(); ++k) {
+            const double a = cuts[k - 1], b = cuts[k];
+            subsegs.push_back({g.point_at(*arc, a), g.point_at(*arc, b), arc->width_um, arc->layer,
+                               arc->uuid, net_segs.size() + i, arc, a, b});
+        }
     }
 
     // Build deterministic vertex cluster table: node 0 = SOURCE, node 1 = LOAD, >=2 = copper vertices.
@@ -3469,7 +3529,8 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
     };
 
     for (std::size_t i = 0; i < subsegs.size(); ++i) {
-        const double len = subsegs[i].arc ? subsegs[i].arc->length_um() : norm(subsegs[i].b - subsegs[i].a);
+        const auto& ss = subsegs[i];
+        const double len = ss.arc ? ss.arc->length_um() * (ss.to - ss.from) : norm(ss.b - ss.a);
         add_undirected(subseg_nodes[i].first, subseg_nodes[i].second, len, false,
                        static_cast<int>(i), -1);
     }
@@ -3574,7 +3635,7 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
                 out.spans.push_back(std::move(sp));
             };
             if (ss.arc) {
-                auto chords = ss.arc->chords();
+                auto chords = arc_chords(*ss.arc, ss.from, ss.to, false);
                 if (reverse) std::reverse(chords.begin(), chords.end());
                 for (const auto& chord : chords) {
                     add_span(chord.start_um, chord.end_um, edge.cost / chords.size());
