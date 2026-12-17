@@ -209,7 +209,7 @@ It counts an overlap once. It does not measure the copper after a refill.
 
 With `--report`, the `pour_layer_cost.layers` array gives the layer name, `cover`, `cost`, `share_before` and `share_after`.
 Cover and share are fractions. The share is the new track length on the layer divided by the total new track length.
-The lengths exclude fixed copper and vias.
+The lengths exclude fixed copper and vias. The router measures the lengths before it rounds coordinates for the session.
 `inner_share_before` and `inner_share_after` give the totals for all inner layers.
 
 If the cost changes, the report needs a second route without the automatic cost.

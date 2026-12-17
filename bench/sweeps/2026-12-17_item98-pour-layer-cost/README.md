@@ -88,9 +88,26 @@ Each group used the same project rules. Each check used the same DSN within a gr
 | `on` | `tools/bench.py` with `--pour-layer-cost`, including a KiCad import and DRC |
 | `default` | The same executable without the option |
 | `reference` | The reference executable without the option |
+| `rules` | The default executable on a synthetic board from `tools/rule_corpus.py` |
 | `ledger_*` | Comparison with the records of 16 December |
 
-The reference, default and optional runs gave identical sessions, expansions and search counts on the first three demos.
-KiCad confirmed 20 of 20 connections on `ecc83-pp`, 112 of 112 on `complex_hierarchy` and 125 of 125 on `pic_programmer`.
-There were no new DRC violations. All three inputs had no pours.
+The reference, default and optional runs gave identical sessions, expansions and search counts on the five small demos.
+All five inputs had no pours. KiCad found no new DRC violations.
+
+| Board | Connections that KiCad confirmed | Expansions |
+|---|---:|---:|
+| ecc83-pp | 20/20 | 51,955 |
+| complex_hierarchy | 112/112 | 1,029,658 |
+| pic_programmer | 125/125 | 3,247,439 |
+| StickHub | 222/226 | 8,840,897 |
+| interf_u | 198/200 | 32,889,047 |
+| Synthetic pic_programmer-rules | 125/125 | 5,326,201 |
+| Synthetic complex_hierarchy-rules | 112/112 | 1,095,336 |
+| Synthetic StickHub-rules | 217/226 | 7,580,273 |
+
+`tools/ci_regression.py` passed on these eight rows.
+The three synthetic rows test custom rules. They do not count as part of the 29 boards.
+The `determinism` array gives the results of `tools/determinism.py --project-rules` with the option off.
+Each check compares two runs with 32 threads and one run with a single thread.
+
 The 29-board comparison and the checks with real pours remain open.
