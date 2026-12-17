@@ -305,3 +305,8 @@ Use `pc/0027` and `krt-boards/0020` for this comparison only.
 All 57 selected C++ tests passed 31,612 assertions.
 These tests include the native arcs, DRU, pour costs, golden sessions and recovery after via removal.
 The synthetic sessions, report fields and expansion counts match the first check. The determinism check passed.
+
+The ten Python CTest suites ran 458 tests and skipped 16. These include the native check of all 29 boards.
+The four additional groups with KiCad Python ran 67 tests without skips.
+They covered the two live cases in `test_tools.py`, the connectivity scores, the comparison of scores and the gap report.
+The local regression check passed on the five small demos and three synthetic rule variants.
