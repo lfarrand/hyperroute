@@ -397,3 +397,74 @@ The launcher intercepted only the call to register the action at import.
 It checked the registration argument and restored the original method.
 The tests used the actual board reader, writer and live route function.
 I did not check the editor window.
+
+## Check against C10
+
+I merged `2b7a1377` into the branch at `1298b516`.
+The [C10 results](c10.json) identify the router, test binary and KiCad harness by SHA-256.
+I kept the earlier results separate.
+The PC was in use. The checks used ordinary pages and exclude all times.
+
+The [small gate](small-gate-c10.json) passed on five demos and three synthetic rule cases.
+I checked the default router, RND and the parallel endgame separately.
+All 24 checks matched the session hash, routed count, expansion count and search count at 1 and 32 threads.
+The two switches gave the same results on these cases.
+
+For the 29 boards I used `--rnd-decompose --threads 16` with the same project rules as before.
+Each group checked the CLI and the Python module for KiCad 10.0.9.
+Both DRC reports for each board identified version 10.0.9.
+I compared violation signatures and their counts before and after each route.
+All boards kept the same violations. No board had a new violation.
+
+The [C10 reference](../2026-12-17_c10-final-access/results.json) supplies the default counts, session hashes and expansions from `pc/0027` and `krt-boards/0020`.
+The DSN bodies matched after I excluded the first line with the file path.
+The board, project and rule files matched those from the previous RND checks.
+The last column compares the session SHA-256 with the C10 default.
+
+KiCad counted 6,743 of 7,523 connections in each set. The router counted 6,856 in each set.
+The counts matched on each board. The verifier rejected no net.
+
+Only `interf_u` changed its session. It used 83 vias against 86 by default.
+RND used 5,184,258,051 expansions. The default used 5,109,129,554.
+
+C10 ran its recovery after vias on ten boards.
+RND kept the eight additional connections from C10.
+It kept two each on `video`, `ulx3s` and `haasoscope_pro_max_test` and one each on `glasgow_revC` and `orangecrab_ext_pll`.
+None of the 29 boards triggered a region split.
+
+| Suite | Board | Total | Default | RND | New DRC | Default expansions | RND expansions | Default SES |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| demos | StickHub | 226 | 222 | 222 | 0 | 8840897 | 8840897 | Yes |
+| demos | complex_hierarchy | 112 | 112 | 112 | 0 | 1029658 | 1029658 | Yes |
+| demos | ecc83-pp | 20 | 20 | 20 | 0 | 51955 | 51955 | Yes |
+| demos | interf_u | 200 | 198 | 198 | 0 | 32889047 | 35277166 | No |
+| demos | kit-dev-coldfire-xilinx_5213 | 534 | 534 | 534 | 0 | 251654514 | 253359970 | Yes |
+| demos | multichannel_mixer-unrouted | 160 | 160 | 160 | 0 | 4342918 | 4342918 | Yes |
+| demos | pic_programmer | 125 | 125 | 125 | 0 | 3247439 | 3247439 | Yes |
+| demos | video | 1458 | 1434 | 1434 | 0 | 1003230893 | 1057598784 | Yes |
+| krt | cap_chain | 4 | 4 | 4 | 0 | 3252 | 3252 | Yes |
+| krt | esp_prog | 46 | 45 | 45 | 0 | 880948 | 880948 | Yes |
+| krt | fb_t2q_fresh | 139 | 115 | 115 | 0 | 155665937 | 157028325 | Yes |
+| krt | fb_t2q_human | 139 | 118 | 118 | 0 | 127439869 | 128496714 | Yes |
+| krt | fb_t2q_pairs | 139 | 115 | 115 | 0 | 155665937 | 157028325 | Yes |
+| krt | fb_t2q_pairs2 | 139 | 118 | 118 | 0 | 117590150 | 117715859 | Yes |
+| krt | flat_hierarchy | 127 | 127 | 127 | 0 | 5283358 | 5283358 | Yes |
+| krt | glasgow_revC | 811 | 743 | 743 | 0 | 221899740 | 224777824 | Yes |
+| krt | haasoscope_pro_max_test | 544 | 336 | 336 | 0 | 2043969527 | 2045963913 | Yes |
+| krt | lvds_converter_dualclk | 54 | 54 | 54 | 0 | 1547820 | 1547820 | Yes |
+| krt | orangecrab_ext_pll | 735 | 548 | 548 | 0 | 249558079 | 251805884 | Yes |
+| krt | qfn_csi_underpad_diff | 4 | 4 | 4 | 0 | 1511886 | 1511886 | Yes |
+| krt | qfn_diffpair_escape | 1 | 1 | 1 | 0 | 4 | 4 | Yes |
+| krt | qfn_interior_pads | 3 | 3 | 3 | 0 | 38 | 38 | Yes |
+| krt | qfn_underpad_coupling | 0 | 0 | 0 | 0 | 0 | 0 | Yes |
+| krt | rp2350_fpga_eensy_prePlane | 227 | 181 | 181 | 0 | 109520446 | 109617208 | Yes |
+| krt | sonde_u | 66 | 66 | 66 | 0 | 1221785 | 1221785 | Yes |
+| krt | splitflap_driver | 201 | 201 | 201 | 0 | 9764432 | 9764432 | Yes |
+| krt | tigard | 290 | 290 | 290 | 0 | 16381098 | 16381098 | Yes |
+| krt | ulx3s | 827 | 691 | 691 | 0 | 578768234 | 584310898 | Yes |
+| krt | watchy | 192 | 178 | 178 | 0 | 7169693 | 7169693 | Yes |
+
+The [live results](live-c10.json) cover all 350 cases in 23 entries at `1298b516`.
+All passed without skips. Each group held the shared lock until the last child process stopped.
+I used the same headless plugin setup as before C10.
+The Release build also passed 982 offline C++ tests, 45 brief tests and 123 option checks.

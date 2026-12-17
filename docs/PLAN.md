@@ -7367,6 +7367,12 @@ The [phase data](../bench/sweeps/2026-12-17_mc9-wave-losses/split-changes.json) 
 The first different commit on `video-8x` remains unknown.
 Both switches stay off by default. The shared PC cannot supply an exclusive speed test.
 
+**Check against C10 at `2b7a1377`.**
+The [repeat at `1298b516`](../bench/sweeps/2026-12-17_mc9-wave-losses/c10.json) kept all eight additional C10 connections.
+KiCad 10.0.9 counted 6,743 of 7,523 connections in each set with zero new violations.
+RND matched the default counts on all 29 boards and the sessions on 28.
+The 24 small determinism checks passed at 1 and 32 threads.
+
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.
 
 **2026-12-17, [PR #262](https://github.com/lfarrand/hyperroute/pull/262) fails the no-loss criterion.**
