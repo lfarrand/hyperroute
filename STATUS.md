@@ -318,7 +318,7 @@ The plan's section 4 gives the reasons and dependencies. After the PR review, 10
 (`6` in progress, `97` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` endgame and portal checks), and **82** (`MC10` repair integration and Track A profiling).
-2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screens can start), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
+2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
 3. Wave 3 covers **20** (release after the live plugin check in 7 and the release gates).
 4. Wave 4 (Phase R pre-ship hardening, harness, CLI/plugin, recovery and scaling follow-ups): **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 89, 90, 91, 94, 96 and 97 have no open dependencies).
 5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93 in step 4).
@@ -345,7 +345,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
     Both switches stay off by default. The speed criterion remains open.
   - **82 (`MC10`).** PR #229 added a bounded CDCL solver. Track B still needs to call it from repair behind an option and check all 29 boards. Track A still needs AMD uProf IBS profiling and the conditional AMAC comparison.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
-  - **84 (`GPU2`).** PR #243 added the CPU library. A synthetic multi-BGA screen can start before Lee supplies the real boards for `W4`.
+  - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.
   - **Step `K2`.** After #168, #198 and #235, 756 KRT connections remain open. Only 90 are on the four `fb_t2q_*` boards. Use the ledger and item 127's pad-access tests to choose the next cause.
 - **Open (97 plan items, `20, 41, 89–183`)**
   - **41 (`C10` / `C11`).** [PR #263](https://github.com/lfarrand/hyperroute/pull/263) has 32 demo and 756 KRT ledger rows, matching the open counts on every board in `pc/0026` and `krt-boards/0019`. `C10` needs a fix or physical evidence for each of the 32 demo gaps (`video` 26, `StickHub` 4, `interf_u` 2). `C11` then locks the proven floors.
