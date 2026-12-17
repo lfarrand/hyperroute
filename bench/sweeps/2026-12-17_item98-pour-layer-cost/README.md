@@ -259,7 +259,12 @@ KiCad lists `U23-92` twice and does not list `C24-1` as an endpoint. The router 
 An open connection can end at a different point on the same copper.
 The endpoint lists alone do not show the cause of the differences.
 
-## Test conditions
+## Tests before the item 89, 90 and 41 updates
+
+The [test results](tests.json) give the C++ test groups, the Python suite counts and the checks with KiCad Python.
+The [file hashes](original.json) identify the boards, sessions, reports and input files for the original runs.
+The `checkout` field gives the commit at the start of each group. All groups used the same Python test files.
+The executables kept their original build commits.
 
 The CTest build uses Python 3.15. This interpreter cannot import `pcbnew`.
 
@@ -273,4 +278,15 @@ The same suite passed in a separate temporary directory. Seven of 253 tests skip
 
 I excluded the first group of 34 Python suites. It ran outside the lock.
 The visual report test can start KiCad DRC even when the interpreter cannot import `pcbnew`.
-The repeat of this group and the additional live tests with KiCad Python remain open.
+All 34 suites passed on repeat under the lock. All 51 Python suites passed with 996 tests run and 86 skips.
+The `run` counts exclude skips.
+
+I also ran 158 tests with KiCad Python and the full path to the router in `KR_ROUTER`. All passed without skips.
+The two tests from `test_tools.py` checked the hollow keepout and the export and routing of the ecc83 demo.
+For the other files, I used `python tests/python/test_NAME.py -v`.
+The route preview and pad checks used the isolated IPC package with `KR_REQUIRE_LIVE=1`.
+These results overlap the CTest cases. They do not cover every skip.
+The plugin and incremental tests that need the Linux demo paths still need a check on Linux.
+
+The synthetic check at `88c935a8` gave the same session hashes, report fields and expansion counts as the first check.
+The determinism check also passed.

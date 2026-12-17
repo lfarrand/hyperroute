@@ -27,6 +27,17 @@
     "Randomness seeded to: 98",
     "===============================================================================",
     "All tests passed (3242 assertions in 77 test cases)"
+   ],
+   "same_synthetic_checks": true,
+   "determinism": [
+    {
+     "board": "cost",
+     "ok": true,
+     "sha256": "4075755673a93319e17b7c316b976812ffb1214c3cac957f188bb0a2ed6a6030",
+     "connections_routed": 1,
+     "expansions": 113,
+     "searches": 1
+    }
    ]
   }
  },
