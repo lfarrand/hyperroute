@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**Revised 2026-12-17 after #261 merged at `405fe26a`.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 82 done, 6 in progress, 94 open and 1 blocked**. Start with the Glasgow connectivity discrepancy and the original-rule checks on relaxed fabrication settings.
+**Revised 2026-12-17 after #261 merged at `405fe26a`.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 83 done, 6 in progress, 93 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. The original-rule checks on relaxed fabrication settings can proceed independently.
 
 **Revised 2026-12-17 after #265.** [PR #261](https://github.com/lfarrand/hyperroute/pull/261) closed item 88. At that point 79 of 171 items were done, 6 in progress, 85 open and 1 blocked.
 
@@ -1183,7 +1183,7 @@ item's work can be done on a cloud machine.
 | 169 | Rated heatsinks and explicit chassis contacts | CI, PC | thermal_dc, thermal_placement, tests | 152, 153 | open |
 | 170 | Locate each fabrication finding on the board | CI, PC | board_audit, audit_report, HTML, tests | 71, 158, 159 | open |
 | 171 | Replay preview, cancellation and undo sequences | CI, PC | IPC preview, plugin tests | 63, 86 | open |
-| 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | SES, connectivity, gap_report, tests | 50, 52, 86 | open |
+| 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | Router clean-up, SES, connectivity, tests | 50, 52, 86 | done 2026-12-17 |
 | 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | open |
 | 174 | Run native stages from a saved routing plan | CI, PC | routing_plan, CLI, pair routing, matching, audit | 57, 60, 69, 71, 72 | open |
 | 175 | Check inferred regions against labels and draw the floorplan | CI, PC | region_infer, placer, CLI, fixtures | 47 | open |
@@ -1249,14 +1249,14 @@ than a wave has items, take them in the order the wave lists them.
    Item 147 needs 107 and 167. Item 168 needs 163 and all three readers. Item 169 follows 152 and
    153. Item 170 follows 158 and 159. Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
-    **172**, **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**.
-    Start 172–175 and 180 independently. Item 91 enables 176 and 181. Item 177 needs 5 and 176.
+    **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**.
+    Start 173–175 and 180 independently. Item 91 enables 176 and 181. Item 177 needs 5 and 176.
     Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 91,
     173 and 174. Item 183 uses the current pad ledger from 127.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0027`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0028`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -1378,7 +1378,6 @@ flowchart LR
     i171["171 Preview and undo sequences"]
   end
   subgraph followups [Lane: PR follow-ups]
-    i172["172 Glasgow layer transition"]
     i173["173 Original rules and fab tiers"]
     i174["174 Native plan stages"]
     i175["175 Region labels and SVG"]
@@ -1556,7 +1555,7 @@ item 27.
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, a third part-data source, two fabrication checks, and three small command-line and repository practices |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **163**, **164**, **165**, **166**, **167**, **168**, **169**, **170**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
-| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **172**, **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Check layer changes and rule disclosures first. Coordinate shared CLI and report edits. |
+| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Check rule disclosures first. Coordinate shared CLI and report edits. |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
 exactly the items the graph draws in its subgraphs other than "Later", grouped as the graph groups
@@ -9400,11 +9399,39 @@ The routing, determinism and PC measurement rules in [AGENTS.md](../AGENTS.md) a
 
 ### 172. Reconcile the missing +3V3 layer transition on Glasgow
 
-**Status:** open
+**Status:** done 2026-12-17
 
-**Why.** [#263](https://github.com/lfarrand/hyperroute/pull/263) counts five open connections
-on `glasgow_revC` net `+3V3` in KiCad and four in the router. An In2.Cu stub starts at a B.Cu
-bend at (86.2, 98.8) mm with no via there. The first point at which the counts diverge is unknown.
+**Cause, 2026-12-17.** The [trace](../bench/sweeps/2026-12-17_glasgow-transition/README.md)
+reproduces the session from [#263](https://github.com/lfarrand/hyperroute/pull/263).
+Two changes in one wave of via reduction used the same B.Cu path on `glasgow_revC` net `+3V3`.
+The second change removed the last via to a 0.1 mm In2.Cu track at (86.2, 98.8) mm.
+KiCad counted that track as a separate group. The router counted only the 4 open pads.
+The router now checks both endpoints against the current tree before it accepts the second change.
+
+**Glasgow, 2026-12-17.** The through via at the bend also contacts U30-C10 on F.Cu.
+The export report now checks each layer in the via span.
+At `ef5d5c3e`, KiCad 10.0.9 and the router agree on 96 pads together and 3 open pads.
+U30-D6, U30-F8 and U30-H6 remain open.
+The ledger matches all 67 open edges on the board by endpoint.
+The score rose from 742 to 744 of 811 with no new DRC errors.
+
+**Tests, 2026-12-17.** The two-path test reproduced the isolated track with 1 and 4 threads.
+The new check kept all copper together in both runs and with a third path at the bend.
+KiCad 10.0.9 and `copper_connected()` agreed on all three via cases.
+Only the through via connected In2.Cu to B.Cu.
+The Glasgow sessions and expansion counts match with 4 and 32 workers.
+
+Two more synthetic cases found a lost pad during via removal and a missed contact at the edge of a via.
+Cleanup and export now check the pad copper against the via on each applicable layer.
+
+**Result after item 41, 2026-12-17.** At `b4746063`, the [Glasgow ledger](../bench/sweeps/2026-12-17_glasgow-transition/default-endpoints.json) matches all 66 open edges by endpoint.
+KiCad counts 745 of 811 connections. The router counts 813 of 879.
+Both find the same four groups on `+3V3`. The three open pads above remain.
+The fix keeps the In2.Cu track on the tree and connects U30-C10.
+
+The [default runs](BENCHMARKS.md#item-172-glasgow-17-december-2026) cover all 29 boards.
+KiCad found no new DRC violations. Three sessions changed. Only Glasgow gained connections.
+Confirm the process for the via in pad at U30-C10 with the supplier before production.
 
 **Do.** Follow that net through the original board, DSN, router trees, SES and KiCad import.
 Record the endpoints, layers, via spans and connected pad groups at each step. Reduce the first

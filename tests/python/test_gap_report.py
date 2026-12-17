@@ -4,6 +4,7 @@ from collections import Counter
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -27,6 +28,52 @@ def edge(net, *pads):
 
 
 class GapReport(unittest.TestCase):
+    def test_glasgow_transition_after_ses_import(self):
+        tests = os.environ.get("KR_TESTS")
+        try:
+            import pcbnew
+        except ImportError:
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                raise
+            self.skipTest("This test needs KiCad Python.")
+        if not tests:
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("The live test needs KR_TESTS.")
+            self.skipTest("This test needs KR_TESTS.")
+
+        # KiCad reverses the Y axis when it imports a session.
+        with tempfile.TemporaryDirectory() as tmp:
+            board_path = Path(tmp) / "bend.kicad_pcb"
+            board_path.write_text("""(kicad_pcb (version 20211014) (generator pcbnew)
+              (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" signal) (31 "B.Cu" signal)
+                      (36 "B.SilkS" user "B.Silkscreen") (37 "F.SilkS" user "F.Silkscreen"))
+              (net 0 "") (net 1 "+3V3")
+              (footprint "U1" (layer "B.Cu") (at 3 -5)
+                (fp_text reference "U1" (at 0 1) (layer "B.SilkS"))
+                (pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "B.Cu") (net 1 "+3V3")))
+              (footprint "U2" (layer "F.Cu") (at 7 -4)
+                (fp_text reference "U2" (at 0 1) (layer "F.SilkS"))
+                (pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu") (net 1 "+3V3"))))
+""", encoding="utf-8")
+            gaps.rt.run_hidden([str(Path(tests).resolve()), "[.glasgow_ses]"], cwd=tmp, check=True)
+            for case, joined in (("missing", False), ("through", True), ("blind", False)):
+                with self.subTest(case=case):
+                    board = pcbnew.LoadBoard(str(board_path))
+                    self.assertTrue(pcbnew.ImportSpecctraSES(board, str(Path(tmp) / (case + ".ses"))))
+                    board.BuildConnectivity()
+                    graph = board.GetConnectivity()
+                    pads = {p.GetParentFootprint().GetReference(): p for p in board.GetPads()}
+                    self.assertEqual(set(pads), {"U1", "U2"})
+                    peers = {p.m_Uuid.AsString() for p in graph.GetConnectedItems(pads["U1"])}
+                    self.assertEqual(pads["U2"].m_Uuid.AsString() in peers, joined)
+                    self.assertEqual(graph.GetUnconnectedCount(False), 0 if joined else 1)
+                    vias = [t for t in board.GetTracks() if t.GetClass() == "PCB_VIA"
+                            and t.GetPosition().y == -5_000_000]
+                    self.assertEqual(len(vias), 0 if case == "missing" else 1)
+                    for via in vias:
+                        self.assertTrue(via.IsOnLayer(pcbnew.In2_Cu))
+                        self.assertEqual(via.IsOnLayer(pcbnew.B_Cu), joined)
+
     def test_one_edge_per_cause_and_both_directions(self):
         reasons = [explain("A"), explain("B", reverse=3), dict(pad="C", kind="static"),
                    explain("D", 2), explain("E", 1), dict(pad="F", kind="not checked (time limit)"),
