@@ -215,6 +215,10 @@ struct ThermalDcBoard {
     std::vector<NetPadCurrent> pad_currents;
     std::vector<FixedTempBoundary> fixed_temps;
 
+    // Optional thermal mask. No heat crosses the edges of the board or a cutout.
+    std::vector<Vec2> thermal_outline_um;
+    std::vector<std::vector<Vec2>> thermal_cutouts_um;
+
     // Build copper geometry and physical stackup directly from a parsed KiCadPcb.
     static ThermalDcBoard from_kicad_pcb(const KiCadPcb& pcb);
 };
@@ -342,6 +346,7 @@ struct ThermalSolveResult {
 
     // Full L * nx * ny grid indexed as (layer * ny + iy) * nx + ix.
     std::vector<double> cell_temp_c;
+    std::vector<std::uint8_t> in_board;  // One plane. Empty for a rectangular domain.
 
     double temp_at(int layer, int ix, int iy) const;
     double sample_temp_c(int layer, Vec2 pos_um) const;

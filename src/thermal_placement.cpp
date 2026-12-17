@@ -708,6 +708,78 @@ double ThermalPlacementKernel::sample_local_k_norm(Vec2 pos_um) const {
 // build_thermal_placement_kernel
 // ---------------------------------------------------------------------------
 
+// Use one cell near the center of each occupied tile. The locations depend
+// only on the geometry. The part positions and powers do not select samples.
+static bool build_green_samples(ThermalPlacementKernel& kernel, const ThermalDcBoard& dc,
+                                const ThermalDcOptions& opt) {
+    kernel.zero_load = solve_thermal_steady(dc, opt);
+    if (!kernel.zero_load.ok) {
+        kernel.error = kernel.zero_load.error;
+        return false;
+    }
+    const auto& base = kernel.zero_load;
+    const auto& g = base.assumptions;
+    const auto plane = static_cast<std::size_t>(g.nx) * g.ny;
+    std::vector<double> load(base.cell_temp_c.size());
+    constexpr int tiles = 4;
+    for (int ty = 0; ty < tiles; ++ty) {
+        for (int tx = 0; tx < tiles; ++tx) {
+            const int x0 = g.nx * tx / tiles, x1 = g.nx * (tx + 1) / tiles;
+            const int y0 = g.ny * ty / tiles, y1 = g.ny * (ty + 1) / tiles;
+            double best = std::numeric_limits<double>::infinity();
+            std::size_t cell = plane;
+            Vec2 pos{};
+            for (int y = y0; y < y1; ++y) {
+                for (int x = x0; x < x1; ++x) {
+                    const auto i = static_cast<std::size_t>(y) * g.nx + x;
+                    if (!base.in_board[i]) continue;
+                    const double dx = x + 0.5 - 0.5 * (x0 + x1);
+                    const double dy = y + 0.5 - 0.5 * (y0 + y1);
+                    const double d2 = dx * dx + dy * dy;
+                    if (d2 >= best) continue;
+                    best = d2;
+                    cell = i;
+                    pos = {g.domain_um.x0 + (x + 0.5) * g.dx_um,
+                           g.domain_um.y0 + (y + 0.5) * g.dy_um};
+                }
+            }
+            if (cell == plane) continue;
+            for (int layer = 0; layer < g.num_layers; layer += std::max(1, g.num_layers - 1)) {
+                const auto i = static_cast<std::size_t>(layer) * plane + cell;
+                load[i] = 1.0;
+                auto unit = solve_thermal_steady(dc, opt, &load);
+                load[i] = 0.0;
+                if (!unit.ok) {
+                    kernel.error = unit.error;
+                    return false;
+                }
+                kernel.green_samples.push_back({pos, layer, std::move(unit)});
+            }
+        }
+    }
+    return true;
+}
+
+// Interpolate the boundary contribution only. Keep the local free-field response
+// at the actual source. Subtract the zero-load field once per unit impulse.
+static double green_correction(const ThermalPlacementKernel& kernel, PlacerSide source_side,
+                               PlacerSide observer_side, Vec2 source, Vec2 observer, double base) {
+    const int layer = side_to_layer(source_side, kernel.num_layers);
+    const int target = side_to_layer(observer_side, kernel.num_layers);
+    double sum = 0, weights = 0;
+    for (const auto& sample : kernel.green_samples) {
+        if (sample.layer != layer) continue;
+        const Vec2 d = source - sample.source_um;
+        const double w = 1.0 / std::max(1.0, dot(d, d));
+        const double unit = sample.response.sample_temp_c(target, observer);
+        const double direct = kernel.sample_rise_c_per_w(source_side, observer_side,
+                                                       observer - sample.source_um);
+        sum += w * (unit - base - direct);
+        weights += w;
+    }
+    return sum / weights;
+}
+
 ThermalPlacementKernel build_thermal_placement_kernel(
     const PlacerBoard& board,
     const ThermalPlacementCopperModel& copper,
@@ -727,6 +799,10 @@ ThermalPlacementKernel build_thermal_placement_kernel(
     }
 
     PreparedThermalDcModel prep = build_thermal_dc_model(domain, copper, options);
+    if (options.empirical_green) {
+        prep.board.thermal_outline_um = board.outline_um;
+        prep.board.thermal_cutouts_um = board.cutouts_um;
+    }
     const ThermalDcOptions dc_opt = make_dc_options(options);
 
     // Build an open-field uniform equivalent-copper reference board padded by >= 3 thermal
@@ -966,6 +1042,7 @@ ThermalPlacementKernel build_thermal_placement_kernel(
         kern.front_to_front[static_cast<std::size_t>(kern.center_iy) *
                                 static_cast<std::size_t>(rnx) +
                             static_cast<std::size_t>(kern.center_ix)];
+    if (options.empirical_green && !build_green_samples(kern, prep.board, dc_opt)) return kern;
     kern.ok = true;
     return kern;
 }
@@ -1062,6 +1139,9 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
     auto eval_range = [&](std::size_t i_begin, std::size_t i_end) {
         for (std::size_t i = i_begin; i < i_end; ++i) {
             const auto& pi = pre[i];
+            const bool empirical = !kernel.green_samples.empty();
+            const double base = empirical ? kernel.zero_load.sample_temp_c(
+                side_to_layer(pi.side, kernel.num_layers), pi.pos_um) : kernel.ambient_temp_c;
             double self_rise = 0.0;
             double neighbor_rise = 0.0;
 
@@ -1092,47 +1172,53 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
                     k_ij = sum_k * (1.0 / 9.0);
                 }
 
-                // Method-of-images Neumann (adiabatic edge) superposition across the board
-                // rectangle [x0, x1] x [y0, y1], automatically sized by the thermal healing
-                // length so finite-board boundary reflections and global energy balance converge.
-                const double bx0 = kernel.domain_um.x0;
-                const double bx1 = kernel.domain_um.x1;
-                const double by0 = kernel.domain_um.y0;
-                const double by1 = kernel.domain_um.y1;
-                const double blx = std::max(1.0, bx1 - bx0);
-                const double bly = std::max(1.0, by1 - by0);
-                const int mx_max = std::clamp(
-                    static_cast<int>(std::ceil(3.0 * kernel.decay_length_um / blx)), 2, 5);
-                const int my_max = std::clamp(
-                    static_cast<int>(std::ceil(3.0 * kernel.decay_length_um / bly)), 2, 5);
+                if (empirical) {
+                    const double correction_k = green_correction(
+                        kernel, pj.side, pi.side, pj.pos_um, pi.pos_um, base);
+                    k_ij = std::max(0.0, k_ij + correction_k);
+                } else {
+                    // Method-of-images Neumann (adiabatic edge) superposition across the board
+                    // rectangle [x0, x1] x [y0, y1], automatically sized by the thermal healing
+                    // length so finite-board boundary reflections and global energy balance converge.
+                    const double bx0 = kernel.domain_um.x0;
+                    const double bx1 = kernel.domain_um.x1;
+                    const double by0 = kernel.domain_um.y0;
+                    const double by1 = kernel.domain_um.y1;
+                    const double blx = std::max(1.0, bx1 - bx0);
+                    const double bly = std::max(1.0, by1 - by0);
+                    const int mx_max = std::clamp(
+                        static_cast<int>(std::ceil(3.0 * kernel.decay_length_um / blx)), 2, 5);
+                    const int my_max = std::clamp(
+                        static_cast<int>(std::ceil(3.0 * kernel.decay_length_um / bly)), 2, 5);
 
-                auto reflect_1d = [](double s, int m, double lo, double hi) -> double {
-                    if ((m & 1) == 0) {
-                        return s + static_cast<double>(m) * (hi - lo);
+                    auto reflect_1d = [](double s, int m, double lo, double hi) -> double {
+                        if ((m & 1) == 0) {
+                            return s + static_cast<double>(m) * (hi - lo);
+                        }
+                        return static_cast<double>(m + 1) * hi - static_cast<double>(m - 1) * lo - s;
+                    };
+
+                    double mirror_k = 0.0;
+                    for (int my = -my_max; my <= my_max; ++my) {
+                        const double iy_pos = reflect_1d(pj.pos_um.y, my, by0, by1);
+                        for (int mx = -mx_max; mx <= mx_max; ++mx) {
+                            if (mx == 0 && my == 0) continue;
+                            const double ix_pos = reflect_1d(pj.pos_um.x, mx, bx0, bx1);
+                            mirror_k += kernel.sample_rise_c_per_w(
+                                pj.side, pi.side, pi.pos_um - Vec2{ix_pos, iy_pos});
+                        }
                     }
-                    return static_cast<double>(m + 1) * hi - static_cast<double>(m - 1) * lo - s;
-                };
+                    k_ij += mirror_k;
 
-                double mirror_k = 0.0;
-                for (int my = -my_max; my <= my_max; ++my) {
-                    const double iy_pos = reflect_1d(pj.pos_um.y, my, by0, by1);
-                    for (int mx = -mx_max; mx <= mx_max; ++mx) {
-                        if (mx == 0 && my == 0) continue;
-                        const double ix_pos = reflect_1d(pj.pos_um.x, mx, bx0, bx1);
-                        mirror_k += kernel.sample_rise_c_per_w(
-                            pj.side, pi.side, pi.pos_um - Vec2{ix_pos, iy_pos});
+                    // On uneven-copper boards, modulate the local spreading excess above the
+                    // energy-conserving board average symmetrically by local sheet conductance.
+                    if (kernel.has_uneven_copper && kernel.board_avg_rise_c_per_w > 0.0) {
+                        const double ki_norm = kernel.sample_local_k_norm(pi.pos_um);
+                        const double kj_norm = kernel.sample_local_k_norm(pj.pos_um);
+                        const double inv_geom = 1.0 / std::sqrt(ki_norm * kj_norm);
+                        const double r_avg = kernel.board_avg_rise_c_per_w;
+                        k_ij = std::max(0.0, r_avg + (k_ij - r_avg) * inv_geom);
                     }
-                }
-                k_ij += mirror_k;
-
-                // On uneven-copper boards, modulate the local spreading excess above the
-                // energy-conserving board average symmetrically by local sheet conductance.
-                if (kernel.has_uneven_copper && kernel.board_avg_rise_c_per_w > 0.0) {
-                    const double ki_norm = kernel.sample_local_k_norm(pi.pos_um);
-                    const double kj_norm = kernel.sample_local_k_norm(pj.pos_um);
-                    const double inv_geom = 1.0 / std::sqrt(ki_norm * kj_norm);
-                    const double r_avg = kernel.board_avg_rise_c_per_w;
-                    k_ij = std::max(0.0, r_avg + (k_ij - r_avg) * inv_geom);
                 }
 
                 const double contrib = pj.power_w * k_ij;
@@ -1143,7 +1229,7 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
                 }
             }
 
-            const double kernel_rise = self_rise + neighbor_rise;
+            const double kernel_rise = self_rise + neighbor_rise + (base - kernel.ambient_temp_c);
             double pred_rise = std::max(0.0, kernel_rise + pi.residual_c);
             if (pi.theta_ja.has_value() && pi.power_w > 0.0) {
                 const double ja_rise = pi.power_w * (*pi.theta_ja) + neighbor_rise;
@@ -1224,6 +1310,10 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
         total_pen += 0.5 * options.limit_violation_weight * peak_lim;
     }
 
+    if (!std::isfinite(total_pen) || !std::isfinite(peak_all)) {
+        res.error = "non-finite thermal placement result";
+        return res;
+    }
     res.peak_rise_c = peak_all;
     res.peak_limited_rise_c = peak_lim;
     res.max_margin_violation_c = max_mviol;
@@ -1256,6 +1346,10 @@ ThermalSolveResult solve_placement_thermal_full(
     }
 
     PreparedThermalDcModel prep = build_thermal_dc_model(domain, copper, options);
+    if (options.empirical_green) {
+        prep.board.thermal_outline_um = board.outline_um;
+        prep.board.thermal_cutouts_um = board.cutouts_um;
+    }
     const int L = prep.board.stackup.num_layers();
     const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board);
     const std::vector<const ThermalPartSpec*> matched =

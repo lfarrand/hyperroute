@@ -1529,6 +1529,7 @@ DcNetSolveResult solve_dc_net_impl(
 }
 
 struct ThermalSystemCache {
+    std::vector<std::uint8_t> in_board;
     CsrMatrix A;
     std::vector<SymEdge> edges;
     std::vector<double> g_conv_top;
@@ -1657,6 +1658,37 @@ bool build_thermal_system(
         }
     }
 
+    const auto plane = static_cast<std::size_t>(nx) * ny;
+    if (!board.thermal_outline_um.empty() || !board.thermal_cutouts_um.empty()) {
+        auto valid_polygon = [](const std::vector<Vec2>& poly) {
+            return poly.size() >= 3 && std::all_of(poly.begin(), poly.end(), [](Vec2 p) {
+                return std::isfinite(p.x) && std::isfinite(p.y);
+            });
+        };
+        if (!valid_polygon(board.thermal_outline_um) ||
+            !std::all_of(board.thermal_cutouts_um.begin(), board.thermal_cutouts_um.end(), valid_polygon)) {
+            out_error = "invalid thermal boundary";
+            return false;
+        }
+        out.in_board.resize(plane);
+        for (int iy = 0; iy < ny; ++iy) {
+            for (int ix = 0; ix < nx; ++ix) {
+                const auto p = grid.cell_center_um(ix, iy);
+                bool inside = point_in_polygon(p, board.thermal_outline_um);
+                for (const auto& cut : board.thermal_cutouts_um)
+                    if (point_in_polygon(p, cut)) inside = false;
+                out.in_board[grid.cell_index(0, ix, iy)] = inside;
+            }
+        }
+        if (std::none_of(out.in_board.begin(), out.in_board.end(), [](auto v) { return v != 0; })) {
+            out_error = "no cell center is on the board";
+            return false;
+        }
+        std::erase_if(out.edges, [&](const SymEdge& e) {
+            return !out.in_board[e.u % plane] || !out.in_board[e.v % plane];
+        });
+    }
+
     // Outer-face convective film conductance to ambient.
     out.g_conv_top.assign(n_cells, 0.0);
     out.g_conv_bot.assign(n_cells, 0.0);
@@ -1676,7 +1708,10 @@ bool build_thermal_system(
     out.dir_mask.assign(n_cells, std::uint8_t{0});
     out.dir_theta.assign(n_cells, 0.0);
     for (const auto& ft : board.fixed_temps) {
-        if (ft.region_um.empty() || !std::isfinite(ft.temp_c)) continue;
+        if (ft.region_um.empty() || !std::isfinite(ft.temp_c)) {
+            out_error = "invalid fixed temperature boundary";
+            return false;
+        }
         const int l0 = (ft.layer < 0) ? 0 : std::clamp(ft.layer, 0, L - 1);
         const int l1 = (ft.layer < 0) ? (L - 1) : std::clamp(ft.layer, 0, L - 1);
         for (int l = l0; l <= l1; ++l) {
@@ -1689,6 +1724,16 @@ bool build_thermal_system(
                     }
                 }
             }
+        }
+    }
+
+    // Retain full grid indices. Isolate each exterior cell at ambient temperature.
+    if (!out.in_board.empty()) {
+        for (std::size_t i = 0; i < n_cells; ++i) {
+            if (out.in_board[i % plane]) continue;
+            out.dir_mask[i] = 1;
+            out.dir_theta[i] = 0;
+            out.g_conv_top[i] = out.g_conv_bot[i] = 0;
         }
     }
 
@@ -1718,12 +1763,17 @@ bool build_thermal_system(
                 const double cy1 = cy0 + grid.dy_um;
                 const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
                 const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0) {
+                if (ox > 0.0 && oy > 0.0 &&
+                    (out.in_board.empty() || out.in_board[grid.cell_index(0, ix, iy)])) {
                     cells.push_back(grid.cell_index(hs.layer, ix, iy));
                 }
             }
         }
         if (cells.empty()) {
+            if (!out.in_board.empty()) {
+                out_error = "heat source misses the board grid";
+                return false;
+            }
             const Vec2 c{
                 0.5 * (hs.footprint_um.x0 + hs.footprint_um.x1),
                 0.5 * (hs.footprint_um.y0 + hs.footprint_um.y1),
@@ -1760,11 +1810,16 @@ ThermalSolveResult solve_thermal_with_cache(
         return res;
     }
 
+    res.in_board = cache.in_board;
     std::vector<double> q_total(n_cells, 0.0);
     double q_in = 0.0;
     for (std::size_t i = 0; i < n_cells; ++i) {
         double qi = cache.part_power_w[i];
         if (extra_cell_power_w != nullptr) qi += (*extra_cell_power_w)[i];
+        if (qi != 0 && !cache.in_board.empty() && !cache.in_board[i % cache.in_board.size()]) {
+            res.error = "heat input outside the board";
+            return res;
+        }
         q_total[i] = qi;
         q_in += qi;
         if (!std::isfinite(q_in)) {
@@ -1832,6 +1887,7 @@ ThermalSolveResult solve_thermal_with_cache(
                     return res;
                 }
                 res.cell_temp_c[idx] = tc;
+                if (!cache.in_board.empty() && !cache.in_board[grid.cell_index(0, ix, iy)]) continue;
                 if (tc < min_t) min_t = tc;
                 if (tc > max_t) {
                     max_t = tc;
@@ -2199,6 +2255,21 @@ double ThermalSolveResult::sample_temp_c(int layer, Vec2 pos_um) const {
     const int iy1 = std::min(iy0 + 1, assumptions.ny - 1);
     const double tx = cx - static_cast<double>(ix0);
     const double ty = cy - static_cast<double>(iy0);
+    if (!in_board.empty()) {
+        // Renormalize the weights near an insulated edge.
+        double sum = 0, weight = 0;
+        auto add = [&](int x, int y, double w) {
+            if (in_board[static_cast<std::size_t>(y) * assumptions.nx + x]) {
+                sum += w * temp_at(layer, x, y);
+                weight += w;
+            }
+        };
+        add(ix0, iy0, (1 - tx) * (1 - ty));
+        add(ix1, iy0, tx * (1 - ty));
+        add(ix0, iy1, (1 - tx) * ty);
+        add(ix1, iy1, tx * ty);
+        return weight > 0 ? sum / weight : assumptions.ambient_c;
+    }
     const double t00 = temp_at(layer, ix0, iy0);
     const double t10 = temp_at(layer, ix1, iy0);
     const double t01 = temp_at(layer, ix0, iy1);
@@ -2863,7 +2934,8 @@ ThermalDcReport solve_coupled_thermal_dc(
                 const double cy1 = cy0 + grid.dy_um;
                 const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
                 const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0) {
+                if (ox > 0.0 && oy > 0.0 &&
+                    (last_th.in_board.empty() || last_th.in_board[grid.cell_index(0, ix, iy)])) {
                     const double tc = last_th.temp_at(hs.layer, ix, iy);
                     t_sum += tc;
                     if (tc > t_max) t_max = tc;

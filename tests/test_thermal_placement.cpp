@@ -824,3 +824,85 @@ TEST_CASE("Thermal placement: Spearman rank correlation, options, back-side, the
                         .ok);
     }
 }
+
+TEST_CASE("The thermal mask removes conduction and convection at a cutout", "[thermal_placement][item96]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 10000, 8000};
+    b.thermal_outline_um = make_rect_board("mask", 10, 8).outline_um;
+    b.thermal_cutouts_um = {{{4000, 2000}, {6000, 2000}, {6000, 6000}, {4000, 6000}}};
+    b.stackup = ThermalDcStackup::make_uniform(1);
+    b.heat_sources.push_back({"U1", 0, b.domain_um, 0.072});
+    ThermalDcOptions opt;
+    opt.cell_size_um = 1000;
+    const auto t = solve_thermal_steady(b, opt);
+    REQUIRE(t.ok);
+    // The 72 active cells each lose 1 mW from two faces at 10 W/(m^2 K).
+    CHECK(t.max_rise_c == Catch::Approx(50));
+    CHECK(t.min_temp_c == Catch::Approx(75));
+    CHECK(t.sample_temp_c(0, {4000, 3000}) == Catch::Approx(75));
+    CHECK(t.temp_at(0, 4, 3) == 25);
+    CHECK(t.energy_balance_rel_err < 1e-9);
+    std::vector<double> load(80);
+    load[34] = 1;
+    CHECK_FALSE(solve_thermal_steady(b, opt, &load).ok);
+    b.heat_sources[0].footprint_um = {4100, 2100, 5900, 5900};
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    b.thermal_cutouts_um[0].clear();
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+}
+
+TEST_CASE("Empirical Green functions reduce probe error on irregular boards", "[thermal_placement][item96]") {
+    for (bool sink : {false, true}) {
+        auto b = make_rect_board("synthetic", 60, 50);
+        ThermalPlacementCopperModel copper;
+        if (sink) {
+            copper.fixed_temps.push_back({-1, {0, 0, 6000, 20000}, 25});
+        } else {
+            b.outline_um = {{0, 0}, {60000, 0}, {60000, 20000}, {24000, 20000},
+                            {24000, 50000}, {0, 50000}};
+            b.cutouts_um = {{{8000, 20000}, {14000, 20000}, {14000, 30000}, {8000, 30000}}};
+        }
+        b.parts = {make_part("U1", 17, 11, 1, 1), make_part("U2", 43, 9, 1, 1, false, PlacerSide::Back),
+                   make_part("P1", 7, 9, 1, 1), make_part("P2", 17, 39, 1, 1),
+                   make_part("P3", 53, 15, 1, 1)};
+        std::vector<ThermalPartSpec> specs(2);
+        specs[0].ref = "U1";
+        specs[0].power_w = 1;
+        specs[1].ref = "U2";
+        specs[1].power_w = 0.5;
+        ThermalPlacementOptions opt;
+        opt.thermal_cell_size_um = 1000;
+        const auto mirror = build_thermal_placement_kernel(b, copper, opt);
+        REQUIRE(mirror.ok);
+        opt.empirical_green = true;
+        const auto green = build_thermal_placement_kernel(b, copper, opt);
+        INFO(green.error);
+        REQUIRE(green.ok);
+        REQUIRE(green.green_samples.size() >= 4);
+        const auto full = solve_placement_thermal_full(b, specs, copper, opt);
+        REQUIRE(full.ok);
+        CHECK(full.energy_balance_rel_err < 1e-6);
+        if (sink) CHECK(full.q_dirichlet_w > 0);
+        else CHECK(full.temp_at(0, 45, 35) == 25);
+
+        // Use one full solution for both errors. No periodic residual enters either estimate.
+        const auto a = compute_full_solver_correction(b, specs, mirror, copper, opt);
+        const auto c = compute_full_solver_correction(b, specs, green, copper, opt);
+        REQUIRE(a.valid);
+        REQUIRE(c.valid);
+        CHECK(a.full_rise_c == c.full_rise_c);
+        CAPTURE(sink, full.max_rise_c, full.energy_balance_rel_err, a.rms_error_c, c.rms_error_c,
+                a.max_abs_error_c, c.max_abs_error_c, a.kernel_rise_c, c.kernel_rise_c, c.full_rise_c);
+        CHECK(c.rms_error_c < a.rms_error_c);
+        CHECK(c.max_abs_error_c < a.max_abs_error_c);
+        const auto first = evaluate_thermal_superposition(b, specs, green, opt);
+        opt.threads = 4;
+        std::reverse(b.parts.begin(), b.parts.end());
+        const auto second = evaluate_thermal_superposition(b, specs, green, opt);
+        REQUIRE(first.ok);
+        REQUIRE(second.ok);
+        CHECK(first.deterministic_hash == second.deterministic_hash);
+        CHECK(first.thermal_penalty == second.thermal_penalty);
+        CHECK(first.peak_rise_c == second.peak_rise_c);
+    }
+}
