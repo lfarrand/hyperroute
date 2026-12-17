@@ -196,6 +196,89 @@ Exit codes:
 - `1`: error; nothing was written.
 - `64`: bad command line.
 
+### Check or change a native board
+
+Use one operation per command. With no `--report`, HyperRoute writes JSON to stdout.
+Only the pair tuner and the pin swap operation accept `--output`. Omit it for a preview.
+Give each output a separate name. HyperRoute checks for aliases of the board, its project,
+its rules, the cache and other outputs. It writes each file through a temporary file in
+the same directory. If the operation refuses a change, it returns 2 and writes the reason
+in the report. It keeps the old output board.
+
+```text
+hyperroute --input bank.kicad_pcb --tune-diff-pair DP --output tuned.kicad_pcb --report skew.json
+hyperroute --input bank.kicad_pcb --pin-swap U1:3,4 --output swapped.kicad_pcb --report pins.json
+hyperroute --input bank.kicad_pcb --infer-currents --report estimates.json
+hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
+```
+
+- `--tune-diff-pair NAME` uses the pair declaration or a pair found by name.
+  The tuner keeps a pair that meets the limits. The default length limit is 50 µm.
+- `--pin-swap REF:PAD,PAD` permits swaps only within the specified group.
+  Repeat the option for separate groups. Use each pad only once. The router refuses
+  power pins and pads with routed copper. Use the report to update the schematic.
+  Run the design rule check in KiCad 10.0.9 before you use the changed board.
+- `--infer-currents` reports current bounds, power estimates and unknown values.
+  Check the assumptions before you use the estimates to select track widths.
+- `--part-data CACHE` reads a local version 1 part cache. The JSON result has a query
+  for each distinct part and a copy of each matching record. A missing key differs
+  from a stored negative result (`not_found`). The operation makes no network requests.
+
+### Select routing options
+
+```text
+hyperroute --input board.dsn --output board.ses --pcb-in board.kicad_pcb --protect-nets "USB_*,GND" --edge-pad-windows --report route.json
+hyperroute --input board.dsn --output trial.ses --via-span F.Cu:In1.Cu:micro:250:100 --self-check --no-wide-batch --yield-stop-exp 40000000
+```
+
+- `--protect-nets LIST` keeps existing copper and prevents new routes and planes on
+  those nets. Protection takes priority over `--reroute-nets` and `--drop-dangling`.
+  Use comma-separated patterns or `@FILE` with one pattern on each line. The match
+  ignores case. Use `*` for any sequence, `?` for one character or `re:` for a regular
+  expression. Do not combine protection with session replacement, teardrops or hygiene repair.
+- `--normalize-existing` requires `--pcb-in`. It aligns nearby wire ends on the same
+  net and adds vertices at T-junctions before routing. With `--pcb-in`, `--protect-nets`
+  also starts this step for unprotected wires. A standard run keeps the input vertices.
+- `--edge-pad-windows` permits a short track to enter an edge finger or a castellated
+  pad on its own net and layer. The exception stops at the local pad window.
+  The same clearance rules continue to apply to vias, other nets and cutouts.
+- `--via-span FROM:TO:KIND[:DIAMETER_UM:DRILL_UM]` uses the DSN layer names.
+  Use `through` for the full stack, `blind` for an outer layer to an inner layer,
+  `buried` between inner layers or `micro` between adjacent layers.
+  Give the copper diameter and drill diameter in micrometres. For a partial span,
+  omit both sizes only if the DSN has one via with known dimensions.
+  A through rule sets minimum sizes for the assigned via. Each partial span adds
+  a via and enables `--allow-partial-vias`. Repeat the option for different spans.
+  Check the permitted drill pairs with the fabricator before you select them.
+- `--self-check` compares the routing data with a separate calculation.
+  It writes the check and failure counts to stderr and to `--report`.
+  A failure stops the final session write.
+- `--yield-stop-exp N` sets the expansion limit for sequential negotiation
+  (`--no-wide-batch`). From pass 10, the router checks four passes at a time.
+  The default is 40000000 expansions per conflict removed. Use 0 to disable this stop.
+
+### Set plane and decoupling limits in a plan
+
+In a version 1 plan, set `allow_split_planes` to `false` in the `auto_planes`
+stage for one net per plane layer. Give each layer only one explicit net.
+The planner and the router use the same setting. The default is `true`.
+
+Use the following example for a `verify` stage. The values are distances in millimetres.
+
+```json
+{
+  "id": "check",
+  "stage": "verify",
+  "params": {"decoupling_mm_by_class": {"Core": 1.25, "PLL": 2, "Bulk": 20}}
+}
+```
+
+Use `--plan plan.json --pcb-in board.kicad_pcb --audit-json audit.json` for the audit.
+Add `--input board.dsn --output board.ses` to audit after routing. HyperRoute reads
+the net classes from the companion `.kicad_pro` file. The shortest matching limit from
+the enabled stages applies to both straight distances and routed paths. A supply net
+without a matching class keeps the global limits. The audit reports the limit for each finding.
+
 ## Re-route after a change
 
 When the board already has tracks (the DSN's wiring), the router keeps them and routes only

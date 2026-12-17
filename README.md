@@ -135,7 +135,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--strict-sizes` | on | Explicitly enforce strict board and `.kicad_dru` track/clearance/via sizes with zero fab-floor escalation (default; conflicts with `--fab-tier`). |
 | `--max-iterations N` | 20 (40 with `--no-wide-batch`) | Negotiation passes. |
 | `--self-check` | off | Compare the routing data in memory with a new calculation. Show counts on stderr and in the JSON report. A difference stops the final write. |
-| `--yield-stop-exp N` | 40000000 | Set the maximum expansions per conflict removed over four passes, from pass 10. Use 0 to disable this stop. |
+| `--yield-stop-exp N` | 40000000 | With `--no-wide-batch`, set the maximum expansions per conflict removed over four passes, from pass 10. Use 0 to disable this stop. |
 | `--protect-nets LIST` | | Protect nets from routing, removal and plane assignment. Use comma-separated patterns or `@FILE`. With `--pcb-in`, the router also normalizes other wires. |
 | `--normalize-existing` | off | With `--pcb-in`, align wire ends and split T-junctions on the input copper before routing. |
 | `--edge-pad-windows` | off | Permit track access at an edge pad only on its net and layer. Vias and cutouts keep the full clearance. |

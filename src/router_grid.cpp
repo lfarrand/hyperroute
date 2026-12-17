@@ -979,7 +979,8 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
         }
 
         for (const auto& [ni, plist] : planes_by_net) {
-            if (plans_[ni].not_selected && !opt_.protected_nets.empty()) continue;
+            if (std::find(opt_.protected_nets.begin(), opt_.protected_nets.end(), work_.nets[ni].name) !=
+                opt_.protected_nets.end()) continue;
             std::set<int> distinct_layers;
             for (const Plane* pl : plist) distinct_layers.insert(pl->layer);
             if (distinct_layers.size() < 2) continue;
@@ -1446,6 +1447,10 @@ void GridRouter::plan_nets() {
     off_board_pads_.clear();
     pad_place_.assign(b_.pads.size(), PadPlace::OnBoard);
     for (std::size_t i = 0; i < b_.pads.size(); ++i) pad_place_[i] = b_.pad_place(b_.pads[i]);
+    if (opt_.edge_pad_windows) {
+        for (const auto& window : detail::edge_pad_outline_windows(b_, opt_.edge_clearance_um))
+            if (pad_place_[window.pad] == PadPlace::AcrossEdge) pad_place_[window.pad] = PadPlace::OnBoard;
+    }
     for (std::size_t i = 0; i < b_.nets.size(); ++i) {
         const Net& n = b_.nets[i];
         NetPlan& p = plans_[i];
@@ -2730,6 +2735,10 @@ bool GridRouter::plan_no_terminal_pad_access() {
                             sx_step *= 0.5;
                             sy_step *= 0.5;
                         }
+                        // The grid keeps full edge clearance. Check a short stub from the pad
+                        // center with the exact window. A corner cannot contain the full track.
+                        if (opt_.edge_pad_windows && best_margin < -1e-6 && inside_pad(pad.pos))
+                            search_from_tip(pad.pos, kCardFirst.data(), 8, /*is_interior=*/true);
                         if (best_margin >= -1e-6) {
                             search_from_tip(best_int, kCardFirst.data(), 8, /*is_interior=*/true);
                             if (inside_pad(pad.pos) && norm(pad.pos - best_int) > 1e-3 &&

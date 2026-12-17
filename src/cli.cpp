@@ -84,7 +84,8 @@ Options:
                          they can't otherwise reach (default 1000, 0 = off)
   --max-iterations N     negotiation passes (default 20; 40 with --no-wide-batch)
   --self-check           Compare the cached routing data with a new calculation. Report failures.
-  --yield-stop-exp N     Set the limit on expansions per conflict removed (40000000, 0 disables it).
+  --yield-stop-exp N     With --no-wide-batch, limit expansions per conflict removed.
+                         The default is 40000000. Use 0 to disable this stop.
   --via-span SPEC        Add FROM:TO:KIND[:DIAMETER_UM:DRILL_UM]. Repeat for each layer pair.
                          Use through, blind, buried or micro. This enables --allow-partial-vias.
   --protect-nets LIST    Keep the copper on these nets. Use comma-separated patterns or @FILE.
@@ -354,7 +355,11 @@ bool same_file(const fs::path& a, const fs::path& b) {
         fs::path c = fs::weakly_canonical(p, e);
         return e ? fs::absolute(p, e).lexically_normal() : c;
     };
+#ifdef _WIN32
+    return _wcsicmp(norm_path(a).c_str(), norm_path(b).c_str()) == 0;
+#else
     return norm_path(a) == norm_path(b);
+#endif
 }
 
 // Create a new file for writing; fails if the name already exists (C11 "x" mode).
@@ -731,7 +736,12 @@ struct NativeAction {
             if (comma == std::string::npos) break;
             start = comma + 1;
         }
-        if (group.pads.size() < 2) return false;
+        if (group.pads.size() < 2 || group.ref.find_first_of(" \t\r\n,") != std::string::npos) return false;
+        for (const auto& other : groups) {
+            if (other.ref != group.ref) continue;
+            for (const auto& pad : group.pads)
+                if (std::find(other.pads.begin(), other.pads.end(), pad) != other.pads.end()) return false;
+        }
         groups.push_back(std::move(group));
         return true;
     }
@@ -2356,6 +2366,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         return run_native_action(native, input, output, report, out, err);
     }
+    if (!protection.protected_nets.empty() && (add_teardrops || repair_hygiene || !opt.initial_session.empty())) {
+        err << "error: --protect-nets cannot protect copper during session replacement or board repair.\n";
+        return kExitUsage;
+    }
     if (normalize && pcb_in.empty()) {
         err << "error: --normalize-existing needs --pcb-in.\n";
         return kExitUsage;
@@ -3208,7 +3222,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         const auto locked = [&](const std::string& name) { return protection.net_protected(name); };
         std::erase_if(opt.reroute_nets, locked);
-        std::erase_if(opt.net_currents, [&](const auto& spec) { return locked(spec.net); });
+        if (std::any_of(opt.net_currents.begin(), opt.net_currents.end(), [&](const auto& spec) { return locked(spec.net); })) {
+            err << "error: A current specification applies to a protected net. Remove the conflict.\n";
+            return kExitUsage;
+        }
     }
     if (opt.obstacle_zones && pcb_in_doc && board.planes.empty()) {
         for (const KiCadZone& kz : pcb_in_doc->zones) {
