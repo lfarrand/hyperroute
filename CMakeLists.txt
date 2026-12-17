@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
 option(KR_NATIVE_GPU "Build the experimental native GPU router and vendor modules (plan item 19)" OFF)
+option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 84)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
@@ -176,6 +177,9 @@ target_link_libraries(hyperroute PRIVATE kr_core)
 if(KR_NATIVE_GPU)
   add_subdirectory(experiments/native_gpu)
 endif()
+if(KR_GPU2_SCREEN)
+  add_subdirectory(experiments/gpu_bga)
+endif()
 
 if(KR_LTO OR NOT KR_PGO STREQUAL "OFF")
   # MSVC's profile-guided build needs whole-program optimisation; for the others it is what the
@@ -259,6 +263,13 @@ install(TARGETS hyperroute RUNTIME DESTINATION bin)
 
 if(KR_BUILD_TESTS)
   enable_testing()
+  if(KR_GPU2_SCREEN)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME gpu2_scores COMMAND kr_gpu2_screen --scores)
+    add_test(NAME gpu2_synthetic COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/experiments/gpu_bga/check.py" "$<TARGET_FILE:kr_gpu2_screen>"
+      "${CMAKE_CURRENT_BINARY_DIR}/gpu2-boards")
+  endif()
   if(KR_NATIVE_GPU)
     add_test(NAME native_gpu_deferred COMMAND hr_gpu_check --deferred)
     set_tests_properties(native_gpu_deferred PROPERTIES ENVIRONMENT "HR_GPU_DEFER_INIT=1;HR_GPU_ENGINE=auto")
