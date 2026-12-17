@@ -14,12 +14,13 @@
 //    ("simulation, not validated against a measurement") together with the
 //    exact film coefficient, ambient temperature, layer copper thicknesses,
 //    and via barrel plating thickness used.
-//  * All linear solves (Jacobi-preconditioned Conjugate Gradient) and flow
+//  * All linear solves (Jacobi or multigrid PCG) and flow
 //    solves (Dinic's max-flow with fixed-point int64_t capacities) execute
 //    in strict deterministic index order with no floating-point contraction
 //    dependence, producing byte-identical outputs across runs and thread counts.
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -214,6 +215,10 @@ struct ThermalDcBoard {
     std::vector<NetPadCurrent> pad_currents;
     std::vector<FixedTempBoundary> fixed_temps;
 
+    // Optional thermal mask. No heat crosses the edges of the board or a cutout.
+    std::vector<Vec2> thermal_outline_um;
+    std::vector<std::vector<Vec2>> thermal_cutouts_um;
+
     // Build copper geometry and physical stackup directly from a parsed KiCadPcb.
     static ThermalDcBoard from_kicad_pcb(const KiCadPcb& pcb);
 };
@@ -244,6 +249,12 @@ struct ThermalDcOptions {
 
     // Whether solve_coupled_thermal_dc also runs find_current_bottleneck per active net.
     bool compute_bottlenecks = true;
+
+    // These options leave the grid limit and the default Jacobi method intact.
+    bool geometric_multigrid = false;
+    bool project_diagonal_tracks = false;
+    // The solver checks this function before assembly and at each PCG iteration.
+    std::function<bool()> cancelled = {};
 };
 
 // ---------------------------------------------------------------------------
@@ -299,7 +310,8 @@ struct DcNetSolveResult {
     bool max_j_in_via = false;
 
     int pcg_iters = 0;
-    double pcg_rel_residual = 0.0;
+    double pcg_rel_residual = 0.0;  // True norm of b - Ax relative to b.
+    int multigrid_levels = 0;
     int active_cells = 0;
 
     std::vector<DcPadResult> pads;
@@ -329,10 +341,12 @@ struct ThermalSolveResult {
     double energy_balance_rel_err = 0.0;
 
     int pcg_iters = 0;
-    double pcg_rel_residual = 0.0;
+    double pcg_rel_residual = 0.0;  // True norm of b - Ax relative to b.
+    int multigrid_levels = 0;
 
     // Full L * nx * ny grid indexed as (layer * ny + iy) * nx + ix.
     std::vector<double> cell_temp_c;
+    std::vector<std::uint8_t> in_board;  // One plane. Empty for a rectangular domain.
 
     double temp_at(int layer, int ix, int iy) const;
     double sample_temp_c(int layer, Vec2 pos_um) const;
@@ -422,6 +436,10 @@ struct ThermalDcReport {
     std::string disclaimer = kThermalDcDisclaimer;
     ThermalDcAssumptions assumptions;
 
+    int max_pcg_iters = 0;
+    int max_coupling_iters = 0;
+    bool geometric_multigrid = false;
+    bool project_diagonal_tracks = false;
     int coupling_iters = 0;
     double final_coupling_delta_c = 0.0;
 

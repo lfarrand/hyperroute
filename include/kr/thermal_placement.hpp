@@ -101,6 +101,9 @@ struct ThermalPlacementOptions {
 
     // Deterministic worker thread count (1t == 4t == 8t bit-identical).
     int threads = 1;
+
+    // Use the board outline, cutouts and fixed temperatures for the response samples.
+    bool empirical_green = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -143,6 +146,14 @@ struct ThermalPlacementKernel {
     std::vector<double> front_to_back;
     std::vector<double> back_to_front;
     std::vector<double> back_to_back;
+
+    struct GreenSample {
+        Vec2 source_um;
+        int layer;
+        ThermalSolveResult response;
+    };
+    ThermalSolveResult zero_load;
+    std::vector<GreenSample> green_samples;
 
     // Deterministic bilinear lookup with smooth healing-length far-field decay (C/W).
     double sample_rise_c_per_w(PlacerSide source_side, PlacerSide observer_side,
