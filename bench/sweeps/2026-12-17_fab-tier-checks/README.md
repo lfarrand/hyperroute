@@ -20,7 +20,7 @@ partial run.
 
 ## Additional checks on 17 December 2026
 
-The [results](checks.json) now include 107 of 116 checks. The
+The [results](checks.json) now include 113 of 116 checks. The
 [error list](findings.jsonl) gives the KiCad description and the affected nets
 for each new error. Each row keeps the KiCad signature. Some reports stop at
 199 track width errors or 499 clearance errors. The counts apply to the errors
@@ -34,6 +34,17 @@ errors on that result.
 Three standard results and four advanced results failed the separate class
 width check on the `fb_t2q_*` boards. KiCad gave no new DRC errors on those
 seven results. The project gate rejects them.
+
+| Tier | Boards | Complete and clean | Incomplete | Failed | New KiCad errors |
+|---|---:|---:|---:|---:|---:|
+| Strict | 29 | 15 | 14 | 0 | 0 |
+| Standard | 29 | 15 | 2 | 12 | 3,002 |
+| Advanced | 29 | 15 | 1 | 13 | 3,348 |
+| HDI | 26 | 15 | 2 | 9 | 2,800 |
+
+The table excludes the HDI results for `ulx3s`, `haasoscope_pro_max_test` and
+`video`. A failure takes priority over an incomplete route.
+The 15 complete boards gave identical session bytes under all four settings.
 
 The retained [PR #263 files](../2026-12-16_open-connection-ledger/README.md#replay)
 supply the strict sessions and the first 28 tier results. I used the same

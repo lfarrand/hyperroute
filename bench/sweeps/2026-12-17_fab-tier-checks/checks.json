@@ -150,6 +150,165 @@
   "class_width_issues": []
  },
  {
+  "board": "interf_u",
+  "suite": "demos",
+  "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+  "rules_sha256": {
+   ".kicad_pro": "6ec86bdd3ffc65ab45bf158a991fcea421b472da3022ce90979f31e98d76e379",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
+  "ses_sha256": "8bdd6ff1d190b467f004c3a0b63666c2ee0a63155e8a92ffee21c8e2118945f7",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "6fb00ae5d87722a0ad592f381e0e9f6a443c6038f6cc386dc890a429cba8604e",
+  "routed_drc_sha256": "ca0dd9162090c8d791c34c2ff50a77718b0974115c76136b17ae2dedc6c6eee7",
+  "router_exit": 0,
+  "score": {
+   "connections": 200,
+   "routed": 200,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {
+   "track_width": 48
+  },
+  "requested_tier": "standard",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "/DONE": {
+    "width": [
+     400,
+     127
+    ],
+    "clearance": [
+     254,
+     127
+    ]
+   },
+   "/PC-A5": {
+    "width": [
+     400,
+     127
+    ],
+    "clearance": [
+     254,
+     127
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
+  "board": "interf_u",
+  "suite": "demos",
+  "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+  "rules_sha256": {
+   ".kicad_pro": "6ec86bdd3ffc65ab45bf158a991fcea421b472da3022ce90979f31e98d76e379",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
+  "ses_sha256": "8ea99dd90210506aa1bdccf797b03dee8eaa48d9288c3cc191ecb21ffa020dc8",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "2968c104a2216ae0e2d0d51b3d6c53ba9015fda087496ab6a2ff168629881512",
+  "routed_drc_sha256": "61435c33e955ca2429da59231e524099a86f7ce51e6260eb9e6b865278d3c0f4",
+  "router_exit": 0,
+  "score": {
+   "connections": 200,
+   "routed": 200,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {
+   "track_width": 39
+  },
+  "requested_tier": "advanced",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "/DONE": {
+    "width": [
+     400,
+     90
+    ],
+    "clearance": [
+     254,
+     90
+    ]
+   },
+   "/PC-A5": {
+    "width": [
+     400,
+     90
+    ],
+    "clearance": [
+     254,
+     90
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
+  "board": "interf_u",
+  "suite": "demos",
+  "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+  "rules_sha256": {
+   ".kicad_pro": "6ec86bdd3ffc65ab45bf158a991fcea421b472da3022ce90979f31e98d76e379",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
+  "ses_sha256": "e8cdb33ef88cd2b01307d7511d15569879fe611156a36d70f510ed9bc0c502c3",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "c2c1599aeb1cdf5f2d7fd6a1295dc47d2de72023a515565985151604e327277d",
+  "routed_drc_sha256": "429a1f6d81b6de2258636b5feb44cef2bee0e82b3d6a52db6750996bb015004b",
+  "router_exit": 0,
+  "score": {
+   "connections": 200,
+   "routed": 200,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "errors": {
+   "track_width": 37
+  },
+  "requested_tier": "hdi",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "/DONE": {
+    "width": [
+     400,
+     75
+    ],
+    "clearance": [
+     254,
+     75
+    ]
+   },
+   "/PC-A5": {
+    "width": [
+     400,
+     75
+    ],
+    "clearance": [
+     254,
+     75
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
   "board": "pic_programmer",
   "suite": "demos",
   "source_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
@@ -292,6 +451,162 @@
   },
   "errors": {},
   "requested_tier": "none",
+  "original_kicad_drc": "passed",
+  "routing_rules": "strict",
+  "verdict": "incomplete",
+  "exit_code": 2,
+  "changes_um": {},
+  "class_width_issues": []
+ },
+ {
+  "board": "StickHub",
+  "suite": "demos",
+  "source_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+  "rules_sha256": {
+   ".kicad_pro": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+  "ses_sha256": "487ab4e81afd9c0fe4f85cd213b53720679de34b36af66d15634921ea79a55b2",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "678fd145d4e4c656fd5d1be8440c6685c497bdf669c25212a88884f8f2be9084",
+  "routed_drc_sha256": "012f35935d53bde455fa6c18ba003aa507c32bf1521a454d504180d49be9a947",
+  "router_exit": 2,
+  "score": {
+   "connections": 226,
+   "routed": 225,
+   "unconnected": 1,
+   "percent": 99.56,
+   "off_board": 0
+  },
+  "errors": {
+   "track_width": 26
+  },
+  "requested_tier": "standard",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "+1V8": {
+    "width": [
+     150,
+     127
+    ],
+    "clearance": [
+     150,
+     127
+    ]
+   },
+   "/U3D-": {
+    "width": [
+     150,
+     127
+    ],
+    "clearance": [
+     150,
+     127
+    ]
+   },
+   "/U7D-": {
+    "width": [
+     150,
+     127
+    ],
+    "clearance": [
+     150,
+     127
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
+  "board": "StickHub",
+  "suite": "demos",
+  "source_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+  "rules_sha256": {
+   ".kicad_pro": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+  "ses_sha256": "ad5dd7b9addc8a33691193811d4ce1696e01fb958a99877396cda4cf163a0a00",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "b1055869f35d62392150038c8ddd89e84bbd958363e44fd1a2874c492d81f850",
+  "routed_drc_sha256": "57fb3f8cf22f765f42bc7e95168e8ba3e3e6c0083d33c89f2465edd685a581b5",
+  "router_exit": 2,
+  "score": {
+   "connections": 226,
+   "routed": 224,
+   "unconnected": 2,
+   "percent": 99.12,
+   "off_board": 0
+  },
+  "errors": {
+   "track_width": 25
+  },
+  "requested_tier": "advanced",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "+1V8": {
+    "width": [
+     150,
+     90
+    ],
+    "clearance": [
+     150,
+     90
+    ]
+   },
+   "/U3D-": {
+    "width": [
+     150,
+     90
+    ],
+    "clearance": [
+     150,
+     90
+    ]
+   },
+   "/U7D-": {
+    "width": [
+     150,
+     90
+    ],
+    "clearance": [
+     150,
+     90
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
+  "board": "StickHub",
+  "suite": "demos",
+  "source_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+  "rules_sha256": {
+   ".kicad_pro": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+  "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "7ee9de4f8dce2a74124e46a52c9cc3872909bed561bd8aab7f24423717d642a2",
+  "routed_drc_sha256": "99fb2c00a5cf44afa80250a9b8b5b208fc225f98a8069dc422c607c476130a33",
+  "router_exit": 2,
+  "score": {
+   "connections": 226,
+   "routed": 222,
+   "unconnected": 4,
+   "percent": 98.23,
+   "off_board": 0
+  },
+  "errors": {},
+  "requested_tier": "hdi",
   "original_kicad_drc": "passed",
   "routing_rules": "strict",
   "verdict": "incomplete",
