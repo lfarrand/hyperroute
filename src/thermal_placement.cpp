@@ -1095,8 +1095,16 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
     };
 
     std::map<std::string_view, std::size_t> corr_idx_by_ref;
-    if (correction != nullptr && correction->valid &&
-        correction->canonical_refs.size() == correction->residual_c.size()) {
+    if (correction != nullptr && correction->valid) {
+        auto finite = [](const std::vector<double>& values) {
+            return std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); });
+        };
+        if (correction->canonical_refs.size() != correction->residual_c.size() ||
+            !finite(correction->residual_c) || !finite(correction->full_rise_c) ||
+            !finite(correction->kernel_rise_c)) {
+            res.error = "invalid thermal correction";
+            return res;
+        }
         for (std::size_t k = 0; k < correction->canonical_refs.size(); ++k) {
             corr_idx_by_ref.emplace(correction->canonical_refs[k], k);
         }
@@ -1296,7 +1304,9 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
     bool any_limited = false;
     for (std::size_t i = 0; i < n; ++i) {
         const auto& ev = res.parts[i];
-        if (!std::isfinite(ev.kernel_rise_c) || !std::isfinite(ev.predicted_temp_c)) {
+        if (!std::isfinite(ev.kernel_rise_c) || !std::isfinite(ev.predicted_temp_c) ||
+            !std::isfinite(ev.full_solver_temp_c) || !std::isfinite(ev.margin_violation_c) ||
+            !std::isfinite(ev.limit_violation_c)) {
             res.error = "non-finite part temperature";
             return res;
         }
@@ -1432,6 +1442,7 @@ FullSolveCorrection compute_full_solver_correction(
 
     corr.max_abs_error_c = max_err;
     corr.rms_error_c = (n > 0) ? std::sqrt(sum_sq / static_cast<double>(n)) : 0.0;
+    if (!std::isfinite(corr.rms_error_c) || !std::isfinite(corr.max_abs_error_c)) return corr;
     corr.full_solve_count = prior_solve_count + 1;
     corr.valid = true;
     return corr;

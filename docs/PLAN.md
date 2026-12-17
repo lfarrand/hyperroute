@@ -1096,7 +1096,7 @@ item's work can be done on a cloud machine.
 | 93 | Power-plane and closed-loop copper escalation hardening | VM, PC | power_planes, place_route_loop, current_sizing, existing, tests | 17, 49, 68 | open |
 | 94 | Post-smoothing clear-path recovery, regional GND co-negotiation, KiCad 10.0.9 escape parity and negotiable escape lanes | VM, PC | router_escape, router_cleanup, router_repair, tests | 14, 15, 53, 55 | open |
 | 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81 | open |
-| 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | in progress |
+| 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | open |
 | 97 | Geometry and core test-hygiene cleanups | CI, VM | geometry, router_grid, router_internal, test_router, test_geometry, test_tools | | open |
 | 98 | Automatic track cost on poured inner layers | VM, PC | router_grid, dru_rules, CLI, README | 65, 67, 68 | open |
 | 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | open |
@@ -7956,7 +7956,7 @@ follow-ups are measured on Lee's PC with `0` new DRC and `1t == Nt` determinism.
 
 ### 96. Thermal/DC solver and analytical placer scaling for large and complex boards
 
-**Status:** in progress
+**Status:** open
 
 **Qualification (2026-12-17).** Use the independent labels from item 175 for the region comparison.
 Keep the verification set separate from the calibration set. The corpus sanity check for

@@ -948,3 +948,24 @@ TEST_CASE("Parallel workers retain every candidate on a small grid", "[thermal_p
         CHECK(identical);
     }
 }
+
+TEST_CASE("Reject a non-finite part correction before the temperature clamp", "[thermal_placement][item96]") {
+    auto b = make_rect_board("correction", 8, 8);
+    b.parts.push_back(make_part("U1", 4, 4, 0.5, 0.5));
+    ThermalPlacementOptions opt;
+    opt.empirical_green = true;
+    const auto kernel = build_thermal_placement_kernel(b, {}, opt);
+    REQUIRE(kernel.ok);
+    FullSolveCorrection c;
+    c.valid = true;
+    c.canonical_refs = {"U1"};
+    c.residual_c = {std::numeric_limits<double>::quiet_NaN()};
+    auto evaluate = [&] { return evaluate_thermal_superposition(b, {}, kernel, opt, &c); };
+    CHECK_FALSE(evaluate().ok);
+    c.residual_c = {0};
+    c.full_rise_c = {std::numeric_limits<double>::infinity()};
+    CHECK_FALSE(evaluate().ok);
+    c.full_rise_c = {std::numeric_limits<double>::max()};
+    opt.ambient_temp_c = std::numeric_limits<double>::max();
+    CHECK_FALSE(evaluate().ok);
+}

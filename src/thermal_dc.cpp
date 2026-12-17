@@ -1039,6 +1039,10 @@ DcNetSolveResult solve_dc_net_impl(
         res.error = "non-finite cell temperature";
         return res;
     }
+    if (!is_finite_nonneg(opt.current_imbalance_tol_a)) {
+        res.error = "invalid current balance tolerance";
+        return res;
+    }
     // Collect currents for this net.
     std::vector<NetPadCurrent> net_currents;
     for (const auto& pc : board.pad_currents) {
@@ -1110,6 +1114,10 @@ DcNetSolveResult solve_dc_net_impl(
         if (nc.fixed_voltage_v.has_value()) any_fixed_voltage = true;
     }
 
+    if (!std::isfinite(sum_current) || !std::isfinite(pos_current)) {
+        res.error = "non-finite total current";
+        return res;
+    }
     res.total_current_a = pos_current;
     res.current_imbalance_a = sum_current;
 
@@ -2849,65 +2857,9 @@ ThermalDcReport solve_coupled_thermal_dc(
         rep.error = "invalid coupling tolerance or iteration limit";
         return rep;
     }
-    const int max_c_iters = opt.max_coupling_iters;
-    bool converged = false;
-    double last_delta_c = 0.0;
-    for (int iter = 0; iter < max_c_iters; ++iter) {
-        rep.coupling_iters = iter + 1;
-        std::vector<double> total_joule_grid(n_cells, 0.0);
-        for (std::size_t ni = 0; ni < active_nets.size(); ++ni) {
-            last_dc[ni] = solve_dc_net_impl(
-                board, grid, active_nets[ni], opt, &cur_temp_c, &warm_dc_v[ni]);
-            if (!last_dc[ni].ok) {
-                rep.error = last_dc[ni].error;
-                last_dc.resize(ni + 1);
-                rep.dc_results = std::move(last_dc);
-                return rep;
-            }
-            for (std::size_t c = 0; c < n_cells; ++c) {
-                total_joule_grid[c] += last_dc[ni].cell_joule_w[c];
-            }
-        }
-
-        last_th = solve_thermal_with_cache(
-            board, grid, thermal_cache, opt, &total_joule_grid, &warm_theta);
-        if (!last_th.ok) {
-            rep.error = last_th.error;
-            rep.thermal_result = std::move(last_th);
-            rep.dc_results = std::move(last_dc);
-            return rep;
-        }
-
-        double max_diff = 0.0;
-        for (std::size_t c = 0; c < n_cells; ++c) {
-            const double d = std::abs(last_th.cell_temp_c[c] - cur_temp_c[c]);
-            if (d > max_diff) max_diff = d;
-        }
-        cur_temp_c = last_th.cell_temp_c;
-        last_delta_c = max_diff;
-
-        if (!std::isfinite(last_th.max_temp_c) || last_th.max_temp_c > 1500.0) {
-            rep.error = "coupled electro-thermal iteration diverged (thermal runaway > 1500 C)";
-            return rep;
-        }
-        if (active_nets.empty() || max_diff <= opt.coupling_tol_c) {
-            converged = true;
-            break;
-        }
-    }
-
-    if (!converged) {
-        rep.final_coupling_delta_c = last_delta_c;
-        rep.thermal_result = std::move(last_th);
-        rep.dc_results = std::move(last_dc);
-        rep.error = "coupled solver reached the iteration limit";
-        return rep;
-    }
-
-    // Final DC re-evaluation at the converged temperature field so R(T), dV(T), P_J(T) are
-    // mutually self-consistent with final T.
     double q_joule = 0.0;
-    if (!active_nets.empty()) {
+    auto solve_step = [&] {
+        q_joule = 0.0;
         std::vector<double> total_joule_grid(n_cells, 0.0);
         for (std::size_t ni = 0; ni < active_nets.size(); ++ni) {
             last_dc[ni] = solve_dc_net_impl(
@@ -2915,23 +2867,62 @@ ThermalDcReport solve_coupled_thermal_dc(
             if (!last_dc[ni].ok) {
                 rep.error = last_dc[ni].error;
                 last_dc.resize(ni + 1);
-                rep.dc_results = std::move(last_dc);
-                return rep;
+                return false;
             }
             q_joule += last_dc[ni].total_joule_w;
             for (std::size_t c = 0; c < n_cells; ++c) {
                 total_joule_grid[c] += last_dc[ni].cell_joule_w[c];
             }
         }
+
         last_th = solve_thermal_with_cache(
             board, grid, thermal_cache, opt, &total_joule_grid, &warm_theta);
         if (!last_th.ok) {
             rep.error = last_th.error;
-            rep.thermal_result = std::move(last_th);
-            rep.dc_results = std::move(last_dc);
-            return rep;
+            return false;
+        }
+        rep.final_coupling_delta_c = 0.0;
+        if (!active_nets.empty()) {
+            for (std::size_t c = 0; c < n_cells; ++c) {
+                const double d = std::abs(last_th.cell_temp_c[c] - cur_temp_c[c]);
+                rep.final_coupling_delta_c = std::max(rep.final_coupling_delta_c, d);
+            }
+        }
+        if (!std::isfinite(last_th.max_temp_c) || last_th.max_temp_c > 1500.0) {
+            rep.error = "coupled electro-thermal iteration diverged (thermal runaway > 1500 C)";
+            return false;
         }
         cur_temp_c = last_th.cell_temp_c;
+        return true;
+    };
+
+    for (int iter = 0; iter < opt.max_coupling_iters; ++iter) {
+        rep.coupling_iters = iter + 1;
+        if (!solve_step()) break;
+        if (rep.final_coupling_delta_c <= opt.coupling_tol_c) {
+            // Evaluate DC once more at the new temperature. Qualify this last field too.
+            if (!active_nets.empty() && !solve_step()) break;
+            if (rep.final_coupling_delta_c > opt.coupling_tol_c)
+                rep.error = "final temperature change exceeds the coupling tolerance";
+            break;
+        }
+    }
+    if (rep.error.empty() && rep.final_coupling_delta_c > opt.coupling_tol_c)
+        rep.error = "coupled solver reached the iteration limit";
+    rep.q_parts_w = thermal_cache.q_parts_w;
+    rep.q_joule_w = q_joule;
+    rep.q_in_w = last_th.q_in_w;
+    rep.q_out_w = last_th.q_out_w;
+    rep.energy_balance_rel_err = last_th.energy_balance_rel_err;
+    rep.min_temp_c = last_th.min_temp_c;
+    rep.max_temp_c = last_th.max_temp_c;
+    rep.max_rise_c = last_th.max_rise_c;
+    rep.hottest_pos_um = last_th.hottest_pos_um;
+    rep.hottest_layer = last_th.hottest_layer;
+    if (!rep.error.empty()) {
+        rep.thermal_result = std::move(last_th);
+        rep.dc_results = std::move(last_dc);
+        return rep;
     }
 
     // Per-part temperature rise summaries.
@@ -3045,18 +3036,7 @@ ThermalDcReport solve_coupled_thermal_dc(
     }
 
     rep.ok = true;
-    rep.converged = converged;
-    rep.final_coupling_delta_c = last_delta_c;
-    rep.q_parts_w = thermal_cache.q_parts_w;
-    rep.q_joule_w = q_joule;
-    rep.q_in_w = last_th.q_in_w;
-    rep.q_out_w = last_th.q_out_w;
-    rep.energy_balance_rel_err = last_th.energy_balance_rel_err;
-    rep.min_temp_c = last_th.min_temp_c;
-    rep.max_temp_c = last_th.max_temp_c;
-    rep.max_rise_c = last_th.max_rise_c;
-    rep.hottest_pos_um = last_th.hottest_pos_um;
-    rep.hottest_layer = last_th.hottest_layer;
+    rep.converged = true;
     rep.dc_results = std::move(last_dc);
     rep.thermal_result = std::move(last_th);
     return rep;

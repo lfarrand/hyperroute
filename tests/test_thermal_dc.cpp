@@ -1101,3 +1101,64 @@ TEST_CASE("The coupled report retains limits and rejects a canceled cut", "[ther
     CHECK(failure.dc_results.front().pcg_iters == 1);
     CHECK(failure.dc_results.front().pcg_rel_residual > opt.pcg_rtol);
 }
+
+TEST_CASE("Invalid boundaries and tolerances cannot disable the thermal and DC checks", "[thermal_dc][item96]") {
+    const auto base = make_uniform_strip_board(20500, 2000, 35, 500, 4, 10, 20);
+    for (double value : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        auto b = base;
+        b.fixed_temps.push_back({0, b.domain_um, value});
+        CHECK_FALSE(solve_thermal_steady(b).ok);
+        CHECK_FALSE(solve_coupled_thermal_dc(b).ok);
+    }
+    auto sink = base;
+    sink.pad_currents.erase(sink.pad_currents.begin());
+    for (double value : {-1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        ThermalDcOptions opt;
+        opt.current_imbalance_tol_a = value;
+        CHECK_FALSE(solve_dc_net(sink, "PWR", opt).ok);
+        CHECK_FALSE(solve_coupled_thermal_dc(sink, opt).ok);
+    }
+}
+
+TEST_CASE("The final coupled field must satisfy both temperature limits", "[thermal_dc][item96]") {
+    ThermalDcOptions opt;
+    opt.cell_size_um = 500;
+    opt.compute_bottlenecks = false;
+    opt.max_coupling_iters = 1;
+    auto strip = [](double amps) {
+        return make_uniform_strip_board(20500, 2000, 35, 500, amps, 10, 20);
+    };
+    opt.coupling_tol_c = 1400;
+    const auto hot = solve_coupled_thermal_dc(strip(10), opt);
+    CHECK_FALSE(hot.ok);
+    CHECK_FALSE(hot.converged);
+    CHECK(hot.final_coupling_delta_c > 1400);
+    CHECK(hot.max_temp_c > 1500);
+    CHECK(hot.max_temp_c == hot.thermal_result.max_temp_c);
+    CHECK_THAT(hot.error, ContainsSubstring("thermal runaway"));
+
+    opt.coupling_tol_c = 400;
+    const auto unstable = solve_coupled_thermal_dc(strip(8), opt);
+    CHECK_FALSE(unstable.ok);
+    CHECK_FALSE(unstable.converged);
+    CHECK(unstable.final_coupling_delta_c > 400);
+    CHECK(unstable.thermal_result.max_temp_c < 1500);
+    CHECK_THAT(unstable.error, ContainsSubstring("coupling tolerance"));
+
+    const auto stable = solve_coupled_thermal_dc(strip(4), opt);
+    REQUIRE(stable.ok);
+    const auto dc = solve_dc_net(strip(4), "PWR", opt);
+    REQUIRE(dc.ok);
+    const auto initial = solve_thermal_steady(strip(4), opt, &dc.cell_joule_w);
+    REQUIRE(initial.ok);
+    double delta = 0;
+    for (std::size_t i = 0; i < initial.cell_temp_c.size(); ++i) {
+        delta = std::max(delta, std::abs(stable.thermal_result.cell_temp_c[i] - initial.cell_temp_c[i]));
+    }
+    CHECK(stable.final_coupling_delta_c == Approx(delta));
+    auto passive = strip(0);
+    passive.heat_sources.push_back({"U1", 0, passive.domain_um, 0.125});
+    const auto heat = solve_coupled_thermal_dc(passive, opt);
+    REQUIRE(heat.ok);
+    CHECK(heat.final_coupling_delta_c == 0);
+}
