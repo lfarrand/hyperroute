@@ -134,6 +134,70 @@ static const std::string native_board = R"pcb((kicad_pcb (version 20260206) (gen
 )
 )pcb";
 
+TEST_CASE("cli: native commands reject ambiguous paths before writing", "[cli][item91]") {
+    TempDir d;
+    struct ScopedDirectory {
+        fs::path original = fs::current_path();
+        explicit ScopedDirectory(const fs::path& dir) { fs::current_path(dir); }
+        ~ScopedDirectory() { fs::current_path(original); }
+    } cwd(d.path);
+    const auto input = d.file("bank.kicad_pcb", native_board);
+    const auto cache = d.file("parts.json", R"({"schema_version":1,"entries":{}})");
+    const std::vector<std::vector<std::string>> commands = {
+        {"--infer-currents"}, {"--tune-diff-pair", "DP"}, {"--pin-swap", "U1:3,4"}, {"--part-data", cache}};
+    for (const auto& command : commands) {
+        for (bool first : {false, true}) {
+            CAPTURE(command, first);
+            const auto prior = d.file("prior.kicad_pcb", native_board);
+            std::vector<std::string> args{"--input", prior, "--input", input, "--report", prior};
+            args.insert(first ? args.begin() : args.end(), command.begin(), command.end());
+            CHECK(cli(args).code == kExitUsage);
+            CHECK(read_file(prior) == native_board);
+        }
+    }
+    const auto report = d.file("old.json", "old report");
+    const auto board = d.file("old.kicad_pcb", "old board");
+    CHECK(cli({"--input", input, "--report", "first.json", "--report", report, "--infer-currents"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--pin-swap", "U1:3,4", "--output", "first.kicad_pcb",
+               "--output", board}).code == kExitUsage);
+    CHECK(read_file(report) == "old report");
+    CHECK(read_file(board) == "old board");
+    CHECK(cli({"--input", input, "--infer-currents", "--report", "--self-check"}).code == kExitUsage);
+    CHECK_FALSE(fs::exists("--self-check"));
+    CHECK(cli({"--input", input, "--report", "", "--infer-currents"}).code == kExitUsage);
+
+    int id = 0;
+    for (bool relative_board : {false, true}) {
+        for (bool first : {false, true}) {
+            auto check = [&](const std::string& suffix, bool distinct) {
+                CAPTURE(relative_board, first, suffix);
+                const auto name = "new-" + std::to_string(++id) + ".kicad_pcb";
+                const auto output = relative_board ? name : d.at(name);
+                const auto json = (relative_board ? d.at(name) : name) + suffix;
+                std::vector<std::string> args{"--input", input, "--tune-diff-pair", "DP", "--output", output};
+                args.insert(first ? args.begin() : args.end(), {"--report", json});
+                const auto r = cli(args);
+                if (distinct) {
+                    REQUIRE(r.code == kExitOk);
+                    CHECK_THAT(read_file(output), ContainsSubstring("(kicad_pcb"));
+                    CHECK_THAT(read_file(json), ContainsSubstring("\"in_budget_untouched\": true"));
+                } else {
+                    CHECK(r.code == kExitUsage);
+                    CHECK_FALSE(fs::exists(output));
+                    CHECK_FALSE(fs::exists(json));
+                }
+            };
+            check("", false);
+#ifdef _WIN32
+            check(".", false);
+            check(" ", false);
+#endif
+            check(".json", true);
+        }
+    }
+    CHECK(read_file(input) == native_board);
+}
+
 TEST_CASE("cli: native operations use separate inputs and atomic outputs", "[cli][item91]") {
     TempDir d;
     const auto input = d.file("bank.kicad_pcb", native_board);

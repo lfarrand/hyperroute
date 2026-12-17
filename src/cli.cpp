@@ -46,6 +46,16 @@
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace kr {
@@ -360,6 +370,20 @@ bool same_file(const fs::path& a, const fs::path& b) {
 #else
     return norm_path(a) == norm_path(b);
 #endif
+}
+
+// Fresh outputs have no file identity. Compare their directories and leaf names
+// before writing the report can create an alias of the output board.
+bool same_output_name(const fs::path& a, const fs::path& b) {
+#ifdef _WIN32
+    if (CompareStringOrdinal(a.filename().c_str(), -1, b.filename().c_str(), -1, TRUE) != CSTR_EQUAL) return false;
+#else
+    if (a.filename() != b.filename()) return false;
+#endif
+    auto directory = [](const fs::path& path) {
+        return path.has_parent_path() ? path.parent_path() : fs::path(".");
+    };
+    return same_file(directory(a), directory(b));
 }
 
 // Create a new file for writing; fails if the name already exists (C11 "x" mode).
@@ -787,6 +811,16 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
     }
     std::vector<fs::path> paths = {input, fs::path(input).replace_extension(".kicad_pro"),
                                   fs::path(input).replace_extension(".kicad_dru"), action.cache};
+#ifdef _WIN32
+    if (report.ends_with('.') || report.ends_with(' ')) {
+        err << "error: --report must not end with a period or space on Windows\n";
+        return kExitUsage;
+    }
+#endif
+    if (!output.empty() && !report.empty() && same_output_name(output, report)) {
+        err << "error: --report must not alias --output\n";
+        return kExitUsage;
+    }
     if (!check_no_path_alias(output, "--output", paths, err)) return kExitUsage;
     if (!output.empty()) paths.emplace_back(output);
     if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
@@ -1599,6 +1633,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
     NativeAction native;
+    std::string native_path_error;
     bool other_options = false;
     bool yield_set = false;
     bool normalize = false;
@@ -1669,7 +1704,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: " << a << " needs a path\n";
                 return kExitUsage;
             }
-            (a == "--input" ? input : a == "--output" ? output : report) = args[++i];
+            // The native command can come last. Do not let a second path hide an input
+            // from the alias checks, or a missing filename consume another switch.
+            auto& path = a == "--input" ? input : a == "--output" ? output : report;
+            const auto& value = args[++i];
+            if (!path.empty()) native_path_error = "specify " + a + " only once";
+            else if (value.empty() || value.starts_with("--") || value == "-h") native_path_error = a + " needs a path";
+            path = value;
             continue;
         }
         if (native_value || a == "--infer-currents") {
@@ -2406,6 +2447,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     if (native.active()) {
+        if (!native_path_error.empty()) {
+            err << "error: " << native_path_error << "\n";
+            return kExitUsage;
+        }
         if (other_options) {
             err << "error: Use only --input, --output or --report with this native operation.\n";
             return kExitUsage;

@@ -200,6 +200,8 @@ Exit codes:
 
 Use one operation per command. With no `--report`, HyperRoute writes JSON to stdout.
 Only the pair tuner and the pin swap operation accept `--output`. Omit it for a preview.
+Specify each of `--input`, `--output` and `--report` at most once. Use `./` before a filename
+that starts with `--`. On Windows, avoid report names that end in a space or a period.
 Give each output a separate name. HyperRoute checks for aliases of the board, its project,
 its rules, the cache and other outputs. It writes each file through a temporary file in
 the same directory. If the operation refuses a change, it returns 2 and writes the reason
