@@ -381,6 +381,17 @@ TEST_CASE("Net bounds: refuse invalid geometry on the specified net", "[net_boun
     SECTION("arc with a net name") {
         pcb = read_kicad_pcb(power_stage(direct + R"(
           (arc (start 8 8) (mid 11 5) (end 14 8) (width 1) (layer "F.Cu") (net "SW")))"));
+        REQUIRE(pcb.arcs.size() == 1);
+        const auto arc = pcb.arcs.front();
+        pcb.arcs.clear();
+        CHECK(measure_sw(pcb).passed);
+        pcb.arcs.push_back(arc);
+    }
+    SECTION("a new arc is present only in the native model") {
+        KiCadArc arc;
+        static_cast<KiCadSegment&>(arc) = track;
+        arc.mid_um = {11000, 5000};
+        pcb.arcs.push_back(arc);
     }
     const auto sw = measure_sw(pcb);
     CHECK_FALSE(sw.passed);

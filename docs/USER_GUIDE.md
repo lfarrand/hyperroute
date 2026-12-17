@@ -425,6 +425,11 @@ Each net needs at least one of the three limits.
 Each limit must be a finite positive number. A value at the limit passes.
 The reader rejects duplicate or unknown keys, empty names, control characters and extra text.
 
+The audit does not round the limits or add a tolerance.
+For coordinates on the KiCad grid, it subtracts the endpoints in nanometers.
+It keeps fractional coordinates between grid points and does not round diagonal lengths to whole nanometers.
+For an unchanged track, it reads the width in millimeters from the board file.
+
 | Limit | Measurement |
 | --- | --- |
 | `max_area_mm2` | The audit adds the area of routed tracks and via lands on each copper layer. It counts overlaps once per layer. It excludes the pad outlines of this net and the via holes. It rounds the result to the nearest 0.000000001 mm². |

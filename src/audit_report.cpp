@@ -2284,7 +2284,6 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     o << "</div>\n";
 
-    // 3. Signal Integrity Findings
     if (!res.board_audit.net_bounds.empty()) {
         o << "<h2>Net bounds</h2>\n<div class=\"panel\">\n"
           << "<p>These checks do not change the board verdict.</p>\n";
@@ -2307,6 +2306,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</div>\n";
     }
 
+    // 3. Signal Integrity Findings
     o << "<h2>Signal Integrity Audit</h2>\n<div class=\"panel\">\n"
       << "<p class=\"meta\">Checks: Impedance=<code>" << html_escape(check_status_name(res.board_audit.si.check_impedance))
       << "</code>, Reference Planes=<code>" << html_escape(check_status_name(res.board_audit.si.check_reference_planes))

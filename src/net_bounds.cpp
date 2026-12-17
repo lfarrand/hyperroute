@@ -3,7 +3,6 @@
 #include "kr/net_bounds.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -208,28 +207,10 @@ struct Measurements {
     std::optional<double> area, length, width, tree;
 };
 
-bool has_arc(const KiCadPcb& pcb, const std::string& name) {
-    for (const auto* arc : pcb.root.find_all("arc")) {
-        const auto* net = arc->find("net");
-        if (!net || net->size() < 2) continue;
-        const auto& ref = net->atom_at(1);
-        if (net->items[1].quoted) {
-            if (ref == name) return true;
-        } else {
-            int id = 0;
-            const auto [end, ec] = std::from_chars(ref.data(), ref.data() + ref.size(), id);
-            if (ec == std::errc{} && end == ref.data() + ref.size()) {
-                if (const auto* n = pcb.find_net_by_id(id); n && n->name == name) return true;
-            } else if (ref == name) return true;
-        }
-    }
-    return false;
-}
-
 std::string measure(const KiCadPcb& pcb, const std::string& name, const NetBounds& limits,
                     Measurements& m) {
     if (!pcb.find_net(name)) return "Unknown net.";
-    if (has_arc(pcb, name)) return "The audit cannot measure a routed arc.";
+    if (!pcb.arcs_on_net(name).empty()) return "The audit cannot measure a routed arc.";
     std::map<std::string, LayerArea> layers;
     for (const auto& l : pcb.copper_layer_names()) layers.emplace(l, LayerArea{});
     std::vector<Conductor> parts;
