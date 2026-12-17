@@ -9,6 +9,35 @@
  "router_commit": "672b63190675b927266c41a4d58836fd4e2e0e45",
  "runs": [
   {
+   "after_drc": 215,
+   "arm": "default",
+   "before_drc": 215,
+   "binary": "34e5a0ce610dc116561571de2472e2c5217be0dd6b5604323a9d619493ee7006",
+   "board": "video-8x",
+   "connections": 11664,
+   "connections_routed": 11196,
+   "dsn": "9c76ebcc84268dc8bdaa5a8d4a1a82a83996bf5df1fde13cf8af99e390cadc9d",
+   "expansions": 8849250835,
+   "nets_dropped_by_verifier": 0,
+   "new_drc": 0,
+   "reference_ses": "a9f69d50f38cfdf6b9648a4686680afad0b4ea19444114a5ac6a3cb0f2ad9992",
+   "routed": 11197,
+   "searches": 353837,
+   "ses": "a9f69d50f38cfdf6b9648a4686680afad0b4ea19444114a5ac6a3cb0f2ad9992",
+   "stopped_early": false,
+   "threads": 32,
+   "vias": 10761,
+   "workers": 8,
+   "reference": 11197,
+   "kicad_pro_sha256": "1fb0b07e06db9ecfe0453d4a876792ee0f851029ee8bfad08a5ccd9d8924609d",
+   "suite": "tiled",
+   "phase_expansions": {
+    "endgame": 1324899110,
+    "second chance": 1139952969,
+    "cleanup second chance": 101159437
+   }
+  },
+  {
    "after_drc": 183,
    "arm": "portal",
    "before_drc": 183,

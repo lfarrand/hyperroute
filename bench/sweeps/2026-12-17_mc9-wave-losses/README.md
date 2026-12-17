@@ -274,3 +274,18 @@ The router wrote its own session and report. The session matched the independent
 The visual report test finished before the import and both DRC checks.
 Both KiCad 10.0.9 reports identified the correct boards and listed 183 violations.
 The comparison found no new violations. The results exclude all times.
+
+## Synthetic `video-8x` reference
+
+The default router from `672b6319` ran at 32 requested threads with eight workers.
+The synthetic board SHA-256 was `a5960e6a84aa336b0d17e7ae2c4f24459399739bfc385e2554b934366fea69cb`.
+KiCad 10.0.9 counted 11,197 of 11,664 connections. The router counted 11,196.
+The board had 215 DRC errors before and after the run. The comparison found no new error.
+
+The [open connections](video-8x-opens.json) identify the difference.
+The routed DRC report lists 467 unconnected items. The router reports 468 missing connections.
+Both reports identify 401 incomplete nets.
+
+I compared the net names after I converted `{slash}` in the DSN names to `/`.
+Only `T08_+5V` differed. KiCad counted three missing connections on it and the router counted four.
+The quality check compares each count with its own reference.

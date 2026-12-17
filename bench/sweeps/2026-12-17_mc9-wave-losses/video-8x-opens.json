@@ -1,0 +1,16 @@
+{
+ "default32": {
+  "kicad_missing": 467,
+  "router_missing": 468,
+  "kicad_incomplete": 401,
+  "router_incomplete": 401,
+  "session": "a9f69d50f38cfdf6b9648a4686680afad0b4ea19444114a5ac6a3cb0f2ad9992",
+  "deltas": [
+   {
+    "net": "T08_+5V",
+    "kicad_missing": 3,
+    "router_missing": 4
+   }
+  ]
+ }
+}
