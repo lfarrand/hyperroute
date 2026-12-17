@@ -1,0 +1,29 @@
+CONTEXT (the same in every prompt of this round)
+
+We maintain an open-source, deterministic autorouter for KiCad printed circuit boards, written in C++20 for the CPU (Windows, Linux, macOS). How it works today:
+- A uniform routing grid per copper layer; negotiated-congestion rip-up and re-route (PathFinder style) with A* (monotone radix heap, obstacle-aware backward heuristics, corridors); 45-degree tracks; through, blind, buried and micro vias.
+- An exact continuous-geometry clearance verifier that is independent of the grid. Hard gate: zero new KiCad DRC violations.
+- Output is bit-identical on every machine, operating system and thread count: budgets are counted in A* expansions and parallel work is committed in a fixed order.
+- Parallel batch negotiation and parallel repair (16 workers), an escape planner for fine-pitch pads, regional rip-up and repair, a bounded CDCL / UNSAT-core solver for small conflict zones, post-route via reduction and pull-tight.
+- Coupled differential pairs, skew tuning, single-ended and group length matching, a stackup impedance solver, post-route signal-integrity and manufacturing audits, teardrops.
+- Native .kicad_pcb / .kicad_pro / .kicad_dru reading and writing beside Specctra DSN/SES; KiCad custom rules; automatic power planes and pours; IPC-2152 current sizing; a DC and thermal solver; an analytical placer with a place-route-verify loop; a KiCad IPC-API plugin with route preview; a live browser viewer; checkpoints and resume.
+- Measured today on 29 public boards (2 to 6 layers, 20 to 1,458 connections each): 89.5% of connections routed, 15 of 29 boards complete, about 364 s of router time in total on a 16-core / 32-thread AMD Zen 5 X3D desktop (two 8-core CCDs, AVX-512, 128 GB RAM, Windows 11).
+
+Already tried and rejected on measurement (do not propose again without new evidence): single tuning knobs (present-cost growth, history increment, A* weight, layer-direction cost, more iterations); finer grids; fixed-point costs with bucket queues; negotiation convergence schedules; global routing as the default; a third multilevel level; read-set thread-level speculation; fine-grid GPU A* and wavefront kernels; choosing among earlier paths by a conflict graph; line-exploration and expansion-rectangle gridless search in hard windows; mimalloc, LTO and PGO builds.
+
+OUTPUT RULES
+- Prefer primary sources: papers, source code, official documentation, standards, vendor technical notes. Give a URL and a date for every claim. Say plainly whether a figure is measured by the source, claimed by a vendor, or your own estimate.
+- Separate what was published in 2025-2026 from older material. Today is 16 December 2026.
+- Do not repeat what the context says is built or rejected. For each recommendation give: what it is, the evidence, what it needs from a router like ours, the expected benefit and the board size it is for, the cost to build (small, medium or large), the risk, and the cheapest experiment that would confirm or kill it.
+- End with a ranked table of at most 12 recommendations, and a list of what you looked for and did not find.
+
+QUESTION 5: What must a third-party router plugin and command-line tool do in 2026-2027 to work well with KiCad 10 and KiCad 11, and to reach users?
+
+Investigate from official sources (kicad.org, docs.kicad.org, dev-docs.kicad.org, gitlab.com/kicad, the kicad-python repository, forum posts by KiCad's lead developers, FOSDEM and KiCon talks of 2025 and 2026):
+1. The release schedule and status of KiCad 10.x and 11; file-format changes in .kicad_pcb, .kicad_pro and .kicad_dru between 9, 10 and the nightly builds; new DRC rule types and constraint kinds.
+2. The IPC API: what it covers in 10.x and nightly (board items, zones and refill, DRC, selection, commits and undo, net classes, design rules, stackup, headless operation or an API server without the GUI), known gaps, versioning and compatibility promises, the schedule for removing the SWIG pcbnew bindings, kicad-python package versions.
+3. Plugin packaging: the Plugin and Content Manager, its metadata schema, how IPC-API plugins declare a Python environment and dependencies, how a plugin that ships a native binary for three platforms is packaged, the rules for submission to the official repository, examples of published IPC plugins.
+4. kicad-cli: commands useful to a router's test harness (DRC, export, zone fill, jobsets, format upgrade), changes in 10 and nightly, exit codes and JSON reports.
+5. Distribution of a native command-line tool: Windows code signing and SmartScreen reputation for open-source projects (Azure Trusted Signing, SignPath Foundation), macOS notarisation and universal binaries, Linux packaging (AppImage, Flatpak, static musl builds), winget, Homebrew, Scoop and AUR, SBOM and reproducible builds, supply-chain attestations on GitHub Actions; whether an AGPL-3.0 tool may be listed in the KiCad Plugin and Content Manager.
+
+Deliver: a dated checklist of what to change or add, with links, and the risks if KiCad 11 ships before a plugin adapts.

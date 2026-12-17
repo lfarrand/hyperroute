@@ -1,0 +1,30 @@
+CONTEXT (the same in every prompt of this round)
+
+We maintain an open-source, deterministic autorouter for KiCad printed circuit boards, written in C++20 for the CPU (Windows, Linux, macOS). How it works today:
+- A uniform routing grid per copper layer; negotiated-congestion rip-up and re-route (PathFinder style) with A* (monotone radix heap, obstacle-aware backward heuristics, corridors); 45-degree tracks; through, blind, buried and micro vias.
+- An exact continuous-geometry clearance verifier that is independent of the grid. Hard gate: zero new KiCad DRC violations.
+- Output is bit-identical on every machine, operating system and thread count: budgets are counted in A* expansions and parallel work is committed in a fixed order.
+- Parallel batch negotiation and parallel repair (16 workers), an escape planner for fine-pitch pads, regional rip-up and repair, a bounded CDCL / UNSAT-core solver for small conflict zones, post-route via reduction and pull-tight.
+- Coupled differential pairs, skew tuning, single-ended and group length matching, a stackup impedance solver, post-route signal-integrity and manufacturing audits, teardrops.
+- Native .kicad_pcb / .kicad_pro / .kicad_dru reading and writing beside Specctra DSN/SES; KiCad custom rules; automatic power planes and pours; IPC-2152 current sizing; a DC and thermal solver; an analytical placer with a place-route-verify loop; a KiCad IPC-API plugin with route preview; a live browser viewer; checkpoints and resume.
+- Measured today on 29 public boards (2 to 6 layers, 20 to 1,458 connections each): 89.5% of connections routed, 15 of 29 boards complete, about 364 s of router time in total on a 16-core / 32-thread AMD Zen 5 X3D desktop (two 8-core CCDs, AVX-512, 128 GB RAM, Windows 11).
+
+Already tried and rejected on measurement (do not propose again without new evidence): single tuning knobs (present-cost growth, history increment, A* weight, layer-direction cost, more iterations); finer grids; fixed-point costs with bucket queues; negotiation convergence schedules; global routing as the default; a third multilevel level; read-set thread-level speculation; fine-grid GPU A* and wavefront kernels; choosing among earlier paths by a conflict graph; line-exploration and expansion-rectangle gridless search in hard windows; mimalloc, LTO and PGO builds.
+
+OUTPUT RULES
+- Prefer primary sources: papers, source code, official documentation, standards, vendor technical notes. Give a URL and a date for every claim. Say plainly whether a figure is measured by the source, claimed by a vendor, or your own estimate.
+- Separate what was published in 2025-2026 from older material. Today is 16 December 2026.
+- Do not repeat what the context says is built or rejected. For each recommendation give: what it is, the evidence, what it needs from a router like ours, the expected benefit and the board size it is for, the cost to build (small, medium or large), the risk, and the cheapest experiment that would confirm or kill it.
+- End with a ranked table of at most 12 recommendations, and a list of what you looked for and did not find.
+
+QUESTION 9: Without giving up bit-identical deterministic output, how can a router choose its strategy and parameters for each board automatically, and what has machine learning really delivered for PCB routing by 2026?
+
+Background: fixed single-parameter changes do not help our benchmark on average, but opt-in strategies help individual boards. A portfolio of deterministic configurations gained 40 connections over 11 boards; a pass-rollback option gained 7 on one board with no regressions; an option that prunes unroutable connections gains on some boards and loses on one.
+
+Investigate, with sources:
+1. Automatic algorithm configuration and per-instance algorithm selection (SMAC3, irace, ParamILS, GGA, Hydra, ISAC, AutoFolio, SATzilla-style portfolios, algorithm schedules, bandit-based restarts) and their use in EDA (routers, placers, OpenROAD AutoTuner, DREAMPlace tuning, FPGA tool tuning such as InTime and LAMDA). How to avoid overfitting a small benchmark of 29 boards: cross-validation protocols, instance features for boards, synthetic instance generation.
+2. Deterministic adaptation inside one run: adaptive large-neighbourhood search with operator weights, restarts, strategy switching on stagnation detectors, parallel portfolios with a fixed total budget and a deterministic choice of winner. Evidence from VPR, RWRoute, CUGR, TritonRoute and multi-agent path-finding solvers.
+3. Machine learning for PCB routing and placement, 2022-2026, with reproducible results: reinforcement-learning routers, graph networks for congestion or routability prediction, learned heuristics or learned net ordering, diffusion or transformer route generation, imitation of human routing. What data they trained on, whether weights and code are public, the inference cost on a CPU, and independent replications. Give an honest verdict on which claims are solid.
+4. Routability prediction before routing, from placement features (to warn the user, to choose the layer count, to guide a placer), and its measured accuracy.
+
+Deliver: a ranked plan that starts with what needs no training data, with the experiment design for a setting of 29 boards plus a 17-board held-out set.

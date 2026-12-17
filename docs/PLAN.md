@@ -44,6 +44,8 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 **Multicore Compute Utilization Plan (`MC1`–`MC6`)** is added as items **73 to 78** (Phase O) in
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
+**Revised 2026-12-16 (night) against `main` = `d59a3ce9`** (two tools Lee named, read for what could be copied: `anarthrous-eda/FYTA` `dc904df9`, a thermal analyser for circuit boards, and `wrong-nebula/sculta` `bdf85539`, a 3D modelling engine that `wrong-nebula/forma` now redirects to; the notes are in [research/tool-trawl-2026-12-16/](research/tool-trawl-2026-12-16/FYTA.md)): twelve items (**150 to 161**, Phase V) are added in a new `thermal and practice` lane in step 8, and six open items gain a dated note (`96, 97, 104, 117, 126, 144`), which made 161 items. Lee then answered four questions the same night: a published measurement of somebody else's board counts as the measured board of decision 39, so item 155 no longer waits for him; the failure report of item 104's note is agreed; and the project adopts the latest KiCad when it is available (decision 42), which adds item **162** after item 136. The plan stands at **162 items: 78 done, 6 in progress (`7, 17, 81, 82, 83, 84`), 77 open (`20, 41, 88–162`), and 1 blocked (`5`)**. No existing item (1 to 149) is renumbered, reordered or closed (section 1, "2026-12-16 (night): what FYTA and Sculta have that could be copied").
+**Revised 2026-12-16 (evening) against `main` = `d59a3ce9`** (a review of all 48 items not done against the code, the tests, the records and the pull requests, then ten Parallel CLI deep-research runs archived as received in [research/parallel-deep-research-2026-12-16/](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md)): the review moves **no item to `done`** (nothing merged after `#259`), records three items as partly met (`94`, `97`, `102`) and corrects what remains on `41`, `81`, `82`, `83`, `84` and Step `K2`; the research adds twenty-three items (**127 to 149**, Phase U) in a new `research round` lane in step 7, bringing the plan to **149 items: 78 done, 6 in progress (`7, 17, 81, 82, 83, 84`), 64 open (`20, 41, 88–149`), and 1 blocked (`5`)**. No existing item (1 to 126) is renumbered, reordered or closed (section 1, "2026-12-16 (evening): review of the work, and the ten-track research round").
 **Consolidated sprint closeout reconciliation on 2026-12-16 against `main` = `713f881e`** (55 pull requests merged since `c76daf1b`, 113 PRs merged across the 13–16 December sprint through PR `#258`): **28 items closed `done 2026-12-16`** (`14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, 85–87`), **5 items moved to `in progress`** (`17, 81, 82, 83, 84`, joining `7`), and default-settings PC records advanced to `pc/0026` (`2,803/2,835`, `5/8` complete including `coldfire 534/534`, `111.99 s` router) and `krt-boards/0019` (`3,932/4,688`, `10/21` complete, `251.61 s` router) — **`6,735/7,523` (89.5%) in `363.6 s` (`3.60×` vs `pc/0021 + krt-boards/0014`) with `0/29` new KiCad `10.0.9` DRC**. The plan now stands at **126 items: 78 done, 6 in progress (`7, 17, 81, 82, 83, 84`), 41 open (`20, 41, 88–126`), and 1 blocked (`5`)** (section 1, "2026-12-16: consolidated sprint closeout reconciliation").
 **Revised 2026-12-16 against `main` = `b95aeeaf`** (`hminhphi/kicad-pcb-workflow` `7d457ccd` and `hminhphi/kicad-power` `12bd2987` trawl via Parallel CLI and GitHub API): eleven new workflow feature-parity items (**116 to 126**, Phase T: 10 new candidates plus 19 grouped gaps on existing items `42, 45, 46, 47, 49, 52, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115`) are added in a new `workflow parity` lane in step 11, bringing the plan to **126 items: 50 done, 3 in progress, 72 open, 1 blocked**. No existing item (1 to 115) is renumbered, reordered or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
 **Revised 2026-12-16 against `main` = `e11bff3e`** (Copperhead trawl via Parallel CLI on `github.com/copperheadhq/copperhead` `main` `f6a29b36` [`v0.15.1`], `pcb-placement` `313cc2a6`, `issue-141-layout-quality`, `copperbench`, `PCBGolf`, `copperhead.sh` and `docs.copperhead.sh`): eighteen new Copperhead feature-parity items (**98 to 115**, Phase S: `N1`–`N17` plus 13 grouped gaps on existing items `43, 46, 47, 54, 61, 67, 68, 71, 72, 93`) are added in a new `Copperhead parity` lane in step 10, bringing the plan to **115 items: 50 done, 3 in progress, 61 open, 1 blocked**. No existing item (1 to 97) is renumbered, reordered or closed in this PR; sprint closeouts for items 1–87 wait for the consolidated post-benchmark reconciliation pass.
@@ -70,6 +72,48 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-16 (night): what FYTA and Sculta have that could be copied (Phase V, items 150–161)
+
+**Read against `main` = `d59a3ce9` (2026-12-16).** Lee named two tools and asked what could be copied from them. Each was cloned and read as text by a read-only session; nothing in either was run. The two notes, with every feature, where it is in the tool's files and its verdict, are in [`docs/research/tool-trawl-2026-12-16/`](research/tool-trawl-2026-12-16/FYTA.md). The main claims about this repository were then checked by hand, and the figures quoted from the tools were read in their own files.
+
+- **FYTA** (`anarthrous-eda/FYTA` at `dc904df9`, `AGPL-3.0-or-later`, Python) is a thermal analyser for circuit boards. Its steady-state layered model is the one `src/thermal_dc.cpp` already solves, and it has no Joule heating and no electro-thermal loop, which HyperRoute has. It goes further in how heat enters and leaves the board. **Eight became items 150 to 157:** verification cases with published answers (150), sub-layers in thick laminate (151), a junction node from the θJC and θJB that item 43 already stores and nothing reads (152), surface loss that depends on temperature and orientation, with radiation (153), forced air (154), validation against published measured boards, which bears on decision 39 and needs Lee's word (155), where each part's heat goes and thermal what-ifs (156), and a local data-sheet folder as a part-data source (157).
+- **Sculta** (`wrong-nebula/sculta` at `bdf85539`, `GPL-3.0-or-later`, Rust; `wrong-nebula/forma`, the address Lee gave, redirects to it) is a 3D modelling engine. Nothing in it is about circuit boards, and no 3D feature is worth copying: KiCad exports the 3D model of the board HyperRoute writes. Its engineering practice gives **four items, 158 to 161:** two fabrication checks (drill depth to diameter, inside-corner radius of the outline), a finding-code reference checked against the source, one-line errors with the nearest name, and a CI guard against user-home paths in tracked files (19 tracked files outside `bench/corpus` hold one today).
+- **Folded into open items**, as a dated note at the head of each: `96` (refinement near heat sources; aggregation multigrid), `117` (a solver entry and temperature panels), `126` (bore fill and plating by via kind; a two-grid check at run time), `97` (a method for `segments_intersect` symmetry), `104` (a failure written as JSON, which changes a documented contract and is Lee's decision) and `144` (a salted-hash build that would expose an output that depends on container order).
+- **Already built, so no item:** Joule heating and the electro-thermal loop; the layered model itself; part classification and online part data (items 43 and 44); snapshots and rollback; schema versions; documented exit codes; differential and byte-identity checks; an SVG report and a 3D viewer.
+- **Kept for later, not items** (what would bring each forward): heatsinks, chassis contact and an enclosure node (a board in hand that has one); one spread power figure for parts not entered one by one (a user who asks); verification of touched copper only, under a fingerprint of what was already proved clean (a profile in which whole-board verification is a measurable share of a run once items 82 and 83 call their engines from a routing phase: today it runs a few times per run).
+- **Out of scope:** a 3D flow solver for the air; Altium, Allegro and Gerber readers; a desktop viewer; STEP import and export; mesh booleans; an MCP server.
+- **Lee's answers, the same night.** A published measurement of somebody else's board counts as the measured board of decision 39 ("Item 155 - yes"), so item 155 waits only for items 152 and 153. The failure report in item 104's note is agreed ("ok"). The project adopts the latest KiCad when it is available ("I want to adopt the latest version of KiCad when available"): that is decision 42, item 136 keeps the baselines on `10.0.9` only for its own run, and item **162** moves the pins, the baselines and the records to `11.0.0` when it is released. Issue `#139` was closed at his word. The full gate was started by hand on `main` at `d59a3ce9` the same night and passed (run `49927949599`, on GitHub's hosted runner with KiCad `10.0.9`; it does not use the PC): all eight demos, 0 new DRC violations on each, and no regression against `FULL_BASELINES` (`video` 1432 of 1458, `interf_u` 198 of 200, `StickHub` 222 of 226, the other five complete).
+- **A data race found by CI on this pull request.** The thread-sanitizer job failed once on the second commit, which changes no code (job `153875003026`): `soft_keep_away_penalty` (`src/router_search.cpp:261`) reads the routed copper of a keep-away partner net from the shared state while another worker of the same `route_pass` batch is rerouting that net (`tests/test_dru_router.cpp`, "DRU router: bit-identical determinism across 1, 4, and 8 threads"). The function came with item 67 (`#249`). It is reached only when two nets have a soft keep-away between them (`--keep-away` with a soft distance, or a rule of a loaded `.kicad_dru` file), it is intermittent, and it can make such a route depend on timing, which the `1t == Nt` gate forbids. Whether any board of the two benchmark suites reaches it was not checked. The proposed fix is in [PR #264](https://github.com/lfarrand/hyperroute/pull/264).
+- **Two things in FYTA's own files do not agree**, and item 155 is written with that in mind: one document says no comparison with a measured board has been made and another says validated to about ±15% of the rise; and the one measured value a test asserts is the point a model input was fitted to.
+
+### 2026-12-16 (evening): review of the work, and the ten-track research round (Phase U, items 127–149)
+
+**Reviewed against `main` = `d59a3ce9` (2026-12-16; nothing merged after `#259`, no pull request open).** Each of the 48 items not done was read against the code, the tests, the benchmark records and the pull requests. Nothing was built, routed or timed for the review.
+
+- **No item moves to `done`.** The statuses of `#259` hold: 78 done, 6 in progress (`7, 17, 81, 82, 83, 84`), 1 blocked (`5`). The counts, the newest records (`pc/0026`, `krt-boards/0019`) and the links of `#259` were checked and are right.
+- **Three items are partly met; their status stays.** `94`: `coldfire 534/534` on KiCad `10.0.9` holds since `#255`; its other bullets are open. `97`: the boundary policy of `point_in_shape` is written down and the 150 ms sleep is gone from `tests/test_router.cpp`; five bullets are open. `102`: a topological switching-node check is in `src/region_infer.cpp`; the audit with measured values is open.
+- **What remains was stated wrongly on five items and one step, and is corrected in their sections and in [NEXT_STEPS.md](NEXT_STEPS.md):**
+  - `81` (`MC9`): the options `rnd_decompose` and `parallel_endgame` exist in `include/kr/router.hpp` and have no command-line switch, and no RND timing is under `bench/sweeps/`. Remaining: the two switches, 29-board DRC and `1t == Nt` with them on, then the `4×`–`16×` timing.
+  - `82` (`MC10`): Track B is a library. `conflict_sat` is used only by its own source and tests; `src/router_repair.cpp` does not call it. Remaining: wire Track B behind an option with 29-board DRC and PC evidence, and all of Track A.
+  - `83` (`GPU1`) and `84` (`GPU2`): `gpu_mis` and `gpu_bga_escape` are likewise libraries with tests that no routing phase calls. Item 84's own section allows synthetic multi-BGA boards, so a synthetic Phase 2 screen does not wait for item 5.
+  - `41` (Step `C10`): no ledger describes the 32 connections open on `pc/0026` (`video` 26, `StickHub` 4, `interf_u` 2).
+  - Step `K2`: "congestion, largely `fb_t2q_*`" was wrong. Of the 756 open on `krt-boards/0019`, the four `fb_t2q` boards hold 90; `haasoscope_pro_max_test` holds 210, `orangecrab_ext_pll` 188, `ulx3s` 138, `glasgow_revC` 69, `rp2350_fpga_eensy_prePlane` 46, `watchy` 14 and `esp_prog` 1. The only KRT cause ledger is Step K1's, made on `krt-boards/0008`, three fixes ago.
+- **Smaller wrong or stale statements** are corrected by a dated review note at the head of items `20, 88–93, 95, 108, 112, 113, 116, 117, 124` and `125`: file names that do not exist, code an item calls missing that is there, and a dependency that is still open.
+- **Outside the plan.** Issue [#139](https://github.com/lfarrand/hyperroute/issues/139) closed as completed later that evening after the fixes in `#149` and `#152`. On `main` the `ci` workflow passed each of its last 100 runs; the benchmark workflow failed twice in its last 100 (2026-12-14 at `a8a4548a` and 2026-12-15 at `c76daf1b`); "Publish development dashboard" failed six times between 18:10 and 18:34 UTC on 2026-12-15 and has passed since; the planner and incremental gates last ran on `main` on 2026-12-14. The [full gate](https://github.com/lfarrand/hyperroute/actions/runs/49927949599) passed on all eight demos at `d59a3ce9` on 2026-12-16.
+
+**Ten Parallel CLI deep-research runs (2026-12-16, processors `pro` and `pro-fast`)** asked how to improve the router, one question each: completion on the boards still open, the routing literature of 2025–2026, the autorouter landscape, signal- and power-integrity constraints, the KiCad platform and distribution, large public boards, route quality, verification, automatic configuration, and very large boards. The prompts described a deterministic grid router in general terms and named neither this project nor its author. The reports and the prompts are in [`docs/research/parallel-deep-research-2026-12-16/`](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md), as received.
+
+**Nothing in the reports is measured on this router.** Every figure in them is the source's own, and every idea is a hypothesis for an item to test ([LITERATURE.md](LITERATURE.md) keeps the same rule). On 2026-12-16 the existence of the main sources was checked by fetching them (the three benchmark repositories, the PCBWorld paper, Topola, five of the Antmicro board repositories, the KiCad `10.0.9` and `11.0.0` release-candidate posts); their figures were not checked.
+
+Each recommendation was then read against the code and against items `1`–`126`:
+
+- **Twenty-three became items 127 to 149** ([Phase U](#phase-u-added-on-2026-12-16-evening-the-ten-track-research-round-items-127-to-149), a new `research round` lane, step 7). By track: completion `127–131`; evaluation and corpus `132–135`; platform and distribution `136, 137`; route quality `138, 139`; constraints `140–142`; verification `143–147`; scaling `148, 149`. Fourteen have no open dependency. The other nine have ten incoming arrows because item 137 needs both 7 and 20. Seven are measurements or audits that change no route (`127, 132, 133, 134, 138, 142, 148`); the experiments that follow them carry a kill criterion, as items 30 and 28 did.
+- **One is dated.** KiCad published a release candidate of `11.0.0` and says the release follows soon. Item **136** runs the harness, the native reader and the plugin against it before it ships; the baselines stay on `10.0.9` until Lee says otherwise. He did the same night: decision 42 and item 162.
+- **Already built, so no item:** DRC comparison by identity against a baseline (`violation_signature` in `tools/kicad_roundtrip.py`); a thread-sanitizer job (CI's `sanitizers`); snapshot-and-commit for independent windows (the repair overlay of the parallel endgame); sketched bundle corridors (`--guide-layer`, `--bus-corridors`); via span and stub metadata (`include/kr/via_spans.hpp`); reference-plane split, acid-trap and pair crosstalk screens (item 71).
+- **Already planned, so folded into the open item:** joint selection of candidate routes in a small window (item 82, Track B); a pre-run memory and time model (item 123); fabricator profiles (item 115); "check not run" in the verdict (item 126); layout reuse (item 101); negotiable escape lanes and matching-based dense-pad escape (items 84 and 94).
+- **Not taken.** Offline parameter configurators (irace, SMAC): parameter tuning is ruled out in [AGENTS.md](../AGENTS.md) without new evidence, and the reports bring none measured here. A learned routing policy in the default path: it cannot meet the determinism and proof rules as described.
+- **Kept for later, not items** (what would bring each forward): Steiner potential fields for multi-terminal nets (a measured share of length or vias lost to the fixed decomposition); shared length-tuning area allocation by linear programming (a tuning failure for lack of room); bidirectional bounded-suboptimal search and static-grid jump preprocessing (a profile that shows the forward search, not the heuristic, as the cost); a reroute-verified suggestion to move one part (item 49's loop measured on a board it cannot finish); a gallery of candidate routes with their trade-offs (the plugin proven in KiCad's window, item 7); Topola as a router to watch ([OTHER_ROUTERS.md](OTHER_ROUTERS.md)).
 
 ### 2026-12-16: consolidated sprint closeout reconciliation (`main` = `713f881e`, PRs `#205`–`#258` + `#179`)
 
@@ -878,9 +922,10 @@ kept for the record.
 | 36 | **Settled by Lee, 2026-11-23.** Power stage or dense digital? | Both: "I want to design a general solution, so they can be both. The program will need to infer which one a board is at run-time and choose an appropriate path" (08:42 UTC). Asked whether that is one label per board or per region and per net: "inference per region and per net as above" (08:45 UTC). So a region is a cluster of connected parts, each region and net is given its character from the evidence the board carries, and the two paths are two sets of weights and constraints inside one placer. A board of one kind is the case with one region. How regions are found is not decided (item 47). | Many boards are both: a converter has a power stage, a gate drive and a controller. | Lee wants one label per board after all, or names a third kind (analogue, radio) with rules of its own. |
 | 37 | **Settled by Lee, 2026-11-23.** What does placement minimise? | "yes I accept weighted wirelength with hard constraints" (08:56 UTC), in place of "absolute minimum trace length by maximum packing" as first worded. Wirelength weighted per net is one term among several (density, the thermal term, routability). A placement that breaks a hard constraint is rejected however short its traces, and each hard constraint has a check of its own, reported apart from the score. **Not settled:** the weights; which rules are hard and which are penalties; where a rule comes from when the board's design rules do not hold it (access for assembly and rework is one). Item 46 names a first list of hard constraints as a proposal. | Close packing costs room to route, works against the thermal aim, and is bounded by rules that are not preferences (creepage, courtyards). In a power stage the thing to make small is the area of the switching loop, not total length. | Lee names the weights or the list. |
 | 38 | Where do the current of a connection and the power of a part come from? | **Lee, 2026-11-23, 08:58 UTC:** "you would need to look up the datasheet attributes for the absolute values, and then infer the likely run-time current and power based on the arrangement of the parts." So: no file written by hand, no fields to fill in, no naming convention. This also answers item 17's first "not decided". **Lee, 11:59 UTC, on how the lookup runs and from where:** "lookup inside every run, using https://pcbparts.dev/ and https://zenode.ai/. Once the values are known they should be cached, so subsequent runs use the cached values rather than incurring another API call." And at 12:00 UTC: "I have a subscription to zenode.ai". Asked how much of it one run may use, at 12:06 UTC: "as much as it needs". Told that whether a router anyone can run may call pcbparts.dev was not known until its terms were read, at 12:07 UTC: "they allow it" (his statement; the writing session has not read them). That replaces this row's first working assumption, which was a lookup step of its own. **Working assumptions that remain** (item 43): the cache is a file beside the board, each value with its source, its conditions and whether it is a typical or a maximum figure; a run that needs no part data makes no call; a part the cache holds is not asked for again unless a refresh is asked for; and when a service cannot be reached for a part the cache lacks, the run stops and names the parts, unless an option tells it to go on with labelled defaults. **Still open:** whether "you" is HyperRoute or a session at design time (assumed: HyperRoute, with no person typing figures in). | His decision. The cache is what keeps a second run of a board the same as the first and off the network. The first run of a board depends on what the two services answer that day, which the rule on output has to say in so many words (item 43). | Lee names another source, wants the cache somewhere else, or sets the rule for a service that cannot be reached. Zenode is metered by account (its own tool reports part records and AI spend for a billing period): the key comes from the environment and never goes in the repository, a log or a pull request. A run has no limit on what it spends there, by his word; it reports what it spent, and a limit is an option that is off unless he sets one. |
-| 39 | **Stated by Lee, 2026-11-23, 08:43 UTC.** Is there a measured board to calibrate the thermal model against? | "no". So the solver is verified (it solves its equations: closed-form cases, refinement, an independent solver) and is **not validated** (that the equations and the surface loss describe a real board). Every temperature is reported as a simulation with its assumptions; a pessimistic surface loss is the default; no result is stated as a pass against a part's rated limit. What can be relied on is the ranking of placements of the same board under the same assumptions. | Without a measurement nothing else can be claimed. | A measured board appears (one Lee has already built would serve): item 45 gains a validation step and its report says which board. |
+| 39 | **Stated by Lee, 2026-11-23, 08:43 UTC; updated 2026-12-16.** Is there a measured board to calibrate the thermal model against? | "no". So the solver is verified (it solves its equations: closed-form cases, refinement, an independent solver) and is **not validated** (that the equations and the surface loss describe a real board). Every temperature is reported as a simulation with its assumptions; a pessimistic surface loss is the default; no result is stated as a pass against a part's rated limit. What can be relied on is the ranking of placements of the same board under the same assumptions. **Lee, 2026-12-16:** a published measurement of somebody else's board counts as the measured board ("Item 155 - yes"), and item 155 is the validation step. Until its comparison is in item 45's report the solver stays verified and not validated; after it the report names the boards and the differences found. The rest of this row stands: the pessimistic default, and no result stated as a pass against a part's rated limit. | Without a measurement nothing else can be claimed. | A measured board appears (one Lee has already built would serve): item 45 gains a validation step and its report says which board. |
 | 40 | **Settled by Lee, 2026-11-23.** When are the placement items (42 to 49) worked? | After everything else: the last step of the order of work, after the gap is closed and after the release. Asked whether sessions should start building placement now, alongside the current work, or leave it queued until everything else in the plan is finished: "leave it queued until everything else in the plan is finished" (12:06 UTC). So no session takes an item from 42 to 49 while an item of an earlier step is open. | His decision. It agrees with speed on the PC first (decision 27), then completeness (2026-11-22), and with his "for a future phase" of the same day in another session (pull request #83, open when this was written). | Lee says to start it. Nothing in the items themselves would stop that: item 42 needed only item 36, which is done since 2026-11-23, items 43, 45 and 46 can be worked side by side after it, and only item 49 waits for item 17. |
 | 41 | Should any of TopoR's 15 numbered gaps ([TOPOR_COMPARISON.md](TOPOR_COMPARISON.md)) become a plan item? | **None becomes a plan item until Lee names it; the order of work stays unchanged.** Step K3 (2026-12-13) cross-checked all 15 gaps against existing items and Phase N (65–72): **8 are covered** (gap 2 diff pairs: 56–60, 69; gap 3 octilinear delay/length matching: 58–60, 69; gap 4 blind/buried/in-pad vias: 66; gap 5 BGA escape: 15, 55, 70; gap 6 pours: 17, 68; gap 10 PCB pin swap + ECO: 70 via 65; gap 11 layers allowed per net: 67; gap 14 teardrops, channel neck-down, per-layer widths, region rules: 67, 71). **2 are partially covered** (gap 8: item 16 slides parallel segments apart — ask whether a full board-wide dual min/nominal clearance & width model is wanted; gap 15: placement is 42–49/61 and incremental re-route is 6–7 — ask whether elastic post-route part nudging is wanted). **5 remain genuinely distinct** from KRT parity and need Lee's yes/no: **(1)** any-angle and arc geometry (plus arbitrary-angle serpentines from gap 3), **(7)** Pareto / convex-hull choice of multiple routing variants by via price, **(9)** flexible fixing (keep topology while copper moves), **(12)** complete illegal draft with violations marked (conflicts with the standing zero-new-DRC gate), and **(13)** single-layer boards with automatic jumpers — plus gate swapping / automatic KiCad schematic back-annotation from **(10)**. | Most of TopoR's designer-visible gaps overlap KRT parity; the remaining five either require a different topological geometry engine (1, 9), contradict the zero-new-DRC gate (12), or target niches not yet seen in Lee's boards (7, 13). | Lee names any of gaps 1, 7, 8 (dual nominal), 9, 10 (schematic ECO / gate swap), 12, 13 or 15 (elastic nudging) to promote: each promoted gap gets a numbered plan item with its own cost estimate and **Done when**. |
+| 42 | **Stated by Lee, 2026-12-16.** Which KiCad version does the project run on? | The latest released one, adopted when it is available: "I want to adopt the latest version of KiCad when available". When a release appears, the workflows' pins, the harness, the three baseline tables of `tools/ci_regression.py` and both record series move to it in one output-changing pull request with its own records. KiCad `11.0.0` is the first case: item 136 tests its release candidate and item 162 makes the move when it is released. Until then everything stays on `10.0.9`. | His decision. | Lee names a version to hold at; or a release breaks a gate in a way that cannot be fixed in the router or the harness, and then the move waits and the reason is written in the item that makes it. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -952,7 +997,7 @@ item's work can be done on a cloud machine.
 | 17 | Pours and power nets | VM | router, harness | 25 | in progress |
 | 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | done 2026-12-16 |
 | 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | done 2026-11-28 |
-| 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
+| 20 | v0.2 release | CI, PC, Lee | release, docs | 7, 19, 21, 26, 88 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | done 2026-11-20 |
 | 23 | Exact savings: search memo by hash, Prim distance cache | VM | router search, grid, endgame, report | 22 | done 2026-11-20 |
@@ -1059,6 +1104,42 @@ item's work can be done on a cloud machine.
 | 124 | Assembly heat and screw-access placement audit | CI, VM | board_audit, placement_io, tests | 102 | open |
 | 125 | Bus airline crossing count and allow-listed equal-part swap | VM, PC | placer, bus_guidance, placement report, tests | 46, 61, 70 | open |
 | 126 | `kicad-pcb-workflow` parity gaps on existing thermal, plane, rule, audit, pre-flight and survey modules | CI, VM, PC | thermal_dc, dru_rules, power_planes, kicad_pcb, board_audit, audit_report, placer, placement_io, compare_routes, tests | 42, 45, 46, 47, 49, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115 | open |
+| 127 | Continuous-geometry pad-access audit of every open connection | VM, PC | gap_report, pad explain tools, bench sweeps, tests | | open |
+| 128 | Off-grid legal pad stubs and compatible access patterns | VM, PC | router_escape, router_grid, escape_lanes, CLI, tests | 127 | open |
+| 129 | Transactional bounded shove as a repair move | VM, PC | router_repair, router_cleanup, verify, CLI, tests | | open |
+| 130 | Scoped unroutability explanations from bounded window models | CI, VM | conflict_sat, router_repair, router report, CLI, tests | 82 | open |
+| 131 | Bus lane-order alternatives on the 2-layer `fb_t2q` boards | VM, PC | bus_guidance, escape_lanes, bus_router, bench sweeps, tests | 127 | open |
+| 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | open |
+| 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | open |
+| 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | open |
+| 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | open |
+| 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | open |
+| 137 | Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance | CI, Lee | release workflow, kicad_plugin, release check, README | 7, 20 | open |
+| 138 | Route-quality report beyond completion | CI, VM, PC | router report, compare_routes, bench_history, tests | | open |
+| 139 | Transactional post-route tidy passes with a protected-intent guard | VM, PC | router_cleanup, smooth, verify, CLI, tests | 138 | open |
+| 140 | Return-via audit at signal layer transitions | CI, VM | board_audit, audit_report, tests | | open |
+| 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | open |
+| 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_board_audit, test_audit_report | | open |
+| 143 | Independent exact-boundary clearance oracle at ±1 nm | CI | tests, geometry, exact_copper_simd | | open |
+| 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | open |
+| 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | open |
+| 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | open |
+| 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107 | open |
+| 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | open |
+| 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | open |
+| 150 | Thermal verification cases: an independent grid solver's numbers and thick-laminate spreading | CI, VM | tests, thermal_dc, docs | 45 | open |
+| 151 | Sub-layers through thick dielectric in the thermal solver | CI, VM | thermal_dc, tests | 45, 150 | open |
+| 152 | Junction and case nodes from θJC and θJB, with heat entering through the pads | CI, VM | thermal_dc, thermal_placement, place_route_loop, part_data, tests | 43, 45, 48 | open |
+| 153 | Surface loss that depends on temperature: natural convection by orientation, and radiation | CI, VM | thermal_dc, place_route_loop, tests | 45 | open |
+| 154 | Forced air: flow speed and direction, and air warmed by the parts upstream | CI, VM | thermal_dc, thermal_placement, placer, tests | 48, 153 | open |
+| 155 | Thermal validation against published measured boards and JEDEC package boards | CI, VM | tests, new fixtures, thermal_dc report, docs | 45, 152, 153 | open |
+| 156 | Where each part's heat goes, and thermal what-if edits | CI, VM | thermal_dc, place_route_loop, report, tests | 45, 49 | open |
+| 157 | A local data-sheet folder as a part-data source | VM | part_data_fetch, part-data cache, docs, tests | 43 | open |
+| 158 | Drill depth-to-diameter and outline inside-corner radius in the fabrication audit | CI | teardrops, board_audit, audit_report, CLI, tests | | open |
+| 159 | Finding-code reference in the user guide, checked against the source | CI | docs, new check tool, CI workflow | | open |
+| 160 | One-line errors with the nearest name for an unknown option or plan key | CI | CLI, routing_plan, placer, tests | | open |
+| 161 | CI guard against user-home paths in tracked files | CI | new check tool, CI workflow, bench sweeps | | open |
+| 162 | Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records | CI, PC | CI workflows, ci_regression, kicad_roundtrip, bench history, docs | 136 | open |
 
 ### Order of work
 
@@ -1076,13 +1157,13 @@ than a wave has items, take them in the order the wave lists them.
 1. **Wave 1 (active in-progress compute & demo completion closeout):**
    **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
    **41** (account for remaining 32 demo opens and lock final proven floors, Steps `C10`/`C11`),
-   **81** (`MC9` RND portals & parallel endgame merged; `4×–16×` tiled-`video` M2 timing remains), and
-   **82** (`MC10` Track B CDCL/UNSAT-core merged; Track A uProf IBS/AMAC remains).
+   **81** (`MC9` record the failed quality check in #262 before any timing claim), and
+   **82** (`MC10` Track B solver merged as a library, repair integration and Track A profiling remain).
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
 2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
    **83** (`GPU1` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel after 81),
-   **84** (`GPU2` Phase 1 `CERT`/`GAP-LA` library merged; Phase 2 RX 9070 XT kernel awaiting 5), and
-   **5** when Lee's boards arrive (unblocking 17's `W5` and 84's Phase 2).
+   **84** (`GPU2` can screen synthetic multi-BGA boards now), and
+   **5** when Lee's boards arrive (unblocking 17's `W5` and the real-board evaluation in 84).
 3. **Wave 3 (`v0.2` release gate):**
    **88** (release-zip IPC preview modules, deterministic fuzzing, and CI guardrails — before tagging item 20) and
    **20** (`v0.2.0` release once 88, 7, and a green full gate / release dry run are complete; item 19 done 2026-11-28, no-go).
@@ -1097,6 +1178,17 @@ than a wave has items, take them in the order the wave lists them.
    **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and
    **126** (item 118 follows 17 in step 1, item 124 follows 102 in step 5, and item 126 follows 92, 93, 98, 102, 104,
    108, 112 and 115 in steps 4–5; all other Phase T items have no open dependencies and may be taken in parallel at any time).
+7. **Wave 7 (Phase U, the 2026-12-16 research round: completion, evaluation, platform, route quality, constraints, verification and scaling candidates):**
+   **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**,
+   **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149** and **162** (inside this step
+   128 and 131 follow 127, 135 follows 134, 139 follows 138 and 149 follows 148; 130 follows 82 in step 1, 145 follows 88
+   and 137 follows 20 in step 3 and item 7, and 147 follows 107 in step 5; fourteen Phase U items have no open dependency and
+   may be taken at any time. Item 136 is dated: KiCad 11.0.0 had a release candidate on 2026-12-16. Item 162, added the same
+   night by decision 42, follows 136 and moves the project to KiCad 11.0.0 when it is released).
+8. **Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, two fabrication checks and three small practices):**
+   **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (inside this step
+   151 follows 150, 154 follows 153, and 155 follows 152 and 153; the other nine
+   have no open dependency and may be taken at any time).
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done (`pc/0026`: `2,803/2,835`, `5/8` demos complete including `coldfire 534/534`,
@@ -1174,6 +1266,46 @@ flowchart LR
     i125["125 Bus airline crossing count and equal-part swap"]
     i126["126 kicad-pcb-workflow parity gaps on existing modules"]
   end
+  subgraph research_round [Lane: research round]
+    i127["127 Continuous-geometry pad-access audit of every open connection"]
+    i128["128 Off-grid legal pad stubs and compatible access patterns"]
+    i129["129 Transactional bounded shove as a repair move"]
+    i130["130 Scoped unroutability explanations from window models"]
+    i131["131 Bus lane-order alternatives on the 2-layer fb_t2q boards"]
+    i132["132 Public large-board corpus"]
+    i133["133 External benchmark adapters"]
+    i134["134 Variant performance matrix, oracle and sealed hold-out"]
+    i135["135 Verified incumbent-plus-variant portfolio and selector"]
+    i136["136 KiCad 11.0.0 release-candidate readiness matrix"]
+    i137["137 Signed and attested distribution, KiCad PCM package"]
+    i138["138 Route-quality report beyond completion"]
+    i139["139 Transactional post-route tidy passes"]
+    i140["140 Return-via audit at signal layer transitions"]
+    i141["141 Pin-pair topology and delay constraints"]
+    i142["142 Coverage ledger for SI, power and manufacturing checks"]
+    i143["143 Exact-boundary clearance oracle at 1 nm"]
+    i144["144 Cross-machine route-identity matrix"]
+    i145["145 Structure-aware fuzzing of the native board reader"]
+    i146["146 Static analysis, hardened library and mutation testing"]
+    i147["147 Gerber and drill connectivity against IPC-D-356"]
+    i148["148 Per-phase peak-memory and endgame retry telemetry"]
+    i149["149 Versioned dirty queue with bounded attempts"]
+    i162["162 Move to KiCad 11.0.0 when it is released"]
+  end
+  subgraph thermal_practice [Lane: thermal and practice]
+    i150["150 Thermal verification cases"]
+    i151["151 Sub-layers through thick dielectric"]
+    i152["152 Junction and case nodes from the stored part data"]
+    i153["153 Surface loss that depends on temperature"]
+    i154["154 Forced air"]
+    i155["155 Validation against published measured boards"]
+    i156["156 Heat paths per part and thermal what-ifs"]
+    i157["157 Local data-sheet folder as a part-data source"]
+    i158["158 Drill depth-to-diameter and inside-corner radius"]
+    i159["159 Finding-code reference checked against the source"]
+    i160["160 One-line errors with the nearest name"]
+    i161["161 CI guard against user-home paths"]
+  end
   subgraph later [Later]
     i5["5 Lee's boards"]
     i7[7 IPC plugin]
@@ -1181,6 +1313,8 @@ flowchart LR
     i20[20 v0.2 release]
     i41[41 every demo complete, held by the gate]
   end
+  i7 --> i20
+  i88 --> i20
   i7 --> i92
   i17 --> i93
   i81 --> i95
@@ -1195,7 +1329,28 @@ flowchart LR
   i108 --> i126
   i112 --> i126
   i115 --> i126
+  i127 --> i128
+  i82 --> i130
+  i127 --> i131
+  i134 --> i135
+  i7 --> i137
+  i20 --> i137
+  i138 --> i139
+  i88 --> i145
+  i107 --> i147
+  i148 --> i149
+  i136 --> i162
+  i150 --> i151
+  i153 --> i154
+  i152 --> i155
+  i153 --> i155
 ```
+
+**2026-12-17, release dependencies.** The graph now shows the two open prerequisites already listed in Wave 3 for item 20. Item 7 supplies the live plugin check (`P1`) and item 88 the packaging and CI fixes. That brings the graph to 84 unfinished items and 31 arrows.
+
+**2026-12-16 (night) Phase V added (items 150–161, the FYTA and Sculta trawl):** twelve items are drawn in the new `thermal and practice` lane in step 8, with four arrows (`150 → 151`, `153 → 154`, `152 → 155`, `153 → 155`). The graph then drew 83 items not done and 28 arrows. **150**, **152**, **153**, **156**, **157**, **158**, **159**, **160** and **161** have no open dependency. Item **162** (decision 42, the same night) is drawn in the `research round` lane with one arrow (`136 → 162`): the graph then had 84 unfinished items and 29 arrows.
+
+**2026-12-16 (evening) Phase U added (items 127–149, the ten-track research round):** twenty-three items are drawn in the new `research round` lane in step 7, with ten arrows (`127 → 128`, `127 → 131`, `82 → 130`, `134 → 135`, `7 → 137`, `20 → 137`, `138 → 139`, `88 → 145`, `107 → 147`, `148 → 149`). The graph now draws 71 items not done and 24 arrows. **127**, **129**, **132**, **133**, **134**, **136**, **138**, **140**, **141**, **142**, **143**, **144**, **146** and **148** have no open dependency.
 
 **2026-12-16 consolidated sprint closeout (`main` = `713f881e`):** 28 items closed `done 2026-12-16` (`14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, 85–87`) and are removed from the graph, leaving 48 non-done items (`6` in progress [`7, 17, 81–84`], `41` open [`20, 41, 88–126`], `1` blocked [`5`]) and 14 remaining dependency arrows across five active lanes plus `Later`. The `after negotiation`, `escape`, `KRT parity`, and `live UX and resilience` lanes are 100% complete.
 
@@ -1284,6 +1439,8 @@ item 27.
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **88**, **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96**, **97** | Pre-ship follow-ups audited from PRs #1–#252 (packaging, harness, arcs/diff-pairs, CLI/plugin, planes, recovery, scaling, hygiene) |
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **98**, **99**, **100**, **101**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114**, **115** | Copperhead routing guardrails, placement reuse/audits, pre-flight, test corpus, CLI tools and designer-parity survey |
 | workflow parity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125**, **126** | Power-pour intrusion, named DC load maps, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
+| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
+| thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, a third part-data source, two fabrication checks, and three small command-line and repository practices |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
 exactly the items the graph draws in its subgraphs other than "Later", grouped as the graph groups
@@ -1325,6 +1482,8 @@ The longest chains, which set how soon each gap can close:
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Pre-ship hardening (Phase R, items 88–97): 88 before 20; 90 and 97 independent; 89, 91–96 after their parent feature items.
+- The research round (Phase U, items 127–149): 127, then 128 and 131; 82, then 130; 134, then 135; 138, then 139; 148, then 149; 88, then 145; 107, then 147; 20 and 7, then 137; 136, then 162 (decision 42). Fourteen Phase U items have no open dependency.
+- The FYTA and Sculta trawl (Phase V, items 150–161): 150, then 151; 153, then 154; 152 and 153, then 155. The other nine wait for nothing.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -3259,6 +3418,8 @@ completes the item.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `CMakeLists.txt` still gives the version as `0.1.0` and the release workflow last ran on 2026-11-24.
+
 **Do.** Release zips for Windows, Linux and macOS; the IPC plugin packaged for KiCad's Plugin and
 Content Manager with the router inside; `docs/USER_GUIDE.md` rewritten around the incremental
 workflow; F11 (links in the zipped README that point outside the zip); the benchmark table re-run
@@ -3269,6 +3430,9 @@ history records.
 **Since 2026-11-21 (decision 24; noted by the revision of that evening).** "On the VM" is
 replaced: the release's benchmark table is a record of the PC series (item 35), and the other
 routers' rows in it are made the way Lee chooses in decision 28.
+
+Before qualifying the release, finish the live plugin check (item 7, `P1`) and the packaging, CI
+and fuzzing fixes (item 88).
 
 Release gates: a green run of item 26's full gate (`.github/workflows/full-gate.yml`, started by
 hand: Actions, full-gate, Run workflow) at the commit being tagged, and a green release dry run
@@ -5141,6 +5305,8 @@ or the reason it cannot be emptied is recorded with a count.
 ### 41. Every demo complete, or each open connection accounted for; then held by the gate
 
 **Status:** open
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** No ledger describes the 32 connections open on `pc/0026` (`video` 26, `StickHub` 4, `interf_u` 2); the newest one found is Step C1's, for the 43 open on `pc/0015`. Step `C10` starts with the demo rows of the 29-board ledger in [PR #263](https://github.com/lfarrand/hyperroute/pull/263). Item 127 adds the exact pad-access tests. Each remaining demo gap still needs a fix or physical evidence before `C11` sets the floors.
 
 **Why.** Lee, 2026-11-22: get interf_u, StickHub, multichannel_mixer, coldfire and video "to
 100% routed". Items 36, 37, 39, 40, 14 and 15 each close a class; none of them owns the total.
@@ -7036,7 +7202,20 @@ no-go with exclusive M2 PC figures recorded.
 
 **Status:** in progress
 
-**Progress (2026-12-16, PRs `#228` `13e3c5ff`, `#232` `59f4e238`, and `#245` `9f347dd3`, Step `MC9`):** Fixed-tree RND spatial decomposition and exact-clearance portals (`#228`), paged-scratch worker-count cap and hysteresis soft-page-fault churn fix (`#232`), and RND portal wiring into `global_router` + deterministic parallel endgame waves (`#245`) are all merged. Remaining: exclusive Step M2 `4×–16×` tiled-`video` PC timing qualification against the `>= 1.5×` kill bar.
+**2026-12-17, [PR #262](https://github.com/lfarrand/hyperroute/pull/262) fails the no-loss criterion.**
+The [PC results at `142c894f`](https://github.com/lfarrand/hyperroute/blob/142c894f8ee2a49cb7c1ea8d24c53899bd4458c9/bench/sweeps/2026-12-16_mc9-rnd-switches/README.md)
+show unchanged defaults on all 29 boards, zero new KiCad 10.0.9 DRC violations in 151 runs and
+94 matching determinism checks. Each opt-in setting loses one connection on `interf_u`, one on
+`kit-dev-coldfire-xilinx_5213` and three on `orangecrab_ext_pll`. None of the 29 boards is large
+enough to trigger a region split. On synthetic `video-4x`, which does split, RND alone or with parallel endgame loses
+19 connections and parallel endgame alone loses 25. With global routing, adding RND loses 58
+against global routing alone. These are functional results from a PC in use. They establish a
+no-go for these settings even without timing. PR #262 did not run the KiCad 10.0.8 or `video-8x`
+checks below. Item 81 remains in progress while the evidence is under review.
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** The options `rnd_decompose` and `parallel_endgame` (`include/kr/router.hpp`) have no command-line switch: `src/cli.cpp` names neither. No RND timing is under `bench/sweeps/`. The review called for both switches, KiCad DRC on all 29 boards and `1t == Nt` before any Step M2 timing.
+
+**Progress (2026-12-16, PRs `#228` `13e3c5ff`, `#232` `59f4e238`, and `#245` `9f347dd3`, Step `MC9`):** Fixed-tree RND spatial decomposition and exact-clearance portals (`#228`), paged-scratch worker-count cap and hysteresis soft-page-fault churn fix (`#232`), and RND portal wiring into `global_router` + deterministic parallel endgame waves (`#245`) are all merged.
 
 **Why.** As boards scale to `4×`/`8×`/`16×` tiled `video` (Step S14, item 31 — now closed `done 2026-12-15`), long board-spanning and multi-terminal nets cross multiple regions and serialize `--wide-batch` waves because their bounding boxes overlap too many regional nets to run concurrently. Step S14's `video-16x` (`23,328` connections) telemetry (PR #205) makes `MC9` the highest-leverage scaled-board target — prioritized ahead of item 83 (`GPU1`): **serial `endgame + second_chance` accounts for `60.8%–70.6%` of `16×` router time**, and the `2 GiB` `--max-scratch-mb` heuristic throttles workers **`16 -> 7`** even though MC3b paged slabs use only `701 MiB` (`53K–81K` `slab_frees`). Alongside fixed-tree RND, item 81 therefore also attacks serial `endgame + second_chance` concurrency and fixes the paged-scratch worker cap to size against actual slab working set rather than flat per-worker estimates.
 
@@ -7067,7 +7246,9 @@ routed loss, `0` new DRC, and `1t == 8t == 16t` determinism (or closes with reco
 
 **Status:** in progress
 
-**Progress (2026-12-16, PR `#229` `8567a786`, Step `MC10`):** Track B (bounded deterministic conflict-zone CDCL solver & minimal UNSAT core in `src/conflict_sat.cpp` / `src/router_repair.cpp`) is merged. Remaining: Track A (AMD uProf IBS L2/L3/DRAM miss profiling on Lee's Ryzen 9 9950X3D2 and conditional manual AMAC vs 32T SMT verdict).
+**Review note (2026-12-16, `main` = `d59a3ce9`).** Track B is a library that nothing calls: `conflict_sat` is used only by `src/conflict_sat.cpp`, its header and two test files, and `src/router_repair.cpp` does not include it. No Track B evidence is under `bench/sweeps/`. What remains: wire Track B into repair behind an option, with 29-board DRC and PC evidence, and all of Track A.
+
+**Progress (2026-12-16, PR `#229` `8567a786`, Step `MC10`):** Track B (bounded deterministic conflict-zone CDCL solver & minimal UNSAT core in `src/conflict_sat.cpp`) is merged as a library. Remaining work includes the call from `src/router_repair.cpp` and Track A (AMD uProf IBS L2/L3/DRAM miss profiling on Lee's Ryzen 9 9950X3D2 and conditional manual AMAC vs 32T SMT verdict).
 
 **Why.** Two distinct frontiers remain once dual-CCD locality (`MC8`, item 80) is in place:
 (1) on large boards whose working sets exceed the 96 MiB per-CCD 3D V-Cache, DRAM latency stalls
@@ -7106,6 +7287,8 @@ repair or recorded NO-GO) are verified on Lee's PC with full evidence filed unde
 ### 83. CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT)
 
 **Status:** in progress
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `gpu_mis` is used only by its own source and test: negotiation does not call it. Use the item 81 timing to decide whether bulk conflict batches now dominate, as specified below.
 
 **Progress (2026-12-16, PR `#230` `48965497`, Step `GPU1`):** Phase 1 (S14 batch census & CPU-authoritative bulk conflict-graph MIS engine) is merged. Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after item 81 (`MC9`) `4×–16×` timing completes.
 
@@ -7153,6 +7336,8 @@ the census/prototype is recorded cleanly as **NO-GO** with exclusive PC evidence
 ### 84. Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT)
 
 **Status:** in progress
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `gpu_bga_escape` is used only by its own source and test. This section allows synthetic multi-BGA boards and the table gives no dependency on item 5, so a synthetic Phase 2 screen does not wait for Lee's boards; [NEXT_STEPS.md](NEXT_STEPS.md) lists `W4` among Step `GPU2`'s needs for the real boards.
 
 **Progress (2026-12-16, PR `#243` `6dce7a0a`, Step `GPU2`):** Phase 1 (CPU-authoritative batched BGA escape `CERT` & multi-layer assignment `GAP-LA` library) is merged. Remaining: Phase 2 RX 9070 XT advisory kernel evaluation on multi-BGA carrier boards awaiting item 5 (`W4`).
 
@@ -7304,6 +7489,8 @@ boards, strict `1t == Nt` determinism, and `>= 90%` C++ / `>= 80%` Python line c
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `tools/check_version.py` already refuses a version that sits inside a longer number (`spelled_out`): read each bullet against the code before starting.
+
 **Why.** Six small release, CI and reproducibility gaps flagged across PRs `#13`, `#28`, `#32`,
 `#33`, `#154`, `#156` and `#162`/`#167` remain open on `main`:
 1. Standalone IPC plugin release zips do not yet package `tools/connectivity_score.py` and
@@ -7348,6 +7535,8 @@ and a green release dry run confirming the IPC plugin zip imports `connectivity_
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** Six places in five tools still import `pcbnew`: `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/kicad_roundtrip.py`, `tools/paired_bench.py` and `tools/rule_corpus.py` (twice). Item 136 lists which of them a run on KiCad 11 reaches.
+
 **Added 2026-12-16 (PR `#258`):** Reconcile `tools/ab_bench.py --pin-main-cpu` strict main/worker affinity auditing with MC8's intentional two-CCD masks (`ScopeMainPin` switching main between `0x100000` and `0xffff` and workers to `0xffff`/`0xffff0000`).
 
 **Why.** Five benchmark and evaluation tooling follow-ups were flagged in PRs `#151`, `#153`,
@@ -7387,6 +7576,8 @@ imports left in `tools/`, and `tools/ab_bench.py` enforces the Step M2 timing pr
 ### 90. Native KiCad arc copper parsing and differential-pair geometry/EM fidelity
 
 **Status:** open
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `src/board_audit.cpp` already parses routed `(arc ...)` tracks into chords for the read-only audits: check each bullet against that before starting.
 
 **Why.** Four differential-pair and native-I/O fidelity gaps were flagged in PRs `#150`, `#158`,
 `#170`, `#173` and `#215`:
@@ -7430,6 +7621,8 @@ models are verified with `>= 90%` changed-line coverage.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** The decoupling audit's options are `DecouplingAuditOptions` in `include/kr/teardrops.hpp`.
+
 **Why.** Several standalone C++ library capabilities merged in Phases K–N and L still lack CLI
 switches or cross-module option forwarding, as flagged across PRs `#161`, `#171`, `#173`, `#217`,
 `#218`, `#220`, `#227`, `#241`, `#242` and `#248`:
@@ -7466,6 +7659,8 @@ coverage.
 ### 92. KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export
 
 **Status:** open
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `LiveBoard` is in `kicad_plugin/hyperroute_ipc/hr_kicad.py`, and `plugin_tabs.py` already builds the `--place`, `--bus-corridors` and `--guide-layer` arguments.
 
 **Why.** Four KiCad IPC plugin UX and integration follow-ups remain open from PRs `#34`, `#162`,
 `#172`, `#221` and `#251`:
@@ -7506,6 +7701,8 @@ apply in a single undo, DSN export never blocks the wx UI thread, and Python cov
 ### 93. Power-plane and closed-loop copper escalation hardening
 
 **Status:** open
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `tests/test_existing.cpp` does not exist; the file is `tests/test_existing_normalize.cpp`.
 
 **Why.** Five power-plane, current-sizing and closed-loop escalation follow-ups were flagged in
 PRs `#17`, `#208`, `#210`, `#225`, `#240` and `#250`:
@@ -7550,6 +7747,8 @@ and single-via ampacity test cases.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** `coldfire 534/534` on KiCad `10.0.9` holds since `#255` (`664f6df4`; `pc/0024` to `pc/0026`), so that bullet is done. The commit `eb6850dd` cited here is not an ancestor of `main`. On `pc/0026` `StickHub` is at `222/226` and `interf_u` at `198/200`. The other bullets are open.
+
 **Update (2026-12-16, PRs `#255` & `#258`):** Sub-item 1 (`coldfire` KiCad `10.0.9` `534/534`) is already resolved by PR `#255` (`eb6850dd`, 1 nm RoundRect QFP fix). Added from PR `#258` Step `C12` qualification: drop `--via-renegotiate` (`0/41` commits, `+3.08%` wasted exp), audit `orangecrab_ext_pll -8` under `--prune-unroutable`, and evaluate promoting `--pass-rollback`'s best-snapshot dual-settlement (`+7` on `haasoscope_pro_max_test`, `0/29` regressions, `+0.14%` exp).
 
 **Why.** Four concrete completion and escape follow-ups were documented in PRs `#164`, `#223`,
@@ -7593,6 +7792,8 @@ merged with `0` new DRC + updated baselines or recorded as not kept with its evi
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** Both `settle_conflicts_parallel` and `second_chance_parallel` are in `src/router_endgame.cpp`. Item 148 adds the measured peak memory this item's worker counts need.
+
 **Why.** Four multicore and large-board memory/code-structure follow-ups were flagged in PRs `#195`,
 `#211`, `#232` and `#245`:
 1. Under `--wide-batch` on `video-4x` / `video-16x`, per-worker `B=4` `CoarseHeuristic` tables
@@ -7629,6 +7830,8 @@ follow-ups are measured on Lee's PC with `0` new DRC and `1t == Nt` determinism.
 ### 96. Thermal/DC solver and analytical placer scaling for large and complex boards
 
 **Status:** open
+
+**Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 3 and 11).** Two more ways to the same goal, both FYTA's statements and to be measured here: refine near the heat sources only, where FYTA's mesh study moved the rise by 0.4–1.8% against 0.03–0.07% elsewhere, in place of coarsening the whole board; and weigh an aggregation multigrid against the geometric one, which FYTA says copes with conductivities a thousand to one apart, as copper and laminate are.
 
 **Why.** Four scaling and accuracy refinements for `>= 500`-part and `> 250k`-cell boards were
 deferred from Phase L's initial PRs (`#234`, `#236`, `#237`, `#244`):
@@ -7668,7 +7871,11 @@ macOS with deterministic output and `>= 90%` changed-line coverage.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** Two bullets hold on `main`: `point_in_shape`'s boundary policy is written at its definition in `src/geometry.cpp`, and the 150 ms sleep is gone from `tests/test_router.cpp` (`cancel_poll_ms = 0`). Open: `segments_intersect` symmetry, the `dist_point_segment` overflow guard, `free_skip_`, the `time.sleep(4)` calls in `tests/python/test_tools.py`, and the slow-client flake in `tests/test_live_view.cpp`. Item 143's generator checks the first two.
+
 **Added 2026-12-16 (PRs `#255`, `#258`):** Fix intermittent Windows CI wall-clock flake in the `live_view` Slowloris deadline test observed on `#255` and `#258`.
+
+**Added 2026-12-16 (Sculta trawl, [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).** A method for the `segments_intersect` bullet: Sculta gets results that do not depend on the order of the operands by always computing from the lexicographically smaller one. Sorting each segment's endpoints, and then the two segments, before `orient` runs makes all eight argument orders agree by construction; the test is that they do. It may move routes, so this item's 29-board check applies.
 
 **Why.** Five small correctness, proof and test-hygiene loose ends flagged in PRs `#22`, `#42`,
 `#52`, `#57`, `#59` and `#66` remain open on `main`:
@@ -7776,6 +7983,8 @@ parity for every new CLI switch.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** A topological switching-node check is merged (`is_topological_switching_node` in `src/region_infer.cpp`). The audit with measured values is open.
+
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `src/pcb/intent/critical.ts`, `src/pcb/verify/checkers/placement-intent.ts`; `copperbench` `scripts/lib/layout.ts` `loopArea`) classifies 14 electrical placement relations (including decoupling, bootstrap, crystal, hot loop and output chain), identifies unnamed switch nodes from topology, and audits measured vs permitted values for hot-loop area through loop pads, chain order and detour, crystal-to-edge distance, radio-module edge placement, and foreign-block hull intrusion. HyperRoute's `region_infer` provides weights and decoupling distance but lacks bootstrap classification and these measured placement-intent checks.
 
 **Do.**
@@ -7803,6 +8012,8 @@ parity for every new CLI switch.
 ### 104. Input pre-flight check with stable refusal codes
 
 **Status:** open
+
+**Added 2026-12-16 (Sculta trawl, [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).** Sculta writes one JSON object even when it fails. Here a failure is text on standard error, and exit code `1` is documented as "error (nothing written)". Writing `ok: false` with a stable code and a message to `--report` on a run-time error would let a calling tool read the reason. It changes that documented contract, and Lee agreed to it on 2026-12-16: with `--report`, a run-time error writes the report with `ok: false`, a stable code and a message; the exit code stays `1`; and the exit-code line of the usage text and of `README.md` changes in the same pull request to say that only the report is written.
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `src/pcb/verify/checkers/preflight.ts`, `specs/pcb-verification/spec.md`) runs one read-only input check before any engine starts, reporting stable refusal codes (`preflight.courtyard`, `preflight.annular`, `preflight.pad-count`, `preflight.unconnected-pin`, `preflight.outline`, `preflight.parity`, `preflight.stack`, `preflight.utilisation`) naming the offending part or net. HyperRoute holds these facts across separate readers without a single pre-route verdict.
 
@@ -7857,6 +8068,8 @@ parity for every new CLI switch.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `Violation` in `include/kr/router.hpp` carries a description, two nets and a position, and no measured distance: the ledger cannot compare distances until it does.
+
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `specs/pcb-verification/spec.md`, `docs/src/content/docs/concepts/routing.md`) assigns one authority per rule domain and records a `checker_disagreement` event whenever two checkers disagree (finding `0.8 µm` to `30 µm` clearance discrepancies on Freerouting). HyperRoute counts new KiCad DRC violations but does not record copper where `verify_routes()` and KiCad DRC disagree.
 
 **Do.**
@@ -7909,6 +8122,8 @@ parity for every new CLI switch.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** The code that strips routed copper is `strip_for_routing` in `tools/kicad_roundtrip.py` and `strip_pcb_text` in `tools/kicad_noswig.py`.
+
 **Why.** Copperhead (`main` `f6a29b36`: `docs/src/content/docs/reference/routing-survey.md`, `scripts/routing-survey/{compare.py,measure.py,prep.py}`) strips published boards (including teardrops, copper shapes on nets, and pour fills), routes them again, and compares five route-quality metrics against the human designer's board: minimum/median/maximum track width, share of length `>= 0.4 mm`, count of nets routed narrower than the designer, inner-layer length share, and via ratio. HyperRoute benchmarks vias, length, segments and acute angles, but does not measure designer width or layer parity.
 
 **Do.**
@@ -7921,6 +8136,8 @@ parity for every new CLI switch.
 ### 113. Harness self-test with empty, designer and offline rescore modes
 
 **Status:** open
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `tools/paired_bench.py` already has `--mode`, and `tools/connectivity_score.py score-snapshot` already scores a saved snapshot with no KiCad: build on both.
 
 **Why.** `copperbench` (`README.md`: `--mode noop`, `--mode gold`, `--rescore`) validates its scoring harness without invoking any router: an empty (`noop`) run must fail every discriminating check, a designer (`gold`) run must pass every check, and `--rescore` recomputes stored records offline. HyperRoute currently has no gate proving that its connectivity scorer discriminates cleanly on every corpus board.
 
@@ -7981,6 +8198,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** Item 98, which this section says reports pour cover, is open: that report does not exist yet.
+
 **Why.** `kicad-pcb-workflow` (`skills/pcb-design-workflow/scripts/zone_crossings.mjs`, `references/lessons.md` lesson 21, `skills/pcb-verify/SKILL.md` gate 8 at `7d457ccd`) counts tracks and vias of foreign nets inside power zone outlines (Freerouting placed `217` foreign items inside power pours on the example board). HyperRoute's `--obstacle-zones` prevents new cuts during routing, and item 98 reports pour cover and share, but no read-only audit counts foreign intrusions on an input or routed board.
 
 **Do.**
@@ -7994,6 +8213,10 @@ coverage, and `check_options.py` parity for every new CLI switch.
 ### 117. Named DC load cases (`--dc-cases`) and linear-density current map
 
 **Status:** open
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `--report-html` is written in C++ (`render_unified_audit_html` in `src/audit_report.cpp`), not by `tools/visual_report.py`, and `src/cli.cpp` has no entry to the DC solver.
+
+**Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 14).** The entry to the solver that this item adds should serve the thermal solve as well: a JSON report and an exit code of its own, and temperature panels beside the current maps in the HTML report, each labelled as a simulation (decision 39).
 
 **Why.** `kicad-pcb-workflow` (`skills/pcb-current-check/scripts/current_check.py`, `examples/sm3_hat/current_cases.json` at `7d457ccd`) takes a JSON list of named DC load cases (net, reference pad, signed terminal pad currents), reports drop in `mV`, loss in `W`, peak linear current density in `A/mm`, copper area above configurable thresholds (`3.7 A/mm`, `7 A/mm`), worst coordinates, grid pitch, copper-weight source, and renders side-by-side `F.Cu` / `B.Cu` current maps. HyperRoute's `thermal_dc` solves the same physics in `A/mm^2` without named case files, threshold areas, or visual current maps.
 
@@ -8091,6 +8314,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 **Status:** open
 
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `MountingHoleClearance` is already a hygiene finding in `src/board_audit.cpp`, and item 102, which this item depends on, is open.
+
 **Why.** `kicad-pcb-workflow` (`skills/pcb-placement/SKILL.md` rules 4 and 6, `references/owner-defaults.md`, lesson 49, `scripts/stitch.mjs --hole-keep` at `7d457ccd`) checks three practical assembly hazards not covered by item 102's 14 electrical placement classes: small parts too close to high-current solid-pour pads during reflow/hand soldering (`2.7–4.0 mm`), modules covering mounting holes (assembly-order note), and stitching vias intruding into screw-head clearance (`3.3 mm` for M3).
 
 **Do.**
@@ -8103,6 +8328,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
 ### 125. Bus airline crossing count and allow-listed equal-part swap
 
 **Status:** open
+
+**Review note (2026-12-16, `main` = `d59a3ce9`).** `src/placer.cpp` already has swap passes (`max_swap_passes`): read what they swap before adding a move.
 
 **Why.** `kicad-pcb-workflow` (`skills/pcb-placement/SKILL.md` rule 3, lesson 48, `README.md` at `7d457ccd`) reordered 12 identical servo headers to match MCU pin order, eliminating every PWM crossing and cutting PWM vias from `16` to `9` (while length rose `502 -> 681 mm`). HyperRoute's `bus_guidance` swaps pins from an allow-list, but `placer` neither reports bus airline crossings nor swaps identical-footprint parts.
 
@@ -8118,6 +8345,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 **Status:** open
 
+**Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 5 and 17).** Two additions to the thermal sub-items. Barrel conduction by via kind and bore fill: a filled or plugged via conducts through its fill as well as its wall (area = wall + bore × `k_fill / k_Cu`), and FYTA assumes 25, 15 and 12 µm of plating for blind, buried and micro vias, which are its assumptions and not a standard. And a second solve at run time on a grid one level finer, reporting the largest change per part, so that a result that depends on the grid says so.
+
 **Why.** The 2026-12-16 `kicad-pcb-workflow` (`7d457ccd`) trawl identified 19 concrete sub-capabilities missing from existing HyperRoute items (`42, 45, 46, 47, 49, 52, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115`). Grouping them in one open follow-up item ensures none is lost when earlier items close:
 1. **Thermal/DC solver (`item 45`, `item 115`):** model soldered-lead plated through-holes as added conductance (`50 S` / `25 µm` barrel plating); state that peak linear/area current density varies with grid pitch (`0.2 mm` vs `0.1 mm`); report return-current density beneath sensitive parts (MCU, IMU, UART headers).
 2. **Copper weight & fab rules (`items 49, 67, 93, 115`):** advise `2 oz` copper when a rail carries `>= 10 A` alongside `1 oz` drop/loss comparison; read and obey `.kicad_dru` `min_resolved_spokes` with a `memberOfFootprint()` regression fixture (noting `A.Parent.Reference` did not match in KiCad 10.0.8); derive minimum track/clearance floors in fab profiles from copper weight (e.g. `0.2 mm` at `2 oz`).
@@ -8131,6 +8360,591 @@ coverage, and `check_options.py` parity for every new CLI switch.
 **Tests.** Targeted unit and regression tests for every sub-capability (soldered-lead conductance, `min_resolved_spokes` + `memberOfFootprint()`, `thru_hole_only` round-trip, spoke-ampacity solid upgrade, stitching limits, foreign-pour via piercing, capacitor orientation, IMU spacing, opposite-side PTH overlap, `.lck` lock refusal, zone DRC nearest-pad localization, thin-run listing, `checks_not_run`, and `< 0.8 mm` / under-body silkscreen hazards).
 
 **Done when.** All 19 sub-capabilities merge with unit tests, `>= 90%` C++ / `>= 80%` Python changed-line coverage, `0` new KiCad DRC violations on all 29 boards, and `1t == Nt` determinism.
+
+### Phase U: added on 2026-12-16 (evening): the ten-track research round (items 127 to 149)
+
+Twenty-three items (**127 to 149**) from the ten Parallel CLI deep-research reports of 2026-12-16
+([research/parallel-deep-research-2026-12-16/](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md)), each read against
+`main` (`d59a3ce9`) and items `1`–`126` before it was written down. A report is named by its number:
+`REPORT-01` is completion, `02` the literature of 2025–2026, `03` the autorouter landscape, `04`
+constraints, `05` the KiCad platform, `06` large public boards, `07` route quality, `08` verification,
+`09` automatic configuration and `10` very large boards.
+
+**The evidence rule of this phase.** No figure from a report is a result here: where an item quotes
+one, it says "reported". An item that changes routes starts with a measurement on our boards and has
+a **Kill** line: the result below which it is recorded as not kept, in the item and in
+[AGENTS.md](../AGENTS.md)'s ruled-out list. All standing gates hold on every item: `0` new KiCad DRC
+violations on all 29 boards, `1t == Nt` determinism, expansions-based budgets, `>= 90%` C++ and
+`>= 80%` Python changed-line coverage, `tools/check_options.py` for every new switch, and timing only
+on Lee's PC under the Step M2 protocol.
+
+### 127. Continuous-geometry pad-access audit of every open connection
+
+**Status:** open
+
+**Why.** `krt-boards/0019` leaves 756 connections open and `pc/0026` leaves 32. Step K1's cause ledger (PR `#154`) was made on `krt-boards/0008`, where 1,045 were open; three fixes have merged since (`#168`, `#198`, `#235`), and no ledger describes the 788 that remain. By board: `haasoscope_pro_max_test` 210, `orangecrab_ext_pll` 188, `ulx3s` 138, `glasgow_revC` 69, `rp2350_fpga_eensy_prePlane` 46, the four `fb_t2q` boards 90, `watchy` 14, `esp_prog` 1, `video` 26, `StickHub` 4, `interf_u` 2. [REPORT-01](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md) ranks one check first: does a pad that the grid cannot reach have a legal connection in continuous geometry? The hypothesis is that for boxed-in and fine-pitch pads the grid is the limit, not the board.
+
+**Do.**
+- Start with the 29-board ledger from item 41 ([PR #263](https://github.com/lfarrand/hyperroute/pull/263)). Check the board inputs, rules and default sessions against `main`. If the ledger is missing or those inputs or sessions have changed, generate the missing or affected rows with `tools/gap_report.py`. Keep one cause for each open connection and reconcile the totals with KiCad on all 29 boards.
+- For each open connection whose cause is pad access, test with exact geometry, not on the grid, whether a legal stub at the net's width leaves the pad for free space or a free grid node on any allowed layer. Use the exact clearance checker and keep the 10 µm margin. Give each pad one class: `grid-only` (a legal exact stub exists and the grid offers no terminal), `walled` (no legal exit at the net's width), `neck-down` (legal only at a narrower width the rules allow) or `other`.
+- Report the counts by board and by pad kind. Change no route.
+
+**Tests.** A pad boxed in but for a legal exit that lies between grid nodes is `grid-only`; a pad walled on every side is `walled`. Default routes stay byte-identical.
+
+**Done when.** The ledger for every open connection on the 29 boards is filed under `bench/sweeps/` with its replay command, and the counts of `grid-only`, `walled` and `neck-down` are stated. The result decides items 128 and 131 and Step K2's next cause, and its demo rows feed the remaining Step `C10` fixes in item 41.
+
+### 128. Off-grid legal pad stubs and compatible access patterns
+
+**Status:** open
+
+**Why.** If item 127 finds `grid-only` pads, the connection exists and the router cannot see it. [REPORT-01](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md) points to pin-access planning in detailed routers for chips (TritonRoute): legal access points for each pin are computed before routing, and the patterns of neighbouring pins are chosen together so that one pin's stub does not close its neighbour's exit. Here, Step R4's off-grid pad contact, Step K2's `plan_no_terminal_pad_access()` and the escape planner each choose for one pad at a time. That neighbours block each other is a hypothesis.
+
+**Do.**
+- For each `grid-only` pad, make a small set of exact-legal stubs in a fixed order (direction, layer, length).
+- Choose one stub per pad so that the stubs of one component are legal together, by a deterministic rule, and reserve them as terminals before negotiation.
+- Put it behind an opt-in switch first (`--access-patterns`).
+
+**Tests.** Two neighbouring boxed-in pads whose only exits cross: the pass picks the compatible pair. `1t == Nt`. Off, routes are byte-identical.
+
+**Kill.** If item 127 counts fewer than 20 `grid-only` open connections across the 29 boards, close this item with that count. If the pass recovers fewer than 10 net KiCad-clean connections across the 29 boards, or any board loses one, it is not kept.
+
+**Done when.** Kept with both PC records at `0/29` new DRC, or recorded as not kept with the counts.
+
+### 129. Transactional bounded shove as a repair move
+
+**Status:** open
+
+**Why.** The source has no shove: `grep -ri shove src include` finds nothing. Item 53's text asked for a trial of Waffle's local shove; what merged under it (`#239`) is a witnessed-neighbourhood approach and bounded regional repair, which re-route a blocker and do not displace it. The one measurement here is another router's ([Waffle controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md#four-waffle-v2-controls)): shove gained one clean connection on `interf_u`, and on OrangeCrab 19 connections with 23 new track-width errors. [REPORT-01](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md) ranks a transactional shove third, after KiCad's interactive router ([`pns_shove.cpp`](https://github.com/KiCad/kicad-source-mirror/blob/master/pcbnew/router/pns_shove.cpp)): moved copper is committed whole or not at all.
+
+**Do.**
+- Add one repair move in `src/router_repair.cpp`: for an open connection held by one or two blockers of our own routed copper, move the blocking segments sideways by a bounded offset (a few grid cells, a few segments), check every moved and inserted segment with the exact checker (clearance and the width floor), and commit all of it or none.
+- Never move locked copper, copper that was on the board before the run, or a net out of scope. Charge the move to the same expansions allowance as the other repairs.
+- Opt-in switch; report attempts, verified recoveries and rollbacks apart from the router's own count.
+
+**Tests.** A movable blocker beside an identical locked one: only the first moves. A moved segment below the width floor is rolled back. `1t == Nt`. Off, routes are byte-identical.
+
+**Kill.** Fewer than 10 net KiCad-clean connections gained across the 29 boards, or any board loses one: not kept, and added to the ruled-out list with the numbers.
+
+**Done when.** Kept with both PC records at `0/29` new DRC, or recorded as not kept. It shares `src/router_repair.cpp` with items 82 and 94: whichever lands second adapts.
+
+### 130. Scoped unroutability explanations from bounded window models
+
+**Status:** open
+
+**Why.** Item 82's Track B (`#229`) is a bounded conflict solver that returns a minimal unsatisfiable core, and no routing phase calls it yet. Once it is wired in, the core is an explanation: these nets cannot all take any of the candidates tried in this window. [REPORT-01](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md) and [REPORT-02](research/parallel-deep-research-2026-12-16/REPORT-02-literature-2025-2026.md) (sliding-window selection among candidate routes) both warn about the wording: a bounded model that finds no solution proves nothing about the board.
+
+**Do.**
+- After item 82 wires Track B behind an option, give for each connection still open, in `--report` and `--explain-unrouted`, the core: the nets, the cells, tracks or vias they contend for, the window and the number of candidates per net.
+- Fix the words. The report says "no solution among K candidates in this window". It says "no path" only where a search of the bare board proves it.
+
+**Tests.** A fixture with a known three-net core reports exactly those nets. A wording test fails on "unroutable" or "infeasible" without a bare-board proof. `1t == Nt`. No route changes.
+
+**Done when.** Every open connection on the 29 boards has a core or a stated reason none was computed, and the wording test is in CI.
+
+### 131. Bus lane-order alternatives on the 2-layer `fb_t2q` boards
+
+**Status:** open
+
+**Why.** The four `fb_t2q` boards are one design under four rule sets and hold 90 open connections (24, 24, 21 and 21; each routes 115 to 118 of 139). [REPORT-01](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md) suggests that on a two-layer bus board the order in which a bus's members take their lanes decides whether the last ones fit, and that a small fixed set of orders, tried inside the budget, finds one that does. It is a hypothesis. `bus_guidance`, `escape_lanes` and `--bus-corridors` each fix one order today.
+
+**Do.**
+- Measure first, from item 127's ledger: how many of the 90 are members of a bus blocked by another member of the same bus.
+- If that is at least 30, add opt-in alternatives per bus (reversed, outside-in, by position along the pad row), each tried within the expansions budget, the best kept by a fixed ranking.
+
+**Tests.** A fixture with a bus whose default order strands its last member and whose reverse order completes. `1t == Nt`. Off, routes are byte-identical.
+
+**Kill.** Fewer than 30 of the 90 are bus-order cases: close with the count. Fewer than 8 KiCad-clean connections gained over the four boards, or a loss on any of the 29: not kept.
+
+**Done when.** Kept with the KRT record at `0/21` new DRC, or recorded as not kept.
+
+### 132. Public large-board corpus from permissively licensed designs
+
+**Status:** open
+
+**Why.** The largest board in the gate is `video` at 1,458 connections; the largest KRT board is `ulx3s` at 827. Scaling beyond that was measured on tiled copies of `video` (Step S14), which repeat one neighbourhood. Item 5, Lee's boards, is blocked. [REPORT-06](research/parallel-deep-research-2026-12-16/REPORT-06-large-public-boards.md) lists routed KiCad designs it reports as Apache-2.0, among them a Jetson AGX Thor baseboard (10 layers; reported 1,423 nets and 5,061 pads), a Kintex K410T board (10 layers), DDR4 and DDR5 RDIMM testers (12 layers), a PolarFire module (14 layers) and an LPDDR4 test board with a 0.8 × 0.65 mm BGA. That five of the repositories exist was checked on 2026-12-16; the counts and licences were not. The report found none shown to exceed 2,000 connections by our counting.
+
+**Do.**
+- Import six to eight boards at pinned commits into `bench/corpus/large/`, each with its licence file, source address, commit and SHA-256. Read the licence file of each before copying: Apache-2.0, MIT, BSD, CC0 and CERN-OHL-P are taken; CERN-OHL-S and -W, CC-BY-SA and GPL are not.
+- Count connections our way and state the grid cells and layers of each board.
+- Make a first record, `large-boards/0001`, on the PC at default settings under a stated time cap. It is a fourth series beside the demos, the KRT boards and the held-out corpus, and not a gate.
+
+**Tests.** The corpus tool refuses a board with no licence file or a licence outside the list. The manifest's checksums match.
+
+**Done when.** The manifest and the record are filed with completion, new DRC, time and peak memory per board, and `docs/BENCHMARKS.md` describes the series. It does not replace item 5: Lee's boards stay the bar for Step `W5`.
+
+### 133. External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench)
+
+**Status:** open
+
+**Why.** Every comparison so far is on our own 29 boards. Three public suites exist ([REPORT-03](research/parallel-deep-research-2026-12-16/REPORT-03-autorouter-landscape.md), [REPORT-06](research/parallel-deep-research-2026-12-16/REPORT-06-large-public-boards.md); existence checked, figures reported): [Koppar `autorouter-bench`](https://github.com/Koppar-AI/autorouter-bench) (eight pinned boards and a 25-board set, KiCad as referee, a 1,200 s cap), [`pcb-corpus`](https://github.com/punkfab/pcb-corpus) (235 boards of one to four layers) and [PCBWorld-Bench](https://github.com/LGAI-Research/PCBWorld) (679 boards; item 54's decision record already holds its scoring rule; its engine is GPL-3.0, so it runs out of process only).
+
+**Do.**
+- Add `tools/external_bench.py`: fetch a suite at a pinned commit into a scratch folder outside the repository, export each board with the SWIG-free harness, route at default settings under the suite's own cap, and score twice: by the suite's rule and by ours (new KiCad DRC violations by identity).
+- File each run under `bench/sweeps/` with its replay command, the checker version and the cap. Copy no board into the repository.
+
+**Tests.** The adapter's scoring on a two-board fixture matches hand-computed values under both rules.
+
+**Done when.** One pinned run per suite is filed, `docs/OTHER_ROUTERS.md` has the table with both scores, and each board we do not complete has a cause from item 127's tool.
+
+### 134. Variant performance matrix, oracle and sealed hold-out protocol
+
+**Status:** open
+
+**Why.** Several opt-in variants have measured gains and losses that differ by board: `--portfolio N` (`+40` clean connections over 11 boards), `--pass-rollback` (`+7` on one board, `0/29` regressions), `--prune-unroutable` (`+12` net, `-8` on `orangecrab_ext_pll`), `--parallel-astar`, `--global-route`. No table says which variant is best on which board, nor what a choice of the best variant per board would gain, which is the most any selector could gain. [REPORT-09](research/parallel-deep-research-2026-12-16/REPORT-09-auto-configuration-learning.md) puts that table first and a sealed hold-out second, so that a choice is not fitted to the 29 boards. Item 54's 17-board held-out corpus (`bench/corpus/heldout/`) exists and no rule says when it may be run.
+
+**Do.**
+- Add `tools/variant_matrix.py`: a fixed list of variants on all 29 boards on the PC, recording KiCad-clean connections, new DRC, vias, expansions and time. File it as a sweep.
+- Compute the single best variant, the per-board oracle and the gap between them.
+- Write the protocol into `docs/BENCHMARKS.md`: the 29 boards are for development; the 17 held-out boards are run only for a final yes or no on a proposed default, and each such run is logged. The four `fb_t2q` boards count as one group in any split.
+
+**Tests.** The matrix tool on a three-board, two-variant fixture gives the hand-computed oracle.
+
+**Kill.** If the oracle gains fewer than 15 KiCad-clean connections over the default across the 29 boards, item 135 is closed as not worth building.
+
+**Done when.** The matrix, the oracle figure and the protocol are merged.
+
+### 135. Verified incumbent-plus-variant portfolio and conservative selector
+
+**Status:** open
+
+**Why.** [REPORT-09](research/parallel-deep-research-2026-12-16/REPORT-09-auto-configuration-learning.md): a portfolio whose first attempt is exactly the default run at its full budget, and which takes a variant's result only when verification shows it better, cannot complete fewer connections than the default. `--portfolio N` (`src/router_portfolio.cpp`) already keeps the best of N attempts by a fixed ranking; its attempts are not the measured variants of item 134.
+
+**Do.**
+- Make attempt 0 bit-identical to a run without the switch, and draw the other attempts from the top variants of item 134's matrix.
+- Rank by verified open connections, then zero new violations, then vias, then length, and report which variant won.
+- Only if item 134's oracle gap justifies it, add a selector that reads static features of the board (layers, pad pitch, density) from a fixed table. No learned model enters the default path.
+
+**Tests.** Attempt 0 is byte-identical to the default. `1t == Nt`. No board of the 29 completes fewer connections than the default.
+
+**Done when.** A PC record states the gain and the time it costs, and the held-out corpus is run once under item 134's protocol. Its variants are existing measured options only: it tunes no single parameter, which stays ruled out.
+
+### 136. KiCad 11.0.0 release-candidate readiness matrix
+
+**Status:** open
+
+**Why.** KiCad published [release candidate 1 of 11.0.0](https://www.kicad.org/blog/2026/12/KiCad-Version-11.0.0-Release-Candidate-1-Available/); the post says the release follows soon unless testing finds critical issues (read 2026-12-16). Item 18 (`#212`) built the SWIG-free harness and tested it on KiCad 10. Every record and workflow is on `10.0.9`, and six places in five tools still import `pcbnew` on some path (`tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/kicad_roundtrip.py`, `tools/paired_bench.py`, `tools/rule_corpus.py`). [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports, to be confirmed on the candidate: the SWIG module is removed in 11, the board file format has a new version, and 11 adds a headless `kicad-cli api-server`, net chains and microvia stacks.
+
+**Do.**
+- Install the release candidate beside `10.0.9` on the PC or a cloud machine.
+- Run four things and file one matrix of board by stage by KiCad version: (1) the native reader on copies of the 29 boards saved by the candidate, which must read them or refuse by name and never misread, and must refuse an unknown token or a newer file version; (2) the SWIG-free harness from export to DRC on the 29 boards; (3) the IPC plugin's calls against the candidate; (4) every tool path that still needs `pcbnew`.
+- Compare DRC results between the two versions by identity.
+- Leave the baselines on `10.0.9` in this item. Decision 42 (Lee, 2026-12-16) moves the project to `11.0.0` when it is released, and item 162 does that.
+
+**Tests.** A fixture board with an unknown token and one with a newer version number: both refused with a message that names the cause.
+
+**Done when.** The matrix is filed under `bench/sweeps/`, each failure is an issue or a line in item 89 or 92, and a CI job on KiCad 11 is proposed for when its packages exist. Item 162 follows.
+
+### 137. Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance
+
+**Status:** open
+
+**Why.** The release workflow builds zip files. No workflow signs a binary, notarises one, or writes a bill of materials or a provenance attestation (searched `.github/workflows/`). [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports what a user meets otherwise: a SmartScreen warning on Windows, a Gatekeeper refusal on macOS, and no entry in KiCad's Plugin and Content Manager, whose package format has a field for IPC plugins.
+
+**Do.**
+- Build a PCM package of the IPC plugin with the router for each platform, checked in CI against the PCM schema.
+- Write an SBOM and a build-provenance attestation for every release artefact.
+- Add Windows signing and macOS notarisation steps that run only when the signing identity is present as a repository secret. Without it the release notes say "unsigned". An agent never asks for or handles the secret.
+- Document installation from the package.
+
+**Lee.** Choosing and paying for the signing identities, and submitting the package to KiCad's repository, are his: both are publishing.
+
+**Done when.** A release dry run produces a package that passes the schema check with its SBOM and attestation, signed where the secrets exist. Nothing is published by an agent. It follows item 20 (there is a release to package) and item 7 (the plugin is proven in KiCad's window).
+
+### 138. Route-quality report beyond completion
+
+**Status:** open
+
+**Why.** The gates measure completion, new violations, vias, length and time. Items 99 (clearance margin), 112 (designer-parity survey) and 120 (detour outliers) add three views. [REPORT-07](research/parallel-deep-research-2026-12-16/REPORT-07-route-quality.md) lists fifteen measures; those that no item covers are bends and acute corners per connection, segments and jogs, length against a layer's preferred direction, the regularity of vias, whether a bus's members keep their order and spacing, and the uncoupled length of a pair. There is no human baseline for any of them here, so what a designer would change first is not known.
+
+**Do.**
+- Add a `quality` block to `--report`, computed from the final routes: per board and per net class, bends per connection, right-angle and acute corner counts, segments per connection, jogs, wrong-way share, the distribution of vias per connection, a bus coherence score and pair-uncoupled length.
+- Keep the block in `tools/bench_history.py`, and have `tools/compare_routes.py` print it beside the same measures for the designer's own copper, so that item 112's survey gains the columns.
+
+**Tests.** Hand-made routes with known counts. A record without the block still reads. Routes stay byte-identical.
+
+**Done when.** The block is in the next PC records for all 29 boards with the designers' figures beside it.
+
+### 139. Transactional post-route tidy passes with a protected-intent guard
+
+**Status:** open
+
+**Why.** [REPORT-07](research/parallel-deep-research-2026-12-16/REPORT-07-route-quality.md) describes clean-up in the manner of KiCad's interactive router: small local changes, each applied only if it is legal and makes a measure better, and none touching what the designer or an earlier stage fixed on purpose: tuned lengths and meanders, the coupling of a pair, locked or kept copper, teardrops. `src/router_cleanup.cpp` and `src/smooth.cpp` tidy already. What is left to gain is not known until item 138 measures it.
+
+**Do.**
+- Build only the passes item 138 shows a gap for, starting with jog removal, removal of a needless pair of vias, and straight pad entry.
+- Put each behind the improvement gate and an opt-in switch, in a fixed order, with the exact checker on every changed segment and a guard that refuses any change to protected copper.
+
+**Tests.** For each pass: a route it improves, a tuned net it must leave alone, and a change it must roll back. `1t == Nt`.
+
+**Kill.** A pass that does not improve its measure by at least 10% on at least 20 of the 29 boards, with `0` new DRC, no lost connection and tuned lengths unchanged within tolerance, is not kept.
+
+**Done when.** Each pass is kept with PC records or recorded as not kept.
+
+### 140. Return-via audit at signal layer transitions
+
+**Status:** open
+
+**Why.** The reference-plane audit has three findings (`ReferenceSplitKind` in `include/kr/board_audit.hpp`: a plane void, a plane net split, no reference copper), all about a track over one layer. None looks at a via that moves a signal between layers whose reference planes differ, with no stitching via or capacitor nearby for the return current ([REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md), second recommendation).
+
+**Do.**
+- Add a `ReferenceTransition` finding to `src/board_audit.cpp` and `src/audit_report.cpp`: for each signal via of the nets in scope, the reference layer and net before and after, and where they differ the distance to the nearest return via or stitching capacitor.
+- Make the distance threshold configurable and the finding report-only by default. Where the stackup is not known, report `unknown`, never a pass.
+
+**Tests.** A via between layers that share a reference: no finding. Two ground planes with a stitching via at 0.5 mm: passes at a 1 mm threshold. No return via: a finding with its distance. No stackup: `unknown`.
+
+**Done when.** The counts on all 29 boards are recorded and default routes are unchanged.
+
+### 141. Pin-pair topology and delay constraints (fly-by, T and star)
+
+**Status:** open
+
+**Why.** `src/length_match.cpp` matches the lengths of nets and groups, and one board-wide option chooses how every net's pins are joined (`PinOrder`: `prim`, `farthest` or `dsn`). No constraint says, for one net or class, in which order it visits its pins, how long a stub may be, or what delay is allowed from one pin to another; the source has no fly-by. [REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md) ranks these third: memory buses are routed to them. [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports that KiCad 11 adds net chains, which item 136 is to confirm.
+
+**Do.**
+- Add to the routing plan, under its schema version, a constraint per net or class: topology (`chain`, `star` or `tee`), the pin order or the hub, the longest stub, and delay windows per pin pair.
+- First an audit that reports order violations, stub lengths and pin-pair delays on a routed board with the existing delay model. Then make the decomposition of a constrained net follow the given order in place of the shortest tree.
+- Refuse a constraint that contradicts itself, with a message that names it.
+
+**Tests.** A four-load fly-by fixture routed in order with stubs under the limit; a star with its hub; a contradictory constraint refused. Without a constraint all 29 boards route byte-identically.
+
+**Done when.** The audit and the ordered decomposition pass their fixtures at `0` new DRC.
+
+### 142. Coverage ledger for the round's signal-integrity, power and manufacturing checks
+
+**Status:** open
+
+**Why.** [REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md) makes eleven recommendations. Much of the ground is built (item 71's impedance solver and audits, via span and stub metadata, the decoupling audit, a creepage margin in region inference). This review confirmed two gaps, which are items 140 and 141, and did not establish which of the other nine are met in full. Building any of them before knowing would repeat shipped work.
+
+**Do.**
+- Write one table: for each of the eleven, the code and the test that meet it, or the gap with a small fixture that shows it.
+- Expected gaps, each a hypothesis until its fixture exists: residual stub length computed from the routed via spans and not only declared; creepage on routed copper and not only in placement; parallel-run length and aggressor budgets for single-ended nets; copper density and balance per layer; versioned fabricator capability profiles beyond item 115's profile selection.
+- Put each real gap to Lee as a new item or as a line of item 115 or 126. Write no code beyond the fixtures.
+
+**Done when.** The table is merged under `docs/`, every row with a file and line or a failing fixture.
+
+### 143. Independent exact-boundary clearance oracle at ±1 nm
+
+**Status:** open
+
+**Why.** Whether two shapes are too close is decided by `src/geometry.cpp` and by the scalar, AVX2 and AVX-512 exact-copper kernels. They are tested against each other for identical answers, which shows agreement and not correctness, and `#255` had to fix a 1 nm rounded-rectangle case that KiCad `10.0.9` exposed. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md) recommends an oracle written apart from the production code, in exact integer or rational arithmetic, asked at the boundary itself.
+
+**Do.**
+- Write a slow oracle for tests only (squared distances in 128-bit integers or rationals, no floating point).
+- Generate boundary cases for each pair of shapes (circle, capsule, polygon, rounded rectangle, arc chords) at the clearance minus 1 nm, at it and plus 1 nm, at right angles, at 45° and at rotations in the 0.1° steps KiCad stores.
+- Compare the production kernels' answers with the oracle's, and state the boundary policy (is touching a violation) in one place. Item 97's `segments_intersect` symmetry and `dist_point_segment` overflow guard are checked by the same generator.
+
+**Tests.** The oracle agrees with hand-computed cases. A deliberately wrong kernel is caught.
+
+**Done when.** The generator runs in CI, including the sanitizer job, and every disagreement is fixed or written down as policy with a test. A fix that changes a route goes through the gates like any other.
+
+### 144. Cross-machine route-identity matrix with a first-differing-stage report
+
+**Status:** open
+
+**Added 2026-12-16 (Sculta trawl, [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).** `std::unordered_` containers are on 56 lines in 15 files of `src` and `include`. The rule that their order must not reach the output is stated (`include/kr/dru_rules.hpp:12-13`) and no test enforces it. Sculta finds such leaks because each of its hash maps gets a fresh seed. Add a test-only build option that salts the hashers of those containers, route the gate boards under two salts with `tools/determinism.py`, and require identical sessions; a deliberately order-dependent loop must be caught.
+
+**Why.** CI's determinism step compares repeated runs and thread counts on one runner (`tools/determinism.py`). Whether the Linux, Windows and macOS builds write the same session for the same board is checked nowhere. Search costs are floating-point and the standard libraries differ, so a tie may break differently: that is a hypothesis, and one comparison on the PC (PR `#126`) found identical sessions between two compilers. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), fourth recommendation.
+
+**Do.**
+- Add a report field of per-stage hashes (after escape, each negotiation pass, clean-up, endgame), off by default.
+- Have the three `build-test` jobs route the small gate boards and upload the session hash and the stage hashes; a compare job prints, per board, the first stage that differs between two machines.
+- Start as a report, not a required check.
+
+**Tests.** The compare tool on two hash files that differ at a known stage names that stage.
+
+**Done when.** The matrix runs on `main` and the result is stated: identical, or which stage differs first between which two builds. Making it a required check is Lee's decision.
+
+### 145. Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions
+
+**Status:** open
+
+**Why.** `fuzz/` holds one harness, `fuzz_dsn.cpp`, for the DSN reader. The native board reader and writer (items 56 and 65) have none. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md) recommends mutating the tree of the file and not its bytes, and asserting meaning and not only the absence of a crash.
+
+**Do.**
+- Add `fuzz/fuzz_kicad_pcb.cpp` with a mutator over the s-expression tree, seeds trimmed from the 29 boards and the held-out corpus, and a dictionary of KiCad's tokens.
+- Assert: reading, writing and reading again gives the same model; no pad moves; a refusal names its token; no crash, no hang and bounded memory.
+- Run it in item 88's budgeted CI job and keep regressions under `fuzz/regressions/`.
+
+**Tests.** Each assertion has a seed that a deliberately broken reader fails.
+
+**Done when.** The harness runs in CI under item 88's budget, and one long run on a cloud machine or the PC has every finding fixed or filed.
+
+### 146. Static analysis, hardened standard library and targeted mutation testing in CI
+
+**Status:** open
+
+**Why.** CI builds with the address, undefined-behaviour and thread sanitizers and measures coverage. It runs no static analyser, no build with the standard library's hardening checks, and no mutation testing (searched `.github/workflows/`). [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), ninth and tenth recommendations. Coverage says a line ran; a surviving mutant says no test would notice if it were wrong.
+
+**Do.**
+- Add a CodeQL workflow for C++ and Python, as a report at first.
+- Add `clang-tidy` with a small checked-in profile on changed files.
+- Add one test job built with the standard library's assertions on.
+- Add mutation testing limited to `src/geometry.cpp`, `src/verify.cpp` and the exact-copper kernels, run weekly or by hand; turn each surviving mutant into a test or list it as equivalent.
+
+**Done when.** The four jobs run on `main`, their first findings are fixed, filed or suppressed with a reason, and the CI time they add is stated. None becomes a required check unless Lee adds it. They add tools to CI and no dependency to the build.
+
+### 147. Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist
+
+**Status:** open
+
+**Why.** Our verdict rests on KiCad's DRC and on our verifier, and both read the board file. Nothing checks the files a fabricator receives. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md) recommends rebuilding connectivity from the plotted copper and the drill file and comparing it with the netlist. Item 107 brings the IPC-D-356 pad oracle and item 108 the ledger of disagreements between checkers.
+
+**Do.**
+- Add `tools/fab_output_check.py`: plot the Gerber and drill files of a routed board with `kicad-cli`, rebuild the copper's connectivity layer by layer and through the plated holes, and compare it net by net with `kicad-cli`'s IPC-D-356 export. Report opens and shorts by pad.
+- Where a second checker is installed (KLayout or pcb-rnd), record its verdict on the same files as a second opinion.
+
+**Tests.** A two-net fixture with a deliberate short in the Gerber and one with a missing drill hit: both found.
+
+**Done when.** On the 29 routed boards the check agrees with KiCad's DRC on opens and shorts, or each disagreement is a row of item 108's ledger.
+
+### 148. Per-phase peak-memory and endgame retry telemetry in the report
+
+**Status:** open
+
+**Why.** The report gives time and expansions per phase and no memory: nothing in `src/` reads the process's peak working set. The memory budgets in use (the 2 GiB scratch cap, 123 to 141 MiB per worker of coarse heuristic tables in item 95) are computed, not measured. [REPORT-10](research/parallel-deep-research-2026-12-16/REPORT-10-very-large-boards.md) puts measurement first: peak memory per phase, bytes per structure, and how often the endgame tries one connection again.
+
+**Do.**
+- Sample the process's peak working set at each phase boundary into `PhaseProfile` (Windows, Linux and macOS each have a call for it).
+- Add the sizes of the grid arrays, heuristics, scratch and overlays, and a histogram of attempts per connection in the endgame, the second chance and repair.
+- Add fields only, as the lanes rule for the report says, and keep them in `tools/bench_history.py`. No route changes; the cost is under 0.1% of run time.
+
+**Tests.** The fields are present and plausible on a small board (the peak is at least the grid's size). Routes are byte-identical.
+
+**Done when.** The fields are in the next PC records for the 29 boards and for tiled `video` at `4×` and `16×`, so that items 95, 123 and 149 fit and decide on measured numbers.
+
+### 149. Versioned dirty queue with bounded attempts for endgame and repair
+
+**Status:** open
+
+**Why.** Step S14 (PR `#205`) found 60.8% to 70.6% of router time on tiled `video` in the serial endgame and second chance. Item 81 has since merged parallel endgame waves that no switch turns on, so today's share is not known: item 148 measures it. [REPORT-10](research/parallel-deep-research-2026-12-16/REPORT-10-very-large-boards.md) points to queue-based rip-up and re-route with bounded attempts in a detailed router for chips, which reports a third less run time; that figure is not ours. The hypothesis here: the endgame tries a connection again although nothing near it has changed since it last failed. Item 148's histogram tests it.
+
+**Do.**
+- Only if item 148 shows at least 20% of endgame expansions spent on such repeats: keep a version number per region of the board, raised by every commit in it; queue a failed connection again only when a region its last search touched has a newer version; bound the attempts per connection; order the queue independently of the thread count.
+
+**Tests.** A fixture where a connection fails twice with nothing changed is searched once. `1t == Nt`.
+
+**Kill.** Under 20% in item 148's measurement: close with the number. Otherwise the result must complete at least as many connections on every board with `0` new DRC and save at least 10% of endgame time on `video` under Step M2; if not, it is not kept.
+
+**Done when.** Kept with PC records, or recorded as not kept.
+
+### Phase V: added on 2026-12-16 (night): the FYTA and Sculta trawl (items 150 to 161)
+
+Twelve items (**150 to 161**) from reading two tools Lee named on 2026-12-16, each read against
+`main` (`d59a3ce9`) and items `1`–`149` before it was written down. FYTA (`anarthrous-eda/FYTA` at
+`dc904df9`, `AGPL-3.0-or-later`) is a thermal analyser for circuit boards: items **150 to 157** are
+what it has that the solver of item 45 and the placement of items 48 and 49 lack. Sculta
+(`wrong-nebula/sculta` at `bdf85539`, `GPL-3.0-or-later`; `wrong-nebula/forma` redirects to it) is a
+3D modelling engine with nothing about circuit boards in it: items **158 to 161** are practices of its
+own engineering. The two notes, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md) and [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md), give every feature, its place in the tool's
+files and its verdict. Nothing from either tool was run, every figure quoted from them is their own,
+and each item writes its own code and its own fixtures. Decision 39 holds for every thermal item: a
+temperature is a simulation with its assumptions, the pessimistic surface loss stays the default, and
+no result is stated as a pass against a part's rated limit.
+
+### 150. Thermal verification cases: an independent grid solver's numbers and thick-laminate spreading
+
+**Status:** open
+
+**Why.** Decision 39 has the solver verified by closed-form cases, refinement and an independent solver, and item 45's own text asks for one board solved by HyperRoute and by an independent solver. `tests/test_thermal_dc.cpp` holds seven test cases (closed forms, a fixed point, a refinement study, a min-cut check and determinism), and none compares the solver with another program's answer. FYTA publishes two cases with their answers that the present solver can be run against today ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 4 and 19): a two-layer plate that two separate programs solve to within 0.04% of each other, and a small source on a thick disc with an exact answer, on which FYTA's own one-step model reads 15% low. HyperRoute couples adjacent copper layers in one step too (`src/thermal_dc.cpp:1507-1514`), so the same error is likely here, and it is not measured.
+
+**Do.**
+- Add the two-layer plate as a test: a 60 mm square, two 35 µm copper layers on 1.5 mm FR-4 (`k_xy` 0.81, `k_z` 0.29), `h = 10 W/(m²·K)` on each face, 1 W into a 5 mm patch in the middle of the top layer. The published answers are top peak 34.14 K, top mean 14.2390 K and bottom peak 18.20 K. The two means follow from the energy balance alone (top 14.239 K and bottom 13.539 K, from `hA` = 0.036 W/K and a laminate conductance `k_z A / t` of 0.696 W/K), so they must hold at every cell size: assert them. The peaks are what the comparison tests: report their difference from the published ones at cells of 1.0, 0.5 and 0.25 mm.
+- Add the thick-laminate case: 1 W into a source of 1 mm radius on a 1.6 mm disc of `k = 1 W/(m·K)`, with `h = 10` below. Compute the exact answer in the test from the series solution for a source on a finite disc with a film coefficient, and check that it gives the published 427.2 K before relying on it.
+- Write the measured differences of today's solver, with the cell sizes, beside the solver's stated assumptions in the documentation.
+
+**Tests.** The two cases. The energy balance holds to the solver's tolerance. A deliberately wrong dielectric conductance is caught by the plate's bottom peak.
+
+**Done when.** Both cases run in CI, and the size of the one-step error on this solver is written down. That number decides item 151.
+
+### 151. Sub-layers through thick dielectric in the thermal solver
+
+**Status:** open
+
+**Why.** One coupling step per dielectric treats the laminate between two copper layers as a single resistance, which cannot hold heat that spreads sideways inside the laminate under a small source. FYTA measured its own one-step model 15.0% low on such a source, and 18.6% to 29.5% low at a pad's centre on a 2-layer FR-4 board, and cuts laminate thicker than 0.4 mm into up to three hidden sheets, which brings the first case to 3.3% low ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 4). An error on the low side is the wrong side for decision 39, which asks for pessimism.
+
+**Do.**
+- Add optional conducting sub-layers inside a dielectric thicker than a stated thickness in `src/thermal_dc.cpp`, each with the laminate's in-plane conductivity, so that unknowns are added only where the laminate is thick.
+- Keep the present model as the default until item 150's cases show the gain on this solver. Then decide the default in the same pull request, with the placements of item 49's gate boards compared before and after.
+
+**Tests.** Item 150's thick-laminate case moves towards the exact answer as sub-layers are added, never away from it. With no sub-layers the result is bit-identical to today's. `1t == Nt`.
+
+**Kill.** If item 150 measures the one-step error of this solver at under 5% on both of its cases, close this item with that number.
+
+**Done when.** The error with and without sub-layers is in the solver's assumptions report, and the default is decided on that evidence.
+
+### 152. Junction and case nodes from θJC and θJB, with heat entering through the pads
+
+**Status:** open
+
+**Why.** The solver spreads a part's power as a uniform flux over its footprint box (`src/thermal_dc.cpp:1587-1618`), and the placement term adds `power × θJA` afterwards (`src/thermal_placement.cpp:1148-1149`). θJA describes the part alone on a JEDEC test board and says nothing about the copper under it on this board. The part data of item 43 already holds `theta_jc_c_per_w` and `theta_jb_c_per_w` (`include/kr/part_data.hpp:198-199`), and neither the solver, the placement nor the loop reads them. FYTA uses the two-resistor model those fields are for: a junction node joined to the board under the pads through θJB and to the case through θJC, with an exposed pad taking the heat straight into its copper ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 8).
+
+**Do.**
+- When a part has θJB, add a junction node and a case node to the solve: the junction joins the copper cells under the part's pads through θJB, shared between the pads by area, and joins the case through θJC; the case loses heat to the air from the part's top face. Mark an exposed pad from the footprint and take its heat through it.
+- Fall back to today's footprint flux when the fields are missing, and say in the report which model each part used.
+- Report the junction rise per part and, when the part data has a junction limit, the share of the margin used, as a number. No pass or fail wording (decision 39).
+
+**Tests.** A single part on a uniform board with every other loss path closed: the junction rise is `P × θJB` above the mean of the cells under its pads, to the solver's tolerance. A part without θJB reproduces today's result bit for bit. The heat entering the board equals the part's power less what leaves through the case. `1t == Nt`.
+
+**Done when.** The junction model is used wherever the data exists, the report says which parts fell back, and the placements on item 49's gate boards are compared before and after.
+
+### 153. Surface loss that depends on temperature: natural convection by orientation, and radiation
+
+**Status:** open
+
+**Why.** The solver takes one fixed film coefficient per face, 10 W/(m²·K) by default (`include/kr/thermal_dc.hpp:79-81`). The loss from a real board grows with its temperature and depends on which way the board faces, and radiation alone is 6.44 W/(m²·K) at 60 °C into 25 °C for an emissivity of 0.9. So one number cannot tell a vertical board from a horizontal one or a hot board from a cool one, and how pessimistic 10 is depends on the rise. FYTA evaluates the published correlations at each face's temperature, adds linearised radiation, and repeats until the temperatures stop moving ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 6).
+
+**Do.**
+- Add an opt-in surface model to `thermal_dc`: the Churchill–Chu correlation for a vertical face, the horizontal-plate correlations for a face up and a face down, and radiation with a stated emissivity, evaluated at each face's temperature and repeated to a fixed tolerance under a fixed cap on the number of rounds, so that the result is deterministic.
+- Take the board's orientation as an input with a stated default. Today's fixed coefficient stays the default model.
+- Report the coefficients the rounds ended on, beside the assumptions the solver already lists.
+
+**Tests.** A 100 mm vertical isothermal plate losing 2 W rises 10.07 K: the test solves the same scalar equation on its own and compares. The radiative coefficient at 60 °C into 25 °C with emissivity 0.9 is 6.44 W/(m²·K). The rounds reach the same answer from two different starting temperatures. Default output is bit-identical.
+
+**Done when.** The option passes those tests, and its difference from the fixed default is reported for item 49's gate boards, so that Lee can decide whether the default should change.
+
+### 154. Forced air: flow speed and direction, and air warmed by the parts upstream
+
+**Status:** open
+
+**Why.** The loop knows one airflow, `still_air_natural_convection` (`include/kr/place_route_loop.hpp:224`). A board cooled by a fan is placed differently: a part downstream of a hot one sits in warmed air, which gives the placer an ordering along the flow that still air does not have. FYTA models it with the flat-plate correlation, a flow angle and the warming of the air along its path ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 7).
+
+**Do.**
+- Add a flow speed and a direction to the surface model of item 153: the laminar flat-plate coefficient `Nu = 0.664 Re^½ Pr^⅓` from the leading edge, and an air temperature that rises along the flow by the heat picked up upstream.
+- Give `thermal_placement` the same term, so that the order of hot parts along the flow is scored.
+- State the limits in the report: laminar flow over a flat board, and no wake behind a tall part.
+
+**Tests.** The average coefficient over a plate matches the closed form. The heat the leaving air carries equals the heat convected, to the solver's tolerance. Of two equal parts in line the downstream one is hotter, and reversing the flow swaps them. Zero speed reproduces item 153 bit for bit.
+
+**Kill.** No board in the corpus states an airflow. Take this item when a board cooled by a fan is in hand or Lee asks for it; until then it stays open and unstarted.
+
+**Done when.** The option passes those tests and the placement of a fan-cooled board is shown with and without it.
+
+### 155. Thermal validation against published measured boards and JEDEC package boards
+
+**Status:** open
+
+**Why.** Decision 39 says the solver is verified and not validated, because Lee had no measured board, and it names what would change that: a measured board appears, item 45 gains a validation step and its report says which board. FYTA rebuilds boards from published experiments and prints the measured values beside them ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 19): a 3 W PQFP-160 on the SEMI G42-88 test board, measured in still air and at 1, 2 and 4 m/s (Lohan and Davies, in V. Eveloy's thesis, Dublin City University, 2003); fifteen PQFPs on one board from the same thesis; a vented eight-board module (Beckermann et al., 1994); and sixteen packages on JEDEC boards against their data-sheet θJA. Lee said on 2026-12-16 that a published measurement of somebody else's board serves decision 39.
+
+**Do.**
+- Lee answered on 2026-12-16: published measured boards count (decision 39, updated). What the report may say stays as that decision has it: the boards and the differences are named, and no temperature is stated as a pass.
+- Read the primary sources, not FYTA's account of them. Rebuild each board as a fixture of this repository from the source's own drawing and table, with the source, the page and everything that had to be assumed recorded beside it, under `AGENTS.md`'s corpus rules.
+- Run the solver with items 152 and 153 on, report the difference from each measured value, and list every input that was fitted. A value that a model input was fitted to is not a validation point: FYTA set the PQFP's θJB from the still-air measurement, so that point proves nothing there, and the same rule holds here.
+- The cases with moving air wait for item 154.
+- Compare the JEDEC package boards with the data-sheet θJA as a plausibility check only: FYTA's own note is that those figures are themselves simulations.
+
+**Tests.** The fixtures load and their provenance records are complete. The comparison runs in CI and fails when a difference moves by more than a stated amount from the recorded one, so that a later change to the solver shows. It does not assert agreement with the measurement.
+
+**Done when.** Item 45's report says which boards the solver was compared with and by how much it differed, decision 39's row names the boards, and no temperature is stated as a pass.
+
+### 156. Where each part's heat goes, and thermal what-if edits
+
+**Status:** open
+
+**Why.** The solver's report gives totals for the board (`include/kr/thermal_dc.hpp:324-329`). It does not say how a hot part's heat leaves: through vias to the other side, sideways along the copper, through the laminate, or from the face above it. That split tells a designer whether more vias or more copper would help. FYTA reports it per part and solves named edits (a via array under a part, a layer made solid copper, another copper weight) to compare them part by part ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 15 and 16). Item 121's what-if routes without optional parts and does not cover this.
+
+**Do.**
+- Add heat-path shares per part to `ThermalDcReport`: the power leaving the cells under the part by each path, summed from the solved field.
+- Add a list of edits to the solver call of `place_route_loop`: thermal vias under a named part, a named layer filled with copper inside a rectangle, a copper weight. Solve each and report the change in every part's rise against the unedited board. An edit changes no board file.
+
+**Tests.** The shares of each part sum to its power, to the solver's tolerance. `N` added barrels under a part raise the conductance between the two layers there by `N` times one barrel's. An empty list of edits is bit-identical to today.
+
+**Done when.** The report carries the shares and the what-if table on item 49's gate boards, and the user guide shows how to ask for an edit.
+
+### 157. A local data-sheet folder as a part-data source
+
+**Status:** open
+
+**Why.** Part data comes from two online services (`tools/part_data_fetch.py`: pcbparts.dev and Zenode) and a cache. A part that neither service knows, or a run with no network, has only what is already cached. FYTA reads a folder of data sheets the user already has: it matches a PDF to a part by its part number, reads the thermal table, picks the column by package and pin count, and keeps the text it took each value from ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 13).
+
+**Do.**
+- Add a third source to `tools/part_data_fetch.py` that makes no network call: a folder of PDFs matched by manufacturer part number, giving θJA, θJC, θJB and the junction limit, with the file, the page and the source text stored as the value's citation.
+- Mark every value from it with its source. When it disagrees with a value already cached from another source, report the two and overwrite nothing.
+- Reading text from a PDF needs a library. Name it in the pull request and import it only when this source is used, so that the tool runs without it and says what is missing.
+
+**Tests.** Two synthetic data sheets with known tables, one with a column per package: the right column is read, and a sheet with no thermal table yields nothing, not a guess. The audit gate of item 43 (at most 2 mismatches in 50, and no typical value taken as a maximum) still passes.
+
+**Done when.** A run with `--offline` and a data-sheet folder fills the thermal fields of parts the cache lacks, each with its citation.
+
+### 158. Drill depth-to-diameter and outline inside-corner radius in the fabrication audit
+
+**Status:** open
+
+**Why.** The drill audit checks a minimum and a maximum diameter (`include/kr/teardrops.hpp:185-188`). A fabricator also limits how deep a hole may be for its width, because plating thins in a deep narrow barrel, and how sharp an inside corner of the outline or of a slot may be, because a round bit cuts it. The board's thickness is read (`include/kr/kicad_pcb.hpp:110`) and no check uses it. Sculta makes the two matching checks for machined parts, `bore_depth_ratio` and `internal_corner_radius` ([SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).
+
+**Do.**
+- Add a drill aspect-ratio finding to the fabrication drill audit: the hole's depth (the board's thickness for a through hole, the span from `include/kr/via_spans.hpp` for a blind or buried via) over its finished diameter, against a limit.
+- Add an outline finding to `src/board_audit.cpp`: each concave corner of the outline and of every cut-out and slot, with its radius against a minimum.
+- Take both limits from options, with defaults stated as assumptions, and from the fabricator profile when item 115 provides one. Neither limit is taken from Sculta: its numbers are for milling metal.
+
+**Tests.** One fixture per finding, with the measured value and the limit asserted exactly: a 0.2 mm hole through 1.6 mm (ratio 8), a blind via, a square inside corner, and a rounded one that passes. A board with no stackup reports the depth check as not run, not as passed (item 126's rule).
+
+**Done when.** Both findings are in the audit report and in the HTML report with their values, and the 29 boards are listed with their worst ratio and corner.
+
+### 159. Finding-code reference in the user guide, checked against the source
+
+**Status:** open
+
+**Why.** `tools/check_options.py` keeps every command-line option in the usage text and in `README.md`. Nothing does the same for the names the audits report: `orphan_stub`, `acute_acid_trap`, `plane_void` and the others (`src/board_audit.cpp:44-55`) are in no file under `docs` nor in `README.md`, so a user who meets one in a report has only the source to say what it means. Sculta tests that every code its source can emit has a row in its reference, and that every row is a real code ([SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).
+
+**Do.**
+- Add a table of every finding and refusal name to `docs/USER_GUIDE.md`: the name, what it means, what was measured, and what usually fixes it.
+- Add `tools/check_findings.py` in the manner of `tools/check_options.py`: it collects the names from the `*_kind_name` functions in `src` and fails when a name has no row or a row has no name. Run it in the CI job that runs `check_options.py`.
+
+**Tests.** A name added to a fixture source without a row fails. A row without a name fails. The real tree passes.
+
+**Done when.** Every name that an audit, pre-flight or verifier report can carry has a row, and CI keeps the two in step. Item 104's refusal codes join the same table when they exist.
+
+### 160. One-line errors with the nearest name for an unknown option or plan key
+
+**Status:** open
+
+**Why.** An unknown option prints `error: unknown option` and then the whole usage text (`src/cli.cpp:2076`), about 250 lines, so the error itself scrolls away. The router has 121 options. Sculta answers with one line, the nearest valid name when exactly one is close, and where to find help ([SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).
+
+**Do.**
+- On an unknown option, print one line: the option, the nearest option name when exactly one is within a small edit distance, and "see --help". The exit code stays 64, and the usage text is printed only for `--help`.
+- Do the same for an unknown key in a routing plan (`src/routing_plan.cpp`) and in a floorplan (`src/placer.cpp`).
+- Compute the suggestion by a fixed rule with fixed tie-breaking, so that the message is the same on every machine.
+
+**Tests.** A one-letter typo suggests the option. A name close to two options suggests neither. An unrelated word suggests nothing. The exit code stays 64. `--help` is unchanged.
+
+**Done when.** The three readers answer in one line, and `tools/check_options.py` and the option tests still pass.
+
+### 161. CI guard against user-home paths in tracked files
+
+**Status:** open
+
+**Why.** Nineteen tracked files outside `bench/corpus` hold a path under a user's home folder: scripts under `bench/sweeps/` that run only on the machine they were written on (`bench/sweeps/2026-11-28_gcc-vs-clang/build.cmd`), and recorded `source_path` values in evidence files (`bench/sweeps/2026-12-13_d4-meander-validation/validation.json`). They publish a user name and a folder layout, and a script with such a path does not replay on another machine. Sculta fails its CI on such a path, with a list of allowed exceptions ([SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).
+
+**Do.**
+- Add `tools/check_local_paths.py`: it scans tracked text files for home-folder paths as written on Windows, Linux and macOS, and fails on any that is not in an allow-list file with a reason for each entry. The third-party corpus boards are allowed as a folder.
+- Fix the scripts to take the path from an argument or from their own location. In recorded evidence, replace the home prefix with a placeholder where the record's meaning does not depend on it, and allow-list the rest.
+- Run it in CI beside the other repository checks.
+
+**Tests.** A fixture file with a home path fails. An allow-listed one passes. The corpus passes. The real tree passes after the fixes.
+
+**Done when.** The check runs in CI, and the tracked tree holds no home path outside the allow-list.
+
+### Added on 2026-12-16 (night) by Lee's decision 42: the latest KiCad (item 162)
+
+One item from Lee's answer of 2026-12-16, "I want to adopt the latest version of KiCad when available"
+(decision 42). It follows item 136, which tests the release candidate.
+
+### 162. Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records
+
+**Status:** open
+
+**Why.** Decision 42: the project runs on the latest released KiCad. Today every workflow pins `10.0.9` (`ci.yml`, `full-gate.yml`, `planner-gate.yml`, `incremental-gate.yml`, `benchmark.yml`), the three baseline tables of `tools/ci_regression.py` were measured on it, and both record series (`pc`, `krt-boards`) were made with it. KiCad `11.0.0` had a release candidate on 2026-12-16. A new KiCad can change what its DRC reports and how it reads a board back, so the move is an output-changing pull request.
+
+**Do.**
+- When `11.0.0` is released and item 136's matrix has no failure left open, add its packages to the package store the workflows install from, and install it on the PC.
+- In one pull request: move every workflow's pin; run the 29 boards through the harness on `11.0.0`; update `BASELINES`, `FULL_BASELINES` and `PLANNER_BASELINES` from that run; file new `pc` and `krt-boards` records made on `11.0.0`; and change the version named in `AGENTS.md`, `README.md`, `STATUS.md` and `docs/BENCHMARKS.md` (`git grep` for `10.0.9` and for `KiCad 10` finds the rest, in comments and tests).
+- Compare DRC between `10.0.9` and `11.0.0` by identity for every board, and explain each board whose routed count or DRC result moves. A move the new version causes is reported as that, not tuned away.
+- Keep reading boards saved by KiCad 10: the native reader has to accept both file versions.
+- Each later KiCad release is adopted the same way, in a pull request of its own that names decision 42.
+
+**Tests.** The gates of `AGENTS.md` on `11.0.0`, all green at the pull request's commit: 0 new DRC on the 29 boards, `1t == Nt`, the regression gate, the full gate, the planner gate and the incremental gate. A board saved by KiCad 10 and the same board saved by KiCad 11 route to the same session, or the difference is explained.
+
+**Done when.** `main` is gated on KiCad `11.0.0`, the records of both suites are on it, and no workflow or document names `10.0.9` as the current version.
 
 ## 5. Findings for later stages, and left out on purpose
 
@@ -8177,6 +8991,10 @@ coverage, and `check_options.py` parity for every new CLI switch.
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-12-16 (night; Phase V, items 150 to 161; `main` = `d59a3ce9`):** by two read-only sessions that each read one clone as text (`anarthrous-eda/FYTA` at `dc904df9`, 524 files; `wrong-nebula/sculta` at `bdf85539`, 460 files) and compared it with this repository; by checking their main claims about this repository by hand, with `grep` and by reading the lines they cite; and by reading the figures they quote in the clones' own files. `tests/python/test_briefs.py` and `tests/python/test_dev_dashboard.py` were run. **Nothing from either tool was run, built or installed; no figure of theirs was reproduced; the primary sources of FYTA's measured boards were not read; no C++ code was compiled or changed and no board was routed.** Large parts of both clones were not read, and each note lists them. Lee's four answers of the same night (decisions 39 and 42, items 104, 136, 155 and 162) are recorded as he gave them.
+
+**Written on 2026-12-16 (evening; review of the work and Phase U, items 127 to 149; `main` = `d59a3ce9`):** by four read-only audits of the 48 items not done against the code, tests, records and pull requests (items `5, 7, 17, 20, 41, 81–84` and Step `K2`; `88–97`; `98–115`; `116–126`), whose main claims were then re-checked by hand with `grep` and by reading `bench/history/pc/0026` and `bench/history/krt-boards/0019`; by ten Parallel CLI deep-research runs (`parallel-cli research run`, processors `pro` and `pro-fast`), whose prompts and reports are kept as received under `docs/research/parallel-deep-research-2026-12-16/`; by fetching the main sources the reports name to confirm that they exist; and by reading every recommendation against the code and items `1`–`126` before it became an item. `tests/python/test_briefs.py` and `tests/python/test_dev_dashboard.py` were run. **No C++ code was compiled or changed, no board was routed or timed, no figure in a research report was reproduced, and KiCad 11 was not installed.** Two audit claims could not be confirmed and were left out of the review notes (on items 99 and 107).
 
 **Written on 2026-12-16 (consolidated sprint closeout reconciliation; `main` = `713f881e`, post-PR `#258`):** by inspecting `git log --oneline c76daf1b..HEAD` (55 merged PRs since `c76daf1b`, 113 PRs across the 13–16 December sprint), verifying `pc/0022`–`pc/0026`, `krt-boards/0015`–`krt-boards/0019`, and `bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md`, reconciling all 126 plan items (`78 done`, `6 in progress`, `41 open`, `1 blocked`), rebuilding `Order of work`, `Dependency graph`, and `Lanes` across `docs/PLAN.md` and `STATUS.md`, updating `docs/NEXT_STEPS.md`, `docs/NEXT_STEPS.html`, `docs/BENCHMARKS.md`, and `docs/KRT_PARITY.md`, and running `tests/python/test_briefs.py`, `tests/python/test_dev_dashboard.py`, `tests/python/test_tools.py`, `tools/check_options.py`, and `tools/check_version.py --sources`. **No C++ code was compiled or changed and no board was routed or timed in this pure docs/dashboard reconciliation PR.**
 
