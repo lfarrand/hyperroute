@@ -1447,7 +1447,7 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
     g.via_count = static_cast<int>(pcb.vias.size());
     double wl_um = 0.0;
     for (const auto& s : pcb.segments) wl_um += s.length_um();
-    for (const auto& s : arc_segs) wl_um += s.length_um();
+    for (const auto& arc : pcb.arcs) wl_um += arc.length_um();
     g.total_wirelength_um = wl_um;
     g.hygiene_findings = hy.counts.total();
     g.si_findings = static_cast<int>(si.impedance_deviations.size() +

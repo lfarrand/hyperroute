@@ -350,8 +350,7 @@ TEST_CASE("audit_report: exact zero-gap contact tolerance, routed arcs, and mono
         CHECK(g.total_connections == 1);
         CHECK(g.routed_connections == 1);
         CHECK(g.unrouted_connections == 0);
-        CHECK(g.total_wirelength_um > 15500.0);
-        CHECK(g.total_wirelength_um < 15900.0);
+        CHECK(std::abs(g.total_wirelength_um - 5000 * std::acos(-1.0)) < 1e-6);
 
         const UnifiedAuditResult res = run_unified_board_audit(pcb);
         CHECK(res.verdict.verdict == BoardVerdict::CompleteClean);

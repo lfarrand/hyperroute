@@ -9,7 +9,26 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 41, Step C10 (17 December 2026)
+
+The [default demo run](../bench/history/pc/0027_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-windows_35664b4.json)
+at `35664b4a` gave **2,805 of 2,835 connections** and no new KiCad 10.0.9 DRC violations.
+Five of eight demos are complete. The PC was in use. These results give no speed comparison.
+
+On `video`, the router connected `/TVG1` and `/CLKCDA` after via removal.
+Both `video` floors in `FULL_BASELINES` increase to 1,434 of 1,458.
+The [pad list and test procedure](../bench/sweeps/2026-12-17_c10-final-access/README.md)
+give the two changes and the remaining 30 open demo connections.
+
+The [KRT run](../bench/history/krt-boards/0020_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-krt-boards_35664b4.json)
+gave **3,938 of 4,688 connections**. Glasgow and OrangeCrab gained one connection each.
+Haasoscope and `ulx3s` gained two each. KiCad found no new DRC violations on any of the 29 boards.
+The [results](../bench/sweeps/2026-12-17_c10-final-access/README.md#all-29-boards) include the remaining difference on Glasgow.
+
 ## Fabrication tiers
+
+The [116 results](../bench/sweeps/2026-12-17_fab-tier-checks/README.md) use the #263 router.
+They precede the default route changes in #274.
 
 Use one output directory per tier. For example, use this command for the standard tier.
 
@@ -300,7 +319,7 @@ Windows 11 Pro, AMD Clang `24.0.0git` Release `-O3 -ffp-contract=off`, ordinary 
 
 Combined at `pc/0026 + krt-boards/0019`: **`6,735 / 7,523`** (89.5%, `15/29` complete) in **`363.6 s`
 total router time** (`3.60×` faster than `1,307.4 s` in `pc/0021 + krt-boards/0014`) with **`0/29`
-new KiCad `10.0.9` DRC**. `FULL_BASELINES` is tied to default-settings `pc/0026`. Reopened PR `#179`
+new KiCad `10.0.9` DRC**. The 16 December gate used `pc/0026`. Reopened PR `#179`
 (`e11bff3e`, Step `S2`) also merged on 2026-12-16 per Lee's approval (`-89.7%` tree visits, `-92.4%`
 `dist_to_pad`, `-94.6%` FastDiv, `-99.95%` reallocs; byte-identical).
 

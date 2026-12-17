@@ -439,6 +439,64 @@ TEST_CASE("Lossless write_with_edits preserves CRLF and unrelated bytes verbatim
     CHECK_THROWS_AS(pcb.write_with_edits(bad2), std::invalid_argument);
 }
 
+TEST_CASE("A copper arc needs two coordinates at each point", "[kicad_pcb][item90]") {
+    auto parse = [](const std::string& points) {
+        return read_kicad_pcb("(kicad_pcb (arc " + points + " (width 0.2) (layer \"F.Cu\") (net \"1\")))");
+    };
+    CHECK_THROWS_AS(parse("(start 2) (mid 1 1) (end 2 0)"), std::invalid_argument);
+    CHECK_THROWS_AS(parse("(start 0 0) (mid 1) (end 2 0)"), std::invalid_argument);
+    CHECK_THROWS_AS(parse("(start 0 0) (mid 1 1) (end)"), std::invalid_argument);
+    const auto pcb = parse("(start 0 0) (mid 1 1) (end 2 0)");
+    REQUIRE(pcb.arcs.size() == 1);
+    CHECK(pcb.arcs.front().net_name == "1");
+    CHECK(pcb.arcs.front().length_um() == Approx(1000 * std::acos(-1.0)));
+    const auto flat = parse("(start 0 0) (mid 1 0) (end 2 0)");
+    CHECK(flat.arcs.front().length_um() == 2000.0);
+    CHECK(flat.arcs.front().chords().size() == 1);
+    CHECK(flat.arcs.front().distance_um({1000, 100}) == Approx(100));
+}
+
+TEST_CASE("Native copper arcs retain handedness, metadata and unrelated raw bytes", "[kicad_pcb][item90]") {
+    const std::string raw = R"pcb((kicad_pcb (version 20240108)
+    (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+    (net 3 "PAIR_P")
+    (arc (start 1 0) (mid -1 0) (end 0 1) (width 0.15) (layer "F.Cu")
+        (net 3) (locked yes) (tstamp "original") (future_field 42))
+    (gr_arc (start 1 0) (mid 0 1) (end -1 0) (layer "Edge.Cuts"))
+))pcb";
+    const auto pcb = read_kicad_pcb(raw);
+    REQUIRE(pcb.arcs.size() == 1);
+    CHECK(pcb.segments.empty());
+    const auto& arc = pcb.arcs.front();
+    CHECK(arc.net_name == "PAIR_P");
+    CHECK(arc.net_id == 3);
+    CHECK(arc.locked);
+    CHECK(arc.uuid == "original");
+    CHECK(arc.length_um() == Approx(1500 * std::acos(-1.0)));
+    CHECK(pcb.serialize() == raw);
+    KiCadEditSet edits;
+    auto copy = arc;
+    copy.mid_um = {600, 800};
+    copy.uuid.clear();
+    copy.net_name = "PAIR_N";
+    copy.net_id = -1;
+    edits.add_arcs.push_back(copy);
+    const auto out = pcb.write_with_edits(edits);
+    CHECK(out.find(raw.substr(arc.byte_start, arc.byte_end - arc.byte_start)) != std::string::npos);
+    const auto after = read_kicad_pcb(out);
+    REQUIRE(after.arcs.size() == 2);
+    const auto& added = after.arcs.back();
+    CHECK(added.length_um() == Approx(500 * std::acos(-1.0)));
+    CHECK(added.mid_um.x == 600);
+    CHECK(added.mid_um.y == 800);
+    CHECK(added.width_um == 150);
+    CHECK(added.layer == "F.Cu");
+    CHECK(added.locked);
+    CHECK(added.net_name == "PAIR_N");
+    CHECK_FALSE(added.uuid.empty());
+    CHECK(out == pcb.write_with_edits(edits));
+}
+
 TEST_CASE("Numeric-net KiCad 6-9 writer synthesizes new net declarations and preserves existing bytes", "[kicad_pcb]") {
     const std::string raw =
         "(kicad_pcb (version 20211014) (generator pcbnew)\n"
@@ -1656,10 +1714,10 @@ TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helpe
         os << escape_json_str(cu[i]);
     }
     os << "],\n";
-    os << "  \"supported_features\": {\"routed_arcs\": false, \"custom_pad_primitives\": false},\n";
+    os << "  \"supported_features\": {\"routed_arcs\": true, \"custom_pad_primitives\": false},\n";
     os << "  \"counts\": {\"footprints\": " << pcb.footprints.size()
        << ", \"segments\": " << pcb.segments.size()
-       << ", \"arcs\": 0"
+       << ", \"arcs\": " << pcb.arcs.size()
        << ", \"vias\": " << pcb.vias.size()
        << ", \"zones\": " << pcb.zones.size() << "},\n";
     os << "  \"pads\": [\n";

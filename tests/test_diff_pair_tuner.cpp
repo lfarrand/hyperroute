@@ -350,6 +350,61 @@ const MeanderCandidateReport* find_candidate(const DiffPairTuneResult& res, Mean
 
 }  // namespace
 
+TEST_CASE("The tuner divides a semicircle deficit between two straight spans", "[diff_pair_tuner][item90]") {
+    const auto pcb = read_kicad_pcb_file(std::string(KR_SOURCE_DIR) + "/tests/fixtures/arc-pair.kicad_pcb");
+    auto intent = make_dp_intent();
+    intent.budgets = {};
+    const auto rules = make_default_rules();
+    DiffPairTuneOptions options;
+    options.skew_limit_um = 1.0;
+    options.lead_margin_um = 550.0;
+    options.max_amplitude_um = 1200.0;
+    options.evaluate_controls = false;
+    auto tune = [&](const KiCadPcb& input) { return tune_diff_pair_skew(input, intent, &rules, options); };
+    const auto result = tune(pcb);
+    for (const auto& c : result.candidates) {
+        for (const auto& reason : c.failure_reasons) UNSCOPED_INFO(reason);
+    }
+    REQUIRE(result.ok);
+    REQUIRE(result.modified);
+    CHECK(result.initial_length_mismatch_um == Approx(2000 * std::acos(-1.0) - 4000));
+    CHECK(std::abs(result.final_inspect.end_to_end_length_mismatch_um) <= 1);
+    CHECK(result.edits.remove_top_level_indices.size() == 2);
+    CHECK(result.tuned_pcb_text == tune(pcb).tuned_pcb_text);
+    const auto out = read_kicad_pcb(result.tuned_pcb_text);
+    REQUIRE(out.arcs.size() == 1);
+    CHECK(out.arcs.front().length_um() == Approx(2000 * std::acos(-1.0)));
+    const auto spans = read_tuned_spans_from_pcb(out);
+    REQUIRE(spans.size() == 1);
+    std::size_t locked = 0;
+    for (const auto& s : out.segments) {
+        if (s.locked) ++locked;
+    }
+    CHECK(locked > 0);
+    CHECK(spans.front().locked_segment_uuids.size() == locked);
+
+    SECTION("The total area limit applies to both excursions") {
+        options.max_excursion_area_mm2 = 4.0;
+        const auto denied = tune(pcb);
+        CHECK_FALSE(denied.ok);
+        CHECK(denied.tuned_pcb_text == pcb.raw_text);
+    }
+    SECTION("A foreign arc prevents the second excursion") {
+        auto raw = pcb.raw_text;
+        raw.insert(raw.rfind(')'), R"pcb(
+          (arc (start 13 15.4) (mid 15.5 15.45) (end 18 15.4) (width 0.2) (layer "F.Cu") (net "OBS"))
+        )pcb");
+        const auto denied = tune(read_kicad_pcb(raw));
+        CHECK_FALSE(denied.ok);
+        CHECK(denied.edits.empty());
+    }
+    SECTION("A locked track prevents the second excursion") {
+        auto locked_board = pcb;
+        locked_board.segments.back().locked = true;
+        CHECK_FALSE(tune(locked_board).modified);
+    }
+}
+
 TEST_CASE("D5 tuner leaves in-budget differential pairs byte-identically untouched", "[diff_pair_tuner]") {
     const TunerBoardBuilder bb = make_asymmetric_launch_board(0.02);  // tiny 20 um / ~0.12 ps skew
     const std::string raw = bb.build();
