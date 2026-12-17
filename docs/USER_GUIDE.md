@@ -260,6 +260,8 @@ The routing report from `--report` gives two ratios without units.
 
 Each pair contains a new track segment and foreign copper on the same layer.
 The copper can be a pad, a via, a track or a fixed copper area.
+With `--obstacle-zones`, the report includes the fixed zones that have a net.
+It measures the gap to the zone boundary or a window. It excludes zones that KiCad can refill.
 The gap is the distance between copper edges. The rule includes board, net, pad, hard keep-away and custom clearance floors.
 It excludes the temporary scale and the safety margins.
 

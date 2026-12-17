@@ -95,6 +95,22 @@ TEST_CASE("clearance excludes removed copper and respects via spans", "[clearanc
     check_metrics(b, r, 1, 1);
 }
 
+TEST_CASE("clearance measures a fixed copper zone at its window", "[clearance_metrics]") {
+    auto b = two_nets();
+    auto r = single_track();
+    b.planes.push_back({1, 0, {{-1000, -1000}, {2000, -1000}, {2000, 1000}, {-1000, 1000}},
+                        {{{-500, -300}, {1500, -300}, {1500, 300}, {-500, 300}}}});
+    RouterOptions opt;
+    CHECK_FALSE(detail::clearance_metrics(b, r, opt).clearance_min_ratio);
+    opt.obstacle_zones = true;
+    check_metrics(b, r, 1, 1, opt);
+    // The zone permits vias if it contains a through-hole pad on another net.
+    b.pads.push_back({"J1", "1", 0, {-700, 0}, {{-1, Shape::circle({-700, 0}, 50)}}});
+    check_metrics(b, r, 1, 1, opt);
+    b.planes[0].net = 0;
+    CHECK_FALSE(detail::clearance_metrics(b, r, opt).tight_segment_share);
+}
+
 TEST_CASE("clearance includes a remote pair with a custom clearance rule", "[clearance_metrics]") {
     const auto pcb = read_kicad_pcb(R"PCB((kicad_pcb (version 20241229) (generator "pcbnew")
         (layers (0 "F.Cu" signal) (31 "B.Cu" signal))

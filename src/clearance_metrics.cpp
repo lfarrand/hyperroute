@@ -15,6 +15,13 @@ ClearanceMetrics clearance_metrics(const Board& board, const RouteResult& result
 
     // Reuse the static copper geometry for pads, pours, retained tracks and via spans.
     Board written = board_as_written(board, result);
+    if (opt.obstacle_zones) {
+        const auto first_zone = written.keepouts.size();
+        build_obstacle_zone_keepouts(board, board.planes.size(), written.keepouts);
+        // A zone that permits vias still acts as fixed copper for tracks.
+        for (auto i = first_zone; i < written.keepouts.size(); ++i)
+            if (written.keepouts[i].allowed_net >= 0) written.keepouts[i].kind = Keepout::Kind::All;
+    }
     for (std::size_t n = 0; n < count; ++n)
         for (const auto& via : result.nets[n].vias)
             written.fixed_vias.push_back({static_cast<int>(n), via.padstack, via.pos});

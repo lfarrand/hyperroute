@@ -1,8 +1,8 @@
 [
   {
     "file": "src/clearance_metrics.cpp",
-    "covered": 72,
-    "executable": 72,
+    "covered": 77,
+    "executable": 77,
     "missing": []
   },
   {
