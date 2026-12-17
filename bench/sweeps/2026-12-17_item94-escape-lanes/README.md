@@ -114,6 +114,38 @@ Without the limit on whole-net rip-up, the total returned to 547.
 The session differed from the default session. This test isolates the effect on the total for this board.
 The branch keeps both limits in the prune option.
 
+### Other C12 options
+
+The [C12 data](../2026-12-16_phase-p-c12-m2-qualification/c12_29boards_summary.json)
+give separate results for each option on all 29 boards at `90aaee99`.
+The router made 41 attempts with `--via-renegotiate`. It removed no vias and used 157165569 extra expansions.
+This branch leaves the cleanup code and the CLI option in place.
+
+With `--pass-rollback`, the router used 6197978 extra expansions on
+`haasoscope_pro_max_test` and 779279 on OrangeCrab. The other 27 counts stayed the same.
+Only `haasoscope_pro_max_test` gained connections, from 334 to 341 of 544, with 25 more vias.
+
+The counter for rollback during negotiation was zero on every board.
+The [settlement code](../../../src/router_negotiate.cpp) can also select a saved pass after negotiation.
+The C12 totals do not show which nets lost connections when the router selected that pass.
+Before a change to the default, compare the open counts by net and repeat the checks on the current source.
+Keep this option separate from the escape test.
+
+## Board checks with the lane option
+
+The [board data](lanes.json) give the results for the first 25 boards.
+The PC was in use. The router at `3ba1c772` used eight threads and ordinary pages.
+I checked the CLI and Python module for KiCad 10.0.9 before each group.
+Both DRC reports for each board give the same version.
+
+All 25 DSN files matched the [ledger](../2026-12-16_open-connection-ledger/README.md) after the first line.
+KiCad found no new violations. Only OrangeCrab used guides.
+Of the eight boards with a previous lane result in the ledger, the other seven kept identical sessions and expansion counts.
+An empty reference in the JSON means that the ledger has no lane result for that board.
+
+With the lane option, coldfire reached 533 of 534. The planner gate uses `--escape-planner` alone.
+Keep these two checks separate.
+
 ## Fine-pitch escape test
 
 The [test](../../../tests/test_escape_lanes.cpp) uses 16 balls at 0.5 mm pitch on a board with four copper layers.
