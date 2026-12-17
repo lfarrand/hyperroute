@@ -525,6 +525,8 @@ class MissingAndTimedOutSessionsTest(unittest.TestCase):
 
 class CopperBenchAssertionsTest(unittest.TestCase):
     def test_compact_reports_cannot_hide_a_split_or_an_illegal_join(self):
+        import connectivity_diff as diff
+
         refusal = {"expect_refusal": True, "expected_refusal": {
             "require_unjoined_targets": [{"net": "TARGET", "pad_ids": ["t1", "t2"]}]}}
         with tempfile.TemporaryDirectory() as tmp:
@@ -537,6 +539,10 @@ class CopperBenchAssertionsTest(unittest.TestCase):
                     summary = cs.score_bench_run([{"board": "edit_case"}], tmp, compact_nets=True)
                 with self.assertRaisesRegex(ValueError, "full pad groups"):
                     cs.evaluate_assertions(spec, summary["boards"][0])
+                compact = summary["boards"][0]
+                for pair in ((full, compact), (compact, full), (compact, compact)):
+                    with self.assertRaisesRegex(ValueError, "full pad groups"):
+                        diff.compare_board_scores(*pair)
 
     def _two_net_scores(self, target_routed=True, target_drc_error=False, split_neighbour=False):
         pads = [

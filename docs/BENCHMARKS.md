@@ -85,6 +85,42 @@ speed measurement follows these six rules:
    interleaved pairs under this protocol, and any single-board or subset measurement is a **screen**
    only; a project-wide verdict names all 29 boards.
 
+### Harness checks for item 89
+
+Use this command only on an idle PC.
+
+```console
+python tools/ab_bench.py --variant base=base/hyperroute.exe --variant trial=trial/hyperroute.exe --idle --warmup 1 --rounds 3 --require-identical --out ab-out video.dsn
+```
+
+The harness discards one warm-up pass per board and variant by default with `--idle`.
+The Windows checks use the AC power plan and the process list.
+The operator must also check for other heavy workloads.
+The sleep guard restores the previous thread state when the block ends.
+A clock difference above one second or a spread above 5% on `video` invalidates the block.
+Without `--idle`, the report gives no speed verdict.
+
+All variants must use the same page mode.
+The harness rejects a large page refusal, incomplete coverage or missing diagnostics.
+On Windows, each large page run records the uptime and memory use.
+The MC8 audit accepts complete L3 domains only when they partition the process mask.
+The main thread can use its selected CPU or the first domain.
+Workers can use the full mask or a complete domain.
+
+The Python reader supplies pad groups for `connectivity_score.py` and direct copper contacts for `compare_routes.py`.
+The contact graph for route comparisons excludes pours.
+KiCad CLI supplies the open count. The geometry count replaces a truncated DRC list at 499 entries.
+The optional KiCad 10 adapter supplies the editor API and the native DSN reference export.
+
+Use `score-bench --compact-nets` for a report without pad groups.
+Use the full score for assertions.
+
+The paired DRC runner applies `--refill` or `--no-refill` to both boards.
+By default, it refills retained pours and the output of a board template.
+Version 2 checkpoints distinguish all three choices.
+The placement exporter sends copper planes and track and via keepouts to the router.
+KiCad refills the zones for both DRC checks.
+
 **Validation block (2026-12-14, Step M2):** on `origin/main` (`5785ea15`, AMD clang 24.0.0git
 Release `-O3 -ffp-contract=off`, High performance plan, `STANDBYIDLE = 0`, exclusive slot, 1
 discarded warm-up at `530.01 s`), five consecutive ordinary-page runs on `video` finished in

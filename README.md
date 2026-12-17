@@ -257,8 +257,10 @@ handles them for you (it is also the benchmark harness):
 python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 ```
 
-This writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC reports without
-touching the original board. It needs KiCad's Python module (`pcbnew`) and `kicad-cli`.
+The command writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC reports.
+It keeps the original board intact. The harness needs `kicad-cli`.
+It uses the Python reader if the KiCad editor API is unavailable.
+Use `--no-swig` before `run` to select the Python reader.
 
 ## Benchmarks
 

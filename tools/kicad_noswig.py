@@ -4,7 +4,7 @@
 """SWIG-free (no-pcbnew) KiCad board I/O, DSN export, SES import, and connectivity scoring.
 
 Implements the benchmark, regression gate, and incremental-routing harness operations using
-pure Python S-expression processing and `kicad-cli`, with zero `import pcbnew` dependency
+pure Python S-expression processing and `kicad-cli`, without the editor API
 (Plan item 18 / KiCad 11 readiness).
 
 Conventions:
@@ -2358,7 +2358,7 @@ def via_layers(board, via):
     return copper[min(ends):max(ends) + 1] if ends else copper
 
 
-def pad_components(board, excluded_pad_indices=frozenset(), *, links=None):
+def pad_components(board, excluded_pad_indices=frozenset(), *, links=None, tolerance_nm=0):
     """Group pad indices by copper contact on each net.
 
     For route comparisons, supply a list for direct contacts. These exclude zones.
@@ -2442,17 +2442,17 @@ def pad_components(board, excluded_pad_indices=frozenset(), *, links=None):
         def touches(it_a, it_b):
             la, ka, ga, ba = it_a
             lb, kb, gb, bb = it_b
-            if not (la & lb) or not _boxes_overlap_nm(ba, bb, _CONNECT_TOL_NM):
+            if not (la & lb) or not _boxes_overlap_nm(ba, bb, tolerance_nm):
                 return False
             # Fast segment/via primitives
             if ka == "seg" and kb == "seg":
-                return _seg_seg_dist(ga[0], ga[1], gb[0], gb[1]) <= ga[2] + gb[2] + _CONNECT_TOL_NM
+                return _seg_seg_dist(ga[0], ga[1], gb[0], gb[1]) <= ga[2] + gb[2] + tolerance_nm
             if ka == "via" and kb == "via":
-                return math.hypot(ga[0] - gb[0], ga[1] - gb[1]) <= ga[2] + gb[2] + _CONNECT_TOL_NM
+                return math.hypot(ga[0] - gb[0], ga[1] - gb[1]) <= ga[2] + gb[2] + tolerance_nm
             if (ka == "seg" and kb == "via") or (ka == "via" and kb == "seg"):
                 seg_g, via_g = (ga, gb) if ka == "seg" else (gb, ga)
                 d = math.sqrt(_point_seg_dist_sq(via_g[0], via_g[1], seg_g[0][0], seg_g[0][1], seg_g[1][0], seg_g[1][1]))
-                return d <= seg_g[2] + via_g[2] + _CONNECT_TOL_NM
+                return d <= seg_g[2] + via_g[2] + tolerance_nm
             # Convert seg/via to polygon when testing against pad or zone polygon
             def as_polys(k, g):
                 if k in ("pad", "zone"):
@@ -2460,11 +2460,11 @@ def pad_components(board, excluded_pad_indices=frozenset(), *, links=None):
                 if k == "via":
                     return [_circle_polygon_nm(g[0], g[1], g[2], GRAPHIC_ARC_NM)]
                 return [_capsule_polygon_nm(g[0], g[1], g[2], GRAPHIC_ARC_NM)]
-            return _poly_distance_within(as_polys(ka, ga), as_polys(kb, gb), _CONNECT_TOL_NM)
+            return _poly_distance_within(as_polys(ka, ga), as_polys(kb, gb), tolerance_nm)
 
         active = []
         for i in sorted(range(n_items), key=lambda k: items[k][3][0]):
-            left = items[i][3][0] - _CONNECT_TOL_NM
+            left = items[i][3][0] - tolerance_nm
             active = [j for j in active if items[j][3][2] >= left]
             for j in active:
                 if links is None and find(i) == find(j):
@@ -2484,7 +2484,8 @@ def pad_components(board, excluded_pad_indices=frozenset(), *, links=None):
 
 def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
     """Count the open connections when KiCad truncates its DRC report."""
-    return sum(len(groups) - 1 for groups in pad_components(board, excluded_pad_indices).values())
+    groups = pad_components(board, excluded_pad_indices, tolerance_nm=_CONNECT_TOL_NM)
+    return sum(len(parts) - 1 for parts in groups.values())
 
 
 def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn, pad_place_fn,

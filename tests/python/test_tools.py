@@ -643,6 +643,25 @@ class Table(unittest.TestCase):
         # fr timed out on b: it counts as nothing routed against the 10 connections kr saw there
         self.assertIn("| fr | 1/2 | 8/20 (40.0%) | 30.0 | 1 |", md)
 
+    def test_write_json_retries_a_windows_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "out.json")
+            bench.write_json(path, ["one"])
+            replace = os.replace
+            attempts = []
+
+            def locked_once(src, dst):
+                attempts.append(src)
+                if len(attempts) == 1:
+                    raise PermissionError("locked")
+                replace(src, dst)
+
+            with mock.patch.object(os, "name", "nt"), mock.patch.object(os, "replace", locked_once):
+                bench.write_json(path, ["one", "two"])
+            self.assertEqual(attempts, [path + ".tmp"] * 2)
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f), ["one", "two"])
+
     def test_main_runs_every_router_on_every_board(self):
         calls = []
 
@@ -4034,11 +4053,25 @@ class TestABBench(unittest.TestCase):
             self.assertEqual(row["session_sha256"], ab_bench.session_hash(os.path.join(run_dir, "brd.ses")))
             self.assertNotIn("error", row)
             # A router that says it succeeded and left no report, a broken one, or no session.
-            for runner in (writes(None), writes("{not json"), writes(good, session=None)):
+            for runner in (writes(None), writes("{not json"), writes("[]"), writes(good, session=None)):
                 with tempfile.TemporaryDirectory() as d2:
                     bad = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d2, 0, runner=runner)
                     self.assertTrue(bad["error"].startswith("missing or invalid output: "), bad)
                     self.assertNotIn("session_sha256", bad)
+            bad = ab_bench.run_once("v", "exe", ["--large-pages"], "brd", "in.dsn", [], d, 0,
+                                    runner=writes(good))
+            self.assertIn("large page report", bad["error"])
+            large = dict(requested=True, status="ok", first_refusal=None, page_bytes=4096, bytes=4096,
+                         large_bytes=4096, events=[dict(bytes=4096, large_granted=True)],
+                         arrays=[dict(name="grid", bytes=4096, large_bytes=4096, blocks=1, large_blocks=1, refused=0)])
+            with mock.patch.object(os, "name", "nt"), mock.patch.object(ab_bench, "_check_slot"), \
+                    mock.patch.object(ab_bench, "_memory_state", return_value={"uptime_s": 10}), \
+                    mock.patch.object(ab_bench, "_clocks", return_value=(10, 10)):
+                rows = ab_bench.run_benchmark([("a", "hr", [])], [("brd", "in.dsn", [])], 1, d,
+                                             common_args=["--large-pages"], idle=True,
+                                             runner=writes(json.dumps(dict(json.loads(good), large_pages=large))))
+            self.assertEqual(rows[0]["memory"], {"uptime_s": 10})
+            self.assertEqual(rows[0]["large_pages"]["backing_ratio_eligible"], 1)
             # A folder used before: a run that exits 0 and writes nothing (a variant given
             # --version, say) is not credited with the earlier run's session and report.
             row = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 1, runner=writes(good))

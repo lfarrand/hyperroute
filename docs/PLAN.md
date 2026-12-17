@@ -1089,7 +1089,7 @@ item's work can be done on a cloud machine.
 | 86 | Best-so-far checkpoints, signal-safe graceful stop (`Ctrl+C`/`SIGTERM`), long-pass watchdog, and `--initial-session` resume | CI, VM, PC | CLI, SES writer, router, tests | | done 2026-12-16 |
 | 87 | Soft high-via-cost renegotiation (`2.5×`/`1.6×`), mid-negotiation unroutable pruning, and bad-pass rollback | VM, PC | router negotiation, router cleanup, tests | 64 | done 2026-12-16 |
 | 88 | Release packaging, CI guardrails and deterministic fuzzing | CI, VM | release workflow, release check, fuzz harness, bench history, dashboard doc | | done 2026-12-17 |
-| 89 | Harness and timing-protocol hardening | CI, VM, PC | ab_bench, compare_routes, connectivity_score, paired_bench, placement_eval, tests | 18, 61 | open |
+| 89 | Harness and timing-protocol hardening | CI, VM, PC | ab_bench, compare_routes, connectivity_score, paired_bench, placement_eval, tests | 18, 61 | in progress |
 | 90 | Native KiCad arc copper parsing and differential-pair geometry/EM fidelity | CI, VM | kicad_pcb, diff_pair_router, diff_pair_inspector, diff_pair_tuner, length_match, board_audit, tests | | open |
 | 91 | Remaining CLI flags and cross-module option plumbing | CI, VM | CLI, router, existing, routing_plan, part_data, bus_router, README, tests | 43, 66, 70, 72 | open |
 | 92 | KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export | CI, VM, PC | kicad_plugin, routing_plan, tests | 7, 72 | open |
@@ -7658,7 +7658,12 @@ and a green release dry run confirming the IPC plugin zip imports `connectivity_
 
 ### 89. Harness and timing-protocol hardening
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-17.** [PR #270](https://github.com/lfarrand/hyperroute/pull/270) implements the five changes and checks the MC8 masks.
+The [benchmark guide](BENCHMARKS.md#pc-timing-protocol) gives the commands and the limits of the checks.
+The Python tests simulate power and clock failures on the shared PC.
+The coverage gate and merge remain open.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Six places in five tools still import `pcbnew`: `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/kicad_roundtrip.py`, `tools/paired_bench.py` and `tools/rule_corpus.py` (twice). Item 136 lists which of them a run on KiCad 11 reaches.
 

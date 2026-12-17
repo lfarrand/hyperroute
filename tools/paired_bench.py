@@ -52,7 +52,6 @@ import shutil
 import signal
 import sys
 import tempfile
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -153,21 +152,8 @@ def _fsync_dir(directory):
                 pass
 
 
-def _retry_locked(operation, src, dst):
-    """Retry a transient Windows lock without overwriting a partially moved directory."""
-    attempts = 5 if os.name == "nt" else 1
-    for i in range(attempts):
-        try:
-            operation(src, dst)
-            return
-        except PermissionError:
-            if i + 1 >= attempts or (operation is shutil.move and os.path.exists(dst)):
-                raise
-            time.sleep(0.01 * (i + 1))
-
-
 def _atomic_replace(src, dst):
-    _retry_locked(os.replace, src, dst)
+    bench.retry_locked(os.replace, src, dst)
 
 
 def atomic_write_bytes(path, data):
@@ -784,7 +770,7 @@ class CheckpointStore:
 
         dest_parent = os.path.join(self.incomplete_dir, board_slug)
         dest_dir = self._unique_child_dir(dest_parent, attempt_id)
-        _retry_locked(shutil.move, staging, dest_dir)
+        bench.retry_locked(shutil.move, staging, dest_dir)
         rel_dest = os.path.relpath(dest_dir, self.out_dir).replace("\\", "/")
         meta = {
             "board": board_name,

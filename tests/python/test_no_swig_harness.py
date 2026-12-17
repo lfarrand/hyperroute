@@ -412,6 +412,9 @@ class NoSwigBoardPipeline(unittest.TestCase):
         for layer, groups in (("", [[0], [1]]), ("In1.Cu", [[0], [1]]), ("B.Cu", [[0, 1]])):
             via = f'(via (at 3 0) (size 0.6) (layers "F.Cu" "{layer}") (net "N"))' if layer else ""
             self.assertEqual(ns.pad_components(ns.parse_board(text % via)), {"N": groups})
+        # A gap of 1 um must not join two pads.
+        near = (text % "").replace("B.Cu", "F.Cu").replace("(start 3 0)", "(start 3.201 0)")
+        self.assertEqual(ns.pad_components(ns.parse_board(near)), {"N": [[0], [1]]})
 
     def test_off_board_and_connection_counts_with_mock_cli(self):
         kr.set_no_swig(True)
@@ -594,10 +597,15 @@ class LiveNoSwigIntegration(unittest.TestCase):
                 "            raise AssertionError('pcbnew import forbidden in no-swig test')\n"
                 "sys.meta_path.insert(0, BlockPcbnew())\n"
                 "sys.path.insert(0, sys.argv[1])\n"
-                "import kicad_roundtrip as kr, incremental_check as ic\n"
+                "import kicad_roundtrip as kr, incremental_check as ic, compare_routes, connectivity_score\n"
                 "r = kr.run(sys.argv[2], os.path.join(sys.argv[4], 'ecc'), sys.argv[3], [])\n"
                 "assert r['score']['routed'] == 20 and r['score']['unconnected'] == 0, r['score']\n"
                 "assert not r['new_violations'], r['new_violations']\n"
+                "path = os.path.join(sys.argv[4], 'ecc', 'ecc83-pp.routed.kicad_pcb')\n"
+                "routes = compare_routes.load_board(path)\n"
+                "assert routes['kicad_unconnected'] == 0 and compare_routes.board_stats(routes)['routed'] == 20\n"
+                "score = connectivity_score.score_bench_run([r], os.path.dirname(path), compact_nets=True)\n"
+                "assert not score['reconciliation_discrepancies'], score['reconciliation_discrepancies']\n"
                 "inc = ic.run(sys.argv[5], sys.argv[3], 'Q1', 0.0, 3.0, os.path.join(sys.argv[4], 'inc'), max_seconds=10.0)\n"
                 "assert not inc['failures'], inc['failures']\n"
                 "assert 'pcbnew' not in sys.modules\n"

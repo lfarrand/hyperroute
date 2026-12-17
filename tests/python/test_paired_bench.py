@@ -226,15 +226,26 @@ class TestHelpersAndAtomicIO(unittest.TestCase):
 
         with mock.patch.object(pb.os, "name", "nt"), \
              mock.patch.object(pb.os, "replace", side_effect=flaky_replace), \
-             mock.patch.object(pb.time, "sleep"):
+             mock.patch.object(pb.bench.time, "sleep"):
             pb._atomic_replace("a", "b")
         self.assertEqual(calls["n"], 3)
 
         with mock.patch.object(pb.os, "name", "nt"), \
              mock.patch.object(pb.os, "replace", side_effect=PermissionError("stuck")), \
-             mock.patch.object(pb.time, "sleep"):
+             mock.patch.object(pb.bench.time, "sleep"):
             with self.assertRaises(PermissionError):
                 pb._atomic_replace("a", "b")
+
+    def test_move_retries_are_bounded_and_preserve_partial_destinations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for platform, partial, tries in (("nt", False, 5), ("nt", True, 1), ("posix", False, 1)):
+                dst = tmp if partial else os.path.join(tmp, "missing")
+                with mock.patch.object(pb.os, "name", platform), \
+                        mock.patch.object(pb.shutil, "move", side_effect=PermissionError("locked")) as move, \
+                        mock.patch.object(pb.bench.time, "sleep") as sleep, self.assertRaises(PermissionError):
+                    pb.bench.retry_locked(pb.shutil.move, "src", dst)
+                self.assertEqual(move.call_count, tries)
+                self.assertEqual(sleep.call_count, tries - 1)
 
     def test_fsync_dir_posix_paths(self):
         with mock.patch.object(pb.os, "name", "posix"), \
@@ -825,7 +836,7 @@ class TestResumablePairedBench(unittest.TestCase):
         _write_text(os.path.join(staging_dir, "attempt.json"), "{corrupt")
         _write_text(os.path.join(staging_dir, "arm_base.json"), "{corrupt")
         move = pb.shutil.move
-        with mock.patch.object(pb.os, "name", "nt"), mock.patch.object(pb.time, "sleep") as sleep, \
+        with mock.patch.object(pb.os, "name", "nt"), mock.patch.object(pb.bench.time, "sleep") as sleep, \
                 mock.patch.object(pb.shutil, "move", side_effect=[PermissionError(), mock.DEFAULT], wraps=move):
             meta = store.preserve_incomplete_staging("alpha", "alpha", ["base", "cand"])
             sleep.assert_called_once_with(0.01)

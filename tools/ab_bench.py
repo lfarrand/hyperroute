@@ -9,10 +9,13 @@ order each round so every variant occupies every position. Records wall time, th
 own CPU time, the router's JSON report, and a SHA-256 of each session ignoring header lines that
 hold file names (`(session ...)` and `(base_design ...)`).
 
+Use --idle only on an idle PC. This option checks the timing conditions and discards at
+least one warm-up pass. Without it, the comparison gives no speed verdict.
+
 Usage:
   # Compare two binaries on pre-exported DSNs (e.g. D:/hr-sweep/boards or bench-out):
   python3 tools/ab_bench.py --variant base=build-a/hyperroute --variant opt=build-b/hyperroute \\
-      --dsn-dir path/to/dsns --rounds 3 --out ab-out --json ab.json
+      --dsn-dir path/to/dsns --idle --warmup 1 --rounds 3 --out ab-out --json ab.json
 
   # Compare thread counts on one binary across KiCad's bundled demos:
   python3 tools/ab_bench.py --router build/hyperroute --threads 1,32 --demos --rounds 3 --json spread.json
@@ -479,7 +482,7 @@ def _check_pages(pages, requested):
     if "first_refusal" not in pages or pages["first_refusal"] is not None or pages.get("setup_error"):
         raise ValueError("The large page report needs first_refusal == null and no setup error.")
     page = pages.get("page_bytes")
-    if not isinstance(page, int) or page <= 0:
+    if type(page) is not int or page <= 0:
         raise ValueError("Invalid large page size.")
     try:
         events, arrays = pages["events"], pages["arrays"]
@@ -489,6 +492,7 @@ def _check_pages(pages, requested):
             raise ValueError("A large page allocation failed.")
         if (sum(a["bytes"] for a in arrays) != pages["bytes"]
                 or sum(a["large_bytes"] for a in arrays) != pages["large_bytes"]
+                or sum(a["large_blocks"] for a in arrays) > len(events)
                 or sum(e["bytes"] for e in events) < pages["large_bytes"]):
             raise ValueError("The large page totals disagree.")
         for a in arrays:
@@ -546,6 +550,9 @@ def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, o
         _check_pages(pages, "--large-pages" in extra_args or "--large-pages" in board_rules)
         if pages:
             row["large_pages"] = {k: v for k, v in pages.items() if k not in ("arrays", "events")}
+            if pages.get("requested"):
+                row["large_pages"]["eligible_bytes"] = pages["large_bytes"]
+                row["large_pages"]["backing_ratio_eligible"] = 1.0 if pages["large_bytes"] else None
         digest = session_hash(ses_path)
     except (OSError, ValueError) as e:
         row["error"] = f"missing or invalid output: {e}"
@@ -794,7 +801,7 @@ def _memory_state():
             "paged", "nonpaged", "page_size")] + [("counts", ctypes.c_uint32 * 3)]
     kernel = _win_kernel32()
     info = PerformanceInfo()
-    if not kernel.K32GetPerformanceInfo(ctypes.byref(info), ctypes.sizeof(info)):
+    if not kernel.K32GetPerformanceInfo(ctypes.byref(info), ctypes.sizeof(info)) or not info.physical:
         raise _win_error("K32GetPerformanceInfo")
     kernel.GetTickCount64.restype = ctypes.c_uint64
     return {"uptime_s": kernel.GetTickCount64() / 1000,
@@ -886,6 +893,9 @@ def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=Non
                 _check_slot(executables)
         if memory:
             row["memory"] = memory
+        if idle and not row.get("error") and any(row.get(key) is None for key in (
+                "expansions", "connections_routed", "session_sha256")):
+            row["error"] = "The router report lacks work or session data."
         return row
 
     jsonl_path = os.path.join(out_dir, "runs.jsonl")
