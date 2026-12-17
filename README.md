@@ -211,6 +211,16 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `-h`, `--help` | | Print the options and exit. |
 | `--version` | | Print the version and exit. |
 
+The route stage of a `--plan` file accepts an optional `clearance_scale` in `params`.
+The factor must be finite and at least 1. For example, 1.5 increases a 200 µm net rule to
+300 µm for that stage. The increase stops at 500 µm. Larger rules stay in force.
+Omit the key to use the original clearance.
+
+The routing report (`--report`) gives two ratios without units. `clearance_min_ratio` is
+the smallest gap between a new track segment and foreign copper divided by the applicable
+rule for that pair. `tight_segment_share` is the fraction of applicable segments with a
+ratio of 1.10 or less. Both values are `null` if no segment qualifies.
+
 Exit codes: `0` everything routed (or audit clean), `2` outputs written but some connections
 unrouted, a pin the DSN names was not found (see below), or audit incomplete, `3` outputs written
 but audit/DRC check failed, `1` error (nothing written), `64` bad command line.

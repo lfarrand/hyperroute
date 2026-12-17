@@ -9,6 +9,11 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+The JSON rows from `tools/bench.py` and the records from `tools/bench_history.py`
+include `clearance_min_ratio` and `tight_segment_share` when the router supplies them.
+Both values are ratios without units. A value of `null` indicates no applicable segment.
+Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-clearance).
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21

@@ -308,6 +308,96 @@ TEST_CASE("route stages reject an invalid clearance scale", "[routing_plan][clea
             R"({"schema_version":1,"stages":[{"stage":"route","params":{"clearance_scale":)" + value + "}}]}");
         CHECK_FALSE(parsed.ok);
     }
+    RoutingPlan plan = make_default_autoroute_plan();
+    auto& route = std::get<RouteStageParams>(plan.stages[0].params);
+    for (double value : {0.9, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        route.clearance_scale = value;
+        CHECK(has_error_at(validate_routing_plan(plan), "stages[0].params.clearance_scale", "finite"));
+    }
+}
+
+TEST_CASE("the plugin plan retains a route scale", "[routing_plan][clearance_scale]") {
+    auto plan = make_default_autoroute_plan();
+    CHECK(serialize_plugin_routing_plan_json(plan).find("clearance_scale") == std::string::npos);
+    std::get<RouteStageParams>(plan.stages[0].params).clearance_scale = 1.234567890123;
+    const auto parsed = parse_routing_plan_json(serialize_plugin_routing_plan_json(plan));
+    REQUIRE(parsed.ok);
+    bool found = false;
+    for (const auto& stage : parsed.plan.stages) {
+        if (stage.kind != PlanStageKind::Route) continue;
+        found = true;
+        CHECK(std::get<RouteStageParams>(stage.params).clearance_scale == 1.234567890123);
+    }
+    REQUIRE(found);
+}
+
+TEST_CASE("the default route keeps the same session without a scale", "[routing_plan][clearance_scale]") {
+    const Board board = make_simple_2layer_board();
+    RoutingPlan plan = make_default_autoroute_plan();
+    plan.stages.resize(1);
+    CHECK(serialize_routing_plan_json(plan).find("clearance_scale") == std::string::npos);
+    RoutingPlanRunnerOptions options;
+    options.threads_override = 1;
+    const auto original = RoutingPlanRunner(options).run(board, plan);
+    std::get<RouteStageParams>(plan.stages[0].params).clearance_scale = 1;
+    const auto unit = RoutingPlanRunner(options).run(board, plan);
+    REQUIRE(original.ok);
+    REQUIRE(unit.ok);
+    CHECK(render_ses(board, original.result) == render_ses(board, unit.result));
+    CHECK(original.result.expansions == unit.result.expansions);
+    CHECK(verify_routes(board, original.result, options.base_options).empty());
+    for (int n = 0; n < static_cast<int>(board.nets.size()); ++n)
+        CHECK(copper_connected(board, original.result, n));
+}
+
+TEST_CASE("a wide route stage keeps rule floors and releases the extra space for the next stage",
+          "[routing_plan][clearance_scale]") {
+    BoardSpec spec;
+    spec.layers = 1;
+    spec.with_via = false;
+    spec.width = 200;
+    spec.clearance = 100;
+    spec.comps = {{"SMD1", "U1", 3000, 5000}, {"SMD1", "U2", 17000, 5000}};
+    spec.nets = {{"A", {"U1-1", "U2-1"}}};
+    Board board = read_dsn(make_dsn(spec));
+    auto gap = [&](double half) {
+        board.keepouts.resize(2);
+        board.keepouts[0].shape = Shape::rect(9000, -100, 11000, 5000 - half);
+        board.keepouts[1].shape = Shape::rect(9000, 5000 + half, 11000, 10100);
+    };
+    RoutingPlanRunnerOptions options;
+    options.threads_override = 1;
+    options.base_options.grid_um = 50;
+    options.base_options.min_clearance_um = 200;
+    RoutingPlan plan = make_default_autoroute_plan();
+    plan.stages.resize(1);
+    auto& route = std::get<RouteStageParams>(plan.stages[0].params);
+    route.clearance_scale = 1.5;
+    gap(360);
+    const auto wide = RoutingPlanRunner(options).run(board, plan);
+    REQUIRE(wide.stages_executed == 1);
+    CHECK(wide.final_metrics.connections_routed == 0);
+    CHECK_FALSE(copper_connected(board, wide.result, 0));
+    CHECK(board.nets[0].clearance == 100);
+    SECTION("the final route uses the original board floor") {
+        plan.stages.push_back({"finish", PlanStageKind::Route, true, true, false, RouteStageParams{}});
+        const auto finish = RoutingPlanRunner(options).run(board, plan);
+        REQUIRE(finish.stages_executed == 2);
+        CHECK(finish.final_metrics.connections_routed == 1);
+        CHECK(verify_routes(board, finish.result, options.base_options).empty());
+        CHECK(copper_connected(board, finish.result, 0));
+    }
+    SECTION("the cap limits the increase and never reduces a wider net rule") {
+        gap(700);
+        route.clearance_scale = std::numeric_limits<double>::max();
+        const auto capped = RoutingPlanRunner(options).run(board, plan);
+        CHECK(copper_connected(board, capped.result, 0));
+        CHECK(verify_routes(board, capped.result, options.base_options).empty());
+        board.nets[0].clearance = 700;
+        const auto strict = RoutingPlanRunner(options).run(board, plan);
+        CHECK(strict.final_metrics.connections_routed == 0);
+        CHECK_FALSE(copper_connected(board, strict.result, 0));
+    }
 }
 
 TEST_CASE("the clearance scale key applies only to a route stage", "[routing_plan][clearance_scale]") {

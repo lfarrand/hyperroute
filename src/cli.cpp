@@ -3755,6 +3755,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"guide_polylines_applied\": " << res.guide_polylines_applied
           << ",\n  \"bus_stub_layer_swaps\": " << res.bus_stub_layer_swaps;
         if (!res.escalation_report_json.empty()) r << ",\n  \"escalation_report\": " << res.escalation_report_json;
+        const auto clearance = detail::clearance_metrics(board, res, opt);
+        r << std::setprecision(17) << ",\n  \"clearance_min_ratio\": ";
+        if (clearance.clearance_min_ratio) r << *clearance.clearance_min_ratio;
+        else r << "null";
+        r << ",\n  \"tight_segment_share\": ";
+        if (clearance.tight_segment_share) r << *clearance.tight_segment_share;
+        else r << "null";
         r << "\n}\n";
     }
     // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that

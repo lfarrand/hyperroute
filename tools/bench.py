@@ -496,6 +496,10 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            report = row.get("router") or {}
+            for key in ("clearance_min_ratio", "tight_segment_share"):
+                if key in report:
+                    row[key] = report[key]
             if entry:  # the board's manifest entry travels with its result
                 row["corpus"] = os.path.basename(os.path.abspath(args.corpus))
                 row["manifest"] = entry

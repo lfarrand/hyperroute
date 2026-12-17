@@ -518,6 +518,8 @@ public:
     // Hot-loop rule resolution queries (no string parsing at query time!)
     ResolvedScalarRule query_track_width(const WidthQuery& q) const;
     ResolvedScalarRule query_clearance(const ClearanceQuery& q) const;
+    // Upper bound for copper pairs without a pad or footprint ID, inclusive of local rule areas.
+    double pair_clearance_bound_um() const;
     ResolvedScalarRule query_hole_clearance(
         int net_idx, int layer_idx,
         std::optional<Vec2> pos = std::nullopt,

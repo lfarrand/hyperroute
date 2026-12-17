@@ -836,6 +836,18 @@ counts report-only quality metrics on the surviving routed copper (vias, segment
 90° and acute corners, stubs, vias inside single-layer SMD pads, neck-down vs other width changes,
 and parallel close-run length) for `--report` JSON and `tools/bench_history.py`.
 
+**Clearance report.** For `--report`, `src/clearance_metrics.cpp` uses the final copper
+after all stages and any checkpoint restore. It uses `board_as_written` and the static
+obstacle model to include retained copper and the correct via spans. A spatial index
+limits the search to pairs that can decrease the minimum ratio or meet the 1.10 limit.
+The search includes the largest possible custom rule, even if that rule applies only
+to a specific pair or area. The report uses the original rules without safety margins.
+
+For a route stage with `clearance_scale` above 1, `routing_plan.cpp` copies the board.
+It multiplies each net clearance after the board minimum and caps the increase at 500 µm.
+The router adds its usual safety margins. The stage keeps the original board and options
+for the next stage and the verification checks.
+
 **Escape planner** (`--escape-planner`, off by default). Before routing, every severely
 fine-pitch SMD pin of a 4-sided hollow perimeter package (eight pins or more, no pad copper inside
 the central 50% core, at least three pins in the middle 70% of each of the four sides — targeting
