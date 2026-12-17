@@ -93,3 +93,48 @@ The [LLVM counts](coverage.tsv) cover 37 of 39 executable lines that changed in 
 The two lines without hits handle a final conflict after the search window check.
 The coverage build used Clang with `-fprofile-instr-generate -fcoverage-mapping -O1 -g` on this file.
 The test filter was `[rnd_endgame]`.
+
+## Portal control on synthetic `video-4x`
+
+The [phase data](portals.json) separate portal guidance from the choice of endgame.
+All three runs requested 32 threads. The scratch limit gave each run nine workers.
+The board has 5,832 connections.
+
+| Run | Global routing | Portals | Endgame | KiCad | Routed | New DRC |
+|---|---|---:|---|---|---:|---:|
+| `global` from #262 | Yes | 0 | Default | 10.0.9 | 5,520 | 0 |
+| `control` | Yes | 492 | Default | 10.0.8 | 5,513 | 0 |
+| `old` from #262 | Yes | 492 | Old waves | 10.0.9 | 5,462 | 0 |
+
+The control used `--global-route --rnd-decompose` and `MC9_SERIAL=1` in the diagnostic build.
+It kept the four regions and all 492 portals. It used zero MC9 waves.
+The control and the old waves had the same search counts and expansion counts in each phase before the endgame.
+
+Global routing alone used 25,117,257 global expansions. The portals changed this count to 20,101,549.
+The first negotiation pass also changed from 5,992 to 5,981 searches.
+
+With the default endgame, portal guidance lost seven connections.
+With these portals, the old waves lost 51 more.
+These differences apply to this sequence of changes. They do not predict a fixed loss for a different endgame.
+
+The router and KiCad counts agree on all three runs.
+The control had 183 DRC errors before and after routing. No new error appeared.
+
+## Functional checks on the PC
+
+The [results](results.json) give the binary, input and session hashes for each run.
+The input hash covers the DSN.
+The router used the project rules from #262 and ordinary pages.
+The original DSN files retain the same header for all thread counts.
+The PC was in use.
+
+I used the signed KiCad 10.0.8 Windows package in a separate directory.
+Its SHA-256 was `5652b9ed52fca4aa63ec2ec61c8bfd4fab4f6a2fbfdb441def2972b0e9b2dfc7`.
+I checked the versions of `pcbnew`, `kicad-cli` and each DRC report.
+
+I used the import, DRC, new violation and score functions in `tools/kicad_roundtrip.py`.
+The reference scores came from #262 with KiCad 10.0.9.
+
+With `--rnd-decompose`, the three boards recovered all five lost connections at 16 threads.
+The coldfire and orangecrab sessions matched the default sessions in #262.
+The `interf_u` session used 85 vias. The default session used 86.
