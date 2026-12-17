@@ -196,8 +196,8 @@ The test checks clearance and connectivity and compares the sessions at 1, 8 and
 
 The [new LLVM counts](batch-coverage.tsv) cover 111 of the 113 executable lines that changed from `8f44be78`.
 The MC9 tests missed two lines for a final conflict.
-All 1,013 CTest cases passed before the extra budget checks.
-After those checks, all 960 offline C++ cases passed.
+CTest first reported 1,013 passes. I excluded the live results from that run because I did not hold the shared lock.
+After the extra budget checks, all 960 offline C++ cases passed.
 The 26 MC9 tests passed with 7,816 assertions.
 
 The budget test puts two incomplete nets in separate batches with a soft keep-away rule.
@@ -265,3 +265,12 @@ The portal waypoints change the coarse corridors before negotiation starts.
 The test shows a change across many nets. It does not identify a single illegal portal.
 The production router uses the waypoints for guidance. It does not route independent copper fragments and join them at the portals.
 This combination fails the no-loss requirement with zero new DRC violations.
+
+Another worker ran `python_visual_report` during this route.
+That test used other demo boards and separate temporary files.
+The DSN, board and project bytes matched the inputs from #262.
+The router wrote its own session and report. The session matched the independent control byte for byte.
+
+The visual report test finished before the import and both DRC checks.
+Both KiCad 10.0.9 reports identified the correct boards and listed 183 violations.
+The comparison found no new violations. The results exclude all times.
