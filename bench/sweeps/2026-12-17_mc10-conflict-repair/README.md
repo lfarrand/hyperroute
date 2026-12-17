@@ -17,7 +17,7 @@ It found two complete assignments. Both passed certification.
 The pass used 1,514 searches with 17,470,526 fine expansions and 89,106 coarse expansions.
 The table shows fine expansions for joint repair only.
 
-The first 18 single-thread replays matched the eight-thread results. The other replays remain open.
+The first 25 single-thread replays matched the eight-thread results. The other replays remain open.
 
 | Board | Ledger | With repair | Zones | Commits | Repair expansions | New DRC | 1t = 8t |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -27,16 +27,16 @@ The first 18 single-thread replays matched the eight-thread results. The other r
 | `StickHub` | 222 | 223/226 | 3 | 1 | 724,626 | 0 | yes |
 | `multichannel_mixer-unrouted` | 160 | 160/160 | 0 | 0 | 0 | 0 | yes |
 | `complex_hierarchy` | 112 | 112/112 | 0 | 0 | 0 | 0 | yes |
-| `kit-dev-coldfire-xilinx_5213` | 534 | 534/534 | 0 | 0 | 0 | 0 | pending |
+| `kit-dev-coldfire-xilinx_5213` | 534 | 534/534 | 0 | 0 | 0 | 0 | yes |
 | `video` | 1432 | 1432/1458 | 2 | 0 | 2,000,000 | 0 | pending |
 | `cap_chain` | 4 | 4/4 | 0 | 0 | 0 | 0 | yes |
 | `esp_prog` | 45 | 45/46 | 0 | 0 | 0 | 0 | yes |
-| `fb_t2q_fresh` | 115 | 115/139 | 2 | 0 | 2,000,000 | 0 | pending |
-| `fb_t2q_human` | 118 | 119/139 | 2 | 1 | 2,000,000 | 0 | pending |
-| `fb_t2q_pairs` | 115 | 115/139 | 2 | 0 | 2,000,000 | 0 | pending |
-| `fb_t2q_pairs2` | 118 | 118/139 | 1 | 0 | 2,000,000 | 0 | pending |
+| `fb_t2q_fresh` | 115 | 115/139 | 2 | 0 | 2,000,000 | 0 | yes |
+| `fb_t2q_human` | 118 | 119/139 | 2 | 1 | 2,000,000 | 0 | yes |
+| `fb_t2q_pairs` | 115 | 115/139 | 2 | 0 | 2,000,000 | 0 | yes |
+| `fb_t2q_pairs2` | 118 | 118/139 | 1 | 0 | 2,000,000 | 0 | yes |
 | `flat_hierarchy` | 127 | 127/127 | 0 | 0 | 0 | 0 | yes |
-| `glasgow_revC` | 742 | 742/811 | 1 | 0 | 503,621 | 0 | pending |
+| `glasgow_revC` | 742 | 742/811 | 1 | 0 | 503,621 | 0 | yes |
 | `haasoscope_pro_max_test` | 334 | 334/544 | 0 | 0 | 1,920,000 | 0 | pending |
 | `lvds_converter_dualclk` | 54 | 54/54 | 0 | 0 | 0 | 0 | yes |
 | `orangecrab_ext_pll` | 547 | 547/735 | 3 | 0 | 566,059 | 0 | pending |
@@ -44,7 +44,7 @@ The first 18 single-thread replays matched the eight-thread results. The other r
 | `qfn_diffpair_escape` | 1 | 1/1 | 0 | 0 | 0 | 0 | yes |
 | `qfn_interior_pads` | 3 | 3/3 | 0 | 0 | 0 | 0 | yes |
 | `qfn_underpad_coupling` | 0 | 0/0 | 0 | 0 | 0 | 0 | yes |
-| `rp2350_fpga_eensy_prePlane` | 181 | 181/227 | 0 | 0 | 183,435 | 0 | pending |
+| `rp2350_fpga_eensy_prePlane` | 181 | 181/227 | 0 | 0 | 183,435 | 0 | yes |
 | `sonde_u` | 66 | 66/66 | 0 | 0 | 0 | 0 | yes |
 | `splitflap_driver` | 201 | 201/201 | 0 | 0 | 0 | 0 | yes |
 | `tigard` | 290 | 290/290 | 0 | 0 | 0 | 0 | yes |
