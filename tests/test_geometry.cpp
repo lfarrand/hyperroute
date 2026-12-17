@@ -241,6 +241,25 @@ TEST_CASE("A long diagonal preserves distances near its small endpoint in either
     }
 }
 
+TEST_CASE("Extreme diagonals retain the perpendicular gap inside the segment", "[geometry]") {
+    auto check = [](Vec2 p, Vec2 a, Vec2 b, double gap) {
+        CHECK(dist_point_segment(p, a, b) == Approx(gap));
+        CHECK(dist_point_segment(p, b, a) == Approx(gap));
+    };
+    for (double h : {1e140, 1e150, 1e155, 1e308}) {
+        CAPTURE(h);
+        check({3, 3}, {-h, -h}, {h, h}, 0);
+        check({4, 3}, {-h, -h}, {h, h}, std::sqrt(0.5));
+        // The line x + 2y = 0 crosses the origin at 8/9 of the span.
+        check({2, -1}, {-h, h / 2}, {h / 8, -h / 16}, 0);
+        check({4, 3}, {-h, h / 2}, {h / 8, -h / 16}, 10 / std::sqrt(5.0));
+
+        // All three points can also be close to one large offset.
+        const double u = std::nextafter(h, std::numeric_limits<double>::infinity()) - h;
+        check({h + u, h + u}, {h, h}, {h + 4 * u, h + 2 * u}, u / std::sqrt(5.0));
+    }
+}
+
 TEST_CASE("point_in_shape includes the exact boundary and excludes a positive gap", "[geometry]") {
     for (const Shape& s : {Shape::circle({0, 0}, 1), Shape::capsule({-1, 0}, {0, 0}, 1),
                            Shape::rect(-1, -1, 1, 1)}) {

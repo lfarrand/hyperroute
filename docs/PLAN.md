@@ -8014,14 +8014,19 @@ The segment test checks all eight orders for 200,000 pairs. The old code gave tw
 answers at index 77,711. The distance test now covers coordinates up to `1e308`.
 At that offset, the old scale factor reduced the squared length of a short segment to zero.
 For a horizontal or vertical segment at large coordinates, the function now finds the nearest point directly.
-For a long diagonal, the projection starts at the nearer endpoint. From the far end,
-the old calculation gave zero instead of √18 µm from the origin to the segment
-between (1e308, 1e308) and (3, 3). The tests check both directions.
+For finite inputs with a coordinate magnitude of at least `1e140`, the router checks
+each endpoint of a diagonal first. For an interior projection, it divides twice the
+triangle area by the segment length. The calculation keeps the low bits of each product
+and sum. The old projection gave 4.24264 µm for (3, 3) on the line from (−1e308, −1e308)
+to (1e308, 1e308). The correct distance is zero.
+The tests cover both directions, unequal spans, both slope signs and a large common offset
+at `1e140`, `1e150`, `1e155` and `1e308`. The calculation below this range stays the same.
+It can still lose a small offset on a very long diagonal just below `1e140`.
 The exact boundary rule and the cancel poll test on `main` needed no change.
 The [free disk proof](ARCHITECTURE.md#router) gives a sufficient radius above 5m/4.
 The old limit near m fails at the midpoint of a diagonal.
 
-GCC coverage included 127 of 128 changed executable C++ lines and 21 of 22 in the library.
+GCC coverage included 172 of 173 changed executable C++ lines and 51 of 52 in the library.
 Python coverage included all 36 changed executable lines.
 
 **Open.** Check all 29 boards with KiCad 10.0.9 after the other routing changes merge.

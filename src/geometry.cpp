@@ -81,10 +81,48 @@ Shape Transform::apply(const Shape& s) const {
     return out;
 }
 
+// Twice the signed area of a triangle after the power-of-two scale below.
+// The six products can cancel to leave a gap much smaller than one ulp of
+// either endpoint. Keep each product and its error as separate terms.
+static double scaled_area2(Vec2 a, Vec2 b, Vec2 p) {
+    double parts[12];
+    int count = 0;
+    auto add = [&](double x) {
+        int kept = 0;
+        for (int i = 0; i < count; ++i) {
+            double y = parts[i];
+            if (std::abs(x) < std::abs(y)) std::swap(x, y);
+            // FastTwoSum needs the larger operand first. Save the low part
+            // for the next term before the high parts cancel.
+            const double sum = x + y;
+            const double low = y - (sum - x);
+            if (low != 0) parts[kept++] = low;
+            x = sum;
+        }
+        parts[kept++] = x;
+        count = kept;
+    };
+    auto product = [&](double x, double y) {
+        const double hi = x * y;
+        add(std::fma(x, y, -hi));
+        add(hi);
+    };
+    product(a.x, b.y);
+    product(-a.y, b.x);
+    product(b.x, p.y);
+    product(-b.y, p.x);
+    product(p.x, a.y);
+    product(-p.y, a.x);
+    double area = 0;
+    for (int i = 0; i < count; ++i) area += parts[i];
+    return area;
+}
+
 double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
     const double extent = std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(a.x),
                                     std::fabs(a.y), std::fabs(b.x), std::fabs(b.y)});
-    if (extent > 0x1p500 && std::isfinite(extent)) {
+    // Use the upper coordinate scale of norm() for the extreme case.
+    if (extent >= 1e140 && std::isfinite(extent)) {
         // A large common coordinate can make the scaled squared length of a short segment zero.
         // For a horizontal or vertical segment, clamp the point directly to the segment.
         if (a.x == b.x || a.y == b.y) {
@@ -98,10 +136,12 @@ double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
         p = p * scale;
         a = a * scale;
         b = b * scale;
-        // Project from the nearer endpoint. From the far end, t can round to 1
-        // and a + (b - a) can lose the coordinates of the near end entirely.
-        if (norm(p - b) < norm(p - a)) std::swap(a, b);
-        return dist_point_segment(p, a, b) / scale;
+        const Vec2 ab = b - a;
+        if (dot(p - a, ab) <= 0) return norm(p - a) / scale;
+        if (dot(p - b, ab) >= 0) return norm(p - b) / scale;
+        // Inside the segment, use the height of the triangle. A rounded
+        // projection parameter can lose the entire offset near the origin.
+        return std::abs(scaled_area2(a, b, p)) / norm(ab) / scale;
     }
     Vec2 ab = b - a;
     double len2 = dot(ab, ab);
