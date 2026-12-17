@@ -116,6 +116,28 @@
       "candidate_searches": 6062,
       "class_width_issues": 0,
       "segments": 1048
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "dsn_body_sha256": "16e9cfb5f63f0330b4101c05fbca3f6003808b957ef2836dde639c9d2382b8ab",
+      "reference_ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+      "candidate_ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+      "reference_routed": 160,
+      "candidate_routed": 160,
+      "reference_expansions": 4342918,
+      "candidate_expansions": 4342918,
+      "kicad_routed": 160,
+      "kicad_connections": 160,
+      "new_drc": 0,
+      "workers": 32,
+      "clearance_min_ratio": 1.0533014662324252,
+      "tight_segment_share": 0.018867924528301886,
+      "reference_vias": 38,
+      "candidate_vias": 38,
+      "reference_searches": 1202,
+      "candidate_searches": 1202,
+      "class_width_issues": 0,
+      "segments": 424
     }
   ]
 }

@@ -7,6 +7,11 @@ The PC has an AMD Ryzen 9 9950X3D2 with 16 cores and 32 logical processors.
 The Release build used MinGW GCC 16.2, C++20, `-O3 -DNDEBUG -ffp-contract=off` and static linkage.
 The KiCad CLI and the KiCad Python module each gave version 10.0.9.
 
+The merge of `main` at `9ef908fa` added the optional GPU screen for item 84.
+Neither router executable contains the GPU screen functions.
+Only the PE timestamp and checksum changed when I built the candidate again at `42636357`.
+All comparisons use the original two executables.
+
 ## Comparison of the default routes
 
 The [comparison](comparison.json) contains the completed pairs. The full set has 29 boards.
@@ -17,7 +22,7 @@ For each pair, `tools/bench.py` runs the new build. KiCad checks the result agai
 The reference build uses the same input. The check requires identical session bytes, counts, expansions, searches and vias.
 Thus the KiCad result applies to both sessions.
 
-The [determinism check](determinism.json) uses `tools/determinism.py --project-rules`.
+The [determinism check](determinism.json) passed all eight cases with `tools/determinism.py --project-rules`.
 For each board, it compares two runs with 32 threads and one run with one thread.
 The session hashes and work counts must also agree with the comparison run.
 

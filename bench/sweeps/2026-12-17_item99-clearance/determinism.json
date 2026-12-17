@@ -46,6 +46,30 @@
       "connections_routed": 198,
       "expansions": 32889047,
       "searches": 6062
+    },
+    {
+      "board": "pic_programmer-rules",
+      "ok": true,
+      "sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+      "connections_routed": 125,
+      "expansions": 5326201,
+      "searches": 1787
+    },
+    {
+      "board": "complex_hierarchy-rules",
+      "ok": true,
+      "sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+      "connections_routed": 112,
+      "expansions": 1095336,
+      "searches": 595
+    },
+    {
+      "board": "StickHub-rules",
+      "ok": true,
+      "sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+      "connections_routed": 217,
+      "expansions": 7580273,
+      "searches": 4347
     }
   ]
 }
