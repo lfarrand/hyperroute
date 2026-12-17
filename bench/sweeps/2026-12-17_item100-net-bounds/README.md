@@ -70,3 +70,95 @@ The 29 Python suites without board work passed. I repeated the IPC unit suite wi
 `kicad-python` 0.9.3 package and the KiCad 10.0.9 schema. All 98 IPC tests passed.
 Windows skipped the POSIX archive test that needs a shell script as the executable.
 I excluded the earlier visual report result because that test could start DRC without the shared lock.
+
+## Python checks at `61dab7da`
+
+Python 3.15 ran 11 suites under the board lock. It passed 376 tests and skipped 47.
+I saved the CTest log. I then ran all 22 board suites with KiCad Python 10.0.9 under the lock.
+They passed 598 tests. This includes 42 of the tests that Python 3.15 skipped.
+The two live visual report tests passed. The 29 offline suites passed 478 tests after the IPC repeat.
+The combined result was 1,076 passes and six POSIX skips on Windows.
+
+For the plugin test, I disabled only editor registration during import.
+I checked that the test used the real KiCad board functions and router.
+A temporary drive mapping gave the Windows tests access to the installed demos and IPC schema.
+
+## Repeat after item 89
+
+At `66ed2d51` the branch included `main` at `28987340`.
+The C++ executable files did not change. The case list still had 985 entries.
+I repeated the 35 cases under the lock, including the live via tests.
+The [copper comparison](proof.json) and [eight board results](gates.json) matched the earlier files byte for byte.
+The incremental check again left zero opens and zero new violations.
+
+The separate StickHub check with `--keep-pours` gave a partial route.
+The router completed 102 of 113 connections and returned 2.
+KiCad found no new violations. The refill check found no lost GND pad pairs.
+
+One test in `test_tools.py` failed with the full Windows path to the KiCad interpreter.
+The test command did not quote the space in `Program Files`.
+I kept the first log and verified that the short path referred to the same executable.
+The unchanged suite passed all 258 applicable cases with the short path.
+This included `RunPipeline.test_paired_board_template_keeps_all_three_refill_modes`.
+The 29 offline suites passed 480 tests. The 22 KiCad suites passed 614.
+The total was 1,094 passes and six POSIX skips.
+
+## Precision checks before the next merge
+
+At `66ed2d51`, a 6 mm track from x = 8.001 mm failed a 6 mm maximum.
+The audit gave 6.000000000000001 mm. At x = −8.001 mm the same length passed an incorrect maximum of 5.999999999999999 mm.
+The conversion from millimeters to micrometers and back also changed a 0.1203 mm width.
+
+The new `[net_limits]` case failed 10 of 38 assertions with the old code.
+At `60f2a5f7` all 38 passed. The case includes adjacent limits, a translated 3-4-5 diagonal,
+a 4,000 mm span and dimensions between nanometers.
+The audit subtracts coordinates in nanometers only if both coordinates are on that grid.
+It keeps the original width of an unchanged track. It applies no tolerance to a limit.
+
+A separate check used ten offsets from −2,000 to 2,000 mm and four widths.
+It used both directions, one or two segments, and the exact and adjacent limits for each measurement.
+Of 1,440 comparisons, the old code gave 144 length errors and 120 width errors.
+It gave no area errors. The correction passed all 1,440 comparisons.
+
+## Repeat after items 90 and 41, Step C10
+
+At `125f4316` the branch included `main` at `2b7a1377`.
+The audit now checks the native arc list. The tests add and remove an arc in memory.
+An arc on the measured net prevents a measurement.
+
+The GCC 16.2 Release build used `-O2`, static linking and ordinary pages.
+GCC reported two array bounds warnings in the unchanged differential pair router.
+All six changed source files passed the GCC coverage build with warnings as errors.
+They also passed the MSVC syntax check with `/W4 /WX`.
+
+| Check | Result |
+| --- | --- |
+| Offline C++ tests | 957 cases, 5,345,574 assertions passed |
+| `[via_spans],[net_bounds],[post_via]` under the lock | 37 cases, 1,470 assertions passed |
+| `[net_bounds],[part_data]` with coverage | 19 cases, 1,208 assertions passed |
+| Changed executable lines in `src` and `include` | 602 of 604 covered (99.67%) |
+| Independent comparisons at and near the limits | 1,440 passed |
+| Options, version, briefs and dashboard | 124 options matched. The version check and 56 tests passed. |
+
+The two C++ lists matched all 994 case names in Catch2 and CTest without overlap.
+The second list included both live via checks and the C10 recovery case.
+The full sessions contained 282 bytes each. The full native boards contained 877 bytes each.
+Each pair matched byte for byte. Both [the measurements](proof.json) and
+[the eight board results](gates.json) matched the original files.
+
+The five demos and three synthetic rule boards passed regression and determinism.
+The Q1 move used 7,163 expansions and left zero opens and zero new violations.
+The separate StickHub refill check again gave 102 of 113 connections, no new violations and no lost GND pad pairs.
+
+The 29-board native check compared DRC and DSN results after a native round trip.
+This check passed. The audit does not change routing.
+The existing C10 records `pc/0027` and `krt-boards/0020` and the regression limits did not change.
+
+The [Python test counts](python-tests.csv) give the results for each suite at three commits.
+At `125f4316`, the 29 offline suites passed 480 tests after the IPC repeat.
+The 22 suites under the lock passed 615 tests. The total was 1,095 passes and six POSIX skips.
+The 51 suites matched the CTest list. CTest calls `gridless_replay_extract` by the name `python_gridless_extract`.
+Both KiCad version checks gave 10.0.9 for each group.
+
+All eight [CI checks](https://github.com/lfarrand/hyperroute/actions/runs/50142259066) passed at `125f4316`.
+The PC was in use throughout the local checks. These results give no speed comparison.
