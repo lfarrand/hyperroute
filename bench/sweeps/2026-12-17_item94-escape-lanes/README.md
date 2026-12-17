@@ -181,9 +181,11 @@ These synthetic cases do not establish a gain on a benchmark board.
 
 ## Local checks
 
-All 1,013 CTest entries passed at `4d8a44f1`. The Python suites skipped 86 internal cases.
+The first CTest run at `4d8a44f1` had 1,013 entries. The Python suites skipped 86 internal cases.
+This run did not hold the shared lock. I exclude its live test results.
 The 14 escape cases passed 2,303 assertions at that revision.
-The three live KiCad tests passed 140 assertions. The CLI and Python module both gave 10.0.9.
+I repeated the live via tests under the lock before the one-thread OrangeCrab comparison.
+The CLI and Python module both gave 10.0.9.
 MSVC 19.52 passed the syntax check with `/W4 /WX` on all four changed source files.
 
 GCC 16.2 stopped at `-O3` with `-Werror=stringop-overread` in unchanged `dru_rules.cpp`.
@@ -195,6 +197,9 @@ Without the change, six connector lanes stayed fixed. With the change, all six b
 Gcov recorded execution on all 70 changed lines with counters in 77 cases.
 
 After the merge at `3ba1c772`, 21 escape and GPU cases passed 2,822 assertions.
+At `9d2e1412`, the same cases passed 2,884 assertions.
+The extra checks reject an unassigned through via and a microvia across two layer intervals.
+They check the clearance, spans and copper connections again with eight threads.
 All 45 brief tests and the check of 123 options passed.
 The PC was in use. These checks give no speed result.
 
