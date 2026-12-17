@@ -109,6 +109,13 @@ The trial passed 215 cases and four more synthetic cases with 149 assertions.
 Both argument orders gave the same session and kept the protected branch and the manual layer cost.
 The synthetic check returned exit code 2 because the original KiCad DRC was unavailable.
 
+The next trial, `55b01b75828432c002e9d5017fa3056ef0146506`, used the same five items.
+The revisions were `a120be67`, `189e41da`, `79b82654`, `61dab7da` and `78cb13c2`.
+All 341 selected C++ cases, 135 options and four synthetic CLI cases passed.
+The Windows Python run passed 35 cases and skipped one POSIX case.
+The trial kept the protected wire and via with one and eight threads.
+It excluded the changes to the plan and the live DRC.
+
 ## Geometry checks
 
 The first test of a track in a window of a fixed copper zone gave two null values.
