@@ -21,8 +21,8 @@ The shared model must distinguish inspection from safe routing. Item 147 will us
 Gerber and drill reader. Item 150 carries item 45's outstanding independent solver comparison.
 Item 144 includes the order of the live viewer's disconnected-pad lines.
 
-The [numbered plan](docs/PLAN.md) has **183 items, 80 done, 6 in progress
-(`7, 17, 81, 82, 83, 84`), 96 open (`20, 41, 89–100, 102–183`) and 1 blocked (`5`)**.
+The [numbered plan](docs/PLAN.md) has **183 items, 81 done, 6 in progress
+(`7, 17, 81, 82, 83, 84`), 95 open (`20, 41, 90–100, 102–183`) and 1 blocked (`5`)**.
 The twelve Phase X additions are planned work. No router defaults or benchmark records changed.
 
 **Two tools read for what could be copied, 2026-12-16, night (against `main` at `d59a3ce9`).** Lee named
@@ -317,19 +317,19 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. After the PR review, 104 items remain
-(`6` in progress, `97` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 103 items remain
+(`6` in progress, `96` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` quality check failed on #262), and **82** (`MC10` repair integration and Track A profiling).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
 3. Wave 3 covers **20** (release after the live plugin check in 7 and the release gates).
-4. Wave 4 (Phase R pre-ship hardening, harness, CLI/plugin, recovery and scaling follow-ups): **89**, **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 89, 90, 91, 94, 96 and 97 have no open dependencies).
+4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **90**, **91**, **92**, **93**, **94**, **95**, **96** and **97** (items 90, 91, 94, 96 and 97 have no open dependencies).
 5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **98**, **99**, **100**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93 in step 4).
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and **126** (118 follows 17; 124 follows 102; 126 follows 92, 93, 98, 102, 104, 108, 112, 115).
 7. Wave 7 (Phase U, the 2026-12-16 research round): **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (128 and 131 follow 127; 135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; fifteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other nine wait for nothing).
 9. Wave 9 (Phase W plus fabrication verification) covers **163**, **164**, **165**, **166**, **167**, **147**, **168**, **169**, **170** and **171**. Start 163, 164 and 171 independently. The three readers follow 164. Item 147 follows 107 and 167. Item 168 needs 163 and all three readers, 169 follows 152 and 153, and 170 follows 158 and 159.
-10. Wave 10 (Phase X) covers **172**, **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 172–175 and 180 independently. Item 176 needs 91, then 177 needs 5 and 176. Item 178 needs 89 and 175. Item 179 follows 17, 150, 177 and 178. Item 181 needs 91, item 182 needs 91, 173 and 174, and item 183 needs 127.
+10. Wave 10 (Phase X) covers **172**, **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 172–175 and 180 independently. Item 176 needs 91, then 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 181 needs 91, item 182 needs 91, 173 and 174, and item 183 needs 127.
 
 The completeness items (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39, 40 and 53 are done (`pc/0026`: `2,803/2,835`, `5/8` complete). Only 41 remains.
 
@@ -339,6 +339,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 - **2026-12-17, checked against `main` at `405fe26a`.** The [numbered plan](docs/PLAN.md) includes the research in PRs #260 and #265. The [93-step queue](docs/NEXT_STEPS.md) still has 80 done. Of the four open steps, `C10` is ready and `C11`, `W5` and `V1` have unmet dependencies. Five steps are in progress, three wait for Lee and one is conditional.
 - **Router fix.** [PR #264](https://github.com/lfarrand/hyperroute/pull/264) fixed the soft keep-away data race reported by ThreadSanitizer on #260. The PR reports five passing ThreadSanitizer runs and 29 unchanged default sessions. Only the targeted tests exercise the race.
+- **Item 89 (done 2026-12-17).** [PR #270](https://github.com/lfarrand/hyperroute/pull/270) adds the M2 checks, SWIG-free scores, refill controls, compact reports and placement zones. [CI](https://github.com/lfarrand/hyperroute/actions/runs/50063031659/job/154338507253) reported 94% Python coverage at `1defdb06`.
 - **In progress (6 plan items, `7, 17, 81–84`)**
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
   - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
@@ -347,10 +348,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.
   - **Step `K2`.** After #168, #198 and #235, 756 KRT connections remain open. Only 90 are on the four `fb_t2q_*` boards. Use the ledger and item 127's pad-access tests to choose the next cause.
-- **Open (96 plan items, `20, 41, 89–100, 102–183`)**
+- **Open (95 plan items, `20, 41, 90–100, 102–183`)**
   - **41 (`C10` / `C11`).** [PR #263](https://github.com/lfarrand/hyperroute/pull/263) has 32 demo and 756 KRT ledger rows, matching the open counts on every board in `pc/0026` and `krt-boards/0019`. `C10` needs a fix or physical evidence for each of the 32 demo gaps (`video` 26, `StickHub` 4, `interf_u` 2). `C11` then locks the proven floors.
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
-  - **Phases R, S, T:** Pre-ship hardening from PRs `#1`–`#258` (`89–97`), Copperhead feature parity (`98–100, 102–115`), and `kicad-pcb-workflow` feature parity (`116–126`).
+  - **Phases R, S, T:** Pre-ship hardening from PRs `#1`–`#258` (`90–97`), Copperhead feature parity (`98–100, 102–115`), and `kicad-pcb-workflow` feature parity (`116–126`).
   - **Phase U (`127–149`) and decision 42 (`162`).** Start with exact pad-access tests on the ledger (127) and the KiCad 10.0.9 reference results (136). Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase V (`150–161`).** FYTA suggested eight thermal items. Sculta suggested four items on fabrication checks, diagnostics and repository hygiene.
   - **Phase W (`163–171`).** Footprint dissipation and the common board model can start now. The three readers share their acceptance fixtures. The remaining tasks cover headless cross-format routing, rated sinks and chassis contacts, locating fabrication defects and replaying preview actions.
