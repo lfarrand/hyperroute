@@ -38,3 +38,16 @@ The next run used a separate profile for each process.
 The first Python batch included a live KiCad check for the visual report.
 That check coincided with the video trial for item 173.
 We excluded the batch from qualification. The [log](excluded-python.txt) identifies the tests.
+
+## Offline test run
+
+The [offline C++ tests](offline.log) passed 5,345,246 assertions in 944 cases.
+The command was `kr_tests "~[via_spans]" --rng-seed 101`.
+The via tests require a separate interval because two cases can start KiCad.
+
+I used [one profile and its test executable](offline.sha256) for the [coverage report](offline-coverage.txt).
+The command was `llvm-cov report tests/kr_tests.exe -instr-profile=offcov.profdata src include`.
+This executable covered 130,538 of 138,047 executable lines (94.56%).
+The result excludes the four lines of the separate command entry point in `src/main.cpp`.
+I discarded a report that used both executables with the test profile.
+LLVM reported 60 mismatched functions for that combination.
