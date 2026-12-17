@@ -627,6 +627,22 @@ class Briefs(unittest.TestCase):
     def test_status_repeats_the_plans_order_of_work(self):
         self.assertEqual(status_order_problems(read("STATUS.md"), read(os.path.join("docs", "PLAN.md"))), [])
 
+    def test_current_work_counts_match_the_plan(self):
+        # Older dated snapshots deliberately keep their original counts.
+        heading = "## What is open, and what each waits for\n"
+        current = read("STATUS.md").partition(heading)[2].split("\n## ", 1)[0]
+        states = list(table_items(read(os.path.join("docs", "PLAN.md"))).values())
+        for status in ("in progress", "open", "blocked"):
+            with self.subTest(status=status):
+                match = re.search(r"^- \*\*%s \((\d+)\b" % status, current, re.I | re.M)
+                self.assertIsNotNone(match)
+                self.assertEqual(int(match[1]), states.count(status))
+
+    def test_release_waits_for_live_plugin_and_packaging(self):
+        # The dashboard reads this column, not the notes in the order of work.
+        deps = table_depends(read(os.path.join("docs", "PLAN.md")))
+        self.assertLessEqual({7, 88}, deps[20])
+
     def test_plan_is_consistent(self):
         self.assertEqual(plan_problems(read(os.path.join("docs", "PLAN.md"))), [])
 
