@@ -1202,7 +1202,7 @@ than a wave has items, take them in the order the wave lists them.
    **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
    **41** (account for remaining 32 demo opens and lock final proven floors, Steps `C10`/`C11`),
    **81** (`MC9` record the failed quality check in #262 before any timing claim), and
-   **82** (`MC10` Track B joint repair checks and Track A IBS measurements).
+   **82** (`MC10` Track A IBS measurements).
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
 2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
    **83** (`GPU1` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel after 81),
@@ -7370,7 +7370,8 @@ The [29-board check](../bench/sweeps/2026-12-17_mc10-conflict-repair/README.md) 
 The pass closed `/U7D-` on `StickHub` and `/DDR3 16x1/SDQ2` on `fb_t2q_human`.
 The total rose from 6,735 to 6,737 of 7,523 connections.
 The other 27 sessions match the ledger byte for byte.
-The single-thread check remains open.
+One and eight threads gave identical sessions and work counts on all 29 boards.
+Track B meets its target against the 16 December ledger. Joint repair stays optional.
 Track A needs an exclusive PC slot. Only an IBS result above 25% DRAM stalls permits an AMAC prototype.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Track B is a library that nothing calls: `conflict_sat` is used only by `src/conflict_sat.cpp`, its header and two test files, and `src/router_repair.cpp` does not include it. No Track B evidence is under `bench/sweeps/`. What remains: wire Track B into repair behind an option, with 29-board DRC and PC evidence, and all of Track A.

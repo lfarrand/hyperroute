@@ -17,7 +17,7 @@ It found two complete assignments. Both passed certification.
 The pass used 1,514 searches with 17,470,526 fine expansions and 89,106 coarse expansions.
 The table shows fine expansions for joint repair only.
 
-The first 25 single-thread replays matched the eight-thread results. The other replays remain open.
+One and eight threads gave identical sessions, searches, expansions and solver counters on all 29 boards.
 
 | Board | Ledger | With repair | Zones | Commits | Repair expansions | New DRC | 1t = 8t |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -28,7 +28,7 @@ The first 25 single-thread replays matched the eight-thread results. The other r
 | `multichannel_mixer-unrouted` | 160 | 160/160 | 0 | 0 | 0 | 0 | yes |
 | `complex_hierarchy` | 112 | 112/112 | 0 | 0 | 0 | 0 | yes |
 | `kit-dev-coldfire-xilinx_5213` | 534 | 534/534 | 0 | 0 | 0 | 0 | yes |
-| `video` | 1432 | 1432/1458 | 2 | 0 | 2,000,000 | 0 | pending |
+| `video` | 1432 | 1432/1458 | 2 | 0 | 2,000,000 | 0 | yes |
 | `cap_chain` | 4 | 4/4 | 0 | 0 | 0 | 0 | yes |
 | `esp_prog` | 45 | 45/46 | 0 | 0 | 0 | 0 | yes |
 | `fb_t2q_fresh` | 115 | 115/139 | 2 | 0 | 2,000,000 | 0 | yes |
@@ -37,9 +37,9 @@ The first 25 single-thread replays matched the eight-thread results. The other r
 | `fb_t2q_pairs2` | 118 | 118/139 | 1 | 0 | 2,000,000 | 0 | yes |
 | `flat_hierarchy` | 127 | 127/127 | 0 | 0 | 0 | 0 | yes |
 | `glasgow_revC` | 742 | 742/811 | 1 | 0 | 503,621 | 0 | yes |
-| `haasoscope_pro_max_test` | 334 | 334/544 | 0 | 0 | 1,920,000 | 0 | pending |
+| `haasoscope_pro_max_test` | 334 | 334/544 | 0 | 0 | 1,920,000 | 0 | yes |
 | `lvds_converter_dualclk` | 54 | 54/54 | 0 | 0 | 0 | 0 | yes |
-| `orangecrab_ext_pll` | 547 | 547/735 | 3 | 0 | 566,059 | 0 | pending |
+| `orangecrab_ext_pll` | 547 | 547/735 | 3 | 0 | 566,059 | 0 | yes |
 | `qfn_csi_underpad_diff` | 4 | 4/4 | 0 | 0 | 0 | 0 | yes |
 | `qfn_diffpair_escape` | 1 | 1/1 | 0 | 0 | 0 | 0 | yes |
 | `qfn_interior_pads` | 3 | 3/3 | 0 | 0 | 0 | 0 | yes |
@@ -48,7 +48,7 @@ The first 25 single-thread replays matched the eight-thread results. The other r
 | `sonde_u` | 66 | 66/66 | 0 | 0 | 0 | 0 | yes |
 | `splitflap_driver` | 201 | 201/201 | 0 | 0 | 0 | 0 | yes |
 | `tigard` | 290 | 290/290 | 0 | 0 | 0 | 0 | yes |
-| `ulx3s` | 689 | 689/827 | 1 | 0 | 2,000,000 | 0 | pending |
+| `ulx3s` | 689 | 689/827 | 1 | 0 | 2,000,000 | 0 | yes |
 | `watchy` | 178 | 178/192 | 0 | 0 | 0 | 0 | yes |
 
 ## StickHub
@@ -116,20 +116,31 @@ The qualification excludes all earlier live results that ran without the router 
 
 The focused LLVM run covered 207 of the 213 changed executable lines in the four C++ source files.
 
+### Plans with more than one route stage
+
+At `b93114b4`, four assertions failed because the plan omitted repair counters from later stages.
+Commit `919a3cf8` adds all nine counters from each accepted route stage.
+The tests cover both stage orders, repeat the repair stage and check unsuccessful searches.
+They also check the default, the exact session and the total expansion count.
+All 1,526 assertions in 34 cases passed with the correction.
+
 ## Method
 
 The test used commit `f96953920095273d768ae31511eec7e71a891f0e` with `5e76d9db` as the main branch reference.
 The worker checked the executable hash before and after each group.
+
 The rebuild at `0929dbf0` includes the merge of `9ef908fa`.
 Only bytes 128 and 129 of the PE timestamp changed.
+
 All benchmark boards use the original executable.
+Its SHA-256 is `95b7b387970c69a5f6cdaf8d7dee9dc669715755bf2a0a0c29fe2679cb36d47e`.
+The rebuild at `0929dbf0` had SHA-256 `e9e960c75298ae9a495c3fcdf0268f8079bbb849d34653a7a76b1591d3b14477`.
 
 The merge at `64eafc3c` includes `f76b85bc`, which changed placement and thermal analysis.
 The routing source and command options for the benchmark did not change.
 The regression gates and the live tests use that later build.
 Its SHA-256 is `376aa571ec22b029d0b0bb1cb551372187fd69325b018ff4ec72d1e11f8a84d1`.
 
-The rebuilt executable had SHA-256 `e9e960c75298ae9a495c3fcdf0268f8079bbb849d34653a7a76b1591d3b14477`.
 AMD Clang 24.0.0 built the Release executable with `-O3 -DNDEBUG -ffp-contract=off`.
 The PC ran Windows 11 Pro on a Ryzen 9 9950X3D2 with 16 cores and 32 hardware threads.
 

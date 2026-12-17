@@ -742,7 +742,28 @@
       "ledger_explain_expansions": 129361080,
       "ledger_routing_expansions": 999749470,
       "baseline_dsn_match": true,
-      "baseline_ses_match": true
+      "baseline_ses_match": true,
+      "one": {
+        "ses_sha256": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665",
+        "workers": 1,
+        "connections": 1458,
+        "connections_routed": 1432,
+        "searches": 46736,
+        "expansions": 1001783184,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 4,
+          "zones": 2,
+          "candidates": 43,
+          "cores": 3,
+          "decisions": 3,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      }
     },
     {
       "board": "cap_chain",
@@ -1776,7 +1797,28 @@
       "ledger_explain_expansions": 123963592,
       "ledger_routing_expansions": 2043453943,
       "baseline_dsn_match": true,
-      "baseline_ses_match": true
+      "baseline_ses_match": true,
+      "one": {
+        "ses_sha256": "a2daa3c66ecda09439582b16f19ce40154648e1a76a2eeeafbf6f8c10dac12de",
+        "workers": 1,
+        "connections": 544,
+        "connections_routed": 334,
+        "searches": 18565,
+        "expansions": 2045386482,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 16,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 1920000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      }
     },
     {
       "board": "lvds_converter_dualclk",
@@ -2034,7 +2076,28 @@
       "ledger_explain_expansions": 29211651,
       "ledger_routing_expansions": 248571365,
       "baseline_dsn_match": true,
-      "baseline_ses_match": true
+      "baseline_ses_match": true,
+      "one": {
+        "ses_sha256": "3309b8d3655252ed67e8a984f305ad9e19228394f06a731fb868900b62f765f3",
+        "workers": 1,
+        "connections": 740,
+        "connections_routed": 552,
+        "searches": 19008,
+        "expansions": 249137424,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 16,
+          "zones": 3,
+          "candidates": 23,
+          "cores": 6,
+          "decisions": 24,
+          "expansions": 566059,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      }
     },
     {
       "board": "qfn_csi_underpad_diff",
@@ -2985,7 +3048,28 @@
       "ledger_explain_expansions": 45586134,
       "ledger_routing_expansions": 576621669,
       "baseline_dsn_match": true,
-      "baseline_ses_match": true
+      "baseline_ses_match": true,
+      "one": {
+        "ses_sha256": "cf99e54eb8576bc4abb78552189f46f4c76ac06f8db6368a250a99232c08f7b5",
+        "workers": 1,
+        "connections": 831,
+        "connections_routed": 693,
+        "searches": 24423,
+        "expansions": 578639826,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 15,
+          "zones": 1,
+          "candidates": 25,
+          "cores": 7,
+          "decisions": 37,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      }
     },
     {
       "board": "watchy",
