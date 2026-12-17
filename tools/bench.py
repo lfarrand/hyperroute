@@ -509,7 +509,7 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
-            if "--fab-tier" in extra and "fab_check" not in row:
+            if ("--fab-tier" in extra or "--strict-sizes" in extra) and "fab_check" not in row:
                 row["fab_check"] = {"requested_tier": "unknown", "original_kicad_drc": "unchecked",
                                     "verdict": "incomplete", "exit_code": 2}
             if entry:  # the board's manifest entry travels with its result

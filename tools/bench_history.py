@@ -90,6 +90,9 @@ def condense_phase(p):
 def condense(row):
     """The figures worth keeping from one bench.py row."""
     out = {"board": row.get("board", "?")}
+    if "fab_check" in row:
+        check = row["fab_check"]
+        out["fab_check"] = {k: check[k] for k in ("requested_tier", "original_kicad_drc", "verdict", "exit_code")}
     if "error" in row:
         out["error"] = str(row["error"])[:200]
         if "route_seconds" in row:
@@ -463,13 +466,20 @@ def pours_text(nets):
     return ", ".join(spans) or "none"
 
 
+def fab_note(row):
+    check = row.get("fab_check")
+    if not check:
+        return ""
+    return f" ({check['requested_tier']}, original KiCad DRC {check['original_kicad_drc']}, {check['verdict']})"
+
+
 def cell(r):
     if r is None:
         return "–"
     if "error" in r:
         return "error" if r["error"] != "timeout" else "timeout"
     mark = "" if r.get("new_violations", 0) == 0 else f" ⚠{violations_text(r['new_violations'], capped(r))}"
-    return f"{r['routed']}/{r['connections']}{off_text(off_board(r))}{mark}"
+    return f"{r['routed']}/{r['connections']}{off_text(off_board(r))}{mark}{fab_note(r)}"
 
 
 def time_cell(r):
@@ -585,7 +595,7 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
             viol = violations_text(r.get("new_violations", 0), capped(r)) + \
                 (" (" + ", ".join(f"{k} {v}" for k, v in types.items()) + ")" if types else "")
             block.append(f"| {shown(b)} | {r['routed']}/{r['connections']}{off_text(off_board(r))} |{causes} {pct} | {d_routed} | "
-                         f"{time_cell(r)} | {d_time} | {r.get('vias', '')} | {r.get('track_mm', '')} | {viol} |")
+                         f"{time_cell(r)} | {d_time} | {r.get('vias', '')} | {r.get('track_mm', '')} | {viol}{fab_note(r)} |")
         routed, _, secs, viol = totals(by_board(rows), [r["board"] for r in rows])
         conns = sum(entry_board_conns(e).get(r["board"], 0) for r in rows)  # a failed board routed nothing
         pct = f"{100.0 * routed / conns:.1f}" if conns else ""

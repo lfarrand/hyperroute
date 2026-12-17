@@ -13,7 +13,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import bench
-import fab_rules
 import kicad_roundtrip as kr
 
 LEDGER = HERE.parent / "2026-12-16_open-connection-ledger"
@@ -129,8 +128,8 @@ def collect(args):
                 require(ses == base["ses_sha256"], key)
             for field, ext in (("drc", ".routed.drc.json"), ("unrouted_baseline", ".unrouted.drc.json")):
                 row[field]["report"] = str(artifact(ext))
-            require(fab_rules.same_rules(source, artifact(".kicad_pcb"), artifact(".routed.kicad_pcb")), key)
-            check = fab_rules.evaluate(row, tier, True)
+            require(kr.same_project_rules(source, artifact(".kicad_pcb"), artifact(".routed.kicad_pcb")), key)
+            check = kr.evaluate_fab_rules(row, tier, True)
             require(check["original_kicad_drc"] != "unchecked", key)
             require(len(check["findings"]) == len(row["new_violations"]), key)
             require(len(check["changes_um"]) == len(row["router"]["escalated_nets"]), key)

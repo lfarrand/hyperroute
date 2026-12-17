@@ -2149,6 +2149,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << " &middot; Mode: " << (res.read_only ? "Read-only" : "Modified (gated)")
       << " &middot; Exit code: <code>" << res.verdict.exit_code << "</code></div>\n"
       << "<div class=\"meta\">" << html_escape(res.verdict.summary) << "</div>\n";
+    if (res.verdict.rule_checks.requested != FabTier::None) {
+        o << "<details><summary>Fabrication rules and selected nets</summary><pre>"
+          << html_escape(res.verdict.rule_checks.to_json()) << "</pre></details>\n";
+    }
     if (!res.verdict.reasons.empty()) {
         o << "<div class=\"meta\">Reasons: ";
         for (std::size_t i = 0; i < res.verdict.reasons.size(); ++i) {

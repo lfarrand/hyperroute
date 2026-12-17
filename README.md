@@ -131,7 +131,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--net-layers SPEC` | | Restrict matching nets or net classes to listed copper layers `PATTERN:L1,L2,...` (repeatable, e.g. `CLK*:F.Cu,B.Cu` or `class:RF:F.Cu`). Enforced during search and verification. |
 | `--keep-away SPEC` | | Symmetric pairwise hard and optional soft keep-away rule `GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]` (repeatable, e.g. `class:HV:class:LV:1.5` or `net:SW:net:FB:0.8:2.5:15.0`). Hard `MM` tightens exact pair clearance; soft `SOFT_MM:PENALTY` adds a deterministic A* proximity penalty without rejecting legal paths. |
 | `--no-neckdown-classes LIST` | | Comma-separated net-class globs forbidden from track neckdown or width narrowing (repeatable, e.g. `RF*,HV`), respected by both normal routing and `--fab-tier` recovery. |
-| `--fab-tier TIER` | off | Opt-in disclosed fab-tier recovery ladder (`standard`, `advanced`, or `hdi`) for incomplete nets after strict routing. Escalated nets are disclosed in `--report` (`used_fab_floor_escalation`, `escalated_nets`, `escalation_report`) and `--audit-board` (`CompleteEscalated`); conflicts with `--strict-sizes`. |
+| `--fab-tier TIER` | off | Try smaller sizes on incomplete nets after strict routing. Select `standard`, `advanced`, or `hdi`. The CLI reports the original and disclosed checks in `rule_checks`. Exit 3 indicates a failure. Exit 2 requires a native KiCad check. Do not combine this option with `--strict-sizes`. |
 | `--strict-sizes` | on | Explicitly enforce strict board and `.kicad_dru` track/clearance/via sizes with zero fab-floor escalation (default; conflicts with `--fab-tier`). |
 | `--max-iterations N` | 20 (40 with `--no-wide-batch`) | Negotiation passes. |
 | `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
@@ -229,6 +229,24 @@ and the session written, and the run says so every time: a line after the summar
 ...` line for each on stderr, `connections_not_attempted` and `pins_not_found` in the report,
 and exit code `2`, whichever nets the run was asked to route. The counts of routed connections
 are of the pads the router was given, so they do not include such a connection.
+
+### Fabrication tiers
+
+The CLI keeps the original project rules. The report lists the selected nets in
+`escalated_nets`. The `escalation_report` also includes changes that the router did
+not use. The `rule_checks` object identifies the selected rules and the internal errors.
+The plan report and the audit verdict include the same object.
+
+A tier request requires a separate KiCad check, even if the router kept the strict result.
+The CLI writes the session for inspection. It returns 3 for a rule failure or 2 for an
+incomplete check. The CLI cannot certify native KiCad DRC.
+
+Run `tools/bench.py` with the original board and `-- --fab-tier standard` to check the session.
+Read `fab_check` in the benchmark JSON.
+
+A new KiCad error or a class width error always fails the check.
+A complete route with a legal size change has the verdict `complete-escalated`.
+The benchmark returns 0 only if all requested tier checks pass and all connections are complete.
 
 ### Things KiCad leaves out of the DSN
 

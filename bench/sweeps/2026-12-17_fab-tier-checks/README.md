@@ -10,7 +10,7 @@ The [PR #263 screen](../2026-12-16_open-connection-ledger/README.md) used the
 
 Those errors count even when the affected net appears in the disclosure.
 The strict baseline is the stripped board with its original project and
-custom rules. Compare findings after importing the session into a copy.
+custom rules. Compare the errors after the session import into a copy.
 Use the dimensions on the **selected** nets only. A candidate in a discarded
 pass does not explain a change on the board. A missing report, an interrupted
 check or an unexplained error cannot establish a clean result.

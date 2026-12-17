@@ -125,8 +125,9 @@ Options:
                          (repeatable, e.g. class:HV:class:LV:1.5 or net:SW:net:FB:0.8)
   --no-neckdown-classes LIST  comma-separated net-class globs forbidden from track neckdown/narrowing
                          (repeatable, e.g. RF*,HV)
-  --fab-tier TIER        opt-in disclosed fab-tier recovery ladder for incomplete nets:
-                         standard, advanced, or hdi (default off; conflicts with --strict-sizes)
+  --fab-tier TIER        try standard, advanced, or hdi sizes on incomplete nets
+                         (default off, conflicts with --strict-sizes). Exit 3 on rule failure.
+                         Exit 2 if the session requires native KiCad DRC.
   --strict-sizes         explicitly enforce strict board/DRU sizes with zero fab-floor escalation
                          (default; conflicts with --fab-tier)
   --threads N            worker threads (default: all cores; output is the same for any N)
@@ -2676,6 +2677,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
     // Standalone native .kicad_pcb audit / gated teardrop / gated hygiene repair mode.
     if (audit_or_mutate && input.empty()) {
+        if (fab_tier_set) {
+            err << "error: --fab-tier requires a routing input for the original rule check\n";
+            return kExitUsage;
+        }
         if (!output.empty()) {
             err << "error: standalone --pcb-in audit mode uses --pcb-out (not --output)\n";
             return kExitUsage;
@@ -3699,6 +3704,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (opt.verbose) err << profile_text(res, opt.count_cost_first, opt.count_target_failures);
     if (opt.profile_searches > 0) err << searches_text(res);
+    const bool tier_failed = rule_checks.failed() ||
+                             (plan_exec_report && plan_exec_report->verdict == PlanVerdict::DrcFailed) ||
+                             (post_route_audit && post_route_audit->verdict.verdict == BoardVerdict::DrcFailed);
+    if (rule_checks.pending() && plan_exec_report && tier_failed)
+        plan_exec_report->verdict = PlanVerdict::DrcFailed;
     if (plan_exec_report && !plan_report_path.empty()) {
         const std::string plan_rep_json = format_plan_report_json(*plan_exec_report, /*include_timing=*/true);
         if (!write_atomic_bytes(fs::path(plan_report_path), plan_rep_json, route_protected_inputs, "plan report",
@@ -3796,12 +3806,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"bus_nets_guided\": " << res.bus_nets_guided
           << ",\n  \"guide_polylines_applied\": " << res.guide_polylines_applied
           << ",\n  \"bus_stub_layer_swaps\": " << res.bus_stub_layer_swaps;
+        if (rule_checks.pending()) {
+            r << ",\n  \"verdict\": " << json_str(tier_failed ? "drc-failed" : "incomplete")
+              << ",\n  \"exit_code\": " << (tier_failed ? kExitDrcFailed : kExitPartial);
+        }
         if (!res.escalation_report_json.empty()) r << ",\n  \"escalation_report\": " << res.escalation_report_json;
         r << "\n}\n";
     }
     // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that
     // all outputs and reports have been flushed to disk.
     notify_stop_flushed();
+    if (rule_checks.pending()) return tier_failed ? kExitDrcFailed : kExitPartial;
     // When an audit flag was active in post-route mode, return the unified verdict exit code
     // so CLI exit status matches the emitted JSON/HTML verdict. Legacy runs without audit flags
     // preserve kExitPartial (2) / kExitOk (0).
@@ -3819,8 +3834,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitDrcFailed;
         }
     }
-    if (rule_checks.failed()) return kExitDrcFailed;
-    if (rule_checks.pending()) return kExitPartial;
     // A pin that was not found leaves the board short of a connection however the routing went.
     return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;
 }

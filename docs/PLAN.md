@@ -1173,7 +1173,7 @@ item's work can be done on a cloud machine.
 | 170 | Locate each fabrication finding on the board | CI, PC | board_audit, audit_report, HTML, tests | 71, 158, 159 | open |
 | 171 | Replay preview, cancellation and undo sequences | CI, PC | IPC preview, plugin tests | 63, 86 | open |
 | 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | SES, connectivity, gap_report, tests | 50, 52, 86 | open |
-| 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | open |
+| 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | in progress |
 | 174 | Run native stages from a saved routing plan | CI, PC | routing_plan, CLI, pair routing, matching, audit | 57, 60, 69, 71, 72 | open |
 | 175 | Check inferred regions against labels and draw the floorplan | CI, PC | region_infer, placer, CLI, fixtures | 47 | open |
 | 176 | Qualify the part-data cache in real runs | CI, PC | part_data, part_data_fetch, CLI, placement | 43, 91 | open |
@@ -9346,7 +9346,12 @@ via that misses one layer. Check each result with `copper_connected()` and KiCad
 
 ### 173. Check disclosed fab tiers against the original board rules
 
-**Status:** open
+**Status:** in progress
+
+**17 December 2026.** [PR #268](https://github.com/lfarrand/hyperroute/pull/268)
+separates the internal checks from native KiCad DRC. The standard tier connects all
+1,458 connections on `video` but adds 250 errors under the original rules.
+The [tier checks](../bench/sweeps/2026-12-17_fab-tier-checks/README.md) retain each error.
 
 **Why.** [#263](https://github.com/lfarrand/hyperroute/pull/263) deliberately relaxed sizes on the
 11 incomplete KRT boards. Under the original rules `--fab-tier standard` added 2,678 DRC findings

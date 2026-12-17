@@ -9,6 +9,27 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Fabrication tiers
+
+Use one output directory per tier. For example, use this command for the standard tier.
+
+```bash
+python3 tools/bench.py --router build/hyperroute --out standard --json standard.json board.kicad_pcb -- --fab-tier standard
+```
+
+The router exit code describes the internal check. The benchmark imports the session
+even after a tier failure. It checks the original project and custom rule files on both
+board copies. It compares the KiCad errors with those on the stripped board.
+
+The JSON field `fab_check.changes_um` gives the original and selected dimensions for each net.
+Each new error has one row in `fab_check.findings`. A dimension match identifies a possible
+cause. It does not cancel an error. A solder mask bridge always breaks the original rules.
+
+The benchmark also checks the net class widths. A class width error fails the result
+even if native DRC passes.
+The benchmark returns 3 for a failure, 2 for an incomplete check or route, and 0 for success.
+These exit codes apply to fabrication tiers.
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21

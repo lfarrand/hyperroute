@@ -3,13 +3,14 @@
 """Item 173. A disclosed size never cancels an original KiCad error."""
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import bench
-import fab_rules as fab
+import bench_history
 import kicad_roundtrip as kr
 
 
@@ -30,7 +31,7 @@ class FabRules(unittest.TestCase):
 
     def row(self, errors=(), before=()):
         row = {"board": "fixture", "label": "hyperroute", "router": self.report,
-               "router_exit": 2, "score": kr.score(1, 0)}
+               "router_exit": 2, "score": kr.score(1, 0), "class_width_issues": []}
         for key, issues in (("drc", errors), ("unrouted_baseline", before)):
             path = self.root / (key + ".json")
             path.write_text(json.dumps({"violations": issues}), encoding="utf-8")
@@ -40,13 +41,16 @@ class FabRules(unittest.TestCase):
 
     def test_legal_relaxation_and_discarded_pass(self):
         row = self.row()
-        check = fab.evaluate(row, "advanced", True)
+        check = kr.evaluate_fab_rules(row, "advanced", True)
         self.assertEqual(check["verdict"], "complete-escalated")
+        self.assertEqual(check["routing_rules"], "disclosed")
+        self.assertEqual(kr.evaluate_fab_rules(row, "none", True)["verdict"], "incomplete")
         self.assertEqual(check["exit_code"], 0)
         self.assertEqual(check["changes_um"], {"A/B[0]": {"width": [250, 90], "clearance": [200, 90]}})
         self.report.update(used_fab_floor_escalation=False, escalated_nets=[])
-        strict = fab.evaluate(row, "advanced", True)
+        strict = kr.evaluate_fab_rules(row, "advanced", True)
         self.assertEqual(strict["verdict"], "complete-clean")
+        self.assertEqual(strict["routing_rules"], "strict")
         self.assertEqual(strict["changes_um"], {})
 
     def test_board_minimum_mask_bridge_and_duplicate_errors(self):
@@ -56,11 +60,14 @@ class FabRules(unittest.TestCase):
         bridge = {"type": "solder_mask_bridge", "items": [item, {"uuid": "b", "description": "Pad 2 [GND]"}],
                   "description": "Front solder mask aperture bridges items with different nets"}
         row = self.row([width, width, bridge], [width])
-        row["fab_check"] = check = fab.evaluate(row, "advanced", True)
+        row["fab_check"] = check = kr.evaluate_fab_rules(row, "advanced", True)
         self.assertEqual(check["verdict"], "drc-failed")
         self.assertEqual(check["original_kicad_drc"], "failed")
         self.assertEqual(bench.fab_exit([row]), 3)
         self.assertIn("original KiCad DRC failed", bench.table([row]))
+        history = bench_history.condense(row)
+        self.assertIn("original KiCad DRC failed", bench_history.cell(history))
+        self.assertIn("drc-failed", bench_history.cell(history))
         first, second = check["findings"]
         self.assertEqual(first["matches"], ["A/B[0]"])
         self.assertEqual(first["cause"], "disclosed-size")
@@ -68,28 +75,47 @@ class FabRules(unittest.TestCase):
         self.assertEqual(second["nets"], ["A/B[0]", "GND"])
         self.assertEqual(second["cause"], "rule-breach")
 
+    def test_protected_class_width_is_independent_of_kicad_drc(self):
+        row = self.row()
+        self.report.update(used_fab_floor_escalation=False, escalated_nets=[])
+        for width, code in ((100000, 3), (300000, 0)):
+            row["class_width_issues"] = kr.class_width_issues(
+                "", tracks=[("PWR", "HV", width, 20)], widths={"Default": 100000, "HV": 300000})
+            check = kr.evaluate_fab_rules(row, "advanced", True)
+            self.assertEqual(check["original_kicad_drc"], "passed")
+            self.assertEqual(check["exit_code"], code)
+            self.assertEqual(check["verdict"], "drc-failed" if code else "complete-clean")
+            self.assertEqual(bool(check["class_width_issues"]), bool(code))
+
     def test_clearance_below_disclosure_or_on_unrelated_net(self):
         error = {"type": "clearance", "items": [{"description": "Track [A/B[0]] on F.Cu"}],
                  "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1200 mm)"}
-        changes = fab.selected_changes(self.report)
-        self.assertEqual(fab.attribute(error, changes)["matches"], ["A/B[0]"])
+        changes = kr.selected_fab_changes(self.report)
+        self.assertEqual(kr.attribute_fab_error(error, changes)["matches"], ["A/B[0]"])
         error["description"] = "Clearance violation ( clearance 0.2000 mm; actual 0.0800 mm)"
-        self.assertEqual(fab.attribute(error, changes)["matches"], [])
+        self.assertEqual(kr.attribute_fab_error(error, changes)["matches"], [])
         error["items"] = [{"description": "Track [unused] on F.Cu"}]
-        self.assertEqual(fab.attribute(error, changes)["changed_nets"], [])
+        self.assertEqual(kr.attribute_fab_error(error, changes)["changed_nets"], [])
 
     def test_missing_inconsistent_or_incomplete_evidence(self):
         row = self.row()
         for change in ({"drc": {}}, {"new_violations": ["stale"]}, {"score": kr.score(1, 1)},
                        {"router": {}}, {"timed_out": True}, {"router_exit": 1}):
-            check = fab.evaluate(dict(row, **change), "advanced", True)
+            check = kr.evaluate_fab_rules(dict(row, **change), "advanced", True)
             self.assertEqual(check["exit_code"], 2)
             self.assertEqual(check["verdict"], "incomplete")
-        self.assertEqual(fab.evaluate(row, "advanced", False)["original_kicad_drc"], "unchecked")
+        self.assertEqual(kr.evaluate_fab_rules(row, "advanced", False)["original_kicad_drc"], "unchecked")
+        self.assertEqual(kr.evaluate_fab_rules(dict(row, class_width_issues=None), "advanced", True)["exit_code"], 2)
+        self.report["rule_checks"] = {"escalated_nets": []}
+        self.assertEqual(kr.evaluate_fab_rules(row, "advanced", True)["exit_code"], 2)
+        self.report["rule_checks"] = {"router_original_findings": ["strict width failure"]}
+        self.assertEqual(kr.evaluate_fab_rules(row, "advanced", True)["exit_code"], 3)
+        del self.report["rule_checks"]
         row["router_exit"] = 3
-        self.assertEqual(fab.evaluate(row, "advanced", True)["exit_code"], 3)
+        self.assertEqual(kr.evaluate_fab_rules(row, "advanced", True)["exit_code"], 3)
+        self.assertEqual(kr.evaluate_fab_rules(row, "advanced", False)["exit_code"], 3)
         row["drc"]["signatures"] = ["wrong"]
-        self.assertEqual(fab.evaluate(row, "advanced", True)["original_kicad_drc"], "unchecked")
+        self.assertEqual(kr.evaluate_fab_rules(row, "advanced", True)["original_kicad_drc"], "unchecked")
 
     def test_original_companions_do_not_change(self):
         original = self.root / "source.kicad_pcb"
@@ -97,13 +123,50 @@ class FabRules(unittest.TestCase):
         for ext in (".kicad_pro", ".kicad_dru"):
             original.with_suffix(ext).write_bytes(b"original")
         kr.copy_project_rules(str(original), str(copy))
-        self.assertTrue(fab.same_rules(original, copy))
+        self.assertTrue(kr.same_project_rules(original, copy))
         copy.with_suffix(".kicad_dru").write_bytes(b"different")
-        self.assertFalse(fab.same_rules(original, copy))
+        self.assertFalse(kr.same_project_rules(original, copy))
         with self.assertRaisesRegex(SystemExit, "overwrite source rules"):
             kr.copy_project_rules(str(original), str(original))
         for ext in (".kicad_pro", ".kicad_dru"):
             self.assertEqual(original.with_suffix(ext).read_bytes(), b"original")
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "This test requires KiCad")
+    def test_native_width_minimum_and_legal_change(self):
+        # Use the same 90 um track on two synthetic boards. Only the project minimum changes.
+        template = """(kicad_pcb (version 20241229) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+          (net 0 "") (net 1 "SIG")
+          (gr_rect (start 0 0) (end 24 20) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts"))
+          (footprint "Test:P" (layer "F.Cu") (at 6 10) (property "Reference" "U1")
+            (pad "1" smd circle (at 0 0) (size 0.6 0.6) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "Test:P" (layer "F.Cu") (at 18 10) (property "Reference" "U2")
+            (pad "1" smd circle (at 0 0) (size 0.6 0.6) (layers "F.Cu") (net 1 "SIG")))
+          %s)"""
+        self.report["escalated_nets"] = ["SIG"]
+        self.report["escalation_report"]["entries"][0]["net_name"] = "SIG"
+        for minimum, expected in ((0.2, "drc-failed"), (0.08, "complete-escalated")):
+            source = self.root / f"board-{minimum}.kicad_pcb"
+            routed = self.root / f"board-{minimum}.routed.kicad_pcb"
+            source.write_text(template % "", encoding="utf-8")
+            rules = {"board": {"design_settings": {"rules": {"min_track_width": minimum}}}}
+            source.with_suffix(".kicad_pro").write_text(json.dumps(rules), encoding="utf-8")
+            track = '(segment (start 6 10) (end 18 10) (width 0.09) (layer "F.Cu") (net 1))'
+            routed.write_text(template % track, encoding="utf-8")
+            kr.copy_project_rules(str(source), str(routed))
+            initial, final = kr.drc(str(source)), kr.drc(str(routed))
+            row = {"drc": final, "unrouted_baseline": initial, "router": self.report, "router_exit": 2,
+                   "class_width_issues": kr.class_width_issues("", tracks=[], widths={}),
+                   "new_violations": kr.new_violations(final, initial),
+                   "score": kr.score(initial["unconnected"], final["unconnected"])}
+            check = kr.evaluate_fab_rules(row, "advanced", kr.same_project_rules(source, routed))
+            self.assertEqual(check["verdict"], expected, check)
+            if minimum > 0.09:
+                self.assertEqual(check["findings"][0]["matches"], ["SIG"])
+                self.assertEqual(check["exit_code"], 3)
+            else:
+                self.assertEqual(check["exit_code"], 0)
 
 
 if __name__ == "__main__":

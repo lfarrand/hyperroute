@@ -825,6 +825,9 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board o
     d.write("tight.kicad_pro", pro);
     d.write("tight.kicad_dru", "(version 1)\n");
 
+    CHECK(std::get<0>(run({"--pcb-in", d.at("tight.kicad_pcb"), "--audit-board",
+                           "--fab-tier", "hdi"})) == kr::kExitUsage);
+
     const auto [code, stdout_s, stderr_s] = run({
         "--input", d.at("tight.dsn"),
         "--output", d.at("out.ses"),
@@ -833,6 +836,7 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board o
         "--report", d.at("report.json"),
         "--audit-board",
         "--audit-json", d.at("audit.json"),
+        "--report-html", d.at("audit.html"),
         "--only-nets", "N_TIGHT",
         "--net-layers", "N_TIGHT:F.Cu",
         "--fab-tier", "hdi",
@@ -853,6 +857,9 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board o
 
     const std::string audit_json = d.read("audit.json");
     CHECK_THAT(audit_json, ContainsSubstring("drc-failed"));
+    CHECK_THAT(d.read("audit.html"), ContainsSubstring("original_kicad_drc"));
+    CHECK_THAT(rep_json, ContainsSubstring("\"exit_code\": 3"));
+    CHECK_THAT(rep_json, ContainsSubstring("\"verdict\": \"drc-failed\""));
     for (const auto& text : {audit_json, rep_json}) {
         CHECK_THAT(text, ContainsSubstring("\"original_kicad_drc\": \"unchecked\""));
         CHECK_THAT(text, ContainsSubstring("\"router_original_findings\": [\""));
