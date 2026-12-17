@@ -410,6 +410,14 @@ struct TunerBoardContext {
     std::vector<KeepoutObstacle> keepouts;
     std::vector<ZoneObstacle> filled_zones;
 
+    void add_obstacle(const KiCadSegment& seg) {
+        const int li = layer_index(seg.layer);
+        if (li < 0) return;
+        const double hw = seg.width_um * 0.5;
+        const Box bb = Shape::capsule(seg.start_um, seg.end_um, hw).bbox();
+        static_segs.push_back({seg.start_um, seg.end_um, hw, bb, li, seg.net_name, seg.top_level_index});
+    }
+
     explicit TunerBoardContext(const KiCadPcb& p) {
         copper_layers = p.copper_layer_names();
         for (int i = 0; i < static_cast<int>(copper_layers.size()); ++i) {
@@ -436,12 +444,9 @@ struct TunerBoardContext {
             }
         }
 
-        for (const auto& seg : p.segments) {
-            auto it = layer_to_idx.find(seg.layer);
-            if (it == layer_to_idx.end()) continue;
-            const double hw = seg.width_um * 0.5;
-            Box bb = Shape::capsule(seg.start_um, seg.end_um, hw).bbox();
-            static_segs.push_back({seg.start_um, seg.end_um, hw, bb, it->second, seg.net_name, seg.top_level_index});
+        for (const auto& seg : p.segments) add_obstacle(seg);
+        for (const auto& arc : p.arcs) {
+            for (const auto& chord : arc.chords(true)) add_obstacle(chord);
         }
 
         for (const auto& via : p.vias) {
@@ -758,6 +763,7 @@ double locate_skew_onset_distance_um(const DiffPairInspectReport& baseline, cons
 const KiCadSegment* match_pcb_segment(const KiCadPcb& pcb, const RoutedSpan& sp, std::string_view net_name,
                                       bool& reversed_out) {
     reversed_out = false;
+    if (sp.arc_chord) return nullptr;
     if (!sp.segment_uuid.empty()) {
         for (const auto& s : pcb.segments) {
             if (s.uuid == sp.segment_uuid && s.layer == sp.layer && s.net_name == net_name) {
@@ -791,7 +797,7 @@ Vec2 compute_outward_normal(const RoutedSpan& sp, const RoutedPairLeg& mate_leg)
     for (const auto& m : mate_leg.spans) {
         if (m.layer != sp.layer || m.length_um <= kEpsUm) continue;
         const Vec2 md = m.end_um - m.start_um;
-        const double u = std::clamp(dot(mid - m.start_um, md) / (m.length_um * m.length_um), 0.0, 1.0);
+        const double u = std::clamp(dot(mid - m.start_um, md) / dot(md, md), 0.0, 1.0);
         const Vec2 proj = m.start_um + md * u;
         const double d = norm(mid - proj);
         if (d < best_d) {
@@ -830,7 +836,8 @@ std::vector<CandidateSpan> collect_candidate_spans(const KiCadPcb& pcb, const Ro
         if (sp.length_um < 2.0 * options.lead_margin_um + 3.0 * sp.width_um) continue;
         bool rev = false;
         const KiCadSegment* seg = match_pcb_segment(pcb, sp, target_leg.net_name, rev);
-        if (!seg) continue;
+        // Never replace a locked track or only part of a track at a branch.
+        if (!seg || seg->locked || std::abs(seg->length_um() - sp.length_um) > kEpsUm) continue;
         const int lidx = ctx.layer_index(sp.layer);
         if (lidx < 0) continue;
 
@@ -1358,6 +1365,14 @@ void evaluate_candidate_metrics_and_checks(MeanderCandidateReport& cand,
                            0.01 * (cand.geometry.distance_from_onset_um / 1000.0);
 }
 
+void record_tuned_span(MeanderCandidateReport& trial, const KiCadPcb& pcb, const DiffPairIntent& intent,
+                       const std::string& net,
+                       const std::vector<std::string>& uuids) {
+    auto entries = read_tuned_spans_from_pcb(pcb);
+    entries.push_back({intent.name, trial.geometry.tuned_leg, net, trial.geometry.tuned_layer, trial.kind, uuids});
+    trial.edits.upsert_properties.push_back(encode_tuned_spans_property(entries));
+}
+
 // Evaluate one concrete meander candidate kind across eligible spans and shifts.
 MeanderCandidateReport build_and_evaluate_candidate(MeanderCandidateKind kind, const KiCadPcb& pcb,
                                                     const DiffPairIntent& intent, const KiCadDesignRules* rules,
@@ -1370,7 +1385,8 @@ MeanderCandidateReport build_and_evaluate_candidate(MeanderCandidateKind kind, c
                                                     const std::string& mate_net,
                                                     double onset_dist_um,
                                                     const EffectiveBudgets& budgets,
-                                                    const DiffPairTuneOptions& options) {
+                                                    const DiffPairTuneOptions& options,
+                                                    std::vector<std::string>* partial_uuids = nullptr) {
     MeanderCandidateReport cand;
     cand.kind = kind;
     cand.is_control = meander_candidate_is_control(kind);
@@ -1501,29 +1517,6 @@ MeanderCandidateReport build_and_evaluate_candidate(MeanderCandidateKind kind, c
                     edits.add_segments.push_back(std::move(seg));
                 }
 
-                if (options.record_preserved_metadata) {
-                    std::vector<TunedSpanMetadata> existing_meta = read_tuned_spans_from_pcb(pcb);
-                    existing_meta.erase(std::remove_if(existing_meta.begin(), existing_meta.end(),
-                                                       [&](const TunedSpanMetadata& m) {
-                                                           return m.pair_name == intent.name &&
-                                                                  m.tuned_leg == earlier_leg;
-                                                       }),
-                                        existing_meta.end());
-                    TunedSpanMetadata meta;
-                    meta.pair_name = intent.name;
-                    meta.tuned_leg = earlier_leg;
-                    meta.tuned_net = tuned_net;
-                    meta.layer = sp.routed_span->layer;
-                    meta.kind = kind;
-                    meta.locked_segment_uuids = locked_uuids;
-                    existing_meta.push_back(std::move(meta));
-                    edits.upsert_properties.push_back(encode_tuned_spans_property(existing_meta));
-                }
-
-                // Materialize candidate board & run D3's exact read-only inspector on it!
-                const std::string cand_text = pcb.write_with_edits(edits);
-                const KiCadPcb cand_pcb = read_kicad_pcb(cand_text);
-
                 MeanderCandidateReport trial;
                 trial.kind = kind;
                 trial.is_control = meander_candidate_is_control(kind);
@@ -1558,6 +1551,14 @@ MeanderCandidateReport build_and_evaluate_candidate(MeanderCandidateKind kind, c
                 trial.geometry.emitted_segment_count = static_cast<int>(trial.edits.add_segments.size());
                 trial.geometry.locked_segment_count = static_cast<int>(locked_uuids.size());
 
+                if (partial_uuids) {
+                    partial_uuids->insert(partial_uuids->end(), locked_uuids.begin(), locked_uuids.end());
+                    return trial;
+                }
+                if (options.record_preserved_metadata) {
+                    record_tuned_span(trial, pcb, intent, tuned_net, locked_uuids);
+                }
+                const auto cand_pcb = read_kicad_pcb(pcb.write_with_edits(trial.edits));
                 trial.inspect = inspect_diff_pair(cand_pcb, intent, rules, inspect_opts);
                 evaluate_candidate_metrics_and_checks(trial, baseline, budgets, options);
 
@@ -1764,9 +1765,68 @@ DiffPairTuneResult tune_diff_pair_skew(const KiCadPcb& pcb, const DiffPairIntent
     }
 
     for (MeanderCandidateKind k : kinds) {
-        res.candidates.push_back(build_and_evaluate_candidate(
-            k, pcb, res.baseline_inspect.intent, rules, res.baseline_inspect, inspect_opts, ctx, spans,
-            res.earlier_leg, tuned_net, mate_net, res.skew_onset_distance_um, budgets, options));
+        auto propose = [&](const TunerBoardContext& board, const std::vector<CandidateSpan>& runs,
+                           std::vector<std::string>* uuids = nullptr) {
+            return build_and_evaluate_candidate(
+                k, pcb, res.baseline_inspect.intent, rules, res.baseline_inspect, inspect_opts, board, runs,
+                res.earlier_leg, tuned_net, mate_net, res.skew_onset_distance_um, budgets, options, uuids);
+        };
+        auto& candidate = res.candidates.emplace_back(propose(ctx, spans));
+        if (candidate.legal || candidate.is_control || spans.size() < 2) continue;
+
+        // Try the shortest consecutive run first. Never cross an arc, a via or a locked track.
+        for (std::size_t count = 2; count <= spans.size() && !candidate.legal; ++count) {
+            for (std::size_t first = 0; first + count <= spans.size(); ++first) {
+                const auto& start = spans[first];
+                const auto& end = spans[first + count - 1];
+                if (end.routed_span->span_index - start.routed_span->span_index != static_cast<int>(count - 1)) continue;
+                TunerBoardContext board = ctx;
+                MeanderCandidateReport trial;
+                std::vector<std::string> uuids;
+                double remaining = start.target_deficit_um;
+                for (std::size_t j = 0; j < count; ++j) {
+                    auto run = spans[first + j];
+                    if (run.layer_idx != start.layer_idx) break;
+                    run.target_deficit_um = remaining / (count - j);
+                    auto part = propose(board, {run}, &uuids);
+                    if (!part.generated) break;
+                    for (const auto& s : part.edits.add_segments) board.add_obstacle(s);
+                    remaining -= part.geometry.added_length_um;
+                    if (j == 0) {
+                        trial = std::move(part);
+                        trial.geometry.target_deficit_um = start.target_deficit_um;
+                        continue;
+                    }
+                    auto& g = trial.geometry;
+                    const auto& next = part.geometry;
+                    g.excursion_end_um = next.excursion_end_um;
+                    g.bump_count += next.bump_count;
+                    g.amplitude_um = std::max(g.amplitude_um, next.amplitude_um);
+                    g.longitudinal_span_um += next.longitudinal_span_um;
+                    g.inter_finger_gap_um = std::min(g.inter_finger_gap_um, next.inter_finger_gap_um);
+                    g.added_length_um += next.added_length_um;
+                    g.excursion_area_mm2 += next.excursion_area_mm2;
+                    g.copper_bbox_um.add(next.copper_bbox_um);
+                    const auto& box = g.copper_bbox_um;
+                    g.copper_bbox_area_mm2 = (box.x1 - box.x0) * (box.y1 - box.y0) / 1e6;
+                    g.emitted_segment_count += next.emitted_segment_count;
+                    g.locked_segment_count += next.locked_segment_count;
+                    trial.edits.remove_top_level_indices.push_back(run.pcb_seg->top_level_index);
+                    auto& segs = trial.edits.add_segments;
+                    segs.insert(segs.end(), part.edits.add_segments.begin(), part.edits.add_segments.end());
+                }
+                if (trial.edits.remove_top_level_indices.size() != count) continue;
+                if (options.record_preserved_metadata) {
+                    record_tuned_span(trial, pcb, intent, tuned_net, uuids);
+                }
+                const auto tuned = read_kicad_pcb(pcb.write_with_edits(trial.edits));
+                trial.inspect = inspect_diff_pair(tuned, res.baseline_inspect.intent, rules, inspect_opts);
+                trial.notes.push_back("The tuner used " + std::to_string(count) + " consecutive spans.");
+                evaluate_candidate_metrics_and_checks(trial, res.baseline_inspect, budgets, options);
+                if (trial.legal || !candidate.generated) candidate = std::move(trial);
+                if (candidate.legal) break;
+            }
+        }
     }
 
     // 5. Select deterministic best legal candidate (primary shapes first: smallest area, then LocalSparse tie-break).

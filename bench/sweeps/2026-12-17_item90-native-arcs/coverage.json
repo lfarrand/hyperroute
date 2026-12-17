@@ -1,0 +1,55 @@
+{
+  "covered": 444,
+  "executable": 446,
+  "files": {
+    "include/kr/board_audit.hpp": {
+      "covered": 0,
+      "executable": 0,
+      "missed": []
+    },
+    "include/kr/kicad_pcb.hpp": {
+      "covered": 0,
+      "executable": 1,
+      "missed": [
+        323
+      ]
+    },
+    "src/audit_report.cpp": {
+      "covered": 1,
+      "executable": 1,
+      "missed": []
+    },
+    "src/board_audit.cpp": {
+      "covered": 8,
+      "executable": 8,
+      "missed": []
+    },
+    "src/diff_pair_inspector.cpp": {
+      "covered": 48,
+      "executable": 48,
+      "missed": []
+    },
+    "src/diff_pair_router.cpp": {
+      "covered": 140,
+      "executable": 140,
+      "missed": []
+    },
+    "src/diff_pair_tuner.cpp": {
+      "covered": 79,
+      "executable": 79,
+      "missed": []
+    },
+    "src/kicad_pcb.cpp": {
+      "covered": 145,
+      "executable": 146,
+      "missed": [
+        1571
+      ]
+    },
+    "src/length_match.cpp": {
+      "covered": 23,
+      "executable": 23,
+      "missed": []
+    }
+  }
+}
