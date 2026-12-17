@@ -342,6 +342,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **81 (`MC9`).** [PR #267](https://github.com/lfarrand/hyperroute/pull/267) changes the commit order in the parallel endgame and the second chance.
     The [results](bench/sweeps/2026-12-17_mc9-wave-losses/README.md) include the first different decision on each of the three boards that lost connections in #262.
     RND alone gained three connections on synthetic `video-4x` against the default. KiCad 10.0.9 found zero new violations on that run.
+    With global routing, RND still lost seven connections against global routing alone.
     Both switches stay off by default. The speed criterion remains open.
   - **82 (`MC10`).** PR #229 added a bounded CDCL solver. Track B still needs to call it from repair behind an option and check all 29 boards. Track A still needs AMD uProf IBS profiling and the conditional AMAC comparison.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.

@@ -7328,6 +7328,9 @@ The router checks and commits the results in batch order.
 
 With global routing and the default endgame, the portals cost seven connections on synthetic `video-4x`.
 The old waves with those portals lost another 51.
+The new waves matched the default endgame session with portals.
+The combination of RND and global routing still fails the quality requirement at 5,513 against 5,520 connections.
+
 Without global routing, the revised RND run completed 5,653 of 5,832 connections at 16 threads.
 The default completed 5,650. KiCad 10.0.9 found zero new violations.
 Both switches stay off by default. The shared PC cannot supply an exclusive speed test.

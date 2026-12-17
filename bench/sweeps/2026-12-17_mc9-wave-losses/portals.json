@@ -592,5 +592,203 @@
   "kicad": "10.0.9",
   "routed": 5462,
   "new_drc": 0
+ },
+ "new": {
+  "connections": 5832,
+  "connections_routed": 5513,
+  "expansions": 3846582393,
+  "searches": 142174,
+  "workers": 9,
+  "nets_dropped_by_verifier": 0,
+  "stopped_early": false,
+  "ses": "0c766f10ee9d4013d3e2c6fabf3d5604d9a00c45d4e6969b7875b1d21940493e",
+  "phases": [
+   [
+    "setup",
+    0,
+    0
+   ],
+   [
+    "escape planning",
+    0,
+    0
+   ],
+   [
+    "static build",
+    0,
+    0
+   ],
+   [
+    "global route",
+    20101549,
+    0
+   ],
+   [
+    "negotiate 1",
+    56762594,
+    5981
+   ],
+   [
+    "negotiate 2",
+    68860686,
+    5846
+   ],
+   [
+    "negotiate 3",
+    73331314,
+    5714
+   ],
+   [
+    "global replan",
+    5459979,
+    0
+   ],
+   [
+    "negotiate 4",
+    66740685,
+    5659
+   ],
+   [
+    "negotiate 5",
+    64658169,
+    5629
+   ],
+   [
+    "negotiate 6",
+    61373556,
+    5501
+   ],
+   [
+    "negotiate 7",
+    59397350,
+    5406
+   ],
+   [
+    "negotiate 8",
+    58012876,
+    5402
+   ],
+   [
+    "negotiate 9",
+    57254741,
+    5343
+   ],
+   [
+    "negotiate 10",
+    56687440,
+    5347
+   ],
+   [
+    "negotiate 11",
+    56482355,
+    5352
+   ],
+   [
+    "negotiate 12",
+    56077620,
+    5354
+   ],
+   [
+    "negotiate 13",
+    55935373,
+    5335
+   ],
+   [
+    "negotiate 14",
+    55578257,
+    5299
+   ],
+   [
+    "negotiate 15",
+    55495678,
+    5292
+   ],
+   [
+    "negotiate 16",
+    55498432,
+    5239
+   ],
+   [
+    "negotiate 17",
+    55594051,
+    5299
+   ],
+   [
+    "negotiate 18",
+    55502926,
+    5259
+   ],
+   [
+    "negotiate 19",
+    55433663,
+    5261
+   ],
+   [
+    "negotiate 20",
+    55580550,
+    5265
+   ],
+   [
+    "endgame",
+    1472984629,
+    13143
+   ],
+   [
+    "second chance",
+    589466266,
+    4403
+   ],
+   [
+    "repair",
+    0,
+    0
+   ],
+   [
+    "cleanup",
+    536744113,
+    9829
+   ],
+   [
+    "cleanup second chance",
+    29561903,
+    429
+   ],
+   [
+    "via pair removal",
+    2247904,
+    1013
+   ],
+   [
+    "layer-change reroute",
+    9757734,
+    4574
+   ],
+   [
+    "export",
+    0,
+    0
+   ],
+   [
+    "smoothing",
+    0,
+    0
+   ],
+   [
+    "finish escapes",
+    0,
+    0
+   ],
+   [
+    "verify",
+    0,
+    0
+   ]
+  ],
+  "regions": 4,
+  "portals": 492,
+  "waves": 1004,
+  "kicad": "10.0.9",
+  "routed": 5513,
+  "new_drc": 0
  }
 }

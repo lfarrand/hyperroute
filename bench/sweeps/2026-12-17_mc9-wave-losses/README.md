@@ -153,7 +153,7 @@ KiCad 10.0.9 gave the same connection counts and zero new DRC violations.
 The orangecrab board retained 205 original errors.
 
 I imported the control session again with KiCad 10.0.9.
-The [portal comparison](portals.json) now uses KiCad 10.0.9 for all three cases.
+The [portal comparison](portals.json) now uses KiCad 10.0.9 for all cases.
 The control kept 5,513 connections and all 183 original DRC errors. It added no errors.
 The seven lost connections still prevent qualification of this portal control.
 
@@ -197,7 +197,8 @@ The test checks clearance and connectivity and compares the sessions at 1, 8 and
 The [new LLVM counts](batch-coverage.tsv) cover 111 of the 113 executable lines that changed from `8f44be78`.
 The MC9 tests missed two lines for a final conflict.
 All 1,013 CTest cases passed before the extra budget checks.
-The 26 MC9 tests then passed with 7,816 assertions.
+After those checks, all 960 offline C++ cases passed.
+The 26 MC9 tests passed with 7,816 assertions.
 
 The budget test puts two incomplete nets in separate batches with a soft keep-away rule.
 With zero budget, the router must record both denials in pass 2.
@@ -244,3 +245,23 @@ KiCad counted 183 errors before and after the run.
 | Synthetic board | Options | Reference | Reference count | Routed | New DRC |
 |---|---|---|---:|---:|---:|
 | `video-4x` | `--rnd-decompose` | Default | 5,650 | 5,653 | 0 |
+| `video-4x` | `--rnd-decompose --global-route` | `--global-route` | 5,520 | 5,513 | 0 |
+
+## Portal guidance fails the quality requirement
+
+The `new` run in the [phase data](portals.json) uses both RND and global routing at 16 threads.
+The control and both wave implementations use the same 492 portals.
+All three runs agree on searches and expansions in each phase before the endgame.
+The new router produced the exact session of the control with the default endgame.
+The endgame changes recovered the difference of 51 connections. They did not recover the other seven.
+
+The [net counts](portal-nets.json) explain the difference of seven.
+Against global routing alone, 165 nets lost 189 connections and 157 nets gained 182.
+Of these nets, 151 became incomplete and 150 became complete.
+The table in the file gives the missing connections on each net that changed.
+The router counts agree with the KiCad totals in all four runs.
+
+The portal waypoints change the coarse corridors before negotiation starts.
+The test shows a change across many nets. It does not identify a single illegal portal.
+The production router uses the waypoints for guidance. It does not route independent copper fragments and join them at the portals.
+This combination fails the no-loss requirement with zero new DRC violations.
