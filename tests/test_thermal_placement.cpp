@@ -602,6 +602,7 @@ TEST_CASE("Thermal placement: 1t == 4t bit-identical determinism & custom-locale
     const ThermalRankingCorrelationResult c4 = evaluate_kernel_ranking_correlation(
         bm.board, bm.specs, {}, bm.placer_opt, bm.copper, opt4, 20, 123);
     REQUIRE(c1.ok);
+    INFO(c4.error);
     REQUIRE(c4.ok);
     REQUIRE(std::bit_cast<std::uint64_t>(c1.spearman_rho) ==
             std::bit_cast<std::uint64_t>(c4.spearman_rho));
@@ -823,4 +824,148 @@ TEST_CASE("Thermal placement: Spearman rank correlation, options, back-side, the
                         bm.board, bm.specs, {}, bm.placer_opt, bm.copper, {}, 1)
                         .ok);
     }
+}
+
+TEST_CASE("The thermal mask removes conduction and convection at a cutout", "[thermal_placement][item96]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 10000, 8000};
+    b.thermal_outline_um = make_rect_board("mask", 10, 8).outline_um;
+    b.thermal_cutouts_um = {{{4000, 2000}, {6000, 2000}, {6000, 6000}, {4000, 6000}}};
+    b.stackup = ThermalDcStackup::make_uniform(1);
+    b.heat_sources.push_back({"U1", 0, b.domain_um, 0.072});
+    ThermalDcOptions opt;
+    opt.cell_size_um = 1000;
+    const auto t = solve_thermal_steady(b, opt);
+    REQUIRE(t.ok);
+    // The 72 active cells each lose 1 mW from two faces at 10 W/(m^2 K).
+    CHECK(t.max_rise_c == Catch::Approx(50));
+    CHECK(t.min_temp_c == Catch::Approx(75));
+    CHECK(t.sample_temp_c(0, {4000, 3000}) == Catch::Approx(75));
+    CHECK(t.temp_at(0, 4, 3) == 25);
+    CHECK(t.energy_balance_rel_err < 1e-9);
+    std::vector<double> load(80);
+    load[34] = 1;
+    CHECK_FALSE(solve_thermal_steady(b, opt, &load).ok);
+    b.heat_sources[0].footprint_um = {4100, 2100, 5900, 5900};
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    b.thermal_cutouts_um[0].clear();
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+}
+
+TEST_CASE("Empirical Green functions reduce probe error on irregular boards", "[thermal_placement][item96]") {
+    for (bool sink : {false, true}) {
+        auto b = make_rect_board("synthetic", 60, 50);
+        ThermalPlacementCopperModel copper;
+        if (sink) {
+            copper.fixed_temps.push_back({-1, {0, 0, 6000, 20000}, 25});
+        } else {
+            b.outline_um = {{0, 0}, {60000, 0}, {60000, 20000}, {24000, 20000},
+                            {24000, 50000}, {0, 50000}};
+            b.cutouts_um = {{{8000, 20000}, {14000, 20000}, {14000, 30000}, {8000, 30000}}};
+        }
+        b.parts = {make_part("U1", 17, 11, 1, 1), make_part("U2", 43, 9, 1, 1, false, PlacerSide::Back),
+                   make_part("P1", 7, 9, 1, 1), make_part("P2", 17, 39, 1, 1),
+                   make_part("P3", 53, 15, 1, 1)};
+        std::vector<ThermalPartSpec> specs(2);
+        specs[0].ref = "U1";
+        specs[0].power_w = 1;
+        specs[1].ref = "U2";
+        specs[1].power_w = 0.5;
+        ThermalPlacementOptions opt;
+        opt.thermal_cell_size_um = 1000;
+        const auto mirror = build_thermal_placement_kernel(b, copper, opt);
+        REQUIRE(mirror.ok);
+        opt.empirical_green = true;
+        const auto green = build_thermal_placement_kernel(b, copper, opt);
+        INFO(green.error);
+        REQUIRE(green.ok);
+        REQUIRE(green.green_samples.size() >= 4);
+        const auto full = solve_placement_thermal_full(b, specs, copper, opt);
+        REQUIRE(full.ok);
+        CHECK(full.energy_balance_rel_err < 1e-6);
+        if (sink) CHECK(full.q_dirichlet_w > 0);
+        else CHECK(full.temp_at(0, 45, 35) == 25);
+
+        // Use one full solution for both errors. No periodic residual enters either estimate.
+        const auto a = compute_full_solver_correction(b, specs, mirror, copper, opt);
+        const auto c = compute_full_solver_correction(b, specs, green, copper, opt);
+        REQUIRE(a.valid);
+        REQUIRE(c.valid);
+        CHECK(a.full_rise_c == c.full_rise_c);
+        CAPTURE(sink, full.max_rise_c, full.energy_balance_rel_err, a.rms_error_c, c.rms_error_c,
+                a.max_abs_error_c, c.max_abs_error_c, a.kernel_rise_c, c.kernel_rise_c, c.full_rise_c);
+        CHECK(c.rms_error_c < a.rms_error_c);
+        CHECK(c.max_abs_error_c < a.max_abs_error_c);
+        const auto first = evaluate_thermal_superposition(b, specs, green, opt);
+        opt.threads = 4;
+        std::reverse(b.parts.begin(), b.parts.end());
+        const auto second = evaluate_thermal_superposition(b, specs, green, opt);
+        REQUIRE(first.ok);
+        REQUIRE(second.ok);
+        CHECK(first.deterministic_hash == second.deterministic_hash);
+        CHECK(first.thermal_penalty == second.thermal_penalty);
+        CHECK(first.peak_rise_c == second.peak_rise_c);
+    }
+}
+
+TEST_CASE("A Green function requires a valid boundary and a complete solve", "[thermal_placement][item96]") {
+    auto b = make_rect_board("mask", 20, 20);
+    ThermalPlacementOptions opt;
+    opt.empirical_green = true;
+    ThermalPlacementCopperModel copper;
+    copper.fixed_temps.push_back({-1, {0, 0, 2000, 2000}, std::numeric_limits<double>::infinity()});
+    const auto bad = build_thermal_placement_kernel(b, copper, opt);
+    CHECK_FALSE(bad.ok);
+    CHECK(bad.error == "invalid fixed temperature boundary");
+    copper.fixed_temps.clear();
+    b.cutouts_um.push_back(b.outline_um);
+    const auto empty = build_thermal_placement_kernel(b, copper, opt);
+    CHECK_FALSE(empty.ok);
+    CHECK(empty.error == "no cell center is on the board");
+}
+
+TEST_CASE("Parallel workers retain every candidate on a small grid", "[thermal_placement][item96]") {
+    auto b = make_rect_board("parallel", 16, 16);
+    b.parts = {make_part("U1", 4, 4, 1, 1), make_part("U2", 12, 12, 1, 1)};
+    std::vector<ThermalPartSpec> specs(1);
+    specs[0].ref = "U1";
+    specs[0].power_w = 0.1;
+    ThermalPlacementOptions opt;
+    opt.thermal_cell_size_um = 2000;
+    opt.empirical_green = true;
+    auto rank = [&] {
+        return evaluate_kernel_ranking_correlation(b, specs, {}, {}, {}, opt, 16, 96);
+    };
+    const auto serial = rank();
+    REQUIRE(serial.ok);
+    opt.threads = 4;
+    for (int repeat = 0; repeat < 3; ++repeat) {
+        const auto parallel = rank();
+        INFO(parallel.error);
+        REQUIRE(parallel.ok);
+        CHECK(parallel.candidates.size() == 16);
+        const bool identical = parallel.to_json() == serial.to_json();
+        CHECK(identical);
+    }
+}
+
+TEST_CASE("Reject a non-finite part correction before the temperature clamp", "[thermal_placement][item96]") {
+    auto b = make_rect_board("correction", 8, 8);
+    b.parts.push_back(make_part("U1", 4, 4, 0.5, 0.5));
+    ThermalPlacementOptions opt;
+    opt.empirical_green = true;
+    const auto kernel = build_thermal_placement_kernel(b, {}, opt);
+    REQUIRE(kernel.ok);
+    FullSolveCorrection c;
+    c.valid = true;
+    c.canonical_refs = {"U1"};
+    c.residual_c = {std::numeric_limits<double>::quiet_NaN()};
+    auto evaluate = [&] { return evaluate_thermal_superposition(b, {}, kernel, opt, &c); };
+    CHECK_FALSE(evaluate().ok);
+    c.residual_c = {0};
+    c.full_rise_c = {std::numeric_limits<double>::infinity()};
+    CHECK_FALSE(evaluate().ok);
+    c.full_rise_c = {std::numeric_limits<double>::max()};
+    opt.ambient_temp_c = std::numeric_limits<double>::max();
+    CHECK_FALSE(evaluate().ok);
 }

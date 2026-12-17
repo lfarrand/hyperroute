@@ -904,3 +904,261 @@ TEST_CASE("thermal_dc: Test 7 determinism, JSON report, KiCadPcb builder & valid
         CHECK(hdr.total_joule_w > 0.0);
     }
 }
+
+TEST_CASE("A 45-degree track has the correct normal section and resistance", "[thermal_dc][item96]") {
+    for (const int sign : {-1, 1}) {
+        auto b = make_uniform_strip_board(14000, 14000, 35, 100, 1, 10, 20);
+        b.pours.clear();
+        for (auto& pad : b.pads) {
+            const double x = pad.ref == "J1" ? 1500.0 : 12500.0;
+            const double y = sign == 1 ? x : 14000 - x;
+            pad.center_um = {x, y};
+            pad.shape_um = Shape::rect(x - 900, y - 900, x + 900, y + 900);
+        }
+        b.tracks.push_back({"PWR", 0, b.pads[0].center_um, b.pads[1].center_um, 1000, "strip"});
+        ThermalDcOptions opt;
+        opt.cell_size_um = 50;
+        const auto cut = [&] {
+            return find_current_bottleneck(b, "PWR", {{"J1", "1"}}, {{"J2", "1"}}, 1, opt);
+        };
+        const auto raw = cut();
+        opt.project_diagonal_tracks = true;
+        const auto normal = cut();
+        REQUIRE(raw.connected);
+        REQUIRE(normal.connected);
+        CHECK(normal.primary_kind == BottleneckPrimitiveKind::Track);
+        CHECK(normal.equivalent_width_um == Approx(1000).epsilon(0.06));
+        CHECK(raw.equivalent_width_um == Approx(normal.equivalent_width_um * std::sqrt(2.0)));
+        const auto dc = solve_dc_net(b, "PWR", opt);
+        opt.geometric_multigrid = true;
+        const auto mg = solve_dc_net(b, "PWR", opt);
+        INFO(mg.error);
+        REQUIRE(dc.ok);
+        REQUIRE(mg.ok);
+        // The pad contact lies between the center and the nearest corner.
+        const double r_per_m = 1.0 / (b.materials.copper_sigma_20c_s_m * 35e-6 * 1e-3);
+        CAPTURE(sign, raw.equivalent_width_um, normal.equivalent_width_um, mg.effective_resistance_ohm,
+                dc.pcg_iters, mg.pcg_iters, mg.pcg_rel_residual);
+        CHECK(mg.effective_resistance_ohm > r_per_m * 0.0092 * std::sqrt(2.0));
+        CHECK(mg.effective_resistance_ohm < r_per_m * 0.011 * std::sqrt(2.0));
+        CHECK(mg.effective_resistance_ohm == Approx(dc.effective_resistance_ohm).epsilon(1e-8));
+        CHECK(mg.total_joule_w == Approx(mg.effective_resistance_ohm).epsilon(1e-8));
+        CHECK(mg.pcg_rel_residual < 1.01e-10);
+        CHECK(mg.multigrid_levels > 1);
+    }
+}
+
+TEST_CASE("Multigrid retains a 501 by 503 thermal grid and conserves heat", "[thermal_dc][item96]") {
+    constexpr int nx = 501, ny = 503;
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, nx * 250.0, ny * 250.0};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35, 1600);
+    b.stackup.single_layer_substrate_um = 1600;
+    b.materials.ambient_c = 0;
+    constexpr double watts = 0.1;
+    b.heat_sources.push_back({"U1", 0, {62510, 62760, 62740, 62990}, watts});
+    ThermalDcOptions opt;
+    REQUIRE_FALSE(solve_thermal_steady(b, opt).ok);
+    opt.max_cells_per_layer = nx * ny;
+    opt.geometric_multigrid = true;
+    opt.max_pcg_iters = 250;
+    const auto t = solve_thermal_steady(b, opt);
+    CAPTURE(t.error, t.pcg_iters, t.pcg_rel_residual, t.multigrid_levels, t.energy_balance_rel_err,
+            t.max_temp_c, t.q_out_w);
+    REQUIRE(t.ok);
+    REQUIRE(t.cell_temp_c.size() == nx * ny);
+    CHECK(t.multigrid_levels > 1);
+    CHECK(t.q_in_w == watts);
+    CHECK(t.energy_balance_rel_err < 1e-8);
+    CHECK(t.max_temp_c == t.temp_at(0, nx / 2, ny / 2));
+    CHECK(t.temp_at(0, 250, 231) == Approx(t.temp_at(0, 250, 271)).epsilon(1e-8));
+
+    // The load vector has only one nonzero element.
+    const double sheet = b.materials.fr4_k_inplane_w_mk * (35 + b.stackup.single_layer_substrate_um) * 1e-6;
+    double sum = 0;
+    for (int y = 0; y < ny; ++y) {
+        for (int x = 0; x < nx; ++x) {
+            const double v = t.temp_at(0, x, y);
+            double r = v * 20 * 250e-6 * 250e-6;
+            if (x > 0) r += sheet * (v - t.temp_at(0, x - 1, y));
+            if (y > 0) r += sheet * (v - t.temp_at(0, x, y - 1));
+            if (x + 1 < nx) r += sheet * (v - t.temp_at(0, x + 1, y));
+            if (y + 1 < ny) r += sheet * (v - t.temp_at(0, x, y + 1));
+            if (x == nx / 2 && y == ny / 2) r -= watts;
+            sum += r * r;
+        }
+    }
+    const double relative = std::sqrt(sum) / watts;
+    CAPTURE(relative, t.temp_at(0, 250, 231));
+    CHECK(relative == Approx(t.pcg_rel_residual).margin(1e-13));
+    CHECK(relative < 1.01e-10);
+    const auto repeat = solve_thermal_steady(b, opt);
+    const bool identical = repeat.cell_temp_c == t.cell_temp_c;
+    CHECK(identical);
+}
+
+TEST_CASE("The solver rejects invalid data, cancellation and incomplete solves", "[thermal_dc][item96]") {
+    auto b = make_uniform_strip_board(11000, 2000, 35, 250, 2);
+    ThermalDcOptions opt;
+    opt.max_coupling_iters = 1;
+    const auto rep = solve_coupled_thermal_dc(b, opt);
+    CHECK_FALSE(rep.ok);
+    CHECK_FALSE(rep.converged);
+    CHECK(rep.coupling_iters == 1);
+    CHECK(rep.final_coupling_delta_c > opt.coupling_tol_c);
+    b.heat_sources.push_back({"U1", 0, {500, 500, 750, 750}, 1});
+    opt.max_pcg_iters = 1;
+    const auto t = solve_thermal_steady(b, opt);
+    CHECK_FALSE(t.ok);
+    CHECK(t.pcg_iters == 1);
+    CHECK(t.pcg_rel_residual > opt.pcg_rtol);
+    CHECK_FALSE(solve_dc_net(b, "PWR", opt).ok);
+    opt = {};
+    int calls = 0;
+    opt.cancelled = [&] { return ++calls == 3; };
+    const auto stopped = solve_thermal_steady(b, opt);
+    CHECK_FALSE(stopped.ok);
+    CHECK(stopped.pcg_iters == 1);
+    CHECK(stopped.error == "solver canceled");
+    opt.cancelled = [] { return true; };
+    CHECK_FALSE(solve_coupled_thermal_dc(b, opt).ok);
+    opt = {};
+    const double inf = std::numeric_limits<double>::infinity();
+    std::vector<double> field(44 * 8, inf);
+    CHECK_FALSE(solve_thermal_steady(b, opt, &field).ok);
+    CHECK_FALSE(solve_dc_net(b, "PWR", opt, &field).ok);
+    b.pad_currents[0].fixed_voltage_v = inf;
+    CHECK_FALSE(solve_dc_net(b, "PWR", opt).ok);
+    opt.coupling_tol_c = inf;
+    CHECK_FALSE(solve_coupled_thermal_dc(b, opt).ok);
+    opt.pcg_rtol = inf;
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    opt = {};
+    opt.max_cells_per_layer = std::numeric_limits<int>::max();
+    b.domain_um = {0, 0, 40000, 40000};
+    b.stackup = ThermalDcStackup::make_uniform(2);
+    opt.cell_size_um = 1;
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    opt.cell_size_um = 1e-12;
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+}
+
+TEST_CASE("Multigrid conserves current on a large copper sheet", "[thermal_dc][item96]") {
+    constexpr int nx = 501, ny = 501;
+    const auto b = make_uniform_strip_board(nx * 250, ny * 250, 35, 250, 1, 10, 20);
+    ThermalDcOptions opt;
+    opt.max_cells_per_layer = nx * ny;
+    opt.geometric_multigrid = true;
+    opt.max_pcg_iters = 500;
+    const auto dc = solve_dc_net(b, "PWR", opt);
+    const double exact = (nx - 1.0) / (ny * 35e-6 * b.materials.copper_sigma_20c_s_m);
+    CAPTURE(dc.error, dc.pcg_iters, dc.pcg_rel_residual, dc.multigrid_levels, dc.total_joule_w,
+            dc.effective_resistance_ohm, exact);
+    REQUIRE(dc.ok);
+    CHECK(dc.active_cells == nx * ny);
+    CHECK(dc.pcg_rel_residual < 1.01e-10);
+    CHECK(dc.effective_resistance_ohm == Approx(exact).epsilon(1e-8));
+    CHECK(dc.total_joule_w == Approx(exact).epsilon(1e-8));
+    double current = 0;
+    for (int y = 0; y < ny; ++y) {
+        const auto center = static_cast<std::size_t>(y * nx + nx / 2);
+        current += (dc.cell_voltage_v[center] - dc.cell_voltage_v[center + 1]) *
+                   (35e-6 * b.materials.copper_sigma_20c_s_m);
+    }
+    CAPTURE(current);
+    CHECK(current == Approx(1).epsilon(1e-8));
+}
+
+TEST_CASE("The coupled report retains limits and rejects a canceled cut", "[thermal_dc][item96]") {
+    const auto b = make_uniform_strip_board(11000, 2000, 35, 250, 2);
+    ThermalDcOptions opt;
+    opt.geometric_multigrid = true;
+    opt.project_diagonal_tracks = true;
+    const auto r = solve_coupled_thermal_dc(b, opt);
+    REQUIRE(r.ok);
+    REQUIRE(r.dc_results.size() == 1);
+    CHECK(r.thermal_result.multigrid_levels > 1);
+    CHECK(r.dc_results.front().multigrid_levels > 1);
+    const auto json = r.to_json();
+    CHECK_THAT(json, ContainsSubstring("\"geometric_multigrid\": true"));
+    CHECK_THAT(json, ContainsSubstring("\"project_diagonal_tracks\": true"));
+    CHECK_THAT(json, ContainsSubstring("\"max_pcg_iters\": 20000"));
+    CHECK_THAT(json, ContainsSubstring("\"pcg_rel_residual\":"));
+    CHECK(solve_coupled_thermal_dc(b, opt).to_json() == json);
+    int calls = 0;
+    opt.cancelled = [&] { return ++calls == 2; };
+    const auto cut = find_current_bottleneck(b, "PWR", {{"J1", "1"}}, {{"J2", "1"}}, 2, opt);
+    CHECK_FALSE(cut.ok);
+    CHECK(cut.error == "solver canceled");
+    calls = 0;
+    CHECK_FALSE(solve_dc_net(b, "PWR", opt).ok);
+
+    opt.cancelled = {};
+    opt.max_pcg_iters = 1;
+    const auto failure = solve_coupled_thermal_dc(b, opt);
+    CHECK_FALSE(failure.ok);
+    REQUIRE(failure.dc_results.size() == 1);
+    CHECK(failure.dc_results.front().pcg_iters == 1);
+    CHECK(failure.dc_results.front().pcg_rel_residual > opt.pcg_rtol);
+}
+
+TEST_CASE("Invalid boundaries and tolerances cannot disable the thermal and DC checks", "[thermal_dc][item96]") {
+    const auto base = make_uniform_strip_board(20500, 2000, 35, 500, 4, 10, 20);
+    for (double value : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        auto b = base;
+        b.fixed_temps.push_back({0, b.domain_um, value});
+        CHECK_FALSE(solve_thermal_steady(b).ok);
+        CHECK_FALSE(solve_coupled_thermal_dc(b).ok);
+    }
+    auto sink = base;
+    sink.pad_currents.erase(sink.pad_currents.begin());
+    for (double value : {-1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        ThermalDcOptions opt;
+        opt.current_imbalance_tol_a = value;
+        CHECK_FALSE(solve_dc_net(sink, "PWR", opt).ok);
+        CHECK_FALSE(solve_coupled_thermal_dc(sink, opt).ok);
+    }
+}
+
+TEST_CASE("The final coupled field must satisfy both temperature limits", "[thermal_dc][item96]") {
+    ThermalDcOptions opt;
+    opt.cell_size_um = 500;
+    opt.compute_bottlenecks = false;
+    opt.max_coupling_iters = 1;
+    auto strip = [](double amps) {
+        return make_uniform_strip_board(20500, 2000, 35, 500, amps, 10, 20);
+    };
+    opt.coupling_tol_c = 1400;
+    const auto hot = solve_coupled_thermal_dc(strip(10), opt);
+    CHECK_FALSE(hot.ok);
+    CHECK_FALSE(hot.converged);
+    CHECK(hot.final_coupling_delta_c > 1400);
+    CHECK(hot.max_temp_c > 1500);
+    CHECK(hot.max_temp_c == hot.thermal_result.max_temp_c);
+    CHECK_THAT(hot.error, ContainsSubstring("thermal runaway"));
+
+    opt.coupling_tol_c = 400;
+    const auto unstable = solve_coupled_thermal_dc(strip(8), opt);
+    CHECK_FALSE(unstable.ok);
+    CHECK_FALSE(unstable.converged);
+    CHECK(unstable.final_coupling_delta_c > 400);
+    CHECK(unstable.thermal_result.max_temp_c < 1500);
+    CHECK_THAT(unstable.error, ContainsSubstring("coupling tolerance"));
+
+    const auto stable = solve_coupled_thermal_dc(strip(4), opt);
+    REQUIRE(stable.ok);
+    const auto dc = solve_dc_net(strip(4), "PWR", opt);
+    REQUIRE(dc.ok);
+    const auto initial = solve_thermal_steady(strip(4), opt, &dc.cell_joule_w);
+    REQUIRE(initial.ok);
+    double delta = 0;
+    for (std::size_t i = 0; i < initial.cell_temp_c.size(); ++i) {
+        delta = std::max(delta, std::abs(stable.thermal_result.cell_temp_c[i] - initial.cell_temp_c[i]));
+    }
+    CHECK(stable.final_coupling_delta_c == Approx(delta));
+    auto passive = strip(0);
+    passive.heat_sources.push_back({"U1", 0, passive.domain_um, 0.125});
+    const auto heat = solve_coupled_thermal_dc(passive, opt);
+    REQUIRE(heat.ok);
+    CHECK(heat.final_coupling_delta_c == 0);
+}
