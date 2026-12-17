@@ -312,7 +312,7 @@ tables (`TrackStampClass`, `ViaStampClass`) and a 1-byte `stamp_mark_` array cle
 list, while also maintaining per-net cell bounding boxes (`net_box_`) for O(1) overlap rejection
 and incremental conflict tracking (`net_conflicts_`) in the endgame, second chance and clean-up.
 Those tables are second copies of what the occupancy maps and the nets' paths already say, so
-`RouterOptions::self_check` (tests only, no command-line option) checks them: wherever the
+`RouterOptions::self_check` (`--self-check`) checks them: wherever the
 endgame, the second chance and clean-up rely on the kept conflict counts it counts every net
 afresh; it answers "did this net introduce a conflict" over every net as well as over the nets
 whose box overlaps; and after each phase that follows negotiation it rebuilds the occupancy maps

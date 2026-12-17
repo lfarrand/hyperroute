@@ -575,6 +575,22 @@ TEST_CASE("Copperhead decoupling-review.net-uncoupled and proximity PI audit", "
         const kr::DecouplingAuditReport clean = kr::audit_decoupling_proximity(pcb, relaxed);
         REQUIRE(clean.passed());
         REQUIRE(clean.coupled_ic_supply_pins == 3);
+
+        kr::KiCadDesignRules rules;
+        rules.netclass_assignments = {{"+3V3", {"Bulk", "Core"}}, {"+5V", {"Bulk"}}, {"VDD_ANA", {"PLL"}}};
+        kr::DecouplingAuditOptions limits;
+        limits.max_distance_mm_by_class = {{"Core", 1.0}, {"Bulk", 30.0}, {"PLL", 15.0}};
+        const auto by_class = kr::audit_decoupling_proximity(pcb, limits, &rules);
+        REQUIRE(by_class.findings.size() == 3);
+        for (const auto& f : by_class.findings) {
+            CHECK(f.net_name != "+5V");
+            if (f.net_name == "+3V3") CHECK(f.threshold_um == 1000);
+            if (f.net_name == "VDD_ANA") {
+                CHECK(f.threshold_um == 15000);
+                CHECK(f.distance_basis == "routed_copper");
+            }
+            if (f.net_name == "+1V8") CHECK(f.threshold_um == 10000);
+        }
     }
 }
 

@@ -979,6 +979,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
         }
 
         for (const auto& [ni, plist] : planes_by_net) {
+            if (plans_[ni].not_selected && !opt_.protected_nets.empty()) continue;
             std::set<int> distinct_layers;
             for (const Plane* pl : plist) distinct_layers.insert(pl->layer);
             if (distinct_layers.size() < 2) continue;
@@ -1462,8 +1463,9 @@ void GridRouter::plan_nets() {
             off_board_pads_.push_back({n.pads[k], static_cast<int>(i), place});
         }
         p.routable = p.on_board >= 2;
-        if (select && !named(opt_.only_nets, n.name) && !named(opt_.reroute_nets, n.name) &&
-            std::none_of(n.pads.begin(), n.pads.end(), [&](int pi) { return parts.count(b_.pads[pi].ref) > 0; })) {
+        if (named(opt_.protected_nets, n.name) ||
+            (select && !named(opt_.only_nets, n.name) && !named(opt_.reroute_nets, n.name) &&
+             std::none_of(n.pads.begin(), n.pads.end(), [&](int pi) { return parts.count(b_.pads[pi].ref) > 0; }))) {
             p.not_selected = true;
             p.routable = false;
         }
