@@ -7333,6 +7333,12 @@ The combination of RND and global routing still fails the quality requirement at
 
 Without global routing, the revised RND run completed 5,653 of 5,832 connections at 16 threads.
 The default completed 5,650. KiCad 10.0.9 found zero new violations.
+On synthetic `video-8x`, RND completed 11,194 of 11,664 against 11,197 by default.
+KiCad 10.0.9 found zero new violations. Both the router and KiCad counted a loss of three.
+This fails the quality requirement without portal guidance.
+
+The [phase data](../bench/sweeps/2026-12-17_mc9-wave-losses/split-changes.json) show equal work before the endgame.
+The first different commit on `video-8x` remains unknown.
 Both switches stay off by default. The shared PC cannot supply an exclusive speed test.
 
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.

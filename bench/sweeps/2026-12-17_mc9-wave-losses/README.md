@@ -246,6 +246,7 @@ KiCad counted 183 errors before and after the run.
 |---|---|---|---:|---:|---:|
 | `video-4x` | `--rnd-decompose` | Default | 5,650 | 5,653 | 0 |
 | `video-4x` | `--rnd-decompose --global-route` | `--global-route` | 5,520 | 5,513 | 0 |
+| `video-8x` | `--rnd-decompose` | Default at `672b6319` | 11,197 | 11,194 | 0 |
 
 ## Portal guidance fails the quality requirement
 
@@ -289,3 +290,24 @@ Both reports identify 401 incomplete nets.
 I compared the net names after I converted `{slash}` in the DSN names to `/`.
 Only `T08_+5V` differed. KiCad counted three missing connections on it and the router counted four.
 The quality check compares each count with its own reference.
+
+## RND fails the quality requirement on synthetic `video-8x`
+
+At 16 requested threads, the router used eight workers, eight regions and 1,048 portals.
+The global router was off. The portals did not guide any coarse corridor.
+
+KiCad scored 11,194 connections. The router counted 11,193.
+Both counts fell by three. The difference on `T08_+5V` stayed the same.
+KiCad 10.0.9 found 215 DRC errors before and after the run and no new error.
+
+The [phase and net data](split-changes.json) compare RND alone with the default on both synthetic boards.
+The first 23 phases match on searches, expansions, coarse expansions and conflict counts.
+The first difference in work occurs in the endgame.
+Both runs on `video-8x` processed 1,227 nets with conflicts and kept the clean parts of 545.
+The RND endgame discarded 1,401 results and the second chance deferred 99.
+
+On `video-8x`, 12 nets lost 13 connections and 10 nets gained 10.
+On `video-4x`, one net lost one connection and four nets gained four.
+The phase totals do not establish the first different route on `video-8x`.
+The next diagnostic needs the net and the candidate copper at each commit and each reverse clearance retry.
+The quality loss alone prevents qualification. The shared PC cannot supply a speed result.

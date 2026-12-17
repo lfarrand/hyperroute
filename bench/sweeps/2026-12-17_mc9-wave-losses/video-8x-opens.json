@@ -12,5 +12,19 @@
     "router_missing": 4
    }
   ]
+ },
+ "rnd16": {
+  "kicad_missing": 470,
+  "router_missing": 471,
+  "kicad_incomplete": 404,
+  "router_incomplete": 404,
+  "session": "87a198f523138ac74b8f307b63eb8aece340f7353f82de3f025c95fd0aa0b5ec",
+  "deltas": [
+   {
+    "net": "T08_+5V",
+    "kicad_missing": 3,
+    "router_missing": 4
+   }
+  ]
  }
 }
