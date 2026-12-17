@@ -3138,6 +3138,7 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | Step C9 promote escape-planner to default on Windows | 2026-12-16 | eb6850d | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1432/1458 | 2803/2835 (40 off-board) | 118.8 |
 | PR 235 Step K2 Cause 3 fine-pitch pad access on Windows | 2026-12-16 | 3ab9bd9 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1432/1458 | 2803/2835 (40 off-board) | 125.3 |
 | PR 239 Steps C4 C5 witnessed regional repair on Windows | 2026-12-16 | 69c26b7 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1432/1458 | 2803/2835 (40 off-board) | 113.7 |
+| PR 274 Step C10 pad access after via removal on Windows | 2026-12-17 | 35664b4 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1434/1458 | 2805/2835 (40 off-board) | 166.7 |
 
 ### Router time per board (s) (pc)
 
@@ -3169,6 +3170,66 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | Step C9 promote escape-planner to default on Windows | 0.1 | 0.4 | 0.8 | 0.9 | 1.5 | 3.2 | 31.0 | 80.8 |
 | PR 235 Step K2 Cause 3 fine-pitch pad access on Windows | 0.2 | 0.5 | 0.9 | 1.0 | 1.7 | 3.5 | 32.9 | 84.8 |
 | PR 239 Steps C4 C5 witnessed regional repair on Windows | 0.1 | 0.5 | 0.9 | 0.9 | 1.6 | 3.1 | 31.3 | 75.2 |
+| PR 274 Step C10 pad access after via removal on Windows | 0.2 | 0.5 | 1.0 | 1.0 | 2.0 | 4.5 | 34.0 | 123.3 |
+
+### PR 274 Step C10 pad access after via removal on Windows: 2026-12-17, `35664b4`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); AMD clang 24.0.0git (ROCm/llvm-project 522f87a2, Release, -O3 -DNDEBUG -ffp-contract=off); KiCad 10.0.9. Settings: all threads (32), pours stripped, ordinary pages. Item 41 uses the remainder of the cleanup reserve after via removal. The base is main at 8f44be78. The PC was in use with the High performance power plan. The router used ordinary pages. The CLI and pcbnew both reported KiCad 10.0.9. This HyperRoute record makes no comparison of speeds or other routers.
+
+The router used 9 workers on ecc83-pp, 20 on coldfire, 17 on video and 32 on the other five demos. KiCad counted 2,805 of 2,835 connections with no new DRC violations. Five demos are complete. Video gained two connections on /TVG1 and /CLKCDA with four more vias and 3,481,423 more expansions. The other seven sessions match the hashes from PR #263. Totals were 1,465 vias and 1,305,287,321 expansions.
+
+**hyperroute** (change against PR 239 Steps C4 C5 witnessed regional repair on Windows)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.2 | +0.1 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.5 | +0.0 | 1 | 1172.7 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.0 | +0.1 | 4 | 1781.5 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 1.0 | +0.1 | 38 | 1644.4 | 0 |
+| StickHub | 222/226 | 98.2 | = | 2.0 | +0.4 | 50 | 520.4 | 0 |
+| interf_u | 198/200 | 99.0 | = | 4.5 | +1.4 | 86 | 4697.7 | 0 |
+| coldfire | 534/534 | 100.0 | = | 34.0 | +2.7 | 359 | 8703.5 | 0 |
+| video | 1434/1458 | 98.4 | +2 | 123.3 | +48.1 | 927 | 33487.2 | 0 |
+| **total** | **2805/2835** (40 off-board) | 98.9 | | 166.7 | | | | 0 |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0 | 36 | 206.0 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| complex_hierarchy | 1 | 289 | 1172.7 | 3 | 0 | 0 | 0 | 0/0 | 6.51 |
+| pic_programmer | 4 | 334 | 1781.5 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| multichannel | 38 | 424 | 1644.4 | 2 | 1 | 0 | 4 | 0/0 | 20.00 |
+| StickHub | 50 | 553 | 520.5 | 4 | 1 | 0 | 19 | 0/0 | 6.25 |
+| interf_u | 86 | 1048 | 4697.7 | 11 | 0 | 0 | 0 | 0/0 | 7.83 |
+| coldfire | 359 | 2552 | 8703.5 | 16 | 7 | 1 | 23 | 7/15 | 70.18 |
+| video | 927 | 7222 | 33487.2 | 56 | 16 | 0 | 33 | 0/0 | 565.46 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 58% |
+| complex_hierarchy | 0.3 | 0.1 (0%) | 0.2 (80%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (20%) | 0.0 (0%) | 96% |
+| pic_programmer | 0.8 | 0.2 (0%) | 0.5 (85%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 69% |
+| multichannel | 0.7 | 0.1 (0%) | 0.5 (81%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (19%) | 0.0 (0%) | 92% |
+| StickHub | 1.8 | 0.1 (0%) | 0.9 (49%) | 0.0 (0%) | 0.1 (8%) | 0.5 (33%) | 0.2 (9%) | 0.0 (0%) | 137% |
+| interf_u | 4.2 | 0.1 (0%) | 1.2 (54%) | 0.5 (6%) | 0.7 (15%) | 1.2 (13%) | 0.4 (12%) | 0.0 (0%) | 167% |
+| coldfire | 33.7 | 0.6 (0%) | 11.7 (63%) | 2.7 (4%) | 3.6 (10%) | 10.9 (12%) | 4.2 (11%) | 0.0 (0%) | 151% |
+| video | 122.7 | 1.9 (0%) | 62.8 (73%) | 19.8 (6%) | 22.3 (15%) | 0.0 (0%) | 15.9 (6%) | 0.1 (0%) | 127% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.21 | 0.23 | 0.02 | 2.50 | 92% |
+| complex_hierarchy | 0.47 | 0.54 | 0.06 | 2.57 | 85% |
+| pic_programmer | 0.56 | 1.00 | 0.09 | 2.14 | 74% |
+| multichannel | 0.45 | 0.99 | 0.10 | 2.52 | 76% |
+| StickHub | 0.53 | 2.02 | 0.07 | 2.30 | 59% |
+| interf_u | 0.46 | 4.53 | 0.07 | 3.10 | 44% |
+| coldfire | 0.70 | 34.04 | 0.16 | 2.53 | 9% |
+| video | 2.05 | 123.31 | 0.34 | 4.20 | 5% |
 
 ### PR 239 Steps C4 C5 witnessed regional repair on Windows: 2026-12-16, `69c26b7`
 
