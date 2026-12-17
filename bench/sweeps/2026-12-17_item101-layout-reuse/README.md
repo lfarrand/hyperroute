@@ -120,3 +120,33 @@ The [checksums](after-item96/corrected/original.sha256) apply to the logs after 
 The control and implementation libraries still use `f76b85bc` and `abe7898f`, respectively.
 The [three output files](after-item96/corrected/reference-free.sha256) from each library match byte for byte on the corrected target.
 The correction changed only the board file. The staged poses and placement report have the same hashes as before.
+
+I ran the [corrected pair](after-item96/corrected/pair.log.gz) at `a49d354c808a1ba47b31635ec89997aeaf200cd3`.
+Both `kicad-cli` and `pcbnew` reported 10.0.9.
+The [hashes](after-item96/corrected/pair.sha256) apply to the files after decompression.
+For each variant, the output board and the delta match with one and four threads.
+The `ignore` board also matches the reference-free control.
+
+I ran `kicad-cli pcb drc --format json --severity-error` on each file.
+Each report lists zero violations and three unconnected items. The boards have no tracks.
+I checked each pad assignment in the unconnected items.
+KiCad gave the expected positions of R5 and C1 for `keep`.
+
+| Board | KiCad report | Delta |
+|---|---|---|
+| Reference | [DRC](after-item96/corrected/reuse-reference.drc.json.gz) | — |
+| Target | [DRC](after-item96/corrected/reuse-target.drc.json.gz) | — |
+| [Keep](after-item96/corrected/keep1.kicad_pcb.gz) | [DRC](after-item96/corrected/keep1.drc.json.gz) | [JSON](after-item96/corrected/keep1.json.gz) |
+| [Pull](after-item96/corrected/pull1.kicad_pcb.gz) | [DRC](after-item96/corrected/pull1.drc.json.gz) | [JSON](after-item96/corrected/pull1.json.gz) |
+| [Ignore](after-item96/corrected/ignore1.kicad_pcb.gz) | [DRC](after-item96/corrected/ignore1.drc.json.gz) | [JSON](after-item96/corrected/ignore1.json.gz) |
+
+The [959 offline cases](after-item96/corrected/correctedAll.log.gz) passed 5,345,548 assertions.
+The [document check](after-item96/corrected/correctedDocs.log.gz) covered 125 options and 45 tests.
+
+## Check after the item 89 merge
+
+I merged `28987340628f05a6c28513b2877f22e3787324e8` at `18ef3383081751a096837bc1d7ac5473ea339b05`.
+The merge changed the Python harness. The C++ files and both revision fixtures stayed the same.
+All [28 offline Python entries](after-item89/py89.log.gz) passed with Node.js on the search path.
+I repeated the [document checks](after-item89/post89docs.log.gz). All 125 options and 45 tests passed.
+The [hashes](after-item89/offline.sha256) apply to the logs after decompression.
