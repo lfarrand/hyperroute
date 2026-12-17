@@ -856,6 +856,12 @@ The report marks each such region as `negotiable`.
 The proposed lanes contribute to `pads_escaped` and `escape_vias`.
 Only fixed lanes contribute to `pads_used` and `escape_vias_used`.
 
+For sequential route stages, the report keeps one row per component.
+The last accepted stage that proposed lanes for a component supplies its row.
+A later inspection with no lanes cannot replace those proposals.
+The totals and the set of layers come from the retained rows.
+An empty selection or a stage that the runner rolls back leaves the report unchanged.
+
 **Escape planner** (`--escape-planner`, on by default). Before routing, every severely
 fine-pitch SMD pin of a 4-sided hollow perimeter package (eight pins or more, no pad copper inside
 the central 50% core, at least three pins in the middle 70% of each of the four sides — targeting

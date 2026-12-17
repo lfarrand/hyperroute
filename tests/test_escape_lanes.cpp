@@ -20,6 +20,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/escape_lanes.hpp"
 #include "kr/router.hpp"
+#include "kr/routing_plan.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/via_spans.hpp"
@@ -49,11 +50,11 @@ double total_track_um(const RouteResult& r) {
     return s;
 }
 
-void check_all_routed_connected(const Board& b, const RouteResult& r) {
+void check_all_routed_connected(const Board& b, const RouteResult& r, bool existing = false) {
     for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
         if (r.nets[ni].connections > 0 && r.nets[ni].complete()) {
             INFO("net " << b.nets[ni].name);
-            CHECK(copper_connected(b, r, static_cast<int>(ni)));
+            CHECK(copper_connected(b, r, static_cast<int>(ni), existing));
         }
     }
 }
@@ -75,6 +76,7 @@ struct BgaFixtureSpec {
     bool with_via = true;
     std::string extra_structure;
     bool swap_bus_pairs = true;
+    bool locked_net = false;
 };
 
 std::string make_bga_dsn(const BgaFixtureSpec& s) {
@@ -99,6 +101,7 @@ std::string make_bga_dsn(const BgaFixtureSpec& s) {
 
     const double cx = s.board_w * 0.5;
     const double cy = s.board_h * 0.5;
+    if (s.locked_net) o << "    (component TP_IMG (place L1 2000 1400 front 0) (place L2 7000 1400 front 0))\n";
     o << "    (component BGA_IMG (place U1 " << cx << " " << cy << " front 0))\n";
 
     // Place peripheral single-pin breakout targets on all 4 sides matching each BGA ball's quadrant.
@@ -170,10 +173,13 @@ std::string make_bga_dsn(const BgaFixtureSpec& s) {
     for (int l = 0; l < s.layers; ++l)
         o << " (shape (circle " << krtest::layer_name(l, s.layers) << " " << s.via_dia_um << "))";
     o << " (attach off))\n  )\n  (network\n";
+    if (s.locked_net) o << "    (net LOCK (pins L1-1 L2-1))\n";
     for (std::size_t i = 0; i < targets.size(); ++i) {
         o << "    (net \"N" << i << "\" (pins U1-" << targets[i].bga_pin << " " << targets[i].ref << "-1))\n";
     }
-    o << "  )\n  (wiring\n  )\n)\n";
+    o << "  )\n  (wiring\n";
+    if (s.locked_net) o << "    (wire (path F.Cu 300 2000 1400 7000 1400) (net LOCK))\n";
+    o << "  )\n)\n";
     return o.str();
 }
 
@@ -373,6 +379,128 @@ TEST_CASE("escape lanes: regular 6x6 BGA on 4L and 6L stackups", "[escape_lanes]
     CHECK(r6.connections_routed == r6.connections);
     CHECK(verify_routes(b6, r6, opt).empty());
     check_all_routed_connected(b6, r6);
+}
+
+TEST_CASE("escape lanes: a later route stage can plan a previously skipped BGA", "[escape_lanes][routing_plan]") {
+    BgaFixtureSpec spec;
+    spec.n = 4;
+    spec.pitch_um = 500;
+    spec.pad_dia_um = 300;
+    spec.width_um = 80;
+    spec.clearance_um = 70;
+    spec.via_dia_um = 500;
+    spec.via_drill_um = 250;
+    spec.locked_net = true;
+    const Board b = read_dsn(make_bga_dsn(spec));
+    RoutingPlanRunnerOptions options;
+    auto& opt = options.base_options;
+    opt.escape_lanes = true;
+    opt.grid_um = 50;
+    opt.repair_rounds = 0;
+    opt.hole_clearance_um = 70;
+    opt.hole_to_hole_um = 100;
+    options.threads_override = 1;
+    RoutingPlanRunner runner(options);
+    RouteStageParams lock;
+    lock.max_iterations = 1;
+    lock.net_patterns = {"LOCK"};
+    RouteStageParams balls;
+    balls.max_iterations = 1;
+    balls.net_patterns = {"N*"};
+    RoutingPlan plan;
+    plan.stages = {{"lock", PlanStageKind::Route, true, true, false, lock},
+                   {"again", PlanStageKind::Route, true, true, false, lock}};
+    const auto skipped = runner.run(b, plan);
+    REQUIRE(skipped.stages_executed == 2);
+    REQUIRE(skipped.result.escape_lanes.regions.size() == 1);
+    CHECK(skipped.result.escape_lanes.regions_irregular_skipped == 1);
+    CHECK(skipped.result.escape_lanes.regions.front().skip_reason == "too_few_routable");
+    CHECK(verify_routes(b, skipped.result, opt).empty());
+    check_all_routed_connected(b, skipped.result, true);
+
+    plan.stages = {{"balls", PlanStageKind::Route, true, true, false, balls}};
+    const auto one = runner.run(b, plan);
+    REQUIRE(one.validation_errors.empty());
+    REQUIRE(one.result.escape_lanes.regions_bga == 1);
+    REQUIRE(one.result.escape_lanes.pads_escaped > 0);
+
+    plan.stages.insert(plan.stages.begin(), {"lock", PlanStageKind::Route, true, true, false, lock});
+    // Inspect U1 with no selected balls, then exclude all the nets.
+    plan.stages.push_back({"again", PlanStageKind::Route, true, true, false, lock});
+    lock.protect_nets = {"LOCK"};
+    plan.stages.push_back({"empty", PlanStageKind::Route, true, true, false, lock});
+    plan.stages.push_back({"rejected", PlanStageKind::Route, true, true, false, balls});
+    runner.set_stage_id_handler("rejected", [](const PlanStage&, PlanStageContext& ctx) {
+        ctx.result.escape_lanes = {};
+        PlanStageOutcome outcome;
+        outcome.ok = false;
+        return outcome;
+    });
+    const auto split = runner.run(b, plan);
+    REQUIRE(split.validation_errors.empty());
+    REQUIRE(split.stages_executed == 5);
+    REQUIRE(split.stages_rolled_back == 1);
+    CHECK(split.stages[3].expansions == 0);
+    CHECK(split.stages.back().rolled_back);
+    CHECK(render_ses(b, split.result) == render_ses(b, one.result));
+    CHECK(split.total_expansions == one.total_expansions);
+    CHECK(verify_routes(b, split.result, opt).empty());
+    check_all_routed_connected(b, split.result, true);
+    const auto& lanes = split.result.escape_lanes;
+    REQUIRE(lanes.regions.size() == 1);
+    CHECK(lanes.regions_bga == 1);
+    CHECK(lanes.regions_irregular_skipped == 0);
+    CHECK(lanes.regions.front().negotiable);
+    CHECK(lanes.regions.front().skip_reason.empty());
+    CHECK(lanes.pads_escaped == one.result.escape_lanes.pads_escaped);
+    CHECK(lanes.pads_used == 0);
+    CHECK(lanes.layers_used == one.result.escape_lanes.layers_used);
+    CHECK(lanes.bus_inversions_before == one.result.escape_lanes.bus_inversions_before);
+    CHECK(lanes.bus_inversions_after == one.result.escape_lanes.bus_inversions_after);
+}
+
+TEST_CASE("escape lanes: disjoint route stages keep both connector pairs", "[escape_lanes][routing_plan]") {
+    // Divide the backplane into two independent buses with eight nets each.
+    Board b = read_dsn(make_backplane_dsn(BackplaneSpec{}));
+    REQUIRE(b.nets.size() == 16);
+    for (auto& pad : b.pads)
+        if (pad.net >= 8) pad.ref += "B";
+    RouteStageParams first, second;
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        (i < 8 ? first : second).net_patterns.push_back(b.nets[i].name);
+    RoutingPlan plan;
+    plan.stages = {{"first", PlanStageKind::Route, true, true, false, first},
+                   {"second", PlanStageKind::Route, true, true, false, second}};
+    RoutingPlanRunnerOptions options;
+    options.base_options.grid_um = 100;
+    options.base_options.escape_lanes = true;
+    options.threads_override = 8;
+    const auto run = RoutingPlanRunner(options).run(b, plan);
+    REQUIRE(run.validation_errors.empty());
+    REQUIRE(run.stages_executed == 2);
+    REQUIRE(run.stages_rolled_back == 0);
+    CHECK(verify_routes(b, run.result, options.base_options).empty());
+    check_all_routed_connected(b, run.result);
+    const auto& lanes = run.result.escape_lanes;
+    REQUIRE(lanes.regions.size() == 4);
+    CHECK(lanes.regions_connector == 4);
+    CHECK(lanes.regions_irregular_skipped == 0);
+    int escaped = 0, used = 0, vias = 0, vias_used = 0;
+    std::set<int> layers;
+    for (const auto& r : lanes.regions) {
+        CHECK(r.kind == EscapeRegionKind::ConnectorBus);
+        CHECK(r.pads_escaped > 0);
+        escaped += r.pads_escaped;
+        used += r.pads_used;
+        vias += r.escape_vias;
+        vias_used += r.escape_vias_used;
+        layers.insert(r.layers_used.begin(), r.layers_used.end());
+    }
+    CHECK(lanes.pads_escaped == escaped);
+    CHECK(lanes.pads_used == used);
+    CHECK(lanes.escape_vias == vias);
+    CHECK(lanes.escape_vias_used == vias_used);
+    CHECK(lanes.layers_used == std::vector<int>(layers.begin(), layers.end()));
 }
 
 TEST_CASE("escape lanes: an incomplete BGA pattern can guide the outer ring", "[escape_lanes]") {

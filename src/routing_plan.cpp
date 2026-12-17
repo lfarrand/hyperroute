@@ -1713,6 +1713,41 @@ bool has_prior_route_state(const PlanStageContext& ctx) {
     return false;
 }
 
+void merge_escape_lanes(EscapeLaneReport& dst, const EscapeLaneReport& step) {
+    if (!step.enabled) return;
+
+    // A route stage inspects even the parts outside its selection. Keep one
+    // plan per part. A skipped inspection must not replace an earlier plan.
+    std::map<std::string, const EscapeLaneRegionReport*> parts;
+    for (const auto& r : dst.regions) parts.emplace(r.ref, &r);
+    for (const auto& r : step.regions) {
+        auto [it, added] = parts.emplace(r.ref, &r);
+        if (!added && r.kind != EscapeRegionKind::IrregularSkipped &&
+            (r.pads_escaped > 0 || it->second->pads_escaped == 0))
+            it->second = &r;
+    }
+
+    EscapeLaneReport merged;
+    merged.enabled = true;
+    merged.topology_first = step.topology_first;
+    std::set<int> layers;
+    for (const auto& [ref, r] : parts) {
+        merged.regions.push_back(*r);
+        if (r->kind == EscapeRegionKind::BgaArray) ++merged.regions_bga;
+        else if (r->kind == EscapeRegionKind::ConnectorBus) ++merged.regions_connector;
+        else ++merged.regions_irregular_skipped;
+        merged.pads_escaped += r->pads_escaped;
+        merged.pads_used += r->pads_used;
+        merged.escape_vias += r->escape_vias;
+        merged.escape_vias_used += r->escape_vias_used;
+        merged.bus_inversions_before += r->bus_inversions_before;
+        merged.bus_inversions_after += r->bus_inversions_after;
+        layers.insert(r->layers_used.begin(), r->layers_used.end());
+    }
+    merged.layers_used.assign(layers.begin(), layers.end());
+    dst = std::move(merged);
+}
+
 void merge_power_planes(PowerPlanePlanReport& dst, const PowerPlanePlanReport& step,
                         const std::set<std::string>& protected_nets, const std::vector<uint8_t>& selected_mask) {
     if (!step.enabled && step.zones.empty() && step.notes.empty()) return;
@@ -2078,6 +2113,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                         ctx.result.nets[ni] = step.nets[ni];
                     }
                 }
+                merge_escape_lanes(ctx.result.escape_lanes, step.escape_lanes);
                 merge_power_planes(ctx.result.power_planes, step.power_planes, protected_nets, selected_mask);
                 merge_working_removals(ctx.board, wmap, step, ctx.result);
                 ctx.result.expansions += step.expansions;
