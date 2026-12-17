@@ -43,6 +43,13 @@ KiCad Python passed 108 tests in `test_tools.py`.
 The selection was `Table CopperAuditHistory TestABBench DsnKeepouts RuleCorpus CompareRoutes Regression`.
 The separate `StickHub` refill check kept all GND pairs and gave no new DRC violations.
 
+The final live groups used `KR_REQUIRE_LIVE=1` and the executable paths from the new build.
+The connectivity score, connectivity difference and gap report groups passed 26, 18 and 21 tests.
+The harness without SWIG passed 13 tests. The placement group passed 22 tests.
+
+All 29 native tests passed. The live case checked DRC, DSN and C++ parity on all 29 boards.
+These groups had no skips.
+
 The [new comparison](after-c10.json) uses the [item 41 results](../2026-12-17_c10-final-access/results.json).
 For each board, the check compares the DSN body and session hashes with that reference.
 It also checks the connection counts, vias and expansions against `pc/0027` or `krt-boards/0020`.
