@@ -63,6 +63,14 @@ The filters were `[clearance_metrics],[clearance_scale],[reverse]`.
 Coverage.py 7.18.0 ran `Table` and `CopperAuditHistory` in `tests/python/test_tools.py`.
 The tests reached all 133 executable lines in this check.
 
+## Integration checks
+
+The integration agent combined the changes for items 91, 98, 99, 100 and 173.
+The revisions were `2f5a5869`, `dff95eda`, `24f80258`, `33ccaa0d` and `74e8d1ea`, in that order.
+The trial passed 215 cases and four more synthetic cases with 149 assertions.
+Both argument orders gave the same session and kept the protected branch and the manual layer cost.
+The synthetic check returned exit code 2 because the original KiCad DRC was unavailable.
+
 ## Geometry checks
 
 The first test of a track in a window of a fixed copper zone gave two null values.
