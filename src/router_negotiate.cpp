@@ -3339,16 +3339,34 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             }
             // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
             // free, so incomplete nets get the whole-board detour once more.
+            long long remaining_reserve = 0;
             if (!check_live_stop()) {
                 phase("cleanup second chance");
+                const long long before = total_expansions();
+                if (extra_spent() >= extra_budget_) remaining_reserve = starved_cleanup_reserve();
                 second_chance(cx, active_recovery_order(), 2, t);
+                remaining_reserve -= total_expansions() - before;
                 check_maps();
             }
-            // Item 16. After the second chance, so a detour cannot put a removed via pair back.
-            // router_negotiate.cpp is the negotiation lane; this is the call site only.
+            // Item 16 removes unnecessary vias after the second chance.
             if (!check_live_stop()) {
-                reduce_layer_changes(res, cleanup_order);
+                const int removed = reduce_layer_changes(res, cleanup_order);
                 check_maps();
+                // A via can block the last connection to a pad. After via removal, use
+                // only the remaining reserve. A gain must complete the net.
+                if (removed > 0 && remaining_reserve > 0 && !check_live_stop() && !out_of_time()) {
+                    std::vector<int> retry;
+                    for (int n : active_recovery_order()) {
+                        if (plans_[n].fanout || states_[n].connections - states_[n].routed != 1) continue;
+                        if (static_cast<std::size_t>(n) < net_guide_.size() && net_guide_[n]) continue;
+                        retry.push_back(n);
+                    }
+                    if (!retry.empty()) {
+                        phase("post-via recovery");
+                        starved_clear_pass(cx, retry, t, remaining_reserve);
+                        check_maps();
+                    }
+                }
             }
             (void)check_live_stop();
             live_publish("cleanup");
