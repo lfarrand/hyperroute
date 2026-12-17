@@ -14,7 +14,7 @@
 //    ("simulation, not validated against a measurement") together with the
 //    exact film coefficient, ambient temperature, layer copper thicknesses,
 //    and via barrel plating thickness used.
-//  * All linear solves (Jacobi-preconditioned Conjugate Gradient) and flow
+//  * All linear solves (Jacobi or multigrid PCG) and flow
 //    solves (Dinic's max-flow with fixed-point int64_t capacities) execute
 //    in strict deterministic index order with no floating-point contraction
 //    dependence, producing byte-identical outputs across runs and thread counts.
@@ -254,7 +254,7 @@ struct ThermalDcOptions {
     bool geometric_multigrid = false;
     bool project_diagonal_tracks = false;
     // The solver checks this function before assembly and at each PCG iteration.
-    std::function<bool()> cancelled;
+    std::function<bool()> cancelled = {};
 };
 
 // ---------------------------------------------------------------------------
@@ -436,6 +436,10 @@ struct ThermalDcReport {
     std::string disclaimer = kThermalDcDisclaimer;
     ThermalDcAssumptions assumptions;
 
+    int max_pcg_iters = 0;
+    int max_coupling_iters = 0;
+    bool geometric_multigrid = false;
+    bool project_diagonal_tracks = false;
     int coupling_iters = 0;
     double final_coupling_delta_c = 0.0;
 

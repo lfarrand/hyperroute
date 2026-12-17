@@ -883,7 +883,7 @@ class DinicGraph {
         adj_[static_cast<std::size_t>(v)].push_back({u, rv, cap});
     }
 
-    std::int64_t max_flow(int s, int t) {
+    std::optional<std::int64_t> max_flow(int s, int t, const ThermalDcOptions& opt) {
         const std::size_t n = adj_.size();
         std::vector<int> level(n, -1);
         std::vector<std::size_t> ptr(n, 0);
@@ -901,6 +901,7 @@ class DinicGraph {
         std::int64_t total_flow = 0;
 
         while (true) {
+            if (opt.cancelled && opt.cancelled()) return std::nullopt;
             std::fill(level.begin(), level.end(), -1);
             std::size_t qh = 0, qt = 0;
             level[static_cast<std::size_t>(s)] = 0;
@@ -2653,7 +2654,12 @@ BottleneckResult find_current_bottleneck(
         return res;
     }
 
-    const std::int64_t flow_q = graph.max_flow(super_s, super_t);
+    const auto flow = graph.max_flow(super_s, super_t, opt);
+    if (!flow) {
+        res.error = "solver canceled";
+        return res;
+    }
+    const std::int64_t flow_q = *flow;
     res.ok = true;
     if (flow_q <= 0) {
         res.connected = false;
@@ -2806,6 +2812,10 @@ ThermalDcReport solve_coupled_thermal_dc(
     ThermalDcReport rep;
     rep.disclaimer = kThermalDcDisclaimer;
     rep.materials = cited_material_table(board.materials);
+    rep.max_pcg_iters = opt.max_pcg_iters;
+    rep.max_coupling_iters = opt.max_coupling_iters;
+    rep.geometric_multigrid = opt.geometric_multigrid;
+    rep.project_diagonal_tracks = opt.project_diagonal_tracks;
 
     GridSpec grid;
     std::string err;
@@ -2842,16 +2852,16 @@ ThermalDcReport solve_coupled_thermal_dc(
     const int max_c_iters = opt.max_coupling_iters;
     bool converged = false;
     double last_delta_c = 0.0;
-    int iters_done = 0;
-
-    for (int iter = 1; iter <= max_c_iters; ++iter) {
-        iters_done = iter;
+    for (int iter = 0; iter < max_c_iters; ++iter) {
+        rep.coupling_iters = iter + 1;
         std::vector<double> total_joule_grid(n_cells, 0.0);
         for (std::size_t ni = 0; ni < active_nets.size(); ++ni) {
             last_dc[ni] = solve_dc_net_impl(
                 board, grid, active_nets[ni], opt, &cur_temp_c, &warm_dc_v[ni]);
             if (!last_dc[ni].ok) {
                 rep.error = last_dc[ni].error;
+                last_dc.resize(ni + 1);
+                rep.dc_results = std::move(last_dc);
                 return rep;
             }
             for (std::size_t c = 0; c < n_cells; ++c) {
@@ -2863,6 +2873,8 @@ ThermalDcReport solve_coupled_thermal_dc(
             board, grid, thermal_cache, opt, &total_joule_grid, &warm_theta);
         if (!last_th.ok) {
             rep.error = last_th.error;
+            rep.thermal_result = std::move(last_th);
+            rep.dc_results = std::move(last_dc);
             return rep;
         }
 
@@ -2885,8 +2897,9 @@ ThermalDcReport solve_coupled_thermal_dc(
     }
 
     if (!converged) {
-        rep.coupling_iters = iters_done;
         rep.final_coupling_delta_c = last_delta_c;
+        rep.thermal_result = std::move(last_th);
+        rep.dc_results = std::move(last_dc);
         rep.error = "coupled solver reached the iteration limit";
         return rep;
     }
@@ -2901,6 +2914,8 @@ ThermalDcReport solve_coupled_thermal_dc(
                 board, grid, active_nets[ni], opt, &cur_temp_c, &warm_dc_v[ni]);
             if (!last_dc[ni].ok) {
                 rep.error = last_dc[ni].error;
+                last_dc.resize(ni + 1);
+                rep.dc_results = std::move(last_dc);
                 return rep;
             }
             q_joule += last_dc[ni].total_joule_w;
@@ -2912,6 +2927,8 @@ ThermalDcReport solve_coupled_thermal_dc(
             board, grid, thermal_cache, opt, &total_joule_grid, &warm_theta);
         if (!last_th.ok) {
             rep.error = last_th.error;
+            rep.thermal_result = std::move(last_th);
+            rep.dc_results = std::move(last_dc);
             return rep;
         }
         cur_temp_c = last_th.cell_temp_c;
@@ -3010,16 +3027,18 @@ ThermalDcReport solve_coupled_thermal_dc(
             if (!srcs.empty() && !dsts.empty()) {
                 BottleneckResult bn =
                     find_current_bottleneck(board, dc.net, srcs, dsts, dc.total_current_a, opt);
-                if (bn.ok) {
-                    ns.min_cross_section_mm2 = bn.min_cross_section_mm2;
-                    ns.equivalent_width_um = bn.equivalent_width_um;
-                    ns.required_width_um = bn.required_width_um;
-                    ns.required_cross_section_mm2 = bn.required_cross_section_mm2;
-                    ns.estimated_ampacity_a = bn.estimated_ampacity_a;
-                    ns.bottleneck_layer = bn.bottleneck_layer;
-                    ns.bottleneck_pos_um = bn.bottleneck_pos_um;
-                    ns.bottleneck = std::move(bn);
+                if (!bn.ok) {
+                    rep.error = bn.error;
+                    return rep;
                 }
+                ns.min_cross_section_mm2 = bn.min_cross_section_mm2;
+                ns.equivalent_width_um = bn.equivalent_width_um;
+                ns.required_width_um = bn.required_width_um;
+                ns.required_cross_section_mm2 = bn.required_cross_section_mm2;
+                ns.estimated_ampacity_a = bn.estimated_ampacity_a;
+                ns.bottleneck_layer = bn.bottleneck_layer;
+                ns.bottleneck_pos_um = bn.bottleneck_pos_um;
+                ns.bottleneck = std::move(bn);
             }
         }
         rep.nets.push_back(std::move(ns));
@@ -3027,7 +3046,6 @@ ThermalDcReport solve_coupled_thermal_dc(
 
     rep.ok = true;
     rep.converged = converged;
-    rep.coupling_iters = iters_done;
     rep.final_coupling_delta_c = last_delta_c;
     rep.q_parts_w = thermal_cache.q_parts_w;
     rep.q_joule_w = q_joule;
@@ -3093,10 +3111,24 @@ std::string ThermalDcReport::to_json() const {
 
     // Solver & convergence
     o << "  \"solver\": {\n";
+    o << "    \"max_pcg_iters\": " << max_pcg_iters << ",\n";
+    o << "    \"max_coupling_iters\": " << max_coupling_iters << ",\n";
+    o << "    \"geometric_multigrid\": " << (geometric_multigrid ? "true" : "false") << ",\n";
+    o << "    \"project_diagonal_tracks\": " << (project_diagonal_tracks ? "true" : "false") << ",\n";
+    o << "    \"thermal_multigrid_levels\": " << thermal_result.multigrid_levels << ",\n";
+    o << "    \"dc\": [";
+    for (std::size_t i = 0; i < dc_results.size(); ++i) {
+        const auto& dc = dc_results[i];
+        if (i) o << ", ";
+        o << "{\"net\": " << json_escape(dc.net) << ", \"multigrid_levels\": " << dc.multigrid_levels
+          << ", \"pcg_iters\": " << dc.pcg_iters
+          << ", \"pcg_rel_residual\": " << json_num(dc.pcg_rel_residual, 17) << "}";
+    }
+    o << "],\n";
     o << "    \"coupling_iters\": " << coupling_iters << ",\n";
     o << "    \"final_coupling_delta_c\": " << json_num(final_coupling_delta_c) << ",\n";
     o << "    \"thermal_pcg_iters\": " << thermal_result.pcg_iters << ",\n";
-    o << "    \"thermal_pcg_rel_residual\": " << json_num(thermal_result.pcg_rel_residual) << "\n";
+    o << "    \"thermal_pcg_rel_residual\": " << json_num(thermal_result.pcg_rel_residual, 17) << "\n";
     o << "  },\n";
 
     // Energy balance

@@ -1296,6 +1296,10 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
     bool any_limited = false;
     for (std::size_t i = 0; i < n; ++i) {
         const auto& ev = res.parts[i];
+        if (!std::isfinite(ev.kernel_rise_c) || !std::isfinite(ev.predicted_temp_c)) {
+            res.error = "non-finite part temperature";
+            return res;
+        }
         peak_all = std::max(peak_all, ev.predicted_rise_c);
         if (ev.limit_c.has_value()) {
             any_limited = true;
@@ -2354,7 +2358,8 @@ ThermalRankingCorrelationResult evaluate_kernel_ranking_correlation(
 
     const std::size_t nc = cand_boards.size();
     res.candidates.resize(nc);
-    std::vector<bool> cand_ok(nc, false);
+    // Each worker needs a separate memory location for each result.
+    std::vector<std::uint8_t> cand_ok(nc, 0);
 
     auto eval_cand_slice = [&](std::size_t b, std::size_t e) {
         for (std::size_t c = b; c < e; ++c) {
@@ -2382,7 +2387,7 @@ ThermalRankingCorrelationResult evaluate_kernel_ranking_correlation(
             rc.max_part_abs_err_c = full.max_abs_error_c;
             rc.rms_part_err_c = full.rms_error_c;
             res.candidates[c] = rc;
-            cand_ok[c] = true;
+            cand_ok[c] = 1;
         }
     };
 

@@ -602,6 +602,7 @@ TEST_CASE("Thermal placement: 1t == 4t bit-identical determinism & custom-locale
     const ThermalRankingCorrelationResult c4 = evaluate_kernel_ranking_correlation(
         bm.board, bm.specs, {}, bm.placer_opt, bm.copper, opt4, 20, 123);
     REQUIRE(c1.ok);
+    INFO(c4.error);
     REQUIRE(c4.ok);
     REQUIRE(std::bit_cast<std::uint64_t>(c1.spearman_rho) ==
             std::bit_cast<std::uint64_t>(c4.spearman_rho));
@@ -904,5 +905,46 @@ TEST_CASE("Empirical Green functions reduce probe error on irregular boards", "[
         CHECK(first.deterministic_hash == second.deterministic_hash);
         CHECK(first.thermal_penalty == second.thermal_penalty);
         CHECK(first.peak_rise_c == second.peak_rise_c);
+    }
+}
+
+TEST_CASE("A Green function requires a valid boundary and a complete solve", "[thermal_placement][item96]") {
+    auto b = make_rect_board("mask", 20, 20);
+    ThermalPlacementOptions opt;
+    opt.empirical_green = true;
+    ThermalPlacementCopperModel copper;
+    copper.fixed_temps.push_back({-1, {0, 0, 2000, 2000}, std::numeric_limits<double>::infinity()});
+    const auto bad = build_thermal_placement_kernel(b, copper, opt);
+    CHECK_FALSE(bad.ok);
+    CHECK(bad.error == "invalid fixed temperature boundary");
+    copper.fixed_temps.clear();
+    b.cutouts_um.push_back(b.outline_um);
+    const auto empty = build_thermal_placement_kernel(b, copper, opt);
+    CHECK_FALSE(empty.ok);
+    CHECK(empty.error == "no cell center is on the board");
+}
+
+TEST_CASE("Parallel workers retain every candidate on a small grid", "[thermal_placement][item96]") {
+    auto b = make_rect_board("parallel", 16, 16);
+    b.parts = {make_part("U1", 4, 4, 1, 1), make_part("U2", 12, 12, 1, 1)};
+    std::vector<ThermalPartSpec> specs(1);
+    specs[0].ref = "U1";
+    specs[0].power_w = 0.1;
+    ThermalPlacementOptions opt;
+    opt.thermal_cell_size_um = 2000;
+    opt.empirical_green = true;
+    auto rank = [&] {
+        return evaluate_kernel_ranking_correlation(b, specs, {}, {}, {}, opt, 16, 96);
+    };
+    const auto serial = rank();
+    REQUIRE(serial.ok);
+    opt.threads = 4;
+    for (int repeat = 0; repeat < 3; ++repeat) {
+        const auto parallel = rank();
+        INFO(parallel.error);
+        REQUIRE(parallel.ok);
+        CHECK(parallel.candidates.size() == 16);
+        const bool identical = parallel.to_json() == serial.to_json();
+        CHECK(identical);
     }
 }
