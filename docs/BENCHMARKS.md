@@ -377,7 +377,7 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
 
 ### Synthetic tiled video inputs (item 31)
 
-Generate the four boards from the locally installed KiCad 10.0.8 `video` demo. Pass the
+Generate the four boards from the KiCad 10.0.9 `video` demo. Pass the
 folder containing `video.kicad_pcb` and a new output folder outside the checkout:
 
 ```sh
