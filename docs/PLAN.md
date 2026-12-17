@@ -9337,10 +9337,18 @@ The second change removed the last via to a 0.1 mm In2.Cu track at (86.2, 98.8) 
 KiCad counted that track as a separate group. The router counted only the 4 open pads.
 The router now checks both endpoints against the current tree before it accepts the second change.
 
+**Glasgow, 2026-12-17.** The through via at the bend also contacts U30-C10 on F.Cu.
+The export report now checks each layer in the via span.
+At `ef5d5c3e`, KiCad 10.0.9 and the router agree on 96 pads together and 3 open pads.
+U30-D6, U30-F8 and U30-H6 remain open.
+The ledger matches all 67 open edges on the board by endpoint.
+The score rose from 742 to 744 of 811 with no new DRC errors.
+
 **Tests, 2026-12-17.** The two-path test reproduced the isolated track with 1 and 4 threads.
-The new check kept all copper together in both runs.
+The new check kept all copper together in both runs and with a third path at the bend.
 KiCad 10.0.9 and `copper_connected()` agreed on all three via cases.
 Only the through via connected In2.Cu to B.Cu.
+The Glasgow sessions and expansion counts match with 4 and 32 workers.
 The full records for all 29 boards must follow item 41 and the merge from `main`.
 
 **Do.** Follow that net through the original board, DSN, router trees, SES and KiCad import.

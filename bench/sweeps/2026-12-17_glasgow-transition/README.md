@@ -25,6 +25,9 @@ No via connects these layers there.
 
 The [route tree](tree.txt) shows the paths near the bend before the layer-change pass.
 It also shows all paths and pad contacts on this net after the pass.
+The via at the bend first appears on path 47 after repair.
+The search records only its B.Cu and In2.Cu path nodes.
+The first change that isolates the In2.Cu track occurs later, during via reduction.
 
 Each node gives the layer index and X and Y in micrometers.
 Layer 0 is F.Cu, layer 2 is In2.Cu and layer 3 is B.Cu.
@@ -57,6 +60,52 @@ The ledger kept the 4 open pads on +3V3.
 It counted 49 boxed-in, 17 fine-pitch and 2 no-blocker edges on the board.
 The control does not give credit for a new pad connection.
 
+## Result on Glasgow
+
+The router now checks the two components again before it accepts a second change to the same net.
+The path must still connect the two components.
+The first correction kept the through via at (86.2, 98.8) mm.
+That via also touches U30-C10 on F.Cu, with its center inside the pad.
+The pad center is at (86.1, 98.7) mm.
+
+The [intermediate report](intermediate.json) still listed U30-C10 as open.
+The router checked only the two layers of the path at that via.
+It missed the contact on F.Cu.
+At export the router now checks pad terminals on each layer in the actual via span.
+Only vias on the connected tree contribute contacts.
+
+| Check | KiCad open edges on +3V3 | Router open pads on +3V3 | KiCad open edges on board | Router open on board | New DRC errors |
+|---|---:|---:|---:|---:|---:|
+| [#263](before.json) | 5 | 4 | 69 | 68 | 0 |
+| [Control](control.json) | 4 | 4 | 68 | 68 | 0 |
+| [Tree check, `b9e758e0`](intermediate.json) | 3 | 4 | 67 | 68 | 0 |
+| [Tree and report checks, `ef5d5c3e`](after.json) | 3 | 3 | 67 | 67 | 0 |
+
+KiCad now finds 96 pads together and 3 separate pads on +3V3.
+U30-D6, U30-F8 and U30-H6 remain open.
+The imported copper has 309 track segments and 38 through vias on this net.
+The score went from 742 to 744 of 811. No other net changed its open count.
+
+The ledger matched all 67 edges by endpoint. It lists 49 boxed-in, 17 fine-pitch and 1 no-blocker edge.
+The router counted 812 of 879 connections. KiCad and the router use different totals.
+Both counts leave 67 open edges. No explanation remains without an edge.
+
+The tree check and the version with both corrections wrote identical sessions with 32 workers.
+The report change reduced the diagnostic work by 163 expansions, from 239,824,054 to 239,823,891.
+The DSN files differ only in the path on the first line.
+The project rules match exactly.
+This is a single-board check. The output change needs both benchmark suites after the merge from `main`.
+
+The [4-worker replay](after-tree.txt) used the original DSN.
+It gave the same 239,823,891 expansions and the same session SHA-256 as the 32-worker run.
+The tree still has 94 explicit pad connections on +3V3.
+The through via adds the contact on F.Cu at export.
+The tree check includes all four layers at each transition and compares each via position and span with KiCad.
+
+The board still has 278 vias. The copper audit now counts 80 via centers in SMD pads, up from 79.
+The project DRC accepts the contact at U30-C10.
+Check the fabrication requirements for vias in pads before production.
+
 ## Regression tests
 
 The small four-layer board has two paths that meet on In2.Cu.
@@ -69,8 +118,8 @@ This lets `copper_connected()` check tracks that have no pads.
 Both cases failed that check on `8f44be78` with 1 and 4 threads.
 Both passed on `b9e758e0` with the same test code.
 
-I ran `[glasgow],[parallel_via_reduce]` with LLVM coverage on `src/router_cleanup.cpp`.
-All 9 tests passed. They executed each new line that had a counter.
+I ran `[glasgow],[parallel_via_reduce]` with LLVM coverage on `src/router_cleanup.cpp` after the first correction.
+All 9 tests passed. They executed each new line in that file that had a counter.
 Of 6 checks, 2 found no valid split and 2 found endpoints on the same side.
 The other 2 accepted an independent change.
 
@@ -78,6 +127,14 @@ The other fixture checks three sessions with the same B.Cu bend and In2.Cu endpo
 Only the through via connects the two pads.
 The missing via and the blind via from F.Cu to In2.Cu each leave one open edge.
 KiCad and `copper_connected()` agreed on all three cases.
+
+A third fixture puts a pad on F.Cu next to the center of the B.Cu to In2.Cu via.
+The through via joins all three pads. The blind via stops at In2.Cu.
+The old report missed the contact on F.Cu with the through via.
+The corrected count, pad reasons and explanations agree with `copper_connected()` in both cases.
+
+At `ef5d5c3e` the same test filter ran 10 cases and 8,183 assertions.
+LLVM recorded execution of all 40 changed lines with counters in `src/router.cpp` and `src/router_cleanup.cpp`.
 
 ## Reproduction
 
@@ -99,6 +156,11 @@ The diagnostic build wrote the same session as #263 and reported 240,400,536 exp
 The probe also writes the session before track adjustment to `tree.ses`.
 Only the diagnostic build uses this patch.
 
+For the 4-worker replay, use `ef5d5c3e`.
+Apply only the `src/router.cpp` part of the patch with `git apply --unidiff-zero --include=src/router.cpp`.
+Build the router.
+Add `--threads 4` to the command above.
+
 Use KiCad 10.0.9 Python for the next command.
 Use the benchmark directory with the stripped board, DSN, SES and routed board.
 Include the route report, gap report and both DRC reports.
@@ -107,3 +169,6 @@ The optional second argument checks the pad groups against the tree after via re
 ```text
 python trace.py BENCHMARK_DIRECTORY tree.txt
 ```
+
+Use `after-tree.txt` for the corrected session.
+The intermediate session gives an error after the script prints the unmatched pad.

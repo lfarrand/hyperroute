@@ -21,13 +21,25 @@ def point(p):
     return [p.x / 1e6, p.y / 1e6]
 
 
-def tree_groups(path):
-    """Join pads and paths only at common grid nodes. The layer is part of each node."""
+def tree_groups(path, vias):
+    """Include every layer of each through via in the four-layer Glasgow tree."""
     tree = path.read_text(encoding="utf-8").split("after layer-change reroute ")[1]
     groups = []
+    transitions = []
     for line in tree.partition("\nafter ")[0].splitlines()[1:]:
-        kind, name, *nodes = line.split()
-        nodes = set(nodes)
+        kind, name, *points = line.split()
+        nodes = set(points)
+        if kind == "conn":
+            for a, b in zip(points, points[1:]):
+                layer, xy = a.split(":")
+                other, end = b.split(":")
+                if layer == other:
+                    continue
+                if xy != end:
+                    raise ValueError("A layer change moved the via center.")
+                x, y = map(int, xy.split(","))
+                transitions.append([[x / 1000, -y / 1000], "F.Cu", "B.Cu"])
+                nodes.update(f"{l}:{xy}" for l in range(4))
         pads = {name} if kind == "pad" else set()
         for old in groups.copy():
             if nodes & old[0]:
@@ -35,6 +47,8 @@ def tree_groups(path):
                 pads.update(old[1])
                 groups.remove(old)
         groups.append((nodes, pads))
+    if sorted(transitions) != vias:
+        raise ValueError("The tree and KiCad disagree on via positions or spans.")
     return sorted(sorted(pads) for _, pads in groups)
 
 
@@ -157,7 +171,7 @@ def trace(folder):
 if __name__ == "__main__":
     report = trace(Path(sys.argv[1]))
     if len(sys.argv) > 2:
-        if tree_groups(Path(sys.argv[2])) != [g["pads"] for g in report["imported"]["groups"]]:
+        if tree_groups(Path(sys.argv[2]), report["imported"]["vias"]) != [g["pads"] for g in report["imported"]["groups"]]:
             raise ValueError("The route tree and KiCad disagree on the groups.")
     print(json.dumps(report, indent=1))
     isolated = sorted(g["pads"][0] for g in report["imported"]["groups"] if len(g["pads"]) == 1)
