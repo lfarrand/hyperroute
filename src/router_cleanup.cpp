@@ -4831,17 +4831,20 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
         const double saved_via_cost = via_cost_;
         via_cost_ = saved_via_cost * 3;
         int improved = 0, vias_removed = 0;
-        std::vector<int> cand;
-        std::vector<std::pair<int, double>> old_vl;
+        std::vector<int> all_cand;
+        std::vector<std::pair<int, double>> old_vl(states_.size());  // by net
         for (int n : order) {
             const NetState& st = states_[n];
             if (st.conns.empty() || conflicts(n) > 0) continue;
             auto vl = via_len(n);
             if (vl.first == 0) continue;
-            cand.push_back(n);
-            old_vl.push_back(vl);
+            all_cand.push_back(n);
+            old_vl[static_cast<std::size_t>(n)] = vl;
         }
-        if (!cand.empty() && !out_of_time()) {
+        // One wave, or one for each group of soft keep-away partners (soft_keep_away_groups).
+        for (const std::vector<int>& cand : soft_keep_away_groups(all_cand)) {
+            if (out_of_time()) break;
+            if (test_wave_hook_) test_wave_hook_("cleanup", cand);
             ++phase_open_.batches;
             phase_open_.batched_nets += static_cast<int>(cand.size());
             std::vector<NetState> old_states(cand.size());
@@ -4899,7 +4902,7 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
                 st = std::move(cand_states[k]);
                 stamp_net(n, +1);
                 auto [v1, l1] = via_len(n);
-                auto [v0, l0] = old_vl[k];
+                auto [v0, l0] = old_vl[static_cast<std::size_t>(n)];
                 const bool better = v1 < v0 || (v1 == v0 && l1 < l0 - 1e-9);
                 if (!better || introduced_conflicts(n, net_conflicts_)) {
                     stamp_net(n, -1);
