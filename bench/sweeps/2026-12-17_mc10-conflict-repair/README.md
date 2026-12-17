@@ -1,10 +1,55 @@
 # Item 82, MC10 Track B
 
-KiCad 10.0.9 found no new DRC violations on the first 28 boards.
-The router gained one connection each on `StickHub` and `fb_t2q_human`.
-All 28 DSN files match the ledger after removal of the export path.
+KiCad 10.0.9 found zero new DRC violations on all 29 boards.
+The option raised the total from 6,735 to 6,737 of 7,523 connections.
+The eight demos gained one connection on `StickHub` and reached 2,804 of 2,835.
+The 21 KRT boards gained one on `fb_t2q_human` and reached 3,933 of 4,688.
+No board lost a connection. The other 27 sessions match the ledger byte for byte.
+
+All 29 DSN files match the ledger after removal of the export path.
 The routing expansion counts agree after exclusion of the diagnostic and joint repair phases.
-The last board check and the last single-thread replays remain open.
+The 19 controls without joint repair match the ledger sessions.
+These controls include both boards with new routes.
+
+The pass tried 150 targets and found 18 zones on ten boards.
+The solver used 372 candidates, 72 minimal UNSAT cores and 267 decisions.
+It found two complete assignments. Both passed certification.
+The pass used 1,514 searches with 17,470,526 fine expansions and 89,106 coarse expansions.
+The table shows fine expansions for joint repair only.
+
+The first 18 single-thread replays matched the eight-thread results. The other replays remain open.
+
+| Board | Ledger | With repair | Zones | Commits | Repair expansions | New DRC | 1t = 8t |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ecc83-pp` | 20 | 20/20 | 0 | 0 | 0 | 0 | yes |
+| `interf_u` | 198 | 198/200 | 1 | 0 | 1,572,785 | 0 | yes |
+| `pic_programmer` | 125 | 125/125 | 0 | 0 | 0 | 0 | yes |
+| `StickHub` | 222 | 223/226 | 3 | 1 | 724,626 | 0 | yes |
+| `multichannel_mixer-unrouted` | 160 | 160/160 | 0 | 0 | 0 | 0 | yes |
+| `complex_hierarchy` | 112 | 112/112 | 0 | 0 | 0 | 0 | yes |
+| `kit-dev-coldfire-xilinx_5213` | 534 | 534/534 | 0 | 0 | 0 | 0 | pending |
+| `video` | 1432 | 1432/1458 | 2 | 0 | 2,000,000 | 0 | pending |
+| `cap_chain` | 4 | 4/4 | 0 | 0 | 0 | 0 | yes |
+| `esp_prog` | 45 | 45/46 | 0 | 0 | 0 | 0 | yes |
+| `fb_t2q_fresh` | 115 | 115/139 | 2 | 0 | 2,000,000 | 0 | pending |
+| `fb_t2q_human` | 118 | 119/139 | 2 | 1 | 2,000,000 | 0 | pending |
+| `fb_t2q_pairs` | 115 | 115/139 | 2 | 0 | 2,000,000 | 0 | pending |
+| `fb_t2q_pairs2` | 118 | 118/139 | 1 | 0 | 2,000,000 | 0 | pending |
+| `flat_hierarchy` | 127 | 127/127 | 0 | 0 | 0 | 0 | yes |
+| `glasgow_revC` | 742 | 742/811 | 1 | 0 | 503,621 | 0 | pending |
+| `haasoscope_pro_max_test` | 334 | 334/544 | 0 | 0 | 1,920,000 | 0 | pending |
+| `lvds_converter_dualclk` | 54 | 54/54 | 0 | 0 | 0 | 0 | yes |
+| `orangecrab_ext_pll` | 547 | 547/735 | 3 | 0 | 566,059 | 0 | pending |
+| `qfn_csi_underpad_diff` | 4 | 4/4 | 0 | 0 | 0 | 0 | yes |
+| `qfn_diffpair_escape` | 1 | 1/1 | 0 | 0 | 0 | 0 | yes |
+| `qfn_interior_pads` | 3 | 3/3 | 0 | 0 | 0 | 0 | yes |
+| `qfn_underpad_coupling` | 0 | 0/0 | 0 | 0 | 0 | 0 | yes |
+| `rp2350_fpga_eensy_prePlane` | 181 | 181/227 | 0 | 0 | 183,435 | 0 | pending |
+| `sonde_u` | 66 | 66/66 | 0 | 0 | 0 | 0 | yes |
+| `splitflap_driver` | 201 | 201/201 | 0 | 0 | 0 | 0 | yes |
+| `tigard` | 290 | 290/290 | 0 | 0 | 0 | 0 | yes |
+| `ulx3s` | 689 | 689/827 | 1 | 0 | 2,000,000 | 0 | pending |
+| `watchy` | 178 | 178/192 | 0 | 0 | 0 | 0 | yes |
 
 ## StickHub
 
