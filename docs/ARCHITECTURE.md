@@ -126,6 +126,19 @@ an origin offset that puts the most pad centres on grid points. That way the cha
 2.54 mm pins lands on a grid line. Nodes are `(layer, x, y)`; moves are 8 octilinear
 neighbours plus a through via to any other layer.
 
+**Pour cover (item 98).** The CLI measures the input pours before the router adds planes.
+The sweep divides the board at polygon vertices and edge intersections.
+The width of each interval changes linearly between cuts. Its midpoint width times its height gives its area.
+The board outlines use the even-odd rule. Each pour has its own windows.
+The sweep counts an area once per layer if one or more pours cover it.
+For round cutouts, the sweep uses 256 chords per quarter circle.
+
+The CLI marks only inner layers with a cover fraction of at least 0.8.
+`PolicyContext::build` applies a multiplier of 3 before it applies the compiled and manual costs.
+`GridRouter::build_dir_steps` and the A* heuristic use the same policy as `--layer-cost`.
+The report compares the lengths of new track segments in the two route results before session conversion.
+The reference route cannot write a session or change the live view.
+
 **Clearance model.** Every rule is enforced with no reliance on DRC afterwards:
 
 - *Static obstacles* (pads, keepouts, existing copper, board edge) are stamped per layer at
