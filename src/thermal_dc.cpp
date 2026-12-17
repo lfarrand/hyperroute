@@ -11,6 +11,7 @@
 #include <limits>
 #include <locale>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <queue>
 #include <set>
@@ -34,6 +35,7 @@ constexpr std::uint8_t kPrimTrack = 1u << 0;
 constexpr std::uint8_t kPrimPour = 1u << 1;
 constexpr std::uint8_t kPrimPad = 1u << 2;
 constexpr std::uint8_t kPrimVia = 1u << 3;
+constexpr std::uint8_t kTrackJunction = 1u << 4;
 
 bool is_finite_pos(double v) { return std::isfinite(v) && v > 0.0; }
 bool is_finite_nonneg(double v) { return std::isfinite(v) && v >= 0.0; }
@@ -216,6 +218,15 @@ bool validate_board_and_build_grid(
         out_error = "cell_size_um must be finite and positive";
         return false;
     }
+    if (opt.cancelled && opt.cancelled()) {
+        out_error = "solver canceled";
+        return false;
+    }
+    if (opt.max_pcg_iters < 1 || !is_finite_nonneg(opt.pcg_rtol) ||
+        !is_finite_nonneg(opt.pcg_atol)) {
+        out_error = "invalid PCG tolerance or iteration limit";
+        return false;
+    }
     if (opt.max_cells_per_layer <= 0) {
         out_error = "max_cells_per_layer must be positive";
         return false;
@@ -234,6 +245,10 @@ bool validate_board_and_build_grid(
     }
 
     double cs = opt.cell_size_um;
+    if (lx / cs > std::numeric_limits<int>::max() || ly / cs > std::numeric_limits<int>::max()) {
+        out_error = "grid dimension exceeds the index limit";
+        return false;
+    }
     int nx = std::max(1, static_cast<int>(std::llround(lx / cs)));
     int ny = std::max(1, static_cast<int>(std::llround(ly / cs)));
     if (static_cast<std::int64_t>(nx) * static_cast<std::int64_t>(ny) > opt.max_cells_per_layer) {
@@ -259,6 +274,10 @@ bool validate_board_and_build_grid(
         }
     }
 
+    if (static_cast<std::int64_t>(nx) * ny > std::numeric_limits<int>::max() / L) {
+        out_error = "grid size exceeds the index limit";
+        return false;
+    }
     out_grid.domain_um = dom;
     out_grid.cell_size_um = cs;
     out_grid.nx = nx;
@@ -430,6 +449,7 @@ RasterizedCopper rasterize_copper(
                     submask[idx] |= m;
                     out.prim_mask[idx] |= kPrimTrack;
                     if (out.track_idx[idx] < 0) out.track_idx[idx] = static_cast<int>(ti);
+                    else out.prim_mask[idx] |= kTrackJunction;
                 } else {
                     const Box cell_box{
                         grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um,
@@ -441,6 +461,7 @@ RasterizedCopper rasterize_copper(
                         min_fill[idx] = std::max(min_fill[idx], thin_floor);
                         out.prim_mask[idx] |= kPrimTrack;
                         if (out.track_idx[idx] < 0) out.track_idx[idx] = static_cast<int>(ti);
+                        else out.prim_mask[idx] |= kTrackJunction;
                     }
                 }
             }
@@ -586,6 +607,8 @@ struct PcgResult {
     int iters = 0;
     double rel_residual = 0.0;
     bool converged = false;
+    int levels = 0;
+    bool cancelled = false;
 };
 
 CsrMatrix build_spd_csr(
@@ -637,7 +660,7 @@ CsrMatrix build_spd_csr(
     for (std::size_t i = 0; i < n; ++i) {
         auto& r = rows[i];
         r.push_back({i, diag[i]});
-        std::sort(r.begin(), r.end(), [](const RowEntry& a, const RowEntry& b) {
+        std::stable_sort(r.begin(), r.end(), [](const RowEntry& a, const RowEntry& b) {
             return a.col < b.col;
         });
         // Merge duplicate columns deterministically.
@@ -687,50 +710,131 @@ double vec_dot(const std::vector<double>& a, const std::vector<double>& b) {
     return sum;
 }
 
-PcgResult solve_pcg_jacobi(
-    const CsrMatrix& A,
-    const std::vector<double>& b,
-    std::vector<double>& x,
-    int max_iters,
-    double rtol,
-    double atol) {
+// Each aggregate contains the active cells of one 2 x 2 square on one layer.
+// P copies one correction to those cells. P^T adds their residuals.
+// Opposite Gauss-Seidel sweeps keep the V-cycle symmetric for PCG.
+struct GridCycle {
+    CsrMatrix coarse;
+    std::vector<std::size_t> parent;
+    std::vector<double> rhs, error;
+    std::unique_ptr<GridCycle> next;
+
+    int build(const CsrMatrix& a, std::size_t nx, std::size_t ny, std::size_t layers,
+              const std::vector<std::size_t>* cells, const ThermalDcOptions& opt) {
+        if (opt.cancelled && opt.cancelled()) return 0;
+        if (a.n <= 16 || (nx == 1 && ny == 1)) return 1;
+        const auto cx = (nx + 1) / 2, cy = (ny + 1) / 2;
+        std::vector<std::size_t> index(cx * cy * layers, a.n), ids;
+        parent.resize(a.n, a.n);
+        for (std::size_t i = 0; i < a.n; ++i) {
+            // The first sweep solves isolated rows and fixed values exactly.
+            if (a.row_ptr[i + 1] - a.row_ptr[i] == 1) continue;
+            const auto g = cells ? (*cells)[i] : i;
+            const auto id = (g / (nx * ny) * cy + g / nx % ny / 2) * cx + g % nx / 2;
+            if (index[id] == a.n) {
+                index[id] = ids.size();
+                ids.push_back(id);
+            }
+            parent[i] = index[id];
+        }
+        if (ids.empty()) return 1;
+
+        // Assemble P^T A P. Internal edges cancel. Keep the shunt to ground.
+        const auto n = ids.size();
+        std::vector<double> shunt(n);
+        std::vector<SymEdge> edges;
+        for (std::size_t i = 0; i < a.n; ++i) {
+            if (parent[i] == a.n) continue;
+            double sum = 0.0;
+            for (auto k = a.row_ptr[i]; k < a.row_ptr[i + 1]; ++k) {
+                const auto j = a.col_idx[k];
+                sum += a.values[k];
+                if (i < j && parent[i] != parent[j])
+                    edges.push_back({parent[i], parent[j], -a.values[k]});
+            }
+            shunt[parent[i]] += std::max(0.0, sum);
+        }
+        rhs.resize(n);
+        error.resize(n);
+        coarse = build_spd_csr(n, edges, shunt, std::vector<std::uint8_t>(n), error, rhs);
+        next = std::make_unique<GridCycle>();
+        const int depth = next->build(coarse, cx, cy, layers, &ids, opt);
+        return depth == 0 ? 0 : depth + 1;
+    }
+
+    void apply(const CsrMatrix& a, const std::vector<double>& b, std::vector<double>& x) {
+        std::fill(x.begin(), x.end(), 0.0);
+        auto residual = [&](std::size_t i) {
+            double r = b[i];
+            for (auto k = a.row_ptr[i]; k < a.row_ptr[i + 1]; ++k)
+                r -= a.values[k] * x[a.col_idx[k]];
+            return r;
+        };
+        for (std::size_t i = 0; i < a.n; ++i) x[i] += residual(i) / a.diag[i];
+        if (next) {
+            std::fill(rhs.begin(), rhs.end(), 0.0);
+            for (std::size_t i = 0; i < a.n; ++i)
+                if (parent[i] != a.n) rhs[parent[i]] += residual(i);
+            next->apply(coarse, rhs, error);
+            for (std::size_t i = 0; i < a.n; ++i)
+                if (parent[i] != a.n) x[i] += error[parent[i]];
+        }
+        for (std::size_t i = a.n; i-- > 0;) x[i] += residual(i) / a.diag[i];
+    }
+};
+
+PcgResult solve_pcg(const CsrMatrix& A, const std::vector<double>& b, std::vector<double>& x,
+                    const ThermalDcOptions& opt, const GridSpec& grid,
+                    const std::vector<std::size_t>* cells = nullptr) {
     const std::size_t n = A.n;
-    if (x.size() != n) x.assign(n, 0.0);
-
-    std::vector<double> inv_diag(n, 1.0);
-    for (std::size_t i = 0; i < n; ++i) {
-        inv_diag[i] = (A.diag[i] > 0.0) ? (1.0 / A.diag[i]) : 1.0;
-    }
-
-    std::vector<double> r(n, 0.0);
-    std::vector<double> z(n, 0.0);
-    std::vector<double> p(n, 0.0);
-    std::vector<double> Ap(n, 0.0);
-
-    spmv(A, x, Ap);
-    for (std::size_t i = 0; i < n; ++i) {
-        r[i] = b[i] - Ap[i];
-    }
-
+    std::vector<double> r(n), z(n), p(n), Ap(n);
     const double bnorm = std::sqrt(vec_dot(b, b));
-    double rnorm = std::sqrt(vec_dot(r, r));
-    const double tol = rtol * bnorm + atol;
+    const double tol = opt.pcg_rtol * bnorm + opt.pcg_atol;
+    auto true_norm = [&] {
+        spmv(A, x, Ap);
+        for (std::size_t i = 0; i < n; ++i) r[i] = b[i] - Ap[i];
+        return std::sqrt(vec_dot(r, r));
+    };
+    double rnorm = true_norm();
+    int levels = 0;
+    auto result = [&](int iters, bool cancelled = false) {
+        const double rel = bnorm > 0.0 ? rnorm / bnorm : rnorm;
+        return PcgResult{iters, rel, !cancelled && std::isfinite(tol) && std::isfinite(rel) &&
+                         rnorm <= tol, levels, cancelled};
+    };
+    if (!std::isfinite(tol) || !std::isfinite(rnorm) || rnorm <= tol) return result(0);
 
-    if (rnorm <= tol) {
-        return {0, bnorm > 0.0 ? (rnorm / bnorm) : 0.0, true};
+    GridCycle cycle;
+    std::vector<double> inv_diag;
+    if (opt.geometric_multigrid) {
+        levels = cycle.build(A, grid.nx, grid.ny, grid.num_layers, cells, opt);
+        if (!levels) return result(0, true);
+    } else {
+        inv_diag.resize(n);
+        for (std::size_t i = 0; i < n; ++i) inv_diag[i] = 1.0 / A.diag[i];
     }
 
-    for (std::size_t i = 0; i < n; ++i) {
-        z[i] = inv_diag[i] * r[i];
-        p[i] = z[i];
-    }
-    double rz = vec_dot(r, z);
-
-    for (int iter = 1; iter <= max_iters; ++iter) {
+    bool restart = true;
+    double rz = 0.0;
+    for (int iter = 0; iter < opt.max_pcg_iters; ++iter) {
+        if (opt.cancelled && opt.cancelled()) {
+            rnorm = true_norm();
+            return result(iter, true);
+        }
+        if (levels) cycle.apply(A, r, z);
+        else for (std::size_t i = 0; i < n; ++i) z[i] = inv_diag[i] * r[i];
+        const double prev = rz;
+        rz = vec_dot(r, z);
+        if (restart) p = z;
+        else {
+            const double beta = rz / prev;
+            for (std::size_t i = 0; i < n; ++i) p[i] = z[i] + beta * p[i];
+        }
         spmv(A, p, Ap);
         const double pAp = vec_dot(p, Ap);
-        if (!(pAp > 0.0) || !std::isfinite(pAp)) {
-            return {iter, bnorm > 0.0 ? (rnorm / bnorm) : rnorm, false};
+        if (!is_finite_pos(pAp) || !is_finite_pos(rz)) {
+            rnorm = true_norm();
+            return result(iter);
         }
         const double alpha = rz / pAp;
         for (std::size_t i = 0; i < n; ++i) {
@@ -738,23 +842,15 @@ PcgResult solve_pcg_jacobi(
             r[i] -= alpha * Ap[i];
         }
         rnorm = std::sqrt(vec_dot(r, r));
-        if (rnorm <= tol) {
-            return {iter, bnorm > 0.0 ? (rnorm / bnorm) : 0.0, true};
+        // Roundoff can make the recursive residual too small. Restart from b - Ax.
+        restart = rnorm <= tol || !std::isfinite(rnorm);
+        if (restart) {
+            rnorm = true_norm();
+            if (rnorm <= tol || !std::isfinite(rnorm)) return result(iter + 1);
         }
-        for (std::size_t i = 0; i < n; ++i) {
-            z[i] = inv_diag[i] * r[i];
-        }
-        const double rz_new = vec_dot(r, z);
-        if (!std::isfinite(rz_new) || rz == 0.0) {
-            return {iter, bnorm > 0.0 ? (rnorm / bnorm) : rnorm, false};
-        }
-        const double beta = rz_new / rz;
-        for (std::size_t i = 0; i < n; ++i) {
-            p[i] = z[i] + beta * p[i];
-        }
-        rz = rz_new;
     }
-    return {max_iters, bnorm > 0.0 ? (rnorm / bnorm) : rnorm, false};
+    rnorm = true_norm();
+    return result(opt.max_pcg_iters);
 }
 
 // ---------------------------------------------------------------------------
@@ -787,7 +883,7 @@ class DinicGraph {
         adj_[static_cast<std::size_t>(v)].push_back({u, rv, cap});
     }
 
-    std::int64_t max_flow(int s, int t) {
+    std::optional<std::int64_t> max_flow(int s, int t, const ThermalDcOptions& opt) {
         const std::size_t n = adj_.size();
         std::vector<int> level(n, -1);
         std::vector<std::size_t> ptr(n, 0);
@@ -805,6 +901,7 @@ class DinicGraph {
         std::int64_t total_flow = 0;
 
         while (true) {
+            if (opt.cancelled && opt.cancelled()) return std::nullopt;
             std::fill(level.begin(), level.end(), -1);
             std::size_t qh = 0, qt = 0;
             level[static_cast<std::size_t>(s)] = 0;
@@ -937,10 +1034,23 @@ DcNetSolveResult solve_dc_net_impl(
         return res;
     }
 
+    if (cell_temp_c && std::any_of(cell_temp_c->begin(), cell_temp_c->end(),
+                                   [](double v) { return !std::isfinite(v); })) {
+        res.error = "non-finite cell temperature";
+        return res;
+    }
+    if (!is_finite_nonneg(opt.current_imbalance_tol_a)) {
+        res.error = "invalid current balance tolerance";
+        return res;
+    }
     // Collect currents for this net.
     std::vector<NetPadCurrent> net_currents;
     for (const auto& pc : board.pad_currents) {
         if (pc.net == net_name) {
+            if (pc.fixed_voltage_v && !std::isfinite(*pc.fixed_voltage_v)) {
+                res.error = "non-finite pad voltage";
+                return res;
+            }
             if (!std::isfinite(pc.current_a)) {
                 res.error = "non-finite pad current on net " + std::string(net_name);
                 return res;
@@ -1004,6 +1114,10 @@ DcNetSolveResult solve_dc_net_impl(
         if (nc.fixed_voltage_v.has_value()) any_fixed_voltage = true;
     }
 
+    if (!std::isfinite(sum_current) || !std::isfinite(pos_current)) {
+        res.error = "non-finite total current";
+        return res;
+    }
     res.total_current_a = pos_current;
     res.current_imbalance_a = sum_current;
 
@@ -1232,11 +1346,12 @@ DcNetSolveResult solve_dc_net_impl(
         if (dir_mask[i] != 0u) v_act[i] = dir_val[i];
     }
 
-    const PcgResult pcg = solve_pcg_jacobi(A, rhs, v_act, opt.max_pcg_iters, opt.pcg_rtol, opt.pcg_atol);
+    const PcgResult pcg = solve_pcg(A, rhs, v_act, opt, grid, &act_to_grid);
     res.pcg_iters = pcg.iters;
     res.pcg_rel_residual = pcg.rel_residual;
+    res.multigrid_levels = pcg.levels;
     if (!pcg.converged) {
-        res.error = "DC PCG solver failed to converge on net " + std::string(net_name);
+        res.error = pcg.cancelled ? "solver canceled" : "DC PCG solver failed to converge on net " + std::string(net_name);
         return res;
     }
     if (warm_active_v != nullptr) {
@@ -1409,6 +1524,11 @@ DcNetSolveResult solve_dc_net_impl(
         }
     }
 
+    if (!std::isfinite(total_joule) || !std::isfinite(res.effective_resistance_ohm) ||
+        !std::isfinite(max_j)) {
+        res.error = "non-finite DC result";
+        return res;
+    }
     res.max_current_density_a_mm2 = max_j;
     res.max_j_pos_um = max_j_pos;
     res.max_j_layer = max_j_layer;
@@ -1418,6 +1538,7 @@ DcNetSolveResult solve_dc_net_impl(
 }
 
 struct ThermalSystemCache {
+    std::vector<std::uint8_t> in_board;
     CsrMatrix A;
     std::vector<SymEdge> edges;
     std::vector<double> g_conv_top;
@@ -1546,6 +1667,37 @@ bool build_thermal_system(
         }
     }
 
+    const auto plane = static_cast<std::size_t>(nx) * ny;
+    if (!board.thermal_outline_um.empty() || !board.thermal_cutouts_um.empty()) {
+        auto valid_polygon = [](const std::vector<Vec2>& poly) {
+            return poly.size() >= 3 && std::all_of(poly.begin(), poly.end(), [](Vec2 p) {
+                return std::isfinite(p.x) && std::isfinite(p.y);
+            });
+        };
+        if (!valid_polygon(board.thermal_outline_um) ||
+            !std::all_of(board.thermal_cutouts_um.begin(), board.thermal_cutouts_um.end(), valid_polygon)) {
+            out_error = "invalid thermal boundary";
+            return false;
+        }
+        out.in_board.resize(plane);
+        for (int iy = 0; iy < ny; ++iy) {
+            for (int ix = 0; ix < nx; ++ix) {
+                const auto p = grid.cell_center_um(ix, iy);
+                bool inside = point_in_polygon(p, board.thermal_outline_um);
+                for (const auto& cut : board.thermal_cutouts_um)
+                    if (point_in_polygon(p, cut)) inside = false;
+                out.in_board[grid.cell_index(0, ix, iy)] = inside;
+            }
+        }
+        if (std::none_of(out.in_board.begin(), out.in_board.end(), [](auto v) { return v != 0; })) {
+            out_error = "no cell center is on the board";
+            return false;
+        }
+        std::erase_if(out.edges, [&](const SymEdge& e) {
+            return !out.in_board[e.u % plane] || !out.in_board[e.v % plane];
+        });
+    }
+
     // Outer-face convective film conductance to ambient.
     out.g_conv_top.assign(n_cells, 0.0);
     out.g_conv_bot.assign(n_cells, 0.0);
@@ -1565,7 +1717,10 @@ bool build_thermal_system(
     out.dir_mask.assign(n_cells, std::uint8_t{0});
     out.dir_theta.assign(n_cells, 0.0);
     for (const auto& ft : board.fixed_temps) {
-        if (ft.region_um.empty() || !std::isfinite(ft.temp_c)) continue;
+        if (ft.region_um.empty() || !std::isfinite(ft.temp_c)) {
+            out_error = "invalid fixed temperature boundary";
+            return false;
+        }
         const int l0 = (ft.layer < 0) ? 0 : std::clamp(ft.layer, 0, L - 1);
         const int l1 = (ft.layer < 0) ? (L - 1) : std::clamp(ft.layer, 0, L - 1);
         for (int l = l0; l <= l1; ++l) {
@@ -1578,6 +1733,16 @@ bool build_thermal_system(
                     }
                 }
             }
+        }
+    }
+
+    // Retain full grid indices. Isolate each exterior cell at ambient temperature.
+    if (!out.in_board.empty()) {
+        for (std::size_t i = 0; i < n_cells; ++i) {
+            if (out.in_board[i % plane]) continue;
+            out.dir_mask[i] = 1;
+            out.dir_theta[i] = 0;
+            out.g_conv_top[i] = out.g_conv_bot[i] = 0;
         }
     }
 
@@ -1607,12 +1772,17 @@ bool build_thermal_system(
                 const double cy1 = cy0 + grid.dy_um;
                 const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
                 const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0) {
+                if (ox > 0.0 && oy > 0.0 &&
+                    (out.in_board.empty() || out.in_board[grid.cell_index(0, ix, iy)])) {
                     cells.push_back(grid.cell_index(hs.layer, ix, iy));
                 }
             }
         }
         if (cells.empty()) {
+            if (!out.in_board.empty()) {
+                out_error = "heat source misses the board grid";
+                return false;
+            }
             const Vec2 c{
                 0.5 * (hs.footprint_um.x0 + hs.footprint_um.x1),
                 0.5 * (hs.footprint_um.y0 + hs.footprint_um.y1),
@@ -1649,13 +1819,22 @@ ThermalSolveResult solve_thermal_with_cache(
         return res;
     }
 
+    res.in_board = cache.in_board;
     std::vector<double> q_total(n_cells, 0.0);
     double q_in = 0.0;
     for (std::size_t i = 0; i < n_cells; ++i) {
         double qi = cache.part_power_w[i];
         if (extra_cell_power_w != nullptr) qi += (*extra_cell_power_w)[i];
+        if (qi != 0 && !cache.in_board.empty() && !cache.in_board[i % cache.in_board.size()]) {
+            res.error = "heat input outside the board";
+            return res;
+        }
         q_total[i] = qi;
         q_in += qi;
+        if (!std::isfinite(q_in)) {
+            res.error = "non-finite heat input";
+            return res;
+        }
     }
 
     // Lift Dirichlet boundary terms into RHS.
@@ -1683,12 +1862,12 @@ ThermalSolveResult solve_thermal_with_cache(
         if (cache.dir_mask[i] != 0u) theta[i] = cache.dir_theta[i];
     }
 
-    const PcgResult pcg =
-        solve_pcg_jacobi(cache.A, rhs, theta, opt.max_pcg_iters, opt.pcg_rtol, opt.pcg_atol);
+    const PcgResult pcg = solve_pcg(cache.A, rhs, theta, opt, grid);
     res.pcg_iters = pcg.iters;
     res.pcg_rel_residual = pcg.rel_residual;
+    res.multigrid_levels = pcg.levels;
     if (!pcg.converged) {
-        res.error = "thermal PCG solver failed to converge";
+        res.error = pcg.cancelled ? "solver canceled" : "thermal PCG solver failed to converge";
         return res;
     }
     if (warm_theta != nullptr) {
@@ -1712,7 +1891,12 @@ ThermalSolveResult solve_thermal_with_cache(
                 const std::size_t idx = grid.cell_index(l, ix, iy);
                 const double th = theta[idx];
                 const double tc = t_amb + th;
+                if (!std::isfinite(tc)) {
+                    res.error = "non-finite cell temperature";
+                    return res;
+                }
                 res.cell_temp_c[idx] = tc;
+                if (!cache.in_board.empty() && !cache.in_board[grid.cell_index(0, ix, iy)]) continue;
                 if (tc < min_t) min_t = tc;
                 if (tc > max_t) {
                     max_t = tc;
@@ -1751,6 +1935,10 @@ ThermalSolveResult solve_thermal_with_cache(
     res.q_conv_bot_w = q_conv_bot;
     res.q_dirichlet_w = q_dir;
     res.energy_balance_rel_err = std::abs(q_in - q_out) / std::max(std::abs(q_in), 1e-12);
+    if (!std::isfinite(res.energy_balance_rel_err)) {
+        res.error = "non-finite heat balance";
+        return res;
+    }
     res.ok = true;
     return res;
 }
@@ -2076,6 +2264,21 @@ double ThermalSolveResult::sample_temp_c(int layer, Vec2 pos_um) const {
     const int iy1 = std::min(iy0 + 1, assumptions.ny - 1);
     const double tx = cx - static_cast<double>(ix0);
     const double ty = cy - static_cast<double>(iy0);
+    if (!in_board.empty()) {
+        // Renormalize the weights near an insulated edge.
+        double sum = 0, weight = 0;
+        auto add = [&](int x, int y, double w) {
+            if (in_board[static_cast<std::size_t>(y) * assumptions.nx + x]) {
+                sum += w * temp_at(layer, x, y);
+                weight += w;
+            }
+        };
+        add(ix0, iy0, (1 - tx) * (1 - ty));
+        add(ix1, iy0, tx * (1 - ty));
+        add(ix0, iy1, (1 - tx) * ty);
+        add(ix1, iy1, tx * ty);
+        return weight > 0 ? sum / weight : assumptions.ambient_c;
+    }
     const double t00 = temp_at(layer, ix0, iy0);
     const double t10 = temp_at(layer, ix1, iy0);
     const double t01 = temp_at(layer, ix0, iy1);
@@ -2350,6 +2553,18 @@ BottleneckResult find_current_bottleneck(
         return {BottleneckPrimitiveKind::Unknown, ""};
     };
 
+    // Project the cut face onto the normal section of a single 45-degree track.
+    // Keep the full face at pads, pours, vias and junctions.
+    auto projection = [&](std::size_t a, std::size_t b) {
+        if (!opt.project_diagonal_tracks || rc.prim_mask[a] != kPrimTrack ||
+            rc.prim_mask[b] != kPrimTrack || rc.track_idx[a] != rc.track_idx[b] ||
+            rc.track_idx[a] < 0) return 1.0;
+        const auto& tr = board.tracks[static_cast<std::size_t>(rc.track_idx[a])];
+        const auto d = tr.end_um - tr.start_um;
+        return std::abs(d.x) > kZeroGap && std::abs(std::abs(d.x) - std::abs(d.y)) <= kZeroGap
+                   ? 1.0 / std::sqrt(2.0) : 1.0;
+    };
+
     const int nx = grid.nx;
     const int ny = grid.ny;
     for (int l = 0; l < L; ++l) {
@@ -2366,7 +2581,7 @@ BottleneckResult find_current_bottleneck(
                     if (n1 >= 0) {
                         const double f1 = rc.fill[g1];
                         const double f_face = (2.0 * f0 * f1) / (f0 + f1);
-                        const double cap_mm2 = (f_face * grid.dy_um * t_um) * kUm2ToMm2;
+                        const double cap_mm2 = (f_face * grid.dy_um * t_um) * kUm2ToMm2 * projection(g0, g1);
                         const std::int64_t cap_q = mm2_to_cap(cap_mm2);
                         if (cap_q > 0) {
                             graph.add_undirected(n0, n1, cap_q);
@@ -2385,7 +2600,7 @@ BottleneckResult find_current_bottleneck(
                     if (n1 >= 0) {
                         const double f1 = rc.fill[g1];
                         const double f_face = (2.0 * f0 * f1) / (f0 + f1);
-                        const double cap_mm2 = (f_face * grid.dx_um * t_um) * kUm2ToMm2;
+                        const double cap_mm2 = (f_face * grid.dx_um * t_um) * kUm2ToMm2 * projection(g0, g1);
                         const std::int64_t cap_q = mm2_to_cap(cap_mm2);
                         if (cap_q > 0) {
                             graph.add_undirected(n0, n1, cap_q);
@@ -2447,7 +2662,12 @@ BottleneckResult find_current_bottleneck(
         return res;
     }
 
-    const std::int64_t flow_q = graph.max_flow(super_s, super_t);
+    const auto flow = graph.max_flow(super_s, super_t, opt);
+    if (!flow) {
+        res.error = "solver canceled";
+        return res;
+    }
+    const std::int64_t flow_q = *flow;
     res.ok = true;
     if (flow_q <= 0) {
         res.connected = false;
@@ -2600,6 +2820,10 @@ ThermalDcReport solve_coupled_thermal_dc(
     ThermalDcReport rep;
     rep.disclaimer = kThermalDcDisclaimer;
     rep.materials = cited_material_table(board.materials);
+    rep.max_pcg_iters = opt.max_pcg_iters;
+    rep.max_coupling_iters = opt.max_coupling_iters;
+    rep.geometric_multigrid = opt.geometric_multigrid;
+    rep.project_diagonal_tracks = opt.project_diagonal_tracks;
 
     GridSpec grid;
     std::string err;
@@ -2629,75 +2853,76 @@ ThermalDcReport solve_coupled_thermal_dc(
     std::vector<DcNetSolveResult> last_dc(active_nets.size());
     ThermalSolveResult last_th;
 
-    const int max_c_iters = std::max(1, opt.max_coupling_iters);
-    bool converged = false;
-    double last_delta_c = 0.0;
-    int iters_done = 0;
-
-    for (int iter = 1; iter <= max_c_iters; ++iter) {
-        iters_done = iter;
-        std::vector<double> total_joule_grid(n_cells, 0.0);
-        for (std::size_t ni = 0; ni < active_nets.size(); ++ni) {
-            last_dc[ni] = solve_dc_net_impl(
-                board, grid, active_nets[ni], opt, &cur_temp_c, &warm_dc_v[ni]);
-            if (!last_dc[ni].ok) {
-                rep.error = last_dc[ni].error;
-                return rep;
-            }
-            for (std::size_t c = 0; c < n_cells; ++c) {
-                total_joule_grid[c] += last_dc[ni].cell_joule_w[c];
-            }
-        }
-
-        last_th = solve_thermal_with_cache(
-            board, grid, thermal_cache, opt, &total_joule_grid, &warm_theta);
-        if (!last_th.ok) {
-            rep.error = last_th.error;
-            return rep;
-        }
-
-        double max_diff = 0.0;
-        for (std::size_t c = 0; c < n_cells; ++c) {
-            const double d = std::abs(last_th.cell_temp_c[c] - cur_temp_c[c]);
-            if (d > max_diff) max_diff = d;
-        }
-        cur_temp_c = last_th.cell_temp_c;
-        last_delta_c = max_diff;
-
-        if (!std::isfinite(last_th.max_temp_c) || last_th.max_temp_c > 1500.0) {
-            rep.error = "coupled electro-thermal iteration diverged (thermal runaway > 1500 C)";
-            return rep;
-        }
-        if (active_nets.empty() || max_diff <= opt.coupling_tol_c) {
-            converged = true;
-            break;
-        }
+    if (opt.max_coupling_iters < 1 || !is_finite_nonneg(opt.coupling_tol_c)) {
+        rep.error = "invalid coupling tolerance or iteration limit";
+        return rep;
     }
-
-    // Final DC re-evaluation at the converged temperature field so R(T), dV(T), P_J(T) are
-    // mutually self-consistent with final T.
     double q_joule = 0.0;
-    if (!active_nets.empty()) {
+    auto solve_step = [&] {
+        q_joule = 0.0;
         std::vector<double> total_joule_grid(n_cells, 0.0);
         for (std::size_t ni = 0; ni < active_nets.size(); ++ni) {
             last_dc[ni] = solve_dc_net_impl(
                 board, grid, active_nets[ni], opt, &cur_temp_c, &warm_dc_v[ni]);
             if (!last_dc[ni].ok) {
                 rep.error = last_dc[ni].error;
-                return rep;
+                last_dc.resize(ni + 1);
+                return false;
             }
             q_joule += last_dc[ni].total_joule_w;
             for (std::size_t c = 0; c < n_cells; ++c) {
                 total_joule_grid[c] += last_dc[ni].cell_joule_w[c];
             }
         }
+
         last_th = solve_thermal_with_cache(
             board, grid, thermal_cache, opt, &total_joule_grid, &warm_theta);
         if (!last_th.ok) {
             rep.error = last_th.error;
-            return rep;
+            return false;
+        }
+        rep.final_coupling_delta_c = 0.0;
+        if (!active_nets.empty()) {
+            for (std::size_t c = 0; c < n_cells; ++c) {
+                const double d = std::abs(last_th.cell_temp_c[c] - cur_temp_c[c]);
+                rep.final_coupling_delta_c = std::max(rep.final_coupling_delta_c, d);
+            }
+        }
+        if (!std::isfinite(last_th.max_temp_c) || last_th.max_temp_c > 1500.0) {
+            rep.error = "coupled electro-thermal iteration diverged (thermal runaway > 1500 C)";
+            return false;
         }
         cur_temp_c = last_th.cell_temp_c;
+        return true;
+    };
+
+    for (int iter = 0; iter < opt.max_coupling_iters; ++iter) {
+        rep.coupling_iters = iter + 1;
+        if (!solve_step()) break;
+        if (rep.final_coupling_delta_c <= opt.coupling_tol_c) {
+            // Evaluate DC once more at the new temperature. Qualify this last field too.
+            if (!active_nets.empty() && !solve_step()) break;
+            if (rep.final_coupling_delta_c > opt.coupling_tol_c)
+                rep.error = "final temperature change exceeds the coupling tolerance";
+            break;
+        }
+    }
+    if (rep.error.empty() && rep.final_coupling_delta_c > opt.coupling_tol_c)
+        rep.error = "coupled solver reached the iteration limit";
+    rep.q_parts_w = thermal_cache.q_parts_w;
+    rep.q_joule_w = q_joule;
+    rep.q_in_w = last_th.q_in_w;
+    rep.q_out_w = last_th.q_out_w;
+    rep.energy_balance_rel_err = last_th.energy_balance_rel_err;
+    rep.min_temp_c = last_th.min_temp_c;
+    rep.max_temp_c = last_th.max_temp_c;
+    rep.max_rise_c = last_th.max_rise_c;
+    rep.hottest_pos_um = last_th.hottest_pos_um;
+    rep.hottest_layer = last_th.hottest_layer;
+    if (!rep.error.empty()) {
+        rep.thermal_result = std::move(last_th);
+        rep.dc_results = std::move(last_dc);
+        return rep;
     }
 
     // Per-part temperature rise summaries.
@@ -2717,7 +2942,8 @@ ThermalDcReport solve_coupled_thermal_dc(
                 const double cy1 = cy0 + grid.dy_um;
                 const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
                 const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0) {
+                if (ox > 0.0 && oy > 0.0 &&
+                    (last_th.in_board.empty() || last_th.in_board[grid.cell_index(0, ix, iy)])) {
                     const double tc = last_th.temp_at(hs.layer, ix, iy);
                     t_sum += tc;
                     if (tc > t_max) t_max = tc;
@@ -2792,35 +3018,25 @@ ThermalDcReport solve_coupled_thermal_dc(
             if (!srcs.empty() && !dsts.empty()) {
                 BottleneckResult bn =
                     find_current_bottleneck(board, dc.net, srcs, dsts, dc.total_current_a, opt);
-                if (bn.ok) {
-                    ns.min_cross_section_mm2 = bn.min_cross_section_mm2;
-                    ns.equivalent_width_um = bn.equivalent_width_um;
-                    ns.required_width_um = bn.required_width_um;
-                    ns.required_cross_section_mm2 = bn.required_cross_section_mm2;
-                    ns.estimated_ampacity_a = bn.estimated_ampacity_a;
-                    ns.bottleneck_layer = bn.bottleneck_layer;
-                    ns.bottleneck_pos_um = bn.bottleneck_pos_um;
-                    ns.bottleneck = std::move(bn);
+                if (!bn.ok) {
+                    rep.error = bn.error;
+                    return rep;
                 }
+                ns.min_cross_section_mm2 = bn.min_cross_section_mm2;
+                ns.equivalent_width_um = bn.equivalent_width_um;
+                ns.required_width_um = bn.required_width_um;
+                ns.required_cross_section_mm2 = bn.required_cross_section_mm2;
+                ns.estimated_ampacity_a = bn.estimated_ampacity_a;
+                ns.bottleneck_layer = bn.bottleneck_layer;
+                ns.bottleneck_pos_um = bn.bottleneck_pos_um;
+                ns.bottleneck = std::move(bn);
             }
         }
         rep.nets.push_back(std::move(ns));
     }
 
     rep.ok = true;
-    rep.converged = converged;
-    rep.coupling_iters = iters_done;
-    rep.final_coupling_delta_c = last_delta_c;
-    rep.q_parts_w = thermal_cache.q_parts_w;
-    rep.q_joule_w = q_joule;
-    rep.q_in_w = last_th.q_in_w;
-    rep.q_out_w = last_th.q_out_w;
-    rep.energy_balance_rel_err = last_th.energy_balance_rel_err;
-    rep.min_temp_c = last_th.min_temp_c;
-    rep.max_temp_c = last_th.max_temp_c;
-    rep.max_rise_c = last_th.max_rise_c;
-    rep.hottest_pos_um = last_th.hottest_pos_um;
-    rep.hottest_layer = last_th.hottest_layer;
+    rep.converged = true;
     rep.dc_results = std::move(last_dc);
     rep.thermal_result = std::move(last_th);
     return rep;
@@ -2875,10 +3091,24 @@ std::string ThermalDcReport::to_json() const {
 
     // Solver & convergence
     o << "  \"solver\": {\n";
+    o << "    \"max_pcg_iters\": " << max_pcg_iters << ",\n";
+    o << "    \"max_coupling_iters\": " << max_coupling_iters << ",\n";
+    o << "    \"geometric_multigrid\": " << (geometric_multigrid ? "true" : "false") << ",\n";
+    o << "    \"project_diagonal_tracks\": " << (project_diagonal_tracks ? "true" : "false") << ",\n";
+    o << "    \"thermal_multigrid_levels\": " << thermal_result.multigrid_levels << ",\n";
+    o << "    \"dc\": [";
+    for (std::size_t i = 0; i < dc_results.size(); ++i) {
+        const auto& dc = dc_results[i];
+        if (i) o << ", ";
+        o << "{\"net\": " << json_escape(dc.net) << ", \"multigrid_levels\": " << dc.multigrid_levels
+          << ", \"pcg_iters\": " << dc.pcg_iters
+          << ", \"pcg_rel_residual\": " << json_num(dc.pcg_rel_residual, 17) << "}";
+    }
+    o << "],\n";
     o << "    \"coupling_iters\": " << coupling_iters << ",\n";
     o << "    \"final_coupling_delta_c\": " << json_num(final_coupling_delta_c) << ",\n";
     o << "    \"thermal_pcg_iters\": " << thermal_result.pcg_iters << ",\n";
-    o << "    \"thermal_pcg_rel_residual\": " << json_num(thermal_result.pcg_rel_residual) << "\n";
+    o << "    \"thermal_pcg_rel_residual\": " << json_num(thermal_result.pcg_rel_residual, 17) << "\n";
     o << "  },\n";
 
     // Energy balance

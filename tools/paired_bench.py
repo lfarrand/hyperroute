@@ -52,7 +52,6 @@ import shutil
 import signal
 import sys
 import tempfile
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -62,7 +61,7 @@ import ab_bench  # noqa: E402
 import bench  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # Version 1 did not apply the refill option to DRC.
 
 RESUMABLE_MODES = ("paired", "correctness")
 ALWAYS_FRESH_MODES = ("timing", "determinism")
@@ -154,16 +153,7 @@ def _fsync_dir(directory):
 
 
 def _atomic_replace(src, dst):
-    """Replace dst with src atomically, with bounded retries on Windows transient lock errors."""
-    attempts = 5 if os.name == "nt" else 1
-    for i in range(attempts):
-        try:
-            os.replace(src, dst)
-            return
-        except PermissionError:
-            if i + 1 >= attempts:
-                raise
-            time.sleep(0.01 * (i + 1))
+    bench.retry_locked(os.replace, src, dst)
 
 
 def atomic_write_bytes(path, data):
@@ -406,7 +396,7 @@ def compute_rules_inputs(source_board_path, derived_project_rules=(), explicit_r
 
 
 def detect_kicad_build(run_cmd=kr.run_hidden):
-    """Return a deterministic KiCad build/version string from kicad-cli and/or pcbnew."""
+    """Record the CLI and, only for the legacy backend, the loaded KiCad version."""
     cli_ver = None
     try:
         proc = run_cmd(["kicad-cli", "--version"], capture_output=True, text=True, timeout=15)
@@ -416,8 +406,7 @@ def detect_kicad_build(run_cmd=kr.run_hidden):
         pass
     pcbnew_ver = None
     try:
-        import pcbnew  # type: ignore
-        ver = pcbnew.Version()
+        ver = None if kr.use_no_swig() else kr._pcbnew().Version()
         if ver:
             pcbnew_ver = str(ver).strip()
     except (ImportError, OSError, AttributeError, RuntimeError):
@@ -439,11 +428,10 @@ def make_verification_mode(
         raise ValueError(f"unsupported verify mode {verify!r}; expected one of {VERIFY_MODES}")
     if route_timeout is not None and (isinstance(route_timeout, bool) or route_timeout <= 0):
         raise ValueError(f"route_timeout must be positive or None, got {route_timeout!r}")
-    refill_val = bool(keep_pours) if refill is None else bool(refill)
     return {
         "verify": verify,
         "keep_pours": bool(keep_pours),
-        "refill": refill_val,
+        "refill": None if refill is None else bool(refill),
         "explain_unrouted": bool(explain_unrouted),
         "route_timeout": None if route_timeout is None else float(route_timeout),
     }
@@ -579,6 +567,7 @@ def canonicalize_arm_result(arm_record):
         "connections_routed": arm_record.get("connections_routed"),
         "stopped_early": arm_record.get("stopped_early"),
         "score": arm_record.get("score"),
+        **{k: arm_record[k] for k in ("refill_baseline", "refill_routed") if k in arm_record},
         "new_violations": (
             sorted(
                 arm_record["new_violations"],
@@ -781,7 +770,7 @@ class CheckpointStore:
 
         dest_parent = os.path.join(self.incomplete_dir, board_slug)
         dest_dir = self._unique_child_dir(dest_parent, attempt_id)
-        shutil.move(staging, dest_dir)
+        bench.retry_locked(shutil.move, staging, dest_dir)
         rel_dest = os.path.relpath(dest_dir, self.out_dir).replace("\\", "/")
         meta = {
             "board": board_name,
@@ -970,6 +959,7 @@ def _default_arm_runner(
             drc_router_args,
             keep_pours=verification_mode["keep_pours"],
             route_timeout=verification_mode["route_timeout"],
+            refill=verification_mode["refill"],
         )
         rc = res.get("router_exit")
         if _is_signal_exit(rc):
@@ -997,6 +987,8 @@ def _default_arm_runner(
             "connections_routed": router_rep.get("connections_routed"),
             "stopped_early": router_rep.get("stopped_early"),
             "score": res.get("score"),
+            "refill_baseline": res.get("refill_baseline"),
+            "refill_routed": res.get("refill_routed"),
             "new_violations": res.get("new_violations"),
             "copper": res.get("copper"),
             "error": err,

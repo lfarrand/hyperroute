@@ -78,7 +78,7 @@ jobs:
           cp kicad_plugin/hyperroute_ipc/*.py kicad_plugin/hyperroute_ipc/*.png kicad_plugin/hyperroute_ipc/plugin.json \
             kicad_plugin/hyperroute_ipc/requirements.txt dist/plugin/hyperroute_ipc/
           cp tools/board_fact_verify.py tools/connectivity_diff.py tools/connectivity_score.py \
-            tools/kicad_roundtrip.py tools/session_copper.py dist/plugin/hyperroute_ipc/
+            tools/kicad_noswig.py tools/kicad_roundtrip.py tools/session_copper.py dist/plugin/hyperroute_ipc/
           cp "$BIN" dist/plugin/hyperroute_ipc/bin/
           cd dist
           python -c "import shutil; shutil.make_archive('hyperroute-$TAG-${{ matrix.name }}', 'zip', 'cli'); shutil.make_archive('hyperroute-kicad-plugin-$TAG-${{ matrix.name }}', 'zip', 'plugin')"

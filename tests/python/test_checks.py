@@ -336,7 +336,7 @@ class ReleaseZips(unittest.TestCase):
         self.assertEqual([n for n in plugin if n.startswith("hyperroute_ipc/")],
                          ["hyperroute_ipc/bin/hyperroute.exe", "hyperroute_ipc/board_fact_verify.py",
                           "hyperroute_ipc/connectivity_diff.py", "hyperroute_ipc/connectivity_score.py",
-                          "hyperroute_ipc/hr_core.py", "hyperroute_ipc/kicad_roundtrip.py",
+                          "hyperroute_ipc/hr_core.py", "hyperroute_ipc/kicad_noswig.py", "hyperroute_ipc/kicad_roundtrip.py",
                           "hyperroute_ipc/plugin.json", "hyperroute_ipc/requirements.txt", "hyperroute_ipc/route_24.png",
                           "hyperroute_ipc/session_copper.py"])
         self.assertEqual(cz.expected("cli", "linux-x86_64", self.SOURCES, ipc), cz.expected("cli", "linux-x86_64", self.SOURCES))
@@ -344,7 +344,7 @@ class ReleaseZips(unittest.TestCase):
         self.assertEqual(cz.content_problems(old, "plugin", "linux-x86_64", self.SOURCES, ipc),
                          ["lacks hyperroute_ipc/bin/hyperroute, hyperroute_ipc/board_fact_verify.py, "
                           "hyperroute_ipc/connectivity_diff.py, hyperroute_ipc/connectivity_score.py, "
-                          "hyperroute_ipc/hr_core.py, hyperroute_ipc/kicad_roundtrip.py, "
+                          "hyperroute_ipc/hr_core.py, hyperroute_ipc/kicad_noswig.py, hyperroute_ipc/kicad_roundtrip.py, "
                           "hyperroute_ipc/plugin.json, hyperroute_ipc/requirements.txt, hyperroute_ipc/route_24.png, "
                           "hyperroute_ipc/session_copper.py"])
         with tempfile.TemporaryDirectory() as d:
@@ -416,11 +416,13 @@ class ReleaseZips(unittest.TestCase):
                 self.assertEqual(cz.import_problems(zf, tools),
                                  ["hyperroute/action.py imports session_copper, and the zip holds no hyperroute/session_copper.py",
                                   "hyperroute_ipc/kicad_roundtrip.py imports bench, and the zip holds no hyperroute_ipc/bench.py",
+                                  "hyperroute_ipc/kicad_roundtrip.py imports kicad_noswig, and the zip holds no "
+                                  "hyperroute_ipc/kicad_noswig.py",
                                   "hyperroute_ipc/route_preview.py imports connectivity_diff, and the zip holds no "
                                   "hyperroute_ipc/connectivity_diff.py"])
                 self.assertEqual(cz.import_problems(zf, set()), [])  # nothing of tools/ known: nothing to miss
             whole = dict(files, **{"hyperroute_ipc/connectivity_diff.py": "", "hyperroute_ipc/bench.py": "",
-                                   "hyperroute/session_copper.py": ""})
+                                   "hyperroute_ipc/kicad_noswig.py": "", "hyperroute/session_copper.py": ""})
             with zipfile.ZipFile(self._source_zip(d, whole, "whole.zip")) as zf:
                 self.assertEqual(cz.import_problems(zf, tools), [])
             bad = {"hyperroute_ipc/a.py": "def broken(:", "hyperroute_ipc/b.py": b"\xff\xfe not utf-8"}
@@ -539,6 +541,21 @@ class ReleaseZips(unittest.TestCase):
                                 "%s is in NOT_SHIPPED and no shipped file imports it: drop the entry" % module)
                 self.assertNotIn(module + ".py", cz.IPC_SHARED)
 
+    def test_ipc_score_can_read_pads_from_the_plugin_zip(self):
+        # A normal import does not load the board reader. Use only the files in the IPC folder.
+        with tempfile.TemporaryDirectory() as d:
+            plugin = os.path.join(self._repository_plugin_zip(d), "hyperroute_ipc")
+            board = os.path.join(ROOT, "bench", "corpus", "krt", "cap_chain.kicad_pcb")
+            script = ("import sys\n"
+                      "sys.path.insert(0, sys.argv[1])\n"
+                      "import connectivity_score as cs\n"
+                      "pads = cs.rt._noswig().pads(sys.argv[2])\n"
+                      "print(sum(map(len, pads.values())))\n")
+            result = cz.run_hidden([sys.executable, "-I", "-c", script, plugin, board],
+                                   capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "8")
+
     def test_the_zip_main_built_does_not_import(self):
         # What the release held before plan item 88: the IPC plugin with kicad_roundtrip.py and
         # session_copper.py alone. hr_core imports route_preview, which imports connectivity_diff
@@ -552,14 +569,15 @@ class ReleaseZips(unittest.TestCase):
             for module in ("board_fact_verify", "connectivity_diff", "connectivity_score"):
                 self.assertIn("hyperroute_ipc/pad_explain.py imports %s, and the zip holds no hyperroute_ipc/%s.py"
                               % (module, module), problems)
-            self.assertEqual(len(problems), 5, problems)  # pad_explain's three and route_preview's two
+            self.assertIn("hyperroute_ipc/kicad_roundtrip.py imports kicad_noswig, and the zip holds no "
+                          "hyperroute_ipc/kicad_noswig.py", problems)
+            self.assertEqual(len(problems), 6, problems)
             self.assertEqual(failure, "the IPC plugin does not import from the zip: ModuleNotFoundError: No module "
                                       "named 'connectivity_diff'")
-            # With the two that load with the plugin, it imports; the third waits inside a function
-            # (pad_explain.reopen_shared_finding, where the interpreter has no pcbnew), so only the
-            # reading of the files finds it.
+            # A successful import can still hide a missing module in a function.
             path = self._repository_plugin_zip(d, shared=("kicad_roundtrip.py", "session_copper.py",
-                                                           "connectivity_diff.py", "connectivity_score.py"))
+                                                           "connectivity_diff.py", "connectivity_score.py",
+                                                           "kicad_noswig.py"))
             with zipfile.ZipFile(path) as zf:
                 self.assertEqual(cz.import_problems(zf, cz.tool_modules()),
                                  ["hyperroute_ipc/pad_explain.py imports board_fact_verify, and the zip holds no "
