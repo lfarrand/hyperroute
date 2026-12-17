@@ -1099,7 +1099,7 @@ item's work can be done on a cloud machine.
 | 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | open |
 | 97 | Geometry and core test-hygiene cleanups | CI, VM | geometry, router_grid, router_internal, test_router, test_geometry, test_tools | | open |
 | 98 | Automatic track cost on poured inner layers | VM, PC | router_grid, dru_rules, CLI, README | 65, 67, 68 | open |
-| 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | open |
+| 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | in progress |
 | 100 | Net assertions from datasheet bounds | CI, VM | board_audit, audit_report, CLI, tests | 71 | open |
 | 101 | Layout reuse from a reference board | VM, PC | placer, placement_io, CLI, placement_eval | 46 | open |
 | 102 | Placement intent audit with measured values | CI, VM | region_infer, board_audit, audit_report, tests | 47, 71 | open |
@@ -8072,7 +8072,12 @@ parity for every new CLI switch.
 
 ### 99. Clearance-margin metrics and spacious-first routing stage
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-17, [PR #281](https://github.com/lfarrand/hyperroute/pull/281).** The route stage accepts
+`clearance_scale`. The routing report and the benchmark records include both ratios.
+The [checks](../bench/sweeps/2026-12-17_item99-clearance/README.md) include a replay of 29 saved sessions.
+The comparison of the two router builds on all 29 boards remains open.
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `docs/src/content/docs/concepts/routing.md`, `src/pcb/verify/metrics.ts` `clearanceMargin`) routes every stage before the last at `1.5×` the clearance rule (capped at `0.5 mm`), then routes the final stage at the rule, and reports `clearance_min_ratio` and `tight_segment_share` (the share of segments within `10%` of the rule). HyperRoute's `--clearance-margin-um` is a single fixed value and `--report` has no clearance-margin metrics.
 

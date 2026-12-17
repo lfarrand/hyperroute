@@ -1,0 +1,38 @@
+[
+  {
+    "file": "src/clearance_metrics.cpp",
+    "covered": 72,
+    "executable": 72,
+    "missing": []
+  },
+  {
+    "file": "src/cli.cpp",
+    "covered": 9,
+    "executable": 9,
+    "missing": []
+  },
+  {
+    "file": "src/dru_rules.cpp",
+    "covered": 9,
+    "executable": 9,
+    "missing": []
+  },
+  {
+    "file": "src/routing_plan.cpp",
+    "covered": 31,
+    "executable": 31,
+    "missing": []
+  },
+  {
+    "file": "tools/bench.py",
+    "covered": 4,
+    "executable": 4,
+    "missing": []
+  },
+  {
+    "file": "tools/bench_history.py",
+    "covered": 3,
+    "executable": 3,
+    "missing": []
+  }
+]

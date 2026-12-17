@@ -89,6 +89,10 @@ TEST_CASE("clearance excludes removed copper and respects via spans", "[clearanc
     via.layer_from = 0;
     via.layer_to = 1;
     check_metrics(b, r, 1.05, 1);
+    // A pad without a net applies on every layer. Its clearance is the board default.
+    b.default_clearance = 300;
+    b.pads.push_back({"J1", "1", -1, {500, -500}, {{-1, Shape::circle({500, -500}, 100)}}});
+    check_metrics(b, r, 1, 1);
 }
 
 TEST_CASE("clearance includes a remote pair with a custom clearance rule", "[clearance_metrics]") {
