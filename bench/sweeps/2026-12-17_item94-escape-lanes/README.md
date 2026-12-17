@@ -19,6 +19,11 @@ U4 has a pitch of 0.8 mm. The board also has 0.4 mm arrays.
 The counts alone do not identify which reservations caused the losses.
 
 The [C12 check](../2026-12-16_phase-p-c12-m2-qualification/README.md)
-used `--prune-unroutable` separately. It removed 34 nets from negotiation.
+used `--prune-unroutable` separately. Its solo probe marked 34 nets.
 KiCad gave 539 of 735 connections, a loss of 8 with zero new DRC violations.
-Keep this result separate from the loss of 53 with lanes.
+
+These 34 nets can still have conflicts. The default negotiation loop keeps
+all nets with conflicts in the next pass. The option also limits whole-net
+rip-up after repeated failures. The second chance pass omits a marked net
+when its route count reaches the solo limit. The C12 totals do not identify
+the nets that lost connections or the effect of each limit.
