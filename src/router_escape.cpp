@@ -175,7 +175,7 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
     // pass a preferred path instead. Only the search can add copper or vias.
     std::set<std::string> soft_parts;
     for (const auto& region : res.escape_lanes.regions)
-        if (region.negotiable() && region.pads_escaped > 0) soft_parts.insert(region.ref);
+        if (region.negotiable) soft_parts.insert(region.ref);
     std::map<int, std::set<int>> paths;
     for (auto& pl : plan.lanes) {
         if (soft_parts.count(pl.part_ref)) {

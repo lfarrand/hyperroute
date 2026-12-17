@@ -34,8 +34,8 @@ KiCad gave 539 of 735 connections, a loss of 8 with zero new DRC violations.
 
 These 34 nets can still have conflicts. The default negotiation loop keeps
 all nets with conflicts in the next pass. The option also limits whole-net
-rip-up after repeated failures. The second chance pass omits a marked net
-when its route count reaches the solo limit.
+rip-up after repeated failures. The second chance and repair passes omit
+a marked net when its route count reaches the solo limit.
 
 ## OrangeCrab checks
 
@@ -55,12 +55,20 @@ With at least two legal exits, the BGA planner can guide a pair of routes.
 It can do this even when fewer than half of the pads have a legal lane.
 The `bga` run kept two guides each on U1, U2 and U7 and 84 on U3.
 The `mixed` run also let the router move the connector lanes.
+The `onlybga` run omitted all connector lanes after the planner checked them.
+In `sharednet`, only lanes on nets with a BGA guide could move.
 
 | Test | KiCad routed of 735 | Vias | Expansions | New DRC |
 |---|---:|---:|---:|---:|
 | `rollback` | 494 | 95 | 213539193 | 0 |
 | `bga` | 497 | 104 | 203287985 | 0 |
 | `mixed` | 540 | 127 | 234523691 | 0 |
+| `onlybga` | 540 | 126 | 258503308 | 0 |
+| `sharednet` | 502 | 101 | 262128255 | 0 |
+
+I selected `mixed` for the board checks. It preserved the connector guides
+and used fewer expansions than `onlybga` for the same connection count.
+It still left seven more connections open than the default. Keep the option off by default.
 
 Use `tools/bench.py` with `--explain-unrouted` and the router options
 `--escape-lanes --threads 8` for these checks. The expansion counts include the work to explain opens.
@@ -75,6 +83,20 @@ The [net table for this option](orangecrab-prune.csv) lists each marked net and 
 The marked nets gained four connections. `ECP5_VREF` gained three and `RAM_A15` gained one.
 The other 32 marked nets kept their counts. The unmarked nets lost 23 connections and gained 11.
 Thus, all eight missing connections in the total come from losses outside the marked set.
+
+I built two test copies of `src/router_negotiate.cpp` at `4d8a44f1`.
+I used the same options without `--verbose`. All three runs marked 34 nets.
+
+| Test | Change to the test copy | Routed of 735 | Vias | Expansions | New DRC |
+|---|---|---:|---:|---:|---:|
+| `prune` | None | 539 | 137 | 281093325 | 0 |
+| `uncapped` | Set both assignments of `cap_whole_ripup_[u]` to 0 | 547 | 131 | 252871825 | 0 |
+| `unfiltered` | Return `order` directly from `active_recovery_order` | 539 | 137 | 281109947 | 0 |
+
+Without the filter for these recovery passes, the SES hash stayed the same as with both limits.
+Without the limit on whole-net rip-up, the total returned to 547.
+The session differed from the default session. This test isolates the effect on the total for this board.
+The branch keeps both limits in the prune option.
 
 ## Fine-pitch escape test
 

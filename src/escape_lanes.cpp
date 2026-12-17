@@ -2307,10 +2307,12 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
             continue;
         }
 
+        const bool fine_bga = reg.kind == EscapeRegionKind::BgaArray && reg.pitch_x > 0 && reg.pitch_x <= 500.0 &&
+                              reg.pitch_y > 0 && reg.pitch_y <= 500.0;
         const std::size_t before = ledger.size();
         if (reg.kind == EscapeRegionKind::BgaArray) {
             plan_bga_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel,
-                            rrep.negotiable() && opt_with_margin.allow_partial_vias);
+                            fine_bga && opt_with_margin.allow_partial_vias);
         } else {
             plan_connector_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel);
         }
@@ -2325,8 +2327,8 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
         const int region_escaped = static_cast<int>(ledger.lanes().size() - before);
         // A pair of guides can preserve exit order even if most balls have no exit.
         // Keep the half-array limit for fixed lanes and discard isolated proposals.
-        const bool guide_pair = rrep.negotiable() && region_escaped >= 2;
-        if (!guide_pair && region_escaped > 0 && 2 * region_escaped < reg.pads_routable) {
+        rrep.negotiable = fine_bga && region_escaped >= 2;
+        if (!rrep.negotiable && region_escaped > 0 && 2 * region_escaped < reg.pads_routable) {
             ledger.rollback(before);
             rrep.skip_reason = "partial_escape_rollback";
             rrep.bus_inversions_after = rrep.bus_inversions_before;
@@ -2349,6 +2351,13 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
         plan.report.regions.push_back(std::move(rrep));
     }
 
+    // A fixed connector lane can block a BGA route at its other end.
+    // Check after all parts so that their reference order cannot change this decision.
+    auto& regions = plan.report.regions;
+    if (std::any_of(regions.begin(), regions.end(), [](const auto& r) { return r.negotiable; })) {
+        for (auto& region : regions)
+            if (region.kind == EscapeRegionKind::ConnectorBus && region.pads_escaped > 0) region.negotiable = true;
+    }
     plan.report.layers_used.assign(global_layers.begin(), global_layers.end());
     plan.lanes = ledger.take_lanes();
     return plan;

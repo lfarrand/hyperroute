@@ -838,7 +838,12 @@ and parallel close-run length) for `--report` JSON and `tools/bench_history.py`.
 
 **Escape lanes** (`--escape-lanes`, off by default). The planner checks the proposed
 lanes against the board and each other. On BGA arrays with a pitch of 500 µm or
-less on both axes, the lanes are guides. With `--allow-partial-vias`, the planner
+less on both axes, the lanes are guides. A pair of exits can guide the search
+even if fewer than half the pads have an exit. When one such BGA has guides,
+all connector lanes on the board also become guides. A fixed connector exit
+can block a route at the other end of a BGA net.
+
+With `--allow-partial-vias`, the planner
 also checks the permitted blind vias and microvias. Each guide includes only the
 cells on its pad layer and its exit layer.
 

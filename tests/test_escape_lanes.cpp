@@ -392,7 +392,7 @@ TEST_CASE("escape lanes: an incomplete BGA pattern can guide the outer ring", "[
     const auto plan = plan_directional_escape_lanes(read_dsn(make_bga_dsn(spec)), opt);
     REQUIRE(plan.report.regions.size() == 1);
     const auto& region = plan.report.regions.front();
-    CHECK(region.negotiable());
+    CHECK(region.negotiable);
     CHECK(region.pads_escaped >= 2);
     CHECK(2 * region.pads_escaped < region.pads_routable);
     CHECK(region.escape_vias == 0);
@@ -401,7 +401,7 @@ TEST_CASE("escape lanes: an incomplete BGA pattern can guide the outer ring", "[
     spec.pitch_um = 501;
     const auto coarse = plan_directional_escape_lanes(read_dsn(make_bga_dsn(spec)), opt);
     REQUIRE(coarse.report.regions.size() == 1);
-    CHECK_FALSE(coarse.report.regions.front().negotiable());
+    CHECK_FALSE(coarse.report.regions.front().negotiable);
     CHECK(coarse.report.regions.front().skip_reason == "partial_escape_rollback");
     CHECK(coarse.lanes.empty());
 }
@@ -440,6 +440,19 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     }
     SECTION("A blind via can also reach the first inner layer") {
         b.vias.back().kind = ViaKind::Blind;
+    }
+    SECTION("A connector at the other end must not fix the BGA routes") {
+        // Put the six targets on the right side in one connector.
+        for (auto& pad : b.pads) {
+            if (pad.pos.x <= spec.board_w - 3000) continue;
+            pad.pin = pad.ref;
+            pad.ref = "J1";
+        }
+        const auto mixed = plan_directional_escape_lanes(b, opt);
+        REQUIRE(mixed.report.regions_connector == 1);
+        for (const auto& region : mixed.report.regions) CHECK(region.negotiable);
+        REQUIRE(std::any_of(mixed.lanes.begin(), mixed.lanes.end(),
+                            [](const PlannedEscapeLane& lane) { return lane.part_ref == "J1"; }));
     }
     Board blocked = b;
     DrillPairRule rule;
