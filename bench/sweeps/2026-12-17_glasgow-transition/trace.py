@@ -130,8 +130,6 @@ def trace(folder):
     report = json.loads(file(".route.json").read_text(encoding="utf-8"))
     detail, = [r for r in report["unrouted_details"] if r["net"] == NET]
     open_pads = sorted(e["pad"] for e in detail["explain"])
-    if open_pads != sorted(g["pads"][0] for g in imported["groups"] if len(g["pads"]) == 1):
-        raise ValueError("The router and KiCad disagree on the isolated pads.")
 
     def drc(ext):
         data = json.loads(file(ext).read_text(encoding="utf-8"))
@@ -162,3 +160,6 @@ if __name__ == "__main__":
         if tree_groups(Path(sys.argv[2])) != [g["pads"] for g in report["imported"]["groups"]]:
             raise ValueError("The route tree and KiCad disagree on the groups.")
     print(json.dumps(report, indent=1))
+    isolated = sorted(g["pads"][0] for g in report["imported"]["groups"] if len(g["pads"]) == 1)
+    if report["router_open_pads"] != isolated:
+        sys.exit("The router and KiCad disagree on the isolated pads.")

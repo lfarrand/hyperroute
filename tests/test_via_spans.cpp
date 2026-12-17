@@ -179,6 +179,26 @@ TEST_CASE("Export the Glasgow sessions for KiCad", "[.glasgow_ses]") {
 namespace kr::grid_router {
 
 struct ViaReductionTest {
+    static RouteResult export_transition(GridRouter& router) {
+        RouteResult result;
+        REQUIRE(router.prepare_for_test(result));
+        REQUIRE(router.plans_[0].via == 0);
+        auto& state = router.states_[0];
+        state.routed = 1;
+        auto& path = state.conns.emplace_back();
+        for (int layer : {3, 2}) {
+            const int start = layer == 3 ? 3000 : 6000;
+            for (int x = start; x <= start + 3000; x += 100) {
+                path.nodes.push_back(static_cast<int>(router.idx(layer, router.to_cx(x), router.to_cy(5000))));
+                path.narrow.push_back(0);
+            }
+        }
+        router.stamp_net(0, +1);
+        router.export_result(result);
+        router.explain_unrouted_nets(result, nullptr, nullptr);
+        return result;
+    }
+
     static RouteResult replay(GridRouter& router, bool branch) {
         RouteResult result;
         REQUIRE(router.prepare_for_test(result));
@@ -216,6 +236,29 @@ struct ViaReductionTest {
 };
 
 }  // namespace kr::grid_router
+
+TEST_CASE("Glasgow: count a pad on a third layer only if the via reaches it", "[via_spans][glasgow]") {
+    for (bool through : {false, true}) {
+        CAPTURE(through);
+        Board b = make_multilayer_board(4);
+        const int net = add_net(b, "+3V3");
+        add_smd_pad(b, net, "U1", "1", 3, {3000, 5000});
+        add_smd_pad(b, net, "U2", "1", 2, {9000, 5000});
+        add_smd_pad(b, net, "U30", "C10", 0, {5900, 5100}, 175);
+        b.nets[net].via = add_via_padstack(b, "V", 600, 300, through ? ViaKind::Through : ViaKind::Blind,
+                                          through ? 0 : 2, 3);
+        auto opt = clean_opts();
+        opt.grid_um = 100;
+        opt.escape_planner = false;
+        grid_router::GridRouter router(b, opt, opt);
+        const auto r = grid_router::ViaReductionTest::export_transition(router);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, net) == through);
+        CHECK(r.nets[net].connections_routed == (through ? 2 : 1));
+        CHECK(r.nets[net].issues.empty() == through);
+        CHECK(r.nets[net].explain.empty() == through);
+    }
+}
 
 static void check_glasgow_reduction(bool branch) {
     Board b = make_multilayer_board(4);

@@ -3395,12 +3395,12 @@ private:
     void export_result(RouteResult& res);
 
     // Why a net is incomplete: one (pad index, reason) per pad the routing doesn't join.
-    std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net) const;
+    std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net, const std::vector<uint8_t>& joined) const;
 
-    std::vector<uint8_t> joined_pads(int net) const;
+    std::vector<uint8_t> joined_pads(int net, bool via_contacts = false) const;
 
     // Why a net is incomplete, pad by pad, grouped into one line per reason.
-    std::vector<std::string> unrouted_reasons(int net) const;
+    std::vector<std::string> unrouted_reasons(int net, const std::vector<uint8_t>& joined) const;
 
     // Failure diagnostics for incomplete nets (RouterOptions::explain_unrouted), run after
     // pull-tight so every path is searched and checked against the copper the board ends with.
