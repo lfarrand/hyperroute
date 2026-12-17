@@ -375,6 +375,37 @@ TEST_CASE("escape lanes: regular 6x6 BGA on 4L and 6L stackups", "[escape_lanes]
     check_all_routed_connected(b6, r6);
 }
 
+TEST_CASE("escape lanes: an incomplete BGA pattern can guide the outer ring", "[escape_lanes]") {
+    BgaFixtureSpec spec;
+    spec.n = 8;
+    spec.pitch_um = 500;
+    spec.pad_dia_um = 300;
+    spec.width_um = 80;
+    spec.clearance_um = 70;
+    spec.via_dia_um = 600;
+    spec.via_drill_um = 300;
+    spec.swap_bus_pairs = false;
+    RouterOptions opt;
+    opt.escape_lanes = true;
+    opt.grid_um = 50;
+
+    const auto plan = plan_directional_escape_lanes(read_dsn(make_bga_dsn(spec)), opt);
+    REQUIRE(plan.report.regions.size() == 1);
+    const auto& region = plan.report.regions.front();
+    CHECK(region.negotiable());
+    CHECK(region.pads_escaped >= 2);
+    CHECK(2 * region.pads_escaped < region.pads_routable);
+    CHECK(region.escape_vias == 0);
+
+    // The same incomplete pattern must not reserve fixed lanes above the pitch limit.
+    spec.pitch_um = 501;
+    const auto coarse = plan_directional_escape_lanes(read_dsn(make_bga_dsn(spec)), opt);
+    REQUIRE(coarse.report.regions.size() == 1);
+    CHECK_FALSE(coarse.report.regions.front().negotiable());
+    CHECK(coarse.report.regions.front().skip_reason == "partial_escape_rollback");
+    CHECK(coarse.lanes.empty());
+}
+
 TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted partial via", "[escape_lanes][via_spans]") {
     BgaFixtureSpec spec;
     spec.n = 4;

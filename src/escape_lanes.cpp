@@ -2323,9 +2323,10 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
         else ++plan.report.regions_connector;
 
         const int region_escaped = static_cast<int>(ledger.lanes().size() - before);
-        if (region_escaped > 0 && 2 * region_escaped < reg.pads_routable) {
-            // A region where fewer than half of its routable pads found a legal escape lane is
-            // better left to the router: partial frozen lanes only fence its other pins in.
+        // A pair of guides can preserve exit order even if most balls have no exit.
+        // Keep the half-array limit for fixed lanes and discard isolated proposals.
+        const bool guide_pair = rrep.negotiable() && region_escaped >= 2;
+        if (!guide_pair && region_escaped > 0 && 2 * region_escaped < reg.pads_routable) {
             ledger.rollback(before);
             rrep.skip_reason = "partial_escape_rollback";
             rrep.bus_inversions_after = rrep.bus_inversions_before;

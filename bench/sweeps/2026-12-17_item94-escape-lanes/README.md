@@ -35,8 +35,46 @@ KiCad gave 539 of 735 connections, a loss of 8 with zero new DRC violations.
 These 34 nets can still have conflicts. The default negotiation loop keeps
 all nets with conflicts in the next pass. The option also limits whole-net
 rip-up after repeated failures. The second chance pass omits a marked net
-when its route count reaches the solo limit. The C12 totals do not identify
-the nets that lost connections or the effect of each limit.
+when its route count reaches the solo limit.
+
+## OrangeCrab checks
+
+The [run data](orangecrab.json) give the session hashes, open nets and work counts.
+All runs used KiCad 10.0.9 and ordinary pages on the PC in use.
+I compared the DSN files after the first line. KiCad puts the file path on that line.
+The DSN content matched the ledger in each case.
+
+The DSN contains one via type. It has a diameter of 0.6 mm and a drill of 0.3 mm.
+It goes through all six layers. These runs test guides with through vias only.
+
+The first run (`rollback`, source `4d8a44f1`) reproduced the fixed lane session.
+The planner rejected all four incomplete BGA patterns. It skipped U4 for irregular pitch.
+All 54 fixed lanes came from connectors. The planner classifies the resistor arrays as connectors.
+
+With at least two legal exits, the BGA planner can guide a pair of routes.
+It can do this even when fewer than half of the pads have a legal lane.
+The `bga` run kept two guides each on U1, U2 and U7 and 84 on U3.
+The `mixed` run also let the router move the connector lanes.
+
+| Test | KiCad routed of 735 | Vias | Expansions | New DRC |
+|---|---:|---:|---:|---:|
+| `rollback` | 494 | 95 | 213539193 | 0 |
+| `bga` | 497 | 104 | 203287985 | 0 |
+| `mixed` | 540 | 127 | 234523691 | 0 |
+
+Use `tools/bench.py` with `--explain-unrouted` and the router options
+`--escape-lanes --threads 8` for these checks. The expansion counts include the work to explain opens.
+
+### The prune option
+
+I ran a separate check at `4d8a44f1` with `--prune-unroutable --threads 8 --verbose --explain-unrouted`.
+The SES hash matched the [C12 determinism check](../2026-12-16_phase-p-c12-m2-qualification/c12_29boards_summary.json).
+KiCad confirmed 539 connections and no new violations. The log identified all 34 marked nets in pass 2.
+
+The [net table for this option](orangecrab-prune.csv) lists each marked net and each net with a different open count.
+The marked nets gained four connections. `ECP5_VREF` gained three and `RAM_A15` gained one.
+The other 32 marked nets kept their counts. The unmarked nets lost 23 connections and gained 11.
+Thus, all eight missing connections in the total come from losses outside the marked set.
 
 ## Fine-pitch escape test
 
@@ -73,7 +111,8 @@ These synthetic cases do not establish a gain on a benchmark board.
 
 ## Local checks
 
-All 1,013 CTest cases passed. The 14 escape cases passed 2,303 assertions.
+All 1,013 CTest entries passed. The Python suites skipped 86 internal cases.
+The 14 escape cases passed 2,303 assertions.
 The three live KiCad tests passed 140 assertions. The CLI and Python module both gave 10.0.9.
 MSVC 19.52 passed the syntax check with `/W4 /WX` on all four changed source files.
 
@@ -82,3 +121,8 @@ The Release build used `-O1 -DNDEBUG -Wa,-mbig-obj` with warnings as errors.
 The 55 selected cases passed 3,075 assertions with coverage on the four changed source files.
 Gcov recorded execution on all 61 new lines with counters in the source and header files.
 The PC was in use. These checks give no speed result.
+
+The [manual planner gate](https://github.com/lfarrand/hyperroute/actions/runs/50059369140)
+passed at `4d8a44f1`. KiCad 10.0.9 confirmed 534 of 534 connections on coldfire
+with `--escape-planner` and no new DRC violations. The session and work counts
+agreed across thread counts. Each run used 251654514 expansions and 15586 searches.
