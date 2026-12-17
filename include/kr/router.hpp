@@ -1048,4 +1048,6 @@ RouteResult route_board_with_session(Board& board, const RouterOptions& opt,
 // and other nets' routed copper. Pre-existing pad-to-pad issues are not reported.
 std::vector<Violation> verify_routes(const Board& board, const RouteResult& result, const RouterOptions& opt);
 
+FabRuleCheck check_fab_rules(const Board& board, const RouteResult& result, const RouterOptions& opt);
+
 }  // namespace kr

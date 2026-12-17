@@ -4690,25 +4690,37 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
     BoardVerdictReport out;
     const int implied_unrouted = std::max(0, input.total_connections - input.routed_connections);
     const int effective_unrouted = std::max(input.unrouted_connections, implied_unrouted);
-    const bool escalated = input.used_fab_floor_escalation || !input.escalated_nets.empty();
+    out.rule_checks = input.rule_checks;
+    const bool escalated = input.used_fab_floor_escalation || !input.escalated_nets.empty() ||
+                           !out.rule_checks.escalated_nets.empty();
+    const bool unchecked = out.rule_checks.pending() || (escalated && !out.rule_checks.original_kicad_violations);
 
-    if (input.drc_violations > 0) {
+    if (input.drc_violations > 0 || out.rule_checks.failed()) {
         out.verdict = BoardVerdict::DrcFailed;
         out.exit_code = 2;
         out.exit_code_policy = "drc-failed always exits 2";
-        out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
-        out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
+        if (out.rule_checks.failed()) {
+            out.summary = "Fabrication rule check failed";
+            out.reasons.push_back("see rule_checks for original and disclosed findings");
+        } else {
+            out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
+            out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
+        }
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
-    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0) {
+    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
-        out.exit_code_policy = "incomplete with 0 DRC exits 1";
+        out.exit_code_policy = "incomplete routing or checks exit 1";
         out.summary = "routing incomplete (" + std::to_string(effective_unrouted) + " unrouted, " +
                       std::to_string(input.connections_not_attempted) + " not attempted)";
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
+        }
+        if (unchecked) {
+            out.summary = "Original KiCad DRC unchecked";
+            out.reasons.push_back("original_kicad_drc=unchecked");
         }
         if (input.connections_not_attempted > 0) {
             out.reasons.push_back("connections_not_attempted=" +
@@ -4953,6 +4965,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"verdict\":" << json_escape(v.verdict_name) << ","
           << "\"exit_code\":" << v.exit_code << ","
           << "\"exit_code_policy\":" << json_escape(v.exit_code_policy) << ","
+          << "\"rule_checks\":" << v.rule_checks.to_json() << ","
           << "\"summary\":" << json_escape(v.summary) << ","
           << "\"reasons\":[";
         for (std::size_t i = 0; i < v.reasons.size(); ++i) {

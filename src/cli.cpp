@@ -406,6 +406,8 @@ RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
     plan.schema_version = kRoutingPlanSchemaVersion;
     const bool has_planes = opt.auto_planes || !opt.plane_specs.empty();
     plan.name = has_planes ? "power-plane-autoroute" : "default-autoroute";
+    plan.fab_tier = opt.escalation.fab_tier;
+    plan.no_neckdown_classes = opt.no_neckdown_classes;
     plan.description = "Whole-board deterministic routing pipeline";
 
     if (has_planes) {
@@ -2127,6 +2129,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    auto apply_plan_rules = [&](RoutingPlan& plan) {
+        if (plan.fab_tier && (strict_sizes_set || fab_tier_set) && *plan.fab_tier != opt.escalation.fab_tier) {
+            err << "error: the plan and the command line specify different fab tiers\n";
+            return false;
+        }
+        if (plan.fab_tier && *plan.fab_tier != FabTier::None) {
+            opt.escalation.mode = EscalationMode::Disclosed;
+            opt.escalation.fab_tier = *plan.fab_tier;
+            opt.escalation.max_step = EscalationStep::FabFloorStepDown;
+            policy_flag_set = true;
+        }
+        plan.fab_tier = opt.escalation.fab_tier;
+        for (const auto& pattern : plan.no_neckdown_classes) {
+            auto& classes = opt.no_neckdown_classes;
+            if (std::find(classes.begin(), classes.end(), pattern) == classes.end()) classes.push_back(pattern);
+            policy_flag_set = true;
+        }
+        plan.no_neckdown_classes = opt.no_neckdown_classes;
+        return true;
+    };
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
         return kExitUsage;
@@ -2520,6 +2542,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             active_plan = parsed.plan;
+            if (!apply_plan_rules(active_plan)) return kExitUsage;
         } else {
             active_plan = build_cli_autoroute_plan(opt);
         }
@@ -2885,6 +2908,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
         parsed_plan = pr.plan;
+        if (!apply_plan_rules(*parsed_plan)) return kExitUsage;
     }
 
     {
@@ -3140,6 +3164,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                                             !opt.plane_specs.empty() || !opt.net_currents.empty();
         auto restore_checkpoint = [&](RouteResult best, const std::string& stage) {
             res.nets = std::move(best.nets);
+            res.used_fab_floor_escalation = best.used_fab_floor_escalation;
+            res.escalated_nets = std::move(best.escalated_nets);
+            res.escalation_report_json = std::move(best.escalation_report_json);
             res.connections_routed = best.connections_routed;
             res.connections_existing = best.connections_existing;
             res.nets_complete = best.nets_complete;
@@ -3166,6 +3193,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (auto best = ckpt->best_result()) {
                 restore_checkpoint(std::move(*best), ckpt->best_stage());
             }
+        }
+    }
+    const auto rule_checks = plan_exec_report && !ckpt ? plan_exec_report->rule_checks
+                                                       : check_fab_rules(board, res, opt);
+    if (rule_checks.requested != FabTier::None) {
+        err << "fab tier " << fab_tier_name(rule_checks.requested)
+            << ": original router findings=" << rule_checks.original_findings.size()
+            << ", disclosed router findings=" << rule_checks.disclosed_findings.size()
+            << ", original KiCad DRC unchecked\n";
+        if (plan_exec_report) {
+            plan_exec_report->rule_checks = rule_checks;
+            plan_exec_report->ok = false;
+            if (rule_checks.failed()) plan_exec_report->verdict = PlanVerdict::DrcFailed;
         }
     }
     const detail::PageStats* page_diag = nullptr;
@@ -3570,6 +3610,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 vi.drc_violations = static_cast<int>(res.existing_violations.size());
                 vi.used_fab_floor_escalation = res.used_fab_floor_escalation;
                 vi.escalated_nets = res.escalated_nets;
+                vi.rule_checks = rule_checks;
                 uopt.board_audit.verdict_input = vi;
 
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
@@ -3745,6 +3786,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"via_reneg_vias_removed\": " << res.via_reneg_vias_removed
           << ",\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
           << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks
+          << ",\n  \"rule_checks\": " << rule_checks.to_json()
           << ",\n  \"used_fab_floor_escalation\": " << (res.used_fab_floor_escalation ? "true" : "false")
           << ",\n  \"escalated_nets\": [";
         for (std::size_t i = 0; i < res.escalated_nets.size(); ++i)
@@ -3777,6 +3819,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitDrcFailed;
         }
     }
+    if (rule_checks.failed()) return kExitDrcFailed;
+    if (rule_checks.pending()) return kExitPartial;
     // A pin that was not found leaves the board short of a connection however the routing went.
     return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;
 }

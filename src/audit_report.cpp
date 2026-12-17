@@ -2056,6 +2056,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"verdict\": {\n";
     o << "    \"exit_code\": " << v.exit_code << ",\n";
     o << "    \"exit_code_policy\": " << json_escape(v.exit_code_policy) << ",\n";
+    o << "    \"rule_checks\": " << v.rule_checks.to_json() << ",\n";
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
     o << ",\n";

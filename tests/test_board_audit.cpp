@@ -950,6 +950,11 @@ TEST_CASE("board_audit: single designer verdict classifies all 4 states and dete
 
     // 2. CompleteEscalated (default exit 0 vs strict exit 2; with & without escalated_nets)
     in.used_fab_floor_escalation = true;
+    CHECK(classify_board_verdict(in).verdict == BoardVerdict::Incomplete);
+    in.rule_checks.requested = FabTier::Advanced;
+    in.rule_checks.original_kicad_violations = 1;
+    CHECK(classify_board_verdict(in).verdict == BoardVerdict::DrcFailed);
+    in.rule_checks.original_kicad_violations = 0;
     const auto v_esc_flag_only = classify_board_verdict(in);
     CHECK(v_esc_flag_only.verdict == BoardVerdict::CompleteEscalated);
     CHECK(v_esc_flag_only.exit_code == 0);

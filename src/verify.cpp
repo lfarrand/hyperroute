@@ -558,6 +558,23 @@ std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const
     return detail::verify_routes_raw(b, r, detail::with_margin(opt));
 }
 
+FabRuleCheck check_fab_rules(const Board& board, const RouteResult& result, const RouterOptions& opt) {
+    FabRuleCheck check;
+    if (opt.escalation.mode != EscalationMode::Disclosed) return check;
+    check.requested = opt.escalation.fab_tier;
+    check.escalated_nets = result.escalated_nets;
+    check.disclosure_json = result.escalation_report_json;
+    RouterOptions strict = opt;
+    strict.escalation = {};
+    for (const Violation& v : verify_routes(board, result, strict))
+        check.original_findings.push_back(v.what);
+    if (result.used_fab_floor_escalation) {
+        for (const Violation& v : verify_routes(board, result, opt))
+            check.disclosed_findings.push_back(v.what);
+    }
+    return check;
+}
+
 detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt, const PolicyContext* policy)
     : b_(b), opt_(opt), statics_(build_static_items(b, opt)), sidx_(new SpatialIndex) {
     if (policy) {

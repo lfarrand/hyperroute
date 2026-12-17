@@ -2029,7 +2029,8 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 RouteResult routed = route_board(ctx.board, stage_opt);
                 out.expansions = routed.expansions;
                 out.searches = routed.searches;
-                out.escalated = (p.portfolio > 1 && routed.portfolio.winner_index > 0);
+                out.escalated = routed.used_fab_floor_escalation ||
+                                (p.portfolio > 1 && routed.portfolio.winner_index > 0);
                 out.stopped_early = routed.stopped_early;
                 std::ostringstream note;
                 note << "routed " << routed.connections_routed << "/" << routed.connections
@@ -2207,6 +2208,8 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
                  "unsupported schema_version " + std::to_string(plan.schema_version) +
                      " (expected " + std::to_string(kRoutingPlanSchemaVersion) + ")");
     }
+    if (plan.fab_tier == FabTier::Custom)
+        push_err(errors, "fab_tier", "The plan requires a preset fab tier");
     if (plan.stages.empty()) {
         push_err(errors, "stages", "plan must contain at least one stage");
         return errors;
@@ -2339,6 +2342,13 @@ bool read_choice_str(const JsonValue& v, const std::string& path,
     }
     push_err(errors, path, "invalid value '" + out + "'", &v);
     return false;
+}
+
+FabTier parse_fab_tier(const std::string& tier) {
+    if (tier == "standard") return FabTier::Standard;
+    if (tier == "advanced") return FabTier::Advanced;
+    if (tier == "hdi") return FabTier::Hdi;
+    return FabTier::None;
 }
 
 bool read_trimmed_non_empty_array(const JsonValue& v, const std::string& path, std::vector<std::string>& out,
@@ -2519,15 +2529,17 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                     rules_enabled = st_enabled;
                     bool strict_sizes = true;
                     std::string fab_escalation = "none";
+                    std::string tier = "none";
                     for (std::size_t oi = 0; oi < opts_val->obj_keys.size(); ++oi) {
                         const std::string& ok = opts_val->obj_keys[oi];
                         const JsonValue& ov = opts_val->obj_vals[oi];
                         const std::string okp = join_path(op, ok);
                         std::vector<std::string> sl;
-                        std::string s;
                         double d = 0.0;
                         if (ok == "strict_sizes") {
                             read_bool(ov, okp, strict_sizes, res.errors);
+                        } else if (ok == "no_neckdown_classes" && st_enabled) {
+                            read_trimmed_non_empty_array(ov, okp, res.plan.no_neckdown_classes, res.errors);
                         } else if (ok == "no_neckdown_classes" || ok == "obstacle_zones") {
                             read_trimmed_non_empty_array(ov, okp, sl, res.errors);
                         } else if (ok == "keep_away") {
@@ -2556,10 +2568,10 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                         } else if (ok == "protect_nets") {
                             read_trimmed_non_empty_array(ov, okp, rules_protect_nets, res.errors);
                         } else if (ok == "fab_tier") {
-                            read_choice_str(ov, okp, {"none", "standard", "advanced", "auto"}, s, res.errors);
+                            read_choice_str(ov, okp, {"none", "standard", "advanced", "hdi"}, tier, res.errors);
                         } else if (ok == "fab_escalation") {
                             read_choice_str(ov, okp,
-                                            {"none", "disclosed_stepdown", "disclosed_with_pro_writeback"},
+                                            {"none", "disclosed_stepdown"},
                                             fab_escalation, res.errors);
                         } else if (ok == "neckdown_um" || ok == "clearance_margin_um") {
                             if (read_double(ov, okp, d, res.errors) && (!std::isfinite(d) || d < 0.0)) {
@@ -2568,6 +2580,13 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                         } else {
                             push_err(res.errors, okp, "unknown rules option '" + ok + "'", &ov);
                         }
+                    }
+                    if (st_enabled) {
+                        if (strict_sizes != (tier == "none")) {
+                            push_err(res.errors, join_path(op, "fab_tier"),
+                                     "Use a specific fab tier only with strict_sizes=false", opts_val);
+                        }
+                        res.plan.fab_tier = parse_fab_tier(tier);
                     }
                     if (strict_sizes && fab_escalation != "none") {
                         push_err(res.errors, join_path(op, "fab_escalation"),
@@ -2929,6 +2948,12 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             read_string(v, "name", res.plan.name, res.errors);
         } else if (k == "description") {
             read_string(v, "description", res.plan.description, res.errors);
+        } else if (k == "fab_tier") {
+            std::string tier;
+            if (read_choice_str(v, k, {"none", "standard", "advanced", "hdi"}, tier, res.errors))
+                res.plan.fab_tier = parse_fab_tier(tier);
+        } else if (k == "no_neckdown_classes") {
+            read_trimmed_non_empty_array(v, k, res.plan.no_neckdown_classes, res.errors);
         } else if (k == "fail_fast") {
             read_bool(v, "fail_fast", res.plan.fail_fast, res.errors);
         } else if (k == "stages") {
@@ -3056,6 +3081,12 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
     os << "  \"name\": " << json_escape(plan.name) << ",\n";
     os << "  \"description\": " << json_escape(plan.description) << ",\n";
     os << "  \"fail_fast\": " << (plan.fail_fast ? "true" : "false") << ",\n";
+    if (plan.fab_tier) os << "  \"fab_tier\": " << json_escape(fab_tier_name(*plan.fab_tier)) << ",\n";
+    if (!plan.no_neckdown_classes.empty()) {
+        os << "  \"no_neckdown_classes\": ";
+        write_string_array(os, plan.no_neckdown_classes);
+        os << ",\n";
+    }
     os << "  \"stages\": [";
     if (!plan.stages.empty()) os << "\n";
     for (std::size_t i = 0; i < plan.stages.size(); ++i) {
@@ -3260,7 +3291,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     for (const PlanLengthMatchGroupSpec& g : lp.groups) {
         if (!g.net_patterns.empty()) length_group_strs.push_back(g.net_patterns.front());
     }
-    const bool rules_enabled = !rp.protect_nets.empty();
+    const FabTier tier = plan.fab_tier.value_or(FabTier::None);
+    const bool rules_enabled = !rp.protect_nets.empty() || plan.fab_tier || !plan.no_neckdown_classes.empty();
     const bool match_audit_enabled = lm_enabled || (cleanup_enabled && cp.teardrops);
 
     std::ostringstream os;
@@ -3281,16 +3313,18 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "      \"id\": \"rules\",\n";
     os << "      \"enabled\": " << (rules_enabled ? "true" : "false") << ",\n";
     os << "      \"options\": {\n";
-    os << "        \"strict_sizes\": true,\n";
-    os << "        \"no_neckdown_classes\": [],\n";
+    os << "        \"strict_sizes\": " << (tier == FabTier::None ? "true" : "false") << ",\n";
+    os << "        \"no_neckdown_classes\": ";
+    write_string_array(os, plan.no_neckdown_classes);
+    os << ",\n";
     os << "        \"keep_away\": [],\n";
     os << "        \"layer_cost_multipliers\": {},\n";
     os << "        \"protect_nets\": ";
     write_string_array(os, rp.protect_nets);
     os << ",\n";
     os << "        \"obstacle_zones\": [],\n";
-    os << "        \"fab_tier\": \"none\",\n";
-    os << "        \"fab_escalation\": \"none\",\n";
+    os << "        \"fab_tier\": " << json_escape(fab_tier_name(tier)) << ",\n";
+    os << "        \"fab_escalation\": " << json_escape(tier == FabTier::None ? "none" : "disclosed_stepdown") << ",\n";
     os << "        \"neckdown_um\": 1000,\n";
     os << "        \"clearance_margin_um\": 10\n";
     os << "      }\n";
@@ -3562,6 +3596,28 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     report.schema_version = kPlanReportSchemaVersion;
     report.plan_name = plan.name;
     report.validation_errors = validate_routing_plan(plan);
+    RouterOptions active_options = options_.base_options;
+    if (plan.fab_tier) {
+        auto& policy = active_options.escalation;
+        if (policy.mode == EscalationMode::Disclosed && policy.fab_tier != *plan.fab_tier)
+            push_err(report.validation_errors, "fab_tier", "The plan and the router specify different fab tiers");
+        if (*plan.fab_tier != FabTier::None) {
+            policy.mode = EscalationMode::Disclosed;
+            policy.fab_tier = *plan.fab_tier;
+            policy.max_step = EscalationStep::FabFloorStepDown;
+        }
+    }
+    for (const auto& pattern : plan.no_neckdown_classes) {
+        auto& classes = active_options.no_neckdown_classes;
+        if (std::find(classes.begin(), classes.end(), pattern) == classes.end()) classes.push_back(pattern);
+    }
+    // A second route stage can replace only part of a net. A single disclosure
+    // cannot identify which copper each pass kept.
+    if (active_options.escalation.mode == EscalationMode::Disclosed &&
+        std::count_if(plan.stages.begin(), plan.stages.end(), [](const PlanStage& s) {
+            return s.enabled && s.kind == PlanStageKind::Route;
+        }) != 1)
+        push_err(report.validation_errors, "stages", "A fab tier requires one enabled route stage");
     if (!report.validation_errors.empty()) {
         report.verdict = PlanVerdict::Incomplete;
         report.ok = false;
@@ -3664,7 +3720,6 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         return report;
     }
 
-    RouterOptions active_options = options_.base_options;
     RouteResult active_result;
     bool has_routed = false;
     std::set<std::string> protected_nets;
@@ -3827,8 +3882,11 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             ? (static_cast<double>(current_metrics.connections_routed) / current_metrics.connections)
             : 1.0;
 
-    if (current_metrics.drc_violations > 0) {
+    report.rule_checks = check_fab_rules(board, report.result, active_options);
+    if (current_metrics.drc_violations > 0 || report.rule_checks.failed()) {
         report.verdict = PlanVerdict::DrcFailed;
+    } else if (report.rule_checks.pending()) {
+        report.verdict = PlanVerdict::Incomplete;
     } else if (current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 ||
                any_verify_failed || any_stage_failed_unrecovered || aborted_early || report.stopped_early ||
                routed_ratio + 1e-12 < required_min_routed_ratio) {
@@ -3867,6 +3925,7 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << "{\n";
     os << "  \"schema_version\": " << report.schema_version << ",\n";
     os << "  \"plan_name\": " << json_escape(report.plan_name) << ",\n";
+    os << "  \"rule_checks\": " << report.rule_checks.to_json() << ",\n";
     os << "  \"verdict\": " << json_escape(plan_verdict_name(report.verdict)) << ",\n";
     os << "  \"ok\": " << (report.ok ? "true" : "false") << ",\n";
     os << "  \"stopped_early\": " << (report.stopped_early ? "true" : "false") << ",\n";
