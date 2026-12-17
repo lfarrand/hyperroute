@@ -2612,6 +2612,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     };
 
+    std::optional<RoutingPlan> parsed_plan;
+    if (!plan_file.empty()) {
+        std::string raw_plan;
+        try {
+            raw_plan = read_file(plan_file);
+        } catch (const std::exception& e) {
+            err << "error: --plan '" << plan_file << "': " << e.what() << "\n";
+            return kExitError;
+        }
+        const PlanParseResult pr = parse_routing_plan_json(raw_plan);
+        if (!pr.ok) {
+            for (const auto& pe : pr.errors) {
+                err << "error: --plan '" << plan_file << "': " << pe.format() << "\n";
+            }
+            return kExitUsage;
+        }
+        parsed_plan = pr.plan;
+        if (!apply_plan_rules(*parsed_plan)) return kExitUsage;
+    }
+
     const bool audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
                                  !report_html_path.empty() || add_teardrops || repair_hygiene;
     if ((add_teardrops || repair_hygiene) && (pcb_in.empty() || pcb_out.empty())) {
@@ -2677,7 +2697,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
     // Standalone native .kicad_pcb audit / gated teardrop / gated hygiene repair mode.
     if (audit_or_mutate && input.empty()) {
-        if (fab_tier_set) {
+        if (opt.escalation.mode == EscalationMode::Disclosed) {
             err << "error: --fab-tier requires a routing input for the original rule check\n";
             return kExitUsage;
         }
@@ -2894,26 +2914,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --save-plan and --plan-report must not name the same file\n";
             return kExitUsage;
         }
-    }
-
-    std::optional<RoutingPlan> parsed_plan;
-    if (!plan_file.empty()) {
-        std::string raw_plan;
-        try {
-            raw_plan = read_file(plan_file);
-        } catch (const std::exception& e) {
-            err << "error: --plan '" << plan_file << "': " << e.what() << "\n";
-            return kExitError;
-        }
-        const PlanParseResult pr = parse_routing_plan_json(raw_plan);
-        if (!pr.ok) {
-            for (const auto& pe : pr.errors) {
-                err << "error: --plan '" << plan_file << "': " << pe.format() << "\n";
-            }
-            return kExitUsage;
-        }
-        parsed_plan = pr.plan;
-        if (!apply_plan_rules(*parsed_plan)) return kExitUsage;
     }
 
     {

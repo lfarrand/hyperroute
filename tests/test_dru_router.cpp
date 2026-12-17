@@ -872,6 +872,10 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board o
                            "--no-neckdown-classes", "RF*"})) == kr::kExitOk);
     CHECK_THAT(d.read("tier.json"), ContainsSubstring("\"fab_tier\": \"hdi\""));
     CHECK_THAT(d.read("tier.json"), ContainsSubstring("RF*"));
+    const auto [audit_code, audit_out, audit_err] = run({
+        "--pcb-in", d.at("absent.kicad_pcb"), "--plan", d.at("tier.json"), "--audit-board"});
+    CHECK(audit_code == kr::kExitUsage);
+    CHECK_THAT(audit_err, ContainsSubstring("requires a routing input"));
     CHECK(std::get<0>(run({"--plan", d.at("tier.json"), "--strict-sizes",
                            "--save-plan", d.at("copy.json")})) == kr::kExitUsage);
     const auto [plan_code, output, errors] = run({
