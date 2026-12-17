@@ -34,6 +34,14 @@ even if native DRC passes.
 The benchmark returns 3 for a failure, 2 for an incomplete check or route, and 0 for success.
 These exit codes apply to fabrication tiers.
 
+The `--merge` command keeps a separate result for each board, router and tier.
+If a check has more than one result, a failure takes priority over an incomplete result.
+An incomplete result takes priority over a pass.
+
+The `rescore` command calculates a new score without a new DRC check.
+It keeps failures and marks other tier results as incomplete.
+Run the tier benchmark again to check the board.
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21

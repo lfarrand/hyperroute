@@ -1948,6 +1948,10 @@ def fab_request(args, report=None):
     return tier if tier != "none" else None
 
 
+def fab_exit(rows):
+    return max((r.get("fab_check", {}).get("exit_code", 0) for r in rows), default=0)
+
+
 def evaluate_fab_rules(row, tier, rules_match):
     """Keep the CLI result separate from the result of the native check."""
     report = row.get("router") or {}
@@ -1978,12 +1982,14 @@ def evaluate_fab_rules(row, tier, rules_match):
     if row.get("new_violations") != fresh:
         return result
     result["original_kicad_drc"] = "failed" if fresh else "passed"
-    remaining = Counter(fresh)
+    # Cancel the first occurrences, in the same order as new_violations().
+    remaining = Counter(row["unrouted_baseline"]["signatures"])
     for violation in routed:
         signature = violation_signature(violation)
         if remaining[signature]:
             remaining[signature] -= 1
-            result["findings"].append(dict(attribute_fab_error(violation, result["changes_um"]), signature=signature))
+            continue
+        result["findings"].append(dict(attribute_fab_error(violation, result["changes_um"]), signature=signature))
     # KiCad DRC does not check the class width. The project gate does.
     if fresh:
         result.update(verdict="drc-failed", exit_code=3)
@@ -2123,6 +2129,10 @@ def rescore(rows):
         r["score"], r["off_board"] = scored(stripped, routed, pours, pours or r.get("router_kind") == "template-pcb",
                                             r.get("router"))
         r["copper"] = copper_stats(routed)
+        # A new score cannot certify the original rules on the current board.
+        check = r.get("fab_check")
+        if check and check["exit_code"] != 3:
+            check.update(original_kicad_drc="unchecked", verdict="incomplete", exit_code=2)
     return rows
 
 
@@ -2175,6 +2185,7 @@ def main(argv):
         with open(argv[2], "w", encoding="utf-8") as f:
             json.dump(rows[0] if single else rows, f, indent=2)
         print(json.dumps([{k: r.get(k) for k in ("board", "label", "score")} for r in rows]))
+        return fab_exit(rows)
     elif cmd == "off-board" and len(argv) == 3:
         print(json.dumps(connection_counts(argv[2])))
     elif cmd == "pads" and len(argv) == 3:

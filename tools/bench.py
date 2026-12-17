@@ -51,7 +51,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from kicad_roundtrip import explain_rows, fab_request, round_trip_share, router_kind, run_tree, split_label  # noqa: E402
+from kicad_roundtrip import (  # noqa: E402
+    explain_rows, fab_exit, fab_request, round_trip_share, router_kind, run_tree, split_label,
+)
 import corpus  # noqa: E402
 import gap_report  # noqa: E402
 import other_routers  # noqa: E402
@@ -270,41 +272,41 @@ def stage_table(rows):
     return "\n".join(out)
 
 
+def incomplete_fab_check(tier):
+    return {"requested_tier": tier, "original_kicad_drc": "unchecked",
+            "verdict": "incomplete", "exit_code": 2}
+
+
 def merge_rows(runs):
     """One list of rows from several runs' lists, in the order the tables want: board by board
     (first seen first), and within a board the routers in the order the runs were given. It is
     how runs made one router at a time (the benchmark workflow's parallel jobs) become one table.
-    A board and router that occur twice keep the first."""
-    boards, seen, by_board = [], set(), {}
+    Keep the first result for each router and tier unless a repeat has a higher failure code."""
+    by_board, versions = {}, {}
     for rows in runs:
         for r in rows:
-            key = (r.get("board"), r.get("label", ""))
-            if key in seen:
-                continue
-            seen.add(key)
-            if r.get("board") not in by_board:
-                boards.append(r.get("board"))
-            by_board.setdefault(r.get("board"), []).append(r)
+            have = by_board.setdefault(r.get("board"), {})
+            check = r.get("fab_check", {})
+            key = (r.get("label", ""), check.get("requested_tier"))
+            if key not in have or check.get("exit_code", 0) > have[key].get("fab_check", {}).get("exit_code", 0):
+                have[key] = r
+            if not versions.get(key):
+                versions[key] = r.get("router_version")
     # A run that was cut short has no row for the boards it never reached. Each is given one
     # that says so, so every router's total is over the same boards (a board without a result
     # counts as nothing routed), not over the boards it happened to finish.
-    labels, versions = [], {}
-    for rows in runs:
-        for r in rows:
-            if r.get("label", "") not in labels:
-                labels.append(r.get("label", ""))
-            if r.get("router_version"):
-                versions.setdefault(r.get("label", ""), r["router_version"])
     out = []
-    for b in boards:
-        have = {r.get("label", ""): r for r in by_board[b]}
-        for label in labels:
-            if label in have:
-                out.append(have[label])
+    for b, have in by_board.items():
+        for key, version in versions.items():
+            if key in have:
+                out.append(have[key])
                 continue
+            label, tier = key
             row = {"board": b, "label": label, "error": "no result: its run did not reach this board", "route_seconds": 0}
-            if label in versions:
-                row["router_version"] = versions[label]
+            if version:
+                row["router_version"] = version
+            if tier:
+                row["fab_check"] = incomplete_fab_check(tier)
             out.append(row)
     return out
 
@@ -348,11 +350,9 @@ def merge_main(paths, md_path, json_path):
             f.write(md + "\n")
     if json_path:
         write_json(json_path, rows)
+    if len(runs) != len(paths) and any("fab_check" in row for row in rows):
+        return max(2, fab_exit(rows))
     return fab_exit(rows)
-
-
-def fab_exit(rows):
-    return max((r.get("fab_check", {}).get("exit_code", 0) for r in rows), default=0)
 
 
 def write_json(path, data):
@@ -511,8 +511,7 @@ def main():
             row["label"] = label
             tier = fab_request(extra, row.get("router"))
             if tier and "fab_check" not in row:
-                row["fab_check"] = {"requested_tier": tier, "original_kicad_drc": "unchecked",
-                                    "verdict": "incomplete", "exit_code": 2}
+                row["fab_check"] = incomplete_fab_check(tier)
             if entry:  # the board's manifest entry travels with its result
                 row["corpus"] = os.path.basename(os.path.abspath(args.corpus))
                 row["manifest"] = entry

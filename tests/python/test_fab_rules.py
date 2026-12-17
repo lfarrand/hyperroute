@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
 """Item 173. A disclosed size never cancels an original KiCad error."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import bench
@@ -67,7 +70,8 @@ class FabRules(unittest.TestCase):
                  "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0900 mm)"}
         bridge = {"type": "solder_mask_bridge", "items": [item, {"uuid": "b", "description": "Pad 2 [GND]"}],
                   "description": "Front solder mask aperture bridges items with different nets"}
-        row = self.row([width, width, bridge], [width])
+        baseline = dict(width, description="An earlier error on this track")
+        row = self.row([baseline, width, bridge], [baseline])
         row["fab_check"] = check = kr.evaluate_fab_rules(row, "advanced", True)
         self.assertEqual(check["verdict"], "drc-failed")
         self.assertEqual(check["original_kicad_drc"], "failed")
@@ -82,6 +86,47 @@ class FabRules(unittest.TestCase):
         self.assertEqual(second["changed_nets"], ["A/B[0]"])
         self.assertEqual(second["nets"], ["A/B[0]", "GND"])
         self.assertEqual(second["cause"], "rule-breach")
+
+    def test_merge_keeps_each_tier_and_the_worst_result(self):
+        row = self.row()
+        check = kr.evaluate_fab_rules(row, "advanced", True)
+        passed = dict(row, fab_check=check)
+        strict = dict(row, fab_check=dict(check, requested_tier="none"))
+        failed = dict(row, fab_check=dict(check, exit_code=3, verdict="drc-failed"))
+        for group in ([passed, failed], [failed, passed]):
+            merged = bench.merge_rows([[strict], group])
+            self.assertEqual(merged, [strict, failed])
+            self.assertEqual(bench.fab_exit(merged), 3)
+            history = bench_history.condense_run(merged)
+            self.assertEqual(set(history), {"hyperroute (none)", "hyperroute (advanced)"})
+            self.assertIn("drc-failed", bench_history.cell(history["hyperroute (advanced)"][0]))
+        partial = bench.merge_rows([[strict, dict(strict, board="other")], [passed]])
+        self.assertEqual(bench.fab_exit(partial), 2)
+        self.assertEqual(partial[-1]["fab_check"]["original_kicad_drc"], "unchecked")
+        self.assertIn("advanced", bench.table(partial))
+        self.assertIn("unchecked", bench_history.cell(bench_history.condense(partial[-1])))
+        source = self.root / "results.json"
+        source.write_text(json.dumps([passed]), encoding="utf-8")
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(bench.merge_main([source, self.root / "absent.json"], None, None), 2)
+        self.assertIn("absent.json left out", errors.getvalue())
+
+    def test_rescore_cannot_keep_a_clean_verdict_after_a_change(self):
+        row = self.row()
+        row["fab_check"] = kr.evaluate_fab_rules(row, "advanced", True)
+        for key, suffix in (("drc", ".routed"), ("unrouted_baseline", ".unrouted")):
+            row[key]["report"] = str(self.root / ("board" + suffix + ".drc.json"))
+        for suffix in ("", ".routed"):
+            (self.root / ("board" + suffix + ".kicad_pcb")).touch()
+        path = self.root / "results.json"
+        path.write_text(json.dumps(row), encoding="utf-8")
+        with patch.object(kr, "scored", return_value=(kr.score(1, 1), {})), \
+                patch.object(kr, "copper_stats", return_value={}), redirect_stdout(io.StringIO()):
+            self.assertEqual(kr.main(["kr", "rescore", str(path)]), 2)
+        row = json.loads(path.read_bytes())
+        self.assertEqual(row["fab_check"]["verdict"], "incomplete")
+        self.assertEqual(row["fab_check"]["original_kicad_drc"], "unchecked")
+        self.assertEqual(bench.fab_exit([row]), 2)
 
     def test_protected_class_width_is_independent_of_kicad_drc(self):
         row = self.row()

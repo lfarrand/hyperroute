@@ -107,6 +107,12 @@ The router process used the verified PR #263 executable.
 The DSN hash and the project files matched the original inputs.
 KiCad checked `video` after the other test finished. I discarded all times.
 
+I repeated [both DRC checks](video-repeat.json) on separate copies under the
+exclusive lock at commit `b1b7e1ff`. The KiCad CLI and Python module both
+reported 10.0.9. The input files kept their SHA-256 values. Each check gave
+the same signatures and counts as the first check. The result still fails
+with 266 new entries and one open connection.
+
 The [replay script](replay.py) checks the source rule files and DSN data.
 It checks each new KiCad error against the dimensions for the selected nets.
 It uses the original DRC results for a complete board only if the new

@@ -266,13 +266,20 @@ def quality_table(rows, boards, synthetic=False):
     return out
 
 
+def history_label(row, rename):
+    """Keep tier results separate from the default record for the same board."""
+    label = row.get("label") or OURS
+    label = rename.get(label, label)
+    check = row.get("fab_check")
+    return f"{label} ({check['requested_tier']})" if check else label
+
+
 def condense_run(rows, rename=None):
     """{router label: [condensed rows]} for a bench.py result list; rename maps old labels."""
     rename = rename or {}
     routers = {}
     for row in rows:
-        label = row.get("label") or OURS
-        routers.setdefault(rename.get(label, label), []).append(condense(row))
+        routers.setdefault(history_label(row, rename), []).append(condense(row))
     return routers
 
 
@@ -355,8 +362,7 @@ def record(results_path, label, commit, date=None, settings="", notes="", machin
     router_versions = {}
     for row in rows:
         if row.get("router_version"):
-            lab = row.get("label") or OURS
-            router_versions[rename.get(lab, lab)] = row["router_version"]
+            router_versions[history_label(row, rename)] = row["router_version"]
     router_versions.update(versions or {})
     entry = {"schema": SCHEMA, "label": label, "commit": commit, "date": date,
              "machine": machine or machine_description(), "kicad": kicad or kicad_version(),
@@ -477,7 +483,7 @@ def cell(r):
     if r is None:
         return "–"
     if "error" in r:
-        return "error" if r["error"] != "timeout" else "timeout"
+        return ("error" if r["error"] != "timeout" else "timeout") + fab_note(r)
     mark = "" if r.get("new_violations", 0) == 0 else f" ⚠{violations_text(r['new_violations'], capped(r))}"
     return f"{r['routed']}/{r['connections']}{off_text(off_board(r))}{mark}{fab_note(r)}"
 
@@ -582,7 +588,7 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
                 analysed = "gap_groups" in r or "gap_stripped_pours" in r
                 causes += f" {pours_text(r.get('gap_stripped_pours', ()))} |" if analysed else " unknown |"
             if "error" in r:
-                block.append(f"| {shown(b)} | {r['error'][:60]} |{causes} | | {time_cell(r)} | | | | |")
+                block.append(f"| {shown(b)} | {r['error'][:60]}{fab_note(r)} |{causes} | | {time_cell(r)} | | | | |")
                 continue
             pct = f"{100.0 * r['routed'] / r['connections']:.1f}" if r.get("connections") else ""
             p = prev_rows.get(b)
