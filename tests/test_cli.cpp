@@ -83,6 +83,21 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK_THAT(cli({"--input", "a.kicad_pcb", "--output", "b.ses"}).err, ContainsSubstring("not the .kicad_pcb"));
 }
 
+TEST_CASE("cli: only --conflict-repair adds the joint repair report", "[cli][conflict_repair]") {
+    TempDir d;
+    const auto dsn = d.file("board.dsn", good_dsn());
+    const auto ses = d.at("board.ses");
+    const auto report = d.at("board.json");
+    std::vector<std::string> args{"--input", dsn, "--output", ses, "--report", report};
+    REQUIRE(cli(args).code == kExitOk);
+    const auto base = read_file(ses);
+    CHECK(read_file(report).find("\"conflict_repair\"") == std::string::npos);
+    args.push_back("--conflict-repair");
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK_THAT(read_file(report), ContainsSubstring("\"conflict_repair\": {\"probes\": 0, \"zones\": 0"));
+    CHECK(read_file(ses) == base);
+}
+
 TEST_CASE("cli: never overwrites its input", "[cli]") {
     TempDir d;
     std::string ses = d.file("board.ses", "(session x)");

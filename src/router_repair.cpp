@@ -2497,19 +2497,19 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
     constexpr int max_probes = 16;
     constexpr int max_members = 20;
     constexpr int max_trials = 24;
-    constexpr long long max_work = 2000000;
-    constexpr long long probe_work = 240000;
-    const long long start = total_expansions();
-    const long long end = start + max_work;
+    constexpr long long max_work = 2'000'000;
+    constexpr long long probe_work = 240'000;
     Ctx& cx = ctx_[0];
+    const long long start = cx.expansions;
+    const long long end = start + max_work;
     auto& stats = res.conflict_repair;
-    auto stop = [&] { return total_expansions() >= end || out_of_time() || live_stop_requested(); };
+    auto stop = [&] { return cx.expansions >= end || out_of_time() || live_stop_requested(); };
     auto eligible = [&](int n) {
         const auto& p = plans_[n];
         return p.routable && !p.fanout && !p.not_selected && !policy_.is_kelvin_net(n) &&
                (net_guide_.empty() || !net_guide_[n]);
     };
-    // Try the smallest deficits first. The solver requires a complete route for every member.
+    // The solver requires a complete route for every member. Try nets with the fewest open connections first.
     std::vector<int> targets;
     for (int n = 0; n < static_cast<int>(states_.size()); ++n)
         if (eligible(n) && states_[n].routed < states_[n].connections) targets.push_back(n);
@@ -2530,8 +2530,10 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
         const float old_pres = pres_;
         if (share) pres_ = kPenalisedPres;
         int merges = 0;
-        const long long cap = std::min(probe_work, end - total_expansions());
+        const long long cap = std::min(probe_work, end - cx.expansions);
+        cx.conflict_end = cx.expansions + cap;
         const bool ok = reconnect_multi_tree(cx, n, kept, before, saved.routed, true, cap, share, true, box, merges);
+        cx.conflict_end = 0;
         pres_ = old_pres;
         candidate = std::move(st);
         st = std::move(saved);
@@ -2569,6 +2571,9 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
             !std::all_of(members.begin() + 1, members.end(), movable)) continue;
 
         // Nearby copper can block a detour. Include only nets with copper inside the local window.
+        // Keep the outside trees when only a short bridge crosses the new path.
+        int bridge_box[4];
+        std::copy_n(box, 4, bridge_box);
         const int pad = reach_cells_ + 14;
         box[0] = std::max(0, box[0] - pad);
         box[1] = std::max(0, box[1] - pad);
@@ -2632,16 +2637,18 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
             for (auto& zn : zone.nets) {
                 const int n = zn.net_id;
                 if (stop() || zn.candidates.size() >= 4 || !std::binary_search(core.begin(), core.end(), n)) continue;
-                // Force a blocker around the proposed target. First keep all other copper.
-                // Then let the solver choose compatible alternatives for the other zone nets.
+                // Two blockers can choose the same detour. Each search sees the latest
+                // alternatives for the other nets. The solver keeps all earlier choices.
                 const std::size_t mark = undo_.size();
-                if (n != target) {
-                    change_begin(cx, target);
-                    states_[target] = choices.at(target).back();
-                    stamp_net(target, +1);
+                for (int other : members) {
+                    if (other == n || (other != target && choices.at(other).size() == 1)) continue;
+                    change_begin(cx, other);
+                    states_[other] = choices.at(other).back();
+                    stamp_net(other, +1);
                 }
                 NetState alt;
-                if (n != target && generate(n, box, false, alt) && add(zn, alt)) {
+                if ((generate(n, bridge_box, false, alt) && add(zn, alt)) ||
+                    (generate(n, box, false, alt) && add(zn, alt))) {
                     grew = true;
                 } else {
                     for (int other : members) {
@@ -2657,7 +2664,7 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
             if (!grew) break;
         }
     }
-    stats.expansions = total_expansions() - start;
+    stats.expansions = cx.expansions - start;
 }
 
 }  // namespace kr::grid_router

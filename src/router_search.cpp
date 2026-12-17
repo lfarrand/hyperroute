@@ -1777,6 +1777,15 @@ float GridRouter::node_cost(int n, int occ) const {
 bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
                         std::vector<int>& path) {
     cx.met_edge = false;  // nothing expanded yet (a window the clip leaves empty stays so)
+    // Each corridor or via retry starts a new window. All windows share one candidate budget.
+    if (cx.conflict_end > 0) {
+        const long long left = cx.conflict_end - cx.expansions;
+        if (left <= 0) {
+            cx.limit_hit = true;
+            return false;
+        }
+        cx.exp_limit = std::min(cx.exp_limit, left);
+    }
     const int orig_rx0 = rx0, orig_ry0 = ry0, orig_rx1 = rx1, orig_ry1 = ry1;
     if (cx.clipped) {
         rx0 = std::max(rx0, cx.clip[0]);

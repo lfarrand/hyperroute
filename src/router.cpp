@@ -338,6 +338,7 @@ RouteResult GridRouter::run(long long test_budget) {
     export_result(res);
     if (opt_.conflict_repair && !out_of_time() && !live_stop_requested()) {
         phase("conflict repair");
+        progress("conflict repair");
         conflict_repair_pass(res);
         check_maps();
     }

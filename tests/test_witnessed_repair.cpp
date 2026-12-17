@@ -10,6 +10,7 @@
 //   - Multi-tree outside reconnection of 2 foreign multi-pad blockers + 1t == 4t == 8t
 //     determinism across default and --wide-batch modes.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <set>
@@ -511,9 +512,8 @@ TEST_CASE("Step C5 Tier 1 direct approach repair: recovers open net past 5 block
 }
 
 TEST_CASE("MC10: the solver moves five blockers or restores the original session", "[conflict_repair]") {
-    bool sealed = false;
-    SECTION("All five bridges can move to B.Cu") {}
-    SECTION("A keepout across B.Cu prevents the move") { sealed = true; }
+    const bool sealed = GENERATE(false, true);
+    CAPTURE(sealed);
     auto spec = tier1_five_blocker_approach_spec();
     if (sealed) spec.extra_structure += "    (keepout \"\" (rect B.Cu -10 9700 34010 10300))\n";
     const Board b = read_dsn(make_dsn(spec));
@@ -552,11 +552,37 @@ TEST_CASE("MC10: the solver moves five blockers or restores the original session
     CHECK(session_text(b, many) == session_text(b, one));
     CHECK(many.conflict_repair == s);
     CHECK(many.expansions == one.expansions);
+    check_all_sound(b, o, many);
     for (const auto* r : {&one, &many}) {
         CHECK(verify_routes(b, *r, o).empty());
         for (int n = 0; n < static_cast<int>(b.nets.size()); ++n)
             if (r->nets[n].complete()) CHECK(copper_connected(b, *r, n));
     }
+}
+
+TEST_CASE("MC10: cancellation at the start of joint repair preserves all routes", "[conflict_repair]") {
+    const Board b = read_dsn(make_dsn(tier1_five_blocker_approach_spec()));
+    RouterOptions o;
+    o.grid_um = 158.75;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.threads = 1;
+    const auto base = route_board(b, o);
+    check_all_sound(b, o, base);
+    bool cancel = false;
+    o.conflict_repair = true;
+    o.cancel_poll_ms = 0;
+    o.progress = [&](const Progress& p) {
+        if (p.phase == "conflict repair") cancel = true;
+    };
+    o.cancel = [&] { return cancel; };
+    const auto stopped = route_board(b, o);
+    CHECK(cancel);
+    CHECK(stopped.stopped_early);
+    CHECK(stopped.conflict_repair == ConflictRepairStats{});
+    CHECK(session_text(b, stopped) == session_text(b, base));
+    check_all_sound(b, o, stopped);
 }
 
 // =============================================================================

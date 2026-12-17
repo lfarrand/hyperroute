@@ -1137,6 +1137,7 @@ private:
         double search_weight = 0.0;
         // Deterministic per-search A* expansion cap (>0 stops search_window and sets limit_hit).
         long long exp_limit = 0;
+        long long conflict_end = 0;  // Absolute fine A* limit for one conflict candidate, retries included.
         bool limit_hit = false;
         // Early-abort hints for route_net_work during via reduction (-1 / nullptr = off).
         int via_budget = -1;
