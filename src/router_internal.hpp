@@ -3391,6 +3391,7 @@ private:
 
     // ------------------------------------------------------------- export
     void export_result(RouteResult& res);
+    void export_copper(std::size_t ni, const NetState& st, NetRoute& out) const;
 
     // Why a net is incomplete: one (pad index, reason) per pad the routing doesn't join.
     std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net) const;
