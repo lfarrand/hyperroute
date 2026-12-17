@@ -7,6 +7,7 @@ Exercises `tools/kicad_noswig.py` and the `--no-swig` / `KR_NO_SWIG=1` / auto-fa
 in `tools/kicad_roundtrip.py`, `tools/incremental_check.py`, `tools/bench.py`, and
 `tools/rule_corpus.py`, verifying zero `import pcbnew` usage.
 """
+import ast
 import contextlib
 import io
 import json
@@ -25,6 +26,9 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
 import bench  # noqa: E402
+import compare_routes  # noqa: E402
+import connectivity_score  # noqa: E402
+import gap_report  # noqa: E402
 import incremental_check as ic  # noqa: E402
 import kicad_noswig as ns  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
@@ -382,6 +386,36 @@ class NoSwigBoardPipeline(unittest.TestCase):
         board = ns.parse_board(rtext, board_path=out10)
         self.assertEqual(ns._geometric_unconnected_count(board), 1)
 
+    def test_tools_have_no_pcbnew_imports(self):
+        for folder, _, files in os.walk(TOOLS):
+            for filename in files:
+                if not filename.endswith(".py"):
+                    continue
+                path = os.path.join(folder, filename)
+                with open(path, encoding="utf-8-sig") as f:
+                    tree = ast.parse(f.read(), filename=path)
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        self.assertNotIn("pcbnew", [a.name.split(".")[0] for a in node.names], path)
+                    elif isinstance(node, ast.ImportFrom):
+                        self.assertNotEqual((node.module or "").split(".")[0], "pcbnew", path)
+
+    def test_via_span_and_coincident_endpoints(self):
+        text = """(kicad_pcb (version 20260206)
+          (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (2 "B.Cu" signal))
+          (footprint "X" (at 0 0)
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "N"))
+            (pad "2" smd rect (at 6 0) (size 1 1) (layers "B.Cu") (net "N")))
+          (segment (start 0 0) (end 3 0) (width 0.2) (layer "F.Cu") (net "N"))
+          (segment (start 3 0) (end 6 0) (width 0.2) (layer "B.Cu") (net "N"))
+          %s)"""
+        for layer, groups in (("", [[0], [1]]), ("In1.Cu", [[0], [1]]), ("B.Cu", [[0, 1]])):
+            via = f'(via (at 3 0) (size 0.6) (layers "F.Cu" "{layer}") (net "N"))' if layer else ""
+            self.assertEqual(ns.pad_components(ns.parse_board(text % via)), {"N": groups})
+        # A gap of 1 um must not join two pads.
+        near = (text % "").replace("B.Cu", "F.Cu").replace("(start 3 0)", "(start 3.201 0)")
+        self.assertEqual(ns.pad_components(ns.parse_board(near)), {"N": [[0], [1]]})
+
     def test_off_board_and_connection_counts_with_mock_cli(self):
         kr.set_no_swig(True)
         # 1. Below 499 cap: CLI counts used for both all and off-board-excluded copy
@@ -403,6 +437,30 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(cc["unconnected"], 2)
         self.assertEqual([p["pad"] for p in cc["off_board_pads"]], ["J_OFF-1", "J_OFF-2"])
         self.assertTrue(any("--refill-zones" in c and "--save-board" in c for c in calls))
+        report = {"unrouted_details": [{"net": "SIG_B", "explain": [{"pad": "R1-2"}]},
+                                       {"net": "SIG_A", "explain": [{"pad": "R1-1@1"}]}]}
+        with mock.patch.object(kr, "run_hidden", side_effect=fake_cli), \
+                mock.patch.object(kr, "_pcbnew", side_effect=AssertionError("SWIG import")):
+            snap = connectivity_score.extract_kicad_board_snapshot(self.pcb9, refill=True)
+            routes = compare_routes.load_board(self.pcb9)
+            _, tight, counts, pours = gap_report._board_evidence(self.pcb9, report, "", True)
+        self.assertEqual(counts["excluded_by_net"], {"OFF_NET": 1})
+        self.assertEqual(pours, {"GND"})
+        self.assertEqual(tight, {("SIG_B", "R1-2"): None, ("SIG_A", "R1-1@1"): False})
+        self.assertEqual(snap["kicad_unconnected"], 2)
+        self.assertEqual(snap["off_board_connections_excluded"], 1)
+        self.assertEqual(len(snap["pad_groups_by_net"]["GND"]), 1)
+        self.assertNotIn("OFF_NET", snap["pad_groups_by_net"])
+        self.assertEqual(len(snap["item_nets"]), 5)
+        self.assertEqual(routes["kicad_unconnected"], 3)
+        self.assertEqual(routes["zone_nets"], ["GND"])
+        self.assertEqual(routes["nets"]["GND"]["links"], [])
+        sig = routes["nets"]["SIG_A"]
+        self.assertEqual(sig["vias"][0]["layers"], ["top_cu", "gnd_plane", "bot_cu"])
+        self.assertIn(["t0", "t1"], sig["links"])
+        self.assertIn(["t1", "v0"], sig["links"])
+        self.assertEqual(sig["tracks"][1]["mid"], [15, 11])
+        self.assertTrue(all(c[-1] != self.pcb9 for c in calls))
 
         # 2. At 499 truncation cap: falls back cleanly to pure-Python geometric connectivity
         def fake_cli_capped(cmd, check=False, capture_output=True, text=True):
@@ -539,10 +597,15 @@ class LiveNoSwigIntegration(unittest.TestCase):
                 "            raise AssertionError('pcbnew import forbidden in no-swig test')\n"
                 "sys.meta_path.insert(0, BlockPcbnew())\n"
                 "sys.path.insert(0, sys.argv[1])\n"
-                "import kicad_roundtrip as kr, incremental_check as ic\n"
+                "import kicad_roundtrip as kr, incremental_check as ic, compare_routes, connectivity_score\n"
                 "r = kr.run(sys.argv[2], os.path.join(sys.argv[4], 'ecc'), sys.argv[3], [])\n"
                 "assert r['score']['routed'] == 20 and r['score']['unconnected'] == 0, r['score']\n"
                 "assert not r['new_violations'], r['new_violations']\n"
+                "path = os.path.join(sys.argv[4], 'ecc', 'ecc83-pp.routed.kicad_pcb')\n"
+                "routes = compare_routes.load_board(path)\n"
+                "assert routes['kicad_unconnected'] == 0 and compare_routes.board_stats(routes)['routed'] == 20\n"
+                "score = connectivity_score.score_bench_run([r], os.path.dirname(path), compact_nets=True)\n"
+                "assert not score['reconciliation_discrepancies'], score['reconciliation_discrepancies']\n"
                 "inc = ic.run(sys.argv[5], sys.argv[3], 'Q1', 0.0, 3.0, os.path.join(sys.argv[4], 'inc'), max_seconds=10.0)\n"
                 "assert not inc['failures'], inc['failures']\n"
                 "assert 'pcbnew' not in sys.modules\n"
