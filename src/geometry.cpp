@@ -95,7 +95,13 @@ double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
         // Scale all three points by the same power of two before subtraction.
         // Each difference stays below 2^502, so both products and their sum fit in a double.
         const double scale = std::scalbn(1.0, 499 - std::ilogb(extent));
-        return dist_point_segment(p * scale, a * scale, b * scale) / scale;
+        p = p * scale;
+        a = a * scale;
+        b = b * scale;
+        // Project from the nearer endpoint. From the far end, t can round to 1
+        // and a + (b - a) can lose the coordinates of the near end entirely.
+        if (norm(p - b) < norm(p - a)) std::swap(a, b);
+        return dist_point_segment(p, a, b) / scale;
     }
     Vec2 ab = b - a;
     double len2 = dot(ab, ab);

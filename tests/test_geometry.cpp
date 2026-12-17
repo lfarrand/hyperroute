@@ -228,6 +228,19 @@ TEST_CASE("A large common coordinate preserves the distance to a short segment",
     CHECK(dist_point_segment({length / 4, -offset}, {length, -offset}, {0, -offset}) == 0);
 }
 
+TEST_CASE("A long diagonal preserves distances near its small endpoint in either order", "[geometry]") {
+    for (double x : {1e155, 1e308}) {
+        Vec2 a{x, x}, b{3, 3};
+        for (int order : {0, 1}) {
+            CAPTURE(x, order);
+            CHECK(dist_point_segment({3, 3}, a, b) == 0);
+            CHECK(dist_point_segment({0, 0}, a, b) == Approx(std::sqrt(18.0)));
+            CHECK(dist_point_segment({4, 3}, a, b) == Approx(std::sqrt(0.5)));
+            std::swap(a, b);
+        }
+    }
+}
+
 TEST_CASE("point_in_shape includes the exact boundary and excludes a positive gap", "[geometry]") {
     for (const Shape& s : {Shape::circle({0, 0}, 1), Shape::capsule({-1, 0}, {0, 0}, 1),
                            Shape::rect(-1, -1, 1, 1)}) {
