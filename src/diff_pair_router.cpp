@@ -423,13 +423,17 @@ struct NativeBoardContext {
             }
         }
 
-        for (const auto& seg : p.segments) {
+        auto add_obstacle = [&](const KiCadSegment& seg) {
             auto it = layer_to_idx.find(seg.layer);
-            if (it == layer_to_idx.end()) continue;
+            if (it == layer_to_idx.end()) return;
             const double hw = seg.width_um * 0.5;
             Box bb = Shape::capsule(seg.start_um, seg.end_um, hw).bbox();
             if (!has_outline) board_bbox.add(bb);
             static_segs.push_back({seg.start_um, seg.end_um, hw, bb, it->second, seg.net_name});
+        };
+        for (const auto& seg : p.segments) add_obstacle(seg);
+        for (const auto& arc : p.arcs) {
+            for (const auto& chord : arc.chords(true)) add_obstacle(chord);
         }
 
         for (const auto& via : p.vias) {
@@ -2800,7 +2804,7 @@ CoupledPairMetrics measure_coupled_pair_metrics(const KiCadPcb& pcb, const DiffP
 
         for (const auto& sp : leg.spans) {
             if (sp.length_um <= kEpsUm) continue;
-            const Vec2 t_sp = (sp.end_um - sp.start_um) * (1.0 / sp.length_um);
+            const Vec2 t_sp = (sp.end_um - sp.start_um) * (1.0 / norm(sp.end_um - sp.start_um));
             const int n_samples = std::max(1, static_cast<int>(std::ceil(sp.length_um / step_um)));
             const double ds = sp.length_um / n_samples;
 
@@ -2815,10 +2819,10 @@ CoupledPairMetrics measure_coupled_pair_metrics(const KiCadPcb& pcb, const DiffP
                 for (const auto& msp : mate.spans) {
                     if (msp.layer != sp.layer || msp.length_um <= kEpsUm) continue;
                     const Vec2 md = msp.end_um - msp.start_um;
-                    const Vec2 t_m = md * (1.0 / msp.length_um);
+                    const Vec2 t_m = md * (1.0 / norm(md));
                     if (std::abs(dot(t_sp, t_m)) < cos_ang) continue;
 
-                    const double u = dot(pt - msp.start_um, md) / (msp.length_um * msp.length_um);
+                    const double u = dot(pt - msp.start_um, md) / dot(md, md);
                     if (u < -1e-6 || u > 1.0 + 1e-6) continue;
                     const Vec2 proj = msp.start_um + md * std::clamp(u, 0.0, 1.0);
                     const double edge_gap = norm(pt - proj) - 0.5 * (sp.width_um + msp.width_um);
@@ -2968,8 +2972,10 @@ bool check_pair_atomicity_invariant(const KiCadPcb& pcb, const std::vector<DiffP
                                     std::vector<std::string>* violations) {
     bool ok = true;
     for (const auto& intent : intents) {
-        const bool has_p = !pcb.segments_on_net(intent.net_p).empty() || !pcb.vias_on_net(intent.net_p).empty();
-        const bool has_n = !pcb.segments_on_net(intent.net_n).empty() || !pcb.vias_on_net(intent.net_n).empty();
+        const bool has_p = !pcb.segments_on_net(intent.net_p).empty() || !pcb.arcs_on_net(intent.net_p).empty() ||
+                           !pcb.vias_on_net(intent.net_p).empty();
+        const bool has_n = !pcb.segments_on_net(intent.net_n).empty() || !pcb.arcs_on_net(intent.net_n).empty() ||
+                           !pcb.vias_on_net(intent.net_n).empty();
         if (has_p != has_n) {
             ok = false;
             if (violations) {

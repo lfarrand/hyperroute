@@ -436,12 +436,16 @@ struct TunerBoardContext {
             }
         }
 
-        for (const auto& seg : p.segments) {
+        auto add_obstacle = [&](const KiCadSegment& seg) {
             auto it = layer_to_idx.find(seg.layer);
-            if (it == layer_to_idx.end()) continue;
+            if (it == layer_to_idx.end()) return;
             const double hw = seg.width_um * 0.5;
             Box bb = Shape::capsule(seg.start_um, seg.end_um, hw).bbox();
             static_segs.push_back({seg.start_um, seg.end_um, hw, bb, it->second, seg.net_name, seg.top_level_index});
+        };
+        for (const auto& seg : p.segments) add_obstacle(seg);
+        for (const auto& arc : p.arcs) {
+            for (const auto& chord : arc.chords(true)) add_obstacle(chord);
         }
 
         for (const auto& via : p.vias) {
@@ -758,6 +762,7 @@ double locate_skew_onset_distance_um(const DiffPairInspectReport& baseline, cons
 const KiCadSegment* match_pcb_segment(const KiCadPcb& pcb, const RoutedSpan& sp, std::string_view net_name,
                                       bool& reversed_out) {
     reversed_out = false;
+    if (sp.arc_chord) return nullptr;
     if (!sp.segment_uuid.empty()) {
         for (const auto& s : pcb.segments) {
             if (s.uuid == sp.segment_uuid && s.layer == sp.layer && s.net_name == net_name) {

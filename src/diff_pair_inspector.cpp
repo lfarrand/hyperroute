@@ -517,15 +517,15 @@ std::optional<double> infer_target_gap_um(const RoutedPairLeg& leg_p, const Rout
     std::vector<WeightedGap> samples;
     for (const auto& sp : leg_p.spans) {
         if (sp.length_um <= kEpsUm) continue;
-        const Vec2 tp = (sp.end_um - sp.start_um) * (1.0 / sp.length_um);
+        const Vec2 tp = (sp.end_um - sp.start_um) * (1.0 / norm(sp.end_um - sp.start_um));
         const Vec2 mid = (sp.start_um + sp.end_um) * 0.5;
         double best_gap = std::numeric_limits<double>::infinity();
         for (const auto& sn : leg_n.spans) {
             if (sn.layer != sp.layer || sn.length_um <= kEpsUm) continue;
             const Vec2 md = sn.end_um - sn.start_um;
-            const Vec2 tn = md * (1.0 / sn.length_um);
+            const Vec2 tn = md * (1.0 / norm(md));
             if (dot(tp, tn) < cos_ang_tol) continue;
-            const double u = dot(mid - sn.start_um, md) / (sn.length_um * sn.length_um);
+            const double u = dot(mid - sn.start_um, md) / dot(md, md);
             if (u < -0.05 || u > 1.05) continue;
             const Vec2 proj = sn.start_um + md * std::clamp(u, 0.0, 1.0);
             const double gap = norm(mid - proj) - 0.5 * (sp.width_um + sn.width_um);
@@ -655,14 +655,14 @@ void analyze_leg(const KiCadPcb& pcb, const RoutedPairLeg& leg, const RoutedPair
     for (const auto& sp : leg.spans) {
         if (sp.length_um <= kEpsUm) continue;
         const Vec2 d = sp.end_um - sp.start_um;
-        const double d2 = sp.length_um * sp.length_um;
-        const Vec2 tp = d * (1.0 / sp.length_um);
+        const double d2 = dot(d, d);
+        const Vec2 tp = d * (1.0 / norm(d));
 
         // Build exact analytical breakpoints along `sp`: endpoints, mate span projections, ref-gap cuts.
         std::vector<double> cuts = {0.0, 1.0};
         for (const auto& msp : mate.spans) {
             if (msp.layer != sp.layer || msp.length_um <= kEpsUm) continue;
-            const Vec2 tn = (msp.end_um - msp.start_um) * (1.0 / msp.length_um);
+            const Vec2 tn = (msp.end_um - msp.start_um) * (1.0 / norm(msp.end_um - msp.start_um));
             if (dot(tp, tn) < cos_ang) continue;
             const double t_a = dot(msp.start_um - sp.start_um, d) / d2;
             const double t_b = dot(msp.end_um - sp.start_um, d) / d2;
@@ -724,10 +724,10 @@ void analyze_leg(const KiCadPcb& pcb, const RoutedPairLeg& leg, const RoutedPair
             for (const auto& msp : mate.spans) {
                 if (msp.layer != sp.layer || msp.length_um <= kEpsUm) continue;
                 const Vec2 md = msp.end_um - msp.start_um;
-                const Vec2 tn = md * (1.0 / msp.length_um);
+                const Vec2 tn = md * (1.0 / norm(md));
                 if (dot(tp, tn) < cos_ang) continue;
 
-                const double u = dot(pm - msp.start_um, md) / (msp.length_um * msp.length_um);
+                const double u = dot(pm - msp.start_um, md) / dot(md, md);
                 if (u < -1e-4 || u > 1.0 + 1e-4) continue;
                 const Vec2 proj = msp.start_um + md * std::clamp(u, 0.0, 1.0);
                 const double edge_gap = norm(pm - proj) - 0.5 * (sp.width_um + msp.width_um);
@@ -747,7 +747,7 @@ void analyze_leg(const KiCadPcb& pcb, const RoutedPairLeg& leg, const RoutedPair
 
             if (wf_mate) {
                 const Vec2 md = wf_mate->end_um - wf_mate->start_um;
-                const double md2 = wf_mate->length_um * wf_mate->length_um;
+                const double md2 = dot(md, md);
                 const double u0 = std::clamp(dot(p0 - wf_mate->start_um, md) / md2, 0.0, 1.0);
                 const double u1 = std::clamp(dot(p1 - wf_mate->start_um, md) / md2, 0.0, 1.0);
                 pc.has_wavefront_mate = true;

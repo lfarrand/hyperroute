@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <charconv>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -1221,81 +1220,15 @@ std::vector<Vec2> sample_arc_points(Vec2 p0, Vec2 pm, Vec2 p1, double max_sagitt
     return pts;
 }
 
-// Parse top-level routed copper `(arc ...)` tracks from `pcb.root` into chord segments for read-only audits.
-std::vector<KiCadSegment> extract_routed_copper_arc_segments_impl(const KiCadPcb& pcb) {
-    std::vector<KiCadSegment> out;
-    if (!pcb.root.is_list) return out;
-
-    std::map<int, std::string> net_by_id;
-    std::set<std::string> known_net_names;
-    for (const auto& n : pcb.nets) {
-        net_by_id[n.id] = n.name;
-        if (!n.name.empty()) known_net_names.insert(n.name);
-    }
-
-    for (std::size_t i = 1; i < pcb.root.size(); ++i) {
-        const KiCadSExpr& item = pcb.root.items[i];
-        if (!item.is_list || item.head() != "arc") continue;
-        const auto* st = item.find("start");
-        const auto* md = item.find("mid");
-        const auto* en = item.find("end");
-        const auto* wnode = item.find("width");
-        const auto* lnode = item.find("layer");
-        if (!st || !en || !wnode || !lnode || wnode->size() < 2 || lnode->size() < 2) continue;
-
-        const double width_um = wnode->number_at(1) * 1000.0;
-        if (!std::isfinite(width_um) || width_um <= 0.0) continue;
-        const std::string layer = lnode->atom_at(1);
-
-        int net_id = 0;
-        std::string net_name;
-        if (const auto* nnode = item.find("net"); nnode && nnode->size() >= 2) {
-            const std::string raw = nnode->atom_at(1);
-            if (!raw.empty()) {
-                int parsed_id = 0;
-                const auto [ptr, ec] = std::from_chars(raw.data(), raw.data() + raw.size(), parsed_id);
-                if (ec == std::errc{} && ptr == raw.data() + raw.size()) {
-                    net_id = parsed_id;
-                    auto it = net_by_id.find(parsed_id);
-                    if (it != net_by_id.end()) net_name = it->second;
-                } else {
-                    net_name = raw;
-                }
-            }
-        }
-
-        const Vec2 p0 = parse_xy_mm(st);
-        const Vec2 p1 = parse_xy_mm(en);
-        std::string uuid;
-        if (const auto* unode = item.find("uuid"); unode && unode->size() >= 2) {
-            uuid = unode->atom_at(1);
-        } else if (const auto* tnode = item.find("tstamp"); tnode && tnode->size() >= 2) {
-            uuid = tnode->atom_at(1);
-        }
-        double sag = 0.0;
-        const std::vector<Vec2> pts = md ? sample_arc_points(p0, parse_xy_mm(md), p1, 2.0, sag)
-                                         : std::vector<Vec2>{p0, p1};
-        for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
-            if (norm(pts[k + 1] - pts[k]) <= kEpsUm) continue;
-            KiCadSegment seg;
-            seg.start_um = pts[k];
-            seg.end_um = pts[k + 1];
-            seg.width_um = width_um;
-            seg.layer = layer;
-            seg.net_id = net_id;
-            seg.net_name = net_name;
-            seg.uuid = uuid;
-            seg.top_level_index = i;
-            out.push_back(std::move(seg));
-        }
-    }
-    return out;
-}
-
 }  // namespace
 
 std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb) {
-    return extract_routed_copper_arc_segments_impl(pcb);
+    std::vector<KiCadSegment> out;
+    for (const auto& arc : pcb.arcs) {
+        const auto chords = arc.chords();
+        out.insert(out.end(), chords.begin(), chords.end());
+    }
+    return out;
 }
 
 namespace {
@@ -4278,15 +4211,6 @@ std::vector<int> compute_net_pad_connectivity(
     return sig;
 }
 
-bool board_has_copper_arcs(const KiCadPcb& pcb) {
-    if (!pcb.root.is_list) return false;
-    for (std::size_t i = 1; i < pcb.root.size(); ++i) {
-        const auto& item = pcb.root.items[i];
-        if (item.is_list && item.head() == "arc") return true;
-    }
-    return false;
-}
-
 std::string find_unsupported_repair_pad_shape(const KiCadPcb& pcb) {
     for (const auto& fp : pcb.footprints) {
         for (const auto& pad : fp.pads) {
@@ -4338,7 +4262,7 @@ HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
         result.repaired_pcb_text = pcb.raw_text;
         return result;
     };
-    if (board_has_copper_arcs(pcb)) {
+    if (!pcb.arcs.empty()) {
         return refuse(
             "safe hygiene repairs refused: board contains top-level routed copper (arc ...) tracks "
             "not yet modeled in the repair connectivity graph");
@@ -4581,8 +4505,7 @@ double compute_board_objective(const KiCadPcb& pcb,
                                const HygieneAuditReport* hygiene) {
     double total_wl_mm = 0.0;
     for (const auto& s : pcb.segments) total_wl_mm += s.length_um() / 1000.0;
-    const std::vector<KiCadSegment> arc_segs = extract_routed_copper_arc_segments(pcb);
-    for (const auto& s : arc_segs) total_wl_mm += s.length_um() / 1000.0;
+    for (const auto& arc : pcb.arcs) total_wl_mm += arc.length_um() / 1000.0;
     double score = total_wl_mm + 5.0 * static_cast<double>(pcb.vias.size());
     if (hygiene) {
         score += 20.0 * static_cast<double>(hygiene->counts.total());

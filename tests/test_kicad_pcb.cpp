@@ -1697,10 +1697,10 @@ TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helpe
         os << escape_json_str(cu[i]);
     }
     os << "],\n";
-    os << "  \"supported_features\": {\"routed_arcs\": false, \"custom_pad_primitives\": false},\n";
+    os << "  \"supported_features\": {\"routed_arcs\": true, \"custom_pad_primitives\": false},\n";
     os << "  \"counts\": {\"footprints\": " << pcb.footprints.size()
        << ", \"segments\": " << pcb.segments.size()
-       << ", \"arcs\": 0"
+       << ", \"arcs\": " << pcb.arcs.size()
        << ", \"vias\": " << pcb.vias.size()
        << ", \"zones\": " << pcb.zones.size() << "},\n";
     os << "  \"pads\": [\n";

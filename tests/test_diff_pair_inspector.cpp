@@ -313,6 +313,32 @@ BoardBuilder make_opposing_bend_board(bool include_stackup, bool invert_bends = 
 
 }  // namespace
 
+TEST_CASE("The inspector measures both directions of a semicircular pair", "[diff_pair_inspector][item90]") {
+    BoardBuilder b;
+    b.pads = {
+        {"U1", "1", 10, 15, "F.Cu", "A_P", {}, {}}, {"J1", "1", 20, 15, "F.Cu", "A_P", {}, {}},
+        {"U1", "2", 10.4, 15, "F.Cu", "A_N", {}, {}}, {"J1", "2", 19.6, 15, "F.Cu", "A_N", {}, {}},
+    };
+    auto raw = b.build();
+    raw.insert(raw.rfind(')'), R"pcb(
+        (arc (start 10 15) (mid 15 10) (end 20 15) (width 0.2) (layer "F.Cu") (net "A_P"))
+        (arc (start 19.6 15) (mid 15 10.4) (end 10.4 15) (width 0.2) (layer "F.Cu") (net "A_N"))
+    )pcb");
+    const auto pcb = read_kicad_pcb(raw);
+    DiffPairIntent intent;
+    intent.name = "A";
+    intent.net_p = "A_P";
+    intent.net_n = "A_N";
+    intent.preferred_gap_um = 200;
+    const auto report = inspect_diff_pair(pcb, intent);
+    REQUIRE(report.geometry_complete);
+    CHECK(report.polarity_preserved);
+    CHECK(report.leg_p.copper_length_um == Approx(5000 * std::acos(-1.0)));
+    CHECK(report.leg_n.copper_length_um == Approx(4600 * std::acos(-1.0)));
+    CHECK(report.delay_available);
+    CHECK(pcb.serialize() == raw);
+}
+
 TEST_CASE("Two opposite bends cancel end-to-end while locating signed peak at first bend", "[diff_pair_inspector]") {
     // 1. Positive peak (P on outside of Bend 1)
     {

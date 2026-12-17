@@ -1045,60 +1045,6 @@ void append_arc_edges(Vec2 s, Vec2 m, Vec2 e, double half_stroke, std::vector<Ed
     }
 }
 
-struct CopperArc {
-    std::string layer;
-    std::string net_name;
-    double width_um = 0.0;
-    double length_um = 0.0;
-    std::vector<Vec2> pts;  // tessellated polyline in um
-};
-
-std::vector<CopperArc> extract_copper_arcs(const KiCadPcb& pcb) {
-    std::vector<CopperArc> out;
-    for (std::size_t idx = 1; idx < pcb.root.size(); ++idx) {
-        const auto& item = pcb.root.items[idx];
-        if (!item.is_list || item.head() != "arc") continue;
-        const auto* st = item.find("start");
-        const auto* md = item.find("mid");
-        const auto* en = item.find("end");
-        const auto* wn = item.find("width");
-        const auto* ln = item.find("layer");
-        if (!st || !md || !en || !wn || !ln) continue;
-        if (st->size() < 3 || md->size() < 3 || en->size() < 3 || wn->size() < 2 || ln->size() < 2) continue;
-
-        CopperArc ca;
-        ca.layer = ln->atom_at(1);
-        ca.width_um = wn->number_at(1) * 1000.0;
-        if (const auto* nn = item.find("net"); nn && nn->size() >= 2 && !nn->items[1].is_list) {
-            if (nn->items[1].quoted) {
-                ca.net_name = nn->items[1].atom;
-            } else {
-                double nid_d = 0.0;
-                if (parse_double_strict(nn->items[1].atom, nid_d)) {
-                    if (const auto* kn = pcb.find_net_by_id(static_cast<int>(nid_d))) {
-                        ca.net_name = kn->name;
-                    }
-                } else {
-                    ca.net_name = nn->items[1].atom;
-                }
-            }
-        }
-        const Vec2 s{st->number_at(1) * 1000.0, st->number_at(2) * 1000.0};
-        const Vec2 m{md->number_at(1) * 1000.0, md->number_at(2) * 1000.0};
-        const Vec2 e{en->number_at(1) * 1000.0, en->number_at(2) * 1000.0};
-        std::vector<EdgeSegment> chords;
-        append_arc_edges(s, m, e, ca.width_um * 0.5, chords);
-        if (chords.empty()) continue;
-        ca.pts.push_back(chords.front().a);
-        for (const auto& ch : chords) {
-            ca.length_um += norm(ch.b - ch.a);
-            ca.pts.push_back(ch.b);
-        }
-        out.push_back(std::move(ca));
-    }
-    return out;
-}
-
 void extract_edge_cuts(const KiCadPcb& pcb, std::vector<EdgeSegment>& edges,
                        std::vector<Vec2>& outline_poly) {
     edges.clear();
@@ -1369,25 +1315,17 @@ struct MatchBoardContext {
             }
         }
 
-        for (const auto& seg : p.segments) {
+        auto add_obstacle = [&](const KiCadSegment& seg) {
             auto it = layer_to_idx.find(seg.layer);
-            if (it == layer_to_idx.end()) continue;
+            if (it == layer_to_idx.end()) return;
             const double hw = seg.width_um * 0.5;
             Box bb = Shape::capsule(seg.start_um, seg.end_um, hw).bbox();
             segs.push_back({seg.start_um, seg.end_um, hw, bb, it->second, seg.net_name,
                             seg.top_level_index, true, false});
-        }
-
-        // Also include native KiCad copper `(arc ...)` tracks as static obstacles.
-        for (const auto& ca : extract_copper_arcs(p)) {
-            auto it = layer_to_idx.find(ca.layer);
-            if (it == layer_to_idx.end()) continue;
-            const double hw = ca.width_um * 0.5 + 1.0;  // +1 um chord-sag margin
-            for (std::size_t k = 0; k + 1 < ca.pts.size(); ++k) {
-                Box bb = Shape::capsule(ca.pts[k], ca.pts[k + 1], hw).bbox();
-                segs.push_back({ca.pts[k], ca.pts[k + 1], hw, bb, it->second, ca.net_name,
-                                0, true, false});
-            }
+        };
+        for (const auto& seg : p.segments) add_obstacle(seg);
+        for (const auto& arc : p.arcs) {
+            for (const auto& chord : arc.chords(true)) add_obstacle(chord);
         }
 
         for (const auto& via : p.vias) {
@@ -1922,7 +1860,6 @@ SeriesChainBreakdown measure_chain(const KiCadPcb& pcb, const NetChainSpec& chai
     bool used_die_delay = false;
     bool used_die_length_est = false;
 
-    const auto all_arcs = extract_copper_arcs(pcb);
     for (const auto& net_name : chain.net_names) {
         // 1. Copper segments and copper arcs
         const auto segs = pcb.segments_on_net(net_name);
@@ -1935,13 +1872,14 @@ SeriesChainBreakdown measure_chain(const KiCadPcb& pcb, const NetChainSpec& chai
             by_layer[s->layer].first += len;
             by_layer[s->layer].second += d_ps;
         }
-        for (const auto& ca : all_arcs) {
-            if (ca.net_name != net_name || ca.length_um <= kEpsUm) continue;
-            const double d_ps = ca.length_um * model.ps_per_um(ca.layer);
-            br.copper_length_um += ca.length_um;
+        const auto arcs = pcb.arcs_on_net(net_name);
+        for (const auto* arc : arcs) {
+            const double len = arc->length_um();
+            const double d_ps = len * model.ps_per_um(arc->layer);
+            br.copper_length_um += len;
             br.copper_delay_ps += d_ps;
-            by_layer[ca.layer].first += ca.length_um;
-            by_layer[ca.layer].second += d_ps;
+            by_layer[arc->layer].first += len;
+            by_layer[arc->layer].second += d_ps;
         }
 
         // 2. Vias and spanned dielectric barrel height/delay
@@ -1966,6 +1904,10 @@ SeriesChainBreakdown measure_chain(const KiCadPcb& pcb, const NetChainSpec& chai
                     norm(s->end_um - v->position_um) <= touch_r) {
                     add_layer_touch(s->layer);
                 }
+            }
+            for (const auto* arc : arcs) {
+                if (norm(arc->start_um - v->position_um) <= touch_r ||
+                    norm(arc->end_um - v->position_um) <= touch_r) add_layer_touch(arc->layer);
             }
             for (const auto* p : pads) {
                 if (norm(p->position_um - v->position_um) <= touch_r + std::max(p->size_um.x, p->size_um.y) * 0.5) {
@@ -3247,6 +3189,13 @@ bool verify_length_matched_board_connectivity(const KiCadPcb& pcb, std::string_v
         auto it = lmap.find(s->layer);
         if (it == lmap.end()) continue;
         items.push_back({{it->second}, Shape::capsule(s->start_um, s->end_um, s->width_um * 0.5), -1});
+    }
+    for (const auto* arc : pcb.arcs_on_net(net_name)) {
+        auto it = lmap.find(arc->layer);
+        if (it == lmap.end()) continue;
+        for (const auto& c : arc->chords()) {
+            items.push_back({{it->second}, Shape::capsule(c.start_um, c.end_um, c.width_um * 0.5), -1});
+        }
     }
     for (const auto* v : vias) {
         std::vector<int> ls;

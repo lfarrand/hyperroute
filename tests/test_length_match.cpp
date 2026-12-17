@@ -988,7 +988,15 @@ TEST_CASE("length_match: copper arc obstacles, arc lengths, and edge-case diagno
     const auto& m_ref = res.groups[0].members[0];
     const auto& m_tune = res.groups[0].members[1];
     CHECK(m_ref.name == "ARC_REF");
-    CHECK(m_ref.initial_length_um > 22000.0);  // Includes both 20 mm segment and the arcs on net 2!
+    REQUIRE(pcb.arcs.size() == 2);
+    CHECK(m_ref.initial_length_um == Approx(20000 + pcb.arcs[0].length_um() + pcb.arcs[1].length_um()));
+    auto arc_only = pcb;
+    arc_only.segments.clear();
+    arc_only.arcs.front().start_um = {5000, 10000};
+    arc_only.arcs.front().mid_um = {15000, 5000};
+    arc_only.arcs.front().end_um = {25000, 10000};
+    CHECK(verify_length_matched_board_connectivity(arc_only, "ARC_REF"));
+    CHECK_FALSE(verify_length_matched_board_connectivity(arc_only, "ARC_TUNE"));
     CHECK(m_tune.name == "ARC_TUNE");
     CHECK(m_tune.status == "matched");
 

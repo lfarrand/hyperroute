@@ -193,6 +193,16 @@ struct KiCadSegment {
     double length_um() const { return norm(end_um - start_um); }
 };
 
+// A top-level routed arc. The original three points and byte range are authoritative.
+// Chords are transient views, never candidates for replacement by the straight-span tuner.
+struct KiCadArc : KiCadSegment {
+    Vec2 mid_um;
+
+    double length_um() const;
+    // Equal-angle chords. For clearance tests grow the radius by the actual sagitta.
+    std::vector<KiCadSegment> chords(bool enclose_copper = false) const;
+};
+
 struct KiCadVia {
     Vec2 position_um;
     double size_um = 0.0;
@@ -297,6 +307,7 @@ struct KiCadEditSet {
     std::vector<std::size_t> remove_top_level_indices;
     std::vector<std::pair<std::size_t, std::string>> replace_top_level_raw;
     std::vector<KiCadSegment> add_segments;
+    std::vector<KiCadArc> add_arcs;
     std::vector<KiCadVia> add_vias;
     std::vector<KiCadZone> add_zones;
     std::vector<KiCadBoardProperty> upsert_properties;
@@ -305,7 +316,7 @@ struct KiCadEditSet {
 
     bool empty() const {
         return remove_top_level_indices.empty() && replace_top_level_raw.empty() &&
-               add_segments.empty() && add_vias.empty() && add_zones.empty() &&
+               add_segments.empty() && add_arcs.empty() && add_vias.empty() && add_zones.empty() &&
                upsert_properties.empty() && set_pad_zone_connect.empty() &&
                append_raw_elements.empty();
     }
@@ -326,6 +337,7 @@ struct KiCadPcb {
     std::vector<KiCadNet> nets;
     std::vector<KiCadFootprint> footprints;
     std::vector<KiCadSegment> segments;
+    std::vector<KiCadArc> arcs;
     std::vector<KiCadVia> vias;
     std::vector<KiCadZone> zones;
     std::vector<KiCadBoardProperty> properties;
@@ -345,6 +357,7 @@ struct KiCadPcb {
     const KiCadPad* find_pad_by_uuid(std::string_view uuid) const;
     std::vector<const KiCadPad*> pads_on_net(std::string_view net_name) const;
     std::vector<const KiCadSegment*> segments_on_net(std::string_view net_name) const;
+    std::vector<const KiCadArc*> arcs_on_net(std::string_view net_name) const;
     std::vector<const KiCadVia*> vias_on_net(std::string_view net_name) const;
     std::vector<const KiCadFilledPolygon*> filled_polygons_on_layer(
         std::string_view layer, std::string_view net_filter = {}) const;
@@ -664,6 +677,7 @@ struct RoutedSpan {
     double end_dist_um = 0.0;
     std::string layer;
     std::string segment_uuid;
+    bool arc_chord = false;
     std::vector<std::string> reference_layers;
     std::vector<ReferenceCopperSpan> reference_coverage;
     std::vector<ReferencePlaneGap> reference_gaps;
