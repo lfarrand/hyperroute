@@ -303,3 +303,21 @@ Together the reports cover 132,700 of 138,862 executable lines in `src` and `inc
 The [changed line check](after-item41/coverageFull41.log.gz) used the [LCOV data](after-item41/full.lcov.gz)
 and the diff from `2b7a1377`. It covers 436 of 445 changed executable lines (97.98%).
 The [commands](after-item41/coverageFull41.cmd.gz) exclude all other profiles.
+
+### C10 Release checks
+
+The [first launcher](after-item41/c10Regress.ps1.gz) used the log label `c10_custom` as a directory name.
+It [stopped before the first board](after-item41/c10Regress.err.gz).
+I separated the label from the input path in the [corrected launcher](after-item41/c10Final.ps1.gz).
+I checked all eight input paths before I ran the three groups.
+
+The [Release run](after-item41/release/c10Final.log.gz) passed all eight regression and determinism cases.
+The [results](after-item41/release/bench.json.gz) include the five demos and three synthetic cases.
+I compared the candidate at `034f0637` with the Release control at `2b7a1377`.
+All [session hashes, expansion counts and routed counts](after-item41/release/comparison.json) match.
+The comparison also matches the [earlier Release run](after-item89/release/comparison.json) on these same eight inputs.
+KiCad 10.0.9 found no new violations. The [checksums](after-item41/release/uncompressed.sha256)
+include both DRC reports for each board.
+
+The PC was in use. These checks give no speed result.
+The earlier tools failure remains on this branch. See the [separate test of the correction](review/green-item101.log.gz).

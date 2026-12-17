@@ -8166,7 +8166,7 @@ The solver and the evaluation inputs for items 46 and 61 stay independent of the
 The synthetic revisions keep the relative poses of R5 and C1 after a 90 degree turn.
 TP1 fits on the new board. The oversized TP1 case gives its reference and no output board.
 All three variants give identical boards and deltas with one and four threads.
-The staged poses, board and item 46 report match `f76b85bc` byte for byte on the corrected target.
+The staged poses, board and item 46 report match main at `2b7a1377` byte for byte on the corrected target.
 See the [evidence](../bench/sweeps/2026-12-17_item101-layout-reuse/README.md).
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `docs/src/content/docs/concepts/placement.md`, `src/pcb/engines/reuse/{match.ts,transfer.ts,delta.ts,variants.ts}`) supports revision layout reuse: 6-tier component matching (strongest first), a single rigid transform (translation plus quarter turn, no scale, no mirror) fitted on fixed anchors or outline center, a delta report (added, removed, changed footprints, changed nets), and three variants (keep legal reference poses, repack with pull toward reference, or ignore reference). HyperRoute item 46 is strictly reference-free for evaluation and provides no revision-reuse mode.
