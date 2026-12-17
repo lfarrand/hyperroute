@@ -1,4 +1,5 @@
 {
+ "kicad_version": "10.0.9",
  "ses_sha256": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad",
  "dsn_pads": [
   "C1-1",

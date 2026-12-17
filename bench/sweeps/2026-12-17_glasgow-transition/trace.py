@@ -107,6 +107,9 @@ def trace(folder):
     def file(ext):
         return folder / (NAME + ext)
 
+    version = pcbnew.GetBuildVersion()
+    if version != "10.0.9":
+        raise ValueError(f"This replay needs KiCad 10.0.9. The Python module reports {version}.")
     board = pcbnew.LoadBoard(str(file(".kicad_pcb")))
     dsn = gap_report._dsn_sexpr_parse(file(".dsn").read_text(encoding="utf-8"))[0]
     network, = [x for x in dsn if isinstance(x, list) and x[0] == "network"]
@@ -132,6 +135,8 @@ def trace(folder):
 
     def drc(ext):
         data = json.loads(file(ext).read_text(encoding="utf-8"))
+        if data["kicad_version"] != version:
+            raise ValueError(f"{file(ext)} reports KiCad {data['kicad_version']}. The Python module reports {version}.")
         return dict(signatures=[gap_report.rt.violation_signature(v) for v in data["violations"]],
                     open=len(data["unconnected_items"]))
 
@@ -144,7 +149,7 @@ def trace(folder):
         if row["net"] == NET:
             ledger.append(dict(cause=row["cause"], match=row["match"],
                                ends=[[e["description"], e["pos"]] for e in row["endpoints"]]))
-    return dict(ses_sha256=hashlib.sha256(file(".ses").read_bytes()).hexdigest(), dsn_pads=pins,
+    return dict(kicad_version=version, ses_sha256=hashlib.sha256(file(".ses").read_bytes()).hexdigest(), dsn_pads=pins,
                 router_open_pads=open_pads, router_board_open=gaps["router_open"],
                 matches=Counter(row["match"] for row in gaps["connections"]), new_violations=new,
                 copper_items=count, imported=imported, ledger=ledger, counts=gaps["counts"],

@@ -179,17 +179,17 @@ TEST_CASE("Export the Glasgow sessions for KiCad", "[.glasgow_ses]") {
 namespace kr::grid_router {
 
 struct ViaReductionTest {
-    static RouteResult replay(GridRouter& router) {
+    static RouteResult replay(GridRouter& router, bool branch) {
         RouteResult result;
         REQUIRE(router.prepare_for_test(result));
         REQUIRE(router.g_ == 100);
         REQUIRE(router.plans_[0].via == 0);
         auto& state = router.states_[0];
-        state.routed = 1;
-        state.conns.resize(2);
-        auto append = [&](int ci, int layer, int x) {
+        state.routed = branch ? 2 : 1;
+        state.conns.resize(branch ? 3 : 2);
+        auto append = [&](int ci, int layer, int x, int y = 5000) {
             auto& conn = state.conns[ci];
-            conn.nodes.push_back(static_cast<int>(router.idx(layer, router.to_cx(x), router.to_cy(5000))));
+            conn.nodes.push_back(static_cast<int>(router.idx(layer, router.to_cx(x), router.to_cy(y))));
             conn.narrow.push_back(0);
         };
         // Two paths meet on In2.Cu. The first path extends one cell past the junction.
@@ -197,6 +197,13 @@ struct ViaReductionTest {
         for (int x = 4500; x <= 6100; x += 100) append(0, 2, x);
         for (int x = 9000; x >= 6000; x -= 100) append(1, 3, x);
         append(1, 2, 6000);
+        if (branch) {
+            // A third path makes the B.Cu bend a junction, as on Glasgow.
+            // The router can remove its two vias independently.
+            for (int y = 5000; y <= 5800; y += 100) append(2, 3, 6000, y);
+            for (int y = 5800; y <= 7200; y += 100) append(2, 1, 6000, y);
+            for (int y = 7200; y <= 8000; y += 100) append(2, 3, 6000, y);
+        }
         router.stamp_net(0, +1);
         router.hard_ = true;
         router.phase("layer-change reroute");
@@ -210,29 +217,37 @@ struct ViaReductionTest {
 
 }  // namespace kr::grid_router
 
-TEST_CASE("Glasgow: simultaneous via removal must keep the In2.Cu branch on the tree", "[glasgow][parallel_via_reduce]") {
+static void check_glasgow_reduction(bool branch) {
     Board b = make_multilayer_board(4);
     const int net = add_net(b, "+3V3");
     add_smd_pad(b, net, "U1", "1", 3, {3000, 5000});
     add_smd_pad(b, net, "U2", "1", 3, {9000, 5000});
+    if (branch) add_smd_pad(b, net, "U3", "1", 3, {6000, 8000});
     b.nets[net].via = add_via_padstack(b, "Via[0-3]_600:300_um", 600, 300, ViaKind::Through, 0, 3);
     auto opt = clean_opts();
     opt.grid_um = 100;
     opt.escape_planner = false;
     for (int threads : {1, 4}) {
-        CAPTURE(threads);
+        CAPTURE(branch, threads);
         opt.threads = threads;
         grid_router::GridRouter router(b, opt, opt);
-        const auto r = grid_router::ViaReductionTest::replay(router);
+        const auto r = grid_router::ViaReductionTest::replay(router, branch);
         CHECK(verify_routes(b, r, opt).empty());
         CHECK(krtest::copper_connected(b, r, net));
         CHECK(r.nets[net].vias.size() < 2);
         // A pad-only check cannot detect the isolated track in the original session.
         Board contacts = b;
-        for (const auto& w : r.nets[net].wires)
+        for (const auto& w : r.nets[net].wires) {
+            REQUIRE_FALSE(w.pts.empty());
             add_smd_pad(contacts, net, "probe", "1", w.layer, w.pts.front(), 1);
+        }
         CHECK(krtest::copper_connected(contacts, r, net));
     }
+}
+
+TEST_CASE("Glasgow: simultaneous via removal must keep the In2.Cu branch on the tree", "[glasgow][parallel_via_reduce]") {
+    check_glasgow_reduction(false);
+    check_glasgow_reduction(true);
 }
 
 TEST_CASE("via-span helpers, kinds, overlap and layer touch semantics", "[via_spans]") {
