@@ -439,6 +439,47 @@ TEST_CASE("Lossless write_with_edits preserves CRLF and unrelated bytes verbatim
     CHECK_THROWS_AS(pcb.write_with_edits(bad2), std::invalid_argument);
 }
 
+TEST_CASE("Native copper arcs retain handedness, metadata and unrelated raw bytes", "[kicad_pcb][item90]") {
+    const std::string raw = R"pcb((kicad_pcb (version 20240108)
+    (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+    (net 3 "PAIR_P")
+    (arc (start 1 0) (mid -1 0) (end 0 1) (width 0.15) (layer "F.Cu")
+        (net 3) (locked yes) (tstamp "original") (future_field 42))
+    (gr_arc (start 1 0) (mid 0 1) (end -1 0) (layer "Edge.Cuts"))
+))pcb";
+    const auto pcb = read_kicad_pcb(raw);
+    REQUIRE(pcb.arcs.size() == 1);
+    CHECK(pcb.segments.empty());
+    const auto& arc = pcb.arcs.front();
+    CHECK(arc.net_name == "PAIR_P");
+    CHECK(arc.net_id == 3);
+    CHECK(arc.locked);
+    CHECK(arc.uuid == "original");
+    CHECK(arc.length_um() == Approx(1500 * std::acos(-1.0)));
+    CHECK(pcb.serialize() == raw);
+    KiCadEditSet edits;
+    auto copy = arc;
+    copy.mid_um = {600, 800};
+    copy.uuid.clear();
+    copy.net_name = "PAIR_N";
+    copy.net_id = -1;
+    edits.add_arcs.push_back(copy);
+    const auto out = pcb.write_with_edits(edits);
+    CHECK(out.find(raw.substr(arc.byte_start, arc.byte_end - arc.byte_start)) != std::string::npos);
+    const auto after = read_kicad_pcb(out);
+    REQUIRE(after.arcs.size() == 2);
+    const auto& added = after.arcs.back();
+    CHECK(added.length_um() == Approx(500 * std::acos(-1.0)));
+    CHECK(added.mid_um.x == 600);
+    CHECK(added.mid_um.y == 800);
+    CHECK(added.width_um == 150);
+    CHECK(added.layer == "F.Cu");
+    CHECK(added.locked);
+    CHECK(added.net_name == "PAIR_N");
+    CHECK_FALSE(added.uuid.empty());
+    CHECK(out == pcb.write_with_edits(edits));
+}
+
 TEST_CASE("Numeric-net KiCad 6-9 writer synthesizes new net declarations and preserves existing bytes", "[kicad_pcb]") {
     const std::string raw =
         "(kicad_pcb (version 20211014) (generator pcbnew)\n"
