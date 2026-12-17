@@ -56,7 +56,7 @@ It can do this even when fewer than half of the pads have a legal lane.
 The `bga` run kept two guides each on U1, U2 and U7 and 84 on U3.
 The `mixed` run also let the router move the connector lanes.
 The `onlybga` run omitted all connector lanes after the planner checked them.
-In `sharednet`, only lanes on nets with a BGA guide could move.
+In `sharednet`, the router kept fixed lanes on nets without a BGA guide.
 
 | Test | KiCad routed of 735 | Vias | Expansions | New DRC |
 |---|---:|---:|---:|---:|
@@ -72,6 +72,22 @@ It still left seven more connections open than the default. Keep the option off 
 
 Use `tools/bench.py` with `--explain-unrouted` and the router options
 `--escape-lanes --threads 8` for these checks. The expansion counts include the work to explain opens.
+
+I repeated the comparison with one thread. In the run data, `original` is the
+unmodified build from `8f44be78`. It reproduced the fixed lane session.
+
+The `candidate` build at `3ba1c772` includes `main` at `9ef908fa`.
+Its session matched the eight-thread result byte for byte.
+Both runs gave 540 of 735 connections, 127 vias, 234523691 expansions and 20063 searches.
+KiCad found no new DRC violations.
+
+The [eight-thread runs](lanes.json) give the counts for each region.
+On OrangeCrab, the planner proposed 90 BGA lanes and 54 connector lanes.
+None added fixed copper.
+
+Compared with the old option, 41 nets changed their open counts.
+Some gained 56 connections in total. Others lost 10, for a net gain of 46.
+The open count on `/sheetHyperRAM/RAM_VDD` fell from 15 to 8. The default has 3 opens on that net.
 
 ### The prune option
 
@@ -133,15 +149,21 @@ These synthetic cases do not establish a gain on a benchmark board.
 
 ## Local checks
 
-All 1,013 CTest entries passed. The Python suites skipped 86 internal cases.
-The 14 escape cases passed 2,303 assertions.
+All 1,013 CTest entries passed at `4d8a44f1`. The Python suites skipped 86 internal cases.
+The 14 escape cases passed 2,303 assertions at that revision.
 The three live KiCad tests passed 140 assertions. The CLI and Python module both gave 10.0.9.
 MSVC 19.52 passed the syntax check with `/W4 /WX` on all four changed source files.
 
 GCC 16.2 stopped at `-O3` with `-Werror=stringop-overread` in unchanged `dru_rules.cpp`.
 The Release build used `-O1 -DNDEBUG -Wa,-mbig-obj` with warnings as errors.
-The 55 selected cases passed 3,075 assertions with coverage on the four changed source files.
-Gcov recorded execution on all 61 new lines with counters in the source and header files.
+
+The mixed guide change at `03fb637b` passed 960 C++ cases outside the live via group.
+The 15 escape cases passed 2,353 assertions. The new mixed test used a six-pin connector.
+Without the change, six connector lanes stayed fixed. With the change, all six became guides.
+Gcov recorded execution on all 70 changed lines with counters in 77 cases.
+
+After the merge at `3ba1c772`, 21 escape and GPU cases passed 2,822 assertions.
+All 45 brief tests and the check of 123 options passed.
 The PC was in use. These checks give no speed result.
 
 The [manual planner gate](https://github.com/lfarrand/hyperroute/actions/runs/50059369140)
