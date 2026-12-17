@@ -3,7 +3,7 @@
 #include <hip/hip_runtime.h>
 
 #include <algorithm>
-#include <cmath>
+#include <chrono>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -57,12 +57,6 @@ auto buffer(std::size_t count) {
     return std::unique_ptr<T, decltype(&hipFree)>(data, hipFree);
 }
 
-auto event() {
-    hipEvent_t handle = nullptr;
-    check(hipEventCreate(&handle), "hipEventCreate");
-    return std::unique_ptr<std::remove_pointer_t<hipEvent_t>, decltype(&hipEventDestroy)>(handle, hipEventDestroy);
-}
-
 template <class Row, class Weights, class Pack>
 void dispatch(std::size_t size, Weights weights, std::vector<std::int64_t>& output, Dispatches& stats, Pack pack) {
     output.resize(size);
@@ -71,23 +65,19 @@ void dispatch(std::size_t size, Weights weights, std::vector<std::int64_t>& outp
     std::vector<Row> host(capacity);
     auto rows = buffer<Row>(capacity);
     auto scores = buffer<std::int64_t>(capacity);
-    auto start = event();
-    auto stop = event();
     for (std::size_t offset = 0; offset < size; offset += capacity) {
         const auto n = static_cast<unsigned>(std::min(capacity, size - offset));
         for (unsigned i = 0; i < n; ++i) host[i] = pack(offset + i);
         check(hipMemcpy(rows.get(), host.data(), n * sizeof(Row), hipMemcpyHostToDevice), "upload");
-        check(hipEventRecord(start.get()), "start");
+        // HIP events gave negative intervals on Windows. Include host delays in the WDDM check.
+        const auto start = std::chrono::steady_clock::now();
         constexpr unsigned block = 256;
         evaluate<<<(n + block - 1) / block, block>>>(rows.get(), n, weights, scores.get());
         check(hipGetLastError(), "evaluate");
-        check(hipEventRecord(stop.get()), "stop");
-        check(hipEventSynchronize(stop.get()), "hipEventSynchronize");
-        // Check the WDDM limit before the next launch. Do not use this value for speed comparisons.
-        float ms = 0;
-        check(hipEventElapsedTime(&ms, start.get(), stop.get()), "hipEventElapsedTime");
-        if (!std::isfinite(ms) || ms < 0 || ms > 2000)
-            throw std::runtime_error("The HIP dispatch failed the WDDM check.");
+        check(hipDeviceSynchronize(), "hipDeviceSynchronize");
+        if (std::chrono::steady_clock::now() - start > std::chrono::seconds(2))
+            throw std::runtime_error("The HIP dispatch exceeded the 2 s WDDM limit at offset " +
+                                     std::to_string(offset) + " for " + std::to_string(n) + " rows.");
         check(hipMemcpy(output.data() + offset, scores.get(), n * sizeof(std::int64_t),
                         hipMemcpyDeviceToHost), "download");
         ++stats.chunks;

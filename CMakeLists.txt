@@ -264,6 +264,7 @@ if(KR_BUILD_TESTS)
   enable_testing()
   if(KR_GPU2_SCREEN)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME gpu2_scores COMMAND kr_gpu2_screen --scores)
     add_test(NAME gpu2_synthetic COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/experiments/gpu_bga/check.py" "$<TARGET_FILE:kr_gpu2_screen>"
       "${CMAKE_CURRENT_BINARY_DIR}/gpu2-boards")

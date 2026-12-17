@@ -6,6 +6,7 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 #include "kr/bus_router.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -17,6 +18,43 @@ using namespace kr;
 
 void require(bool ok, const std::string& message) {
     if (!ok) throw std::runtime_error(message);
+}
+
+// Check both sides of each half unit and a final chunk with one row.
+void check_scores() {
+    constexpr auto n = kGpu2MaxCandidatesPerChunk + 1;
+    BgaCandidateBatch e;
+    LayerAssignBatch a;
+    for (std::uint32_t i = 0; i < n; ++i) {
+        e.bga_idx.push_back(0);
+        e.length_nm.push_back(1000LL * i + 499 + i % 3);
+        e.target_misalign_nm.push_back(1000000LL * i + 499999 + i % 3);
+        e.via_count.push_back(i % 2);
+        e.via_span_layers.push_back(i % 16);
+        e.channel_demand.push_back(i % 30);
+        e.crossing_inversions.push_back(i % 7);
+        e.ring_layer_mismatch.push_back(i % 4);
+        e.non_primary_dogbone.push_back(i % 2);
+        a.net_idx.push_back(i);
+        a.tile_overflow_delta.push_back(i);
+        a.via_span_cost.push_back(i % 16);
+        a.non_pref_dir_penalty.push_back(i % 5);
+        a.ref_plane_dist_penalty.push_back(i % 9);
+        a.bus_mismatch_penalty.push_back(i % 3);
+        a.legal.push_back(i % 7 != 0);
+    }
+    BgaScoringWeights weights;
+    weights.target_misalign_per_mm = 100000;
+    gpu2::Dispatches stats;
+    std::vector<std::int64_t> out;
+    gpu2::score(e, weights, out, stats);
+    score_bga_escape_batch_cpu(e, weights);
+    require(out == e.scores, "Incorrect HIP escape score.");
+    gpu2::score(a, {}, out, stats);
+    score_layer_assign_batch_cpu(a, {});
+    require(out == a.scores, "Incorrect HIP layer score.");
+    require(stats.chunks == 4 && stats.rows == 2 * n, "Incorrect HIP chunk count.");
+    std::cout << "synthetic_score_rows=" << stats.rows << " chunks=" << stats.chunks << " incorrect_scores=0\n";
 }
 
 // Use the same pads and rules for both KiCad checks. The native writer adds the CPU copper.
@@ -197,8 +235,12 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
 }  // namespace
 
 int main(int argc, char** argv) try {
-    require(argc == 2, "Usage: kr_gpu2_screen OUTPUT_DIRECTORY");
+    require(argc == 2, "Usage: kr_gpu2_screen OUTPUT_DIRECTORY | --scores");
     gpu2::select_device();
+    if (std::string_view(argv[1]) == "--scores") {
+        check_scores();
+        return 0;
+    }
     std::filesystem::create_directories(argv[1]);
     for (int layers : {8, 16}) run(facing_pairs(layers), true, argv[1]);
     kr::CarrierGeneratorConfig cfg;
