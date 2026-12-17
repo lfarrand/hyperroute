@@ -223,6 +223,13 @@ The checks compare the DSN and project file hashes before the comparison of the 
 The default reference comes from #262 except where the table specifies a different reference.
 The PC was in use. All checks used ordinary pages and KiCad 10.0.9.
 
+I rebuilt the executable at `a02a4641` after the merge of `9ef908fa`.
+Only two bytes in the linker timestamp differed at offsets 128 and 129.
+The checks kept the executable from `672b6319` throughout.
+
+The new second chance restored both lost connections on `fb_t2q_human` and matched the default session.
+The `interf_u` session kept 198 connections and used 83 vias. The default session used 86.
+
 The synthetic `video-4x` run with `--rnd-decompose` used four regions and selected 492 portals.
 The router used nine workers with a request for 16 threads.
 Without `--global-route`, the tree affects wave selection. The router does not use the portals as corridor waypoints.
