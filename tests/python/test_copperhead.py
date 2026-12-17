@@ -299,15 +299,20 @@ class Intent(unittest.TestCase):
         self.assertIn("4 mm spread budget", expected(case)["fault"])
         self.assertEqual(mm, "8")
         anchor, *others = refs.split(", ")
+        self.assertEqual(anchor, "U1")
+        seed = self.references(case, "intent.functional.group.spread")
         text = (BOARDS / case / "board.kicad_pcb").read_text(encoding="utf-8")
-        for x, y, distances in [(121, 118, [6, 7.2111, 12.53]), (116, 116, [6, 7.2111, 7.2111])]:
-            with self.subTest(x=x, y=y):
-                board = parse_kicad_pcb(text.replace("(at 121 118)", f"(at {x} {y})"))
-                offsets = [compute_domain_separation(board, {anchor: anchor, ref: ref})["mean_inter_block_distance_mm"]
-                           for ref in others]
-                self.assertEqual(offsets, distances)
-                over = [ref for ref, distance in zip(others, offsets) if distance > float(mm)]
-                self.assertEqual(over, self.references(case, "intent.functional.group.spread") if x == 121 else [])
+        self.assertEqual(text.count("(at 121 118)"), 1)
+        for position, distance, over in [("121 118", 12.53, seed), ("110 120", 8, []), ("110 120.001", 8.001, seed)]:
+            with self.subTest(position=position):
+                board = parse_kicad_pcb(text.replace("(at 121 118)", f"(at {position})"))
+                offsets = {}
+                for ref in others:
+                    pair = compute_domain_separation(board, {anchor: "anchor", ref: "member"})
+                    self.assertEqual(pair["blocks"], ["anchor", "member"])
+                    offsets[ref] = pair["mean_inter_block_distance_mm"]
+                self.assertEqual(offsets, {"Y1": 6, "C1": 7.2111, "C2": distance})
+                self.assertEqual([ref for ref, gap in offsets.items() if gap > float(mm)], over)
 
     def test_congestion_proxy(self):
         # This proxy measures demand. It cannot identify a capacity violation at J2.
