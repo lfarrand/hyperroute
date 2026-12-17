@@ -283,6 +283,13 @@ The synthetic board SHA-256 was `a5960e6a84aa336b0d17e7ae2c4f24459399739bfc385e2
 KiCad 10.0.9 counted 11,197 of 11,664 connections. The router counted 11,196.
 The board had 215 DRC errors before and after the run. The comparison found no new error.
 
+The stripped DRC report stops at 499 open items. This list cannot supply the total.
+The score uses KiCad connectivity before and after the route.
+
+I checked the total independently with `parse_dsn_sexpr` from `tools/native_roundtrip_check.py`.
+The DSN contains 16,368 pins on 4,704 nets.
+Each net needs one fewer connection than its pin count. This gives 11,664 connections.
+
 The [open connections](video-8x-opens.json) identify the difference.
 The routed DRC report lists 467 unconnected items. The router reports 468 missing connections.
 Both reports identify 401 incomplete nets.
@@ -307,7 +314,10 @@ Both runs on `video-8x` processed 1,227 nets with conflicts and kept the clean p
 The RND endgame discarded 1,401 results and the second chance deferred 99.
 
 On `video-8x`, 12 nets lost 13 connections and 10 nets gained 10.
+The net `T08_//PCWR` lost two. Each net change agrees with the routed KiCad reports.
+Both runs kept the same 215 violation signatures.
 On `video-4x`, one net lost one connection and four nets gained four.
+
 The phase totals do not establish the first different route on `video-8x`.
 The next diagnostic needs the net and the candidate copper at each commit and each reverse clearance retry.
 The quality loss alone prevents qualification. The shared PC cannot supply a speed result.
