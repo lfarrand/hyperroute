@@ -78,7 +78,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
 </main>
 <script id="plan" type="application/json">
 {
- "reviewed": "713f881e, 16 December 2026 (sprint closeout)",
+ "reviewed": "d59a3ce9, 16 December 2026 (review and research round)",
  "lanes": [
   [
    "H",
@@ -554,7 +554,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC8"
    ],
    "status": "in progress",
-   "text": "In progress (item 81): fixed-tree RND spatial decomposition & portals (#228, 13e3c5ff), paged-scratch worker-count cap & hysteresis churn fix (#232, 59f4e238), and RND portal wiring into global router + deterministic parallel endgame waves (#245, 9f347dd3) are merged. Remaining: exclusive Step M2 4x–16x tiled-video PC timing qualification."
+   "text": "In progress (item 81): fixed-tree RND spatial decomposition & portals (#228, 13e3c5ff), paged-scratch worker-count cap & hysteresis churn fix (#232, 59f4e238), and RND portal wiring into global router + deterministic parallel endgame waves (#245, 9f347dd3) are merged. On 17 December, #262 preserved all 29 default sessions but each opt-in setting lost connections on three boards and on synthetic video-4x. That fails the quality requirement. No timing claim."
   },
   {
    "id": "MC10",
@@ -568,7 +568,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "S14"
    ],
    "status": "in progress",
-   "text": "In progress (item 82): Track B bounded deterministic conflict-zone CDCL solver & minimal UNSAT core merged in #229 (8567a786). Remaining: Track A AMD uProf IBS miss profile on Ryzen 9 9950X3D2 and conditional AMAC vs 32T SMT verdict."
+   "text": "In progress (item 82): Track B bounded deterministic conflict-zone CDCL solver & minimal UNSAT core merged in #229 (8567a786). Remaining (review of 2026-12-16): Track B is a library that router repair does not call yet, so wire it behind an option with 29-board DRC and PC evidence; and Track A, the AMD uProf IBS miss profile on Ryzen 9 9950X3D2 and the conditional AMAC vs 32T SMT verdict."
   },
   {
    "id": "GPU1",
@@ -583,7 +583,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "MC9"
    ],
    "status": "in progress",
-   "text": "In progress (item 83): Phase 1 S14 batch census & CPU-authoritative MIS engine merged in #230 (48965497). Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after MC9 4x–16x timing."
+   "text": "In progress (item 83): Phase 1 S14 batch census & CPU-authoritative MIS engine merged in #230 (48965497). Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after MC9 4x–16x timing. Review of 2026-12-16: negotiation does not call the MIS library yet. Use MC9 timing to decide whether bulk conflict batches dominate."
   },
   {
    "id": "GPU2",
@@ -596,7 +596,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "in progress",
-   "text": "In progress (item 84): Phase 1 CPU-authoritative batched BGA escape (CERT) & multi-layer assignment (GAP-LA) library merged in #243 (6dce7a0a). Remaining: Phase 2 RX 9070 XT advisory kernel evaluation awaiting Lee's multi-BGA boards (W4)."
+   "text": "In progress (item 84): Phase 1 CPU-authoritative batched BGA escape (CERT) & multi-layer assignment (GAP-LA) library merged in #243 (6dce7a0a). Remaining: Phase 2 RX 9070 XT advisory kernel evaluation awaiting Lee's multi-BGA boards (W4). Review of 2026-12-16: plan item 84 also allows synthetic multi-BGA boards, so a synthetic Phase 2 screen does not wait for W4."
   },
   {
    "id": "C1",
@@ -770,7 +770,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
    ],
    "after": [],
    "status": "in progress",
-   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b, +190 KRT); Cause #2 (no-terminal off-grid access + wide-class neck-down) merged in #198 (ab7b391f, +102 KRT, tigard 290/290); Cause #3 (fine-pitch pad access) merged in #235 (bea368c7, +40 KRT to 3,932/4,688, pc/0025 & krt-boards/0018, 0/29 new KiCad 10.0.9 DRC). Remaining: congestion (largely fb_t2q_*)."
+   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b, +190 KRT); Cause #2 (no-terminal off-grid access + wide-class neck-down) merged in #198 (ab7b391f, +102 KRT, tigard 290/290); Cause #3 (fine-pitch pad access) merged in #235 (bea368c7, +40 KRT to 3,932/4,688, pc/0025 & krt-boards/0018, 0/29 new KiCad 10.0.9 DRC). Remaining (review of 2026-12-16): 756 open on krt-boards/0019: haasoscope_pro_max_test 210, orangecrab_ext_pll 188, ulx3s 138, glasgow_revC 69, rp2350_fpga_eensy_prePlane 46, the four fb_t2q boards 90, watchy 14, esp_prog 1. PR #263 supplies the updated ledger. Item 127 checks it against main and tests pad access with exact geometry before choosing the next cause."
   },
   {
    "id": "K3",
@@ -1143,7 +1143,7 @@ svg.edges{position:absolute;left:0;top:0;pointer-events:none}
     "P4"
    ],
    "status": "open",
-   "text": "Old step 39. Item 20's own dependencies (19, 21 and 26) are done. Build the six archives, install the packaged plugin on a clean Windows with KiCad 10, check the changelog, the bundled README and the version. Exit: a green full gate and a green release dry run at one commit, and the five KRT files with no stated licence reviewed before anything public."
+   "text": "Old step 39. Items 19, 21 and 26 are done. Item 20 still needs the live plugin check (P1, item 7) and the packaging, CI and fuzzing fixes (item 88). Build the six archives, install the packaged plugin on a clean Windows with KiCad 10, check the changelog, the bundled README and the version. Exit: a green full gate and a green release dry run at one commit, and the five KRT files with no stated licence reviewed before anything public."
   },
   {
    "id": "V2",
