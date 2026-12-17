@@ -4,7 +4,177 @@
 The router lists 4 open pads.
 KiCad counts a separate piece of copper as a group, even if that group contains no pads.
 
-## Source and session
+## Result after item 41
+
+[PR #269](https://github.com/lfarrand/hyperroute/pull/269) includes `main` at `2b7a1377` after [PR #274](https://github.com/lfarrand/hyperroute/pull/274).
+I used `b47460637de1555c432d107c0b9ea8b64b9198ed` for the default records.
+These records include the contact checks and the correction to the test for the layer span.
+
+| Glasgow at the default settings | After #274 | After item 172 |
+|---|---:|---:|
+| KiCad connections | 743/811 | 745/811 |
+| Router connections | 812/879 | 813/879 |
+| Open edges in KiCad | 68 | 66 |
+| A* expansions | 221,899,740 | 221,876,514 |
+| Vias | 279 | 279 |
+| Via centers in SMD pads | 80 | 81 |
+| DRC errors before routing | 74 | 74 |
+| New DRC errors | 0 | 0 |
+
+Only `+3V3` changed in the 191 net sections of the session.
+The through via connects the In2.Cu track to the bend and joins U30-C10 on F.Cu.
+The track no longer forms a separate group. This accounts for one of the two fewer open edges.
+The pad contact accounts for the other edge.
+
+The [trace](c10-trace.json) shows all 99 pads in four groups after import and reload.
+The main group has 96 pads. U30-D6, U30-F8 and U30-H6 remain separate.
+The two removed edges both ended on the 0.1 mm In2.Cu track.
+All other open edges match the endpoints from item 41.
+
+The [default import](default-endpoints.json) and the [diagnostic import](c10-endpoints.json) use the same session.
+Its SHA-256 is `b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15`.
+Each of the 66 open edges matches a pad explanation.
+The diagnostic identifies 49 boxed-in edges and 17 fine-pitch edges.
+
+My first comparison of both endpoint lists found one difference on [ALERT](alert.json).
+Both reports name U1-33. The diagnostic names the In1.Cu track at (78.8, 93.7) mm.
+The default report names the through via at (78.5, 93.4) mm.
+The track ends at this via.
+
+I checked each item UUID against its own board.
+The 22 segments and six vias on ALERT have the same geometry in both imports and in the item 41 result.
+
+The default run used 32 workers and made 37,336 searches.
+All 23,226 fewer expansions came from the layer-change pass.
+The diagnostic used `--explain-unrouted`. The two records use only the fresh default runs.
+
+The 74 DRC errors have the same items and positions before and after routing.
+KiCad accepts the contact at U30-C10 under the project rules.
+The drill overlaps the pad center. The files give no approval for this joint.
+
+**Confirm the process for vias in pads with the supplier before production.**
+
+### Records and reproduction
+
+I used Lee's PC with ordinary pages and the High performance power plan.
+The AC timeouts for sleep and hibernation were zero before and after each group.
+The PC was in use. These results give no speed comparison.
+Both `kicad-cli version` and `pcbnew.GetBuildVersion()` gave 10.0.9 before each group.
+
+The [run data](run.json) give the machine, compiler, flags, executable hash, board groups and versions of the other routers.
+The [board results](results.json) give the worker counts, DSN body hashes, session hashes and changes from item 41.
+The DSN body excludes the first line with the file path.
+The [demo rows](demos.json.gz) and [KRT rows](krt.json.gz) retain all fields from the benchmark.
+The archives use `$REPO`, `$WORK` and `$KICAD` for local paths.
+
+I ran `tools/other_routers.py update` for all seven other routers.
+Some versions changed. The benchmark on `main` compares the routers separately.
+The PC records contain only HyperRoute results.
+
+Use the original project rules. Remove the pours for these runs.
+Use the KiCad 10.0.9 Python interpreter for the commands below.
+
+```text
+python tools/bench.py --router ROUTER --demos --out demos --route-timeout 3600 --json demos.json
+python tools/bench.py --router ROUTER --boards bench/corpus/krt --out krt --route-timeout 3600 --json krt.json
+python tools/ci_regression.py --baselines full demos.json
+```
+
+On the shared PC, I split the same board lists into nine groups.
+I used `tools/bench.py --merge` to combine the groups in the original order.
+I checked the 21 manifest entries and all 29 DSN bodies against the previous inputs.
+
+### All 29 boards
+
+The [demo record](../../history/pc/0028_2026-12-17_pr-269-glasgow-via-contact-on-windows_b474606.json) has 2,805 of 2,835 connections.
+All eight session hashes and expansion counts match `pc/0027`.
+The [KRT record](../../history/krt-boards/0021_2026-12-17_pr-269-glasgow-via-contact-on-krt-boards_b474606.json) has 3,940 of 4,688 connections.
+The KRT boards have 12,553 fewer expansions in total.
+
+| Suite | Boards | Complete | Open connections | Vias | Expansions | DRC errors before and after | New DRC errors |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Demos | 8 | 5 | 30 | 1,465 | 1,305,287,321 | 1 | 0 |
+| KRT | 21 | 10 | 748 | 1,724 | 3,803,829,680 | 976 | 0 |
+
+The ten complete KRT boards include `qfn_underpad_coupling`, which has no connections to route.
+The demo totals exclude 40 connections outside the board on the multichannel mixer.
+
+No board lost a connection. No net has more open edges.
+All via counts stayed the same. No board exceeded the 5% limit on expansion growth.
+
+KiCad found no new DRC violations. The benchmark found no class width errors.
+The verifier dropped no nets.
+
+I checked the [changed net sections](changes.json) and the [KiCad pad groups](group-changes.json) against the item 41 sessions.
+The first comparison found different track lengths on two other boards.
+Three sessions changed.
+
+| Board | Nets | KiCad connections | Change in expansions | Change in track length (mm) |
+|---|---|---:|---:|---:|
+| Glasgow | `+3V3` | 743 to 745 of 811 | −23,226 | +8.525 |
+| Haasoscope | GND | 336 of 544 | +8,796 | +0.328 |
+| `ulx3s` | `+3V3`, GN26 | 691 of 827 | +1,877 | −1.003 |
+
+On Haasoscope the layer-change pass made two more searches.
+KiCad changed one GND edge from U3-Y16 to U3-Y18 into an edge from U3-Y16 to U3-Y14.
+The same 217 pads form the main group in both boards.
+U3-Y18 stays in this group. U3-Y14 and U3-Y16 are two of the same eight separate pads.
+
+On `ulx3s`, the layer-change pass used 1,903 more expansions.
+The recovery pass after via removal used 26 fewer.
+The same 67 pads on `+3V3` stay together. Four pads remain separate.
+The two pads on GN26 stay together. All 136 open edges keep their endpoints.
+
+The generated history has a limitation in the `parallel` column.
+The tool divides parallel expansions from all phases by expansions in negotiation alone.
+The ratio can exceed 100%. I used the expansion counts in the route reports for the checks.
+
+### Local checks on 17 December 2026
+
+The [test results](gates.json) include the regression checks, session hashes and incremental runs at `b4746063`.
+The full demo limits and the small regression limits passed without changes.
+The regression run also included three synthetic boards with class rules.
+
+The determinism check used five demos and the three synthetic boards.
+The separate ColdFire check used `--escape-planner`.
+For each check, two runs with 32 threads and one with a single thread gave identical sessions.
+The counts of connections, searches and expansions also matched.
+
+ColdFire with the planner had 534 of 534 connections and no new DRC violations.
+It used 359 vias and 251,654,514 expansions.
+
+| Incremental check | Move along Y (mm) | Open edges after the move | Open edges after routing | Expansions |
+|---|---:|---:|---:|---:|
+| Q1 on pic_programmer | +3 | 3 | 0 | 7,163 |
+| C105 on ColdFire | −1.5 | 2 | 0 | 1,411 |
+
+The incremental checks compare each result with the board immediately after the move.
+Both checks ended with unchanged sessions for the other nets and no new DRC violations.
+The maximum shift of the other nets after import was 500 nm on each board.
+
+The moves caused errors that remain after routing.
+Q1 pads 1 and 2 overlap a GND track.
+KiCad reports two shorts, two hole clearance errors and two solder mask bridges.
+The courtyard of C105 overlaps the courtyard of LED_RST101.
+The [saved reports](gates.json) include the violations before and after routing.
+
+The native KiCad checks compared DRC results and DSN data on all 29 boards.
+
+I also tested StickHub with pours. This separate run was incomplete.
+KiCad counted 100 of 128 connections. The router counted 102 of 113 and returned code 2.
+After the refill, all previously connected GND pad pairs stayed together. No new DRC errors occurred.
+
+The Release build passed 986 offline C++ cases and two live via cases.
+The Glasgow fixture passed nine assertions during the import test.
+The 51 Python suites contained 1,102 tests.
+The first runs skipped 18 IPC tests and six POSIX tests.
+All 98 IPC tests passed with the IPC dependencies. The six POSIX tests passed in WSL.
+
+The plugin tests used real board operations with `KR_REQUIRE_LIVE=1`.
+I disabled registration in the editor only during import and restored it before the tests.
+I did not test editor registration. The tools tests still gave warnings about unclosed files.
+
+## Source and session for the original check on #263
 
 The original board and the stripped board each have 99 isolated pads on this net.
 The DSN lists the same 99 pads and no wires or vias.
@@ -60,7 +230,7 @@ The ledger kept the 4 open pads on +3V3.
 It counted 49 boxed-in, 17 fine-pitch and 2 no-blocker edges on the board.
 The control does not give credit for a new pad connection.
 
-## Result on Glasgow
+## Result on Glasgow before item 41
 
 The router now checks the two components again before it accepts a second change to the same net.
 The path must still connect the two components.
@@ -94,7 +264,7 @@ The tree check and the version with both corrections wrote identical sessions wi
 The report change reduced the diagnostic work by 163 expansions, from 239,824,054 to 239,823,891.
 The DSN files differ only in the path on the first line.
 The project rules match exactly.
-This is a single-board check. The output change needs both benchmark suites after the merge from `main`.
+This first check on 17 December covered only Glasgow. The [later checks](#result-after-item-41) cover both suites.
 
 The [4-worker replay](after-tree.txt) used the original DSN.
 It gave the same 239,823,891 expansions and the same session SHA-256 as the 32-worker run.
@@ -149,7 +319,7 @@ All 22 gap tests and 45 brief tests passed. The CLI and Python module both repor
 The 10 tests with the `[glasgow],[parallel_via_reduce]` filter passed 8,161 assertions with Clang 24.
 LLVM recorded execution of all 49 changed lines with counters in the two C++ source files.
 
-The board results above apply to the earlier code. Repeat the Glasgow run after the merge of item 41.
+The board results above apply to the earlier code. See the [17 December check after item 41](#result-after-item-41).
 
 ## Regression tests
 

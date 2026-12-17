@@ -1,0 +1,72 @@
+{
+ "net": "/~{ALERT}",
+ "pad": "U1-33",
+ "diagnostic": [
+  {
+   "description": "Pad 33 [/~{ALERT}] of U1 on F.Cu",
+   "pos": {
+    "x": 73.85,
+    "y": 96.75
+   },
+   "uuid": "4482328f-fbb7-44a8-a1a8-a525e86f9fb1"
+  },
+  {
+   "description": "Track [/~{ALERT}] on In1.Cu, length 0.4243 mm",
+   "pos": {
+    "x": 78.8,
+    "y": 93.7
+   },
+   "uuid": "e85b3696-ac67-4d2d-8922-c484c95b90e9"
+  }
+ ],
+ "default": [
+  {
+   "description": "Pad 33 [/~{ALERT}] of U1 on F.Cu",
+   "pos": {
+    "x": 73.85,
+    "y": 96.75
+   },
+   "uuid": "4482328f-fbb7-44a8-a1a8-a525e86f9fb1"
+  },
+  {
+   "description": "Via [/~{ALERT}] on F.Cu - B.Cu",
+   "pos": {
+    "x": 78.5,
+    "y": 93.4
+   },
+   "uuid": "f2bda779-2c33-4e65-8b82-499014e1b6d0"
+  }
+ ],
+ "segments": 22,
+ "vias": 6,
+ "geometry_with_uuids_removed": [
+  "\t(segment\n\t\t(start 102.7 99.5)\n\t\t(end 99.9 99.5)\n\t\t(width 0.2)\n\t\t(layer \"In1.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 103.8 99.5)\n\t\t(end 102.7 99.5)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 106.5 102.2)\n\t\t(end 103.8 99.5)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 118.4 102.2)\n\t\t(end 106.5 102.2)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 118.4 102.2)\n\t\t(end 125.5 95.1)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 120 103.8)\n\t\t(end 118.4 102.2)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 120.8 103.8)\n\t\t(end 120 103.8)\n\t\t(width 0.2)\n\t\t(layer \"F.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 125.5 95.1)\n\t\t(end 125.5 87.2)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 77 91.5)\n\t\t(end 76.1 90.6)\n\t\t(width 0.2)\n\t\t(layer \"F.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 77.8 91.5)\n\t\t(end 77 91.5)\n\t\t(width 0.2)\n\t\t(layer \"F.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 78.5 93.2)\n\t\t(end 79 92.7)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 78.5 93.4)\n\t\t(end 78.5 93.2)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 78.8 93.7)\n\t\t(end 78.5 93.4)\n\t\t(width 0.2)\n\t\t(layer \"In1.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 79 92.7)\n\t\t(end 77.8 91.5)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 80.2 93.9)\n\t\t(end 79 92.7)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 80.3414 93.7)\n\t\t(end 78.8 93.7)\n\t\t(width 0.2)\n\t\t(layer \"In1.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 80.5 93.9)\n\t\t(end 80.2 93.9)\n\t\t(width 0.2)\n\t\t(layer \"In2.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 81.9414 95.3)\n\t\t(end 80.3414 93.7)\n\t\t(width 0.2)\n\t\t(layer \"In1.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 92.4 95.3)\n\t\t(end 81.9414 95.3)\n\t\t(width 0.2)\n\t\t(layer \"In1.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 94.1 97)\n\t\t(end 92.4 95.3)\n\t\t(width 0.2)\n\t\t(layer \"In1.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 97.4 97)\n\t\t(end 94.1 97)\n\t\t(width 0.2)\n\t\t(layer \"In1.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(segment\n\t\t(start 99.9 99.5)\n\t\t(end 97.4 97)\n\t\t(width 0.2)\n\t\t(layer \"In1.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(via\n\t\t(at 102.7 99.5)\n\t\t(size 0.6)\n\t\t(drill 0.3)\n\t\t(layers \"F.Cu\" \"B.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(via\n\t\t(at 120 103.8)\n\t\t(size 0.6)\n\t\t(drill 0.3)\n\t\t(layers \"F.Cu\" \"B.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(via\n\t\t(at 125.5 87.2)\n\t\t(size 0.6)\n\t\t(drill 0.3)\n\t\t(layers \"F.Cu\" \"B.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(via\n\t\t(at 77.8 91.5)\n\t\t(size 0.6)\n\t\t(drill 0.3)\n\t\t(layers \"F.Cu\" \"B.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(via\n\t\t(at 78.5 93.4)\n\t\t(size 0.6)\n\t\t(drill 0.3)\n\t\t(layers \"F.Cu\" \"B.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)",
+  "\t(via\n\t\t(at 80.5 93.9)\n\t\t(size 0.6)\n\t\t(drill 0.3)\n\t\t(layers \"F.Cu\" \"B.Cu\")\n\t\t(net \"/~{ALERT}\")\n\t)"
+ ]
+}
