@@ -98,6 +98,21 @@ Each group used the same project rules. Each check used the same DSN within a gr
 | `optkeep` | The same input with the automatic cost |
 | `ledger_*` | Comparison with the records of 16 December |
 
+To repeat the check with pours, use the KiCad Python interpreter.
+Replace `BOARD` with the path to the original demo board. Replace `ROUTER` with the path to the executable.
+Use a separate pair of directories for each board.
+
+```text
+python tools/bench.py --router ROUTER --out basekeep --json before.json BOARD --keep-pours
+python tools/bench.py --router ROUTER --out optkeep --json after.json BOARD --keep-pours -- --pour-layer-cost
+```
+
+The `session_mm` fields give an independent check of the shares.
+I read each session with `session_copper.session_items` and added the lengths of consecutive wire segments on each layer.
+I used the unit and resolution in each session to convert these lengths to millimeters.
+Divide each layer length by the sum of all layer lengths. Compare the result with the share for that layer in the report.
+The router measures the track lengths before it rounds coordinates for the session.
+
 The reference, default and optional runs gave identical sessions, expansions and search counts on the five small demos.
 All five inputs had no pours. KiCad found no new DRC violations.
 
@@ -149,6 +164,8 @@ Neither run added a DRC violation.
 | Open on GND | 9 | 5 |
 | Open on +3.3V | 16 | 4 |
 | Inner share | 42.36% | 6.29% |
+| New track length on inner layers | 3,045.59 mm | 438.99 mm |
+| Vias | 446 | 488 |
 
 | Layer | Cover | Cost after | Share before | Share after |
 |---|---:|---:|---:|---:|

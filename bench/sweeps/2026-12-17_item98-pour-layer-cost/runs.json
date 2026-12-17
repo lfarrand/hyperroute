@@ -2187,6 +2187,12 @@
     "stopped_early": false,
     "ses_sha256": "02eb567384d1252c7612bdfe6aa01581a7f07d4f7a48ca9e55e01f240e862b4e"
    },
+   "session_mm": {
+    "B.Cu": 1424.343534,
+    "In1.Cu": 1607.467095,
+    "In2.Cu": 1438.126248,
+    "Top_layer": 2719.557079
+   },
    "pour_nets": [
     "GND",
     "+3.3V"
@@ -2258,6 +2264,12 @@
       "share_after": 0.444510680813365
      }
     ]
+   },
+   "session_mm": {
+    "B.Cu": 3100.00733,
+    "In1.Cu": 222.602796,
+    "In2.Cu": 216.384291,
+    "Top_layer": 3434.983132
    },
    "pour_nets": [
     "GND",
