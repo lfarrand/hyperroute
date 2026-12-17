@@ -1,10 +1,10 @@
 # Item 82, MC10 Track B
 
-KiCad 10.0.9 found no new DRC violations on the first 27 boards.
+KiCad 10.0.9 found no new DRC violations on the first 28 boards.
 The router gained one connection each on `StickHub` and `fb_t2q_human`.
-All 27 DSN files match the ledger after removal of the export path.
+All 28 DSN files match the ledger after removal of the export path.
 The routing expansion counts agree after exclusion of the diagnostic and joint repair phases.
-The 29-board check and the last single-thread replays remain open.
+The last board check and the last single-thread replays remain open.
 
 ## StickHub
 
@@ -52,11 +52,23 @@ The export still sees the full connection.
 The router skips the complete target and uses its export count when it acts as a neighbor.
 The test checks the solver counters against the original run.
 
-All 22 focused cases passed 710 assertions.
-The initial CTest run covered 1,017 entries. The Python suites reported 86 internal skips.
+The build at `64eafc3c` includes the merge of `f76b85bc` for item 96.
+AMD Clang 24.0.0 reported `'_wfopen' is deprecated` in unchanged CLI code.
+The focused tests passed all 710 assertions in 22 cases.
+All 45 document checks passed. The CLI check found all 124 options.
 
-The original live tests ran without the exclusive router lock. The qualification excludes these results.
-The queue will repeat 24 entries under the lock.
+The 1,031 CTest entries include 1,007 offline entries and 24 entries that can run board checks.
+The serial run passed all 1,007 offline entries, with 19 internal skips in Python.
+A parallel run first failed at `test_live_view.cpp:550`.
+The deadline test got an empty response instead of `HTTP/1.1 408 Request Timeout`.
+The unchanged test passed five consecutive runs in isolation before the serial repeat.
+
+The separate IPC run used the isolated `kicad-python` 0.9.3 package.
+It passed 97 tests and skipped the schema check.
+The Windows environment lacks the Linux schema path.
+Another Python check needs a shell script as the binary.
+The qualification excludes all earlier live results that ran without the router lock.
+
 The focused LLVM run covered 207 of the 213 changed executable lines in the four C++ source files.
 
 ## Method
@@ -65,7 +77,12 @@ The test used commit `f96953920095273d768ae31511eec7e71a891f0e` with `5e76d9db` 
 The worker checked the executable hash before and after each group.
 The rebuild at `0929dbf0` includes the merge of `9ef908fa`.
 Only bytes 128 and 129 of the PE timestamp changed.
-All board runs used the original executable.
+All benchmark boards use the original executable.
+
+The merge at `64eafc3c` includes `f76b85bc`, which changed placement and thermal analysis.
+The routing source and command options for the benchmark did not change.
+The regression gates and the live tests use that later build.
+Its SHA-256 is `376aa571ec22b029d0b0bb1cb551372187fd69325b018ff4ec72d1e11f8a84d1`.
 
 The rebuilt executable had SHA-256 `e9e960c75298ae9a495c3fcdf0268f8079bbb849d34653a7a76b1591d3b14477`.
 AMD Clang 24.0.0 built the Release executable with `-O3 -DNDEBUG -ffp-contract=off`.

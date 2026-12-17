@@ -641,6 +641,89 @@
       "baseline_ses_match": true
     },
     {
+      "board": "video",
+      "suite": "demos",
+      "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+      "ses_sha256": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665",
+      "score": {
+        "connections": 1458,
+        "routed": 1432,
+        "unconnected": 26,
+        "percent": 98.22,
+        "off_board": 0
+      },
+      "new_violations": [],
+      "open_not_reported": [],
+      "copper": {
+        "tracks": 7195,
+        "track_mm": 33454.5,
+        "vias": 923
+      },
+      "class_width_issues": [],
+      "router_exit": 2,
+      "drc": {
+        "violations": 0,
+        "violation_types": {},
+        "unconnected": 26,
+        "unconnected_nets": {
+          "/IRQ_SRL": 1,
+          "/buspci.sch/EA9": 1,
+          "/DQ1": 2,
+          "/DQ5": 1,
+          "/DQ12": 1,
+          "/graphic/HDOUT": 1,
+          "/graphic/HDREFOUT": 1,
+          "/TVG6": 1,
+          "/TVG4": 1,
+          "/TVG3": 1,
+          "/TVG1": 1,
+          "/TVR5": 1,
+          "/TVR1": 1,
+          "/TVR0": 1,
+          "/CSYNC-OUT": 1,
+          "/CLKCDA": 1,
+          "/BT812_WR-": 1,
+          "/F_PALIN": 1,
+          "/BE-2": 1,
+          "/ADR4": 1,
+          "/PTWR": 1,
+          "/PTBE-1": 2,
+          "/ADR6": 1,
+          "/X_CLK": 1
+        }
+      },
+      "phase": {
+        "searches": 112,
+        "expansions": 2033714,
+        "coarse_expansions": 33714
+      },
+      "router": {
+        "workers": 8,
+        "connections": 1458,
+        "connections_routed": 1432,
+        "searches": 46736,
+        "expansions": 1001783184,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 4,
+          "zones": 2,
+          "candidates": 43,
+          "cores": 3,
+          "decisions": 3,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      },
+      "baseline_routed": 1432,
+      "ledger_explain_expansions": 129361080,
+      "ledger_routing_expansions": 999749470,
+      "baseline_dsn_match": true,
+      "baseline_ses_match": true
+    },
+    {
       "board": "cap_chain",
       "suite": "krt",
       "dsn_body_sha256": "1ee14d01e7e48f91c4ba110635466d3b7a56a65af70918d49e20ef2af15221a2",
