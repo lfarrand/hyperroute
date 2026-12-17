@@ -1,7 +1,7 @@
 # Item 82, MC10 Track B
 
-The first two boards passed the KiCad 10.0.9 checks.
-The router gained one connection on `StickHub` and kept the original session on `interf_u`.
+The first seven boards passed the KiCad 10.0.9 checks.
+The router gained one connection on `StickHub` and kept the original sessions on six boards.
 The 29-board check remains open.
 
 ## StickHub
@@ -35,6 +35,8 @@ The focused LLVM run covered 205 of the 213 changed executable lines in the four
 ## Method
 
 The test used commit `92543c15aa6ca78e576049b1f598a57251b2a783` on top of `8f44be78`.
+The merge of `5e76d9db` changed only documents.
+The source, headers, tools and CMake configuration still match the test commit.
 AMD Clang 24.0.0 built the Release executable with `-O3 -DNDEBUG -ffp-contract=off`.
 The PC ran Windows 11 Pro on a Ryzen 9 9950X3D2 with 16 cores and 32 hardware threads.
 
