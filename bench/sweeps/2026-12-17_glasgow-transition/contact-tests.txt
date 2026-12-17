@@ -1,0 +1,60 @@
+Checks at 6f703e6c1aee2fef9639e1f60981bd551686ebfb
+Base 5e76d9dbd0d7502541a0192c9fd4b798fc47d5b5
+Windows Release, ordinary pages. The PC was in use.
+
+Earlier library at ef5d5c3e and the new Glasgow tests
+Filters: [glasgow]
+RNG seed: 172
+tests\test_via_spans.cpp(262): failed: r.nets[net].connections_routed == (connected ? 2 : 1) for: 1 == 2 with 2 messages: 'through := true' and 'x := 6300.0'
+tests\test_via_spans.cpp(263): failed: r.nets[net].issues.empty() == connected for: false == true with 2 messages: 'through := true' and 'x := 6300.0'
+tests\test_via_spans.cpp(264): failed: r.nets[net].explain.empty() == connected for: false == true with 2 messages: 'through := true' and 'x := 6300.0'
+tests\test_via_spans.cpp(317): failed: krtest::copper_connected(b, r, net) for: false with 1 message: 'threads := 1'
+tests\test_via_spans.cpp(318): failed: r.nets[net].complete() for: false with 1 message: 'threads := 1'
+tests\test_via_spans.cpp(317): failed: krtest::copper_connected(b, r, net) for: false with 1 message: 'threads := 4'
+tests\test_via_spans.cpp(318): failed: r.nets[net].complete() for: false with 1 message: 'threads := 4'
+test cases:  4 |  2 passed | 2 failed
+assertions: 99 | 92 passed | 7 failed
+
+
+Three pad positions on the earlier through via
+This local test used the changes from items 41, 82 and 172 before the correction.
+The test compared the session from each export with the KiCad contact graph.
+repair=0 through=1 x=5900 actual=1 exported=2/2 issues=0 probes=0 expansions=0 violations=0
+repair=0 through=1 x=6300 actual=1 exported=1/2 issues=1 probes=0 expansions=0 violations=0
+repair=0 through=1 x=6500 actual=0 exported=1/2 issues=1 probes=0 expansions=0 violations=0
+KiCad 5900 opens 0 U30 joined True
+KiCad 6300 opens 0 U30 joined True
+KiCad 6500 opens 1 U30 joined False
+
+KiCad check of the original, earlier and corrected boards from the first Glasgow run at ef5d5c3e
+CLI 10.0.9 pcbnew 10.0.9
+glasgow_revC 10.0.9 DRC 74 opens 499 new 0
+glasgow_revC pad (86.1, 98.7) +3V3 connected pads 1 vias 0 at contact 0
+before 10.0.9 DRC 74 opens 69 new 0
+before pad (86.1, 98.7) +3V3 connected pads 1 vias 278 at contact 0
+glasgow_revC.routed 10.0.9 DRC 74 opens 67 new 0
+glasgow_revC.routed pad (86.1, 98.7) +3V3 connected pads 96 vias 278 at contact 1
+offset mm 0.1414213562373115 pad radius mm 0.175 ring mm 0.15 drill radius mm 0.15
+via diameter, drill, ring minima mm 0.5 0.3 0.1
+
+MSVC 19.52.37032 with the new contact checks
+CLI 10.0.9 pcbnew 10.0.9
+Filters: [glasgow],[parallel_via_reduce],[via_spans],[item16],[exact_simd],[golden],[incremental],[ses],[endgame_budget]
+RNG seed: 172
+All tests passed (32546 assertions in 98 test cases)
+All tests passed (9 assertions in 1 test case)
+Ran 22 tests in 1.553s
+OK
+Ran 45 tests in 0.133s
+OK
+123 options, all in the usage text and README.md
+
+Clang 24 and LLVM line coverage
+CLI 10.0.9 pcbnew 10.0.9
+Filters: [glasgow],[parallel_via_reduce]
+RNG seed: 172
+All tests passed (8161 assertions in 10 test cases)
+5e76d9db router.cpp 36 of 36 missed []
+5e76d9db router_cleanup.cpp 13 of 13 missed []
+360ed984 router.cpp 27 of 27 missed []
+360ed984 router_cleanup.cpp 3 of 3 missed []
