@@ -1630,7 +1630,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 534,
+    "connections_routed": 534,
+    "expansions": 251654514,
+    "searches": 15586,
+    "workers": 20,
+    "stopped_early": false,
+    "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508"
+   },
+   "default": {
+    "connections": 534,
+    "connections_routed": 534,
+    "expansions": 251654514,
+    "searches": 15586,
+    "workers": 20,
+    "stopped_early": false,
+    "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508"
+   }
   },
   {
    "board": "watchy",
@@ -2209,6 +2227,8 @@
     "GND",
     "+3.3V"
    ],
+   "router_unrouted_nets": [],
+   "open_signal_items": [],
    "drc_unconnected_nets": {
     "+3.3V": 16,
     "GND": 9
@@ -2287,6 +2307,8 @@
     "GND",
     "+3.3V"
    ],
+   "router_unrouted_nets": [],
+   "open_signal_items": [],
    "drc_unconnected_nets": {
     "+3.3V": 4,
     "GND": 5
@@ -2330,6 +2352,214 @@
     "GND",
     "+5V"
    ],
+   "router_unrouted_nets": [
+    "+5V",
+    "/buspci.sch/EA5",
+    "/DQ1",
+    "/graphic/HDOUT",
+    "/CSYNCIN-",
+    "/TVG7",
+    "/CSYNC-OUT",
+    "/CLKCDA",
+    "/BT812_WR-",
+    "/PTBE-1",
+    "/X_DATA",
+    "/graphic/CLK10MHz"
+   ],
+   "open_signal_items": [
+    [
+     {
+      "description": "PTH pad 4 [/buspci.sch/EA5] of RR4",
+      "pos": {
+       "x": 92.71,
+       "y": 142.875
+      }
+     },
+     {
+      "description": "Pad 89 [/buspci.sch/EA5] of U11 on top_copper",
+      "pos": {
+       "x": 149.08,
+       "y": 114.315
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 99 [/DQ1] of U11 on top_copper",
+      "pos": {
+       "x": 142.58,
+       "y": 114.315
+      }
+     },
+     {
+      "description": "Track [/DQ1] on In2.Cu, length 3.6497 mm",
+      "pos": {
+       "x": 146.5036,
+       "y": 109.6736
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 1 [/graphic/HDOUT] of U7 on top_copper",
+      "pos": {
+       "x": 128.27,
+       "y": 64.22
+      }
+     },
+     {
+      "description": "Pad 7 [/graphic/HDOUT] of U24 on top_copper",
+      "pos": {
+       "x": 132.83,
+       "y": 103.29
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 54 [/CSYNCIN-] of U24 on top_copper",
+      "pos": {
+       "x": 156.73,
+       "y": 92.39
+      }
+     },
+     {
+      "description": "PTH pad 8 [/CSYNCIN-] of U8",
+      "pos": {
+       "x": 318.897,
+       "y": 125.349
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 81 [/TVG7] of U22 on top_copper",
+      "pos": {
+       "x": 312.5895,
+       "y": 77.922
+      }
+     },
+     {
+      "description": "Pad 67 [/TVG7] of U10 on top_copper",
+      "pos": {
+       "x": 320.282,
+       "y": 80.552
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 13 [/CSYNC-OUT] of U24 on top_copper",
+      "pos": {
+       "x": 136.73,
+       "y": 103.29
+      }
+     },
+     {
+      "description": "Track [/CSYNC-OUT] on In2.Cu, length 8.3388 mm",
+      "pos": {
+       "x": 128.27,
+       "y": 66.2214
+      }
+     }
+    ],
+    [
+     {
+      "description": "Track [/CLKCDA] on In1.Cu, length 2.4492 mm",
+      "pos": {
+       "x": 297.0893,
+       "y": 94.9779
+      }
+     },
+     {
+      "description": "Pad 79 [/CLKCDA] of U22 on top_copper",
+      "pos": {
+       "x": 312.5895,
+       "y": 78.922
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 70 [/BT812_WR-] of U23 on top_copper",
+      "pos": {
+       "x": 100.58,
+       "y": 78.743
+      }
+     },
+     {
+      "description": "Pad 83 [/BT812_WR-] of U10 on top_copper",
+      "pos": {
+       "x": 324.032,
+       "y": 91.452
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 157 [/PTBE-1] of U24 on top_copper",
+      "pos": {
+       "x": 126.48,
+       "y": 98.89
+      }
+     },
+     {
+      "description": "Pad 21 [/PTBE-1] of U23 on top_copper",
+      "pos": {
+       "x": 107.08,
+       "y": 94.993
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 118 [/PTBE-1] of U11 on top_copper",
+      "pos": {
+       "x": 130.23,
+       "y": 114.315
+      }
+     },
+     {
+      "description": "Pad 157 [/PTBE-1] of U24 on top_copper",
+      "pos": {
+       "x": 126.48,
+       "y": 98.89
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 118 [/X_DATA] of U24 on top_copper",
+      "pos": {
+       "x": 130.23,
+       "y": 73.04
+      }
+     },
+     {
+      "description": "Pad 72 [/X_DATA] of U22 on top_copper",
+      "pos": {
+       "x": 309.427,
+       "y": 82.0845
+      }
+     }
+    ],
+    [
+     {
+      "description": "Pad 57 [/graphic/CLK10MHz] of U23 on top_copper",
+      "pos": {
+       "x": 109.03,
+       "y": 78.743
+      }
+     },
+     {
+      "description": "Pad 2 [/graphic/CLK10MHz] of U24 on top_copper",
+      "pos": {
+       "x": 129.58,
+       "y": 103.29
+      }
+     }
+    ]
+   ],
    "drc_unconnected_nets": {
     "+5V": 63,
     "GND": 67,
@@ -2344,6 +2574,107 @@
     "/PTBE-1": 2,
     "/X_DATA": 1,
     "/graphic/CLK10MHz": 1
+   }
+  },
+  {
+   "board": "video",
+   "dsn_body_sha256": "0eefe58961f0f0773d9eae42cdf61befb280f8bc5f2a7130419c2f415fd991ab",
+   "score": {
+    "connections": 1345,
+    "routed": 1327,
+    "unconnected": 18,
+    "percent": 98.66,
+    "off_board": 0
+   },
+   "new_violations": [],
+   "class_width_issues": [],
+   "copper": {
+    "tracks": 7211,
+    "track_mm": 30779.6,
+    "vias": 1447
+   },
+   "unrouted_drc": 0,
+   "routed_drc": 0,
+   "optkeep": {
+    "connections": 1345,
+    "connections_routed": 1340,
+    "expansions": 2416856351,
+    "searches": 31661,
+    "workers": 17,
+    "stopped_early": false,
+    "ses_sha256": "70a3cdab5832ff5b85a026dd33b39c50665904ff865c9d0f8b561e9e79015e63"
+   },
+   "pour_layer_cost": {
+    "reference": "route_without_pour_cost",
+    "inner_share_before": 0.487362012603019,
+    "inner_share_after": 0.108969436250975,
+    "layers": [
+     {
+      "layer": "top_copper",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.272710130421122,
+      "share_after": 0.421991398155134
+     },
+     {
+      "layer": "In1.Cu",
+      "cover": 0.95601804490148,
+      "cost": 3,
+      "share_before": 0.250667956324924,
+      "share_after": 0.0558422583486638
+     },
+     {
+      "layer": "In2.Cu",
+      "cover": 0.939246218876948,
+      "cost": 3,
+      "share_before": 0.236694056278095,
+      "share_after": 0.0531271779023108
+     },
+     {
+      "layer": "B.Cu",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.239927856975859,
+      "share_after": 0.469039165593891
+     }
+    ]
+   },
+   "session_mm": {
+    "B.Cu": 14436.847493,
+    "In1.Cu": 1718.803282,
+    "In2.Cu": 1635.235521,
+    "top_copper": 12988.736055
+   },
+   "pour_nets": [
+    "GND",
+    "+5V"
+   ],
+   "router_unrouted_nets": [
+    "+5V",
+    "/X_IRQ"
+   ],
+   "open_signal_items": [
+    [
+     {
+      "description": "Pad 11 [/X_IRQ] of U24 on top_copper",
+      "pos": {
+       "x": 135.43,
+       "y": 103.29
+      }
+     },
+     {
+      "description": "Track [/X_IRQ] on top_copper, length 1.7235 mm",
+      "pos": {
+       "x": 136.0714,
+       "y": 114.0279
+      }
+     }
+    ]
+   ],
+   "drc_unconnected_nets": {
+    "+5V": 7,
+    "GND": 10,
+    "/X_IRQ": 1
    }
   }
  ],

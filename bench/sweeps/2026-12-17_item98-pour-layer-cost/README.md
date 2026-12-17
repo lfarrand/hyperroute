@@ -150,8 +150,8 @@ KiCad confirmed the same connection count on each board. No board had a new DRC 
 | Total | 29 | 6,735/7,523 | 0 |
 
 The local check with `tools/ci_regression.py --baselines full` passed for all eight demos with the option on.
-I also ran the reference and default executables on 17 of the same DSNs.
-The three sessions, expansion counts and search counts matched for each of these 17 boards.
+I also ran the reference and default executables on 18 of the same DSNs.
+The three sessions, expansion counts and search counts matched for each of these 18 boards.
 
 ## Coldfire with pours
 
@@ -183,11 +183,35 @@ I also calculated the track lengths from both sessions.
 Each layer share agrees with the report within 0.01 percentage point.
 The standard benchmark removes the pours. It has 534 connections and uses a different input.
 
-The other 12 direct comparisons and the check on `video` with pours remain open.
+## Video with pours
 
-The first `video` run with pours left `GND` and `+5V` to the pours.
-KiCad confirmed 1,203 of 1,345 connections. It found 130 open connections on these two nets and 12 on other nets.
-It found no new DRC violation.
+Both runs used the same DSN body and left `GND` and `+5V` to the pours.
+KiCad checked each board after a refill. Neither run added a DRC violation.
+
+| Measure | Cost off | Cost on |
+|---|---:|---:|
+| Connections that KiCad confirmed | 1,203/1,345 | 1,327/1,345 |
+| Open on GND | 67 | 10 |
+| Open on +5V | 63 | 7 |
+| Open on other nets | 12 | 1 |
+| Inner share | 48.74% | 10.90% |
+| New track length on inner layers | 15,043.86 mm | 3,354.04 mm |
+| Vias | 1,068 | 1,447 |
+
+| Layer | Cover | Cost after | Share before | Share after |
+|---|---:|---:|---:|---:|
+| top_copper | 0% | 1 | 27.27% | 42.20% |
+| In1.Cu | 95.60% | 3 | 25.07% | 5.58% |
+| In2.Cu | 93.92% | 3 | 23.67% | 5.31% |
+| B.Cu | 0% | 1 | 23.99% | 46.90% |
+
+The automatic cost closed the 12 open signal connections but left a new open connection on `/X_IRQ`.
+KiCad identified pad 11 of U24 and a track on `top_copper`. The router also listed `/X_IRQ` as incomplete.
+The `open_signal_items` arrays give the KiCad descriptions and positions for both runs.
+The gain of 124 connections does not guarantee that each net keeps its connections.
+
+Each layer share agrees with the session lengths within 0.01 percentage point.
+The standard benchmark removes the pours. It has 1,458 connections and uses a different input.
 
 ## Test conditions
 
