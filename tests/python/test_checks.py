@@ -256,6 +256,30 @@ class VersionParsing(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+class FuzzRun(unittest.TestCase):
+    """Plan item 88: CI's fuzz run is the same run each time, so nothing in it may depend on the
+    clock. What makes it so is in two files, and a change to either can undo it silently."""
+
+    def read(self, *parts):
+        with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+            return f.read()
+
+    def test_the_harness_limits_the_router_by_a_count_of_work(self):
+        harness = self.read("fuzz", "fuzz_dsn.cpp")
+        self.assertNotIn("time_limit_s", harness)
+        self.assertIn("o.max_expansions = kMaxExpansions;", harness)
+        # The limit is refused with more than one routing thread, where it would depend on timing.
+        self.assertIn("o.threads = 1;", harness)
+
+    def test_the_ci_step_gives_libfuzzer_nothing_that_differs_between_runs(self):
+        ci = self.read(".github", "workflows", "ci.yml")
+        step = ci[ci.index("- name: Mutate the corpus, fixed seed"):ci.index("- name: Keep the failing input")]
+        command = step[step.index("run: |"):]
+        for flag in ("-seed=1", "-runs=20000", "-use_cmp=0"):
+            self.assertEqual(command.count(flag + " "), 1, flag)
+        self.assertNotIn("-max_total_time", command)  # a count of runs, never a time
+
+
 class Done:
     """What subprocess.run returns, as far as check_release_zip reads it."""
     def __init__(self, stdout="hyperroute 1.2.3\n", returncode=0):
