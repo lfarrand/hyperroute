@@ -2131,8 +2131,11 @@ def rescore(rows):
         r["copper"] = copper_stats(routed)
         # A new score cannot certify the original rules on the current board.
         check = r.get("fab_check")
-        if check and check["exit_code"] != 3:
-            check.update(original_kicad_drc="unchecked", verdict="incomplete", exit_code=2)
+        if check:
+            if check["original_kicad_drc"] == "passed":
+                check["original_kicad_drc"] = "unchecked"
+            if check["exit_code"] != 3:
+                check.update(verdict="incomplete", exit_code=2)
     return rows
 
 

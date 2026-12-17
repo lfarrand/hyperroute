@@ -111,22 +111,45 @@ class FabRules(unittest.TestCase):
             self.assertEqual(bench.merge_main([source, self.root / "absent.json"], None, None), 2)
         self.assertIn("absent.json left out", errors.getvalue())
 
-    def test_rescore_cannot_keep_a_clean_verdict_after_a_change(self):
-        row = self.row()
+    def rescore_open(self, row, expected_exit):
         row["fab_check"] = kr.evaluate_fab_rules(row, "advanced", True)
         for key, suffix in (("drc", ".routed"), ("unrouted_baseline", ".unrouted")):
-            row[key]["report"] = str(self.root / ("board" + suffix + ".drc.json"))
+            path = self.root / ("board" + suffix + ".drc.json")
+            shutil.copyfile(row[key]["report"], path)
+            row[key]["report"] = str(path)
         for suffix in ("", ".routed"):
             (self.root / ("board" + suffix + ".kicad_pcb")).touch()
         path = self.root / "results.json"
         path.write_text(json.dumps(row), encoding="utf-8")
         with patch.object(kr, "scored", return_value=(kr.score(1, 1), {})), \
+                patch.object(kr, "drc", side_effect=AssertionError("Unexpected DRC call")), \
                 patch.object(kr, "copper_stats", return_value={}), redirect_stdout(io.StringIO()):
-            self.assertEqual(kr.main(["kr", "rescore", str(path)]), 2)
-        row = json.loads(path.read_bytes())
+            self.assertEqual(kr.main(["kr", "rescore", str(path)]), expected_exit)
+        result = json.loads(path.read_bytes())
+        self.assertEqual(result["score"]["unconnected"], 1)
+        self.assertEqual(bench.fab_exit([result]), expected_exit)
+        return result
+
+    def test_rescore_cannot_keep_a_clean_verdict_after_a_change(self):
+        row = self.rescore_open(self.row(), 2)
         self.assertEqual(row["fab_check"]["verdict"], "incomplete")
         self.assertEqual(row["fab_check"]["original_kicad_drc"], "unchecked")
-        self.assertEqual(bench.fab_exit([row]), 2)
+
+    def test_rescore_keeps_failures_but_invalidates_a_native_pass(self):
+        bridge = {"type": "solder_mask_bridge", "description": "Solder mask bridge",
+                  "items": [{"uuid": "a", "description": "Track [A/B[0]] on F.Cu"}]}
+        for errors, expected in (([], "unchecked"), ([bridge], "failed")):
+            with self.subTest(expected=expected):
+                row = self.row(errors)
+                row["class_width_issues"] = ["VDD: widest track 0.100 mm, class width 0.300 mm"]
+                result = self.rescore_open(row, 3)
+                before = row["fab_check"]
+                self.assertEqual(before["original_kicad_drc"], "failed" if errors else "passed")
+                self.assertEqual(result["fab_check"], dict(before, original_kicad_drc=expected))
+                self.assertEqual(result["fab_check"]["verdict"], "drc-failed")
+                for text in (bench.table([result]), bench_history.fab_note(bench_history.condense(result))):
+                    self.assertIn("original KiCad DRC " + expected, text)
+                    self.assertNotIn("original KiCad DRC passed", text)
 
     def test_protected_class_width_is_independent_of_kicad_drc(self):
         row = self.row()

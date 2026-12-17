@@ -39,7 +39,9 @@ If a check has more than one result, a failure takes priority over an incomplete
 An incomplete result takes priority over a pass.
 
 The `rescore` command calculates a new score without a new DRC check.
-It keeps failures and marks other tier results as incomplete.
+It changes a previous native pass to `unchecked`, even if a class width error gave exit 3.
+It keeps failures, their findings and exit 3. It marks other tier results as incomplete.
+
 Run the tier benchmark again to check the board.
 
 ## Tracking progress
