@@ -133,6 +133,30 @@ bool has_issue_code(const std::vector<ViaSpanIssue>& issues, const std::string& 
 
 }  // namespace
 
+TEST_CASE("Glasgow: an In2.Cu endpoint at a B.Cu bend needs a via spanning both layers",
+          "[via_spans][glasgow]") {
+    Board b = make_multilayer_board(4);
+    const int net = add_net(b, "+3V3");
+    add_smd_pad(b, net, "U1", "1", 3, {3000, 5000});
+    add_smd_pad(b, net, "U2", "1", 0, {7000, 4000});
+    const int through = add_via_padstack(b, "Via[0-3]_600:300_um", 600, 300, ViaKind::Through, 0, 3);
+    const int blind = add_via_padstack(b, "Via[0-2]_600:300_um", 600, 300, ViaKind::Blind, 0, 2);
+    const Vec2 bend{5000, 5000};
+    RouteResult r;
+    r.nets.resize(1);
+    auto& route = r.nets[net];
+    route.wires.push_back({3, 200, {{3000, 5000}, bend, {5900, 5900}}});
+    route.wires.push_back({2, 200, {bend, {5000, 4000}}});
+    route.vias.push_back({through, {5000, 4000}});
+    route.wires.push_back({0, 200, {{5000, 4000}, {7000, 4000}}});
+
+    CHECK_FALSE(krtest::copper_connected(b, r, net));
+    route.vias.push_back({through, bend});
+    CHECK(krtest::copper_connected(b, r, net));
+    route.vias.back().padstack = blind;  // F.Cu to In2.Cu, missing B.Cu.
+    CHECK_FALSE(krtest::copper_connected(b, r, net));
+}
+
 TEST_CASE("via-span helpers, kinds, overlap and layer touch semantics", "[via_spans]") {
     CHECK(std::string(via_kind_name(ViaKind::Through)) == "through");
     CHECK(std::string(via_kind_name(ViaKind::Blind)) == "blind");
