@@ -34,6 +34,20 @@ It removed the old score, copper and off-board fields before it called `kicad_ro
 The check required the same scores, copper counts, off-board data, clearance ratios and board hashes.
 All 29 checks passed. This check used the original DRC reports.
 
+The two native via cases passed 79 assertions again under the lock.
+The CTest Python interpreter ran `RunPipeline` with a substitute router.
+It passed 14 tests and skipped one case that needs a POSIX executable script.
+The installed KiCad interpreter has a space in its path. The substitute command at this revision does not quote that path.
+
+KiCad Python passed 108 tests in `test_tools.py`.
+The selection was `Table CopperAuditHistory TestABBench DsnKeepouts RuleCorpus CompareRoutes Regression`.
+The separate `StickHub` refill check kept all GND pairs and gave no new DRC violations.
+
+The [new comparison](after-c10.json) uses the [item 41 results](../2026-12-17_c10-final-access/results.json).
+For each board, the check compares the DSN body and session hashes with that reference.
+It also checks the connection counts, vias and expansions against `pc/0027` or `krt-boards/0020`.
+KiCad 10.0.9 checks each new result against the stripped board.
+
 ## Original comparison of the default routes
 
 The [comparison](comparison.json) covers all eight demos and all 21 KRT boards.
