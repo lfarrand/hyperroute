@@ -196,6 +196,32 @@ Exit codes:
 - `1`: error; nothing was written.
 - `64`: bad command line.
 
+### Track cost on inner layers with pours
+
+Use `--pour-layer-cost` to increase the track cost on inner layers with at least 80% pour cover.
+The multiplier is 3. The layer stays available. A manual `--layer-cost` takes priority in either argument order.
+For example, `--layer-cost In1.Cu:1` cancels the increase on `In1.Cu` only.
+
+The router measures the DSN plane outlines before it adds new planes.
+If the DSN has no planes, `--pcb-in` supplies the copper zones.
+The calculation excludes board cutouts and the windows of each pour.
+It counts an overlap once. It does not measure the copper after a refill.
+
+With `--report`, the `pour_layer_cost.layers` array gives the layer name, `cover`, `cost`, `share_before` and `share_after`.
+Cover and share are fractions. The share is the new track length on the layer divided by the total new track length.
+The lengths exclude fixed copper and vias.
+`inner_share_before` and `inner_share_after` give the totals for all inner layers.
+
+If the cost changes, the report needs a second route without the automatic cost.
+Both routes use the same manual costs. Only the requested route writes the session.
+If the costs stay the same, the report uses one route for both shares.
+The `reference` field identifies the source.
+
+The report gives `null` for the cover if the board has no measurable area.
+It gives `null` for a share if the route has no new track length.
+If a time limit or a checkpoint prevents a second route, the report gives `null` for the reference shares.
+If a route stops early, the reference shares are also `null`.
+
 ## Re-route after a change
 
 When the board already has tracks (the DSN's wiring), the router keeps them and routes only

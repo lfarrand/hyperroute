@@ -18,8 +18,8 @@ The shared model must distinguish inspection from safe routing. Item 147 will us
 Gerber and drill reader. Item 150 carries item 45's outstanding independent solver comparison.
 Item 144 includes the order of the live viewer's disconnected-pad lines.
 
-The [numbered plan](docs/PLAN.md) has **183 items, 79 done, 6 in progress
-(`7, 17, 81, 82, 83, 84`), 97 open (`20, 41, 89–183`) and 1 blocked (`5`)**.
+The [numbered plan](docs/PLAN.md) has **183 items, 79 done, 7 in progress
+(`7, 17, 81, 82, 83, 84, 98`), 96 open (`20, 41, 89–97, 99–183`) and 1 blocked (`5`)**.
 The twelve Phase X additions are planned work. No router defaults or benchmark records changed.
 
 **Two tools read for what could be copied, 2026-12-16, night (against `main` at `d59a3ce9`).** Lee named
@@ -336,15 +336,16 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 - **2026-12-17, checked against `main` at `405fe26a`.** The [numbered plan](docs/PLAN.md) includes the research in PRs #260 and #265. The [93-step queue](docs/NEXT_STEPS.md) still has 80 done. Of the four open steps, `C10` is ready and `C11`, `W5` and `V1` have unmet dependencies. Five steps are in progress, three wait for Lee and one is conditional.
 - **Router fix.** [PR #264](https://github.com/lfarrand/hyperroute/pull/264) fixed the soft keep-away data race reported by ThreadSanitizer on #260. The PR reports five passing ThreadSanitizer runs and 29 unchanged default sessions. Only the targeted tests exercise the race.
-- **In progress (6 plan items, `7, 17, 81–84`)**
+- **In progress (7 plan items, `7, 17, 81–84, 98`)**
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
   - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
   - **81 (`MC9`).** The RND engine and parallel endgame are on `main`. [PR #262](https://github.com/lfarrand/hyperroute/pull/262) preserves all 29 default sessions. All three opt-in settings lose connections on `interf_u`, `coldfire` and `orangecrab_ext_pll`, and on synthetic `video-4x`. This fails the quality requirement. No speed claim follows.
   - **82 (`MC10`).** PR #229 added a bounded CDCL solver. Track B still needs to call it from repair behind an option and check all 29 boards. Track A still needs AMD uProf IBS profiling and the conditional AMAC comparison.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
   - **84 (`GPU2`).** PR #243 added the CPU library. A synthetic multi-BGA screen can start before Lee supplies the real boards for `W4`.
+  - **98.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds an optional cost for inner layers with at least 80% pour cover. The 29-board check is open.
   - **Step `K2`.** After #168, #198 and #235, 756 KRT connections remain open. Only 90 are on the four `fb_t2q_*` boards. Use the ledger and item 127's pad-access tests to choose the next cause.
-- **Open (97 plan items, `20, 41, 89–183`)**
+- **Open (96 plan items, `20, 41, 89–97, 99–183`)**
   - **41 (`C10` / `C11`).** [PR #263](https://github.com/lfarrand/hyperroute/pull/263) has 32 demo and 756 KRT ledger rows, matching the open counts on every board in `pc/0026` and `krt-boards/0019`. `C10` needs a fix or physical evidence for each of the 32 demo gaps (`video` 26, `StickHub` 4, `interf_u` 2). `C11` then locks the proven floors.
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T (`89–126`):** Pre-ship hardening from PRs `#1`–`#258` (`89–97`), Copperhead feature parity (`98–115`), and `kicad-pcb-workflow` feature parity (`116–126`).

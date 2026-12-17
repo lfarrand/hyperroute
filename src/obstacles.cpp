@@ -1350,8 +1350,8 @@ uint64_t match_board_layers(const Board& b, const DruRuleEngine* dru, const std:
 PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, const EscalatedNetFloorMap* escalated) {
     PolicyContext ctx;
     const bool has_esc = escalated != nullptr && !escalated->empty();
-    if (!opt.dru_engine && !opt.poured_inner_layers && opt.layer_cost_multipliers.empty() && opt.net_layer_restrictions.empty() &&
-        opt.keep_away_rules.empty() && opt.no_neckdown_classes.empty() && !has_esc) {
+    if (!opt.dru_engine && !opt.poured_inner_layers && opt.layer_cost_multipliers.empty() &&
+        opt.net_layer_restrictions.empty() && opt.keep_away_rules.empty() && opt.no_neckdown_classes.empty() && !has_esc) {
         return ctx;
     }
 
@@ -1384,18 +1384,18 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
 
     // 1. Per-layer routing cost multipliers.
     ctx.layer_cost_scale.assign(static_cast<std::size_t>(ctx.nl), 1.0);
+    // Apply manual costs last. A manual cost of 1 also overrides the automatic cost.
+    for (int l = 1; l + 1 < ctx.nl && l < 64; ++l)
+        if (opt.poured_inner_layers & (uint64_t{1} << l)) ctx.layer_cost_scale[l] = 3.0;
     if (ctx.dru_active) {
         for (int l = 0; l < ctx.nl; ++l) {
             const int dl = ctx.board_to_dru_layer[static_cast<std::size_t>(l)];
-            if (dl >= 0) {
+            if (ctx.dru->has_layer_cost_override(dl)) {
                 const double m = ctx.dru->layer_cost_multiplier(dl);
                 if (std::isfinite(m) && m > 0.0) ctx.layer_cost_scale[static_cast<std::size_t>(l)] = m;
             }
         }
     }
-    // Apply manual costs last. A manual cost of 1 also overrides the automatic cost.
-    for (int l = 1; l + 1 < ctx.nl && l < 64; ++l)
-        if (opt.poured_inner_layers & (uint64_t{1} << l)) ctx.layer_cost_scale[l] = 3.0;
     for (const LayerCostOverride& ov : opt.layer_cost_multipliers) {
         if (!std::isfinite(ov.multiplier) || ov.multiplier <= 0.0) {
             ctx.errors.push_back("layer-cost: multiplier for '" + ov.layer_name + "' must be finite and > 0");

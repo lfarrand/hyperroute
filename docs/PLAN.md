@@ -1098,7 +1098,7 @@ item's work can be done on a cloud machine.
 | 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81 | open |
 | 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | open |
 | 97 | Geometry and core test-hygiene cleanups | CI, VM | geometry, router_grid, router_internal, test_router, test_geometry, test_tools | | open |
-| 98 | Automatic track cost on poured inner layers | VM, PC | router_grid, dru_rules, CLI, README | 65, 67, 68 | open |
+| 98 | Automatic track cost on poured inner layers | VM, PC | pour_cost, obstacles, dru_rules, CLI, README | 65, 67, 68 | in progress |
 | 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | open |
 | 100 | Net assertions from datasheet bounds | CI, VM | board_audit, audit_report, CLI, tests | 71 | open |
 | 101 | Layout reuse from a reference board | VM, PC | placer, placement_io, CLI, placement_eval | 46 | open |
@@ -8055,7 +8055,11 @@ parity for every new CLI switch.
 
 ### 98. Automatic track cost on poured inner layers
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-17.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds `--pour-layer-cost` and a comparison of new track lengths.
+The [checks](../bench/sweeps/2026-12-17_item98-pour-layer-cost/README.md) separate the normal benchmark from the cases with pours.
+The 29-board check is open.
 
 **Why.** Copperhead measures the pour cover of each inner layer (`src/routing-engine/specctra-helper.py`: `poured_inner_layers`, `add_layer_costs` at `f6a29b36`; `docs/src/content/docs/reference/routing-survey.md`). A layer with `>= 80%` pour cover gets a track cost of `3`, cutting HackRF One's inner-layer route share from `64%` to `1%`. HyperRoute applies plane discipline only to planes created by `--auto-planes` or `--plane`; `--layer-cost` is manual and `--obstacle-zones` is a hard block.
 

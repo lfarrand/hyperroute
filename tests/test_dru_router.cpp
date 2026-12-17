@@ -183,6 +183,17 @@ TEST_CASE("Native zones supply missing DSN pours without new obstacles", "[pour_
     )PCB");
     CHECK(kr::detail::pour_cover(b, &pcb) == std::vector<double>{0, 0.8, 0.8, 0});
     CHECK(b.planes.empty());
+    kr::DruEngineConfig config;
+    config.layer_cost_multipliers = {{"In1.Cu", 1.0}};
+    const auto engine = kr::DruRuleEngine::compile(pcb, {}, config);
+    REQUIRE(engine.ok());
+    CHECK_FALSE(engine.has_layer_cost_override(-1));
+    CHECK_FALSE(engine.has_layer_cost_override(64));
+    CHECK(engine.state_fingerprint() != kr::DruRuleEngine::compile(pcb, {}, {}).state_fingerprint());
+    kr::RouterOptions opt;
+    opt.dru_engine = &engine;
+    opt.poured_inner_layers = 0xf;
+    CHECK(kr::detail::PolicyContext::build(b, opt).layer_cost_scale == std::vector<double>{1, 1, 3, 1});
     b.planes.push_back({0, 0, b.boundaries[0], {}});
     CHECK(kr::detail::pour_cover(b, &pcb) == std::vector<double>{1, 0, 0, 0});
 }
@@ -228,6 +239,13 @@ TEST_CASE("The CLI compares new track length with and without the automatic cost
     CHECK_THAT(report, ContainsSubstring("\"inner_share_before\": 1, \"inner_share_after\": 0"));
     CHECK_THAT(report, ContainsSubstring("\"layer\": \"In1.Cu\", \"cover\": 0.8, \"cost\": 3, \"share_before\": 1, \"share_after\": 0"));
     const auto automatic_ses = d.read("out.ses");
+    const auto board = kr::read_dsn(krtest::make_dsn(s));
+    kr::RouterOptions opt;
+    opt.poured_inner_layers = 1u << 1;
+    opt.layer_cost_multipliers = {{"outer", 1.5}, {"In2.Cu", 2}};
+    const auto result = kr::route_board(board, opt);
+    CHECK(kr::verify_routes(board, result, opt).empty());
+    CHECK(krtest::copper_connected(board, result, 0));
     run({"--layer-cost", "outer:1.5", "--layer-cost", "In2.Cu:2", "--layer-cost", "In1.Cu:3"});
     CHECK(d.read("out.ses") == automatic_ses);
     CHECK_THAT(run({"--pour-layer-cost", "--checkpoint"}), ContainsSubstring("\"inner_share_before\": null"));

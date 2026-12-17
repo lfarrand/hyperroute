@@ -1177,6 +1177,7 @@ struct DruRuleEngine::Impl {
 
     // Routing policy controls (pre-compiled O(1))
     std::vector<double> layer_cost;
+    std::uint64_t manual_layer_costs = 0;
     std::vector<std::uint64_t> allowed_layers;
     std::vector<std::uint8_t> no_neckdown;
 
@@ -3549,6 +3550,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             continue;
         }
         d.layer_cost[static_cast<std::size_t>(it->second)] = lc.multiplier;
+        d.manual_layer_costs |= std::uint64_t{1} << it->second;
     }
 
     // 9. Pre-compile per-net allowed-layer bitmasks (reject empty masks with explicit error).
@@ -4408,6 +4410,10 @@ HoleClearanceCheck DruRuleEngine::check_hole_to_hole_spacing(Vec2 hole_a, double
 // ---------------------------------------------------------------------------
 // Pre-compiled routing policy queries (O(1))
 // ---------------------------------------------------------------------------
+
+bool DruRuleEngine::has_layer_cost_override(int layer_idx) const {
+    return layer_idx >= 0 && layer_idx < 64 && (impl_->manual_layer_costs & (std::uint64_t{1} << layer_idx));
+}
 
 double DruRuleEngine::layer_cost_multiplier(int layer_idx) const {
     if (layer_idx < 0 || layer_idx >= static_cast<int>(impl_->layer_cost.size())) return 1.0;
@@ -5306,6 +5312,7 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
     for (const auto& hc : d.base_hole_clearance_table) hash_scalar(hc);
     for (const auto& hh : d.base_hole_to_hole_table) hash_scalar(hh);
     for (const auto& lc : d.layer_cost) hash_double(h, lc);
+    if (d.manual_layer_costs) hash_u64(h, d.manual_layer_costs);
     for (const auto& am : d.allowed_layers) hash_u64(h, am);
     for (const auto& nd : d.no_neckdown) hash_u64(h, nd);
 
