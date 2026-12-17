@@ -102,6 +102,12 @@ struct DiffPairInspectOptions {
     std::optional<double> uncoupled_length_limit_um;
     std::optional<double> target_impedance_ohm;
     std::optional<double> impedance_tolerance_ohm;
+
+    // Apply the conformal mask model only where the stackup gives thickness and permittivity.
+    bool model_solder_mask = false;
+    // Set the effective return diameter to include the via barrel mismatch delay.
+    std::optional<double> via_return_diameter_um;
+    double via_reference_impedance_ohm = 50.0;
 };
 
 struct CheckResult {

@@ -3371,12 +3371,13 @@ class History(unittest.TestCase):
                              {"phase": "cleanup", "seconds": 1.0, "expansions": 7},
                              {"phase": "via pair removal", "seconds": 0.25, "expansions": 3},
                              {"phase": "layer-change reroute", "seconds": 0.75, "expansions": 4},
+                             {"phase": "post-via recovery", "seconds": 0.25, "expansions": 2},
                              {"phase": "smoothing", "seconds": 1.0},
                              {"phase": "export", "seconds": 0.25}, {"phase": "verify", "seconds": 0.25},
                              {"phase": "finish escapes", "seconds": 0.5}])
         self.assertEqual(g["setup"], {"seconds": 3.75, "expansions": 0})
         self.assertEqual(g["negotiation"], {"seconds": 4.0, "expansions": 200})
-        self.assertEqual(g["second chance"], {"seconds": 2.0, "expansions": 10})
+        self.assertEqual(g["second chance"], {"seconds": 2.25, "expansions": 12})
         self.assertEqual(g["cleanup"], {"seconds": 3.0, "expansions": 14})
         self.assertEqual(g["other"], {"seconds": 1.0, "expansions": 0})
         self.assertAlmostEqual(g["parallel"], 0.25)
