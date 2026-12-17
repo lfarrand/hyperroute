@@ -1217,8 +1217,13 @@ class ProcessTree(unittest.TestCase):
                 self.assertEqual(answer, b"", "grandchild answered after interrupted startup")
 
     def test_timeout_with_exited_launcher_and_inherited_pipe(self):
-        # Wait for both facts that trigger the race before starting the real timeout:
-        # the launcher is gone and its grandchild is alive with a copy of stderr.
+        self.check_grandchild_timeout(launcher_exits=True)
+
+    def test_timeout_kills_grandchildren(self):
+        self.check_grandchild_timeout(launcher_exits=False)
+
+    def check_grandchild_timeout(self, launcher_exits):
+        # Start the timeout only after the grandchild signals that it has the pipe.
         for runner in (bench.run_tree, ab_bench.run_process):
             with self.subTest(runner=runner), socket.socket() as listener, contextlib.ExitStack() as stack:
                 listener.bind(("127.0.0.1", 0))
@@ -1236,19 +1241,24 @@ class ProcessTree(unittest.TestCase):
                     "s.sendall(b'A')\n"
                 )
                 child = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {grandchild!r}])"
+                if not launcher_exits:
+                    child += ".wait()"
                 communicate = subprocess.Popen.communicate
                 peer = None
 
-                def after_exit(proc, *args, **kwargs):
+                def after_ready(proc, *args, **kwargs):
                     nonlocal peer
                     if peer is None:
                         peer = stack.enter_context(listener.accept()[0])
                         peer.settimeout(8)
                         self.assertEqual(peer.recv(1), b"R")
-                        self.assertEqual(proc.wait(timeout=8), 0)
+                        if launcher_exits:
+                            self.assertEqual(proc.wait(timeout=8), 0)
+                        else:
+                            self.assertIsNone(proc.poll())
                     return communicate(proc, *args, **kwargs)
 
-                with mock.patch.object(subprocess.Popen, "communicate", after_exit):
+                with mock.patch.object(subprocess.Popen, "communicate", after_ready):
                     start = time.monotonic()
                     result = runner([sys.executable, "-c", child], timeout=1)
                 self.assertIsNone(result[0])
@@ -1262,19 +1272,6 @@ class ProcessTree(unittest.TestCase):
                     answer = b""
                 self.assertEqual(answer, b"", "grandchild answered after the timeout")
                 self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
-
-    def test_timeout_kills_grandchildren(self):
-        with tempfile.TemporaryDirectory() as d:
-            marker = os.path.join(d, "alive")
-            # child spawns a grandchild that would write the marker after 3 s
-            grandchild = f"import time; time.sleep(3); open({marker!r}, 'w').close()"
-            child = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {grandchild!r}]); time.sleep(30)"
-            t0 = time.time()
-            code, _, _ = bench.run_tree([sys.executable, "-c", child], timeout=1)
-            self.assertIsNone(code)
-            self.assertLess(time.time() - t0, 10)
-            time.sleep(4)
-            self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
 
     @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_a_group_that_cannot_be_signalled_is_treated_as_gone(self):
