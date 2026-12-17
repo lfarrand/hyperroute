@@ -51,3 +51,35 @@ This executable covered 130,538 of 138,047 executable lines (94.56%).
 The result excludes the four lines of the separate command entry point in `src/main.cpp`.
 I discarded a report that used both executables with the test profile.
 LLVM reported 60 mismatched functions for that combination.
+
+## Check after the item 96 merge
+
+The first control used `9ef908faaffcd759a5803785d056f9334154abdb`.
+The first implementation and the offline test executable used `9e8fefe105a9d3c9f39d6256c84efebefbfb2e18`.
+
+Item 96 changed the placer. I built the control library again from
+`f76b85bc87402fd5c9eddea72adde233719b6545`.
+I built the [new executables](after-item96/executables.sha256) and the comparison library from
+`abe7898f04976a4997242bc77fda94ce385a5ddb`.
+I linked the same control program to each library.
+The [byte comparison](after-item96/compare.log) found no change in the staged poses, placement report or output board.
+The [six hashes](after-item96/reference-free.sha256) also match the [first six hashes](reference-free.sha256).
+
+The [placement and thermal tests](after-item96/placement.log) passed 1,730 assertions in 56 cases.
+Only the new test profile `focus-96112.profraw` contributed to the [changed line count](after-item96/changes.txt).
+It covered 403 of 413 executable lines (97.58%) in the diff from `f76b85bc`.
+The [document checks](after-item96/doc96.log) covered 125 options and 45 tests.
+
+All 958 [offline C++ cases](after-item96/offline.log) passed 5,345,462 assertions.
+The [profile from this run](after-item96/offlinecov96.log) covered 404 of 413 changed executable lines.
+It used only `all-45076.profraw` from the new test executable.
+I excluded all profiles from the router queue, the control and the earlier builds.
+
+The [28 offline Python entries](after-item96/py96.log) used a separate search path.
+It excluded KiCad, the router and Node.js. The Windows run skipped one POSIX shell test.
+I restored Node.js to the test path and ran the [eight Waffle tests](after-item96/waffle96.log) again.
+Both tests that need Node.js passed.
+
+The first board group used KiCad 10.0.9 and the new router under an exclusive lock.
+The boards were ecc83-pp, complex_hierarchy and pic_programmer.
+All three [determinism checks](after-item96/small-determinism.json) passed.
