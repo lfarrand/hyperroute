@@ -1,0 +1,47 @@
+# Item 91. CLI and router checks
+
+The code revision is `9e2bad1100fc2f4ebfe81be2ca7bd0f66abfec60`.
+The reference revision is `8f44be781d3e04fe32ad25e6fffba49c25a7420b`.
+The PC used Windows and MinGW GCC 16.2.0.
+
+Both `kicad-cli version` and `pcbnew.GetBuildVersion()` gave 10.0.9.
+The Python executable and the module came from the same KiCad installation.
+Other work used the PC. These results give no speed comparison.
+
+## Regression tests
+
+At `ed6f5ea1`, all 966 C++ tests outside the separate live DRC check passed.
+MSVC found a block depth error in the CLI parser.
+The correction at `9e2bad11` uses early exits.
+MSVC 19.52.37032 compiled the CLI with `/W4 /WX /permissive-`.
+The same compiler checked all ten changed C++ source files with `/Zs /W4 /WX /permissive-`.
+
+The 135 tests for the affected functions passed with 3162 assertions after the correction.
+The option check found all 133 options in the CLI help and the README.
+
+- The edge finger test checks the connection count, copper continuity and clearance.
+  The default keeps the pad outside the set of routing targets.
+  The edge option permits a short track on the same layer and net.
+- The public router test puts `LOCK` in both the protected list and the reroute list.
+  It checks the fixed wire and via, copper continuity, the empty removal list and the clearance result.
+  The same checks apply after an empty session and after an attempt to replace the copper.
+- The CLI rejects the combination of session import and net protection.
+  The tests also check output aliases and the contents of old files after errors.
+- The plane tests check the public router and the plan adapter.
+  The tests for capacitor distance check the shortest class limit and the global limit for other nets.
+
+## Coverage
+
+The [line counts](coverage.json) cover the changes in `src` and `include` relative to the reference revision.
+GCC used `-O0 --coverage -fprofile-update=atomic` for the changed C++ source files.
+The test executable used these objects and the other objects from the normal build.
+The run used a separate temporary directory and new counters.
+
+```text
+kr_tests "[item91],[cli],[decoupling],[incremental],[power_planes],*review regressions for planes*,*edge-connector and castellated*,[golden]"
+```
+
+All 122 cases passed with 2702 assertions.
+The run covered 390 of the 398 changed lines with counters (97.99%).
+The count uses the union of the lines in the JSON output from `gcov -j`.
+It excludes lines without counters.
