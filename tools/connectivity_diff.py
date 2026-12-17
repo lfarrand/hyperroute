@@ -68,6 +68,7 @@ _PHASE_STAGE_ORDER = {
     "cleanup second chance": 60,
     "via pair removal": 70,
     "layer-change reroute": 80,
+    "post-via recovery": 85,
     "export": 90,
     "smoothing": 95,
     "finish escapes": 98,
@@ -1664,6 +1665,8 @@ def compare_board_scores(
     witnesses_meta=None,
 ):
     """Compare one board between baseline and candidate arms at the native pad-group level."""
+    if baseline_score.get("compact_nets") or candidate_score.get("compact_nets"):
+        raise ValueError("Comparisons need full pad groups. Repeat score-bench without --compact-nets.")
     board = str(baseline_score.get("board") or candidate_score.get("board") or "unnamed")
     base_exec = str(baseline_score.get("execution_status") or "ok")
     cand_exec = str(candidate_score.get("execution_status") or "ok")

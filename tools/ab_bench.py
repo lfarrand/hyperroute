@@ -9,10 +9,13 @@ order each round so every variant occupies every position. Records wall time, th
 own CPU time, the router's JSON report, and a SHA-256 of each session ignoring header lines that
 hold file names (`(session ...)` and `(base_design ...)`).
 
+Use --idle only on an idle PC. This option checks the timing conditions and discards at
+least one warm-up pass. Without it, the comparison gives no speed verdict.
+
 Usage:
   # Compare two binaries on pre-exported DSNs (e.g. D:/hr-sweep/boards or bench-out):
   python3 tools/ab_bench.py --variant base=build-a/hyperroute --variant opt=build-b/hyperroute \\
-      --dsn-dir path/to/dsns --rounds 3 --out ab-out --json ab.json
+      --dsn-dir path/to/dsns --idle --warmup 1 --rounds 3 --out ab-out --json ab.json
 
   # Compare thread counts on one binary across KiCad's bundled demos:
   python3 tools/ab_bench.py --router build/hyperroute --threads 1,32 --demos --rounds 3 --json spread.json
@@ -31,6 +34,8 @@ they also make this tool exit 1, which is what an A/B of two builds that must ro
 A variant that differs between its own runs is named ("DIFF (within NAME)").
 """
 import argparse
+import contextlib
+import csv
 import ctypes
 import datetime
 import hashlib
@@ -274,9 +279,20 @@ def _win_thread_cpu_seconds(kernel, handle):
     return (vs[2].value + vs[3].value) * 1e-7
 
 
+def _ccd_masks(full, topology):
+    """Accept only complete L3 domains that partition the process mask."""
+    masks = sorted({c["mask"] for c in topology["l3_caches"]}, key=lambda m: m & -m)
+    covered = 0
+    for mask in masks:
+        if not mask or mask & covered:
+            return []
+        covered |= mask
+    return masks if len(masks) > 1 and covered == full else []
+
+
 def _run_windows_pinned(cmd, timeout, pin_main_cpu, audit_out=None, audit_interval=0.25):
     """Run one Windows child with only its primary thread pinned to `pin_main_cpu` before resume.
-    Worker threads retain the full process affinity mask and are audited while the child runs."""
+    MC8 can temporarily select the first L3 domain for the main thread and any domain for workers."""
     t0 = time.perf_counter()
     kernel = _win_kernel32()
     kernel.OpenThread.restype = ctypes.c_void_p
@@ -287,7 +303,7 @@ def _run_windows_pinned(cmd, timeout, pin_main_cpu, audit_out=None, audit_interv
         "primary": None,
         "tid": None,
         "full_mask": None,
-        "main_mask_ok": True,
+        "main_masks": set(),
         "main_checks": 0,
         "worker_masks": set(),
         "worker_checks": 0,
@@ -332,8 +348,7 @@ def _run_windows_pinned(cmd, timeout, pin_main_cpu, audit_out=None, audit_interv
                         terminate()
                         proc.wait()
                         return None, time.perf_counter() - t0, None, "timeout"
-                    if _win_thread_mask(kernel, state["primary"]) != target_mask:
-                        state["main_mask_ok"] = False
+                    state["main_masks"].add(_win_thread_mask(kernel, state["primary"]))
                     state["main_checks"] += 1
                     for other_tid in _win_list_thread_ids(kernel, proc.pid):
                         if other_tid == state["tid"]:
@@ -366,22 +381,30 @@ def _run_windows_pinned(cmd, timeout, pin_main_cpu, audit_out=None, audit_interv
             kernel.CloseHandle(ctypes.c_void_p(state["primary"]))
 
     worker_all_full = (not state["worker_masks"]) or (state["worker_masks"] == {state["full_mask"]})
+    domains = []
+    if state["main_masks"] - {target_mask} or not worker_all_full:
+        domains = _ccd_masks(state["full_mask"], query_windows_cpu_topology())
+    main_ok = state["main_masks"] <= {target_mask, *domains[:1]}
+    workers_ok = state["worker_masks"] <= {state["full_mask"], *domains}
     audit = {
         "pinned_cpu": pin_main_cpu,
         "main_mask": hex(target_mask),
         "full_mask": hex(state["full_mask"]) if state["full_mask"] is not None else None,
-        "main_mask_ok": state["main_mask_ok"],
+        "main_mask_ok": main_ok,
+        "main_masks": sorted(hex(m) for m in state["main_masks"]),
+        "ccd_masks": [hex(m) for m in domains],
         "main_checks": state["main_checks"],
         "worker_masks": sorted(hex(m) for m in state["worker_masks"]),
         "worker_checks": state["worker_checks"],
         "worker_all_full": worker_all_full,
+        "worker_masks_ok": workers_ok,
         "main_cpu_s": round(main_cpu_s, 4) if main_cpu_s is not None else None,
     }
     if audit_out is not None:
         audit_out.update(audit)
-    if not state["main_mask_ok"] or not worker_all_full:
-        return 1, wall_s, cpu_s, "affinity audit failed: main_ok=%s worker_masks=%s" % (
-            state["main_mask_ok"], audit["worker_masks"]
+    if not main_ok or not workers_ok:
+        return 1, wall_s, cpu_s, "affinity audit failed: main_masks=%s worker_masks=%s" % (
+            audit["main_masks"], audit["worker_masks"]
         )
     return proc.returncode, wall_s, cpu_s, err_tail
 
@@ -446,6 +469,45 @@ def run_process(cmd, timeout=None, pin_main_cpu=None, audit_out=None):
         raise
 
 
+def _check_pages(pages, requested):
+    """Check grants for all attempts and actual coverage for live arrays."""
+    if pages is not None and not isinstance(pages, dict):
+        raise ValueError("Invalid large page report.")
+    if not requested:
+        if pages and (pages.get("requested") or pages.get("status") != "off"):
+            raise ValueError("The router did not use ordinary pages.")
+        return
+    if not pages or pages.get("requested") is not True or pages.get("status") != "ok":
+        raise ValueError("The large page report is missing or the setup failed.")
+    if "first_refusal" not in pages or pages["first_refusal"] is not None or pages.get("setup_error"):
+        raise ValueError("The large page report needs first_refusal == null and no setup error.")
+    page = pages.get("page_bytes")
+    if type(page) is not int or page <= 0:
+        raise ValueError("Invalid large page size.")
+    try:
+        events, arrays = pages["events"], pages["arrays"]
+        if not isinstance(events, list) or not isinstance(arrays, list):
+            raise ValueError("Invalid large page diagnostics.")
+        if any(e["large_granted"] is not True or e["bytes"] < page or e.get("os_error") for e in events):
+            raise ValueError("A large page allocation failed.")
+        if (sum(a["bytes"] for a in arrays) != pages["bytes"]
+                or sum(a["large_bytes"] for a in arrays) != pages["large_bytes"]
+                or sum(a["large_blocks"] for a in arrays) > len(events)
+                or sum(e["bytes"] for e in events) < pages["large_bytes"]):
+            raise ValueError("The large page totals disagree.")
+        for a in arrays:
+            # The report gives totals for each array. Reject partial coverage if the totals are ambiguous.
+            ordinary = a["blocks"] - a["large_blocks"]
+            if (a["refused"] or not 0 <= a["large_bytes"] <= a["bytes"]
+                    or not 0 <= ordinary <= a["blocks"]
+                    or a["large_bytes"] < page * a["large_blocks"]
+                    or a["bytes"] - a["large_bytes"] >= page
+                    or (ordinary == 0 and a["bytes"] != a["large_bytes"])):
+                raise ValueError("Incomplete large page coverage for " + a["name"])
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Incomplete large page diagnostics ({exc})") from exc
+
+
 def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, out_dir, round_idx,
              timeout=None, runner=run_process, pin_main_cpu=None):
     """Run one (board, variant, round) measurement; returns a dict with timing, work and hash."""
@@ -482,6 +544,15 @@ def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, o
     try:
         with open(rep_path, encoding="utf-8") as f:
             rep = json.load(f)
+        if not isinstance(rep, dict):
+            raise ValueError("The router report must contain a JSON object.")
+        pages = rep.get("large_pages")
+        _check_pages(pages, "--large-pages" in extra_args or "--large-pages" in board_rules)
+        if pages:
+            row["large_pages"] = {k: v for k, v in pages.items() if k not in ("arrays", "events")}
+            if pages.get("requested"):
+                row["large_pages"]["eligible_bytes"] = pages["large_bytes"]
+                row["large_pages"]["backing_ratio_eligible"] = 1.0 if pages["large_bytes"] else None
         digest = session_hash(ses_path)
     except (OSError, ValueError) as e:
         row["error"] = f"missing or invalid output: {e}"
@@ -562,6 +633,7 @@ def summarize(runs, variant_names, board_names):
                 "wall_median": round(statistics.median(walls), 4),
                 "wall_min": round(min(walls), 4),
                 "wall_max": round(max(walls), 4),
+                "wall_spread": (max(walls) - min(walls)) / statistics.median(walls) if statistics.median(walls) else None,
                 "expansions": ok[0].get("expansions"),
                 "connections_routed": ok[0].get("connections_routed"),
                 "session_sha256": ok[0].get("session_sha256"),
@@ -689,22 +761,163 @@ def collect_boards(dsn_dir=None, board_paths=(), demos=False, rules_json=None, e
     return out
 
 
+def _command_text(*cmd):
+    return run_hidden(list(cmd), capture_output=True, text=True, errors="replace",
+                      timeout=30, check=True).stdout
+
+
+def _power_state():
+    """Read the AC settings. The GUIDs and the AC/DC order are language independent."""
+    active = _command_text("powercfg", "/getactivescheme")
+    guid = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+    scheme = re.search(guid, active.lower())
+    if not scheme or scheme[0] not in ("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+                                      "381b4222-f694-41f0-9685-ff5bb260df2e"):
+        raise ValueError("Select High performance or Balanced. Active plan: " + active.strip())
+    sleep = _command_text("powercfg", "/query", "SCHEME_CURRENT", "SUB_SLEEP")
+    sections = re.split(f"({guid})", sleep.lower())
+    settings = dict(zip(sections[1::2], sections[2::2]))
+    if scheme[0] not in settings:
+        raise ValueError("The power plan changed during the check.")
+    for name, key in (("STANDBYIDLE", "29f6c1db-86da-48c5-9fdb-f2b67b1f44da"),
+                      ("HIBERNATEIDLE", "9d7815a6-7ee4-497e-8888-515a05f02364")):
+        values = re.findall(r"0x[0-9a-f]+", settings.get(key, ""))
+        if len(values) != 5 or int(values[-2], 16):
+            raise ValueError(f"Cannot verify {name} == 0 on AC power.")
+    kernel = _win_kernel32()
+    status = (ctypes.c_ubyte * 12)()  # SYSTEM_POWER_STATUS starts with ACLineStatus.
+    if not kernel.GetSystemPowerStatus(ctypes.byref(status)):
+        raise _win_error("GetSystemPowerStatus")
+    if status[0] != 1:
+        raise ValueError("The PC needs AC power.")
+    return {"plan": active.strip(), "sleep": sleep.strip(), "ac": True}
+
+
+def _memory_state():
+    """Record the host uptime and memory pressure for large pages."""
+    class PerformanceInfo(ctypes.Structure):
+        _fields_ = [("cb", ctypes.c_uint32)] + [(key, ctypes.c_size_t) for key in (
+            "commit", "limit", "peak", "physical", "available", "cache", "kernel",
+            "paged", "nonpaged", "page_size")] + [("counts", ctypes.c_uint32 * 3)]
+    kernel = _win_kernel32()
+    info = PerformanceInfo()
+    if not kernel.K32GetPerformanceInfo(ctypes.byref(info), ctypes.sizeof(info)) or not info.physical:
+        raise _win_error("K32GetPerformanceInfo")
+    kernel.GetTickCount64.restype = ctypes.c_uint64
+    return {"uptime_s": kernel.GetTickCount64() / 1000,
+            "commit_total_bytes": info.commit * info.page_size,
+            "total_phys_bytes": info.physical * info.page_size,
+            "commit_fraction": info.commit / info.physical}
+
+
+def _check_slot(executables):
+    names = {"hyperroute.exe", "cl.exe", "clang.exe", "clang++.exe", "clang-cl.exe",
+             "gcc.exe", "g++.exe", "cc1plus.exe", "ninja.exe", "msbuild.exe", "link.exe",
+             "freerouting.exe", "kicad-cli.exe"}
+    names.update(os.path.basename(exe).lower() for exe in executables)
+    processes = {row[0].lower() for row in csv.reader(_command_text("tasklist", "/FO", "CSV", "/NH").splitlines())
+                 if len(row) >= 2 and row[1].isdigit()}
+    if not processes:
+        raise ValueError("Cannot verify the process list.")
+    if names & processes:
+        raise ValueError("Other processes use the PC: " + ", ".join(sorted(names & processes)))
+
+
+def _clocks():
+    # A Windows performance counter can include sleep. The unbiased clock excludes it.
+    if os.name == "nt":
+        ticks = ctypes.c_uint64()
+        if not _win_kernel32().QueryUnbiasedInterruptTime(ctypes.byref(ticks)):
+            raise _win_error("QueryUnbiasedInterruptTime")
+        awake = ticks.value / 1e7
+    else:
+        awake = time.monotonic()
+    return time.time(), awake
+
+
+def _drift(start):
+    wall, awake = _clocks()
+    drift = (wall - start[0]) - (awake - start[1])
+    if awake < start[1] or abs(drift) > 1:
+        raise ValueError(f"Sleep or clock change detected ({drift:.3f} s).")
+    return round(drift, 6)
+
+
+@contextlib.contextmanager
+def _timing_guard(protocol):
+    """Restore the previous execution state on every exit path."""
+    kernel = None
+    if os.name == "nt":
+        protocol["before"] = _power_state()
+        kernel = _win_kernel32()
+        previous = kernel.SetThreadExecutionState(0x80000001)  # CONTINUOUS | SYSTEM_REQUIRED
+        if not previous:
+            raise _win_error("SetThreadExecutionState")
+    try:
+        start = _clocks()
+        yield
+        protocol["drift_s"] = _drift(start)
+        if kernel:
+            protocol["after"] = _power_state()
+            if protocol["before"] != protocol["after"]:
+                raise ValueError("The power plan or sleep settings changed.")
+    finally:
+        if kernel and not kernel.SetThreadExecutionState(previous):
+            raise _win_error("SetThreadExecutionState restore")
+
+
 def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=None, runner=run_process, log=None,
-                  pin_main_cpu=None):
+                  pin_main_cpu=None, warmup=0, idle=False):
     """Execute `rounds` interleaved rounds across `boards` and `variants`."""
     runs = []
+    executables = [exe for _, exe, _ in variants]
+    modes = {"--large-pages" in [*common_args, *args, *rules]
+             for _, _, args in variants for _, _, rules in boards}
+    if len(modes) != 1:
+        raise ValueError("Use the same page mode for all variants and boards.")
+    large = modes.pop()
+
+    def run(variant, board, r):
+        name, exe, args = variant
+        b_name, dsn, rules = board
+        if idle and os.name == "nt":
+            _check_slot(executables)
+        memory = _memory_state() if large and os.name == "nt" else None
+        if idle:
+            start = _clocks()
+        row = run_once(name, exe, list(common_args) + list(args), b_name, dsn, rules,
+                       out_dir, r, timeout=timeout, runner=runner, pin_main_cpu=pin_main_cpu)
+        if idle:
+            row["drift_s"] = _drift(start)
+            if os.name == "nt":
+                _check_slot(executables)
+        if memory:
+            row["memory"] = memory
+        if idle and row.get("stopped_early"):
+            row["error"] = "The router stopped early."
+        if idle and not row.get("error") and any(row.get(key) is None for key in (
+                "expansions", "connections_routed", "session_sha256")):
+            row["error"] = "The router report lacks work or session data."
+        return row
+
     jsonl_path = os.path.join(out_dir, "runs.jsonl")
     os.makedirs(out_dir, exist_ok=True)
     with open(jsonl_path, "w", encoding="utf-8", newline="\n") as jf:
+        for _ in range(warmup):
+            for board in boards:
+                for variant in variants:
+                    row = run(variant, board, -1)
+                    if "error" in row:
+                        raise ValueError(f"Warm-up failed for {variant[0]}: {row['error']}")
         for r in range(rounds):
             order = rotate_variants(variants, r)
             b_order = list(boards) if r % 2 == 0 else list(reversed(boards))
             if log:
                 log(f"=== Round {r + 1}/{rounds}: variants={[v[0] for v in order]} ===")
-            for b_name, dsn_path, b_rules in b_order:
-                for v_name, exe, v_args in order:
-                    row = run_once(v_name, exe, list(common_args) + list(v_args), b_name, dsn_path, b_rules,
-                                   out_dir, r, timeout=timeout, runner=runner, pin_main_cpu=pin_main_cpu)
+            for board in b_order:
+                for variant in order:
+                    b_name, v_name = board[0], variant[0]
+                    row = run(variant, board, r)
                     runs.append(row)
                     jf.write(json.dumps(row) + "\n")
                     jf.flush()
@@ -736,10 +949,12 @@ def main(argv=None, runner=run_process, exporter=None):
     ap.add_argument("--json", help="write full summary JSON here")
     ap.add_argument("--timeout", type=float, default=None, help="per-run timeout in seconds")
     ap.add_argument("--machine", help="machine description to store in JSON")
-    ap.add_argument("--idle", action="store_true", help="record that the machine was idle (default: in use)")
+    ap.add_argument("--idle", action="store_true", help="Check an exclusive timing slot. The default checks output only.")
+    ap.add_argument("--warmup", type=int, nargs="?", const=1, metavar="N",
+                    help="Discard N passes on all boards before the rounds (default 1 with --idle, else 0).")
     ap.add_argument("--pin-main-cpu", type=int, default=None, metavar="CPU",
                     help="Windows opt-in: pin only the router's main thread to logical CPU N before resume "
-                         "while leaving worker threads on all CPUs (default: normal OS scheduling)")
+                         "and check worker masks against the process and MC8 domains")
     ap.add_argument("--require-identical", action="store_true",
                     help="exit 1 when any board's sessions, expansions or routed counts differ between "
                          "variants or between one variant's own runs (for builds that must route the same)")
@@ -747,6 +962,12 @@ def main(argv=None, runner=run_process, exporter=None):
     args = ap.parse_args(argv)
     if args.rounds < 1:
         ap.error("--rounds must be at least 1")
+    if args.warmup is None:
+        args.warmup = int(args.idle)
+    if args.warmup < int(args.idle):
+        ap.error("--warmup must be nonnegative and at least 1 with --idle")
+    if args.idle and args.rounds < MIN_RUNS_FOR_VERDICT:
+        ap.error("--idle requires at least three interleaved rounds")
     variants = []
     for spec in args.variant:
         try:
@@ -785,11 +1006,32 @@ def main(argv=None, runner=run_process, exporter=None):
                                     exporter=exporter)
         except (ValueError, RuntimeError, OSError) as e:
             ap.error(str(e))
-        runs = run_benchmark(variants, boards, args.rounds, work_dir, common_args=common_args,
-                             timeout=args.timeout, runner=runner,
-                             log=lambda m: print(m, file=sys.stderr, flush=True),
-                             pin_main_cpu=args.pin_main_cpu)
+        protocol = {"warmup": args.warmup, "valid": False}
+        runs = []
+        try:
+            with _timing_guard(protocol) if args.idle else contextlib.nullcontext():
+                runs = run_benchmark(variants, boards, args.rounds, work_dir, common_args=common_args,
+                                     timeout=args.timeout, runner=runner, warmup=args.warmup, idle=args.idle,
+                                     log=lambda m: print(m, file=sys.stderr, flush=True),
+                                     pin_main_cpu=args.pin_main_cpu)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            protocol["error"] = str(exc)
+            print(f"Invalid benchmark. {exc}", file=sys.stderr)
         summary = summarize(runs, [v[0] for v in variants], [b[0] for b in boards])
+        if args.idle and not protocol.get("error"):
+            for name, board in summary["boards"].items():
+                for variant, stats in board["variants"].items():
+                    if stats.get("wall_spread") is None or (name == "video" and stats["wall_spread"] > 0.05):
+                        summary["failures"].append(f"{name} ({variant}) has no valid timing range.")
+        if "error" in protocol:
+            summary["failures"].append(protocol["error"])
+        protocol["valid"] = (args.idle and not summary["failures"]
+                             and not (args.require_identical and summary["differences"]))
+        summary["timing"] = protocol
+        if not protocol["valid"]:
+            for board in summary["boards"].values():
+                for comp in board["comparisons"].values():
+                    comp.update(ratio=None, verdict="error" if summary["failures"] else "not resolved")
         summary["date"] = datetime.date.today().isoformat()
         summary["machine"] = args.machine or bh.machine_description()
         summary["machine_state"] = "idle" if args.idle else "in use"

@@ -309,7 +309,7 @@ def make_variant(board_path, outdir, pcbnew=None, suffix="-rules", sealed=False,
         if kr.use_no_swig():
             use_noswig = True
         else:
-            import pcbnew  # noqa: F811
+            pcbnew = kr._pcbnew()
     stem = name or os.path.splitext(os.path.basename(board_path))[0] + suffix
     os.makedirs(outdir, exist_ok=True)
     dst = os.path.join(outdir, stem + ".kicad_pcb")
@@ -487,7 +487,7 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
         if kr.use_no_swig():
             use_noswig = True
         else:
-            import pcbnew  # noqa: F811
+            pcbnew = kr._pcbnew()
     gap_limit = max([GAP_LIMIT_MM] + list(clearances))  # a gap past the limit is only a lower bound
     made, keep, notes = [], [], {}
     for path, keep_pours in boards:
