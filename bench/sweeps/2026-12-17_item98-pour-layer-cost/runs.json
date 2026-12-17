@@ -1,0 +1,230 @@
+{
+ "meta": {
+  "router_commit": "8d432a00fda3a9528a0a02404661f1adf4afeddc",
+  "reference": "8f44be78",
+  "router_sha256": "5d00c46a7e7f64dcbc0e02987a8373a9d2ea72efa01bfc8c95e70b42dd935307",
+  "reference_sha256": "6ec35bd292cd8c7279341aa5b2f4668961acc81c83a547f5ed097ce1573f3593",
+  "compiler": "MinGW GCC 16.2.0",
+  "build": "Release -O3 -DNDEBUG -ffp-contract=off -static",
+  "kicad": "10.0.9",
+  "pc": "Ryzen 9 9950X3D2, Windows 11, in use",
+  "pages": "ordinary",
+  "threads": "default unless specified"
+ },
+ "rows": [
+  {
+   "board": "ecc83-pp",
+   "dsn_body_sha256": "bd702de0ac09856362d26ccdd5fd781f0f1678347978e17c22f1a06de1568c14",
+   "score": {
+    "connections": 20,
+    "routed": 20,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0
+   },
+   "new_violations": [],
+   "class_width_issues": [],
+   "copper": {
+    "tracks": 36,
+    "track_mm": 206.0,
+    "vias": 0
+   },
+   "unrouted_drc": 0,
+   "routed_drc": 0,
+   "on": {
+    "connections": 20,
+    "connections_routed": 20,
+    "expansions": 51955,
+    "searches": 35,
+    "workers": 9,
+    "stopped_early": false,
+    "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+   },
+   "pour_layer_cost": {
+    "reference": "same_costs",
+    "inner_share_before": 0,
+    "inner_share_after": 0,
+    "layers": [
+     {
+      "layer": "top_cu",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.698099094955244,
+      "share_after": 0.698099094955244
+     },
+     {
+      "layer": "bottom_cu",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.301900905044756,
+      "share_after": 0.301900905044756
+     }
+    ]
+   },
+   "ledger_dsn_match": true,
+   "ledger_session_match": true,
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 20,
+    "connections_routed": 20,
+    "expansions": 51955,
+    "searches": 35,
+    "workers": 9,
+    "stopped_early": false,
+    "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+   },
+   "default": {
+    "connections": 20,
+    "connections_routed": 20,
+    "expansions": 51955,
+    "searches": 35,
+    "workers": 9,
+    "stopped_early": false,
+    "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+   }
+  },
+  {
+   "board": "complex_hierarchy",
+   "dsn_body_sha256": "645f9c7c46b11ce8174227e078c03145a9ac32e2f06fa5e3231357150761338e",
+   "score": {
+    "connections": 112,
+    "routed": 112,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0
+   },
+   "new_violations": [],
+   "class_width_issues": [],
+   "copper": {
+    "tracks": 289,
+    "track_mm": 1172.7,
+    "vias": 1
+   },
+   "unrouted_drc": 1,
+   "routed_drc": 1,
+   "on": {
+    "connections": 112,
+    "connections_routed": 112,
+    "expansions": 1029658,
+    "searches": 551,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+   },
+   "pour_layer_cost": {
+    "reference": "same_costs",
+    "inner_share_before": 0,
+    "inner_share_after": 0,
+    "layers": [
+     {
+      "layer": "top_copper",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.595463137166829,
+      "share_after": 0.595463137166829
+     },
+     {
+      "layer": "bottom_copper",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.404536862833172,
+      "share_after": 0.404536862833172
+     }
+    ]
+   },
+   "ledger_dsn_match": true,
+   "ledger_session_match": true,
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 112,
+    "connections_routed": 112,
+    "expansions": 1029658,
+    "searches": 551,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+   },
+   "default": {
+    "connections": 112,
+    "connections_routed": 112,
+    "expansions": 1029658,
+    "searches": 551,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+   }
+  },
+  {
+   "board": "pic_programmer",
+   "dsn_body_sha256": "c328c96a8b90b0b042b6f06075e5b1e28530268fcf3e78c4cd23928665be0f27",
+   "score": {
+    "connections": 125,
+    "routed": 125,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0
+   },
+   "new_violations": [],
+   "class_width_issues": [],
+   "copper": {
+    "tracks": 334,
+    "track_mm": 1781.5,
+    "vias": 4
+   },
+   "unrouted_drc": 0,
+   "routed_drc": 0,
+   "on": {
+    "connections": 125,
+    "connections_routed": 125,
+    "expansions": 3247439,
+    "searches": 1047,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733"
+   },
+   "pour_layer_cost": {
+    "reference": "same_costs",
+    "inner_share_before": 0,
+    "inner_share_after": 0,
+    "layers": [
+     {
+      "layer": "top_layer",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.482954968310404,
+      "share_after": 0.482954968310404
+     },
+     {
+      "layer": "bottom_layer",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.517045031689596,
+      "share_after": 0.517045031689596
+     }
+    ]
+   },
+   "ledger_dsn_match": true,
+   "ledger_session_match": true,
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 125,
+    "connections_routed": 125,
+    "expansions": 3247439,
+    "searches": 1047,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733"
+   },
+   "default": {
+    "connections": 125,
+    "connections_routed": 125,
+    "expansions": 3247439,
+    "searches": 1047,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733"
+   }
+  }
+ ],
+ "determinism": []
+}

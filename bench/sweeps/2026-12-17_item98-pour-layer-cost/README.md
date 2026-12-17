@@ -59,4 +59,38 @@ Without manual costs, both routes used the outer layer.
 
 The 23 tests in `[pour_cost],[golden],[dru_router]` passed 350 assertions.
 GCC coverage shows that these tests ran 209 of 227 changed executable lines in the four C++ source files.
+
+The [CLI results](synthetic.json) use a separate [synthetic DSN](cost.dsn).
+The reference and the modified executable wrote identical sessions with the option off.
+With the option on, 1 and 8 threads gave identical sessions.
+The session also stayed the same without a report.
+The manual override `In1.Cu:1` restored the reference session.
+
+The seven direct runs wrote `out.ses`.
+The three runs of `tools/determinism.py` wrote `cost.ses`.
+The session header includes this name. Compare hashes only within each group.
+The determinism check passed with 113 expansions and one search in all three runs.
+
+Run this command from the repository root.
+
+```text
+python tools/determinism.py --router hyperroute --threads 32 bench/sweeps/2026-12-17_item98-pour-layer-cost/cost.dsn -- --layer-cost outer:1.5 --layer-cost In2.Cu:2 --pour-layer-cost
+```
+
+## KiCad checks on 17 December 2026
+
+The [board results](runs.json) use KiCad 10.0.9 and router commit `8d432a00`.
+The reference executable uses `8f44be78`. The update to `5e76d9db` changed four documents only.
+Each group used the same project rules. Each check used the same DSN within a group of three runs.
+
+| Field | Run |
+|---|---|
+| `on` | `tools/bench.py` with `--pour-layer-cost`, including a KiCad import and DRC |
+| `default` | The same executable without the option |
+| `reference` | The reference executable without the option |
+| `ledger_*` | Comparison with the records of 16 December |
+
+The reference, default and optional runs gave identical sessions, expansions and search counts on the first three demos.
+KiCad confirmed 20 of 20 connections on `ecc83-pp`, 112 of 112 on `complex_hierarchy` and 125 of 125 on `pic_programmer`.
+There were no new DRC violations. All three inputs had no pours.
 The 29-board comparison and the checks with real pours remain open.
