@@ -237,14 +237,20 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     RouterOptions par = base;
     par.parallel_endgame = true;
     par.threads = 1;
-    const RouteResult r1 = route_board(b, par);
+    std::vector<int> attempts(b.nets.size());
+    grid_router::GridRouter router(b, detail::with_margin(par), par);
+    router.set_test_endgame_worker_hook([&](int n) { ++attempts.at(n); });
+    const RouteResult r1 = router.run();
     check_clean_and_connected(b, r1);
     CHECK(r1.connections_routed >= r_serial.connections_routed);
 
     const PhaseProfile* eg1 = find_phase(r1, "endgame");
     REQUIRE(eg1 != nullptr);
     CHECK(eg1->parallel_endgame_waves >= 1);
-    CHECK(eg1->parallel_endgame_nets >= 2);
+    CHECK(eg1->parallel_endgame_nets > eg1->parallel_endgame_waves);
+    CHECK(eg1->parallel_endgame_conflicts_deferred > 0);
+    // A stale candidate gets one more search at its turn.
+    CHECK(*std::max_element(attempts.begin(), attempts.end()) == 2);
     REQUIRE(eg1->endgame_attempts.has_value());
     CHECK_FALSE(eg1->endgame_attempts->empty());
     // A candidate can pass the clearance check after a different net takes its path.
@@ -279,7 +285,7 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     check_bit_identical(b, r1, rs);
 }
 
-TEST_CASE("parallel endgame: wave-conflict deferral commits lower-index net and cleanly reroutes second net",
+TEST_CASE("parallel endgame: the first net keeps the slot and the second net gets a new path",
           "[rnd_endgame][router]") {
     const Board b = make_wave_conflict_deferral_board();
 
@@ -320,7 +326,7 @@ TEST_CASE("parallel endgame: wave-conflict deferral commits lower-index net and 
     }
 }
 
-TEST_CASE("rnd_decompose + global_route: fixed-tree RND portals guide global corridors and stay 1t==4t==8t identical",
+TEST_CASE("rnd_decompose + global_route: fixed-tree RND portals give identical sessions at 1, 4, 8 and 16 threads",
           "[rnd_endgame][router]") {
     const Board b = make_multi_region_contested_board(/*layers=*/2, /*add_wide_class=*/false);
 
@@ -351,7 +357,7 @@ TEST_CASE("rnd_decompose + global_route: fixed-tree RND portals guide global cor
     CHECK(eg->rnd_regions >= 2);
     CHECK(eg->rnd_portals_placed >= 1);
 
-    for (int t : {4, 8}) {
+    for (int t : {4, 8, 16}) {
         RouterOptions ot = o;
         ot.threads = t;
         const RouteResult rt = route_board(b, ot);

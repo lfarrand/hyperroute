@@ -663,6 +663,17 @@ conflict is kept (a net's conflict count rising counts; conflicts other pairs al
 3. Keep just the clean connections; the other pads stay unrouted.
 4. Remove the net.
 
+**Parallel endgame (item 81).** Either `--parallel-endgame` or `--rnd-decompose` enables the waves.
+Each worker tries a net on a sparse overlay. The current copper areas limit the nets in a wave.
+A search can go outside these areas. The router keeps up to 32 results across waves.
+After each commit, it selects the next net by the serial rule. A net can lose priority or have no more conflicts.
+
+The router checks the old and new stamp areas against each candidate's original copper and all its search windows.
+A change in a window can open a path even if the candidate passes the clearance check.
+The router discards that result and retries the net at its turn.
+It also waits until that turn for a net with a soft keep-away rule, which can read distant copper.
+The deferral count includes these discarded results. The second chance uses its own waves for incomplete nets.
+
 No-sharing reroutes check the new route's vertices against other nets' stamps; the clash
 check looks the other way, at other nets' vertices near the new route. Where a vertex's
 conflict disk is padded by 2m (m = half a cell diagonal): vias with a real disk, and tracks of

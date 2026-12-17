@@ -79,3 +79,17 @@ Lee's PC used an AMD Ryzen 9 9950X3D2 with 16 cores and 32 threads.
 The build used AMD Clang 24.0.0git, Ninja and Release options `-O3 -DNDEBUG -ffp-contract=off`.
 The trace binary SHA-256 was `2a147812cc5d1134559bd8d34366a69106b3eba5da51d26c7fa92aaaa78ed3d4`.
 The PC was in use. All runs used ordinary pages. These results give no speed data.
+
+## Check of the change
+
+Commit `80d40080` changed only the opt-in endgame and its regression test.
+The test failed before the change. The old code first committed net 1 on the synthetic board.
+The serial order first selected net 23.
+The revised endgame matched each serial decision and the final session.
+
+The MC9 tests check clearance with `verify_routes()` and continuity with `copper_connected()`.
+They also compare sessions and work at different thread counts.
+The [LLVM counts](coverage.tsv) cover 37 of 39 executable lines that changed in `src/router_endgame.cpp`.
+The two lines without hits handle a final conflict after the search window check.
+The coverage build used Clang with `-fprofile-instr-generate -fcoverage-mapping -O1 -g` on this file.
+The test filter was `[rnd_endgame]`.
