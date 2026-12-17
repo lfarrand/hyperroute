@@ -47,6 +47,8 @@ The launcher directs the demo search to the Windows installation of KiCad.
 All 13 plugin tests and 17 incremental tests passed with `KR_REQUIRE_LIVE=1`.
 The three live plugin tests used the real KiCad functions to load and save boards and the real router.
 All 38 off-board tests and 23 graphic keepout tests also passed with the KiCad Python module.
+The CTest groups for the held-out boards, placement and the harness without SWIG passed.
+Both live cases for the held-out boards also passed with the KiCad Python module and `KR_REQUIRE_LIVE=1`.
 
 ## Checks without a new board run
 

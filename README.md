@@ -228,10 +228,11 @@ The factor must be finite and at least 1. For example, 1.5 increases a 200 µm n
 300 µm for that stage. The increase stops at 500 µm. Larger rules stay in force.
 Omit the key to use the original clearance.
 
-The routing report (`--report`) gives two ratios without units. `clearance_min_ratio` is
-the smallest gap between a new track segment and foreign copper divided by the applicable
-rule for that pair. `tight_segment_share` is the fraction of applicable segments with a
-ratio of 1.10 or less. Both values are `null` if no segment qualifies.
+The routing report (`--report`) compares each new track segment with foreign copper on the same layer.
+For each pair, it divides the gap between copper edges by the applicable positive clearance rule.
+`clearance_min_ratio` is the smallest of these ratios.
+`tight_segment_share` is the fraction of applicable segments with a ratio of 1.10 or less.
+Both values have no units. Both are `null` if no pair qualifies.
 
 If a net in the DSN names a pin that no placed part has, the rest of the board is still routed
 and the session written, and the run says so every time: a line after the summary
