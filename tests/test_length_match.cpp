@@ -499,6 +499,20 @@ TEST_CASE("length_match: pad die_length, die_delay, and stackup via-barrel delay
 
     CHECK(ma.chain.via_count == 1);
     CHECK(ma.chain.via_barrel_length_um == Approx(1565.0).margin(1.0));
+
+    // The via touches the middle of an arc on In1.Cu. Only the part from F.Cu to In1.Cu carries the signal.
+    auto inner = bb;
+    inner.pads[1].layer = "In1.Cu";
+    inner.segs.erase(inner.segs.begin() + 1);
+    auto inner_text = inner.build();
+    inner_text.insert(inner_text.rfind(')'), R"pcb(
+       (arc (start 20 10) (mid 15 10) (end 17.5 12.5) (width 0.2) (layer "In1.Cu") (net "NET_A"))
+    )pcb");
+    const auto arc_result = match_board_lengths(read_kicad_pcb(inner_text), nullptr, opts);
+    REQUIRE(arc_result.groups.size() == 1);
+    const auto& arc_chain = arc_result.groups.front().members.at(0).chain;
+    CHECK(arc_chain.copper_length_um == Approx(10000 + 3750 * std::acos(-1.0)));
+    CHECK(arc_chain.via_barrel_length_um == Approx(235.0));
     const double expected_via_ps = 1565.0 * std::sqrt(4.3) / 299.792458;
     CHECK(ma.chain.via_barrel_delay_ps == Approx(expected_via_ps).margin(0.05));
     CHECK(ma.chain.die_length_um == Approx(2500.0).margin(1.0));
@@ -988,7 +1002,15 @@ TEST_CASE("length_match: copper arc obstacles, arc lengths, and edge-case diagno
     const auto& m_ref = res.groups[0].members[0];
     const auto& m_tune = res.groups[0].members[1];
     CHECK(m_ref.name == "ARC_REF");
-    CHECK(m_ref.initial_length_um > 22000.0);  // Includes both 20 mm segment and the arcs on net 2!
+    REQUIRE(pcb.arcs.size() == 2);
+    CHECK(m_ref.initial_length_um == Approx(20000 + pcb.arcs[0].length_um() + pcb.arcs[1].length_um()));
+    auto arc_only = pcb;
+    arc_only.segments.clear();
+    arc_only.arcs.front().start_um = {5000, 10000};
+    arc_only.arcs.front().mid_um = {15000, 5000};
+    arc_only.arcs.front().end_um = {25000, 10000};
+    CHECK(verify_length_matched_board_connectivity(arc_only, "ARC_REF"));
+    CHECK_FALSE(verify_length_matched_board_connectivity(arc_only, "ARC_TUNE"));
     CHECK(m_tune.name == "ARC_TUNE");
     CHECK(m_tune.status == "matched");
 
