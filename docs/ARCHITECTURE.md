@@ -814,6 +814,13 @@ Both passes check the pads joined to the net's tree before and after the change,
 joined by kept existing copper. Each pass restores the old route if any joined pad leaves the
 tree, the routed count falls, the via count fails to drop, or a new conflict appears. `--no-cleanup` turns all three passes off.
 
+The parallel pass can propose two changes to different paths on the same net in one wave.
+Before the router accepts a second path without vias, it splits the current tree again at the proposed cut.
+The two endpoints must touch opposite components, in either order.
+If they do not, the router defers the change as a `wave_conflict`.
+This check protects branches without pads when an earlier change removes a junction.
+The [Glasgow trace](../bench/sweeps/2026-12-17_glasgow-transition/README.md) shows the two cuts.
+
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets
 an independent connection instead: a search from the pad to any legal via site within

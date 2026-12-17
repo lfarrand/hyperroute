@@ -1,8 +1,9 @@
 # HyperRoute: status
 
 **17 December 2026, PR description review through [#265](https://github.com/lfarrand/hyperroute/pull/265).**
-Phase X adds **172–183** to the [plan](docs/PLAN.md). Start with Glasgow’s unmatched `+3V3`
-edge and the distinction between disclosed size changes and original-rule DRC. In #263 the
+Phase X adds **172–183** to the [plan](docs/PLAN.md).
+Item 172 traces Glasgow's extra `+3V3` edge to the removal of a via during clean-up.
+Item 173 checks the original rules after changes to fabrication settings. In #263 the
 default passed on all 29 boards. Standard and advanced fabrication tiers each failed the
 original rules on six of the 11 incomplete KRT boards tested. Both were opt-in screens.
 
@@ -336,22 +337,23 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 - **2026-12-17, checked against `main` at `405fe26a`.** The [numbered plan](docs/PLAN.md) includes the research in PRs #260 and #265. The [93-step queue](docs/NEXT_STEPS.md) still has 80 done. Of the four open steps, `C10` is ready and `C11`, `W5` and `V1` have unmet dependencies. Five steps are in progress, three wait for Lee and one is conditional.
 - **Router fix.** [PR #264](https://github.com/lfarrand/hyperroute/pull/264) fixed the soft keep-away data race reported by ThreadSanitizer on #260. The PR reports five passing ThreadSanitizer runs and 29 unchanged default sessions. Only the targeted tests exercise the race.
-- **In progress (6 plan items, `7, 17, 81–84`)**
+- **In progress (7 plan items, `7, 17, 81–84, 172`)**
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
   - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
   - **81 (`MC9`).** The RND engine and parallel endgame are on `main`. [PR #262](https://github.com/lfarrand/hyperroute/pull/262) preserves all 29 default sessions. All three opt-in settings lose connections on `interf_u`, `coldfire` and `orangecrab_ext_pll`, and on synthetic `video-4x`. This fails the quality requirement. No speed claim follows.
   - **82 (`MC10`).** PR #229 added a bounded CDCL solver. Track B still needs to call it from repair behind an option and check all 29 boards. Track A still needs AMD uProf IBS profiling and the conditional AMAC comparison.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
   - **84 (`GPU2`).** PR #243 added the CPU library. A synthetic multi-BGA screen can start before Lee supplies the real boards for `W4`.
+  - **172.** The [Glasgow trace](bench/sweeps/2026-12-17_glasgow-transition/README.md) shows an isolated In2.Cu track and 4 open pads. The router now checks the current tree before it accepts a second change to the same net. Both suites need new records after the merge from `main`.
   - **Step `K2`.** After #168, #198 and #235, 756 KRT connections remain open. Only 90 are on the four `fb_t2q_*` boards. Use the ledger and item 127's pad-access tests to choose the next cause.
-- **Open (97 plan items, `20, 41, 89–183`)**
+- **Open (96 plan items, `20, 41, 89–171, 173–183`)**
   - **41 (`C10` / `C11`).** [PR #263](https://github.com/lfarrand/hyperroute/pull/263) has 32 demo and 756 KRT ledger rows, matching the open counts on every board in `pc/0026` and `krt-boards/0019`. `C10` needs a fix or physical evidence for each of the 32 demo gaps (`video` 26, `StickHub` 4, `interf_u` 2). `C11` then locks the proven floors.
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T (`89–126`):** Pre-ship hardening from PRs `#1`–`#258` (`89–97`), Copperhead feature parity (`98–115`), and `kicad-pcb-workflow` feature parity (`116–126`).
   - **Phase U (`127–149`) and decision 42 (`162`).** Start with exact pad-access tests on the ledger (127) and the KiCad 11 release-candidate matrix (136). Item 162 moves the project to KiCad 11 when released.
   - **Phase V (`150–161`).** FYTA suggested eight thermal items. Sculta suggested four items on fabrication checks, diagnostics and repository hygiene.
   - **Phase W (`163–171`).** Footprint dissipation and the common board model can start now. The three readers share their acceptance fixtures. The remaining tasks cover headless cross-format routing, rated sinks and chassis contacts, locating fabrication defects and replaying preview actions.
-  - **Phase X (`172–183`).** Verify layer transitions and original rules, complete native routing stages, check the placement and current models against independent references, bound profiling memory, test the sequential stop rule at scale and trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
+  - **Phase X (`173–183`).** Check original rules and native routing stages. Check the placement and current models against independent references. Limit the memory that the profiler uses. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
 - **Blocked (1 plan item, `5`).** `W4` awaits Lee's remaining private boards, corpus permission and independently known currents.
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.

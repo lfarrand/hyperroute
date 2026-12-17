@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**Revised 2026-12-17 after #261 merged at `405fe26a`.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 79 done, 6 in progress, 97 open and 1 blocked**. Start with the Glasgow connectivity discrepancy and the original-rule checks on relaxed fabrication settings.
+**Revised 2026-12-17 after #261 merged at `405fe26a`.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 79 done, 7 in progress, 96 open and 1 blocked**. Item 172 checks Glasgow's isolated track. The original-rule checks on relaxed fabrication settings can proceed independently.
 
 **Revised 2026-12-17 after #265.** [PR #261](https://github.com/lfarrand/hyperroute/pull/261) closed item 88. At that point 79 of 171 items were done, 6 in progress, 85 open and 1 blocked.
 
@@ -1172,7 +1172,7 @@ item's work can be done on a cloud machine.
 | 169 | Rated heatsinks and explicit chassis contacts | CI, PC | thermal_dc, thermal_placement, tests | 152, 153 | open |
 | 170 | Locate each fabrication finding on the board | CI, PC | board_audit, audit_report, HTML, tests | 71, 158, 159 | open |
 | 171 | Replay preview, cancellation and undo sequences | CI, PC | IPC preview, plugin tests | 63, 86 | open |
-| 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | SES, connectivity, gap_report, tests | 50, 52, 86 | open |
+| 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | Router clean-up, SES, connectivity, tests | 50, 52, 86 | in progress |
 | 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | open |
 | 174 | Run native stages from a saved routing plan | CI, PC | routing_plan, CLI, pair routing, matching, audit | 57, 60, 69, 71, 72 | open |
 | 175 | Check inferred regions against labels and draw the floorplan | CI, PC | region_infer, placer, CLI, fixtures | 47 | open |
@@ -9328,11 +9328,20 @@ The routing, determinism and PC measurement rules in [AGENTS.md](../AGENTS.md) a
 
 ### 172. Reconcile the missing +3V3 layer transition on Glasgow
 
-**Status:** open
+**Status:** in progress
 
-**Why.** [#263](https://github.com/lfarrand/hyperroute/pull/263) counts five open connections
-on `glasgow_revC` net `+3V3` in KiCad and four in the router. An In2.Cu stub starts at a B.Cu
-bend at (86.2, 98.8) mm with no via there. The first point at which the counts diverge is unknown.
+**Cause, 2026-12-17.** The [trace](../bench/sweeps/2026-12-17_glasgow-transition/README.md)
+reproduces the session from [#263](https://github.com/lfarrand/hyperroute/pull/263).
+Two changes in one wave of via reduction used the same B.Cu path on `glasgow_revC` net `+3V3`.
+The second change removed the last via to a 0.1 mm In2.Cu track at (86.2, 98.8) mm.
+KiCad counted that track as a separate group. The router counted only the 4 open pads.
+The router now checks both endpoints against the current tree before it accepts the second change.
+
+**Tests, 2026-12-17.** The two-path test reproduced the isolated track with 1 and 4 threads.
+The new check kept all copper together in both runs.
+KiCad 10.0.9 and `copper_connected()` agreed on all three via cases.
+Only the through via connected In2.Cu to B.Cu.
+The full records for all 29 boards must follow item 41 and the merge from `main`.
 
 **Do.** Follow that net through the original board, DSN, router trees, SES and KiCad import.
 Record the endpoints, layers, via spans and connected pad groups at each step. Reduce the first
