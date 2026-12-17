@@ -401,10 +401,11 @@ class RunPipeline(unittest.TestCase):
     """kicad_roundtrip.run with KiCad stubbed out: which router outcomes get scored."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(prefix="router test ")
         d = self.tmp.name
-        self.script = os.path.join(d, "fake_router.py")
-        with open(self.script, "w") as f:
+        script = os.path.join(d, "fake_router.py")
+        self.router = f"{kr.quote_arg(sys.executable)} {kr.quote_arg(script)}"
+        with open(script, "w") as f:
             f.write(FAKE_ROUTER)
         self.saved = {n: getattr(kr, n) for n in ("prepare", "drc", "import_ses", "copper_stats", "project_rules",
                                                   "unconnected_count", "connection_counts", "finish_routed_board",
@@ -456,7 +457,7 @@ class RunPipeline(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_mode(self, mode, timeout=None, keep_pours=False, refill=None):
-        router = f"{sys.executable} {self.script} {{dsn}} {{ses}} {mode}"
+        router = f"{self.router} {{dsn}} {{ses}} {mode}"
         return kr.run("/boards/b.kicad_pcb", self.out, router, [], keep_pours=keep_pours,
                       route_timeout=timeout, refill=refill)
 
@@ -480,7 +481,7 @@ class RunPipeline(unittest.TestCase):
     def test_paired_board_template_keeps_all_three_refill_modes(self):
         import paired_bench as pb
 
-        template = f"{sys.executable} {self.script} {{pcb}} {{pcb_out}} ok"
+        template = f"{self.router} {{pcb}} {{pcb_out}} ok"
         board = dict(board="b", dsn_path="b.dsn", pcb_path="/boards/b.kicad_pcb",
                      derived_project_rules=[], explicit_rule_args=[])
         cfg = dict(pb.prepare_arm_configs([("template", template, [])])[0], arm_key="template")
@@ -589,7 +590,8 @@ class RunPipeline(unittest.TestCase):
         script = os.path.join(self.tmp.name, "board_router.py")
         with open(script, "w") as f:
             f.write("import shutil, sys\nopen(sys.argv[2], 'w').write('(kicad_pcb)')\n")
-        r = kr.run("/boards/b.kicad_pcb", self.out, f"{sys.executable} {script} {{pcb}} {{pcb_out}}", [])
+        template = f"{kr.quote_arg(sys.executable)} {kr.quote_arg(script)} {{pcb}} {{pcb_out}}"
+        r = kr.run("/boards/b.kicad_pcb", self.out, template, [])
         self.assertEqual(r["router_kind"], "template-pcb")
         self.assertEqual(r["score"]["routed"], 7)
         self.assertIn(("b.routed.kicad_pcb", True), self.refills)  # its own pours are refilled
