@@ -802,6 +802,143 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 
 Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
 
+### PR 269 Glasgow via contact on KRT boards: 2026-12-17, `b474606`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); MSVC 19.52.37032 (/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MD /W4 /permissive- /utf-8 /WX, Release); KiCad 10.0.9. Settings: all threads (32), 3600 s process cap, pours stripped, ordinary pages. Item 172 checks the current tree before via removal. The base is main at 2b7a1377 after PR 274. The PC was in use with the High performance power plan. The KiCad CLI and pcbnew both gave 10.0.9. No speed comparison. Some router versions changed since the last comparison. The benchmark on main compares them separately.
+
+KiCad counted 3,940 of 4,688 connections. The router used 1,724 vias and 3,803,829,680 expansions. No new DRC violations or class width errors. Three sessions changed from krt-boards/0020. Haasoscope and ulx3s kept their connection counts. KiCad found two fewer open edges on +3V3 on Glasgow. One track stayed on the tree. The via also connected one pad. Confirm the via in pad at U30-C10 with the supplier before production. See bench/sweeps/2026-12-17_glasgow-transition/results.json for the worker counts and session hashes.
+
+Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-22: its kicad_files folder, and awx for the four fb_t2q boards; see README.md beside this file for each board's origin and licence.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| cap_chain | 2 |  |  |  |  | none | none |
+| esp_prog | 2 |  |  |  |  | none | none |
+| fb_t2q_fresh | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_human | 2 | Default 0.254/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs2 | 2 | Default 0.1/0.1, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.1 | 0.254 | none | none |
+| flat_hierarchy | 2 | Default 0.2/0.2, Wide 0.5/0.4 |  | 0.4 | 0.5 | 1 (GND), stripped | none |
+| glasgow_revC | 4 | Default 0.2/0.2 |  | 0.2 | 0.2 | none | none |
+| haasoscope_pro_max_test | 10 |  |  |  |  | none | none |
+| lvds_converter_dualclk | 2 |  |  |  |  | none | none |
+| orangecrab_ext_pll | 6 |  |  |  |  | none | none |
+| qfn_csi_underpad_diff | 4 |  |  |  |  | none | none |
+| qfn_diffpair_escape | 2 |  |  |  |  | none | none |
+| qfn_interior_pads | 2 |  |  |  |  | none | none |
+| qfn_underpad_coupling | 2 |  |  |  |  | none | none |
+| rp2350_fpga_eensy_prePlane | 6 |  |  |  |  | none | none |
+| sonde_u | 2 |  |  |  |  | 1 (GND), stripped | none |
+| splitflap_driver | 2 |  |  |  |  | none | none |
+| tigard | 4 |  |  |  |  | none | none |
+| ulx3s | 4 |  |  |  |  | none | none |
+| watchy | 4 |  |  |  |  | none | none |
+
+**hyperroute** (change against PR 274 Step C10 pad access after via removal on KRT boards)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| cap_chain | 4/4 | 100.0 | = | 0.2 | -0.1 | 0 | 26.9 | 0 |
+| esp_prog | 45/46 | 97.8 | = | 0.3 | -0.1 | 14 | 274.5 | 0 |
+| fb_t2q_fresh | 115/139 | 82.7 | = | 15.7 | -10.0 | 124 | 1038.3 | 0 |
+| fb_t2q_human | 118/139 | 84.9 | = | 12.4 | -4.6 | 115 | 1033.1 | 0 |
+| fb_t2q_pairs | 115/139 | 82.7 | = | 18.6 | -4.4 | 124 | 1038.3 | 0 |
+| fb_t2q_pairs2 | 118/139 | 84.9 | = | 11.7 | -1.1 | 103 | 981.6 | 0 |
+| flat_hierarchy | 127/127 | 100.0 | = | 2.0 | +0.0 | 2 | 1813.6 | 0 |
+| glasgow_revC | 745/811 | 91.9 | +2 | 30.3 | -3.9 | 279 | 3598.5 | 0 |
+| haasoscope_pro_max_test | 336/544 | 61.8 | = | 101.0 | -9.3 | 173 | 2993.5 | 0 |
+| lvds_converter_dualclk | 54/54 | 100.0 | = | 0.3 | -0.1 | 17 | 431.8 | 0 |
+| orangecrab_ext_pll | 548/735 | 74.6 | = | 16.5 | -2.0 | 146 | 1544.3 | 0 |
+| qfn_csi_underpad_diff | 4/4 | 100.0 | = | 0.3 | -0.1 | 3 | 74.2 | 0 |
+| qfn_diffpair_escape | 1/1 | 100.0 | = | 0.1 | -0.1 | 0 | 0.3 | 0 |
+| qfn_interior_pads | 3/3 | 100.0 | = | 0.1 | -0.0 | 0 | 1.4 | 0 |
+| qfn_underpad_coupling | 0/0 |  | = | 0.1 | -0.1 | 0 | 0.0 | 0 |
+| rp2350_fpga_eensy_prePlane | 181/227 | 79.7 | = | 12.2 | -2.8 | 78 | 752.3 | 0 |
+| sonde_u | 66/66 | 100.0 | = | 0.3 | -0.0 | 3 | 527.7 | 0 |
+| splitflap_driver | 201/201 | 100.0 | = | 1.3 | +0.0 | 96 | 2546.1 | 0 |
+| tigard | 290/290 | 100.0 | = | 1.3 | +0.0 | 110 | 1619.2 | 0 |
+| ulx3s | 691/827 | 83.6 | = | 20.7 | +0.7 | 264 | 4450.0 | 0 |
+| watchy | 178/192 | 92.7 | = | 0.9 | -0.1 | 73 | 688.1 | 0 |
+| **total** | **3940/4688** | 84.0 | | 246.3 | | | | 0 |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| cap_chain | 0 | 8 | 26.9 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| esp_prog | 14 | 132 | 274.5 | 3 | 0 | 0 | 5 | 0/0 | 0.82 |
+| fb_t2q_fresh | 124 | 786 | 1038.3 | 7 | 3 | 0 | 22 | 0/0 | 0.60 |
+| fb_t2q_human | 115 | 751 | 1033.1 | 9 | 3 | 0 | 21 | 0/0 | 7.59 |
+| fb_t2q_pairs | 124 | 786 | 1038.3 | 7 | 3 | 0 | 22 | 0/0 | 0.60 |
+| fb_t2q_pairs2 | 103 | 662 | 981.6 | 10 | 0 | 1 | 22 | 0/0 | 5.23 |
+| flat_hierarchy | 2 | 330 | 1813.6 | 3 | 1 | 0 | 0 | 0/0 | 0.00 |
+| glasgow_revC | 279 | 2398 | 3598.5 | 29 | 3 | 3 | 81 | 0/0 | 64.10 |
+| haasoscope_pro_max_test | 173 | 985 | 2993.5 | 14 | 9 | 1 | 115 | 0/0 | 3.04 |
+| lvds_converter_dualclk | 17 | 158 | 431.8 | 1 | 0 | 0 | 1 | 0/0 | 0.00 |
+| orangecrab_ext_pll | 146 | 1449 | 1544.3 | 20 | 13 | 3 | 39 | 0/0 | 13.78 |
+| qfn_csi_underpad_diff | 3 | 16 | 74.2 | 0 | 0 | 0 | 0 | 0/0 | 0.20 |
+| qfn_diffpair_escape | 0 | 1 | 0.3 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| qfn_interior_pads | 0 | 3 | 1.4 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| qfn_underpad_coupling | 0 | 0 | 0.0 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| rp2350_fpga_eensy_prePlane | 78 | 706 | 752.3 | 13 | 5 | 1 | 12 | 0/0 | 1.38 |
+| sonde_u | 3 | 156 | 527.7 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| splitflap_driver | 96 | 652 | 2546.1 | 2 | 2 | 2 | 28 | 0/0 | 41.12 |
+| tigard | 110 | 890 | 1619.2 | 9 | 10 | 1 | 25 | 0/0 | 18.22 |
+| ulx3s | 264 | 2076 | 4450.0 | 27 | 9 | 0 | 86 | 0/0 | 66.57 |
+| watchy | 73 | 495 | 688.1 | 9 | 3 | 0 | 30 | 0/0 | 3.82 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| cap_chain | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 100% |
+| esp_prog | 0.1 | 0.0 (0%) | 0.1 (77%) | 0.0 (0%) | 0.0 (2%) | 0.0 (0%) | 0.0 (22%) | 0.0 (0%) | 42% |
+| fb_t2q_fresh | 15.5 | 0.0 (0%) | 2.4 (40%) | 0.9 (3%) | 0.8 (14%) | 8.7 (31%) | 2.7 (11%) | 0.0 (0%) | 236% |
+| fb_t2q_human | 12.2 | 0.0 (0%) | 1.8 (38%) | 0.2 (1%) | 1.0 (19%) | 8.8 (38%) | 0.3 (3%) | 0.0 (0%) | 252% |
+| fb_t2q_pairs | 18.3 | 0.0 (0%) | 2.9 (40%) | 1.1 (3%) | 1.0 (14%) | 9.9 (31%) | 3.3 (11%) | 0.0 (0%) | 236% |
+| fb_t2q_pairs2 | 11.4 | 0.0 (0%) | 2.0 (37%) | 0.9 (4%) | 1.2 (24%) | 7.1 (33%) | 0.3 (2%) | 0.0 (0%) | 251% |
+| flat_hierarchy | 1.9 | 0.5 (0%) | 1.1 (84%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.3 (16%) | 0.0 (0%) | 65% |
+| glasgow_revC | 29.8 | 0.6 (0%) | 10.8 (61%) | 0.9 (2%) | 1.2 (7%) | 13.1 (25%) | 3.3 (6%) | 0.0 (0%) | 161% |
+| haasoscope_pro_max_test | 100.2 | 0.1 (0%) | 61.3 (90%) | 0.4 (0%) | 8.2 (6%) | 29.5 (3%) | 0.6 (0%) | 0.0 (0%) | 111% |
+| lvds_converter_dualclk | 0.2 | 0.0 (0%) | 0.1 (79%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (21%) | 0.0 (0%) | 42% |
+| orangecrab_ext_pll | 16.2 | 0.2 (0%) | 5.1 (69%) | 0.5 (1%) | 2.4 (13%) | 7.7 (17%) | 0.4 (1%) | 0.0 (0%) | 138% |
+| qfn_csi_underpad_diff | 0.1 | 0.0 (0%) | 0.1 (49%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (51%) | 0.0 (0%) | 123% |
+| qfn_diffpair_escape | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| qfn_interior_pads | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 100% |
+| qfn_underpad_coupling | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |  |
+| rp2350_fpga_eensy_prePlane | 12.0 | 0.1 (0%) | 2.2 (37%) | 0.0 (0%) | 0.3 (5%) | 9.0 (55%) | 0.3 (3%) | 0.0 (0%) | 225% |
+| sonde_u | 0.2 | 0.1 (0%) | 0.1 (83%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (17%) | 0.0 (0%) | 79% |
+| splitflap_driver | 1.1 | 0.1 (0%) | 0.7 (82%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.3 (18%) | 0.0 (0%) | 99% |
+| tigard | 1.1 | 0.1 (0%) | 0.8 (82%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.3 (18%) | 0.0 (0%) | 113% |
+| ulx3s | 20.3 | 0.2 (0%) | 9.2 (82%) | 0.8 (1%) | 5.9 (14%) | 2.7 (2%) | 1.6 (2%) | 0.0 (0%) | 120% |
+| watchy | 0.7 | 0.1 (0%) | 0.4 (72%) | 0.0 (0%) | 0.1 (12%) | 0.0 (0%) | 0.1 (16%) | 0.0 (0%) | 128% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| cap_chain | 0.19 | 0.18 | 0.01 | 1.62 | 91% |
+| esp_prog | 0.14 | 0.26 | 0.02 | 1.68 | 88% |
+| fb_t2q_fresh | 0.15 | 15.74 | 0.04 | 1.66 | 11% |
+| fb_t2q_human | 0.20 | 12.41 | 0.04 | 1.80 | 14% |
+| fb_t2q_pairs | 0.20 | 18.56 | 0.05 | 2.22 | 12% |
+| fb_t2q_pairs2 | 0.24 | 11.69 | 0.05 | 1.92 | 16% |
+| flat_hierarchy | 0.44 | 2.05 | 0.07 | 2.05 | 56% |
+| glasgow_revC | 0.87 | 30.27 | 0.23 | 2.77 | 11% |
+| haasoscope_pro_max_test | 0.15 | 100.97 | 0.08 | 1.96 | 2% |
+| lvds_converter_dualclk | 0.12 | 0.35 | 0.01 | 1.54 | 83% |
+| orangecrab_ext_pll | 0.26 | 16.50 | 0.10 | 1.83 | 12% |
+| qfn_csi_underpad_diff | 0.12 | 0.27 | 0.01 | 1.60 | 86% |
+| qfn_diffpair_escape | 0.13 | 0.12 | 0.01 | 1.56 | 93% |
+| qfn_interior_pads | 0.13 | 0.15 | 0.01 | 1.57 | 92% |
+| qfn_underpad_coupling | 0.12 | 0.13 | 0.01 | 1.35 | 92% |
+| rp2350_fpga_eensy_prePlane | 0.18 | 12.16 | 0.05 | 1.75 | 14% |
+| sonde_u | 0.23 | 0.33 | 0.03 | 1.65 | 85% |
+| splitflap_driver | 0.14 | 1.28 | 0.04 | 1.61 | 58% |
+| tigard | 0.17 | 1.29 | 0.07 | 1.72 | 60% |
+| ulx3s | 0.33 | 20.68 | 0.12 | 2.01 | 11% |
+| watchy | 0.28 | 0.86 | 0.05 | 1.77 | 71% |
+
 ### PR 274 Step C10 pad access after via removal on KRT boards: 2026-12-17, `35664b4`
 
 Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); AMD clang 24.0.0git (ROCm/llvm-project 522f87a2, Release, -O3 -DNDEBUG -ffp-contract=off); KiCad 10.0.9. Settings: all threads (32), pours stripped, ordinary pages. Item 41 uses the remainder of the cleanup reserve after via removal. The base is main at 8f44be78. The PC was in use with the High performance power plan. The router used ordinary pages. The CLI and pcbnew both reported KiCad 10.0.9. This HyperRoute record makes no comparison of speeds or other routers.
@@ -3279,6 +3416,7 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR 235 Step K2 Cause 3 fine-pitch pad access on Windows | 2026-12-16 | 3ab9bd9 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1432/1458 | 2803/2835 (40 off-board) | 125.3 |
 | PR 239 Steps C4 C5 witnessed regional repair on Windows | 2026-12-16 | 69c26b7 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1432/1458 | 2803/2835 (40 off-board) | 113.7 |
 | PR 274 Step C10 pad access after via removal on Windows | 2026-12-17 | 35664b4 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1434/1458 | 2805/2835 (40 off-board) | 166.7 |
+| PR 269 Glasgow via contact on Windows | 2026-12-17 | b474606 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1434/1458 | 2805/2835 (40 off-board) | 114.7 |
 
 ### Router time per board (s) (pc)
 
@@ -3311,6 +3449,66 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR 235 Step K2 Cause 3 fine-pitch pad access on Windows | 0.2 | 0.5 | 0.9 | 1.0 | 1.7 | 3.5 | 32.9 | 84.8 |
 | PR 239 Steps C4 C5 witnessed regional repair on Windows | 0.1 | 0.5 | 0.9 | 0.9 | 1.6 | 3.1 | 31.3 | 75.2 |
 | PR 274 Step C10 pad access after via removal on Windows | 0.2 | 0.5 | 1.0 | 1.0 | 2.0 | 4.5 | 34.0 | 123.3 |
+| PR 269 Glasgow via contact on Windows | 0.2 | 0.5 | 0.9 | 1.0 | 1.7 | 3.8 | 29.3 | 77.3 |
+
+### PR 269 Glasgow via contact on Windows: 2026-12-17, `b474606`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); MSVC 19.52.37032 (/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MD /W4 /permissive- /utf-8 /WX, Release); KiCad 10.0.9. Settings: all threads (32), 3600 s process cap, pours stripped, ordinary pages. Item 172 checks the current tree before via removal. The base is main at 2b7a1377 after PR 274. The PC was in use with the High performance power plan. The KiCad CLI and pcbnew both gave 10.0.9. No speed comparison. Some router versions changed since the last comparison. The benchmark on main compares them separately.
+
+KiCad counted 2,805 of 2,835 connections. The router used 1,465 vias and 1,305,287,321 expansions. No new DRC violations or class width errors. All eight sessions and expansion counts match pc/0027. Five demos are complete. See bench/sweeps/2026-12-17_glasgow-transition/results.json for the worker counts and session hashes.
+
+**hyperroute** (change against PR 274 Step C10 pad access after via removal on Windows)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.2 | -0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.5 | -0.0 | 1 | 1172.7 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 0.9 | -0.1 | 4 | 1781.5 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 1.0 | -0.0 | 38 | 1644.4 | 0 |
+| StickHub | 222/226 | 98.2 | = | 1.7 | -0.3 | 50 | 520.4 | 0 |
+| interf_u | 198/200 | 99.0 | = | 3.8 | -0.7 | 86 | 4697.7 | 0 |
+| coldfire | 534/534 | 100.0 | = | 29.3 | -4.8 | 359 | 8703.5 | 0 |
+| video | 1434/1458 | 98.4 | = | 77.3 | -46.0 | 927 | 33487.2 | 0 |
+| **total** | **2805/2835** (40 off-board) | 98.9 | | 114.7 | | | | 0 |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0 | 36 | 206.0 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| complex_hierarchy | 1 | 289 | 1172.7 | 3 | 0 | 0 | 0 | 0/0 | 6.51 |
+| pic_programmer | 4 | 334 | 1781.5 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| multichannel | 38 | 424 | 1644.4 | 2 | 1 | 0 | 4 | 0/0 | 20.00 |
+| StickHub | 50 | 553 | 520.5 | 4 | 1 | 0 | 19 | 0/0 | 6.25 |
+| interf_u | 86 | 1048 | 4697.7 | 11 | 0 | 0 | 0 | 0/0 | 7.83 |
+| coldfire | 359 | 2552 | 8703.5 | 16 | 7 | 1 | 23 | 7/15 | 70.18 |
+| video | 927 | 7222 | 33487.2 | 56 | 16 | 0 | 33 | 0/0 | 565.46 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 58% |
+| complex_hierarchy | 0.3 | 0.1 (0%) | 0.2 (80%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (20%) | 0.0 (0%) | 96% |
+| pic_programmer | 0.7 | 0.2 (0%) | 0.4 (85%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 69% |
+| multichannel | 0.7 | 0.1 (0%) | 0.5 (81%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (19%) | 0.0 (0%) | 92% |
+| StickHub | 1.5 | 0.1 (0%) | 0.7 (49%) | 0.0 (0%) | 0.1 (8%) | 0.4 (33%) | 0.2 (9%) | 0.0 (0%) | 137% |
+| interf_u | 3.6 | 0.1 (0%) | 1.3 (54%) | 0.4 (6%) | 0.5 (15%) | 0.8 (13%) | 0.3 (12%) | 0.0 (0%) | 167% |
+| coldfire | 28.9 | 0.7 (0%) | 10.3 (63%) | 2.3 (4%) | 2.8 (10%) | 9.0 (12%) | 3.8 (11%) | 0.0 (0%) | 151% |
+| video | 76.8 | 1.7 (0%) | 35.5 (73%) | 12.9 (6%) | 17.4 (15%) | 0.0 (0%) | 9.2 (6%) | 0.0 (0%) | 127% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.18 | 0.21 | 0.01 | 2.28 | 92% |
+| complex_hierarchy | 0.41 | 0.50 | 0.03 | 1.93 | 83% |
+| pic_programmer | 0.39 | 0.86 | 0.05 | 2.19 | 75% |
+| multichannel | 0.33 | 0.96 | 0.07 | 1.98 | 71% |
+| StickHub | 0.37 | 1.72 | 0.06 | 2.41 | 62% |
+| interf_u | 0.35 | 3.83 | 0.06 | 2.01 | 39% |
+| coldfire | 0.53 | 29.29 | 0.14 | 2.08 | 9% |
+| video | 1.08 | 77.30 | 0.22 | 1.98 | 4% |
 
 ### PR 274 Step C10 pad access after via removal on Windows: 2026-12-17, `35664b4`
 
