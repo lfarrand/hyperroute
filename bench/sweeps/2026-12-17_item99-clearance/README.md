@@ -1,6 +1,6 @@
 # Item 99. Copper clearance
 
-The reference is `main` at `5e76d9db`. The router source is `7d600f95`.
+The reference is `main` at `5e76d9db`. The router source is `677f07de`.
 The PC was in use. These checks give no speed data.
 The PC has an AMD Ryzen 9 9950X3D2 with 16 cores and 32 logical processors.
 
@@ -9,16 +9,30 @@ The KiCad CLI and the KiCad Python module each gave version 10.0.9.
 
 ## Checks without a new board run
 
-The 1,015 CTest cases outside the nine live Python groups passed.
-The final focused run included the new pad case and the golden sessions.
-All 24 cases passed 333 assertions.
+The 1,016 CTest cases outside the nine live Python groups passed.
+The focused run included the new zone case and the golden sessions.
+All 25 cases passed 343 assertions.
 MSVC 19.52 accepted the seven changed C++ source and test files with `/Zs /W4 /WX`.
 
 [Coverage](coverage.json) lists the executable lines that this change adds to the four C++ sources and the two Python tools.
 GCC used `--coverage` on the four sources with the CLI, route plan and clearance tests.
 The filters were `[clearance_metrics],[clearance_scale],[reverse]`.
 Coverage.py 7.18.0 ran `Table` and `CopperAuditHistory` in `tests/python/test_tools.py`.
-The tests reached all 128 executable lines in this check.
+The tests reached all 133 executable lines in this check.
+
+## Geometry checks
+
+The first test of a track in a window of a fixed copper zone gave two null values.
+The router made the zone a fixed obstacle on its copy of the board.
+The report now applies the same conversion when `--obstacle-zones` is active.
+The track in the test has a 200 µm gap and a 200 µm rule. Both ratios are 1.
+
+An independent check used 10,000 synthetic cases with `std::mt19937` and seed 99.
+It compared horizontal tracks with round ends, fixed tracks and circular pads on three layers.
+For each pair, it calculated the distance between the center lines and subtracted both radii.
+It checked every applicable pair without a spatial index.
+Both metrics agreed on all 100,563 segments and 472,900 pairs.
+Of the 10,000 cases, 2,303 gave two null values and 3,400 had a tight segment.
 
 ## Replay of saved sessions
 
