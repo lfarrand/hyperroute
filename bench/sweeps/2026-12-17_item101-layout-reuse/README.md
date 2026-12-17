@@ -150,3 +150,39 @@ The merge changed the Python harness. The C++ files and both revision fixtures s
 All [28 offline Python entries](after-item89/py89.log.gz) passed with Node.js on the search path.
 I repeated the [document checks](after-item89/post89docs.log.gz). All 125 options and 45 tests passed.
 The [hashes](after-item89/offline.sha256) apply to the logs after decompression.
+
+At `3da6a6fa61e884e3a4e8576b08a81cfbb9f4ea55`, all 25 via cases passed under the lock.
+This gave 984 C++ cases with the same test executable.
+All 22 placement evaluation cases passed, including four live cases.
+The [98 IPC tests](after-item89/ipc.log.gz) used the isolated `kipy` package and a substitute router.
+
+The [coverage check](after-item89/fixedCoverage.log.gz) used only the [listed executables and profiles](after-item89/profiles.sha256).
+The profiles from the 959 offline cases and 25 via cases gave the [test report](after-item89/correctedFull.txt.gz).
+The CLI profile gave the [four lines of main.cpp](after-item89/main.txt.gz) separately.
+Together they covered 132,344 of 138,536 lines (95.53%).
+The [LCOV data](after-item89/correctedFull.lcov.gz) covered 404 of 413 changed lines (97.82%).
+These figures precede the review corrections.
+
+## Review corrections
+
+The [first replay](review/negativeReview.log.gz) and [repository tests](review/reviewRed.log.gz)
+found four errors in the code at `3da6a6fa`.
+
+- A second target or floorplan path removed the first input from the protected paths.
+- A missing report path let the command use the next switch as a file name.
+- Two names for one new output file could cause the board to replace the report.
+- The library accepted an empty floorplan with schema version 99 in two variants.
+
+The [first correction](review/reviewGreen.log.gz) passed 74 cases.
+The [next test](review/reviewOutputsRed.log.gz) showed that repeated output options still selected the last path.
+Commit `f545f9ac52f20964e484102e3d2fa7dccb27a96c` rejects repeated file options in reuse mode.
+It checks the output names and parent directories before either write.
+On Windows, the tests use new names for case changes, final periods and final spaces.
+They check both argument orders and both directions for relative and absolute paths.
+Other checks cover a hard link, two distinct outputs and all three variants with schema version 99.
+
+The [74 CLI and reuse cases](review/reviewFinal.log.gz) passed 1,885 assertions.
+The [independent replay](review/result.log.gz) passed 68 regression assertions and 290 control assertions.
+The [37 option pairs](review/optionchecks.log.gz) passed 306 assertions in both orders.
+The [new build](review/build.sha256) still [matches the reference-free control](review/reviewProbe.log.gz) byte for byte.
+The [Release build](review/releaseReview.log.gz) uses a separate directory.
