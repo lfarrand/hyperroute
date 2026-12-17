@@ -16,12 +16,15 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "fixtures.hpp"
 #include "kr/board.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/routing_plan.hpp"
 #include "kr/ses_writer.hpp"
 #include "region_oracle.hpp"
 #include "route_checks.hpp"
@@ -579,6 +582,81 @@ TEST_CASE("MC10: the solver moves five blockers or restores the original session
         for (int n = 0; n < static_cast<int>(b.nets.size()); ++n)
             if (r->nets[n].complete()) CHECK(copper_connected(b, *r, n));
     }
+}
+
+TEST_CASE("MC10: a routing plan counts joint repair in each route stage", "[conflict_repair][routing_plan]") {
+    const bool sealed = GENERATE(false, true);
+    const bool enabled = GENERATE(false, true);
+    CAPTURE(sealed, enabled);
+    auto spec = tier1_five_blocker_approach_spec();
+    if (sealed) spec.extra_structure += "    (keepout \"\" (rect B.Cu -10 9700 34010 10300))\n";
+    spec.comps.push_back({"SMD1", "L1", 2000, 1400});
+    spec.comps.push_back({"SMD1", "L2", 7000, 1400});
+    spec.nets.push_back({"LOCK", {"L1-1", "L2-1"}});
+    const Board b = read_dsn(make_dsn(spec));
+    RoutingPlanRunnerOptions opts;
+    auto& o = opts.base_options;
+    o.grid_um = 158.75;
+    o.edge_clearance_um = 300;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.conflict_repair = enabled;
+    opts.threads_override = 1;
+    RoutingPlanRunner runner(opts);
+    auto stage = [](std::string id, std::vector<std::string> nets) {
+        PlanStage s;
+        s.id = std::move(id);
+        auto& p = std::get<RouteStageParams>(s.params);
+        p.max_iterations = 1;
+        p.wide_batch = true;
+        p.incremental = IncrementalMode::Off;
+        p.net_patterns = std::move(nets);
+        return s;
+    };
+    const auto lock = stage("lock", {"LOCK"});
+    const auto group = stage("group", {"BLK_*", "OPEN_NET"});
+    auto run = [&](std::vector<PlanStage> stages) {
+        RoutingPlan plan;
+        plan.stages = std::move(stages);
+        auto report = runner.run(b, plan);
+        REQUIRE(report.validation_errors.empty());
+        REQUIRE(report.stages_rolled_back == 0);
+        REQUIRE(report.stages.size() == plan.stages.size());
+        CHECK(report.result.expansions == report.total_expansions);
+        CHECK(report.result.searches == report.total_searches);
+        CHECK(verify_routes(b, report.result, o).empty());
+        return report;
+    };
+
+    const auto first = run({group});
+    const auto& s = first.result.conflict_repair;
+    CHECK(s.commits == (enabled && !sealed ? 1 : 0));
+    CHECK(s.gained == s.commits);
+    if (enabled) {
+        REQUIRE(s.cores > 0);
+        CHECK(s.expansions > 0);
+        CHECK(s.expansions <= 2'000'000);
+    } else {
+        CHECK(s == ConflictRepairStats{});
+    }
+    const auto last = run({lock, group});
+    const auto earlier = run({group, lock});
+    REQUIRE(last.result.connections_routed == 16 + s.gained);
+    CHECK(last.result.conflict_repair == s);
+    CHECK(earlier.result.conflict_repair == s);
+    CHECK(session_text(b, last.result) == session_text(b, earlier.result));
+    CHECK(copper_connected(b, last.result, net_idx(b, "LOCK")));
+    CHECK(last.stages[1].expansions == first.total_expansions);
+
+    // A second pass counts its work even when it finds the same routes or no solution.
+    const auto again = run({lock, group, stage("repeat", {"BLK_*", "OPEN_NET"})});
+    const ConflictRepairStats twice{2 * s.probes, 2 * s.zones, 2 * s.candidates, 2 * s.cores, 2 * s.rejected,
+                                    2 * s.commits, 2 * s.gained, 2 * s.decisions, 2 * s.expansions};
+    CHECK(again.result.conflict_repair == twice);
+    CHECK(again.total_expansions == last.total_expansions + last.stages[1].expansions);
+    CHECK(again.total_searches == last.total_searches + last.stages[1].searches);
+    CHECK(session_text(b, again.result) == session_text(b, last.result));
+    check_all_sound(b, o, again.result);
 }
 
 TEST_CASE("MC10: a complete neighbor keeps its exported count when the grid misses a via contact", "[conflict_repair]") {

@@ -771,6 +771,12 @@ The solver checks the full assignment at SES resolution.
 It checks clearance on the whole board and physical connectivity on each net in the zone.
 Only a complete assignment that closes the target can change the result.
 
+Each route stage has its own repair budget.
+The `conflict_repair` report adds the counters of all route stages that the plan keeps.
+A stage contributes search work even if the solver finds no solution.
+The count `gained` includes each accepted repair, even if a later stage repeats that work.
+A stage rollback restores the previous counters.
+
 **Work budget.** The penalised second chance and repair together may spend at most
 max(65M, 10% of negotiation's) A* expansions (backward heuristic expansions included). Spending is
 counted live, so a repair chain stops placing nets as soon as the budget is gone (and is then

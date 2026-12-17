@@ -357,7 +357,8 @@ such a rule to the nets that need it.
 - **Joint repair.** The optional `--conflict-repair` pass tries routes for 5 to 20 nearby nets together.
   It runs after ordinary repair and cleanup. The default is off.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)
-  and how many connections it added (`gained`). A failure to find a route applies only to the candidates in that group.
+  and how many connections it added (`gained`). In a plan, these counters include each route stage that the plan keeps.
+  A repeated repair counts again. A failure to find a route applies only to the candidates in that group.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
   layer) use coarse corridors automatically, and long post-negotiation searches automatically
   activate an admissible obstacle- and congestion-aware backward heuristic (passing
