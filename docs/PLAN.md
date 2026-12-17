@@ -7958,9 +7958,18 @@ follow-ups are measured on Lee's PC with `0` new DRC and `1t == Nt` determinism.
 
 **Status:** open
 
-**Qualification (2026-12-17).** Use the independent labels from item 175 for the region comparison.
-Keep the verification set separate from the calibration set. The corpus sanity check for
-`splitflap_driver` checks repeatability. It supplies no independent region labels.
+**Partial result (2026-12-17, [PR #276](https://github.com/lfarrand/hyperroute/pull/276)).**
+The [Windows checks](../bench/sweeps/2026-12-17_item96-thermal-placement/README.md)
+cover both 45° slopes, 252003 thermal cells, 251001 DC cells and placement up to 2000 parts.
+The optional multigrid solver kept the requested pitch on both grids.
+The new spatial index preserved the small fixture and the order of the exact checks.
+The optional empirical model reduced probe errors on two synthetic boards.
+Its largest error was 25.58 °C. Use a full solve to check temperature limits.
+
+**Open.** Item 175 must supply independent motor channel labels before calibration.
+Keep the verification set separate. The `splitflap_driver` check verifies repeatability only.
+No threshold changed. Separate phase profiles and speed checks need an exclusive PC.
+Local mesh refinement, the aggregation comparison and platform qualification remain open.
 
 **Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 3 and 11).** Two more ways to the same goal, both FYTA's statements and to be measured here: refine near the heat sources only, where FYTA's mesh study moved the rise by 0.4–1.8% against 0.03–0.07% elsewhere, in place of coarsening the whole board; and weigh an aggregation multigrid against the geometric one, which FYTA says copes with conductivities a thousand to one apart, as copper and laminate are.
 
