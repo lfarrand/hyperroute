@@ -133,18 +133,44 @@ Keep this option separate from the escape test.
 
 ## Board checks with the lane option
 
-The [board data](lanes.json) give the results for the first 25 boards.
+The [board data](lanes.json) give the results for the first 26 boards.
 The PC was in use. The router at `3ba1c772` used eight threads and ordinary pages.
 I checked the CLI and Python module for KiCad 10.0.9 before each group.
 Both DRC reports for each board give the same version.
 
-All 25 DSN files matched the [ledger](../2026-12-16_open-connection-ledger/README.md) after the first line.
+All 26 DSN files matched the [ledger](../2026-12-16_open-connection-ledger/README.md) after the first line.
 KiCad found no new violations. Only OrangeCrab used guides.
-Of the eight boards with a previous lane result in the ledger, the other seven kept identical sessions and expansion counts.
+Of the nine boards with a previous lane result in the ledger, the other eight kept identical sessions and expansion counts.
 An empty reference in the JSON means that the ledger has no lane result for that board.
 
 With the lane option, coldfire reached 533 of 534. The planner gate uses `--escape-planner` alone.
 Keep these two checks separate.
+
+### Glasgow
+
+The [default record](../../history/krt-boards/0019_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-krt-boards_69c26b7.json)
+and the [default ledger](../2026-12-16_open-connection-ledger/bench_krt.json) give 742 of 811 connections and 278 vias on `glasgow_revC`.
+Use the ledger for the comparison by net. Both ledger runs and this lane run used `--explain-unrouted`.
+The default ledger includes the extra searches for the explanations.
+
+| Option | KiCad routed | Open | Vias | Expansions | New DRC |
+|---|---:|---:|---:|---:|---:|
+| Default in the ledger | 742 | 69 | 278 | 240400536 | 0 |
+| Lanes in the ledger | 731 | 80 | 318 | 226738771 | 0 |
+| Lanes at `3ba1c772` | 731 | 80 | 318 | 226738771 | 0 |
+
+The two lane sessions have the same SHA-256. The open counts agree on every net.
+U30 has a pitch of 0.8 mm. The planner rejected its incomplete pattern.
+All 151 proposed lanes came from 11 connectors. The router used 101 fixed lanes and no guides.
+
+The [net table](glasgow-net-deltas.csv) gives each change from the default.
+The last column gives the default open count minus the lane open count.
+Ten nets gained one connection each. Nineteen nets lost 21 connections in total.
+
+The net `+3V3` went from five opens to seven. The net `/IO_Banks/IO_Buffer_B/Z1` went from zero to two.
+Each of the other 17 nets lost one connection.
+
+Keep the lane option off by default.
 
 ## Fine-pitch escape test
 
@@ -201,9 +227,14 @@ At `9d2e1412`, the same cases passed 2,884 assertions.
 The extra checks reject an unassigned through via and a microvia across two layer intervals.
 They check the clearance, spans and copper connections again with eight threads.
 All 45 brief tests and the check of 123 options passed.
+The merge at `e78ded9c` includes the thermal and placement changes at `f76b85bc`.
+All 96 selected C++ cases passed 6,294 assertions after the merge.
+The brief and option checks passed again.
 The PC was in use. These checks give no speed result.
 
 The [manual planner gate](https://github.com/lfarrand/hyperroute/actions/runs/50059369140)
 passed at `4d8a44f1`. KiCad 10.0.9 confirmed 534 of 534 connections on coldfire
 with `--escape-planner` and no new DRC violations. The session and work counts
 agreed across thread counts. Each run used 251654514 expansions and 15586 searches.
+The [manual gate at the board revision](https://github.com/lfarrand/hyperroute/actions/runs/50080812106)
+also passed at `3ba1c772`.
