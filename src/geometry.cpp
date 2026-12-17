@@ -82,11 +82,18 @@ Shape Transform::apply(const Shape& s) const {
 }
 
 double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
-    // Scale all three points by the same power of two before subtraction. Each difference
-    // then fits below 2^502, so both products and their sum fit in a double.
     const double extent = std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(a.x),
                                     std::fabs(a.y), std::fabs(b.x), std::fabs(b.y)});
     if (extent > 0x1p500 && std::isfinite(extent)) {
+        // A large common coordinate can make the scaled squared length of a short segment zero.
+        // For a horizontal or vertical segment, clamp the point directly to the segment.
+        if (a.x == b.x || a.y == b.y) {
+            const auto [xmin, xmax] = std::minmax(a.x, b.x);
+            const auto [ymin, ymax] = std::minmax(a.y, b.y);
+            return std::hypot(p.x - std::clamp(p.x, xmin, xmax), p.y - std::clamp(p.y, ymin, ymax));
+        }
+        // Scale all three points by the same power of two before subtraction.
+        // Each difference stays below 2^502, so both products and their sum fit in a double.
         const double scale = std::scalbn(1.0, 499 - std::ilogb(extent));
         return dist_point_segment(p * scale, a * scale, b * scale) / scale;
     }

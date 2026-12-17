@@ -217,6 +217,17 @@ TEST_CASE("dist_point_segment keeps the projection finite at extreme coordinates
     CHECK(dist_point_segment({1e155, -1e155}, {0, 0}, {5e153, 5e153}) == Approx(std::sqrt(2.0) * 1e155));
 }
 
+TEST_CASE("A large common coordinate preserves the distance to a short segment", "[geometry]") {
+    constexpr double offset = 1e308;
+    constexpr double length = 1e-5;
+    const Vec2 a{offset, 0}, b{offset, length}, p{offset, length / 4};
+    CHECK(dist_point_segment(p, a, b) == 0);
+    CHECK(dist_point_segment(p, b, a) == 0);
+    CHECK(dist_point_segment(b, a, b) == 0);
+    CHECK(dist_point_segment({offset, 2 * length}, a, b) == Approx(length));
+    CHECK(dist_point_segment({length / 4, -offset}, {length, -offset}, {0, -offset}) == 0);
+}
+
 TEST_CASE("point_in_shape includes the exact boundary and excludes a positive gap", "[geometry]") {
     for (const Shape& s : {Shape::circle({0, 0}, 1), Shape::capsule({-1, 0}, {0, 0}, 1),
                            Shape::rect(-1, -1, 1, 1)}) {

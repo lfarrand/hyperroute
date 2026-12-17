@@ -8012,11 +8012,13 @@ at 160 ms. Both socket tests passed 50 consecutive runs on Windows.
 
 The segment test checks all eight orders for 200,000 pairs. The old code gave two
 answers at index 77,711. The distance test now covers coordinates up to `1e308`.
+At that offset, the old scale factor reduced the squared length of a short segment to zero.
+For a horizontal or vertical segment at large coordinates, the function now finds the nearest point directly.
 The exact boundary rule and the cancel poll test on `main` needed no change.
 The [free disk proof](ARCHITECTURE.md#router) gives a sufficient radius above 5m/4.
 The old limit near m fails at the midpoint of a diagonal.
 
-GCC coverage included 98 of 99 changed executable C++ lines and 13 of 14 in the library.
+GCC coverage included 112 of 113 changed executable C++ lines and 17 of 18 in the library.
 Python coverage included all 36 changed executable lines.
 
 **Open.** Check all 29 boards with KiCad 10.0.9 after the other routing changes merge.
