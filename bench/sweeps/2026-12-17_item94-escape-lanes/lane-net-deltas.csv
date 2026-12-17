@@ -1,0 +1,298 @@
+board,net,default_open,lanes_open,routed_delta
+interf_u,/DONE,1,0,1
+interf_u,/MA16,0,1,-1
+interf_u,/MA7,0,1,-1
+interf_u,/PC-A0,0,1,-1
+interf_u,/PC-A10,0,1,-1
+interf_u,/PC-A3,0,1,-1
+interf_u,/PC-A4,0,1,-1
+kit-dev-coldfire-xilinx_5213,/PST3,0,1,-1
+video,+5V,0,1,-1
+video,/ADR3,0,1,-1
+video,/ADR4,1,0,1
+video,/ADR5,0,1,-1
+video,/ADR6,1,0,1
+video,/BE-2,1,0,1
+video,/CLKCDA,1,0,1
+video,/CSYNC-OUT,1,0,1
+video,/CSYNCIN-,0,1,-1
+video,/DQ1,2,0,2
+video,/DQ10,0,2,-2
+video,/DQ12,1,0,1
+video,/DQ2,0,1,-1
+video,/DQ5,1,0,1
+video,/DQ6,0,1,-1
+video,/DQ7,0,1,-1
+video,/F_PALIN,1,0,1
+video,/IRQ-,0,1,-1
+video,/PCA1,0,1,-1
+video,/PTADR-,0,2,-2
+video,/PTBE-0,0,1,-1
+video,/PTBE-1,2,0,2
+video,/PTRDY-,0,1,-1
+video,/TVB6,0,1,-1
+video,/TVG0,0,1,-1
+video,/TVG1,1,0,1
+video,/TVG2,0,1,-1
+video,/TVG4,1,0,1
+video,/TVG5,0,1,-1
+video,/TVG6,1,0,1
+video,/TVI0,0,1,-1
+video,/TVR0,1,0,1
+video,/TVR4,0,1,-1
+video,/TVR5,1,0,1
+video,/TVR7,0,1,-1
+video,/VD_PAL-,0,1,-1
+video,/WRFIFDO-,0,1,-1
+video,/X_CLK,1,2,-1
+video,/X_PROG-,0,1,-1
+video,/buspci.sch/EA11,0,1,-1
+video,/buspci.sch/EA5,0,1,-1
+video,/buspci.sch/EA6,0,1,-1
+video,/buspci.sch/EA9,1,0,1
+video,/graphic/HDOUT,1,0,1
+video,/graphic/HDREFOUT,1,0,1
+fb_t2q_fresh,/DDR3 16x1/SA1,1,0,1
+fb_t2q_fresh,/DDR3 16x1/SA10,1,0,1
+fb_t2q_fresh,/DDR3 16x1/SA12,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SA5,1,0,1
+fb_t2q_fresh,/DDR3 16x1/SA8,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SA9,1,0,1
+fb_t2q_fresh,/DDR3 16x1/SCKE1,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SDQ1,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SDQ11,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SDQ3,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SDQ5,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SDQ6,1,0,1
+fb_t2q_fresh,/DDR3 16x1/SDQ7,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SDQM1,1,0,1
+fb_t2q_fresh,/DDR3 16x1/SODT0,0,1,-1
+fb_t2q_fresh,/DDR3 16x1/SRAS,1,0,1
+fb_t2q_fresh,/DDR3 16x1/SWE,0,1,-1
+fb_t2q_fresh,GND,6,0,6
+fb_t2q_human,/DDR3 16x1/SA0,0,1,-1
+fb_t2q_human,/DDR3 16x1/SA1,0,1,-1
+fb_t2q_human,/DDR3 16x1/SA15,1,0,1
+fb_t2q_human,/DDR3 16x1/SA3,1,0,1
+fb_t2q_human,/DDR3 16x1/SA6,1,0,1
+fb_t2q_human,/DDR3 16x1/SA7,0,1,-1
+fb_t2q_human,/DDR3 16x1/SA8,1,0,1
+fb_t2q_human,/DDR3 16x1/SBA1,0,1,-1
+fb_t2q_human,/DDR3 16x1/SBA2,1,0,1
+fb_t2q_human,/DDR3 16x1/SCKN,0,1,-1
+fb_t2q_human,/DDR3 16x1/SDQ0,1,0,1
+fb_t2q_human,/DDR3 16x1/SDQ1,0,1,-1
+fb_t2q_human,/DDR3 16x1/SDQ15,1,0,1
+fb_t2q_human,/DDR3 16x1/SDQ3,0,1,-1
+fb_t2q_human,/DDR3 16x1/SDQ7,0,1,-1
+fb_t2q_human,/DDR3 16x1/SDQM0,0,1,-1
+fb_t2q_human,/DDR3 16x1/SDQM1,1,0,1
+fb_t2q_human,/DDR3 16x1/SRAS,1,0,1
+fb_t2q_human,/DDR3 16x1/SRST,0,1,-1
+fb_t2q_human,/DDR3 16x1/SVREF,0,1,-1
+fb_t2q_human,/DDR3 16x1/SWE,0,1,-1
+fb_t2q_human,GND,3,1,2
+fb_t2q_pairs,/DDR3 16x1/SA1,1,0,1
+fb_t2q_pairs,/DDR3 16x1/SA10,1,0,1
+fb_t2q_pairs,/DDR3 16x1/SA12,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SA5,1,0,1
+fb_t2q_pairs,/DDR3 16x1/SA8,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SA9,1,0,1
+fb_t2q_pairs,/DDR3 16x1/SCKE1,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SDQ1,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SDQ11,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SDQ3,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SDQ5,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SDQ6,1,0,1
+fb_t2q_pairs,/DDR3 16x1/SDQ7,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SDQM1,1,0,1
+fb_t2q_pairs,/DDR3 16x1/SODT0,0,1,-1
+fb_t2q_pairs,/DDR3 16x1/SRAS,1,0,1
+fb_t2q_pairs,/DDR3 16x1/SWE,0,1,-1
+fb_t2q_pairs,GND,6,0,6
+fb_t2q_pairs2,/DDR3 16x1/SA1,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SA13,0,1,-1
+fb_t2q_pairs2,/DDR3 16x1/SA4,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SA6,0,1,-1
+fb_t2q_pairs2,/DDR3 16x1/SA8,0,1,-1
+fb_t2q_pairs2,/DDR3 16x1/SCAS,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SCKE0,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SCKN,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SCS0,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SDQ0,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SDQ10,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SDQ11,0,1,-1
+fb_t2q_pairs2,/DDR3 16x1/SDQ12,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SDQ14,0,1,-1
+fb_t2q_pairs2,/DDR3 16x1/SDQM1,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SDQS0N,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SDQS0P,0,1,-1
+fb_t2q_pairs2,/DDR3 16x1/SODT0,0,1,-1
+fb_t2q_pairs2,/DDR3 16x1/SVREF,1,0,1
+fb_t2q_pairs2,/DDR3 16x1/SWE,0,1,-1
+glasgow_revC,+3V3,5,7,-2
+glasgow_revC,/A0,0,1,-1
+glasgow_revC,/D6,1,0,1
+glasgow_revC,/FLAGC,0,1,-1
+glasgow_revC,/IO_Banks/DA4,0,1,-1
+glasgow_revC,/IO_Banks/DA5,1,0,1
+glasgow_revC,/IO_Banks/DA7,0,1,-1
+glasgow_revC,/IO_Banks/DB1,1,0,1
+glasgow_revC,/IO_Banks/DB3,1,0,1
+glasgow_revC,/IO_Banks/DB4,0,1,-1
+glasgow_revC,/IO_Banks/DB5,0,1,-1
+glasgow_revC,/IO_Banks/DB7,0,1,-1
+glasgow_revC,/IO_Banks/IO_Buffer_A/Z1,0,1,-1
+glasgow_revC,/IO_Banks/IO_Buffer_A/Z3,0,1,-1
+glasgow_revC,/IO_Banks/IO_Buffer_A/Z5,0,1,-1
+glasgow_revC,/IO_Banks/IO_Buffer_B/X1,1,0,1
+glasgow_revC,/IO_Banks/IO_Buffer_B/Y2,1,0,1
+glasgow_revC,/IO_Banks/IO_Buffer_B/Z1,0,2,-2
+glasgow_revC,/IO_Banks/IO_Buffer_B/Z2,0,1,-1
+glasgow_revC,/IO_Banks/IO_Buffer_B/Z4,0,1,-1
+glasgow_revC,/IO_Banks/IO_Buffer_B/Z6,0,1,-1
+glasgow_revC,/IO_Banks/QB1,1,0,1
+glasgow_revC,/IO_Banks/QB4,1,0,1
+glasgow_revC,/IO_Banks/VIOA,0,1,-1
+glasgow_revC,/IO_Banks/VIOB,1,2,-1
+glasgow_revC,/IO_Banks/Z5_P,0,1,-1
+glasgow_revC,/LED_ACT,1,0,1
+glasgow_revC,/~{ALERT},1,0,1
+glasgow_revC,GND,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx1_10_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx1_13_N,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx1_2_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx1_2_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx1_5_N,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx1_6_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx1_7_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx2_10_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx2_12_N,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx2_12_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx2_13_P,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx2_2_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx2_6_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_11_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_12_N,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_13_N,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_13_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_1_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_2_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_5_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_5_P,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_6_N,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_6_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_8_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx3_8_P,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx4_10_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx4_13_P,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx4_5_N,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx4_6_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx4_9_N,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx_top_clkin1_P,1,0,1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx_top_clkin3_P,0,1,-1
+haasoscope_pro_max_test,/fpga_adc/lvds_rx_top_clkin4_P,0,1,-1
+haasoscope_pro_max_test,/fpga_ddr/VDD2,8,5,3
+haasoscope_pro_max_test,GND,8,10,-2
+haasoscope_pro_max_test,Net-(U2A-BE_0),1,0,1
+haasoscope_pro_max_test,Net-(U2A-BE_3),0,1,-1
+haasoscope_pro_max_test,Net-(U2A-DATA_28),0,1,-1
+haasoscope_pro_max_test,Net-(U2A-DATA_30),1,0,1
+haasoscope_pro_max_test,Net-(U2A-~{OE}),0,1,-1
+haasoscope_pro_max_test,Net-(U2A-~{RD}),1,0,1
+haasoscope_pro_max_test,Net-(U2A-~{RXF}),1,0,1
+haasoscope_pro_max_test,Net-(U2A-~{TXE}),0,1,-1
+haasoscope_pro_max_test,Net-(U2A-~{WR}),0,1,-1
+orangecrab_ext_pll,/sheetHyperRAM/RAM_VDD,3,8,-5
+orangecrab_ext_pll,/sheetHyperRAM/RAM_VDDQ,1,3,-2
+orangecrab_ext_pll,/sheetIO/A0,0,1,-1
+orangecrab_ext_pll,/sheetIO/A4,0,2,-2
+orangecrab_ext_pll,/sheetIO/_USB_D_N,1,0,1
+orangecrab_ext_pll,/sheetPower/PGOOD_P3.3V,0,1,-1
+orangecrab_ext_pll,ADC_CTRL1,1,0,1
+orangecrab_ext_pll,ECP5_VREF,7,6,1
+orangecrab_ext_pll,EN,0,1,-1
+orangecrab_ext_pll,GND,8,7,1
+orangecrab_ext_pll,IO_1,1,0,1
+orangecrab_ext_pll,IO_11,1,0,1
+orangecrab_ext_pll,JTAG_TMS,1,0,1
+orangecrab_ext_pll,Net-(R32-Pad2),0,1,-1
+orangecrab_ext_pll,Net-(RN9-Pad1),0,1,-1
+orangecrab_ext_pll,P1.1V,22,19,3
+orangecrab_ext_pll,P1.35V,11,12,-1
+orangecrab_ext_pll,P3.3V,5,7,-2
+orangecrab_ext_pll,QSPI_D3,0,1,-1
+orangecrab_ext_pll,RAM_A0,2,1,1
+orangecrab_ext_pll,RAM_A1,2,0,2
+orangecrab_ext_pll,RAM_A10,0,1,-1
+orangecrab_ext_pll,RAM_A11,1,2,-1
+orangecrab_ext_pll,RAM_A2,0,2,-2
+orangecrab_ext_pll,RAM_A3,2,0,2
+orangecrab_ext_pll,RAM_A5,1,2,-1
+orangecrab_ext_pll,RAM_A8,2,0,2
+orangecrab_ext_pll,RAM_A9,0,1,-1
+orangecrab_ext_pll,RAM_CK+,1,0,1
+orangecrab_ext_pll,RAM_CK-,0,1,-1
+orangecrab_ext_pll,RAM_CKE,0,1,-1
+orangecrab_ext_pll,RAM_D15,0,1,-1
+orangecrab_ext_pll,RAM_LDQS+,1,0,1
+orangecrab_ext_pll,RAM_RAS#,1,2,-1
+orangecrab_ext_pll,RAM_UDQS-,0,1,-1
+orangecrab_ext_pll,SD0_DAT3,1,0,1
+orangecrab_ext_pll,SPI_CONFIG_MISO,1,0,1
+orangecrab_ext_pll,USB_D+,1,0,1
+tigard,/AD4,0,1,-1
+tigard,/BD4,0,1,-1
+tigard,/TXLED,0,1,-1
+ulx3s,+3V3,4,2,2
+ulx3s,/flash/FLASH_MOSI,1,2,-1
+ulx3s,/serdes/STXN11,0,1,-1
+ulx3s,/usb/ANT_433MHz,1,0,1
+ulx3s,/usb/FPD-,0,1,-1
+ulx3s,ADC_CSn,0,1,-1
+ulx3s,ADC_MOSI,1,0,1
+ulx3s,BTN_F2,0,1,-1
+ulx3s,BTN_R,1,0,1
+ulx3s,CLK_25MHz,0,1,-1
+ulx3s,FPDI_CEC,0,1,-1
+ulx3s,FPDI_CLK+,1,0,1
+ulx3s,FPDI_D2-,0,1,-1
+ulx3s,FTDI_TXD,1,0,1
+ulx3s,FTDI_nDTR,0,1,-1
+ulx3s,GN1,0,1,-1
+ulx3s,GN12,1,0,1
+ulx3s,GN15,2,1,1
+ulx3s,GN17,0,2,-2
+ulx3s,GN27,0,1,-1
+ulx3s,GN9,0,1,-1
+ulx3s,GP1,1,0,1
+ulx3s,GP14,2,0,2
+ulx3s,GP20,0,1,-1
+ulx3s,GP23,1,0,1
+ulx3s,GP24,1,0,1
+ulx3s,GP7,1,0,1
+ulx3s,GPDI_SDA,1,0,1
+ulx3s,JTAG_TCK,0,1,-1
+ulx3s,LED0,1,0,1
+ulx3s,LED5,1,0,1
+ulx3s,OLED_BL,0,2,-2
+ulx3s,OLED_DC,0,2,-2
+ulx3s,OLED_MOSI,0,2,-2
+ulx3s,OLED_RES,1,2,-1
+ulx3s,SDRAM_A5,1,0,1
+ulx3s,SDRAM_CLK,1,0,1
+ulx3s,SDRAM_D1,1,0,1
+ulx3s,SDRAM_D11,1,0,1
+ulx3s,SDRAM_D13,0,1,-1
+ulx3s,SDRAM_D2,0,1,-1
+ulx3s,SDRAM_D6,1,0,1
+ulx3s,SDRAM_D7,0,1,-1
+ulx3s,SDRAM_D8,0,1,-1
+ulx3s,SDRAM_DQM0,0,1,-1
+ulx3s,SDRAM_nCS,1,0,1
+ulx3s,SW4,1,0,1
+ulx3s,USB_FPGA_D-,0,2,-2
+ulx3s,USB_FPGA_PULL_D+,0,1,-1
+ulx3s,USB_FTDI_D-,1,0,1
+ulx3s,WIFI_EN,2,1,1
+ulx3s,WIFI_GPIO26,1,0,1

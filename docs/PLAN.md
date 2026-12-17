@@ -7881,6 +7881,18 @@ and single-via ampacity test cases.
 
 **Status:** open
 
+**Escape checks (2026-12-17, [evidence](../bench/sweeps/2026-12-17_item94-escape-lanes/README.md)).**
+The optional guides raised OrangeCrab from 494 to 540 of 735 connections. The default gave 547.
+Only OrangeCrab used guides. With `--escape-lanes`, KiCad 10.0.9 counted 6712 of 7523 connections and zero new violations on 29 boards.
+The default ledger gave 6735. Keep the option off by default.
+
+The synthetic blind via and microvia cases each reached 16 of 16.
+The separate prune check traced the OrangeCrab loss to the limit on whole-net rip-up.
+
+The PC was in use. Exclusive qualification and benchmark records remain open.
+Item 41 covers recovery after via removal. Item 82 covers repair.
+This check does not qualify a change to GND negotiation or to the C12 options.
+
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** `coldfire 534/534` on KiCad `10.0.9` holds since `#255` (`664f6df4`; `pc/0024` to `pc/0026`), so that bullet is done. The commit `eb6850dd` cited here is not an ancestor of `main`. On `pc/0026` `StickHub` is at `222/226` and `interf_u` at `198/200`. The other bullets are open.
 
 **Update (2026-12-16, PRs `#255` & `#258`):** Sub-item 1 (`coldfire` KiCad `10.0.9` `534/534`) is already resolved by PR `#255` (`eb6850dd`, 1 nm RoundRect QFP fix). Added from PR `#258` Step `C12` qualification: drop `--via-renegotiate` (`0/41` commits, `+3.08%` wasted exp), audit `orangecrab_ext_pll -8` under `--prune-unroutable`, and evaluate promoting `--pass-rollback`'s best-snapshot dual-settlement (`+7` on `haasoscope_pro_max_test`, `0/29` regressions, `+0.14%` exp).

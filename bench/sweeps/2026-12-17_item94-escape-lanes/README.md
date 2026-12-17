@@ -133,15 +133,45 @@ Keep this option separate from the escape test.
 
 ## Board checks with the lane option
 
-The [board data](lanes.json) give the results for the first 26 boards.
+The [board data](lanes.json) give the results for all 29 boards.
 The PC was in use. The router at `3ba1c772` used eight threads and ordinary pages.
 I checked the CLI and Python module for KiCad 10.0.9 before each group.
 Both DRC reports for each board give the same version.
 
-All 26 DSN files matched the [ledger](../2026-12-16_open-connection-ledger/README.md) after the first line.
+All 29 DSN files matched the [ledger](../2026-12-16_open-connection-ledger/README.md) after the first line.
 KiCad found no new violations. Only OrangeCrab used guides.
-Of the nine boards with a previous lane result in the ledger, the other eight kept identical sessions and expansion counts.
-An empty reference in the JSON means that the ledger has no lane result for that board.
+The ledger has a previous lane result for 11 KRT boards.
+The other ten kept identical sessions and expansion counts.
+
+| Suite | Connections | Default | Lanes | Gains by net | Losses by net | Change | New DRC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 8 demos | 2835 | 2803 | 2788 | 21 | 36 | -15 | 0 |
+| 21 KRT boards | 4688 | 3932 | 3924 | 136 | 144 | -8 | 0 |
+| Total | 7523 | 6735 | 6712 | 157 | 180 | -23 | 0 |
+
+The [changes by net](lane-net-deltas.csv) compare the lane option with the default ledger.
+Each row gives the change in the number of connections on one net.
+The 40 off-board connections on `multichannel_mixer-unrouted` have the same open counts in both runs.
+The score excludes them.
+
+| Board | Default | Lanes | Change |
+|---|---:|---:|---:|
+| `interf_u` | 198 | 193 | -5 |
+| `kit-dev-coldfire-xilinx_5213` | 534 | 533 | -1 |
+| `video` | 1432 | 1423 | -9 |
+| `fb_t2q_fresh` | 115 | 118 | +3 |
+| `fb_t2q_human` | 118 | 117 | -1 |
+| `fb_t2q_pairs` | 115 | 118 | +3 |
+| `fb_t2q_pairs2` | 118 | 122 | +4 |
+| `glasgow_revC` | 742 | 731 | -11 |
+| `haasoscope_pro_max_test` | 334 | 341 | +7 |
+| `orangecrab_ext_pll` | 547 | 540 | -7 |
+| `tigard` | 290 | 287 | -3 |
+| `ulx3s` | 689 | 686 | -3 |
+
+The other 17 boards kept the same open counts by net.
+I also checked the original lane option at `8f44be78` on coldfire, `interf_u` and `tigard`.
+All three sessions and expansion counts matched the new lane option.
 
 With the lane option, coldfire reached 533 of 534. The planner gate uses `--escape-planner` alone.
 Keep these two checks separate.
@@ -210,6 +240,7 @@ These synthetic cases do not establish a gain on a benchmark board.
 The first CTest run at `4d8a44f1` had 1,013 entries. The Python suites skipped 86 internal cases.
 This run did not hold the shared lock. I exclude its live test results.
 The 14 escape cases passed 2,303 assertions at that revision.
+
 I repeated the live via tests under the lock before the one-thread OrangeCrab comparison.
 The CLI and Python module both gave 10.0.9.
 MSVC 19.52 passed the syntax check with `/W4 /WX` on all four changed source files.
@@ -227,6 +258,7 @@ At `9d2e1412`, the same cases passed 2,884 assertions.
 The extra checks reject an unassigned through via and a microvia across two layer intervals.
 They check the clearance, spans and copper connections again with eight threads.
 All 45 brief tests and the check of 123 options passed.
+
 The merge at `e78ded9c` includes the thermal and placement changes at `f76b85bc`.
 All 96 selected C++ cases passed 6,294 assertions after the merge.
 The brief and option checks passed again.
