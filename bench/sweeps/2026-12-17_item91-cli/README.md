@@ -144,6 +144,24 @@ For the comparison, I set both fields to zero in memory for each file.
 The SHA-256 of both byte sequences was `989c74bfafdff6d9f297817bd65d68fb200e322f7b2d1bcc3f6cbcf79f3d5114`.
 
 The additional tests included the GPU score checks from main.
-All 141 cases passed with 3639 assertions.
+All 141 cases passed twice. The first run had 3639 assertions. The final CMake build had 3638.
 The 122 coverage tests exercised the same 403 of 411 changed lines relative to `9ef908fa`.
 The comparison excludes the GPU source from main.
+
+## Native round trip on 29 boards
+
+The first CTest run had two failures in 1016 tests.
+Windows refused a file replacement in `python_tools`. The separate repeat passed.
+
+The native test stopped after one dot. The log gave no cause.
+On the first repeat, I withdrew the request for the lock after four boards.
+
+I repeated `tests/python/test_native_roundtrip.py` with `KR_REQUIRE_LIVE=1` and the C++ test executable.
+The launcher held the shared lock for up to four boards at a time.
+It checked the KiCad executable and the Python module before each group.
+Both gave 10.0.9 in all eight groups.
+
+All 29 tests passed.
+The eight demos and 21 KRT boards kept the same DRC results and DSN pad and net data.
+The C++ comparisons passed on all 29 boards.
+These checks use the original boards. They do not measure new routes.
