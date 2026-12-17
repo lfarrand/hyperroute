@@ -117,6 +117,22 @@ The three synthetic rows test custom rules. They do not count as part of the 29 
 The `determinism` array gives the results of `tools/determinism.py --project-rules` with the option off.
 Each check compares two runs with 32 threads and one run with a single thread. All eight checks passed.
 
+## Standard benchmark
+
+The harness removed the pours from all 29 boards. The option selected no layers.
+Every DSN body and session had the same SHA-256 value as in the ledger for 16 December.
+KiCad confirmed the same connection count on each board. No board had a new DRC violation or a class width error.
+
+| Suite | Boards | Connections that KiCad confirmed | New DRC violations |
+|---|---:|---:|---:|
+| Demos | 8 | 2,803/2,835 | 0 |
+| KRT | 21 | 3,932/4,688 | 0 |
+| Total | 29 | 6,735/7,523 | 0 |
+
+The local check with `tools/ci_regression.py --baselines full` passed for all eight demos with the option on.
+I also ran the reference and default executables on 17 of the same DSNs.
+The three sessions, expansion counts and search counts matched for each of these 17 boards.
+
 ## Coldfire with pours
 
 This case keeps the pours on `kit-dev-coldfire-xilinx_5213`.
@@ -145,4 +161,4 @@ I also calculated the track lengths from both sessions.
 Each layer share agrees with the report within 0.01 percentage point.
 The standard benchmark removes the pours. It has 534 connections and uses a different input.
 
-The 29-board comparison and the check on `video` with pours remain open.
+The other 12 direct comparisons and the check on `video` with pours remain open.
