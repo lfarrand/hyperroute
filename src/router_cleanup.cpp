@@ -171,7 +171,7 @@ void GridRouter::restore_stamped(int net, NetState saved, const std::vector<std:
     for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
 }
 
-bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp) {
+int GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp) {
     Ctx& cx = ctx_[0];
     int improved = 0, vias_removed = 0;
     bool hit_budget = false;
@@ -348,7 +348,7 @@ bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
     if (improved > 0)
         note(res, "via-pair removal rerouted " + std::to_string(improved) + " stretches, removing " +
                       std::to_string(vias_removed) + " vias");
-    return hit_budget;
+    return vias_removed;
 }
 
 bool GridRouter::split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b,
@@ -4504,11 +4504,11 @@ GridRouter::ScopedHistoryClear::~ScopedHistoryClear() {
     for (auto& c : self->ctx_) c.hcache_valid = false;
 }
 
-void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
+int GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
     // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
     // Plan item 66: skip through-via-only return-pair / layer-change rewrites when partial vias are
     // active so chosen per-transition padstacks and micro-via stack spacing stay intact.
-    if (partial_vias_active_ || out_of_time()) return;
+    if (partial_vias_active_ || out_of_time()) return 0;
     // Negotiation history is stale once all tracks are legally placed: high history on
     // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
     // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.
@@ -4527,12 +4527,13 @@ void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& 
     // multichannel_mixer after #112).
     const long long pair_limit = start_exp + std::min(budget, std::max(kViaPairWorkFloor, (budget * 45) / 100));
     phase("via pair removal");
-    remove_return_pairs(res, order, pair_limit);
-    if (out_of_time()) return;
+    int removed = remove_return_pairs(res, order, pair_limit);
+    if (out_of_time()) return removed;
     bool hit_budget = total_expansions() >= limit_exp;
     phase("layer-change reroute");
-    if (!hit_budget) reroute_layer_changes(res, order, limit_exp, hit_budget);
+    if (!hit_budget) removed += reroute_layer_changes(res, order, limit_exp, hit_budget);
     if (hit_budget) note(res, "via reduction stopped at its work budget");
+    return removed;
 }
 
 bool GridRouter::soft_via_reneg_preserves_nets(const std::vector<int>& order,
