@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -24,6 +25,7 @@
 #include "kr/ses_writer.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 
 using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
@@ -886,6 +888,86 @@ TEST_CASE("DRU router: bit-identical determinism across 1, 4, and 8 threads", "[
     CHECK(s8 == s1);
     CHECK(r4.expansions == r1.expansions);
     CHECK(r8.expansions == r1.expansions);
+}
+
+// A search of a net with a soft keep-away reads its partner's NetState (soft_keep_away_penalty),
+// and that is frozen only while the partner is not being routed. A wide-batch wave that held both
+// partners let the read race with the partner's worker, so the board depended on thread timing
+// (found by the thread sanitizer on the case above). The waves are formed on the routing thread
+// from the nets alone, so this check fails or holds the same way at every thread count.
+TEST_CASE("DRU router: soft keep-away partners never share a wide-batch wave", "[dru_router]") {
+    kr::Board b = make_rect_board(4, 36.0, 26.0, 200.0, 200.0);
+    const int hv = add_net(b, "HV_0", "HV");
+    const int lv = add_net(b, "LV_0", "LV");
+    const int clk = add_net(b, "CLK_0", "CLK");
+    const int sig = add_net(b, "SIG_0", "Default");
+    // HV_0 and LV_0 change layer: each holds a via, so clean-up takes both as candidates.
+    add_pad(b, hv, "U1", "1", {4000.0, 6000.0}, 0);
+    add_pad(b, hv, "U2", "1", {32000.0, 6000.0}, 3);
+    add_pad(b, lv, "U1", "2", {4000.0, 9000.0}, 0);
+    add_pad(b, lv, "U2", "2", {32000.0, 9000.0}, 3);
+    add_pad(b, clk, "U1", "3", {4000.0, 14000.0}, 0);
+    add_pad(b, clk, "U2", "3", {32000.0, 14000.0}, 0);
+    add_pad(b, sig, "U1", "4", {4000.0, 18000.0}, 0);
+    add_pad(b, sig, "U2", "4", {32000.0, 18000.0}, 0);
+    // A third pad of each, walled in on every layer: both stay incomplete, so the second chance
+    // takes both as well.
+    const auto walled_pad = [&](int net, const std::string& ref, kr::Vec2 at) {
+        add_pad(b, net, ref, "1", at, 0);
+        const double in = 1200.0, out = 1800.0;
+        const auto wall = [&](double x0, double y0, double x1, double y1) {
+            kr::Keepout k;
+            k.kind = kr::Keepout::Kind::All;
+            k.shape = kr::Shape::polygon({{at.x + x0, at.y + y0}, {at.x + x1, at.y + y0}, {at.x + x1, at.y + y1}, {at.x + x0, at.y + y1}});
+            b.keepouts.push_back(k);
+        };
+        wall(-out, -out, out, -in);
+        wall(-out, in, out, out);
+        wall(-out, -in, -in, in);
+        wall(in, -in, out, in);
+    };
+    walled_pad(hv, "U3", {10000.0, 23000.0});
+    walled_pad(lv, "U4", {26000.0, 23000.0});
+
+    struct Wave {
+        std::string site;
+        std::vector<int> nets;
+    };
+    const auto holds = [](const std::vector<int>& nets, int n) { return std::find(nets.begin(), nets.end(), n) != nets.end(); };
+    std::string ses1;
+    for (int threads : {1, 4}) {
+        kr::RouterOptions raw;
+        raw.grid_um = 250.0;
+        raw.threads = threads;
+        raw.keep_away_rules = {
+            {"hv_lv", {kr::KeepAwaySelector::Kind::Class, "HV"}, {kr::KeepAwaySelector::Kind::Class, "LV"}, 1200.0, 3000.0, 10.0},
+        };
+        const kr::RouterOptions o = kr::detail::with_margin(raw);
+        kr::grid_router::GridRouter gr(b, o, raw);
+        std::vector<Wave> waves;
+        gr.set_test_wave_hook([&](const char* site, const std::vector<int>& nets) { waves.push_back({site, nets}); });
+        const kr::RouteResult r = gr.run();
+        INFO("threads " << threads);
+        CHECK(r.connections_routed == 4);
+        for (const char* site : {"negotiate", "second chance", "cleanup"}) {
+            // The site routed both partners, so the rule was put to the test there.
+            int with_hv = 0, with_lv = 0;
+            for (const Wave& w : waves) {
+                if (w.site != site) continue;
+                const bool h = holds(w.nets, hv), l = holds(w.nets, lv);
+                with_hv += h ? 1 : 0;
+                with_lv += l ? 1 : 0;
+                INFO(site << " wave of " << w.nets.size() << " nets");
+                CHECK_FALSE((h && l));
+            }
+            INFO(site);
+            CHECK(with_hv > 0);
+            CHECK(with_lv > 0);
+        }
+        const std::string ses = render_ses(b, r);
+        if (threads == 1) ses1 = ses;
+        CHECK(ses == ses1);
+    }
 }
 
 TEST_CASE("DRU router: span-aware partial vias respect DRU keepouts, layer restrictions & keep-away", "[dru_router]") {
