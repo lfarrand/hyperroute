@@ -45,6 +45,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import kicad_roundtrip as rt  # noqa: E402
+import kicad_noswig as ns  # noqa: E402
 import session_copper as sc  # noqa: E402
 
 SCHEMA_VERSION = 1
@@ -344,6 +345,7 @@ class ParsedBoard:
     footprints_by_ref: dict
     segments: list
     vias: list
+    zones: list = field(default_factory=list)
 
 
 def _expand_copper_layers(layer_tokens, copper_layers):
@@ -523,6 +525,7 @@ def parse_kicad_pcb(pcb_text):
         outline_pts = _chain_edge_segments(edge_segments)
 
     # Footprints
+    zones = [(z, 0, 0, 0) for z in root.find_all("zone")]
     footprints = []
     footprints_by_ref = {}
     for fp_node in root.find_all("footprint"):
@@ -538,6 +541,7 @@ def parse_kicad_pcb(pcb_text):
         fy = at_node.float_at(2)
         frot = _norm_angle(at_node.float_at(3, 0.0)) if len(at_node.items) >= 4 else 0.0
         at_span = (at_node.start, at_node.end)
+        zones.extend((z, fx, fy, frot) for z in fp_node.find_all("zone"))
 
         pads = []
         for pad_node in fp_node.find_all("pad"):
@@ -691,6 +695,7 @@ def parse_kicad_pcb(pcb_text):
         footprints_by_ref=footprints_by_ref,
         segments=segments,
         vias=vias,
+        zones=zones,
     )
 
 
@@ -1197,6 +1202,36 @@ def _pad_shape_dsn(pad, layer):
     return f"(shape (polygon {_dsn_quote(layer)} 0 {' '.join(pts)}))"
 
 
+def _dsn_zones(pcb_text, board):
+    """Convert board and footprint zones to DSN polygons in board coordinates."""
+    for node, x, y, angle in board.zones:
+        zone = ns.parse_sexpr(pcb_text[node.start:node.end])[0]
+        rule, tracks, vias = ns._zone_keepout_flags(zone)
+        if rule and not (tracks or vias):
+            continue
+        net, _ = _resolve_net_from_node(node.find("net"), board.net_id_to_name)
+        if not net and node.find("net_name"):
+            net = rt.plain_net_name(node.find("net_name").atom_at(1))
+        if rule:
+            net = ""
+        kind = "plane" if net else "keepout"
+        if tracks != vias:
+            kind = "wire_keepout" if tracks else "via_keepout"
+        rings = []
+        for polygon in zone.find_all("polygon"):
+            pts = ns._parse_pts_nm(polygon.find("pts"))
+            if len(set(pts)) < 3:
+                raise PlacementEvalError("A zone polygon needs at least three different points.")
+            pts = ns._transform_local_pts_nm(pts, round(x * 1e6), round(y * 1e6), angle)
+            rings.append(ns._dsn_poly_coords(pts, precise=True))
+        for layer in ns._zone_layers(zone, board.copper_layers):
+            if not rings:
+                raise PlacementEvalError("The copper zone has no polygon.")
+            shapes = [f"(polygon {_dsn_quote(layer)} 0  {ring})" for ring in rings]
+            windows = "".join(f" (window {shape})" for shape in shapes[1:])
+            yield net, f"    ({kind} {_dsn_quote(net)} {shapes[0]}{windows})"
+
+
 def export_kicad_pcb_to_dsn(pcb_text, *, board_name="board", rules=None):
     """Export a KiCad 6-10 `.kicad_pcb` to a Specctra `.dsn` string in pure Python (zero pcbnew)."""
     board = parse_kicad_pcb(pcb_text)
@@ -1226,6 +1261,11 @@ def export_kicad_pcb_to_dsn(pcb_text, *, board_name="board", rules=None):
         bpts.append(bpts[0])
     bcoords = "  ".join(f"{_fmt_mm(x * 1000.0, 2)} {_fmt_mm(-y * 1000.0, 2)}" for x, y in bpts)
     lines.append(f"    (boundary (path pcb 0  {bcoords}))")
+    plane_nets = set()
+    for net, line in _dsn_zones(pcb_text, board):
+        lines.append(line)
+        if net:
+            plane_nets.add(net)
     lines.append(f"    (via {_dsn_quote(via_name)})")
     lines.append(f"    (rule (width {_fmt_mm(width_um, 2)}) (clearance {_fmt_mm(clear_um, 2)})"
                  f" (clearance {_fmt_mm(clear_um, 2)} (type default_smd))"
@@ -1290,7 +1330,8 @@ def export_kicad_pcb_to_dsn(pcb_text, *, board_name="board", rules=None):
 
     # Network
     net_lines = ["  (network"]
-    all_nets = sorted(set(net_pins.keys()) | {s.net for s in board.segments if s.net} | {v.net for v in board.vias if v.net})
+    all_nets = sorted(plane_nets | set(net_pins) | {s.net for s in board.segments if s.net}
+                      | {v.net for v in board.vias if v.net})
     for net in all_nets:
         pins = net_pins.get(net, [])
         if pins:
@@ -1620,7 +1661,7 @@ def check_preserved_pad_groups(baseline_groups, routed_groups, *, ignore_pads=()
 # External runner wrappers (hyperroute + kicad-cli, always hidden & shell=False)
 # ---------------------------------------------------------------------------
 
-def run_kicad_drc(pcb_path, *, drc_json_path=None, kicad_cli="kicad-cli", timeout=120):
+def run_kicad_drc(pcb_path, *, drc_json_path=None, kicad_cli="kicad-cli", timeout=120, refill=False):
     """Run `kicad-cli pcb drc --format json --severity-error` with hidden window and `shell=False`."""
     exe = shutil.which(kicad_cli) if not os.path.isabs(kicad_cli) else kicad_cli
     if not exe or not os.path.isfile(exe):
@@ -1634,6 +1675,8 @@ def run_kicad_drc(pcb_path, *, drc_json_path=None, kicad_cli="kicad-cli", timeou
         out_path = drc_json_path
     try:
         cmd = [exe, "pcb", "drc", "--format", "json", "--severity-error", "--output", out_path, pcb_path]
+        if refill:
+            cmd.insert(-1, "--refill-zones")
         proc = rt.run_hidden(cmd, capture_output=True, text=True, timeout=timeout, check=False)
         if proc.returncode != 0 or not os.path.isfile(out_path):
             raise PlacementEvalError(
@@ -1722,7 +1765,8 @@ def route_and_verify_pcb(
             with open(pro_out, "w", encoding="utf-8") as f:
                 f.write(pro_json)
 
-        baseline_drc = run_kicad_drc(pcb_in, kicad_cli=kicad_cli, timeout=timeout)
+        refill = bool(re.search(r"\(zone\s", pcb_text))
+        baseline_drc = run_kicad_drc(pcb_in, kicad_cli=kicad_cli, timeout=timeout, refill=refill)
         dsn_text = export_kicad_pcb_to_dsn(pcb_text, board_name=board_name, rules=eff_rules)
         with open(dsn_path, "w", encoding="utf-8") as f:
             f.write(dsn_text)
@@ -1764,7 +1808,7 @@ def route_and_verify_pcb(
         with open(pcb_out, "w", encoding="utf-8") as f:
             f.write(routed_pcb_text)
 
-        routed_drc = run_kicad_drc(pcb_out, kicad_cli=kicad_cli, timeout=timeout)
+        routed_drc = run_kicad_drc(pcb_out, kicad_cli=kicad_cli, timeout=timeout, refill=refill)
         new_drc_count, new_drc_list = count_new_drc_violations(routed_drc, baseline_drc)
 
         routed_board = parse_kicad_pcb(routed_pcb_text)

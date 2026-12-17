@@ -143,10 +143,14 @@ def find_kicad_cli(explicit: Optional[str] = None) -> Optional[str]:
     return None
 
 
+LEGACY_ADAPTER = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+                              "kicad_plugin", "hyperroute_ipc", "hr_legacy.py")
+
+
 def _python_can_export_dsn(python_exe: str) -> bool:
     """Probe an external Python executable via subprocess (never imports pcbnew in-process)."""
     try:
-        proc = _run_cmd([python_exe, "-c", "import pcbnew"], timeout=15.0)
+        proc = _run_cmd([python_exe, LEGACY_ADAPTER], timeout=15.0)
         return proc.returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
@@ -2972,13 +2976,7 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
 def export_dsn_via_external_kicad_python(kicad_python: str, pcb_path: str, dsn_path: str) -> None:
     if os.path.exists(dsn_path):
         os.remove(dsn_path)
-    script = (
-        "import pcbnew, sys\n"
-        "b = pcbnew.LoadBoard(sys.argv[1])\n"
-        "if not pcbnew.ExportSpecctraDSN(b, sys.argv[2]):\n"
-        "    raise SystemExit('ExportSpecctraDSN failed')\n"
-    )
-    proc = _run_cmd([kicad_python, "-c", script, pcb_path, dsn_path])
+    proc = _run_cmd([kicad_python, LEGACY_ADAPTER, pcb_path, dsn_path])
     if proc.returncode != 0 or not os.path.isfile(dsn_path):
         raise RuntimeError(f"external DSN export failed (rc={proc.returncode}): {proc.stderr.strip()}")
 

@@ -46,14 +46,12 @@ IPC_DIR = os.path.join("kicad_plugin", "hyperroute_ipc")
 # From tools/, copied beside the IPC plugin: every module of tools/ its files import. hr_core imports
 # route_preview and pad_explain, which import connectivity_diff and connectivity_score when they
 # load, so without those two no action of an installed plugin starts (plan item 88).
-IPC_SHARED = ("board_fact_verify.py", "connectivity_diff.py", "connectivity_score.py", "kicad_roundtrip.py",
-              "session_copper.py")
+IPC_SHARED = ("board_fact_verify.py", "connectivity_diff.py", "connectivity_score.py", "kicad_noswig.py",
+              "kicad_roundtrip.py", "session_copper.py")
 # Modules of tools/ that a shipped file imports inside a function no plugin reaches. They are not
 # shipped; import_problems() passes these names and no other.
 NOT_SHIPPED = {
     "gap_report": "kicad_roundtrip.run(), the benchmark's pipeline, imports it; no plugin calls run()",
-    "kicad_noswig": "kicad_roundtrip uses it in place of pcbnew when KR_NO_SWIG=1 or pcbnew is absent; the "
-                    "plugins' steps that reach it (the DSN export, the preview's import) first import pcbnew",
 }
 NAME = re.compile(r"^hyperroute-(kicad-plugin-)?(v[0-9][0-9.]*)-([A-Za-z0-9_-]+)\.zip$")
 
@@ -154,13 +152,17 @@ def import_problems(zf, tools):
     problems = []
     for folder, members in sorted(folders.items()):
         beside = {m.rsplit("/", 1)[1][:-3] for m in members}
+        # Only the older plugin always uses pcbnew. The IPC score needs the board reader.
+        required = set(tools) - set(NOT_SHIPPED)
+        if folder == "hyperroute":
+            required.discard("kicad_noswig")
         for member in sorted(members):
             try:
                 wanted = imported_modules(zf.read(member).decode("utf-8"))
             except (SyntaxError, UnicodeDecodeError) as e:
                 problems.append("%s cannot be read as Python: %s" % (member, e))
                 continue
-            for module in sorted((wanted & set(tools)) - beside - set(NOT_SHIPPED)):
+            for module in sorted((wanted & required) - beside):
                 problems.append("%s imports %s, and the zip holds no %s/%s.py" % (member, module, folder, module))
     return problems
 
