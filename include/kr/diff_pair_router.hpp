@@ -71,6 +71,9 @@ struct DiffPairRouteOptions {
     // Optional explicit via geometry override (subject to board/class floors).
     std::optional<double> via_diameter_um;
     std::optional<double> via_drill_um;
+
+    // Connect each intermediate footprint between the explicit source and load.
+    bool route_fly_by = false;
 };
 
 struct PairedViaRecord {
