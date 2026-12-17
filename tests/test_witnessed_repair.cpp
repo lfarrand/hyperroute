@@ -560,6 +560,27 @@ TEST_CASE("MC10: the solver moves five blockers or restores the original session
     }
 }
 
+TEST_CASE("MC10: a zone with fewer than five nets keeps the original routes", "[conflict_repair]") {
+    const Board b = read_dsn(make_dsn(stickhub_witnessed_spec(false, true)));
+    RouterOptions o;
+    o.grid_um = 71.4286;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.threads = 1;
+    const auto base = route_board(b, o);
+    REQUIRE(base.connections_routed < base.connections);
+    o.conflict_repair = true;
+    const auto small = route_board(b, o);
+    CHECK(small.conflict_repair.probes > 0);
+    CHECK(small.conflict_repair.zones == 0);
+    CHECK(small.conflict_repair.candidates == 0);
+    CHECK(small.conflict_repair.commits == 0);
+    CHECK(session_text(b, small) == session_text(b, base));
+    check_all_sound(b, o, small);
+}
+
 TEST_CASE("MC10: cancellation at the start of joint repair preserves all routes", "[conflict_repair]") {
     const Board b = read_dsn(make_dsn(tier1_five_blocker_approach_spec()));
     RouterOptions o;
