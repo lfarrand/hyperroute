@@ -169,6 +169,20 @@ Two other boards, `fb_t2q_fresh` and `fb_t2q_pairs`, each gained one connection.
 These gains do not compensate for a loss on another board.
 I stopped the check of this build and changed the second chance.
 
+The [diagnostic patch for `80d40080`](second-chance.patch) records [three runs](second-chance.json) on `fb_t2q_human`.
+The suffixes and trace fields follow the first control above.
+All three runs made the same 47 endgame decisions.
+The first change and the default router each kept 102 connections at that point.
+
+In pass 1, wave 2 kept `SDQS0P` before wave 4 kept `SDQ12`.
+The default batch kept these nets in the opposite order.
+Wave 5 then kept `SA3`. The default batch kept `SCS0` at the same count of 105.
+The parallel second chance deferred no conflicts on this board.
+
+With the first change, the router completed 116 connections.
+The control with only the default second chance restored 118 connections and the default session hash.
+Each session hash matches the hash from its KiCad check.
+
 Commit `672b6319` separates the search order from the commit order.
 A batch takes all incomplete nets in a hard pass or up to 16 in a penalised pass.
 Soft keep-away partners use different batches.
@@ -187,3 +201,16 @@ All 26 MC9 tests passed with 7,781 assertions. All 1,013 CTest cases passed.
 One CTest case ran a temporary coldfire board while another worker ran `ulx3s`.
 The tests used different files. No item 81 board result came from this CTest case.
 The results exclude all times.
+
+## Small regression gate
+
+The [gate results](small-gate.json) use the executable from `672b6319` and KiCad 10.0.9.
+The merge of `5e76d9db` changed only documents.
+I checked the five demos and the three synthetic rule cases from the `kicad-roundtrip` job.
+The default router passed `tools/ci_regression.py`. All eight cases had zero new DRC violations.
+
+I ran `tools/determinism.py` with project rules for the default router, `--rnd-decompose` and `--parallel-endgame`.
+Each check compared two runs at 32 threads with one run at one thread.
+All 24 checks matched the session hash, routed count, search count and expansion count.
+The opt-in switches gave the same results as each other.
+Only `interf_u` changed its session from the default.
