@@ -22,6 +22,7 @@
 #include "kr/ses_writer.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
+#include "region_oracle.hpp"
 #include "route_checks.hpp"
 #include "router_internal.hpp"
 
@@ -256,14 +257,68 @@ TEST_CASE("Glasgow: count a pad on a third layer only if the via reaches it", "[
         auto opt = clean_opts();
         opt.grid_um = 100;
         opt.escape_planner = false;
-        grid_router::GridRouter router(b, opt, opt);
-        const auto r = grid_router::ViaReductionTest::export_transition(router);
-        CHECK(verify_routes(b, r, opt).empty());
-        CHECK(krtest::copper_connected(b, r, net) == connected);
-        CHECK(r.nets[net].connections_routed == (connected ? 2 : 1));
-        CHECK(r.nets[net].issues.empty() == connected);
-        CHECK(r.nets[net].explain.empty() == connected);
+        for (int threads : {1, 4, 8}) {
+            CAPTURE(threads);
+            opt.threads = threads;
+            grid_router::GridRouter router(b, opt, opt);
+            const auto r = grid_router::ViaReductionTest::export_transition(router);
+            CHECK(verify_routes(b, r, opt).empty());
+            CHECK(krtest::copper_connected(b, r, net) == connected);
+            CHECK(r.nets[net].connections_routed == (connected ? 2 : 1));
+            CHECK(krtest::copper_connections_routed(b, r, net) == (connected ? 2 : 1));
+            CHECK(r.nets[net].issues.empty() == connected);
+            CHECK(r.nets[net].explain.empty() == connected);
+        }
     }
+}
+
+TEST_CASE("The region check counts only the layers that a via joins", "[via_spans][region]") {
+    Board b = make_multilayer_board(4);
+    const int net = add_net(b, "SIG");
+    const Vec2 pos{6000, 5000};
+    for (int layer : {0, 2, 3}) add_smd_pad(b, net, "U" + std::to_string(layer), "1", layer, pos);
+    const int through = add_via_padstack(b, "V", 600, 300, ViaKind::Through, 0, 3);
+    const int blind = add_via_padstack(b, "B", 600, 300, ViaKind::Blind, 2, 3);
+    const int drilled = add_via_padstack(b, "D", 600, 300, ViaKind::Through, 0, 3, false, 0, 1);
+    RouteResult r;
+    r.nets.resize(1);
+    auto check = [&](int count) {
+        CHECK(krtest::copper_connections_routed(b, r, net) == count);
+        CHECK(krtest::copper_connected(b, r, net, true) == (count == 2));
+    };
+    for (int via : {through, blind, drilled}) {
+        CAPTURE(via);
+        const int count = via == through ? 2 : 1;
+        r.nets[net].vias = {{via, pos}};
+        check(count);
+        r.nets[net].vias.clear();
+        b.fixed_vias = {{net, via, pos}};
+        check(count);
+        CHECK(krtest::copper_connections_routed(b, r, net, false) == 0);
+        b.fixed_vias.clear();
+    }
+    b.fixed_vias = {{net, through, pos, ViaKind::Blind, 2, 3}};
+    check(1);
+    // The upper via first stops short. The two vias then share In1.Cu, which has no pad.
+    const int upper = add_via_padstack(b, "U", 600, 300, ViaKind::Blind, 0, 1);
+    r.nets[net].vias = {{upper, pos}};
+    check(1);
+    b.fixed_vias[0].layer_from = 1;
+    check(2);
+    r.nets[net].vias.clear();
+    r.fixed_via_removed = {1};
+    check(0);
+    r.fixed_via_removed.clear();
+    for (int bad : {-1, static_cast<int>(b.vias.size())}) {
+        r.nets[net].vias = {{bad, pos}};
+        b.fixed_vias = {{net, bad, pos}};
+        CHECK(krtest::copper_connections_routed(b, r, net) == 0);
+    }
+    b.fixed_vias.clear();
+    r.nets[net].vias = {{through, pos}};
+    add_smd_pad(b, net, "OUT", "1", 3, {22000, 5000});
+    r.nets[net].wires.push_back({3, 200, {pos, {22000, 5000}}});
+    CHECK(krtest::copper_connections_routed(b, r, net) == 2);
 }
 
 static void check_glasgow_reduction(bool branch) {
