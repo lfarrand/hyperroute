@@ -1201,7 +1201,7 @@ than a wave has items, take them in the order the wave lists them.
 1. **Wave 1 (active in-progress compute & demo completion closeout):**
    **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
    **41** (account for remaining 32 demo opens and lock final proven floors, Steps `C10`/`C11`),
-   **81** (`MC9` record the failed quality check in #262 before any timing claim), and
+   **81** (`MC9` check the revised endgame and portal guidance before any speed test), and
    **82** (`MC10` Track B solver merged as a library, repair integration and Track A profiling remain).
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
 2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
@@ -7313,6 +7313,24 @@ no-go with exclusive M2 PC figures recorded.
 ### 81. Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals
 
 **Status:** in progress
+
+**2026-12-17, [PR #267](https://github.com/lfarrand/hyperroute/pull/267).**
+The [traces and checks](../bench/sweeps/2026-12-17_mc9-wave-losses/README.md) separate the order of the commits from the deferred conflicts.
+Only `interf_u` had a deferred conflict in the old endgame.
+The old waves changed the commit order on all three boards.
+Commit `80d40080` restored the serial priority and recovered all five connections.
+It lost two connections on `fb_t2q_human`.
+
+The control on that board matched all 47 endgame decisions.
+The default second chance restored both connections and the default session.
+Commit `672b6319` keeps the copper constant across all spatial waves in a second chance batch.
+The router checks and commits the results in batch order.
+
+With global routing and the default endgame, the portals cost seven connections on synthetic `video-4x`.
+The old waves with those portals lost another 51.
+Without global routing, the revised RND run completed 5,653 of 5,832 connections at 16 threads.
+The default completed 5,650. KiCad 10.0.9 found zero new violations.
+Both switches stay off by default. The shared PC cannot supply an exclusive speed test.
 
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.
 

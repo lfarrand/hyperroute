@@ -214,3 +214,20 @@ Each check compared two runs at 32 threads with one run at one thread.
 All 24 checks matched the session hash, routed count, search count and expansion count.
 The opt-in switches gave the same results as each other.
 Only `interf_u` changed its session from the default.
+
+## Checks of both changes
+
+The [batch results](batch.json) use router commit `672b6319`.
+I used the input files and project rules from #262 for each board that it tested.
+The checks compare the DSN and project file hashes before the comparison of the sessions.
+The default reference comes from #262 except where the table specifies a different reference.
+The PC was in use. All checks used ordinary pages and KiCad 10.0.9.
+
+The synthetic `video-4x` run with `--rnd-decompose` used four regions and selected 492 portals.
+The router used nine workers with a request for 16 threads.
+Without `--global-route`, the tree affects wave selection. The router does not use the portals as corridor waypoints.
+KiCad counted 183 errors before and after the run.
+
+| Synthetic board | Options | Reference | Reference count | Routed | New DRC |
+|---|---|---|---:|---:|---:|
+| `video-4x` | `--rnd-decompose` | Default | 5,650 | 5,653 | 0 |

@@ -1,0 +1,48 @@
+{
+ "host": "AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, Windows 11 Pro",
+ "compiler": "AMD Clang 24.0.0git, Ninja, -O3 -DNDEBUG -ffp-contract=off",
+ "power": "High performance",
+ "pages": "ordinary",
+ "slot": "in use",
+ "drc": "KiCad 10.0.9",
+ "reference": "PR #262 or default32 for synthetic video-8x, KiCad 10.0.9, same DSN and project rules",
+ "router_commit": "672b63190675b927266c41a4d58836fd4e2e0e45",
+ "runs": [
+  {
+   "after_drc": 183,
+   "arm": "rnd",
+   "before_drc": 183,
+   "binary": "34e5a0ce610dc116561571de2472e2c5217be0dd6b5604323a9d619493ee7006",
+   "board": "video-4x",
+   "conflicts_deferred": 796,
+   "connections": 5832,
+   "connections_routed": 5653,
+   "dsn": "a37837d87229dc27d0280edc080079187e0cc5cfd522ae05f5e21570b94ffc31",
+   "expansions": 6398035706,
+   "nets": 1834,
+   "nets_dropped_by_verifier": 0,
+   "new_drc": 0,
+   "parallel_endgame": false,
+   "reference": 5650,
+   "reference_ses": "a1dfd83081e2d715143ddfec061d05ad952dfd91bfcc58dd455645b525469548",
+   "rnd_decompose": true,
+   "rnd_portals_placed": 492,
+   "rnd_regions": 4,
+   "routed": 5653,
+   "searches": 195939,
+   "ses": "5873806f4d638b0447f1ac2ecb6be399110092ccb5aefeb1eec23ea41cf5f733",
+   "stopped_early": false,
+   "threads": 16,
+   "vias": 4814,
+   "waves": 713,
+   "workers": 9,
+   "kicad_pro_sha256": "12ca73402faa8194cda2140af0ab851d79bc1e1ec1c7329691eb13eeec5d23b9",
+   "suite": "tiled",
+   "phase_expansions": {
+    "endgame": 1397403596,
+    "second chance": 655575464,
+    "cleanup second chance": 69959348
+   }
+  }
+ ]
+}
