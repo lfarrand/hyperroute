@@ -520,6 +520,17 @@ std::vector<bool> make_plane_mask(int copper_layers, bool include_reference_plan
     return is_plane;
 }
 
+// Check every score before the CPU applies live costs. Keep the CPU batch on any error.
+int certify_scores(std::vector<std::int64_t>& reference, std::vector<std::int64_t>& advice) {
+    if (advice.size() != reference.size()) return 1;
+    int errors = 0;
+    for (std::size_t i = 0; i < reference.size(); ++i) {
+        if (reference[i] != advice[i]) ++errors;
+    }
+    if (!errors) reference.swap(advice);
+    return errors;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -1238,36 +1249,13 @@ BgaEscapeResult solve_bga_escapes_cpu_authoritative(const Board& board,
     enumerate_bga_escape_candidates(board, bgas, router_opt, escape_opt, candidates, batch);
     res.candidates_generated = static_cast<int>(candidates.size());
 
-    // 2. Score the batch (CPU reference or untrusted advisory callback with strict validation).
-    bool used_advisory = false;
+    // 2. The CPU checks the scores before it selects an escape.
+    std::vector<std::int64_t> advisory_scores;
+    if (escape_opt.advisory_scorer) escape_opt.advisory_scorer(batch, advisory_scores);
+    res.chunks = score_bga_escape_batch_cpu(
+        batch, escape_opt.weights, escape_opt.threads, escape_opt.max_candidates_per_chunk);
     if (escape_opt.advisory_scorer) {
-        std::vector<std::int64_t> advisory_scores;
-        escape_opt.advisory_scorer(batch, advisory_scores);
-        if (advisory_scores.size() != batch.size()) {
-            ++res.advisory_anomalies_rejected;
-            res.chunks = score_bga_escape_batch_cpu(
-                batch, escape_opt.weights, escape_opt.threads, escape_opt.max_candidates_per_chunk);
-        } else {
-            // Compute CPU reference scores only for sanitizing sentinel/overflow values.
-            BgaCandidateBatch ref_batch = batch;
-            res.chunks = score_bga_escape_batch_cpu(
-                ref_batch, escape_opt.weights, escape_opt.threads, escape_opt.max_candidates_per_chunk);
-            batch.scores.resize(batch.size());
-            for (std::size_t i = 0; i < batch.size(); ++i) {
-                const std::int64_t s = advisory_scores[i];
-                if (s == std::numeric_limits<std::int64_t>::min() ||
-                    s == std::numeric_limits<std::int64_t>::max()) {
-                    ++res.advisory_anomalies_rejected;
-                    batch.scores[i] = ref_batch.scores[i];
-                } else {
-                    batch.scores[i] = s;
-                }
-            }
-            used_advisory = true;
-        }
-    } else {
-        res.chunks = score_bga_escape_batch_cpu(
-            batch, escape_opt.weights, escape_opt.threads, escape_opt.max_candidates_per_chunk);
+        res.advisory_anomalies_rejected = certify_scores(batch.scores, advisory_scores);
     }
 
     for (std::size_t i = 0; i < candidates.size(); ++i) {
@@ -1341,7 +1329,7 @@ BgaEscapeResult solve_bga_escapes_cpu_authoritative(const Board& board,
         auto effective_score = [&](std::size_t ci) -> std::int64_t {
             const BgaEscapeCandidate& c = candidates[ci];
             std::int64_t sc = c.fixed_point_score;
-            if (!used_advisory && ball.bus_group_id >= 0 && ball.has_target_centroid &&
+            if (ball.bus_group_id >= 0 && ball.has_target_centroid &&
                 escape_opt.weights.crossing_inversion_penalty > 0) {
                 const auto key = std::make_tuple(bw.bga_idx, ball.bus_group_id, static_cast<int>(c.exit_side));
                 const auto it = committed_bus_exits.find(key);
@@ -1376,7 +1364,6 @@ BgaEscapeResult solve_bga_escapes_cpu_authoritative(const Board& board,
 
             if (!static_check_candidate(board, bga, cand, static_checker, pieces)) {
                 ++res.candidates_rejected_static;
-                if (used_advisory) ++res.advisory_anomalies_rejected;
                 continue;
             }
 
@@ -1389,7 +1376,6 @@ BgaEscapeResult solve_bga_escapes_cpu_authoritative(const Board& board,
             }
             if (hit_dynamic) {
                 ++res.candidates_rejected_conflict;
-                if (used_advisory) ++res.advisory_anomalies_rejected;
                 continue;
             }
 
@@ -1705,34 +1691,15 @@ LayerAssignResult solve_layer_assignment_cpu_authoritative(const LayerAssignProb
         LayerAssignBatch batch;
         build_layer_assign_batch(problem, current_assign, batch);
 
-        bool use_advisory = false;
         std::vector<std::int64_t> advisory_scores;
-        if (opt.advisory_scorer) {
-            opt.advisory_scorer(batch, advisory_scores);
-            if (advisory_scores.size() != batch.size()) {
-                ++res.advisory_anomalies_rejected;
-            } else {
-                use_advisory = true;
-            }
-        }
+        if (opt.advisory_scorer) opt.advisory_scorer(batch, advisory_scores);
 
         auto pass_chunks = score_layer_assign_batch_cpu(
             batch, problem.weights, opt.threads, opt.max_candidates_per_chunk);
         res.chunks.insert(res.chunks.end(), pass_chunks.begin(), pass_chunks.end());
 
-        if (use_advisory) {
-            for (std::size_t i = 0; i < batch.size(); ++i) {
-                if (batch.legal[i] == 0u) {
-                    if (advisory_scores[i] < batch.scores[i]) {
-                        ++res.advisory_anomalies_rejected;
-                    }
-                } else if (advisory_scores[i] == std::numeric_limits<std::int64_t>::min() ||
-                           advisory_scores[i] == std::numeric_limits<std::int64_t>::max()) {
-                    ++res.advisory_anomalies_rejected;
-                } else {
-                    batch.scores[i] = advisory_scores[i];
-                }
-            }
+        if (opt.advisory_scorer) {
+            res.advisory_anomalies_rejected += certify_scores(batch.scores, advisory_scores);
         }
 
         bool moved_any = false;
@@ -2209,7 +2176,8 @@ Gpu2BatchCensus estimate_gpu2_batch_census(const CarrierGeneratorConfig& cfg,
     c.bga_count = gx * gy;
     c.ball_count = c.bga_count * rows * cols;
     const std::size_t natural_nets = (c.bga_count >= 2) ? (c.ball_count / 2) : c.ball_count;
-    c.net_count = cfg.target_nets > 0 ? static_cast<std::size_t>(cfg.target_nets) : natural_nets;
+    c.net_count = cfg.target_nets > 0 ? std::min(natural_nets, static_cast<std::size_t>(cfg.target_nets))
+                                      : natural_nets;
     c.copper_layers = n_layers;
     c.signal_layers = sig_layers;
 
