@@ -6,6 +6,7 @@
 #include "kr/geometry.hpp"
 
 #include <algorithm>
+#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -201,6 +202,40 @@ TEST_CASE("segments_intersect: two segments on one line, far apart, do not inter
     CHECK(gap > 38000);
     CHECK(dist_segment_segment(a, b, c, d) == Approx(gap).epsilon(1e-9));
     CHECK(dist_segment_shape(a, b, Shape::capsule(c, d, 100.0)) == Approx(gap - 100.0).epsilon(1e-9));
+}
+
+TEST_CASE("Extreme parallel and crossing segments keep their gaps in all eight orders", "[geometry]") {
+    auto check = [](Vec2 a, Vec2 b, Vec2 c, Vec2 d, double gap) {
+        for (int order = 0; order < 8; ++order) {
+            CAPTURE(order, gap);
+            Vec2 p = a, q = b, r = c, s = d;
+            if (order & 1) std::swap(p, q);
+            if (order & 2) std::swap(r, s);
+            if (order & 4) {
+                std::swap(p, r);
+                std::swap(q, s);
+            }
+            std::fenv_t saved;
+            REQUIRE(std::feholdexcept(&saved) == 0);
+            const bool hit = segments_intersect(p, q, r, s);
+            const double distance = dist_segment_segment(p, q, r, s);
+            const int exceptions = std::fetestexcept(FE_INVALID | FE_OVERFLOW);
+            REQUIRE(std::fesetenv(&saved) == 0);
+            CHECK(exceptions == 0);
+            CHECK(hit == (gap == 0));
+            CHECK(distance == Approx(gap).epsilon(1e-13));
+        }
+    };
+    for (double h : {1e6, 1e150, 0x1p500, 1e155, 1e308, std::numeric_limits<double>::max()}) {
+        CAPTURE(h);
+        // The lines 2y - x = 0 and 2y - x = h have a common projection.
+        // At the two largest scales, even the difference between the x coordinates overflows.
+        check({-h, -h / 2}, {h, h / 2}, {-h, 0}, {h, h}, h / std::sqrt(5.0));
+        check({-h, -h / 2}, {h, h / 2}, {-h, h / 2}, {h, -h / 2}, 0);
+    }
+    // Only the products overflow here. The original differences are finite.
+    constexpr double h = 1e308;
+    check({0, 0}, {h, h}, {0, h / 2}, {h, 1.5 * h}, h / std::sqrt(8.0));
 }
 
 TEST_CASE("dist_point_segment keeps the projection finite at extreme coordinates", "[geometry]") {

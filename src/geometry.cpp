@@ -159,6 +159,15 @@ double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
 }
 
 static int orient(Vec2 a, Vec2 b, Vec2 c) {
+    // Opposite signs can overflow even the first subtraction. A common power of two
+    // preserves the orientation and the relative tolerance. Each difference stays below 2^501.
+    const double extent = projection_extent(a, b, c);
+    if (extent >= 0x1p500 && std::isfinite(extent)) {
+        const double factor = std::scalbn(1.0, 499 - std::ilogb(extent));
+        a = a * factor;
+        b = b * factor;
+        c = c * factor;
+    }
     double v = cross(b - a, c - a);
     double scale = std::max(std::max(std::fabs(b.x - a.x), std::fabs(b.y - a.y)),
                             std::max(std::max(std::fabs(c.x - a.x), std::fabs(c.y - a.y)), 1.0));

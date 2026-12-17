@@ -8062,6 +8062,12 @@ The tests now cover contact, a positive gap and the exact clearance limit in bot
 All 224 reference cases around the old threshold passed with GCC and MSVC.
 All 10,000 synthetic cases at ordinary board coordinates kept the same results as `main` at `5e76d9db`.
 
+The orientation test also reported contact between two parallel segments at `1e308`.
+Their separation was `1e308 / sqrt(8)`. Even the first subtraction can overflow for opposite signs.
+If a coordinate has magnitude at least 2^500, the test scales all three points by one power of two
+before subtraction. The original formula still applies at KiCad coordinates.
+The tests check the gap, the intersection and the floating-point exception flags in all eight orders.
+
 Just below the new limit, two of 56 synthetic cases exceeded the reference tolerance of `1e-12`.
 The maximum error was `8.43e-8` µm. Both errors were below `kZeroGap` (`1e-6` µm).
 
@@ -8069,7 +8075,7 @@ The exact boundary rule and the cancel poll test on `main` needed no change.
 The [free disk proof](ARCHITECTURE.md#router) gives a sufficient radius above 5m/4.
 The old limit near m fails at the midpoint of a diagonal.
 
-GCC coverage included all 194 changed executable C++ lines, with 57 in the library.
+Before the orientation correction, GCC coverage included all 194 changed executable C++ lines, with 57 in the library.
 Python coverage included all 36 changed executable lines.
 
 **Open.** Check all 29 boards with KiCad 10.0.9 after the other routing changes merge.
