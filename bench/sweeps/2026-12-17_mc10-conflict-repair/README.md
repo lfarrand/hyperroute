@@ -53,7 +53,10 @@ The router skips the complete target and uses its export count when it acts as a
 The test checks the solver counters against the original run.
 
 All 22 focused cases passed 710 assertions.
-CTest passed all 1,017 entries. The Python suites reported 86 internal skips.
+The initial CTest run covered 1,017 entries. The Python suites reported 86 internal skips.
+
+The original live tests ran without the exclusive router lock. The qualification excludes these results.
+The queue will repeat 24 entries under the lock.
 The focused LLVM run covered 207 of the 213 changed executable lines in the four C++ source files.
 
 ## Method
