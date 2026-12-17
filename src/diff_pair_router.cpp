@@ -423,13 +423,17 @@ struct NativeBoardContext {
             }
         }
 
-        for (const auto& seg : p.segments) {
+        auto add_obstacle = [&](const KiCadSegment& seg) {
             auto it = layer_to_idx.find(seg.layer);
-            if (it == layer_to_idx.end()) continue;
+            if (it == layer_to_idx.end()) return;
             const double hw = seg.width_um * 0.5;
             Box bb = Shape::capsule(seg.start_um, seg.end_um, hw).bbox();
             if (!has_outline) board_bbox.add(bb);
             static_segs.push_back({seg.start_um, seg.end_um, hw, bb, it->second, seg.net_name});
+        };
+        for (const auto& seg : p.segments) add_obstacle(seg);
+        for (const auto& arc : p.arcs) {
+            for (const auto& chord : arc.chords(true)) add_obstacle(chord);
         }
 
         for (const auto& via : p.vias) {
@@ -1017,6 +1021,49 @@ ViaTransitionSpec evaluate_via_transition(const NativeBoardContext& board, const
     // Default: through-hole via spanning F.Cu..B.Cu.
     fill_span("through", r.via_dia_um, r.via_drill_um);
     return spec;
+}
+
+// Use one P pad and one N pad on each footprint. The source and load set the direction.
+bool extract_fly_by(const KiCadPcb& pcb, const DiffPairIntent& intent, std::vector<DiffPairIntent>& hops) {
+    const auto& src = intent.source_p->footprint_ref;
+    const auto& dst = intent.load_p->footprint_ref;
+    if (src != intent.source_n->footprint_ref || dst != intent.load_n->footprint_ref || src == dst) return false;
+
+    std::map<std::string, const KiCadPad*> pos, neg;
+    for (const auto* pad : pcb.pads_on_net(intent.net_p)) {
+        if (!pos.emplace(pad->footprint_ref, pad).second) return false;
+    }
+    for (const auto* pad : pcb.pads_on_net(intent.net_n)) {
+        if (!neg.emplace(pad->footprint_ref, pad).second) return false;
+    }
+    if (pos.size() != neg.size()) return false;
+    const Vec2 start = (intent.source_p->position_um + intent.source_n->position_um) * 0.5;
+    const Vec2 axis = (intent.load_p->position_um + intent.load_n->position_um) * 0.5 - start;
+    std::map<double, std::string> stations;
+    for (const auto& [ref, p] : pos) {
+        if (ref == src || ref == dst) continue;
+        if (!neg.count(ref) || ref.empty()) return false;
+        const auto* n = neg.at(ref);
+        if (norm(p->position_um - n->position_um) < 1.0) return false;
+        const double along = dot((p->position_um + n->position_um) * 0.5 - start, axis);
+        if (!(along > 0 && along < dot(axis, axis)) || !stations.emplace(along, ref).second) return false;
+    }
+    auto endpoint = [](const KiCadPad& pad) {
+        return DiffPairEndpoint{pad.footprint_ref, pad.pad_number, pad.uuid, pad.position_um, pad.copper_layers,
+                                pad.package_delay_ps, pad.package_length_um};
+    };
+    DiffPairIntent hop = intent;
+    for (const auto& [distance, ref] : stations) {
+        hop.load_p = endpoint(*pos.at(ref));
+        hop.load_n = endpoint(*neg.at(ref));
+        hops.push_back(hop);
+        hop.source_p = hop.load_p;
+        hop.source_n = hop.load_n;
+    }
+    hop.load_p = intent.load_p;
+    hop.load_n = intent.load_n;
+    hops.push_back(std::move(hop));
+    return true;
 }
 
 bool prepare_pair_rules_and_validate(const NativeBoardContext& board, DiffPairIntent& intent,
@@ -2151,11 +2198,12 @@ bool route_single_pair_joint(const NativeBoardContext& board, const DiffPairInte
 struct LeadGuide {
     std::vector<DynamicSeg> segs;
     std::vector<DynamicVia> vias;
+    // The follower must visit these layers in order, even on a return to a layer.
+    std::vector<int> layers;
     double target_pitch_um = 400.0;
     double gap_tol_um = 50.0;
     double cos_ang_tol = 0.996194698;  // cos(5 deg)
     double uncoupled_penalty = 3.0;
-    double target_via_pitch_um = 750.0;
 };
 
 double follower_edge_cost_multiplier(const LeadGuide& guide, int layer, Vec2 a, Vec2 b) {
@@ -2200,7 +2248,7 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
                             const DiffPairEndpoint& src_ep, const DiffPairEndpoint& dst_ep,
                             const LeadGuide* follow_guide, double lead_room_margin_um, int prefer_layer,
                             std::vector<KiCadSegment>& out_segs, std::vector<KiCadVia>& out_vias,
-                            int& expansions_out) {
+                            int& expansions_out, std::vector<int>* lead_layers = nullptr) {
     out_segs.clear();
     out_vias.clear();
 
@@ -2213,10 +2261,20 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
         if (std::find(src_ep.layers.begin(), src_ep.layers.end(), lname) != src_ep.layers.end()) src_layers.push_back(li);
         if (std::find(dst_ep.layers.begin(), dst_ep.layers.end(), lname) != dst_ep.layers.end()) dst_layers.push_back(li);
     }
+    if (follow_guide) {
+        const auto& layers = follow_guide->layers;
+        if (!layer_list_contains(src_layers, layers.front()) || !layer_list_contains(dst_layers, layers.back())) {
+            return false;
+        }
+        src_layers = {layers.front()};
+        dst_layers = {layers.back()};
+    }
     if (src_layers.empty() || dst_layers.empty()) return false;
 
     const std::size_t n_cells =
-        static_cast<std::size_t>(gf.n_layers) * static_cast<std::size_t>(gf.nx) * static_cast<std::size_t>(gf.ny);
+        (follow_guide ? follow_guide->layers.size() : static_cast<std::size_t>(gf.n_layers)) *
+        static_cast<std::size_t>(gf.nx) * static_cast<std::size_t>(gf.ny);
+    if (n_cells > UINT32_MAX / 9U) return false;
     const std::size_t state_count = n_cells * 9U;  // prev_dir in 0..8 (8 = launch)
 
     auto pack = [&](int l, int gx, int gy, int pdir) -> std::uint32_t {
@@ -2337,7 +2395,7 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
 
     for (std::size_t i = 0; i < starts.size(); ++i) {
         const auto& s = starts[i];
-        const std::uint32_t st = pack(s.layer, s.gx, s.gy, 8);
+        const std::uint32_t st = pack(follow_guide ? 0 : s.layer, s.gx, s.gy, 8);
         if (s.len < g_cost[st]) {
             g_cost[st] = s.len;
             parent[st] = UINT32_MAX;
@@ -2367,11 +2425,13 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
         if (cur.f >= best_total - 1e-7) break;
         ++expansions;
 
-        int l = 0, gx = 0, gy = 0, pdir = 0;
-        unpack(cur.st, l, gx, gy, pdir);
+        int stage = 0, gx = 0, gy = 0, pdir = 0;
+        unpack(cur.st, stage, gx, gy, pdir);
+        const int l = follow_guide ? follow_guide->layers[stage] : stage;
+        const bool last = !follow_guide || static_cast<std::size_t>(stage) == follow_guide->vias.size();
 
         auto git = goal_by_cell.find(cell_key(l, gx, gy));
-        if (git != goal_by_cell.end()) {
+        if (last && git != goal_by_cell.end()) {
             const double total = cur.g + goals[git->second].len;
             if (total + 1e-7 < best_total) {
                 best_total = total;
@@ -2389,7 +2449,7 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
             const int ngx = gx + kDx[nd];
             const int ngy = gy + kDy[nd];
             if (!gf.in_bounds(ngx, ngy)) continue;
-            const std::uint32_t nst = pack(l, ngx, ngy, nd);
+            const std::uint32_t nst = pack(stage, ngx, ngy, nd);
             const Vec2 p1 = gf.to_world(ngx, ngy);
             const double step_len = (kDx[nd] != 0 && kDy[nd] != 0) ? (gf.pitch * kSqrt2) : gf.pitch;
 
@@ -2424,25 +2484,16 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
         if (options.allow_vias && r.allowed_layer_indices.size() > 1) {
             for (int l2 : r.allowed_layer_indices) {
                 if (l2 == l) continue;
+                if (follow_guide) {
+                    if (last || l2 != follow_guide->layers[stage + 1]) continue;
+                    const double spacing = norm(follow_guide->vias[stage].pos - p0);
+                    // Permit one grid step above the minimum pitch.
+                    if (spacing + kEpsUm < r.via_pitch_um || spacing > r.via_pitch_um + gf.pitch + kEpsUm) continue;
+                }
                 const ViaTransitionSpec vt = evaluate_via_transition(board, intent, r, l, l2);
                 if (!vt.permitted) continue;
-                const std::uint32_t nst = pack(l2, gx, gy, 8);
-
-                double vcost = via_base_cost;
-                if (follow_guide) {
-                    // Reward pairing near a lead via that bridges the same layers; penalize unpaired vias.
-                    bool paired_near = false;
-                    for (const auto& lv : follow_guide->vias) {
-                        const double d_via = norm(lv.pos - p0);
-                        if (d_via <= std::max(2000.0, 2.5 * follow_guide->target_via_pitch_um)) {
-                            paired_near = true;
-                            break;
-                        }
-                    }
-                    if (!paired_near) vcost *= 3.0;
-                }
-
-                const double ng = cur.g + vcost;
+                const std::uint32_t nst = pack(follow_guide ? stage + 1 : l2, gx, gy, 8);
+                const double ng = cur.g + via_base_cost;
                 if (ng + 1e-7 >= g_cost[nst] || ng >= best_total) continue;
                 if (!board.via_clear(p0, vt.span_layers, vt.size_um * 0.5, vt.drill_um * 0.5, net_name, r, extra_segs,
                                      extra_vias, l, l2)) {
@@ -2466,6 +2517,7 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
     const auto& st_stub = starts[static_cast<std::size_t>(start_idx_at[chain.front()])];
     const auto& gl_stub = goals[best_goal_idx];
 
+    if (lead_layers) lead_layers->push_back(st_stub.layer);
     const std::string& l_start = board.copper_layers[static_cast<std::size_t>(st_stub.layer)];
     for (std::size_t i = 0; i + 1 < st_stub.pts.size(); ++i) {
         append_clean_segment(out_segs, st_stub.pts[i], st_stub.pts[i + 1], r.width_um, l_start, net_name);
@@ -2476,12 +2528,17 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
         int l1 = 0, gx1 = 0, gy1 = 0, pd1 = 0;
         unpack(chain[i - 1], l0, gx0, gy0, pd0);
         unpack(chain[i], l1, gx1, gy1, pd1);
+        if (follow_guide) {
+            l0 = follow_guide->layers[l0];
+            l1 = follow_guide->layers[l1];
+        }
         const Vec2 p0 = gf.to_world(gx0, gy0);
         const Vec2 p1 = gf.to_world(gx1, gy1);
         if (l0 == l1) {
             append_clean_segment(out_segs, p0, p1, r.width_um, board.copper_layers[static_cast<std::size_t>(l0)],
                                  net_name);
         } else {
+            if (lead_layers) lead_layers->push_back(l1);
             const ViaTransitionSpec vt = evaluate_via_transition(board, intent, r, l0, l1);
             KiCadVia v;
             v.position_um = p0;
@@ -2546,22 +2603,21 @@ bool route_single_pair_lead_and_follow(const NativeBoardContext& board, const Di
         std::vector<KiCadSegment> lead_segs, follow_segs;
         std::vector<KiCadVia> lead_vias, follow_vias;
 
+        LeadGuide guide;
         // Stage 1: Route lead leg.
         const bool lead_ok = route_single_leg_astar(board, intent, r, options, gf, lead_net, lead_src, lead_dst,
                                                     nullptr, cfg.room_margin, cfg.prefer_layer, lead_segs, lead_vias,
-                                                    out.expansions);
+                                                    out.expansions, &guide.layers);
         if (!lead_ok) {
             ++rollbacks_out;
             continue;
         }
 
         // Stage 2: Build pitch band around lead leg and route follower leg.
-        LeadGuide guide;
         guide.target_pitch_um = r.pitch_um;
         guide.gap_tol_um = options.gap_tolerance_um;
         guide.cos_ang_tol = std::cos(options.angle_tolerance_deg * (kPi / 180.0));
         guide.uncoupled_penalty = options.uncoupled_penalty;
-        guide.target_via_pitch_um = r.via_pitch_um;
         for (const auto& s : lead_segs) {
             int li = board.layer_index(s.layer);
             if (li < 0) continue;
@@ -2601,51 +2657,28 @@ bool route_single_pair_lead_and_follow(const NativeBoardContext& board, const Di
             continue;
         }
 
-        // Record any paired vias matched between vias_p and vias_n.
-        std::vector<bool> used_n(vias_n.size(), false);
+        // Each step in the layer sequence gives one pair of vias.
         std::vector<PairedViaRecord> pvs;
-        for (const auto& vp : vias_p) {
-            int best_j = -1;
-            double best_d = std::max(3000.0, 4.0 * r.via_pitch_um);
-            for (std::size_t j = 0; j < vias_n.size(); ++j) {
-                if (used_n[j]) continue;
-                const double d = norm(vp.position_um - vias_n[j].position_um);
-                if (d < best_d) {
-                    best_d = d;
-                    best_j = static_cast<int>(j);
-                }
-            }
-            if (best_j >= 0) {
-                used_n[static_cast<std::size_t>(best_j)] = true;
-                const auto& vn = vias_n[static_cast<std::size_t>(best_j)];
-                PairedViaRecord rec;
-                rec.pos_p_um = vp.position_um;
-                rec.pos_n_um = vn.position_um;
-                rec.size_um = std::min(vp.size_um, vn.size_um);
-                rec.drill_um = std::min(vp.drill_um, vn.drill_um);
-                rec.via_type = vp.via_type;
-                int l0 = -1, l1 = -1;
-                for (const auto& s : segs_p) {
-                    if (norm(s.start_um - vp.position_um) < 2.0 || norm(s.end_um - vp.position_um) < 2.0) {
-                        int sl = board.layer_index(s.layer);
-                        if (l0 < 0) l0 = sl;
-                        else if (sl != l0) l1 = sl;
-                    }
-                }
-                if (l0 < 0) l0 = board.layer_index(vp.start_layer);
-                if (l1 < 0) l1 = board.layer_index(vp.end_layer);
-                rec.from_layer = (l0 >= 0) ? board.copper_layers[static_cast<std::size_t>(l0)] : vp.start_layer;
-                rec.to_layer = (l1 >= 0) ? board.copper_layers[static_cast<std::size_t>(l1)] : vp.end_layer;
-                rec.center_spacing_um = norm(vp.position_um - vn.position_um);
-                rec.polarity_preserved = true;
-                rec.transition_permitted = true;
-                if (l0 >= 0 && l1 >= 0) {
-                    board.check_return_path((vp.position_um + vn.position_um) * 0.5, l0, l1, intent,
-                                            options.return_via_max_dist_um, rec.return_path_checked, rec.return_path_ok,
-                                            rec.return_path_note);
-                }
-                pvs.push_back(std::move(rec));
-            }
+        for (std::size_t i = 0; i < lead_vias.size(); ++i) {
+            const auto& vp = vias_p[i];
+            const auto& vn = vias_n[i];
+            const int from = guide.layers[i];
+            const int to = guide.layers[i + 1];
+            PairedViaRecord rec;
+            rec.pos_p_um = vp.position_um;
+            rec.pos_n_um = vn.position_um;
+            rec.size_um = vp.size_um;
+            rec.drill_um = vp.drill_um;
+            rec.via_type = vp.via_type;
+            rec.from_layer = board.copper_layers[from];
+            rec.to_layer = board.copper_layers[to];
+            rec.center_spacing_um = norm(vp.position_um - vn.position_um);
+            rec.polarity_preserved = true;
+            rec.transition_permitted = true;
+            board.check_return_path((vp.position_um + vn.position_um) * 0.5, from, to, intent,
+                                    options.return_via_max_dist_um, rec.return_path_checked, rec.return_path_ok,
+                                    rec.return_path_note);
+            pvs.push_back(std::move(rec));
         }
 
         out.segments_p = std::move(segs_p);
@@ -2800,7 +2833,7 @@ CoupledPairMetrics measure_coupled_pair_metrics(const KiCadPcb& pcb, const DiffP
 
         for (const auto& sp : leg.spans) {
             if (sp.length_um <= kEpsUm) continue;
-            const Vec2 t_sp = (sp.end_um - sp.start_um) * (1.0 / sp.length_um);
+            const Vec2 t_sp = (sp.end_um - sp.start_um) * (1.0 / norm(sp.end_um - sp.start_um));
             const int n_samples = std::max(1, static_cast<int>(std::ceil(sp.length_um / step_um)));
             const double ds = sp.length_um / n_samples;
 
@@ -2815,10 +2848,10 @@ CoupledPairMetrics measure_coupled_pair_metrics(const KiCadPcb& pcb, const DiffP
                 for (const auto& msp : mate.spans) {
                     if (msp.layer != sp.layer || msp.length_um <= kEpsUm) continue;
                     const Vec2 md = msp.end_um - msp.start_um;
-                    const Vec2 t_m = md * (1.0 / msp.length_um);
+                    const Vec2 t_m = md * (1.0 / norm(md));
                     if (std::abs(dot(t_sp, t_m)) < cos_ang) continue;
 
-                    const double u = dot(pt - msp.start_um, md) / (msp.length_um * msp.length_um);
+                    const double u = dot(pt - msp.start_um, md) / dot(md, md);
                     if (u < -1e-6 || u > 1.0 + 1e-6) continue;
                     const Vec2 proj = msp.start_um + md * std::clamp(u, 0.0, 1.0);
                     const double edge_gap = norm(pt - proj) - 0.5 * (sp.width_um + msp.width_um);
@@ -2968,8 +3001,10 @@ bool check_pair_atomicity_invariant(const KiCadPcb& pcb, const std::vector<DiffP
                                     std::vector<std::string>* violations) {
     bool ok = true;
     for (const auto& intent : intents) {
-        const bool has_p = !pcb.segments_on_net(intent.net_p).empty() || !pcb.vias_on_net(intent.net_p).empty();
-        const bool has_n = !pcb.segments_on_net(intent.net_n).empty() || !pcb.vias_on_net(intent.net_n).empty();
+        const bool has_p = !pcb.segments_on_net(intent.net_p).empty() || !pcb.arcs_on_net(intent.net_p).empty() ||
+                           !pcb.vias_on_net(intent.net_p).empty();
+        const bool has_n = !pcb.segments_on_net(intent.net_n).empty() || !pcb.arcs_on_net(intent.net_n).empty() ||
+                           !pcb.vias_on_net(intent.net_n).empty();
         if (has_p != has_n) {
             ok = false;
             if (violations) {
@@ -3018,11 +3053,17 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
     std::vector<DiffPairIntent> resolved_intents = intents;
     std::vector<PairRoutingRules> pair_rules(intents.size());
     std::vector<bool> valid_for_search(intents.size(), false);
+    std::vector<std::vector<DiffPairIntent>> hops(intents.size());
 
     // Phase 1: Pre-validate endpoints and hard rule floors before proposing any copper.
     for (std::size_t i = 0; i < intents.size(); ++i) {
         valid_for_search[i] =
             prepare_pair_rules_and_validate(board, resolved_intents[i], rules, options, pair_rules[i], result.pairs[i]);
+        if (valid_for_search[i] && options.route_fly_by && !extract_fly_by(pcb, resolved_intents[i], hops[i])) {
+            valid_for_search[i] = false;
+            result.pairs[i].refused_hard_limit = true;
+            result.pairs[i].refusal_reasons.push_back("The fly-by route requires one pad pair per footprint in a unique order.");
+        }
     }
 
     auto attempt_route_one = [&](std::size_t idx, RoutedDiffPairResult& target) -> bool {
@@ -3032,12 +3073,46 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
         target.vias_n.clear();
         target.paired_vias.clear();
         target.routed = false;
-        if (options.strategy == DiffPairStrategy::Joint) {
-            ++target.attempts;
-            return route_single_pair_joint(board, resolved_intents[idx], pair_rules[idx], options, target);
+        auto route_hop = [&](const DiffPairIntent& hop, RoutedDiffPairResult& part) {
+            if (options.strategy == DiffPairStrategy::Joint) {
+                ++part.attempts;
+                return route_single_pair_joint(board, hop, pair_rules[idx], options, part);
+            }
+            return route_single_pair_lead_and_follow(board, hop, pair_rules[idx], options, part, result.total_rollbacks);
+        };
+        if (hops[idx].size() < 2) return route_hop(resolved_intents[idx], target);
+
+        // Reserve each hop for the next search. Commit both legs only after the last hop.
+        RoutedDiffPairResult chain;
+        for (const auto& hop : hops[idx]) {
+            RoutedDiffPairResult part;
+            part.net_p = hop.net_p;
+            part.net_n = hop.net_n;
+            const bool ok = route_hop(hop, part);
+            target.expansions += part.expansions;
+            target.attempts += part.attempts;
+            target.notes.insert(target.notes.end(), part.notes.begin(), part.notes.end());
+            if (!ok) {
+                remove_pair_from_board(board, static_cast<int>(idx));
+                ++result.total_rollbacks;
+                return false;
+            }
+            commit_pair_to_board(board, static_cast<int>(idx), part);
+            auto append = [](auto& dst, const auto& src) { dst.insert(dst.end(), src.begin(), src.end()); };
+            append(chain.segments_p, part.segments_p);
+            append(chain.segments_n, part.segments_n);
+            append(chain.vias_p, part.vias_p);
+            append(chain.vias_n, part.vias_n);
+            append(chain.paired_vias, part.paired_vias);
         }
-        return route_single_pair_lead_and_follow(board, resolved_intents[idx], pair_rules[idx], options, target,
-                                                 result.total_rollbacks);
+        remove_pair_from_board(board, static_cast<int>(idx));
+        target.segments_p = std::move(chain.segments_p);
+        target.segments_n = std::move(chain.segments_n);
+        target.vias_p = std::move(chain.vias_p);
+        target.vias_n = std::move(chain.vias_n);
+        target.paired_vias = std::move(chain.paired_vias);
+        target.routed = true;
+        return true;
     };
 
     // Phase 2: Route each valid pair in deterministic order; if blocked by an earlier unlocked pair,

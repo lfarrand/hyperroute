@@ -515,6 +515,65 @@ def _bench_row_pour_nets(bench_row):
     return {rt.plain_net_name(n) for n in (pours.get("nets") or ())}
 
 
+def _board_evidence(routed, report, dsn, refill=False):
+    """Read the pad identities and count the off-board connections for each net."""
+    space = track_space(dsn)
+    if not rt.use_no_swig():
+        pcbnew = rt._pcbnew()
+        board = pcbnew.LoadBoard(str(routed))
+        if board is None:
+            raise ValueError(f"KiCad could not load {routed}")
+        pours = set()
+        if refill and board.Zones():
+            pours = {rt.plain_net_name(z.GetNetname()) for z in board.Zones()
+                     if not z.GetIsRuleArea() and z.GetNetname()}
+            pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+        pads, tight, off = pad_evidence(pcbnew, board, report, space, dsn=dsn)
+        return pads, tight, rt.count_without_off_board(board, off, per_net=True), pours
+
+    ns = rt._noswig()
+    counts = ns.read_for_scoring(str(routed), refill)
+    board = counts["board"]
+    pours = {rt.plain_net_name(z["net"]) for z in board["zones"]
+             if refill and not z["is_rule_area"] and z["net"]}
+    off = {id(p) for p, _ in counts["off"]}
+    counts["excluded_by_net"] = {}
+    if off:
+        before = ns.pad_components(board)
+        after = ns.pad_components(board, {i for i, p in enumerate(board["pads"]) if id(p) in off})
+        for p, _ in counts["off"]:
+            net = p["net"]
+            counts["excluded_by_net"][rt.plain_net_name(net)] = (
+                len(before.get(net, ())) - max(1, len(after.get(net, ())))
+            )
+    pads, tight = {}, {}
+    wanted = {(rt.plain_net_name(n["net"]), e["pad"]) for n in report.get("unrouted_details") or []
+              for e in n.get("explain") or []}
+    for fp in board["footprints"]:
+        neighbours = [p for p in fp["pads"] if p["cu_layers"]]
+        for p in neighbours:
+            key = rt.plain_net_name(p["net"]), p["ref"] + "-" + p["dsn_pin"]
+            pads[p["uuid"]] = (key, id(p) in off)
+            if key not in wanted:
+                continue
+            if p["type"] != "smd":
+                tight[key] = False
+                continue
+            pairs = [(math.dist(p["pos_nm"], q["pos_nm"]), q) for q in neighbours
+                     if q["number"] != p["number"]]
+            pitch, other = min((pair for pair in pairs if pair[0] > 1),
+                               key=lambda pair: pair[0], default=(0, None))
+            if not other or space is None:
+                tight[key] = None
+                continue
+            a, b = p["shape"]["bbox"], other["shape"]["bbox"]
+            dx = max(0, max(a[0], b[0]) - min(a[2], b[2]))
+            dy = max(0, max(a[1], b[1]) - min(a[3], b[3]))
+            gap = pitch - (min(p["shape"]["size_nm"]) + min(other["shape"]["size_nm"])) / 2
+            tight[key] = max(math.hypot(dx, dy), gap) < space - 0.001
+    return pads, tight, counts, pours
+
+
 def from_timeout(folder, name, bench_row=None, stripped_pour_nets=()):
     """Classify a board whose run was stopped by a harness timeout without a router report."""
     folder = Path(folder)
@@ -523,14 +582,9 @@ def from_timeout(folder, name, bench_row=None, stripped_pour_nets=()):
     drc_path = folder / (name + ".routed.drc.json")
     if routed.is_file() and drc_path.is_file():
         drc = json.loads(drc_path.read_text(encoding="utf-8"))
-        pcbnew = rt._pcbnew()
-        board = pcbnew.LoadBoard(str(routed))
-        if board is None:
-            raise ValueError(f"KiCad could not load {routed}")
         dsn_path = folder / (name + ".dsn")
         dsn_text = dsn_path.read_text(encoding="utf-8") if dsn_path.is_file() else ""
-        pads, tight, off = pad_evidence(pcbnew, board, {}, track_space(dsn_text), dsn=dsn_text)
-        counts = rt.count_without_off_board(board, off, per_net=True)
+        pads, tight, counts, _ = _board_evidence(routed, {}, dsn_text)
         return reconcile({}, drc["unconnected_items"], pads, tight,
                          counts["unconnected_all"], counts["unconnected"], (), counts["excluded_by_net"],
                          stripped_pour_nets=stripped_pours, timed_out=True)
@@ -603,18 +657,9 @@ def from_artifacts(folder, name, refill=False, source_board=None, stripped_pour_
     drc = json.loads(drc_path.read_text(encoding="utf-8"))
     if not routed.is_file():
         raise FileNotFoundError(routed)
-    pcbnew = rt._pcbnew()
-    board = pcbnew.LoadBoard(str(routed))
-    if board is None:
-        raise ValueError(f"KiCad could not load {routed}")
-    pour_nets = set()
-    if refill and board.Zones():
-        pour_nets = {rt.plain_net_name(z.GetNetname()) for z in board.Zones() if not z.GetIsRuleArea() and z.GetNetname()}
-        pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-    effective_stripped = orig_pour_nets - pour_nets
     dsn_text = artifact(".dsn").read_text(encoding="utf-8")
-    pads, tight, off = pad_evidence(pcbnew, board, report, track_space(dsn_text), dsn=dsn_text)
-    counts = rt.count_without_off_board(board, off, per_net=True)
+    pads, tight, counts, pour_nets = _board_evidence(routed, report, dsn_text, refill)
+    effective_stripped = orig_pour_nets - pour_nets
     return reconcile(report, drc["unconnected_items"], pads, tight,
                      counts["unconnected_all"], counts["unconnected"], pour_nets, counts["excluded_by_net"],
                      stripped_pour_nets=effective_stripped, timed_out=timed_out)

@@ -63,7 +63,7 @@ PHASE_GROUPS = [
     ("setup", lambda n: n in ("setup", "static build", "escape planning", "escape lanes")),
     ("negotiation", lambda n: n.startswith("negotiate ") or n in ("global route", "global replan")),
     ("endgame", lambda n: n == "endgame"),
-    ("second chance", lambda n: n in ("second chance", "cleanup second chance")),
+    ("second chance", lambda n: n in ("second chance", "cleanup second chance", "post-via recovery")),
     ("repair", lambda n: n == "repair"),
     ("cleanup", lambda n: n in ("cleanup", "via pair removal", "layer-change reroute", "smoothing")),
 ]

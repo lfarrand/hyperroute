@@ -155,7 +155,8 @@ int parse_negotiate_pass(const std::string& phase_name) {
 
 bool is_settled_checkpoint_phase(const std::string& name) {
     return name == "endgame" || name == "second chance" || name == "repair" || name == "cleanup" ||
-           name == "cleanup second chance" || name == "via pair removal" || name == "layer-change reroute";
+           name == "cleanup second chance" || name == "via pair removal" || name == "layer-change reroute" ||
+           name == "post-via recovery";
 }
 
 bool is_checkpoint_phase(const std::string& name) {

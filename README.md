@@ -51,7 +51,7 @@ file is not saved. As of 2026-11-19 it has been run against a real KiCad 10.0.8 
 through the API with no screen, in CI, and not yet in KiCad's window, nor on Windows or
 macOS. To install it, copy the folder into KiCad's IPC plugin folder (`plugins` under KiCad's
 documents folder for your version, not the scripting plugins folder), put
-`tools/kicad_roundtrip.py`, `tools/session_copper.py`, `tools/connectivity_score.py`,
+`tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/session_copper.py`, `tools/connectivity_score.py`,
 `tools/connectivity_diff.py`, `tools/board_fact_verify.py` and the `hyperroute` binary (in `bin/`)
 into the copy, and switch on **Enable KiCad API** in KiCad's preferences. The user guide
 (docs/USER_GUIDE.md, "The IPC plugin") has the steps, what to expect and how the board reaches
@@ -268,8 +268,10 @@ handles them for you (it is also the benchmark harness):
 python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 ```
 
-This writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC reports without
-touching the original board. It needs KiCad's Python module (`pcbnew`) and `kicad-cli`.
+The command writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC reports.
+It keeps the original board intact. The harness needs `kicad-cli`.
+It uses the Python reader if the KiCad editor API is unavailable.
+Use `--no-swig` before `run` to select the Python reader.
 
 ## Benchmarks
 

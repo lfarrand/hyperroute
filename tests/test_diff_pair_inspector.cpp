@@ -313,6 +313,105 @@ BoardBuilder make_opposing_bend_board(bool include_stackup, bool invert_bends = 
 
 }  // namespace
 
+TEST_CASE("An arc can connect to a track or pad between its endpoints", "[diff_pair_inspector][item90]") {
+    auto pcb = read_kicad_pcb_file(std::string(KR_SOURCE_DIR) + "/tests/fixtures/arc-pair.kicad_pcb");
+    DiffPairIntent intent;
+    intent.name = "DP";
+    intent.net_p = "DP_P";
+    intent.net_n = "DP_N";
+    auto& arc = pcb.arcs.front();
+    auto& track = pcb.segments.front();
+    REQUIRE(track.net_name == intent.net_p);
+    track.start_um = {10000, 12000};
+    track.end_um = {18000, 12000};
+    auto tail = track;
+    tail.start_um = track.end_um;
+    tail.end_um = {18000, 14000};
+    pcb.segments.push_back(tail);
+
+    SECTION("The track starts on the arc") {
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(10000 + 1000 * std::acos(-1.0)));
+    }
+    SECTION("The order of the arc points does not change the path") {
+        std::swap(arc.start_um, arc.end_um);
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(10000 + 1000 * std::acos(-1.0)));
+    }
+    SECTION("The track stops 0.5 mm from the centerline") {
+        pcb.segments.front().start_um.y -= 500;
+        pcb.segments.front().end_um.y -= 500;
+        pcb.segments.back().start_um.y -= 500;
+        CHECK_FALSE(inspect_diff_pair(pcb, intent).geometry_complete);
+    }
+    SECTION("The other half of the circle has no copper") {
+        pcb.segments.front().start_um.y = 16000;
+        CHECK_FALSE(inspect_diff_pair(pcb, intent).geometry_complete);
+    }
+    SECTION("An arc can start on another arc") {
+        KiCadArc next = arc;
+        next.start_um = pcb.segments.front().start_um;
+        next.mid_um = {14000, 8000};
+        next.end_um = pcb.segments.front().end_um;
+        pcb.arcs.push_back(next);
+        pcb.segments.erase(pcb.segments.begin());
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(2000 + 5000 * std::acos(-1.0)));
+    }
+    SECTION("A via connects the arc to the track on the back") {
+        for (auto& s : pcb.segments) {
+            if (s.net_name == intent.net_p) s.layer = "B.Cu";
+        }
+        pcb.footprints.back().pads.front().copper_layers = {"B.Cu"};
+        CHECK_FALSE(inspect_diff_pair(pcb, intent).geometry_complete);
+        KiCadVia via;
+        via.net_name = intent.net_p;
+        via.size_um = 600;
+        via.drill_um = 300;
+        via.position_um = arc.mid_um;
+        via.span_layers = {"F.Cu", "B.Cu"};
+        pcb.vias.push_back(via);
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(10000 + 1000 * std::acos(-1.0)));
+    }
+    SECTION("The source pad touches the interior of a longer arc") {
+        arc.start_um = {10000, 16000};
+        const auto report = inspect_diff_pair(pcb, intent);
+        REQUIRE(report.geometry_complete);
+        CHECK(report.leg_p.copper_length_um == Approx(10000 + 1000 * std::acos(-1.0)));
+    }
+}
+
+TEST_CASE("The inspector measures both directions of a semicircular pair", "[diff_pair_inspector][item90]") {
+    BoardBuilder b;
+    b.pads = {
+        {"U1", "1", 10, 15, "F.Cu", "A_P", {}, {}}, {"J1", "1", 20, 15, "F.Cu", "A_P", {}, {}},
+        {"U1", "2", 10.4, 15, "F.Cu", "A_N", {}, {}}, {"J1", "2", 19.6, 15, "F.Cu", "A_N", {}, {}},
+    };
+    auto raw = b.build();
+    raw.insert(raw.rfind(')'), R"pcb(
+        (arc (start 10 15) (mid 15 10) (end 20 15) (width 0.2) (layer "F.Cu") (net "A_P"))
+        (arc (start 19.6 15) (mid 15 10.4) (end 10.4 15) (width 0.2) (layer "F.Cu") (net "A_N"))
+    )pcb");
+    const auto pcb = read_kicad_pcb(raw);
+    DiffPairIntent intent;
+    intent.name = "A";
+    intent.net_p = "A_P";
+    intent.net_n = "A_N";
+    intent.preferred_gap_um = 200;
+    const auto report = inspect_diff_pair(pcb, intent);
+    REQUIRE(report.geometry_complete);
+    CHECK(report.polarity_preserved);
+    CHECK(report.leg_p.copper_length_um == Approx(5000 * std::acos(-1.0)));
+    CHECK(report.leg_n.copper_length_um == Approx(4600 * std::acos(-1.0)));
+    CHECK(report.delay_available);
+    CHECK(pcb.serialize() == raw);
+}
+
 TEST_CASE("Two opposite bends cancel end-to-end while locating signed peak at first bend", "[diff_pair_inspector]") {
     // 1. Positive peak (P on outside of Bend 1)
     {
@@ -643,6 +742,39 @@ TEST_CASE("Distinguish estimated analytical delay from partially and fully calib
     CHECK_THAT(json_est, ContainsSubstring("\"calibration_status\": \"estimated\""));
     CHECK_THAT(json_est, ContainsSubstring("\"is_calibrated\": false"));
 
+    DiffPairInspectOptions model;
+    model.model_solder_mask = true;
+    model.via_return_diameter_um = 800.0;
+    const auto loaded = inspect_diff_pair(pcb_est, intent, nullptr, model);
+    REQUIRE(loaded.delay_available);
+    REQUIRE(loaded.layer_propagation.size() == 2);
+    REQUIRE(r_est.layer_propagation.size() == 2);
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto& layer = loaded.layer_propagation[i];
+        const auto& bare = r_est.layer_propagation[i];
+        REQUIRE(layer.effective_er);
+        REQUIRE(bare.effective_er);
+        // B.Mask has no epsilon_r. Only F.Mask contributes to the estimate.
+        const double delta = layer.layer == "F.Cu" ? 0.7 * (1.0 - std::exp(-4.6 * 15 / 120)) : 0;
+        CHECK(*layer.effective_er == Approx(*bare.effective_er + delta));
+        CHECK(layer.ps_per_mm == Approx(1000 * std::sqrt(*bare.effective_er + delta) / 299.792458));
+    }
+    REQUIRE(loaded.layer_transitions.size() == 2);
+    const auto& tr = loaded.layer_transitions.front();
+    REQUIRE(tr.barrel_length_um);
+    REQUIRE(tr.via_delay_ps);
+    // Compute L and C independently in SI units for a cylindrical barrel.
+    const double er = (240 * 4.2 + 1250 * 4.4) / 1490;
+    const double l = 2e-7 * *tr.barrel_length_um * 1e-6 * std::log(800.0 / 250.0);
+    const double c = 2 * std::acos(-1.0) * 8.8541878128e-12 * er * *tr.barrel_length_um * 1e-6 /
+                     std::log(800.0 / 250.0);
+    const double expected = 0.5e12 * (l / 50 + c * 50);
+    CHECK(*tr.via_delay_ps == Approx(expected));
+    CHECK(loaded.delay_p.via_delay_ps == Approx(expected));
+    CHECK(loaded.delay_uncertainty_percent == 20.0);
+    model.via_return_diameter_um = 250.0;
+    CHECK_FALSE(inspect_diff_pair(pcb_est, intent, nullptr, model).delay_available);
+
     // 2. Partial calibration (only F.Cu calibrated; B.Cu and via remain estimated)
     {
         DiffPairInspectOptions opts;
@@ -666,6 +798,10 @@ TEST_CASE("Distinguish estimated analytical delay from partially and fully calib
     full_cal.layers.push_back({"B.Cu", 6.25, 1.5, "TDR_B"});
     full_cal.vias.push_back({"F.Cu", "B.Cu", 9.5, 2.5, "VNA_via"});
 
+    model.calibration = full_cal;
+    const auto calibrated = inspect_diff_pair(pcb_est, intent, nullptr, model);
+    CHECK(calibrated.delay_p.via_delay_ps == Approx(9.5));
+    CHECK(calibrated.delay_calibration_status == DelayCalibrationStatus::Calibrated);
     const KiCadBoardProperty cal_prop = encode_layer_delay_calibration_property(full_cal);
     auto decoded = decode_layer_delay_calibration_property(cal_prop);
     REQUIRE(decoded.has_value());

@@ -9,6 +9,22 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 41, Step C10 (17 December 2026)
+
+The [default demo run](../bench/history/pc/0027_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-windows_35664b4.json)
+at `35664b4a` gave **2,805 of 2,835 connections** and no new KiCad 10.0.9 DRC violations.
+Five of eight demos are complete. The PC was in use. These results give no speed comparison.
+
+On `video`, the router connected `/TVG1` and `/CLKCDA` after via removal.
+Both `video` floors in `FULL_BASELINES` increase to 1,434 of 1,458.
+The [pad list and test procedure](../bench/sweeps/2026-12-17_c10-final-access/README.md)
+give the two changes and the remaining 30 open demo connections.
+
+The [KRT run](../bench/history/krt-boards/0020_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-krt-boards_35664b4.json)
+gave **3,938 of 4,688 connections**. Glasgow and OrangeCrab gained one connection each.
+Haasoscope and `ulx3s` gained two each. KiCad found no new DRC violations on any of the 29 boards.
+The [results](../bench/sweeps/2026-12-17_c10-final-access/README.md#all-29-boards) include the remaining difference on Glasgow.
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
@@ -89,6 +105,43 @@ speed measurement follows these six rules:
    for an interleaved A/B speed claim**, even when taken in an exclusive slot. Speed claims require
    interleaved pairs under this protocol, and any single-board or subset measurement is a **screen**
    only; a project-wide verdict names all 29 boards.
+
+### Harness checks for item 89
+
+Use this command only on an idle PC.
+
+```console
+python tools/ab_bench.py --variant base=base/hyperroute.exe --variant trial=trial/hyperroute.exe --idle --warmup 1 --rounds 3 --require-identical --out ab-out video.dsn
+```
+
+The harness discards one warm-up pass per board and variant by default with `--idle`.
+The Windows checks use the AC power plan and the process list.
+The operator must also check for other heavy workloads.
+The sleep guard restores the previous thread state when the block ends.
+A clock difference above one second or a spread above 5% on `video` invalidates the block.
+An early stop also invalidates the block, even if the router saved a session.
+Without `--idle`, the report gives no speed verdict.
+
+All variants must use the same page mode.
+The harness rejects a large page refusal, incomplete coverage or missing diagnostics.
+On Windows, each large page run records the uptime and memory use.
+The MC8 audit accepts complete L3 domains only when they partition the process mask.
+The main thread can use its selected CPU or the first domain.
+Workers can use the full mask or a complete domain.
+
+The Python reader supplies pad groups for `connectivity_score.py` and direct copper contacts for `compare_routes.py`.
+The contact graph for route comparisons excludes pours.
+KiCad CLI supplies the open count. The geometry count replaces a truncated DRC list at 499 entries.
+The optional KiCad 10 adapter supplies the editor API and the native DSN reference export.
+
+Use `score-bench --compact-nets` for a report without pad groups.
+Use the full score for assertions.
+
+The paired DRC runner applies `--refill` or `--no-refill` to both boards.
+By default, it refills retained pours and the output of a board template.
+Version 2 checkpoints distinguish all three choices.
+The placement exporter sends copper planes and track and via keepouts to the router.
+KiCad refills the zones for both DRC checks.
 
 **Validation block (2026-12-14, Step M2):** on `origin/main` (`5785ea15`, AMD clang 24.0.0git
 Release `-O3 -ffp-contract=off`, High performance plan, `STANDBYIDLE = 0`, exclusive slot, 1
@@ -233,7 +286,7 @@ Windows 11 Pro, AMD Clang `24.0.0git` Release `-O3 -ffp-contract=off`, ordinary 
 
 Combined at `pc/0026 + krt-boards/0019`: **`6,735 / 7,523`** (89.5%, `15/29` complete) in **`363.6 s`
 total router time** (`3.60×` faster than `1,307.4 s` in `pc/0021 + krt-boards/0014`) with **`0/29`
-new KiCad `10.0.9` DRC**. `FULL_BASELINES` is tied to default-settings `pc/0026`. Reopened PR `#179`
+new KiCad `10.0.9` DRC**. The 16 December gate used `pc/0026`. Reopened PR `#179`
 (`e11bff3e`, Step `S2`) also merged on 2026-12-16 per Lee's approval (`-89.7%` tree visits, `-92.4%`
 `dist_to_pad`, `-94.6%` FastDiv, `-99.95%` reallocs; byte-identical).
 
