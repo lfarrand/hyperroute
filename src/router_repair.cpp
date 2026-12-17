@@ -2509,13 +2509,12 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
         return p.routable && !p.fanout && !p.not_selected && !policy_.is_kelvin_net(n) &&
                (net_guide_.empty() || !net_guide_[n]);
     };
-    // The solver requires a complete route for every member. Try nets with the fewest open connections first.
+    // The export can count pad contacts along a via span that the grid path misses.
+    auto open = [&](int n) { return res.nets[n].connections - res.nets[n].connections_routed; };
     std::vector<int> targets;
     for (int n = 0; n < static_cast<int>(states_.size()); ++n)
-        if (eligible(n) && states_[n].routed < states_[n].connections) targets.push_back(n);
-    std::stable_sort(targets.begin(), targets.end(), [&](int a, int b) {
-        return states_[a].connections - states_[a].routed < states_[b].connections - states_[b].routed;
-    });
+        if (eligible(n) && !res.nets[n].complete()) targets.push_back(n);
+    std::stable_sort(targets.begin(), targets.end(), [&](int a, int b) { return open(a) < open(b); });
 
     // Remove only this net from the maps. Restore the maps before the caller uses the candidate.
     auto generate = [&](int n, const int* box, bool share, NetState& candidate) {
@@ -2538,7 +2537,7 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
         candidate = std::move(st);
         st = std::move(saved);
         stamp_net(n, +1);
-        return ok && candidate.routed == st.connections && !stop();
+        return ok && candidate.routed == res.nets[n].connections && !stop();
     };
 
     for (int target : targets) {
@@ -2595,13 +2594,15 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
                 })) return false;
             NetRoute route;
             export_copper(zn.net_id, st, route);
-            zn.candidates.push_back({static_cast<int>(v.size()), std::move(route.wires), std::move(route.vias), st.routed});
+            // Only the original copper can use the exported count. Each alternative must qualify on its own.
+            const int routed = v.empty() && zn.net_id != target ? res.nets[zn.net_id].connections_routed : st.routed;
+            zn.candidates.push_back({static_cast<int>(v.size()), std::move(route.wires), std::move(route.vias), routed});
             v.push_back(st);
             ++stats.candidates;
             return true;
         };
         for (int n : members) {
-            zone.nets.push_back({n, {}, states_[n].connections});
+            zone.nets.push_back({n, {}, res.nets[n].connections});
             add(zone.nets.back(), n == target ? witness : states_[n]);
         }
 

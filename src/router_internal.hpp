@@ -3100,6 +3100,7 @@ private:
     long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
     void conflict_repair_pass(RouteResult& res);
+    friend struct ConflictRepairTest;
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts

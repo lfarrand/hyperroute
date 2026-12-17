@@ -27,6 +27,27 @@
 #include "route_checks.hpp"
 #include "router_internal.hpp"
 
+namespace kr::grid_router {
+
+struct ConflictRepairTest {
+    // A via can join a pad on a third layer. The grid path counts only the two layers of the step.
+    static RouteResult omit_grid_contact(GridRouter& router, int net) {
+        bool changed = false;
+        router.opt_.progress = [&](const Progress& p) {
+            if (p.phase != "conflict repair") return;
+            REQUIRE(router.states_[net].routed == router.states_[net].connections);
+            --router.states_[net].routed;
+            changed = true;
+        };
+        auto result = router.run();
+        router.opt_.progress = {};
+        REQUIRE(changed);
+        return result;
+    }
+};
+
+}  // namespace kr::grid_router
+
 using namespace kr;
 using krtest::BoardSpec;
 using krtest::RegionExpectation;
@@ -558,6 +579,31 @@ TEST_CASE("MC10: the solver moves five blockers or restores the original session
         for (int n = 0; n < static_cast<int>(b.nets.size()); ++n)
             if (r->nets[n].complete()) CHECK(copper_connected(b, *r, n));
     }
+}
+
+TEST_CASE("MC10: a complete neighbor keeps its exported count when the grid misses a via contact", "[conflict_repair]") {
+    const Board b = read_dsn(make_dsn(tier1_five_blocker_approach_spec()));
+    const int blocker = net_idx(b, "BLK_1");
+    RouterOptions o;
+    o.grid_um = 158.75;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.threads = 1;
+    o.conflict_repair = true;
+    const auto reference = route_board(b, o);
+    REQUIRE(reference.conflict_repair.commits == 1);
+
+    // Keep the real copper and the export intact. Change only the internal count after export.
+    grid_router::GridRouter router(b, detail::with_margin(o), o);
+    const auto result = grid_router::ConflictRepairTest::omit_grid_contact(router, blocker);
+    CHECK(result.conflict_repair.probes == 1);
+    CHECK(result.conflict_repair == reference.conflict_repair);
+    CHECK(session_text(b, result) == session_text(b, reference));
+    CHECK(copper_connected(b, result, blocker));
+    CHECK(verify_routes(b, result, o).empty());
+    check_all_sound(b, o, result);
 }
 
 TEST_CASE("MC10: a zone with fewer than five nets keeps the original routes", "[conflict_repair]") {
