@@ -94,9 +94,9 @@ The two lines without hits handle a final conflict after the search window check
 The coverage build used Clang with `-fprofile-instr-generate -fcoverage-mapping -O1 -g` on this file.
 The test filter was `[rnd_endgame]`.
 
-## Portal control on synthetic `video-4x`
+## First portal control on synthetic `video-4x`
 
-The [phase data](portals.json) separate portal guidance from the choice of endgame.
+The [phase data](portals-10.0.8.json) separate portal guidance from the choice of endgame.
 All three runs requested 32 threads. The scratch limit gave each run nine workers.
 The board has 5,832 connections.
 
@@ -120,9 +120,9 @@ These differences apply to this sequence of changes. They do not predict a fixed
 The router and KiCad counts agree on all three runs.
 The control had 183 DRC errors before and after routing. No new error appeared.
 
-## Functional checks on the PC
+## Earlier checks with KiCad 10.0.8
 
-The [results](results.json) give the binary, input and session hashes for each run.
+The [results](results-10.0.8.json) give the binary, input and session hashes for each run.
 The input hash covers the DSN.
 The router used the project rules from #262 and ordinary pages.
 The original DSN files retain the same header for all thread counts.
@@ -138,3 +138,21 @@ The reference scores came from #262 with KiCad 10.0.9.
 With `--rnd-decompose`, the three boards recovered all five lost connections at 16 threads.
 The coldfire and orangecrab sessions matched the default sessions in #262.
 The `interf_u` session used 85 vias. The default session used 86.
+
+## Qualification with KiCad 10.0.9
+
+Lee specified KiCad 10.0.9 for all further checks.
+The results above retain their original versions.
+The new checks verify the version of `kicad-cli`, the version of the `pcbnew` module and the version in each DRC report.
+Both tools use the installation at `C:\Program Files\KiCad\10.0\bin`.
+The router executable and its options stay the same.
+
+The [new runs](results.json) include fresh routes for all three boards with `--rnd-decompose` at 16 threads.
+Each session hash, search count and expansion count matched the earlier run.
+KiCad 10.0.9 gave the same connection counts and zero new DRC violations.
+The orangecrab board retained 205 original errors.
+
+I imported the control session again with KiCad 10.0.9.
+The [portal comparison](portals.json) now uses KiCad 10.0.9 for all three cases.
+The control kept 5,513 connections and all 183 original DRC errors. It added no errors.
+The seven lost connections still prevent qualification of this portal control.

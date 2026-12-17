@@ -4,7 +4,7 @@
  "power": "High performance",
  "pages": "ordinary",
  "slot": "in use",
- "drc": "KiCad 10.0.8",
+ "drc": "KiCad 10.0.9",
  "reference": "PR #262, KiCad 10.0.9, same DSN and project rules",
  "router_commit": "80d4008033239570d25e83a522eee7fa2108c32c",
  "control_commit": "8f44be78 with trace.patch and MC9_SERIAL=1",
