@@ -57,6 +57,20 @@ All 38 off-board tests and 23 graphic keepout tests also passed with the KiCad P
 The CTest groups for the held-out boards, placement and the harness without SWIG passed.
 Both live cases for the held-out boards also passed with the KiCad Python module and `KR_REQUIRE_LIVE=1`.
 
+All 29 tests in `python_native_roundtrip` passed without a skip at `decc798a`.
+The live case checked DRC, DSN and C++ parity on all 29 boards.
+These checks use the native board reader. The separate comparison above checks the two router executables.
+
+I used this command with the build at `decc798a` for the native tests.
+The launcher set `KR_REQUIRE_LIVE=1` and checked both KiCad versions before each group.
+
+```text
+ctest --test-dir <build> -j1 --no-tests=error -V -R ^python_native_roundtrip$
+```
+
+The SHA-256 of `kr_tests.exe` was `3ab1781746da4c32a78dd4d68a73d9ccf3f563a8ff73e729fcf452cc8f1d172a`.
+The SHA-256 of `hyperroute.exe` in this build was `77300c7d18d48c00daaa12d9069742b3800d9f878000505a884d896b8ae8bbfa`.
+
 ## Test selection and coverage
 
 The first selection passed 1,016 CTest cases. It excluded nine Python groups.
