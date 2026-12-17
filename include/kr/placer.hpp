@@ -371,11 +371,17 @@ struct PlacerResult {
 
 // --- Stage entry points ---
 
+// Candidate pairs before the exact geometry checks. Each stage resets its own count.
+struct PlacementPairCounts {
+    std::uint64_t density = 0;
+    std::uint64_t legalizer = 0;
+};
+
 // Stage 1: Deterministic analytical global placement (smooth LSE + quadratic wirelength,
 // block cohesion/target/adjacency/keep_away, pairwise courtyard density, outline containment).
 bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                           const PlacerOptions& options, int* iters_run = nullptr,
-                          std::string* error = nullptr);
+                          std::string* error = nullptr, PlacementPairCounts* counts = nullptr);
 
 // Stage 2: Deterministic hard-constraint legalizer with minimum-displacement search and
 // bounded movable-blocker relocation. Unplaceable parts retain their staged input pose
@@ -385,7 +391,7 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                         const PlacerBoard& staged_reference,
                         std::vector<std::string>* unplaced_parts = nullptr,
                         int* blockers_relocated = nullptr,
-                        std::string* error = nullptr);
+                        std::string* error = nullptr, PlacementPairCounts* counts = nullptr);
 
 // Stage 3: Deterministic post-legalization local refiner (quarter-turn rotations, legal
 // nudges, and bounded pairwise swaps) strictly improving the objective while keeping
