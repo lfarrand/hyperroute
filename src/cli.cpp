@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iomanip>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <unordered_map>
 
@@ -29,6 +30,7 @@
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
 #include "kr/place_route_loop.hpp"
+#include "kr/placement_reuse.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/routing_plan.hpp"
@@ -59,6 +61,8 @@ Usage:
              [--repair-hygiene] [--max-drill-mm N] [--audit-json out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--floorplan fp.json] [--place-rounds N]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
+  hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
+             [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --save-plan plan.json [options]
   hyperroute --input board.dsn --output board.ses [--autoroute | --plan plan.json] [--plan-report out.json]
 
@@ -239,10 +243,11 @@ Options:
                          --autoroute or --plan)
   --place MODE           closed-loop place-route-solve-verify over real copper on --pcb-in
                          (plan item 49): off (default), missing, or all
-  --floorplan FILE       declarative JSON floorplan for closed-loop placement (implies --place
-                         missing unless --place all is given; requires --pcb-in)
+  --reuse-layout FILE    place unlocked parts of --pcb-in from a reference board without routing
+  --reuse-variant MODE   keep legal poses (default), pull toward them, or ignore the reference
+  --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing)
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
-  --place-report FILE    write deterministic schema_version=1 closed-loop placement JSON report
+  --place-report FILE    write the placement report or the layout reuse delta as JSON
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
@@ -1409,6 +1414,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string match_lengths_file, length_report;
     std::string audit_json_path, report_html_path;
     std::string floorplan_file, place_report_path;
+    std::string reuse_file;
+    std::string_view reuse_conflict;
+    std::optional<ReuseVariant> reuse_variant;
     std::string plan_file, save_plan_file, plan_report_path;
     PlacementMode place_mode = PlacementMode::Off;
     bool place_set = false;
@@ -1438,6 +1446,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool policy_flag_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a != "--pcb-in" && a != "--pcb-out" && a != "--place-report" && a != "--floorplan" &&
+            a != "--reuse-layout" && a != "--reuse-variant" && a != "--threads") {
+            reuse_conflict = a;
+        }
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
         auto need = [&](double& dst, double lo, double hi) -> bool {
             if (i + 1 >= args.size() || !to_double(args[i + 1], dst)) {
@@ -1766,6 +1778,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             plan_report_path = args[++i];
+        } else if (a == "--reuse-layout") {
+            if (!reuse_file.empty() || i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --reuse-layout needs one reference board\n";
+                return kExitUsage;
+            }
+            reuse_file = args[++i];
+        } else if (a == "--reuse-variant") {
+            const auto value = i + 1 < args.size() ? args[++i] : std::string{};
+            if (value == "keep") reuse_variant = ReuseVariant::Keep;
+            else if (value == "pull") reuse_variant = ReuseVariant::Pull;
+            else if (value == "ignore") reuse_variant = ReuseVariant::Ignore;
+            else {
+                err << "error: --reuse-variant needs keep, pull or ignore\n";
+                return kExitUsage;
+            }
         } else if (a == "--place") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --place needs off, missing, or all\n";
@@ -2127,6 +2154,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    const bool reuse = !reuse_file.empty();
+    if (reuse_variant && !reuse) {
+        err << "error: --reuse-variant requires --reuse-layout\n";
+        return kExitUsage;
+    }
+    if (reuse && lower_extension(reuse_file) != ".kicad_pcb") {
+        err << "error: --reuse-layout needs a .kicad_pcb file\n";
+        return kExitUsage;
+    }
+    if (reuse && !reuse_conflict.empty()) {
+        err << "error: --reuse-layout conflicts with " << reuse_conflict << "\n";
+        return kExitUsage;
+    }
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
         return kExitUsage;
@@ -2326,7 +2366,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     };
 
     // Item 49: closed-loop place-route-solve-verify mode (--place, --floorplan, --place-rounds, --place-report).
-    if (!floorplan_file.empty()) {
+    if (!reuse && !floorplan_file.empty()) {
         if (place_set && place_mode == PlacementMode::Off) {
             err << "error: --floorplan cannot be combined with --place off\n";
             return kExitUsage;
@@ -2335,14 +2375,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             place_mode = PlacementMode::Missing;
         }
     }
-    const bool place_active = (place_mode != PlacementMode::Off);
+    const bool place_active = reuse || place_mode != PlacementMode::Off;
     if (!place_active && (!place_report_path.empty() || place_rounds_set)) {
         err << "error: --place-rounds and --place-report require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
     if (place_active) {
         if (pcb_in.empty()) {
-            err << "error: --place requires --pcb-in <board.kicad_pcb>\n";
+            err << "error: " << (reuse ? "--reuse-layout" : "--place") << " requires --pcb-in <board.kicad_pcb>\n";
             return kExitUsage;
         }
         if (!output.empty()) {
@@ -2351,7 +2391,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         const fs::path pcb_in_path(pcb_in);
         if (lower_extension(pcb_in_path) != ".kicad_pcb") {
-            err << "error: --pcb-in must end in .kicad_pcb for --place\n";
+            err << "error: --pcb-in must end in .kicad_pcb for " << (reuse ? "--reuse-layout" : "--place") << "\n";
             return kExitUsage;
         }
         if (!pcb_out.empty() && lower_extension(fs::path(pcb_out)) != ".kicad_pcb") {
@@ -2363,6 +2403,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         fs::path cdru = pcb_in_path;
         cdru.replace_extension(".kicad_dru");
         std::vector<fs::path> protected_inputs = {pcb_in_path, cpro, cdru};
+        if (reuse) {
+            protected_inputs.emplace_back(reuse_file);
+            protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_pro"));
+            protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_dru"));
+        }
         if (!floorplan_file.empty()) protected_inputs.emplace_back(floorplan_file);
         if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
         if (!plan_file.empty()) protected_inputs.emplace_back(plan_file);
@@ -2419,6 +2464,30 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
             return kExitError;
+        }
+
+        if (reuse) {
+            LayoutReuseResult result;
+            try {
+                result = reuse_layout(read_kicad_pcb_file(reuse_file), pcb_doc,
+                                      reuse_variant.value_or(ReuseVariant::Keep), fp_spec, &design_rules);
+            } catch (const std::exception& e) {
+                err << "error: --reuse-layout '" << reuse_file << "': " << e.what() << "\n";
+                return kExitError;
+            }
+            const auto delta = result.to_json();
+            if (place_report_path.empty()) out << delta;
+            else if (!write_atomic_bytes(place_report_path, delta, protected_inputs, "delta", err)) return kExitError;
+            if (!result.ok()) {
+                err << "error: " << result.error;
+                for (const auto& ref : result.unplaced) err << " " << ref;
+                err << "\n";
+                return kExitError;
+            }
+            if (!pcb_out.empty() && !write_atomic_bytes(pcb_out, result.pcb_text, protected_inputs, "output", err)) {
+                return kExitError;
+            }
+            return kExitOk;
         }
 
         PlaceRouteLoopOptions lopt;
