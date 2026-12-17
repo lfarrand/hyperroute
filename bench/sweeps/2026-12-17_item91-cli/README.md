@@ -82,3 +82,34 @@ The Python test `test_plan_limits_one_rail_per_layer_after_refill` passed with `
 The plan specified one rail per layer.
 KiCad refilled the two planes on the four-layer board.
 It found no DRC errors or open connections.
+
+## Default routing
+
+The [eight session records](sessions.json) use ordinary pages on the PC in use.
+The executable SHA-256 is `b622ba54d66e90df1b1614a21edec50ba7b1969d5b586fee60e3c1bb776ba2ac`.
+The record gives the number of workers for each board.
+The small regression gate passed with zero new KiCad DRC violations.
+
+| Board | Connections per KiCad |
+| --- | ---: |
+| ecc83-pp | 20/20 |
+| complex_hierarchy | 112/112 |
+| pic_programmer | 125/125 |
+| StickHub | 222/226 |
+| interf_u | 198/200 |
+| pic_programmer-rules (synthetic) | 125/125 |
+| complex_hierarchy-rules (synthetic) | 112/112 |
+| StickHub-rules (synthetic) | 217/226 |
+
+The five demos came from the KiCad installation.
+`tools/rule_corpus.py` made the last three boards from those demos with its default rules.
+`tools/bench.py` ran each board with the project rules.
+`tools/ci_regression.py` checked the combined JSON results.
+The DRC counts include the violations in the input files.
+
+## Incremental routing
+
+The [movement record](incremental.json) gives the results from `tools/incremental_check.py`.
+On pic_programmer, Q1 moved 3 mm in the positive Y direction.
+The move opened three connections. The router kept 39 connections and restored all three.
+KiCad found no new violations. The other nets kept the same session data.
