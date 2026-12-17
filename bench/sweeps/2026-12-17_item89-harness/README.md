@@ -10,6 +10,21 @@ The Python run had 490 passes and 20 skips.
 The local coverage result is 90.10% for the changed modules.
 CI checks the 80% limit for all tools and plugins.
 
+## Integration checks
+
+Two regression tests failed at `30563e55`. The IPC archive lacked the Python board reader.
+The benchmark also accepted a run that stopped early.
+Both tests passed after the corrections.
+
+The same Python suites then gave 492 passes and 20 skips.
+Coverage was 90.23% for the 14 changed modules.
+The tests covered 458 of the 492 changed executable lines (93.09%).
+For this check, use the commands below with `HEAD` in place of `34666aa5`.
+
+I extracted the IPC files into a separate directory.
+The score tool used KiCad 10.0.9 and found eight pads and four open connections on `cap_chain`.
+The Python process did not import `pcbnew`.
+
 ## Live checks
 
 KiCad 10.0.9 checked the two boards and the placement fixture.

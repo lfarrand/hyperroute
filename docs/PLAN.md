@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**Revised 2026-12-17 after #261 merged at `405fe26a`.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 79 done, 6 in progress, 97 open and 1 blocked**. Start with the Glasgow connectivity discrepancy and the original-rule checks on relaxed fabrication settings.
+**Revised 2026-12-17 after #261 merged at `405fe26a`.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 79 done, 7 in progress, 96 open and 1 blocked**. Start with the Glasgow connectivity discrepancy and the original-rule checks on relaxed fabrication settings.
 
 **Revised 2026-12-17 after #265.** [PR #261](https://github.com/lfarrand/hyperroute/pull/261) closed item 88. At that point 79 of 171 items were done, 6 in progress, 85 open and 1 blocked.
 
@@ -7663,7 +7663,7 @@ and a green release dry run confirming the IPC plugin zip imports `connectivity_
 **2026-12-17.** [PR #270](https://github.com/lfarrand/hyperroute/pull/270) implements the five changes and checks the MC8 masks.
 The [benchmark guide](BENCHMARKS.md#pc-timing-protocol) gives the commands and the limits of the checks.
 The Python tests simulate power and clock failures on the shared PC.
-The [local tests](../bench/sweeps/2026-12-17_item89-harness/README.md) covered 90.10% of the changed Python modules.
+The [local tests](../bench/sweeps/2026-12-17_item89-harness/README.md) covered 93.09% of the changed Python lines.
 The CI coverage gate and merge remain open.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Six places in five tools still import `pcbnew`: `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/kicad_roundtrip.py`, `tools/paired_bench.py` and `tools/rule_corpus.py` (twice). Item 136 lists which of them a run on KiCad 11 reaches.

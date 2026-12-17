@@ -893,6 +893,8 @@ def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=Non
                 _check_slot(executables)
         if memory:
             row["memory"] = memory
+        if idle and row.get("stopped_early"):
+            row["error"] = "The router stopped early."
         if idle and not row.get("error") and any(row.get(key) is None for key in (
                 "expansions", "connections_routed", "session_sha256")):
             row["error"] = "The router report lacks work or session data."

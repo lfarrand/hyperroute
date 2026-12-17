@@ -315,7 +315,7 @@ are not done.
 ## Order of work
 
 The plan's section 4 gives the reasons and dependencies. After the PR review, 104 items remain
-(`6` in progress, `97` open, `1` blocked).
+(`7` in progress, `96` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` quality check failed on #262), and **82** (`MC10` repair integration and Track A profiling).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screens can start), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).

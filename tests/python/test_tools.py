@@ -3849,6 +3849,30 @@ class TestABBench(unittest.TestCase):
                 with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                     ab_bench.main(flags)
 
+    def test_m2_rejects_an_early_stop_even_with_a_session(self):
+        def result(variant, exe, args, board, dsn, rules, out, index, **kwargs):
+            return dict(board=board, variant=variant, round=index + 1, session_sha256="abc",
+                        expansions=100, connections_routed=1, wall_s=2 if variant == "a" else 1,
+                        stopped_early=variant == "b" and index == 1)
+
+        with tempfile.TemporaryDirectory() as d:
+            dsn = os.path.join(d, "test.dsn")
+            with open(dsn, "w") as f:
+                f.write("(pcb test)")
+            with mock.patch.object(ab_bench, "run_once", side_effect=result), \
+                    mock.patch.object(ab_bench, "_clocks", return_value=(10, 10)), \
+                    mock.patch.object(ab_bench, "_timing_guard", return_value=contextlib.nullcontext()), \
+                    mock.patch.object(ab_bench, "_check_slot"), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                rc = ab_bench.main(["--variant", "a=hr", "--variant", "b=hr", "--idle", "--out", d, dsn],
+                                   runner=mock.Mock())
+            with open(os.path.join(d, "summary.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual(rc, 1)
+            self.assertFalse(data["timing"]["valid"])
+            self.assertIn("stopped early", data["failures"][0])
+            self.assertIsNone(data["boards"]["test"]["comparisons"]["b"]["ratio"])
+
     def test_m2_invalidates_results_after_a_power_change(self):
         with tempfile.TemporaryDirectory() as d:
             dsn = os.path.join(d, "test.dsn")

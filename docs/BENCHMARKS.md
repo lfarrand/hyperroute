@@ -98,6 +98,7 @@ The Windows checks use the AC power plan and the process list.
 The operator must also check for other heavy workloads.
 The sleep guard restores the previous thread state when the block ends.
 A clock difference above one second or a spread above 5% on `video` invalidates the block.
+An early stop also invalidates the block, even if the router saved a session.
 Without `--idle`, the report gives no speed verdict.
 
 All variants must use the same page mode.
