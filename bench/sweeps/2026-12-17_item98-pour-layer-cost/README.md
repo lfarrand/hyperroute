@@ -3,6 +3,9 @@
 The reference commit is `8f44be78`. Use KiCad 10.0.9 and ordinary pages on Lee's PC.
 The PC is in use. These checks give no speed result.
 
+The [latest comparison](#checks-after-the-c10-update) uses `2b7a1377` as its reference.
+The first comparison below gives the original results before C10.
+
 ## Checks
 
 1. Compare the default session with the reference session for each of the 8 demos and 21 KRT boards.
@@ -329,3 +332,56 @@ All ten cases with recovery after via removal match the C10 search counts and ex
 No board lost a connection or had a class width error.
 The local full check passed against the new demo limits. The eight checks with `tools/determinism.py` also passed.
 The eight additional connections since the first test came from C10. The standard harness removes the pours.
+
+### Separate checks with pours after C10
+
+I repeated the four runs with `--keep-pours`. The DSN bodies match the earlier inputs.
+KiCad 10.0.9 checked each board after a refill. No run added a DRC violation.
+The [list of open connections](c10-opens.jsonl) keeps all 193 pairs of endpoints from these four runs.
+Each index starts at zero in the KiCad report for that run.
+
+Both coldfire sessions match the first comparison byte for byte.
+KiCad confirmed 453 of 478 connections before the cost change and 469 after it.
+The inner share fell from 42.36% to 6.29%. The via count rose from 446 to 488.
+The router reported 478 connections in each run. All 25 and 9 open connections in KiCad were on power nets.
+
+The video control changed. C10 used 32 searches and 1,278,632 expansions after via removal.
+The control now closes `/TVG7`. The session with the option on still matches the first test byte for byte.
+
+| Measure on video | Cost off | Cost on |
+|---|---:|---:|
+| Connections that KiCad confirmed | 1,204/1,345 | 1,327/1,345 |
+| Connections that the router reported | 1,329/1,345 | 1,340/1,345 |
+| Open on GND in KiCad | 67 | 10 |
+| Open on GND in the router report | 0 | 0 |
+| Open on +5V in KiCad | 63 | 7 |
+| Open on +5V in the router report | 5 | 4 |
+| Open on signal nets in both checks | 11 | 1 |
+| Inner share | 48.76% | 10.90% |
+| Vias | 1,070 | 1,447 |
+
+| Layer on video | Cover | Cost after | Share before | Share after |
+|---|---:|---:|---:|---:|
+| top_copper | 0% | 1 | 27.25% | 42.20% |
+| In1.Cu | 95.60% | 3 | 25.04% | 5.58% |
+| In2.Cu | 93.92% | 3 | 23.72% | 5.31% |
+| B.Cu | 0% | 1 | 24.00% | 46.90% |
+
+The layer shares on both boards agree with the session lengths within 0.01 percentage point.
+The router adds the inner track lengths before it rounds the coordinates for the session.
+
+KiCad confirmed 123 more connections on video. The gain includes 113 power connections and a net gain of 10 signal connections.
+The option closed all 11 signal opens on 10 nets. One new open appeared on `/X_IRQ` at U24-11.
+The router reported no space at this pad. The physical cause remains open.
+
+With the option off, KiCad found 125 more open power connections than the router.
+With the option on, KiCad found 13 more.
+Only entry 11 has the same zone UUID at both ends in the new video run with the option on.
+The original run has two such entries. Both reports have ten open GND connections.
+
+The three additional +5V entries still start at U11-91, C26-1 and U24-38.
+The first two end at C25-1 and a via. The third now ends at a track on `top_copper`.
+The track ends at the via position from the original report, (147.6829, 112.1229) mm.
+
+The endpoint descriptions can change between imports of the same session.
+Use the KiCad counts for connectivity. The power net differences still need review.
