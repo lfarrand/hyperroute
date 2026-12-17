@@ -20,7 +20,7 @@ partial run.
 
 ## Additional checks on 17 December 2026
 
-The [results](checks.json) now include 115 of 116 checks. The
+The [results](checks.json) cover 29 boards at four settings. The
 [error list](findings.jsonl) gives the KiCad description and the affected nets
 for each new error. Each row keeps the KiCad signature. Some reports stop at
 199 track width errors or 499 clearance errors. The counts apply to the errors
@@ -40,11 +40,20 @@ seven results. The project gate rejects them.
 | Strict | 29 | 15 | 14 | 0 | 0 |
 | Standard | 29 | 15 | 2 | 12 | 3,002 |
 | Advanced | 29 | 15 | 1 | 13 | 3,348 |
-| HDI | 28 | 15 | 2 | 11 | 4,151 |
+| HDI | 29 | 15 | 2 | 12 | 4,417 |
 
-The table excludes the HDI result for `video`.
 A failure takes priority over an incomplete route.
 The 15 complete boards gave identical session bytes under all four settings.
+No tier gave another complete board that passed the original rules.
+
+The 116 checks gave 60 complete results, 19 incomplete results and 37 failures.
+Every new KiCad error involved at least one selected net.
+The selected dimensions match 5,427 clearance errors and 5,150 track width errors.
+All 190 solder mask bridges are rule breaches.
+
+On `video`, the advanced tier connected 1,456 of 1,458 connections.
+KiCad found 264 new errors. HDI connected 1,457 of 1,458 connections.
+KiCad found 67 clearance errors and 199 width errors. Each tier selected 24 nets.
 
 The retained [PR #263 files](../2026-12-16_open-connection-ledger/README.md#replay)
 supply the strict sessions and the first 28 tier results. I used the same
@@ -68,6 +77,12 @@ KiCad found 499 clearance errors, 199 track width errors and 53 solder mask
 bridges. Another worker ran a synthetic DRC check in a separate directory
 during this run. I discarded all times. The source and session checks passed.
 The result fails the original rules.
+
+During the HDI search on `video`, another worker ran a visual report test
+with KiCad DRC. That test used a separate temporary directory.
+The router process used the verified PR #263 executable.
+The DSN hash and the project files matched the original inputs.
+KiCad checked `video` after the other test finished. I discarded all times.
 
 The [replay script](replay.py) checks the source rule files and DSN data.
 It checks each new KiCad error against the dimensions for the selected nets.
@@ -114,6 +129,13 @@ expansions and searches for each board. The benchmark sessions also matched
 the recorded SHA-256 values.
 
 ## Replay
+
+Run this command from the repository root to check the recorded results.
+It needs neither KiCad nor the original work directories.
+
+```powershell
+python bench/sweeps/2026-12-17_fab-tier-checks/replay.py --verify
+```
 
 Use the [PR #263 procedure](../2026-12-16_open-connection-ledger/README.md#replay)
 to prepare the strict runs and the original KRT tier groups.

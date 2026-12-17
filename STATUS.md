@@ -1,14 +1,17 @@
 # HyperRoute: status
 
 **17 December 2026, PR description review through [#265](https://github.com/lfarrand/hyperroute/pull/265).**
-Phase X adds **172–183** to the [plan](docs/PLAN.md). Start with Glasgow’s unmatched `+3V3`
-edge and the distinction between disclosed size changes and original-rule DRC. In #263 the
+Phase X adds **172–183** to the [plan](docs/PLAN.md). The first tasks cover Glasgow’s unmatched `+3V3`
+edge and the original project rules for fabrication tiers. In #263 the
 default passed on all 29 boards. Standard and advanced fabrication tiers each failed the
 original rules on six of the 11 incomplete KRT boards tested. Both were opt-in screens.
 
 **Item 173, 17 December 2026.** [PR #268](https://github.com/lfarrand/hyperroute/pull/268)
 checks fabrication tiers against the original rules. KiCad reported 250 new errors on
-`video` with the standard tier. All 1,458 connections routed. This result fails the gate.
+`video` with the standard tier. The router connected all 1,458 connections. This result fails the gate.
+
+The [tier checks](bench/sweeps/2026-12-17_fab-tier-checks/README.md) cover all 116 results.
+No optional tier gave another complete board that passed the original rules.
 
 [PR #261](https://github.com/lfarrand/hyperroute/pull/261) closed item 88 at `405fe26a` and
 unblocked the native reader fuzz harness (145). At the final PR head (`f39bbf30`) the
@@ -22,9 +25,9 @@ The shared model must distinguish inspection from safe routing. Item 147 will us
 Gerber and drill reader. Item 150 carries item 45's outstanding independent solver comparison.
 Item 144 includes the order of the live viewer's disconnected-pad lines.
 
-The [numbered plan](docs/PLAN.md) has **183 items, 79 done, 7 in progress
-(`7, 17, 81, 82, 83, 84, 173`), 96 open (`20, 41, 89–172, 174–183`) and 1 blocked (`5`)**.
-The twelve Phase X additions are planned work. No router defaults or benchmark records changed.
+The [numbered plan](docs/PLAN.md) has **183 items, 80 done, 6 in progress
+(`7, 17, 81, 82, 83, 84`), 96 open (`20, 41, 89–172, 174–183`) and 1 blocked (`5`)**.
+Item 173 completes the first of the twelve Phase X tasks. No router defaults or benchmark records changed.
 
 **Two tools read for what could be copied, 2026-12-16, night (against `main` at `d59a3ce9`).** Lee named
 `anarthrous-eda/FYTA`, a thermal analyser for circuit boards, and `wrong-nebula/forma`, which now
@@ -318,8 +321,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. After the PR review, 104 items remain
-(`7` in progress, `96` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. After the PR review, 103 items remain
+(`6` in progress, `96` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` quality check failed on #262), and **82** (`MC10` repair integration and Track A profiling).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -330,7 +333,7 @@ The plan's section 4 gives the reasons and dependencies. After the PR review, 10
 7. Wave 7 (Phase U, the 2026-12-16 research round): **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (128 and 131 follow 127; 135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; fifteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other nine wait for nothing).
 9. Wave 9 (Phase W plus fabrication verification) covers **163**, **164**, **165**, **166**, **167**, **147**, **168**, **169**, **170** and **171**. Start 163, 164 and 171 independently. The three readers follow 164. Item 147 follows 107 and 167. Item 168 needs 163 and all three readers, 169 follows 152 and 153, and 170 follows 158 and 159.
-10. Wave 10 (Phase X) covers **172**, **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 172–175 and 180 independently. Item 176 needs 91, then 177 needs 5 and 176. Item 178 needs 89 and 175. Item 179 follows 17, 150, 177 and 178. Item 181 needs 91, item 182 needs 91, 173 and 174, and item 183 needs 127.
+10. Wave 10 (Phase X) covers **172**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 172, 174, 175 and 180 independently. Item 176 needs 91, then 177 needs 5 and 176. Item 178 needs 89 and 175. Item 179 follows 17, 150, 177 and 178. Item 181 needs 91, item 182 still needs 91 and 174, and item 183 needs 127.
 
 The completeness items (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39, 40 and 53 are done (`pc/0026`: `2,803/2,835`, `5/8` complete). Only 41 remains.
 
@@ -340,8 +343,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 - **2026-12-17, checked against `main` at `405fe26a`.** The [numbered plan](docs/PLAN.md) includes the research in PRs #260 and #265. The [93-step queue](docs/NEXT_STEPS.md) still has 80 done. Of the four open steps, `C10` is ready and `C11`, `W5` and `V1` have unmet dependencies. Five steps are in progress, three wait for Lee and one is conditional.
 - **Router fix.** [PR #264](https://github.com/lfarrand/hyperroute/pull/264) fixed the soft keep-away data race reported by ThreadSanitizer on #260. The PR reports five passing ThreadSanitizer runs and 29 unchanged default sessions. Only the targeted tests exercise the race.
-- **In progress (7 plan items, `7, 17, 81–84, 173`)**
-  - **173.** The [tier checks](bench/sweeps/2026-12-17_fab-tier-checks/README.md) compare each session with the original project rules.
+- **In progress (6 plan items, `7, 17, 81–84`)**
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
   - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
   - **81 (`MC9`).** The RND engine and parallel endgame are on `main`. [PR #262](https://github.com/lfarrand/hyperroute/pull/262) preserves all 29 default sessions. All three opt-in settings lose connections on `interf_u`, `coldfire` and `orangecrab_ext_pll`, and on synthetic `video-4x`. This fails the quality requirement. No speed claim follows.
@@ -356,7 +358,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Phase U (`127–149`) and decision 42 (`162`).** Start with exact pad-access tests on the ledger (127) and the KiCad 10.0.9 reference results (136). Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase V (`150–161`).** FYTA suggested eight thermal items. Sculta suggested four items on fabrication checks, diagnostics and repository hygiene.
   - **Phase W (`163–171`).** Footprint dissipation and the common board model can start now. The three readers share their acceptance fixtures. The remaining tasks cover headless cross-format routing, rated sinks and chassis contacts, locating fabrication defects and replaying preview actions.
-  - **Phase X (`172–183`).** Verify layer transitions and original rules, complete native routing stages, check the placement and current models against independent references, bound profiling memory, test the sequential stop rule at scale and trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
+  - **Phase X (`172, 174–183`).** Item 172 checks layer transitions. Item 174 covers native routing stages. Other items check the placement and current models against independent references. They also limit profile memory and test the sequential stop rule at scale. Item 183 traces KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
 - **Blocked (1 plan item, `5`).** `W4` awaits Lee's remaining private boards, corpus permission and independently known currents.
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.

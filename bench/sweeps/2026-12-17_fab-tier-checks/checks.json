@@ -1745,6 +1745,376 @@
   "class_width_issues": []
  },
  {
+  "board": "video",
+  "suite": "demos",
+  "source_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+  "rules_sha256": {
+   ".kicad_pro": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+  "ses_sha256": "6a2d5ef8882d1fad67b06c15a03429aa809716c2f21fa2157022374378f7b1fa",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "bba4858a3ca69ef3a70f74c3ed81a6d1b195c2451c248f7c112caef920711cd0",
+  "routed_drc_sha256": "978a32b90f0e1bddb4e2843f6f0e126fcb413450f3dbf7e130ca20774256be35",
+  "router_exit": 2,
+  "score": {
+   "connections": 1458,
+   "routed": 1457,
+   "unconnected": 1,
+   "percent": 99.93,
+   "off_board": 0
+  },
+  "errors": {
+   "clearance": 67,
+   "track_width": 199
+  },
+  "requested_tier": "hdi",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "/IRQ_SRL": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/buspci.sch/EA9": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/DQ1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/DQ5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/DQ12": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/graphic/HDOUT": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/graphic/HDREFOUT": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVG6": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVG4": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVG3": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVG1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVR5": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVR1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/TVR0": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/CSYNC-OUT": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/CLKCDA": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/BT812_WR-": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/F_PALIN": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/BE-2": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/ADR4": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/PTWR": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/PTBE-1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/ADR6": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   },
+   "/X_CLK": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ],
+    "via_diameter": [
+     889,
+     800
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
   "board": "cap_chain",
   "suite": "krt",
   "source_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
