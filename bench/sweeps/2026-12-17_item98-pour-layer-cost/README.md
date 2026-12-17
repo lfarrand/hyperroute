@@ -179,3 +179,23 @@ Each layer share agrees with the report within 0.01 percentage point.
 The standard benchmark removes the pours. It has 534 connections and uses a different input.
 
 The other 12 direct comparisons and the check on `video` with pours remain open.
+
+The first `video` run with pours left `GND` and `+5V` to the pours.
+KiCad confirmed 1,203 of 1,345 connections. It found 130 open connections on these two nets and 12 on other nets.
+It found no new DRC violation.
+
+## Test conditions
+
+The CTest build uses Python 3.15. This interpreter cannot import `pcbnew`.
+
+The native board test, the harness without SWIG and the placement tests ran without skips.
+The native test checked the DRC and the DSN on all 29 boards.
+The eight power plane tests also ran without skips.
+Each group used an exclusive lock and checked the CLI and the KiCad Python module for version 10.0.9.
+
+Windows denied replacement of a temporary file in `python_tools` on the first attempt.
+The same suite passed in a separate temporary directory. Seven of 253 tests skipped.
+
+I excluded the first group of 34 Python suites. It ran outside the lock.
+The visual report test can start KiCad DRC even when the interpreter cannot import `pcbnew`.
+The repeat of this group and the additional live tests with KiCad Python remain open.

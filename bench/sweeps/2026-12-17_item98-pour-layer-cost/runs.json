@@ -2279,6 +2279,60 @@
     "+3.3V": 4,
     "GND": 5
    }
+  },
+  {
+   "board": "video",
+   "dsn_body_sha256": "0eefe58961f0f0773d9eae42cdf61befb280f8bc5f2a7130419c2f415fd991ab",
+   "score": {
+    "connections": 1345,
+    "routed": 1203,
+    "unconnected": 142,
+    "percent": 89.44,
+    "off_board": 0
+   },
+   "new_violations": [],
+   "class_width_issues": [],
+   "copper": {
+    "tracks": 6511,
+    "track_mm": 30868.0,
+    "vias": 1068
+   },
+   "unrouted_drc": 0,
+   "routed_drc": 0,
+   "basekeep": {
+    "connections": 1345,
+    "connections_routed": 1328,
+    "expansions": 785036015,
+    "searches": 34244,
+    "workers": 17,
+    "stopped_early": false,
+    "ses_sha256": "2e54d146a6adf449ee9979378a2a7c163c543170a5d4de3b9e9925cb983f7f40"
+   },
+   "session_mm": {
+    "B.Cu": 7406.084495,
+    "In1.Cu": 7737.603316,
+    "In2.Cu": 7306.260912,
+    "top_copper": 8418.015905
+   },
+   "pour_nets": [
+    "GND",
+    "+5V"
+   ],
+   "drc_unconnected_nets": {
+    "+5V": 63,
+    "GND": 67,
+    "/buspci.sch/EA5": 1,
+    "/DQ1": 1,
+    "/graphic/HDOUT": 1,
+    "/CSYNCIN-": 1,
+    "/TVG7": 1,
+    "/CSYNC-OUT": 1,
+    "/CLKCDA": 1,
+    "/BT812_WR-": 1,
+    "/PTBE-1": 2,
+    "/X_DATA": 1,
+    "/graphic/CLK10MHz": 1
+   }
   }
  ],
  "determinism": [
