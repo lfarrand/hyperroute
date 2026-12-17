@@ -99,9 +99,195 @@
       "clearance_min_ratio": 1.0067615941861507,
       "tight_segment_share": 0.09637404580152671,
       "reference_ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6"
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "dsn_body_sha256": "16e9cfb5f63f0330b4101c05fbca3f6003808b957ef2836dde639c9d2382b8ab",
+      "candidate_ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+      "kicad_routed": 160,
+      "kicad_connections": 160,
+      "router_routed": 160,
+      "expansions": 4342918,
+      "searches": 1202,
+      "workers": 32,
+      "vias": 38,
+      "new_drc": 0,
+      "class_width_issues": 0,
+      "clearance_min_ratio": 1.0533014662324252,
+      "tight_segment_share": 0.018867924528301886,
+      "reference_ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37"
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a",
+      "candidate_ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+      "kicad_routed": 534,
+      "kicad_connections": 534,
+      "router_routed": 534,
+      "expansions": 251654514,
+      "searches": 15586,
+      "workers": 20,
+      "vias": 359,
+      "new_drc": 0,
+      "class_width_issues": 0,
+      "clearance_min_ratio": 1.0570141036336729,
+      "tight_segment_share": 0.028996865203761754,
+      "reference_ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508"
+    },
+    {
+      "board": "video",
+      "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+      "candidate_ses_sha256": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+      "kicad_routed": 1434,
+      "kicad_connections": 1458,
+      "router_routed": 1434,
+      "expansions": 1003230893,
+      "searches": 46694,
+      "workers": 17,
+      "vias": 927,
+      "new_drc": 0,
+      "class_width_issues": 0,
+      "clearance_min_ratio": 1.0177458175244807,
+      "tight_segment_share": 0.030462475768485184,
+      "reference_ses_sha256": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3"
     }
   ],
-  "synthetic": [],
-  "gates": {},
-  "determinism": []
+  "synthetic": [
+    {
+      "board": "pic_programmer-rules",
+      "dsn_body_sha256": "848fadfa1da6146b209ac6346bc64f0c7928ce2c866b31b31c31194db0fa0f7d",
+      "candidate_ses_sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+      "kicad_routed": 125,
+      "kicad_connections": 125,
+      "router_routed": 125,
+      "expansions": 5326201,
+      "searches": 1787,
+      "workers": 32,
+      "vias": 2,
+      "new_drc": 0,
+      "class_width_issues": 0,
+      "clearance_min_ratio": 1.0145,
+      "tight_segment_share": 0.07878787878787878
+    },
+    {
+      "board": "complex_hierarchy-rules",
+      "dsn_body_sha256": "cf9e6ed3d9cf2260650fe4a469e23347c8eb1fa1331d34efb620212d33f3ac19",
+      "candidate_ses_sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+      "kicad_routed": 112,
+      "kicad_connections": 112,
+      "router_routed": 112,
+      "expansions": 1095336,
+      "searches": 595,
+      "workers": 32,
+      "vias": 1,
+      "new_drc": 0,
+      "class_width_issues": 0,
+      "clearance_min_ratio": 1.0097846697478416,
+      "tight_segment_share": 0.07482993197278912
+    },
+    {
+      "board": "StickHub-rules",
+      "dsn_body_sha256": "6358ab03d446cf2e21525677fd81583c7369ae939ed270b007b55808fa62c483",
+      "candidate_ses_sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+      "kicad_routed": 217,
+      "kicad_connections": 226,
+      "router_routed": 217,
+      "expansions": 7580273,
+      "searches": 4347,
+      "workers": 32,
+      "vias": 51,
+      "new_drc": 0,
+      "class_width_issues": 0,
+      "clearance_min_ratio": 1.0094676044111053,
+      "tight_segment_share": 0.08239700374531835
+    }
+  ],
+  "gates": {
+    "default": [
+      "ecc83-pp",
+      "complex_hierarchy",
+      "pic_programmer",
+      "StickHub",
+      "interf_u",
+      "pic_programmer-rules",
+      "complex_hierarchy-rules",
+      "StickHub-rules"
+    ],
+    "full": [
+      "ecc83-pp",
+      "complex_hierarchy",
+      "pic_programmer",
+      "StickHub",
+      "interf_u",
+      "multichannel_mixer-unrouted",
+      "kit-dev-coldfire-xilinx_5213",
+      "video"
+    ]
+  },
+  "determinism": [
+    {
+      "board": "ecc83-pp",
+      "ok": true,
+      "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "connections_routed": 20,
+      "expansions": 51955,
+      "searches": 35
+    },
+    {
+      "board": "complex_hierarchy",
+      "ok": true,
+      "sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+      "connections_routed": 112,
+      "expansions": 1029658,
+      "searches": 551
+    },
+    {
+      "board": "pic_programmer",
+      "ok": true,
+      "sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+      "connections_routed": 125,
+      "expansions": 3247439,
+      "searches": 1047
+    },
+    {
+      "board": "StickHub",
+      "ok": true,
+      "sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+      "connections_routed": 222,
+      "expansions": 8840897,
+      "searches": 3906
+    },
+    {
+      "board": "interf_u",
+      "ok": true,
+      "sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+      "connections_routed": 198,
+      "expansions": 32889047,
+      "searches": 6062
+    },
+    {
+      "board": "pic_programmer-rules",
+      "ok": true,
+      "sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+      "connections_routed": 125,
+      "expansions": 5326201,
+      "searches": 1787
+    },
+    {
+      "board": "complex_hierarchy-rules",
+      "ok": true,
+      "sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+      "connections_routed": 112,
+      "expansions": 1095336,
+      "searches": 595
+    },
+    {
+      "board": "StickHub-rules",
+      "ok": true,
+      "sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+      "connections_routed": 217,
+      "expansions": 7580273,
+      "searches": 4347
+    }
+  ]
 }

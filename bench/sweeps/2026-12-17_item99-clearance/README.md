@@ -48,6 +48,14 @@ For each board, the check compares the DSN body and session hashes with that ref
 It also checks the connection counts, vias and expansions against `pc/0027` or `krt-boards/0020`.
 KiCad 10.0.9 checks each new result against the stripped board.
 
+The default gate and the full gate passed again. The eight demos matched all eight reference sessions.
+KiCad counted 2,805 of 2,835 connections with zero new DRC violations.
+The `video` result kept both connections that item 41 added. It had 1,434 of 1,458 connections and 927 vias.
+
+The determinism check passed again on five demos and the three synthetic rule variants.
+It used two runs with 32 threads and one run with one thread.
+The session hashes, expansion counts and search counts agreed in each case.
+
 ## Original comparison of the default routes
 
 The [comparison](comparison.json) covers all eight demos and all 21 KRT boards.
