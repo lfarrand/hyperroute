@@ -20,7 +20,7 @@ partial run.
 
 ## Additional checks on 17 December 2026
 
-The [results](checks.json) now include 114 of 116 checks. The
+The [results](checks.json) now include 115 of 116 checks. The
 [error list](findings.jsonl) gives the KiCad description and the affected nets
 for each new error. Each row keeps the KiCad signature. Some reports stop at
 199 track width errors or 499 clearance errors. The counts apply to the errors
@@ -40,10 +40,10 @@ seven results. The project gate rejects them.
 | Strict | 29 | 15 | 14 | 0 | 0 |
 | Standard | 29 | 15 | 2 | 12 | 3,002 |
 | Advanced | 29 | 15 | 1 | 13 | 3,348 |
-| HDI | 27 | 15 | 2 | 10 | 3,400 |
+| HDI | 28 | 15 | 2 | 11 | 4,151 |
 
-The table excludes the HDI results for `haasoscope_pro_max_test` and
-`video`. A failure takes priority over an incomplete route.
+The table excludes the HDI result for `video`.
+A failure takes priority over an incomplete route.
 The 15 complete boards gave identical session bytes under all four settings.
 
 The retained [PR #263 files](../2026-12-16_open-connection-ledger/README.md#replay)
@@ -62,6 +62,12 @@ The HDI run on `ulx3s` used the same DSN data as the strict run.
 It finished without a timeout after 9,990,622,689 expansions. It connected 752
 of 827 connections. KiCad found 401 clearance errors and 199 track width errors.
 All 600 errors match dimensions on the 75 selected nets. The result fails.
+
+The HDI run on `haasoscope_pro_max_test` connected 483 of 544 connections.
+KiCad found 499 clearance errors, 199 track width errors and 53 solder mask
+bridges. Another worker ran a synthetic DRC check in a separate directory
+during this run. I discarded all times. The source and session checks passed.
+The result fails the original rules.
 
 The [replay script](replay.py) checks the source rule files and DSN data.
 It checks each new KiCad error against the dimensions for the selected nets.
@@ -92,3 +98,59 @@ width, endpoints and drill diameter. KiCad gave different error lists.
 The first report contains 90 clearance errors and 60 solder mask bridges.
 The repeat contains 85 clearance errors and 62 bridges. Both reports contain
 199 track width errors. Both results fail.
+
+## Replay
+
+Use the [PR #263 procedure](../2026-12-16_open-connection-ledger/README.md#replay)
+to prepare the strict runs and the original KRT tier groups.
+Keep the original `out-demos`, `out-krt` and `krt-screen-fab-<tier>` directories together.
+Set `$O` to their parent directory.
+Set `$W` to a separate work directory.
+Set `$R` to the item 173 executable.
+Use PowerShell from the repository root.
+
+```powershell
+$KP = 'C:/Program Files/KiCad/10.0/bin/python.exe'
+$E = 'bench/sweeps/2026-12-17_fab-tier-checks'
+$D = 'C:/Program Files/KiCad/10.0/share/kicad/demos'
+$K = 'bench/corpus/krt'
+$common = @('--explain-unrouted', '--route-timeout', '3600')
+python tools/hidden.py 'C:/Program Files/KiCad/10.0/bin/kicad-cli.exe' version
+python tools/hidden.py $KP -c 'import pcbnew; print(pcbnew.GetBuildVersion())'
+```
+
+Check that both versions are 10.0.9.
+Run one group at a time under the shared PC lock.
+Use each of `standard`, `advanced` and `hdi` for `$tier`.
+The first command checks the 15 complete boards.
+The second command checks the three incomplete demos.
+
+```powershell
+python tools/hidden.py $KP "$E/replay.py" $O $W --tier $tier --router $R
+$out = "$W/$tier-demos"
+$boards = @("$D/stickhub/StickHub.kicad_pcb", "$D/interf_u/interf_u.kicad_pcb", "$D/video/video.kicad_pcb")
+python tools/hidden.py $KP tools/bench.py --router "$O/build/hyperroute.exe" @common --out $out --json "$out/bench.json" @boards -- --fab-tier $tier
+```
+
+Run the same benchmark with these values for the five additional KRT boards.
+For smaller groups, use a unique suffix after `hdi-` in the output path.
+
+```powershell
+$tier = 'hdi'
+$out = "$W/hdi-krt"
+$boards = 'watchy','rp2350_fpga_eensy_prePlane','orangecrab_ext_pll','ulx3s','haasoscope_pro_max_test' | ForEach-Object { "$K/$_.kicad_pcb" }
+python tools/hidden.py $KP tools/bench.py --router "$O/build/hyperroute.exe" @common --out $out --json "$out/bench.json" @boards -- --fab-tier $tier
+```
+
+Use the item 173 executable for the two controls.
+Keep both exit codes.
+
+```powershell
+$out = "$W/smoke-watchy"
+python tools/hidden.py $KP tools/bench.py --router $R @common --out $out --json "$out/bench.json" "$K/watchy.kicad_pcb" -- --fab-tier hdi
+$LASTEXITCODE | Set-Content "$out/bench.exit"
+$out = "$W/smoke-ecc83-pp"
+python tools/hidden.py $KP tools/bench.py --router $R @common --out $out --json "$out/bench.json" "$D/ecc83/ecc83-pp.kicad_pcb" -- --strict-sizes
+$LASTEXITCODE | Set-Content "$out/bench.exit"
+python "$E/replay.py" $O $W --dest "$W/results"
+```

@@ -7477,6 +7477,1271 @@
   "class_width_issues": []
  },
  {
+  "board": "haasoscope_pro_max_test",
+  "suite": "krt",
+  "source_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+  "rules_sha256": {
+   ".kicad_pro": null,
+   ".kicad_dru": null
+  },
+  "dsn_body_sha256": "087cb9fa8a48f7873390c32ac70c93f225dc4280d12182ea6bc06cd71ca417b8",
+  "ses_sha256": "0dc11fa7d4d8713cea99f5b9f2777cdbefdcb7eeeb852746d20042cdaa73fbe9",
+  "reused_strict_drc": false,
+  "baseline_drc_sha256": "0494517836bcd9d9d4c84bd9c4c251b78f12b52614eaafb4f2be13c15a1183b0",
+  "routed_drc_sha256": "1bb8f887c83819964ed8a0f6175ccef6d878c9245b9077e7025b83b55695e597",
+  "router_exit": 2,
+  "score": {
+   "connections": 544,
+   "routed": 483,
+   "unconnected": 61,
+   "percent": 88.79,
+   "off_board": 0
+  },
+  "errors": {
+   "clearance": 499,
+   "track_width": 199,
+   "solder_mask_bridge": 53
+  },
+  "requested_tier": "hdi",
+  "original_kicad_drc": "failed",
+  "routing_rules": "disclosed",
+  "verdict": "drc-failed",
+  "exit_code": 3,
+  "changes_um": {
+   "/fpga_ddr/VDD1": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_ddr/VDD2": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_ddr/VDDQ": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_21)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-~{RD})": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-GPIO1)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_5)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_19)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-CLK)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-GPIO0)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_0)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_25)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_24)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_15)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_23)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_9)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_11)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-BE_0)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_17)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-~{RXF})": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_30)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-BE_1)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_26)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-~{SIWU})": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U2A-DATA_3)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ0_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ13_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ1_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ1_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ15_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ2_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ11_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQS0_c_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ6_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ8_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ3_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQS0_t_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DMI0_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQS1_c_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ4_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ7_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ10_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-CS0_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ14_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ2_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DMI1_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQS0_t_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQS1_c_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1A-DQ5_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "GND": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U3E-DDR_CAL)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-ODT_CA_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-ODT_CA_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-RESET_n)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-CA4_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-CA0_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-CA2_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-CS0_B)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "Net-(U1B-CK_c_A)": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_1_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_1_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_1_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_3_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_2_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_8_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_2_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_8_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_10_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_5_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_2_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_10_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_3_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_4_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_13_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_7_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_10_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_11_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_10_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_13_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_12_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_11_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_6_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_2_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_12_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_10_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx_top_clkin2_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_6_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_8_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_9_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_8_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_2_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx_top_clkin1_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_1_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_10_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_5_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_10_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_9_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_4_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_12_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_11_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_11_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx_top_clkin4_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_9_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_4_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_8_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_2_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_8_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_4_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_5_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_5_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx_top_clkin2_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_6_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_13_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_7_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_6_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_12_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_9_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_11_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx4_5_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx1_6_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_13_N": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx3_7_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   },
+   "/fpga_adc/lvds_rx2_6_P": {
+    "width": [
+     200,
+     75
+    ],
+    "clearance": [
+     200,
+     75
+    ]
+   }
+  },
+  "class_width_issues": []
+ },
+ {
   "board": "lvds_converter_dualclk",
   "suite": "krt",
   "source_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
