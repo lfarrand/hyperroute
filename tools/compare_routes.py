@@ -31,9 +31,7 @@ A and B are the same board routed by two routers (for example the `*.routed.kica
 board is: the comparison itself never needs KiCad. `explain` groups the unrouted connections of
 a hyperroute `--report` written with `--explain-unrouted` by cause.
 
-Reading a `.kicad_pcb` uses KiCad's SWIG module (`pcbnew`), in `load_board` only. KiCad is
-removing that module: plan item 18 has to move `load_board` to the IPC API or to a reader of the
-board file. Everything else here works on the plain data `load_board` returns.
+The Python reader finds direct copper contacts. KiCad CLI supplies the independent open count.
 Lengths are millimetres, in KiCad's orientation (y down; `--explain-unrouted` prints y up).
 """
 import argparse
@@ -819,69 +817,54 @@ def _median(values):
 # Reading boards. Only load_board touches KiCad.
 # ---------------------------------------------------------------------------------------------
 
-def load_board(path):  # pragma: no cover - needs KiCad; exercised by the runs in docs/BENCHMARKS.md
-    """Read a routed .kicad_pcb with KiCad's SWIG module. Plan item 18 replaces this function."""
-    import pcbnew
-    board = pcbnew.LoadBoard(path)
-    board.BuildConnectivity()
-    conn = board.GetConnectivity()
-    copper = [l for l in board.GetEnabledLayers().CuStack()]
-    names = [board.GetLayerName(l) for l in copper]
+def load_board(path):
+    """Read the copper graph, with one vertex per pad, via or track."""
+    import kicad_noswig as ns
+    counts = ns.read_for_scoring(path)
+    board = counts["board"]
+    names = board["canonical_to_dsn"]
     mm = 1e-6
     nets, ids = {}, {}
 
-    def net_of(it):
-        name = it.GetNetname()
-        return nets.setdefault(name, {"pads": [], "tracks": [], "vias": [], "links": []}) if name else None
+    def add(obj, kind, row):
+        net = nets.setdefault(obj["net"], {"pads": [], "tracks": [], "vias": [], "links": []})
+        ids[id(obj)] = kind[0] + str(len(net[kind]))
+        net[kind].append(row)
 
-    for fp in sorted(board.GetFootprints(), key=lambda f: (f.GetReference(), f.GetPosition().x, f.GetPosition().y)):
-        for pad in sorted(fp.Pads(), key=lambda p: (p.GetNumber(), p.GetPosition().x, p.GetPosition().y)):
-            net = net_of(pad)
-            if net is None:
+    for fp in sorted(board["footprints"], key=lambda f: (f["ref"], f["pos_nm"])):
+        for pad in sorted(fp["pads"], key=lambda p: (p["number"], p["pos_nm"])):
+            if not pad["net"] or not pad["cu_layers"]:
                 continue
-            p, box = pad.GetPosition(), pad.GetBoundingBox()
-            ids[pad.m_Uuid.AsString()] = (pad.GetNetname(), f"p{len(net['pads'])}")
-            net["pads"].append({"ref": fp.GetReference(), "pin": pad.GetNumber(), "x": p.x * mm, "y": p.y * mm,
-                                "layers": [n for l, n in zip(copper, names) if pad.IsOnLayer(l)],
-                                "w": box.GetWidth() * mm, "h": box.GetHeight() * mm})
-    tracks = list(board.GetTracks())
-    for t in tracks:
-        net = net_of(t)
-        if net is None:
+            x, y = pad["pos_nm"]
+            x1, y1, x2, y2 = pad["shape"]["bbox"]
+            add(pad, "pads", {"ref": fp["ref"], "pin": pad["number"], "x": x * mm, "y": y * mm,
+                              "layers": [names[l] for l in board["copper_canonical"] if l in pad["cu_layers"]],
+                              "w": (x2 - x1) * mm, "h": (y2 - y1) * mm})
+    for via in board["vias"]:
+        if via["net"]:
+            x, y = via["pos_nm"]
+            add(via, "vias", {"x": x * mm, "y": y * mm, "layers": [names[l] for l in ns.via_layers(board, via)],
+                              "diameter": via["size_nm"] * mm, "drill": via["drill_nm"] * mm})
+    for track in board["tracks"]:
+        if not track["net"]:
             continue
-        if t.GetClass() == "PCB_VIA":
-            p = t.GetPosition()
-            v_copper = [l for l in copper if t.IsOnLayer(l)]
-            ids[t.m_Uuid.AsString()] = (t.GetNetname(), f"v{len(net['vias'])}")
-            net["vias"].append({"x": p.x * mm, "y": p.y * mm, "layers": [n for l, n in zip(copper, names) if t.IsOnLayer(l)],
-                                "diameter": t.GetWidth(v_copper[0] if v_copper else copper[0]) * mm, "drill": t.GetDrillValue() * mm})
-        else:
-            s, e = t.GetStart(), t.GetEnd()
-            ids[t.m_Uuid.AsString()] = (t.GetNetname(), f"t{len(net['tracks'])}")
-            row = {"layer": board.GetLayerName(t.GetLayer()), "x1": s.x * mm, "y1": s.y * mm,
-                   "x2": e.x * mm, "y2": e.y * mm, "width": t.GetWidth() * mm, "length": t.GetLength() * mm}
-            if t.GetClass() == "PCB_ARC":
-                m = t.GetMid()
-                row["mid"] = [m.x * mm, m.y * mm]
-            net["tracks"].append(row)
-    links = set()
-    # Tracks and vias with what they touch, then pads that touch each other with no track between.
-    for it in tracks + [pad for fp in board.GetFootprints() for pad in fp.Pads()]:
-        me = ids.get(it.m_Uuid.AsString())
-        if me is None:
-            continue
-        touching = list(conn.GetConnectedPads(it))
-        if it.GetClass() != "PAD":
-            touching += list(conn.GetConnectedTracks(it))
-        for other in touching:
-            you = ids.get(other.m_Uuid.AsString())
-            if you is not None and you[0] == me[0] and you[1] != me[1]:
-                links.add((me[0],) + tuple(sorted((me[1], you[1]))))
-    for name, x, y in sorted(links):
+        x1, y1 = track["start_nm"]
+        x2, y2 = track["end_nm"]
+        row = {"layer": names[track["layer"]], "x1": x1 * mm, "y1": y1 * mm,
+               "x2": x2 * mm, "y2": y2 * mm, "width": track["width_nm"] * mm}
+        if track["kind"] == "arc":
+            row["mid"] = [v * mm for v in track["mid_nm"]]
+        row["length"] = track_len(row)
+        add(track, "tracks", row)
+    links = []
+    ns.pad_components(board, links=links)
+    pairs = {(a["net"], *sorted((ids[id(a)], ids[id(b)]))) for a, b in links}
+    for name, x, y in sorted(pairs):
         nets[name]["links"].append([x, y])
-    zone_nets = sorted({z.GetNetname() for z in board.Zones() if not z.GetIsRuleArea() and z.GetNetname()})
-    return {"board": os.path.splitext(os.path.basename(path))[0], "layers": names, "zone_nets": zone_nets,
-            "kicad_unconnected": conn.GetUnconnectedCount(False), "nets": nets}
+    zones = sorted({z["net"] for z in board["zones"] if not z["is_rule_area"] and z["net"]})
+    return {"board": os.path.splitext(os.path.basename(path))[0],
+            "layers": [names[layer] for layer in board["copper_canonical"]], "zone_nets": zones,
+            "kicad_unconnected": counts["unconnected_all"], "nets": nets}
 
 
 def read_board(path):
