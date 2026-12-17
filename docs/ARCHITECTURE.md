@@ -672,7 +672,18 @@ The router checks the old and new stamp areas against each candidate's original 
 A change in a window can open a path even if the candidate passes the clearance check.
 The router discards that result and retries the net at its turn.
 It also waits until that turn for a net with a soft keep-away rule, which can read distant copper.
-The deferral count includes these discarded results. The second chance uses its own waves for incomplete nets.
+The deferral count includes these discarded results.
+
+The parallel second chance uses the same batch boundaries as the wide-batch router.
+Each hard pass starts with all incomplete nets. Each penalised pass takes up to 16 nets at a time.
+Soft keep-away partners use separate batches.
+The router divides each batch into spatial waves. All waves in the batch use the same copper.
+
+The router commits the results in the original batch order.
+It checks the clearance of each candidate against the copper that it has already accepted.
+A conflict with an earlier result can require another search.
+The router can keep a clean part of the route and retry the incomplete net.
+The budget limits the penalised batches and their retries.
 
 No-sharing reroutes check the new route's vertices against other nets' stamps; the clash
 check looks the other way, at other nets' vertices near the new route. Where a vertex's
