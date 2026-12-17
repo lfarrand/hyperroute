@@ -33,7 +33,8 @@
   "qfn_underpad_coupling",
   "sonde_u",
   "splitflap_driver",
-  "video"
+  "video",
+  "glasgow_revC"
  ],
  "cold-planner": [
   {
@@ -171,6 +172,65 @@
    },
    "ses_sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
    "dsn_body_sha256": "6358ab03d446cf2e21525677fd81583c7369ae939ed270b007b55808fa62c483"
+  }
+ ],
+ "glasgow-control": [
+  {
+   "board": "glasgow_revC",
+   "connections": 811,
+   "routed": 742,
+   "new_violations": 0,
+   "vias": 278,
+   "workers": 8,
+   "expansions": 240400536,
+   "searches": 37499,
+   "open_by_net": {
+    "/SCL": 1,
+    "/SDA": 1,
+    "+3V3": 5,
+    "/IO_Banks/U5": 1,
+    "/CLKREF": 1,
+    "/RD": 1,
+    "/WR": 1,
+    "/CLKIF": 1,
+    "/D2": 1,
+    "/D3": 1,
+    "/D6": 1,
+    "/FLAGB": 1,
+    "/~{ALERT}": 1,
+    "/OE": 1,
+    "/FLAGD": 1,
+    "/LED_ACT": 1,
+    "/IO_Banks/U2": 1,
+    "/IO_Banks/DB3": 1,
+    "/IO_Banks/VIOB": 1,
+    "/IO_Banks/IO_Buffer_B/X1": 1,
+    "/IO_Banks/DB1": 1,
+    "/IO_Banks/DA5": 1,
+    "/IO_Banks/DA2": 1,
+    "/IO_Banks/QA7": 1,
+    "/IO_Banks/QA4": 1,
+    "/IO_Banks/Z1_N": 1,
+    "/IO_Banks/Z1_P": 1,
+    "/GNDPLL1": 2,
+    "/VCCPLL1": 3,
+    "/IO_Banks/DA0": 1,
+    "/IO_Banks/DA1": 1,
+    "/IO_Banks/QB1": 1,
+    "/IO_Banks/Z4_N": 1,
+    "+1V2": 15,
+    "/IO_Banks/Z5_N": 1,
+    "/IO_Banks/VIO_AUX": 4,
+    "/IO_Banks/U3": 1,
+    "/IO_Banks/QB4": 1,
+    "/IO_Banks/Z7_P": 1,
+    "/IO_Banks/U1": 1,
+    "/IO_Banks/DB2": 1,
+    "/VCCPLL0": 3,
+    "/IO_Banks/IO_Buffer_B/Y2": 1
+   },
+   "ses_sha256": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad",
+   "dsn_body_sha256": "7a83e5646957ef104bf96d61d31f1690f4ee9f67a34926f6332483b8571ac086"
   }
  ],
  "det-default-demo": {

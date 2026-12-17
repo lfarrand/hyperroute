@@ -195,8 +195,13 @@ The default ledger includes the extra searches for the explanations.
 | Option | KiCad routed | Open | Vias | Expansions | New DRC |
 |---|---:|---:|---:|---:|---:|
 | Default in the ledger | 742 | 69 | 278 | 240400536 | 0 |
+| Default at `3ba1c772` | 742 | 69 | 278 | 240400536 | 0 |
 | Lanes in the ledger | 731 | 80 | 318 | 226738771 | 0 |
 | Lanes at `3ba1c772` | 731 | 80 | 318 | 226738771 | 0 |
+
+I repeated the [default control](gates.json) with the same router, project rules and eight threads.
+Only the lane option changed between the two router commands.
+The DSN content matched. The default session, expansion count and open counts by net matched the default ledger.
 
 The two lane sessions have the same SHA-256. The open counts agree on every net.
 U30 has a pitch of 0.8 mm. The planner rejected its incomplete pattern.
@@ -299,7 +304,7 @@ These gates omit `--explain-unrouted`. Compare expansion counts only for the sam
 
 The controls for coldfire, `interf_u` and `tigard` used the same harness as the candidate.
 The merge at `6bd1e648` includes the harness changes at `28987340`.
-I used that harness for the other 15 original lane controls.
+I used that harness for the other 15 original lane controls and the Glasgow default control.
 The router executables and the DSN content stayed the same across the harness change.
 
 I also checked the 58 saved DRC reports with the new harness.
