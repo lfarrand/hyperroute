@@ -375,6 +375,72 @@ TEST_CASE("escape lanes: regular 6x6 BGA on 4L and 6L stackups", "[escape_lanes]
     check_all_routed_connected(b6, r6);
 }
 
+TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted partial via", "[escape_lanes][via_spans]") {
+    BgaFixtureSpec spec;
+    spec.n = 4;
+    spec.pitch_um = 500;
+    spec.pad_dia_um = 300;
+    spec.width_um = 80;
+    spec.clearance_um = 70;
+    spec.via_dia_um = 500;  // A through via cannot fit between the four balls.
+    spec.via_drill_um = 250;
+    spec.swap_bus_pairs = false;
+    Board b = read_dsn(make_bga_dsn(spec));
+    REQUIRE(b.vias.size() == 1);
+    ViaPadstack small;
+    small.name = "Via[0-1]_150:75_um";
+    small.kind = ViaKind::Micro;
+    small.layer_from = small.top = 0;
+    small.layer_to = small.bot = 1;
+    small.diameter = 150;
+    small.drill = 75;
+    b.vias.push_back(small);
+
+    RouterOptions opt;
+    opt.escape_lanes = true;
+    opt.grid_um = 50;
+    opt.hole_clearance_um = 70;
+    opt.hole_to_hole_um = 100;
+    opt.threads = 1;
+    CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias == 0);
+    opt.allow_partial_vias = true;
+    SECTION("A microvia can reach the first inner layer") {
+        b.vias.back().kind = ViaKind::Micro;
+    }
+    SECTION("A blind via can also reach the first inner layer") {
+        b.vias.back().kind = ViaKind::Blind;
+    }
+    Board blocked = b;
+    DrillPairRule rule;
+    rule.kind = b.vias.back().kind;
+    rule.layer_from = 0;
+    rule.layer_to = 1;
+    rule.min_drill_um = 80;
+    blocked.via_span_rules.enforce_drill_pairs = true;
+    blocked.via_span_rules.drill_pairs.push_back(rule);
+    CHECK(plan_directional_escape_lanes(blocked, opt).report.escape_vias == 0);
+
+    const auto plan = plan_directional_escape_lanes(b, opt);
+    REQUIRE(plan.report.escape_vias > 0);
+    for (const auto& lane : plan.lanes) {
+        if (!lane.has_via) continue;
+        CHECK(lane.via_padstack == 1);
+        CHECK(lane.escape_layer == 1);
+    }
+
+    const RouteResult one = route_board(b, opt);
+    CHECK(one.escape_lanes.pads_escaped > 0);
+    CHECK(one.escape_lanes.pads_used == 0);  // No fixed stub can supply a terminal.
+    CHECK(one.partial_vias_placed > 0);
+    CHECK(one.connections_routed == 16);
+    CHECK(verify_routes(b, one, opt).empty());
+    check_all_routed_connected(b, one);
+    opt.threads = 8;
+    const RouteResult many = route_board(b, opt);
+    CHECK(many.expansions == one.expansions);
+    CHECK(render_ses(b, many) == render_ses(b, one));
+}
+
 TEST_CASE("escape lanes: 16-bit multi-row connector ordered bus fan-out reduces inversions", "[escape_lanes]") {
     SECTION("SMD 2x8 scrambled bus connector") {
         BackplaneSpec spec;

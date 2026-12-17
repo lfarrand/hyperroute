@@ -50,6 +50,12 @@ struct EscapeLaneRegionReport {
     int bus_inversions_before = 0;
     int bus_inversions_after = 0;
     std::vector<int> layers_used;
+
+    // On fine-pitch arrays the search can move each proposed lane.
+    bool negotiable() const {
+        return kind == EscapeRegionKind::BgaArray && pitch_x_um > 0 && pitch_x_um <= 500.0 &&
+               pitch_y_um > 0 && pitch_y_um <= 500.0;
+    }
 };
 
 // Aggregate summary emitted in RouteResult::escape_lanes and --report JSON when

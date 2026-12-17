@@ -1388,7 +1388,7 @@ bool build_via_lane_candidate(const Board& board, const GridPad& gp, const std::
 // directional inner-layer corridors, and optional topology-first ordered exits.
 void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::vector<PadPlace>& places,
                      const DetectedRegion& reg, const EscapeLaneConfig& cfg, LaneLedger& ledger,
-                     EscapeLaneRegionReport& rrep, const CancelToken& cancel) {
+                     EscapeLaneRegionReport& rrep, const CancelToken& cancel, bool partial_vias) {
     int ch_steps = 1;
     double ch_um = 0.0;
     if (!compute_channel_pitch(reg, gr, ch_steps, ch_um)) {
@@ -1506,7 +1506,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
             for (std::size_t ti = 0; ti < tasks.size(); ++ti) {
                 if (cancel.stopped()) return;
                 const BgaTask& task = tasks[ti];
-                const GridPad& gp = *task.gp;
+                GridPad gp = *task.gp;
                 const int corr_base = horiz ? to_gy(gr, gp.pos.y) : to_gx(gr, gp.pos.x);
                 const int want_exit_t = ordered_exits ? ordered_slot_t[gp.pad_index] : corr_base;
                 const int rank = ordered_exits ? ordered_rank[gp.pad_index] : static_cast<int>(ti);
@@ -1566,20 +1566,31 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                 if (gp.pad_layer < 0) continue;
 
                 // Candidate escape layers: inner/other signal layers first, rotated by ring depth.
-                // If the net has no via padstack (e.g. single-layer board), leave `esc_layers` empty
-                // so interior balls fall through cleanly to Step 4's zero-via same-layer corridor.
-                std::vector<int> esc_layers;
-                if (gp.via_padstack >= 0) {
+                // Without a legal span, try a corridor on the same layer in step 4.
+                std::vector<std::pair<int, int>> exits;
+                auto add_exits = [&](int ps) {
                     for (int l : pref_layers)
-                        if (l != gp.pad_layer && via_allows(board, gp.via_padstack, gp.net, gp.pad_layer, l))
-                            esc_layers.push_back(l);
+                        if (l != gp.pad_layer && via_allows(board, ps, gp.net, gp.pad_layer, l))
+                            exits.emplace_back(l, ps);
+                };
+                // Try a permitted partial span before the assigned through via. Do not
+                // use a through via from a different net class.
+                if (partial_vias) {
+                    for (std::size_t ps = 0; ps < board.vias.size(); ++ps) {
+                        const auto& via = board.vias[ps];
+                        if (via.kind == ViaKind::Through || static_cast<int>(ps) == gp.via_padstack ||
+                            !std::isfinite(via.diameter) || via.diameter <= 0 ||
+                            !std::isfinite(via.drill) || via.drill <= 0)
+                            continue;
+                        add_exits(static_cast<int>(ps));
+                    }
                 }
+                if (gp.via_padstack >= 0) add_exits(gp.via_padstack);
 
                 // Rotate layer preference by ring depth so consecutive rings naturally spread across layers.
-                if (!esc_layers.empty()) {
-                    const std::size_t rot = static_cast<std::size_t>(std::max(0, task.ring - 1)) % esc_layers.size();
-                    std::rotate(esc_layers.begin(), esc_layers.begin() + static_cast<std::ptrdiff_t>(rot),
-                                esc_layers.end());
+                if (!exits.empty()) {
+                    const std::size_t rot = static_cast<std::size_t>(std::max(0, task.ring - 1)) % exits.size();
+                    std::rotate(exits.begin(), exits.begin() + static_cast<std::ptrdiff_t>(rot), exits.end());
                 }
 
                 // Build candidate dogbone via grid positions: quadrant-symmetric midpoint first,
@@ -1599,7 +1610,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                 const int jog_l = safe_clamp_interior(
                     static_cast<int64_t>(bnd_l[side]) + dir * (static_cast<int64_t>(task.ring) * ch64), dim_l);
 
-                for (std::size_t qi = 0; qi < quad_signs.size() && !placed && !esc_layers.empty(); ++qi) {
+                for (std::size_t qi = 0; qi < quad_signs.size() && !placed && !exits.empty(); ++qi) {
                     if (cancel.stopped()) return;
                     const Vec2 du = reg.axis_u * (0.5 * quad_signs[qi].first * reg.pitch_x);
                     const Vec2 dv = reg.axis_v * (0.5 * quad_signs[qi].second * reg.pitch_y);
@@ -1614,8 +1625,9 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                         const int vy = base_vy + off[1];
                         if (!in_grid(gr, vx, vy)) continue;
 
-                        for (int el : esc_layers) {
+                        for (const auto& [el, ps] : exits) {
                             if (placed) break;
+                            gp.via_padstack = ps;
                             for (int64_t lat : lat_offs) {
                                 if (placed) break;
                                 const int64_t corr64 = static_cast<int64_t>(corr_base) + lat;
@@ -2297,7 +2309,8 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
 
         const std::size_t before = ledger.size();
         if (reg.kind == EscapeRegionKind::BgaArray) {
-            plan_bga_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel);
+            plan_bga_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel,
+                            rrep.negotiable() && opt_with_margin.allow_partial_vias);
         } else {
             plan_connector_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel);
         }
@@ -2310,7 +2323,7 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
         else ++plan.report.regions_connector;
 
         const int region_escaped = static_cast<int>(ledger.lanes().size() - before);
-        if (region_escaped > 0 && 2 * region_escaped < reg.pads_routable) {
+        if (!rrep.negotiable() && region_escaped > 0 && 2 * region_escaped < reg.pads_routable) {
             // A region where fewer than half of its routable pads found a legal escape lane is
             // better left to the router: partial frozen lanes only fence its other pins in.
             ledger.rollback(before);
