@@ -1539,8 +1539,7 @@ def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, compact_ne
     for row in bench_rows:
         board = row["board"]
         status, err = execution_status_from_bench_row(row)
-        pours = bool(row.get("pour_nets"))
-        refill_routed = pours or row.get("router_kind") == "template-pcb"
+        refill_baseline, refill_routed = rt.replay_refill(row)
 
         stripped = os.path.join(artifacts_dir, board + ".kicad_pcb")
         routed = os.path.join(artifacts_dir, board + ".routed.kicad_pcb")
@@ -1566,7 +1565,7 @@ def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, compact_ne
             board_name=board,
             baseline_drc_path=base_drc_path if os.path.exists(base_drc_path) else None,
             routed_drc_path=routed_drc_path if os.path.exists(routed_drc_path) else None,
-            refill_baseline=pours,
+            refill_baseline=refill_baseline,
             refill_routed=refill_routed,
             execution_status=status,
             execution_error=err,

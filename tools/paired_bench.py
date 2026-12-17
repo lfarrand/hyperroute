@@ -62,7 +62,7 @@ import ab_bench  # noqa: E402
 import bench  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 
-SCHEMA_VERSION = 2  # v1 DRC checkpoints could have ignored an explicit refill override.
+SCHEMA_VERSION = 2  # Version 1 did not apply the refill option to DRC.
 
 RESUMABLE_MODES = ("paired", "correctness")
 ALWAYS_FRESH_MODES = ("timing", "determinism")
@@ -442,11 +442,10 @@ def make_verification_mode(
         raise ValueError(f"unsupported verify mode {verify!r}; expected one of {VERIFY_MODES}")
     if route_timeout is not None and (isinstance(route_timeout, bool) or route_timeout <= 0):
         raise ValueError(f"route_timeout must be positive or None, got {route_timeout!r}")
-    refill_val = bool(keep_pours) if refill is None else bool(refill)
     return {
         "verify": verify,
         "keep_pours": bool(keep_pours),
-        "refill": refill_val,
+        "refill": None if refill is None else bool(refill),
         "explain_unrouted": bool(explain_unrouted),
         "route_timeout": None if route_timeout is None else float(route_timeout),
     }
@@ -582,6 +581,7 @@ def canonicalize_arm_result(arm_record):
         "connections_routed": arm_record.get("connections_routed"),
         "stopped_early": arm_record.get("stopped_early"),
         "score": arm_record.get("score"),
+        **{k: arm_record[k] for k in ("refill_baseline", "refill_routed") if k in arm_record},
         "new_violations": (
             sorted(
                 arm_record["new_violations"],
@@ -1001,6 +1001,8 @@ def _default_arm_runner(
             "connections_routed": router_rep.get("connections_routed"),
             "stopped_early": router_rep.get("stopped_early"),
             "score": res.get("score"),
+            "refill_baseline": res.get("refill_baseline"),
+            "refill_routed": res.get("refill_routed"),
             "new_violations": res.get("new_violations"),
             "copper": res.get("copper"),
             "error": err,

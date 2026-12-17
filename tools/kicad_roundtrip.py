@@ -1921,9 +1921,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
               "stages": stages}
     t_stage = time.perf_counter()
     refill_baseline = keep_pours if refill is None else refill
-    # A board-writing router can add pours under different rules. By default recheck
-    # those with the project's rules even when the baseline had its pours stripped.
+    # A router can add pours under different rules. Check these pours with the project rules by default.
     refill_routed = (keep_pours or kind == "template-pcb") if refill is None else refill
+    result.update(refill_baseline=refill_baseline, refill_routed=refill_routed)
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=refill_baseline)
     stages["baseline_drc"] = round(time.perf_counter() - t_stage, 3)
     result["unrouted_baseline"] = baseline
@@ -1984,6 +1984,13 @@ def round_trip_share(stages):
     return (total - stages["route"]) / total if total > 0 else None
 
 
+def replay_refill(row):
+    """Use the old defaults only for results without refill data."""
+    pours = bool(row.get("pour_nets"))
+    return (row.get("refill_baseline", pours),
+            row.get("refill_routed", pours or row.get("router_kind") == "template-pcb"))
+
+
 def rescore(rows):
     """Recompute score and copper figures of `run` results from the boards they left on disk
     (for results written before a scoring change). Rows without a routed board are kept as is."""
@@ -1994,9 +2001,7 @@ def rescore(rows):
         stripped = r["unrouted_baseline"]["report"][:-len(".unrouted.drc.json")] + ".kicad_pcb"
         if not (os.path.exists(routed) and os.path.exists(stripped)):
             continue
-        pours = bool(r.get("pour_nets"))
-        r["score"], r["off_board"] = scored(stripped, routed, pours, pours or r.get("router_kind") == "template-pcb",
-                                            r.get("router"))
+        r["score"], r["off_board"] = scored(stripped, routed, *replay_refill(r), report=r.get("router"))
         r["copper"] = copper_stats(routed)
     return rows
 

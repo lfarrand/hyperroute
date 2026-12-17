@@ -366,7 +366,7 @@ class TestKeyInputsAndDiffs(unittest.TestCase):
         self.assertEqual(vm, {
             "verify": "drc",
             "keep_pours": True,
-            "refill": True,
+            "refill": None,
             "explain_unrouted": True,
             "route_timeout": 60.0,
         })

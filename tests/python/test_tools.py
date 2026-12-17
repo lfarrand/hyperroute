@@ -461,11 +461,38 @@ class RunPipeline(unittest.TestCase):
                       route_timeout=timeout, refill=refill)
 
     def test_explicit_refill_controls_both_drc_and_scoring(self):
+        import connectivity_score as cs
+
         for enabled in (False, True):
-            self.run_mode("ok", keep_pours=not enabled, refill=enabled)
+            row = self.run_mode("ok", keep_pours=not enabled, refill=enabled)
             expected = [("b.kicad_pcb", enabled), ("b.routed.kicad_pcb", enabled)]
             self.assertEqual(self.drc_refills[-2:], expected)
             self.assertEqual(self.refills[-3:], expected + [("b.kicad_pcb", False)])  # original, as saved
+            kr.rescore([row])
+            self.assertEqual(self.refills[-2:], expected)
+            with mock.patch.object(cs, "score_kicad_pair", side_effect=RuntimeError("stop")) as replay:
+                with self.assertRaisesRegex(RuntimeError, "stop"):
+                    cs.score_bench_run([row], self.out)
+            self.assertIs(replay.call_args.kwargs["refill_baseline"], enabled)
+            self.assertIs(replay.call_args.kwargs["refill_routed"], enabled)
+        self.assertEqual(kr.replay_refill({"router_kind": "template-pcb"}), (False, True))
+
+    def test_paired_board_template_keeps_all_three_refill_modes(self):
+        import paired_bench as pb
+
+        template = f"{sys.executable} {self.script} {{pcb}} {{pcb_out}} ok"
+        board = dict(board="b", dsn_path="b.dsn", pcb_path="/boards/b.kicad_pcb",
+                     derived_project_rules=[], explicit_rule_args=[])
+        cfg = dict(pb.prepare_arm_configs([("template", template, [])])[0], arm_key="template")
+        keys = set()
+        for flag, expected in ((None, (False, True)), (False, (False, False)), (True, (True, True))):
+            mode = pb.make_verification_mode(verify="drc", refill=flag)
+            keys.add(pb.sha256_canonical(mode))
+            result, _ = pb._default_arm_runner(board, cfg, self.out, mode)
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(kr.replay_refill(result), expected)
+            self.assertEqual(tuple(v for _, v in self.drc_refills[-2:]), expected)
+        self.assertEqual(len(keys), 3)
 
     def test_success_is_scored_by_kicad(self):
         r = self.run_mode("ok", keep_pours=True)
@@ -3723,6 +3750,113 @@ class History(unittest.TestCase):
 class TestABBench(unittest.TestCase):
     """Plan item 35: cross-platform interleaved A/B harness (tools/ab_bench.py)."""
 
+    def test_m2_large_pages_need_full_coverage_for_all_eligible_blocks(self):
+        check = ab_bench._check_pages
+        check({"requested": False, "status": "off"}, False)
+        array = dict(name="grid", blocks=2, large_blocks=1, bytes=4300, large_bytes=4096, refused=0)
+        pages = dict(requested=True, status="ok", page_bytes=4096, bytes=4300, large_bytes=4096,
+                     arrays=[array], events=[dict(bytes=4096, large_granted=True)], first_refusal=None)
+        check(pages, True)
+        with self.assertRaises(ValueError):
+            check(pages, False)
+        for bad in (None, {}, dict(pages, status="unsupported"), dict(pages, first_refusal={}),
+                    {k: v for k, v in pages.items() if k != "first_refusal"},
+                    dict(pages, events=[]), dict(pages, events=[dict(bytes=4096, large_granted=False)]),
+                    dict(pages, page_bytes=0), dict(pages, arrays=[{}]), dict(pages, arrays=None),
+                    dict(pages, arrays=[dict(array, refused=1)]),
+                    dict(pages, arrays=[dict(array, bytes=8192)], bytes=8192)):
+            with self.subTest(pages=bad), self.assertRaises(ValueError):
+                check(bad, True)
+
+    def test_m2_power_and_sleep_checks(self):
+        plan = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+        values = " 0x0 0xffffffff 0x1 0x00000000 0x0000abcd"
+        sleep = (plan + "\n29f6c1db-86da-48c5-9fdb-f2b67b1f44da" + values
+                 + "\n9d7815a6-7ee4-497e-8888-515a05f02364" + values)
+        kernel = mock.Mock()
+        def ac(ptr):
+            ptr._obj[0] = 1
+            return True
+
+        def memory(ptr, size):
+            info = ptr._obj
+            info.physical, info.commit, info.page_size = 10, 5, 4096
+            return True
+
+        kernel.GetSystemPowerStatus.side_effect = ac
+        kernel.K32GetPerformanceInfo.side_effect = memory
+        kernel.GetTickCount64.return_value = 1000
+        kernel.QueryUnbiasedInterruptTime.side_effect = lambda ptr: setattr(ptr._obj, "value", 10**7) or True
+        kernel.SetThreadExecutionState.return_value = 0x80000000
+        with mock.patch.object(ab_bench, "_win_kernel32", return_value=kernel), \
+                mock.patch.object(ab_bench, "_command_text") as command, mock.patch.object(os, "name", "nt"):
+            command.side_effect = [plan, sleep]
+            self.assertTrue(ab_bench._power_state()["ac"])
+            self.assertEqual(ab_bench._memory_state()["commit_fraction"], 0.5)
+            self.assertEqual(ab_bench._clocks()[1], 1)
+            for bad in (["unknown"], [plan, ""], [plan, sleep.replace("0x00000000", "0x1")],
+                        [plan, sleep.split("9d7815a6")[0]]):
+                command.side_effect = bad
+                with self.assertRaises(ValueError):
+                    ab_bench._power_state()
+            kernel.GetSystemPowerStatus.side_effect = None
+            command.side_effect = [plan, sleep]
+            with self.assertRaisesRegex(ValueError, "AC power"):
+                ab_bench._power_state()
+            command.side_effect = ['"other.exe","1"', '"CL.exe","2"', ""]
+            ab_bench._check_slot(["hr.exe"])
+            for _ in range(2):
+                with self.assertRaises(ValueError):
+                    ab_bench._check_slot([])
+            with mock.patch.object(ab_bench, "_power_state", side_effect=[{"plan": 1}, {"plan": 2}]):
+                with self.assertRaisesRegex(ValueError, "changed"), ab_bench._timing_guard({}):
+                    pass
+            self.assertEqual(kernel.SetThreadExecutionState.call_args_list,
+                             [mock.call(0x80000001), mock.call(0x80000000)])
+            with mock.patch.object(ab_bench, "_clocks", return_value=(10, 7)):
+                with self.assertRaisesRegex(ValueError, "Sleep"):
+                    ab_bench._drift((0, 0))
+
+    def test_m2_rejects_mixed_modes_and_bad_warmup(self):
+        with tempfile.TemporaryDirectory() as d:
+            variants = [("A", "hr", []), ("B", "hr", ["--large-pages"])]
+            boards = [("test", "test.dsn", [])]
+            with self.assertRaisesRegex(ValueError, "same page mode"):
+                ab_bench.run_benchmark(variants, boards, 3, d)
+            with self.assertRaisesRegex(ValueError, "Warm-up failed"):
+                ab_bench.run_benchmark(variants[:1], boards, 3, d, warmup=1,
+                                       runner=lambda *args: (1, 0, 0, "error"))
+            for flags in (["--warmup", "-1"], ["--idle", "--warmup", "0"], ["--idle", "--rounds", "2"]):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    ab_bench.main(flags)
+
+    def test_m2_invalidates_results_after_a_power_change(self):
+        with tempfile.TemporaryDirectory() as d:
+            dsn = os.path.join(d, "test.dsn")
+            with open(dsn, "w") as f:
+                f.write("(pcb test)")
+            row = {"wall_s": 1, "session_sha256": "abc", "expansions": 1, "connections_routed": 1}
+            kernel = mock.Mock()
+            with mock.patch.object(ab_bench, "_win_kernel32", return_value=kernel), \
+                    mock.patch.object(ab_bench, "_power_state", side_effect=[{"plan": 1}, {"plan": 2}]), \
+                    mock.patch.object(ab_bench, "_check_slot") as slot, \
+                    mock.patch.object(ab_bench, "_clocks", return_value=(10, 10)), \
+                    mock.patch.object(ab_bench, "run_once", side_effect=lambda v, *a, **kw: dict(
+                        row, board="test", variant=v, wall_s=1 if v == "a" else 2)) as run, \
+                    mock.patch.object(os, "name", "nt"), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                rc = ab_bench.main(["--variant", "a=hr", "--variant", "b=hr", "--idle", "--warmup", "2",
+                                    "--out", d, "--machine", "test", dsn], runner=mock.Mock())
+            self.assertEqual(rc, 1)
+            self.assertEqual(run.call_count, 10)
+            self.assertEqual(slot.call_count, 20)
+            with open(os.path.join(d, "summary.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual(len(data["runs"]), 6)
+            self.assertFalse(data["timing"]["valid"])
+            self.assertIn("changed", data["failures"][0])
+            self.assertIsNone(data["boards"]["test"]["comparisons"]["b"]["ratio"])
+
     def test_rotation_gives_every_variant_every_position(self):
         vs = ["a", "b", "c"]
         seen_pos = {v: set() for v in vs}
@@ -4128,7 +4262,7 @@ class TestABBench(unittest.TestCase):
             summary_json = os.path.join(d, "summary.json")
 
             call_order = []
-            timings = {"t1": [10.0, 11.0, 12.0], "t4": [5.0, 6.0, 7.0]}
+            timings = {"t1": [99.0, 10.0, 11.0, 12.0], "t4": [99.0, 5.0, 6.0, 7.0]}
             idx = {"t1": 0, "t4": 0}
 
             def fake_runner(cmd, timeout):
@@ -4149,13 +4283,15 @@ class TestABBench(unittest.TestCase):
                 return 2, w, w * 0.9, ""
 
             buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
+            with contextlib.redirect_stdout(buf), \
+                    mock.patch.object(ab_bench, "_timing_guard", return_value=contextlib.nullcontext()), \
+                    mock.patch.object(ab_bench, "_check_slot"):
                 rc = ab_bench.main(["--router", "fake-hr", "--threads", "1,4", "--dsn-dir", dsn_dir,
                                     "--rules-json", rules_file, "--rounds", "3", "--out", out_dir,
                                     "--json", summary_json, "--idle"], runner=fake_runner)
             self.assertEqual(rc, 0)
             # Round 1: t1, t4; Round 2: t4, t1; Round 3: t1, t4.
-            self.assertEqual(call_order, ["t1", "t4", "t4", "t1", "t1", "t4"])
+            self.assertEqual(call_order, ["t1", "t4", "t1", "t4", "t4", "t1", "t1", "t4"])
             with open(summary_json, encoding="utf-8") as f:
                 data = json.load(f)
             self.assertEqual(data["machine_state"], "idle")
@@ -4213,10 +4349,10 @@ class TestABBench(unittest.TestCase):
                 return rc, out.getvalue(), err.getvalue()
             same = ["--variant", "a=hr", "--variant", "b=hr", dsn]
             apart = ["--variant", "a=hr", "--variant", "b=hr::--other", dsn]
-            # Nine times slower in one or two rounds is still not a verdict; in three it is.
-            for rounds, verdict in (("1", "not resolved"), ("2", "not resolved"), ("3", "slower")):
+            # A shared PC cannot supply a speed verdict.
+            for rounds in ("1", "2", "3"):
                 rc, out, err = run(apart + ["--rounds", rounds])
-                self.assertIn("0.11x (%s)" % verdict, out)
+                self.assertIn("- (not resolved)", out)
                 self.assertIn("| DIFF | DIFF |", out)
                 self.assertEqual(rc, 0, "differing output fails the run only when asked to")
                 self.assertIn("differs: demo: the variants' sessions differ", err)
@@ -4634,6 +4770,27 @@ class TestABBench(unittest.TestCase):
         self.assertEqual(audit["worker_checks"], 1)
         self.assertAlmostEqual(audit["main_cpu_s"], 3.5)
 
+        topo = {"l3_caches": [{"mask": 0xffff0000}, {"mask": 0xffff}]}
+        self.assertEqual(ab_bench._ccd_masks(0xffffffff, topo), [0xffff, 0xffff0000])
+        self.assertEqual(ab_bench._ccd_masks(0xffff, topo), [])
+        self.assertEqual(ab_bench._ccd_masks(7, {"l3_caches": [{"mask": 3}, {"mask": 6}]}), [])
+        for main, worker, expected in ((0xffff, 0xffff0000, 0), (0xffff0000, 0xffff, 1),
+                                      (0xffff, 0xff, 1)):
+            kernel = FakeKernel({10: 0xffffffff, 11: worker}, [[(555, 10)], [(555, 10), (555, 11)]])
+            audit = {}
+            def resume(k, pid):
+                kernel.thread_masks[10] = main
+            with mock.patch.object(ab_bench.os, "name", "nt"), \
+                    mock.patch.object(ab_bench, "_win_kernel32", return_value=kernel), \
+                    mock.patch.object(ab_bench, "query_windows_cpu_topology", return_value=topo), \
+                    mock.patch.object(ab_bench, "windows_job_process", make_job([None, 0])), \
+                    mock.patch.object(ab_bench.kicad_roundtrip, "_resume_windows_child", resume), \
+                    mock.patch.object(ab_bench, "_win_process_cpu_seconds", return_value=4.0):
+                rc, _, _, _ = ab_bench.run_process(["hr"], timeout=10, pin_main_cpu=20, audit_out=audit)
+            self.assertEqual(rc, expected)
+            self.assertFalse(audit["worker_all_full"])
+            self.assertEqual(audit["main_masks"], [hex(main)])
+
         # 2. Worker affinity audit failure (worker restricted to non-full mask)
         fk_bad_w = FakeKernel(
             thread_masks={10: 0xFFFFFFFF, 11: 0x100000},
@@ -4642,6 +4799,7 @@ class TestABBench(unittest.TestCase):
         audit2 = {}
         with mock.patch.object(ab_bench.os, "name", "nt"), \
                 mock.patch.object(ab_bench, "_win_kernel32", return_value=fk_bad_w), \
+                mock.patch.object(ab_bench, "query_windows_cpu_topology", return_value={"l3_caches": []}), \
                 mock.patch.object(ab_bench, "windows_job_process", make_job([None, 0])), \
                 mock.patch.object(ab_bench.kicad_roundtrip, "_resume_windows_child", lambda k, p: None), \
                 mock.patch.object(ab_bench, "_win_process_cpu_seconds", return_value=2.0):
