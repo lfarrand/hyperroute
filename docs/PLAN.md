@@ -7365,6 +7365,10 @@ routed loss, `0` new DRC, and `1t == 8t == 16t` determinism (or closes with reco
 It checks exact clearance and physical connectivity at SES resolution before each commit.
 A synthetic case with five blockers gains the last connection. A keepout prevents the gain in the second case.
 Both cases give the same session with one and four threads.
+Lee specified KiCad 10.0.9 for all new checks on 17 December 2026.
+The [first two boards](../bench/sweeps/2026-12-17_mc10-conflict-repair/README.md) show a gain on `StickHub`.
+The new pass closes `/U7D-`, which increases the count from 222 to 223 of 226.
+The full check remains open.
 Track A needs an exclusive PC slot. Only an IBS result above 25% DRAM stalls permits an AMAC prototype.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Track B is a library that nothing calls: `conflict_sat` is used only by `src/conflict_sat.cpp`, its header and two test files, and `src/router_repair.cpp` does not include it. No Track B evidence is under `bench/sweeps/`. What remains: wire Track B into repair behind an option, with 29-board DRC and PC evidence, and all of Track A.
@@ -7395,12 +7399,12 @@ deterministic CP-SAT repair can find joint legal re-routings.
 
 **Tests.** Exclusive-PC uProf IBS counter report and M2 A/B (`AMAC` vs `16t` vs `32t` SMT, `29/29`
 bit-identity) for Track A; synthetic coupled-conflict fixtures, `copper_connected()`,
-`verify_routes()`, `1t == Nt` determinism, and KiCad 10.0.8 DRC across all 29 boards for Track B.
+`verify_routes()`, `1t == Nt` determinism, and KiCad 10.0.9 DRC across all 29 boards for Track B.
 
 **Kill criterion.** Track A: AMAC must beat **both** sequential `16t` and `32t` SMT end-to-end
 with `29/29` bit-identity (otherwise close NO-GO, or close immediately if IBS DRAM stalls `<= 25%`).
 Track B: CP-SAT / UNSAT-core repair must close stubborn coupled opens on benchmark boards with `0`
-new KiCad 10.0.8 DRC and strict `1t == Nt` determinism within a bounded search budget.
+new KiCad 10.0.9 DRC and strict `1t == Nt` determinism within a bounded search budget.
 
 **Done when.** Both Track A (kept AMAC or IBS-backed NO-GO) and Track B (kept certified conflict
 repair or recorded NO-GO) are verified on Lee's PC with full evidence filed under `bench/sweeps/`.

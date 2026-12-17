@@ -1,0 +1,97 @@
+# Item 82, MC10 Track B
+
+The first two boards passed the KiCad 10.0.9 checks.
+The router gained one connection on `StickHub` and kept the original session on `interf_u`.
+The 29-board check remains open.
+
+## StickHub
+
+The eight-thread control without the option reproduced the ledger session.
+The control had two open connections on `+1V8`, one on `/U3D-` and one on `/U7D-`.
+Joint repair closed `/U7D-`. KiCad confirmed 223 of 226 connections, up from 222.
+KiCad found no new DRC violations.
+
+The solver tried three zones, 59 candidates and 15 minimal UNSAT cores.
+One assignment passed the exact checks.
+The final session has different copper on `+3.3V`, `+5V`, `/D+`, `/U7D+`, `/U7D-` and `GND`.
+The router also smooths copper after joint repair.
+These six differences describe the final session.
+
+The pass used 724,626 fine A* expansions.
+The control used 8,840,897 expansions. The run with joint repair used 9,565,523.
+One and eight threads gave the same session and work counts.
+
+## Local tests
+
+The synthetic six-net case with five blockers gains the last connection, from 15 to 16.
+The second case adds a keepout. The solver leaves the original session intact.
+Both cases pass `verify_routes()` and `copper_connected()` on complete nets.
+One and four threads give the same session, expansion count and solver counters.
+Two more tests cover cancellation and a zone with fewer than five nets.
+
+All 21 focused cases passed 677 assertions.
+The focused LLVM run covered 205 of the 213 changed executable lines in the four C++ source files.
+
+## Method
+
+The test used commit `92543c15aa6ca78e576049b1f598a57251b2a783` on top of `8f44be78`.
+AMD Clang 24.0.0 built the Release executable with `-O3 -DNDEBUG -ffp-contract=off`.
+The PC ran Windows 11 Pro on a Ryzen 9 9950X3D2 with 16 cores and 32 hardware threads.
+
+The PC used the High performance power plan. The PC was in use. The router used ordinary pages. These results give no speed comparison.
+
+KiCad CLI and the Python module `pcbnew` both used version 10.0.9.
+The test used the eight demo boards from that version and the 21 boards in the [KRT corpus](../../corpus/krt/README.md).
+Each board kept its project rules.
+The test used the same binary for each thread count.
+
+The [results](results.json) contain the board scores, the solver counters and the SHA-256 hashes.
+Each DSN and both DRC reports must specify KiCad 10.0.9.
+The DSN hash excludes the first line because that line contains the export path.
+The SES hash includes every byte.
+
+The `baseline_*` fields refer to the [16 December ledger](../2026-12-16_open-connection-ledger/README.md).
+That ledger used KiCad 10.0.9.
+A different DSN hash prevents a direct comparison with that record.
+
+The router counts a commit only after the solver and the exact checks accept a complete assignment.
+The `gained` value counts new connections in that assignment.
+The `score` object gives the KiCad result after import.
+The `one` object gives the single-thread replay.
+The replay checks the SES hash, connection count, searches, expansions and solver counters.
+The optional `control` object gives an eight-thread run on the same DSN without `--conflict-repair`.
+
+## Reproduction
+
+Use the KiCad 10.0.9 Python interpreter.
+Put the same version of `kicad-cli` first on the search path.
+Run these commands separately from the repository root.
+Replace `ROUTER` with the path to the executable.
+
+```text
+python tools/bench.py --router ROUTER --out demos --json demos.json --demos -- --threads 8 --conflict-repair
+python tools/bench.py --router ROUTER --out krt --json krt.json --boards bench/corpus/krt -- --threads 8 --conflict-repair
+```
+
+Use this command for each DSN file.
+Replace `BOARD.dsn` with the path to that file.
+The full determinism command repeats the eight-thread run.
+
+```text
+python tools/determinism.py --router ROUTER --threads 8 --project-rules BOARD.dsn -- --conflict-repair
+```
+
+## Limits
+
+A minimal UNSAT core applies only to the candidates in the zone.
+The solver cannot prove that a board has no other legal route.
+The default keeps joint repair off.
+Track A still needs an exclusive PC slot for the AMD uProf IBS measurements.
+
+## Earlier screen
+
+The [two-board screen](screen-10.0.8.json) used KiCad 10.0.8 before Lee specified 10.0.9.
+The solver made no commit on either board.
+On `StickHub`, the DSN files have different pad geometry.
+One 400 × 600 µm pad has a 50.19 µm corner radius in 10.0.8. The radius in 10.0.9 is 50 µm.
+The qualification results exclude this screen.

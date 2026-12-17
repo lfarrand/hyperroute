@@ -1,0 +1,189 @@
+{
+  "commit": "92543c15aa6ca78e576049b1f598a57251b2a783",
+  "binary_sha256": "724b848d99c120f05c656f86b83bd3c8c95dd58d0dc556690349fcbd6341972c",
+  "kicad": "10.0.9",
+  "compiler": "AMD Clang 24.0.0, -O3 -DNDEBUG -ffp-contract=off",
+  "host": "Windows 11 Pro, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, in use",
+  "pages": "ordinary",
+  "power_plan": "High performance, AC sleep and hibernate disabled",
+  "ledger": "2026-12-16_open-connection-ledger",
+  "options": [
+    "--conflict-repair",
+    "--threads",
+    "8"
+  ],
+  "boards": [
+    {
+      "board": "interf_u",
+      "suite": "demos",
+      "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
+      "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+      "score": {
+        "connections": 200,
+        "routed": 198,
+        "unconnected": 2,
+        "percent": 99.0,
+        "off_board": 0
+      },
+      "new_violations": [],
+      "open_not_reported": [],
+      "copper": {
+        "tracks": 1048,
+        "track_mm": 4697.7,
+        "vias": 86
+      },
+      "class_width_issues": [],
+      "router_exit": 2,
+      "drc": {
+        "violations": 0,
+        "violation_types": {},
+        "unconnected": 2,
+        "unconnected_nets": {
+          "/PC-A5": 1,
+          "/DONE": 1
+        }
+      },
+      "router": {
+        "workers": 8,
+        "connections": 200,
+        "connections_routed": 198,
+        "searches": 6208,
+        "expansions": 34477904,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 2,
+          "zones": 1,
+          "candidates": 21,
+          "cores": 4,
+          "decisions": 11,
+          "expansions": 1572785,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      },
+      "baseline_routed": 198,
+      "baseline_dsn_match": true,
+      "baseline_ses_match": true,
+      "one": {
+        "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+        "workers": 1,
+        "connections": 200,
+        "connections_routed": 198,
+        "searches": 6208,
+        "expansions": 34477904,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 2,
+          "zones": 1,
+          "candidates": 21,
+          "cores": 4,
+          "decisions": 11,
+          "expansions": 1572785,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      },
+      "control": {
+        "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+        "workers": 8,
+        "connections": 200,
+        "connections_routed": 198,
+        "searches": 6062,
+        "expansions": 32889047,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "ses_match": true
+      }
+    },
+    {
+      "board": "StickHub",
+      "suite": "demos",
+      "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+      "ses_sha256": "ac533819c68fd8453e9917911ca64bd015493932ca51820647fe71040a16ba8b",
+      "score": {
+        "connections": 226,
+        "routed": 223,
+        "unconnected": 3,
+        "percent": 98.67,
+        "off_board": 0
+      },
+      "new_violations": [],
+      "open_not_reported": [],
+      "copper": {
+        "tracks": 568,
+        "track_mm": 528.3,
+        "vias": 51
+      },
+      "class_width_issues": [],
+      "router_exit": 2,
+      "drc": {
+        "violations": 0,
+        "violation_types": {},
+        "unconnected": 3,
+        "unconnected_nets": {
+          "/U3D-": 1,
+          "+1V8": 2
+        }
+      },
+      "router": {
+        "workers": 8,
+        "connections": 226,
+        "connections_routed": 223,
+        "searches": 4056,
+        "expansions": 9565523,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 3,
+          "zones": 3,
+          "candidates": 59,
+          "cores": 15,
+          "decisions": 88,
+          "expansions": 724626,
+          "rejected": 0,
+          "commits": 1,
+          "gained": 1
+        }
+      },
+      "baseline_routed": 222,
+      "baseline_dsn_match": true,
+      "baseline_ses_match": false,
+      "one": {
+        "ses_sha256": "ac533819c68fd8453e9917911ca64bd015493932ca51820647fe71040a16ba8b",
+        "workers": 1,
+        "connections": 226,
+        "connections_routed": 223,
+        "searches": 4056,
+        "expansions": 9565523,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 3,
+          "zones": 3,
+          "candidates": 59,
+          "cores": 15,
+          "decisions": 88,
+          "expansions": 724626,
+          "rejected": 0,
+          "commits": 1,
+          "gained": 1
+        }
+      },
+      "control": {
+        "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+        "workers": 8,
+        "connections": 226,
+        "connections_routed": 222,
+        "searches": 3906,
+        "expansions": 8840897,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "ses_match": false
+      }
+    }
+  ]
+}
