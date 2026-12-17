@@ -83,6 +83,25 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK_THAT(cli({"--input", "a.kicad_pcb", "--output", "b.ses"}).err, ContainsSubstring("not the .kicad_pcb"));
 }
 
+TEST_CASE("cli: self-check and the default yield limit keep the same session", "[cli][item91]") {
+    TempDir d;
+    const auto input = d.file("board.dsn", good_dsn());
+    const auto session = d.at("board.ses");
+    const auto report = d.at("board.json");
+    REQUIRE(cli({"--input", input, "--output", session}).code == kExitOk);
+    const auto original = read_file(session);
+    const Run r = cli({"--input", input, "--output", session, "--report", report,
+                       "--self-check", "--yield-stop-exp", "40000000"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+    CHECK(read_file(session) == original);
+    CHECK_THAT(read_file(report), ContainsSubstring("\"self_check\""));
+    CHECK_THAT(read_file(report), ContainsSubstring("\"failures\": 0"));
+    for (const char* bad : {"-1", "1.5", "10abc", "9223372036854775808", ""})
+        CHECK(cli({"--input", input, "--output", session, "--yield-stop-exp", bad}).code == kExitUsage);
+    CHECK(read_file(session) == original);
+}
+
 TEST_CASE("cli: never overwrites its input", "[cli]") {
     TempDir d;
     std::string ses = d.file("board.ses", "(session x)");
