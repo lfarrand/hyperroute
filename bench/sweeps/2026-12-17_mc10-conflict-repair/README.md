@@ -1,7 +1,8 @@
 # Item 82, MC10 Track B
 
-The first seven boards passed the KiCad 10.0.9 checks.
-The router gained one connection on `StickHub` and kept the original sessions on six boards.
+The first 16 boards passed the KiCad 10.0.9 checks.
+One and eight threads gave the same session and work counts on all 16.
+The router gained one connection on `StickHub` and kept the other 15 sessions.
 The 29-board check remains open.
 
 ## StickHub
@@ -29,14 +30,19 @@ Both cases pass `verify_routes()` and `copper_connected()` on complete nets.
 One and four threads give the same session, expansion count and solver counters.
 Two more tests cover cancellation and a zone with fewer than five nets.
 
-All 21 focused cases passed 677 assertions.
-The focused LLVM run covered 205 of the 213 changed executable lines in the four C++ source files.
+A separate test simulates a via contact that the grid count misses.
+The export still sees the full connection.
+The router skips the complete target and uses its export count when it acts as a neighbor.
+The test checks the solver counters against the original run.
+
+All 22 focused cases passed 710 assertions.
+CTest passed all 1,017 entries. The Python suites reported 86 internal skips.
+The focused LLVM run covered 207 of the 213 changed executable lines in the four C++ source files.
 
 ## Method
 
-The test used commit `92543c15aa6ca78e576049b1f598a57251b2a783` on top of `8f44be78`.
-The merge of `5e76d9db` changed only documents.
-The source, headers, tools and CMake configuration still match the test commit.
+The test used commit `f96953920095273d768ae31511eec7e71a891f0e` with `5e76d9db` as the main branch reference.
+The worker checked the executable hash before and after each group.
 AMD Clang 24.0.0 built the Release executable with `-O3 -DNDEBUG -ffp-contract=off`.
 The PC ran Windows 11 Pro on a Ryzen 9 9950X3D2 with 16 cores and 32 hardware threads.
 
