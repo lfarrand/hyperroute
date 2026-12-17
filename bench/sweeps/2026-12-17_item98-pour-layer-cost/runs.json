@@ -1899,7 +1899,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 879,
+    "connections_routed": 811,
+    "expansions": 221818923,
+    "searches": 37282,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad"
+   },
+   "default": {
+    "connections": 879,
+    "connections_routed": 811,
+    "expansions": 221818923,
+    "searches": 37282,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad"
+   }
   },
   {
    "board": "haasoscope_pro_max_test",
@@ -2089,7 +2107,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 740,
+    "connections_routed": 552,
+    "expansions": 248571365,
+    "searches": 18961,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "3309b8d3655252ed67e8a984f305ad9e19228394f06a731fb868900b62f765f3"
+   },
+   "default": {
+    "connections": 740,
+    "connections_routed": 552,
+    "expansions": 248571365,
+    "searches": 18961,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "3309b8d3655252ed67e8a984f305ad9e19228394f06a731fb868900b62f765f3"
+   }
   },
   {
    "board": "ulx3s",
