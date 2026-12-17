@@ -3,12 +3,12 @@
 The [PR #263 screen](../2026-12-16_open-connection-ledger/README.md) used the
 11 incomplete KRT boards. Six failed the original KiCad checks in each arm.
 
-| Tier | Clearance | Track width | Solder-mask bridge | Total new errors |
+| Tier | Clearance | Track width | Solder-mask bridge | New error entries |
 |---|---:|---:|---:|---:|
 | standard | 1,450 | 1,194 | 34 | 2,678 |
 | advanced | 1,783 | 1,194 | 43 | 3,020 |
 
-Those errors count even when the affected net appears in the disclosure.
+Each entry counts even when the affected net appears in the disclosure.
 The strict baseline is the stripped board with its original project and
 custom rules. Compare the errors after the session import into a copy.
 Use the dimensions on the **selected** nets only. A candidate in a discarded
@@ -22,20 +22,43 @@ partial run.
 
 The [results](checks.json) cover 29 boards at four settings. The
 [error list](findings.jsonl) gives the KiCad description and the affected nets
-for each new error. Each row keeps the KiCad signature. Some reports stop at
-199 track width errors or 499 clearance errors. The counts apply to the errors
-that KiCad reported.
+for each new error entry.
+
+### How to read the counts
+
+The counts include repeated KiCad entries. A signature contains the error
+type and the sorted item UUIDs. The benchmark compares signatures only within
+one board and one tier. Each baseline entry cancels one entry with the same
+signature in the new report. The benchmark keeps every additional occurrence.
+
+The reports contain 10,767 new entries with 9,710 distinct signatures.
+KiCad repeated 243 clearance signatures. Those signatures account for
+1,300 entries, of which 1,057 repeat an earlier entry.
+Neither count gives the number of distinct physical defects.
+
+KiCad limits its reports. Some reports stop at 199 track width entries or
+499 clearance entries. The counts apply only to the entries that KiCad reported.
+A repeated entry or a report limit cannot change a failure to a pass.
+
+| Tier | New entries | Distinct signatures | Repeated entries | New entries on `video` | Distinct signatures on `video` |
+|---|---:|---:|---:|---:|---:|
+| Strict | 0 | 0 | 0 | 0 | 0 |
+| Standard | 3,002 | 2,672 | 330 | 250 | 241 |
+| Advanced | 3,348 | 2,992 | 356 | 264 | 262 |
+| HDI | 4,417 | 4,046 | 371 | 266 | 257 |
+
+### Results under the original rules
 
 The strict run gave 15 complete boards and 14 incomplete boards. KiCad found
 no new errors on the 29 boards. On `video`, the standard tier connected
-1,458 of 1,458 connections. KiCad found 199 track width errors and 51 clearance
-errors on that result.
+1,458 of 1,458 connections. KiCad reported 199 track width entries and
+51 clearance entries on that result.
 
 Three standard results and four advanced results failed the separate class
 width check on the `fb_t2q_*` boards. KiCad gave no new DRC errors on those
 seven results. The project gate rejects them.
 
-| Tier | Boards | Complete and clean | Incomplete | Failed | New KiCad errors |
+| Tier | Boards | Complete and clean | Incomplete | Failed | New KiCad error entries |
 |---|---:|---:|---:|---:|---:|
 | Strict | 29 | 15 | 14 | 0 | 0 |
 | Standard | 29 | 15 | 2 | 12 | 3,002 |
@@ -47,13 +70,13 @@ The 15 complete boards gave identical session bytes under all four settings.
 No tier gave another complete board that passed the original rules.
 
 The 116 checks gave 60 complete results, 19 incomplete results and 37 failures.
-Every new KiCad error involved at least one selected net.
-The selected dimensions match 5,427 clearance errors and 5,150 track width errors.
-All 190 solder mask bridges are rule breaches.
+Every new KiCad entry involved at least one selected net.
+The selected dimensions match 5,427 clearance entries and 5,150 track width entries.
+The other 190 entries identify solder mask bridges. Each bridge breaks a rule.
 
 On `video`, the advanced tier connected 1,456 of 1,458 connections.
-KiCad found 264 new errors. HDI connected 1,457 of 1,458 connections.
-KiCad found 67 clearance errors and 199 width errors. Each tier selected 24 nets.
+KiCad reported 264 new entries. HDI connected 1,457 of 1,458 connections.
+KiCad reported 67 clearance entries and 199 width entries. Each tier selected 24 nets.
 
 The retained [PR #263 files](../2026-12-16_open-connection-ledger/README.md#replay)
 supply the strict sessions and the first 28 tier results. I used the same
@@ -69,11 +92,11 @@ separate directory during this run. I discarded all times.
 
 The HDI run on `ulx3s` used the same DSN data as the strict run.
 It finished without a timeout after 9,990,622,689 expansions. It connected 752
-of 827 connections. KiCad found 401 clearance errors and 199 track width errors.
-All 600 errors match dimensions on the 75 selected nets. The result fails.
+of 827 connections. KiCad reported 401 clearance entries and 199 track width entries.
+All 600 entries match dimensions on the 75 selected nets. The result fails.
 
 The HDI run on `haasoscope_pro_max_test` connected 483 of 544 connections.
-KiCad found 499 clearance errors, 199 track width errors and 53 solder mask
+KiCad reported 499 clearance entries, 199 track width entries and 53 solder mask
 bridges. Another worker ran a synthetic DRC check in a separate directory
 during this run. I discarded all times. The source and session checks passed.
 The result fails the original rules.
@@ -104,15 +127,15 @@ The Python module came from KiCad's Python 3.11.18 installation.
 
 The internal check on `watchy` found 271 errors under the original rules and
 zero under the disclosed rules. The CLI marked native DRC as unchecked.
-The benchmark kept the session after exit 3. It found 346 new KiCad errors.
+The benchmark kept the session after exit 3. It found 346 new KiCad error entries.
 The first HDI run gave 349. The two runs gave the same session SHA-256,
 94,005,579 expansions and 14 selected nets.
 
 The two imports gave the same 613 track and via records by net, type, layer,
 width, endpoints and drill diameter. KiCad gave different error lists.
-The first report contains 90 clearance errors and 60 solder mask bridges.
-The repeat contains 85 clearance errors and 62 bridges. Both reports contain
-199 track width errors. Both results fail.
+The first report contains 90 clearance entries and 60 solder mask bridges.
+The repeat contains 85 clearance entries and 62 bridges. Both reports contain
+199 track width entries. Both results fail.
 
 ## Local regression checks
 

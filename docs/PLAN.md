@@ -9363,7 +9363,7 @@ via that misses one layer. Check each result with `copper_connected()` and KiCad
 
 **17 December 2026.** [PR #268](https://github.com/lfarrand/hyperroute/pull/268)
 separates the internal checks from native KiCad DRC. The standard tier connects all
-1,458 connections on `video` but adds 250 errors under the original rules.
+1,458 connections on `video`. KiCad reports 250 new error entries with 241 distinct signatures.
 The [tier checks](../bench/sweeps/2026-12-17_fab-tier-checks/README.md) cover
 29 boards under the strict rules and each of the three tiers. All 15 complete
 boards kept the same session under each tier. No tier gave an additional

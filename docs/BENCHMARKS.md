@@ -22,8 +22,12 @@ even after a tier failure. It checks the original project and custom rule files 
 board copies. It compares the KiCad errors with those on the stripped board.
 
 The JSON field `fab_check.changes_um` gives the original and selected dimensions for each net.
-Each new error has one row in `fab_check.findings`. A dimension match identifies a possible
-cause. It does not cancel an error. A solder mask bridge always breaks the original rules.
+Each new KiCad error entry has one row in `fab_check.findings`. The count includes
+repeated signatures. KiCad can limit its reports. The count cannot establish the
+number of distinct physical defects.
+
+A dimension match identifies a possible cause. It does not cancel an error.
+A solder mask bridge always breaks the original rules.
 
 The benchmark also checks the net class widths. A class width error fails the result
 even if native DRC passes.

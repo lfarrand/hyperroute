@@ -199,10 +199,12 @@ def verify(dest):
     rows = read(dest / "checks.json")
     keys = {(name, tier) for name in strict for tier in ("none", *TIERS)}
     errors = defaultdict(list)
+    signatures = Counter()
     with (dest / "findings.jsonl").open(encoding="utf-8") as f:
         for line in f:
             issue = json.loads(line)
             errors[issue["board"], issue["tier"]].append(issue)
+            signatures[issue["board"], issue["tier"], issue["signature"]] += 1
     for row in rows:
         name, tier = key = row["board"], row["requested_tier"]
         require(key in keys, ("Duplicate or unexpected result", key))
@@ -242,6 +244,14 @@ def verify(dest):
         require(check["original_kicad_drc"] == ("failed" if expected else "passed"), control["board"])
         require(bool(check["findings"]) == bool(expected), control["board"])
     print(f"Verified {len(rows)} results for {len(strict)} boards.")
+    print(f"{sum(signatures.values())} new entries, {len(signatures)} distinct signatures by board and tier.")
+    repeats = Counter()
+    for (_, _, signature), count in signatures.items():
+        if count > 1:
+            repeats[signature.partition("|")[0]] += count - 1
+    print(f"{sum(n > 1 for n in signatures.values())} signatures occur more than once.")
+    for kind, count in sorted(repeats.items()):
+        print(f"{count} additional entries for {kind}.")
 
 
 if __name__ == "__main__":

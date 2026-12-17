@@ -7,7 +7,7 @@ default passed on all 29 boards. Standard and advanced fabrication tiers each fa
 original rules on six of the 11 incomplete KRT boards tested. Both were opt-in screens.
 
 **Item 173, 17 December 2026.** [PR #268](https://github.com/lfarrand/hyperroute/pull/268)
-checks fabrication tiers against the original rules. KiCad reported 250 new errors on
+checks fabrication tiers against the original rules. KiCad reported 250 new error entries on
 `video` with the standard tier. The router connected all 1,458 connections. This result fails the gate.
 
 The [tier checks](bench/sweeps/2026-12-17_fab-tier-checks/README.md) cover all 116 results.
