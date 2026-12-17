@@ -777,7 +777,7 @@ TEST_CASE("region_infer real-board KRT corpus sanity, determinism, and permutati
     const std::vector<BoardExpect> boards = {
         {"fb_t2q_human.kicad_pcb", false, true},
         {"esp_prog.kicad_pcb", false, true},
-        {"splitflap_driver.kicad_pcb", false, false},
+        {"splitflap_driver.kicad_pcb", false, true},
         {"glasgow_revC.kicad_pcb", true, false},
         {"ulx3s.kicad_pcb", false, false},
     };
