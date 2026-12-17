@@ -285,6 +285,42 @@ TEST_CASE("routing_plan: full 7-stage schema JSON round-trip is byte-identical",
     CHECK(serialize_routing_plan_json(pm2.plan) == sm1);
 }
 
+TEST_CASE("route stages retain the optional clearance scale", "[routing_plan][clearance_scale]") {
+    const auto parsed = parse_routing_plan_json(R"({
+        "schema_version": 1, "stages": [
+            {"stage": "route", "id": "wide", "params": {"clearance_scale": 1.5}},
+            {"stage": "route", "id": "finish"}
+        ]})");
+    REQUIRE(parsed.ok);
+    const std::string json = serialize_routing_plan_json(parsed.plan);
+    const auto key = json.find("\"clearance_scale\": 1.5");
+    REQUIRE(key != std::string::npos);
+    CHECK(json.find("\"clearance_scale\"", key + 1) == std::string::npos);
+    const auto replay = parse_routing_plan_json(json);
+    REQUIRE(replay.ok);
+    CHECK(replay.plan == parsed.plan);
+}
+
+TEST_CASE("route stages reject an invalid clearance scale", "[routing_plan][clearance_scale]") {
+    for (const std::string value : {"0.999", "0", "-1", "true", "null", "\"1.5\"", "1e400"}) {
+        CAPTURE(value);
+        const auto parsed = parse_routing_plan_json(
+            R"({"schema_version":1,"stages":[{"stage":"route","params":{"clearance_scale":)" + value + "}}]}");
+        CHECK_FALSE(parsed.ok);
+    }
+}
+
+TEST_CASE("the clearance scale key applies only to a route stage", "[routing_plan][clearance_scale]") {
+    const auto parsed = parse_routing_plan_json(R"({
+        "schema_version": 1, "stages": [
+            {"stage": "route", "params": {"clearance_scal": 1.5}},
+            {"stage": "verify", "params": {"clearance_scale": 1.5}}
+        ]})");
+    REQUIRE_FALSE(parsed.ok);
+    CHECK(has_error_at(parsed.errors, "stages[0].params.clearance_scal", "unknown"));
+    CHECK(has_error_at(parsed.errors, "stages[1].params.clearance_scale", "unknown"));
+}
+
 TEST_CASE("routing_plan: strict unknown-key and schema validation rejection", "[routing_plan]") {
     SECTION("unknown top-level and stage keys report exact JSON path") {
         const std::string bad = R"({
