@@ -298,6 +298,7 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
                                const KiCadDesignRules* rules) {
     LayoutReuseResult result;
     result.variant = variant;
+    if (!validate_floorplan(floorplan, &result.error)) return result;
     const auto old = extract_placement_board(reference);
     auto current = extract_placement_board(target);
     apply_group_locks(current);

@@ -210,6 +210,10 @@ Omit `--pcb-out` to inspect the delta without a new board file.
 Omit `--place-report` to see the JSON on stdout.
 Use `--floorplan FILE` for target constraints.
 Do not combine this command with `--place` or routing options.
+Specify each file option once. Use different paths for the board and the report.
+If a name starts with a hyphen, give its directory. For example, use `./-old.kicad_pcb`.
+On Windows, do not end an output name with a period or a space.
+The command returns exit code 64 for these argument errors before it writes either output.
 
 The command uses the first unique match on both boards in this order.
 

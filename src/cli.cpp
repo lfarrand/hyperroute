@@ -44,6 +44,16 @@
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace kr {
@@ -342,6 +352,20 @@ bool same_file(const fs::path& a, const fs::path& b) {
         return e ? fs::absolute(p, e).lexically_normal() : c;
     };
     return norm_path(a) == norm_path(b);
+}
+
+// A new output has no file identity. Compare the parent directories and the names
+// before the reuse command writes either file.
+bool same_reuse_output(const fs::path& a, const fs::path& b) {
+#ifdef _WIN32
+    if (CompareStringOrdinal(a.filename().c_str(), -1, b.filename().c_str(), -1, TRUE) != CSTR_EQUAL) return false;
+#else
+    if (a.filename() != b.filename()) return false;
+#endif
+    auto directory = [](const fs::path& path) {
+        return path.has_parent_path() ? path.parent_path() : fs::path(".");
+    };
+    return same_file(directory(a), directory(b));
 }
 
 // Create a new file for writing; fails if the name already exists (C11 "x" mode).
@@ -1417,7 +1441,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string audit_json_path, report_html_path;
     std::string floorplan_file, place_report_path;
     std::string reuse_file;
-    std::string_view reuse_conflict;
+    std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
     std::optional<ReuseVariant> reuse_variant;
     std::string plan_file, save_plan_file, plan_report_path;
     PlacementMode place_mode = PlacementMode::Off;
@@ -1448,8 +1472,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool policy_flag_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
-        if (a != "--pcb-in" && a != "--pcb-out" && a != "--place-report" && a != "--floorplan" &&
-            a != "--reuse-layout" && a != "--reuse-variant" && a != "--threads") {
+        // The reuse option can follow the paths. Defer these checks until the mode is known.
+        if (a == "--pcb-in" || a == "--pcb-out" || a == "--place-report" || a == "--floorplan" ||
+            a == "--reuse-layout") {
+            if ((a == "--pcb-in" && !pcb_in.empty()) || (a == "--floorplan" && !floorplan_file.empty()) ||
+                (a == "--pcb-out" && !pcb_out.empty()) || (a == "--place-report" && !place_report_path.empty())) {
+                reuse_duplicate = a;
+            }
+            if (i + 1 < args.size() && (args[i + 1].empty() || args[i + 1].starts_with('-'))) {
+                reuse_missing_path = a;
+            }
+        } else if (a != "--reuse-variant" && a != "--threads") {
             reuse_conflict = a;
         }
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
@@ -2161,6 +2194,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --reuse-variant requires --reuse-layout\n";
         return kExitUsage;
     }
+    if (reuse && !reuse_duplicate.empty()) {
+        err << "error: specify " << reuse_duplicate << " only once with --reuse-layout\n";
+        return kExitUsage;
+    }
+    if (reuse && !reuse_missing_path.empty()) {
+        err << "error: " << reuse_missing_path << " needs a file path\n";
+        return kExitUsage;
+    }
     if (reuse && lower_extension(reuse_file) != ".kicad_pcb") {
         err << "error: --reuse-layout needs a .kicad_pcb file\n";
         return kExitUsage;
@@ -2406,6 +2447,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         cdru.replace_extension(".kicad_dru");
         std::vector<fs::path> protected_inputs = {pcb_in_path, cpro, cdru};
         if (reuse) {
+#ifdef _WIN32
+            if (place_report_path.ends_with('.') || place_report_path.ends_with(' ')) {
+                err << "error: --place-report must not end with a period or space on Windows\n";
+                return kExitUsage;
+            }
+#endif
             protected_inputs.emplace_back(reuse_file);
             protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_pro"));
             protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_dru"));
@@ -2423,7 +2470,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
         if (!pcb_out.empty() && !place_report_path.empty() &&
-            same_file(fs::path(pcb_out), fs::path(place_report_path))) {
+            (same_file(pcb_out, place_report_path) || (reuse && same_reuse_output(pcb_out, place_report_path)))) {
             err << "error: --place-report must not alias --pcb-out\n";
             return kExitUsage;
         }

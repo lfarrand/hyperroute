@@ -46,6 +46,19 @@ PlacementBoard legal(const LayoutReuseResult& result) {
 
 }  // namespace
 
+TEST_CASE("Reuse rejects an unsupported floorplan version even with empty lists", "[reuse]") {
+    FloorplanSpec floorplan;
+    floorplan.schema_version = 99;
+    REQUIRE_FALSE(validate_floorplan(floorplan));
+    for (auto variant : {ReuseVariant::Keep, ReuseVariant::Pull, ReuseVariant::Ignore}) {
+        const auto result = reuse_layout(reference(), target(), variant, floorplan);
+        INFO(result.to_json());
+        CHECK_FALSE(result.ok());
+        CHECK_THAT(result.error, ContainsSubstring("schema_version"));
+        CHECK(result.pcb_text.empty());
+    }
+}
+
 TEST_CASE("Revision boards keep KiCad 10 net names on the pads", "[reuse]") {
     using Nets = std::map<std::string, std::string>;
     auto check = [](const KiCadPcb& pcb, const Nets& expected) {
