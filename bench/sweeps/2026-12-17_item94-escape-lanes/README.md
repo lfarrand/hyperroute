@@ -85,9 +85,15 @@ The [eight-thread runs](lanes.json) give the counts for each region.
 On OrangeCrab, the planner proposed 90 BGA lanes and 54 connector lanes.
 None added fixed copper.
 
-Compared with the old option, 41 nets changed their open counts.
-Some gained 56 connections in total. Others lost 10, for a net gain of 46.
+The [comparison with the old option](orangecrab-guide-deltas.csv) shows changes on 41 nets.
+The one-thread and eight-thread runs agreed on every net for both versions.
+The new lanes gained 56 connections on 32 nets and lost 10 on nine nets.
+They added 32 vias and 20,984,498 expansions for the net gain of 46.
 The open count on `/sheetHyperRAM/RAM_VDD` fell from 15 to 8. The default has 3 opens on that net.
+
+The lane option lost two connections on `/sheetIO/A4`.
+It lost one each on `/sheetIO/A1`, `FPGA_RESET`, `RAM_A9`, `RAM_A10`, `RAM_A11`, `RAM_A12`, `RAM_BA2` and `RAM_RAS#`.
+The default closed both connections on `/sheetIO/A4`.
 
 ### The prune option
 
