@@ -89,6 +89,30 @@ ctest --test-dir <build> -j1 --no-tests=error -V -R ^python_power_planes$
 The SHA-256 of `kr_tests.exe` was `3ab1781746da4c32a78dd4d68a73d9ccf3f563a8ff73e729fcf452cc8f1d172a`.
 The SHA-256 of `hyperroute.exe` in this build was `77300c7d18d48c00daaa12d9069742b3800d9f878000505a884d896b8ae8bbfa`.
 
+The two native via tests at `decc798a` passed 79 assertions with the router lock.
+The test selection was `ctest -j1 -V -R '^(native.KiCad..via.blind/micro.*|PR..246.review.regressions..native.KiCad.*)$'`.
+The KRT DRC tests passed all 10 cases. The via tests for item 16 passed all 14 cases.
+
+The live Python groups outside CTest used the tools and tests at `677f07de`. The tree IDs are in the comparison.
+For each group, the external launcher ran `tests/python/test_<name>.py -v` with the KiCad Python interpreter.
+It set `KR_REQUIRE_LIVE=1` and set `KR_ROUTER` to the candidate executable.
+Each group held the shared router lock until all child processes stopped.
+The launcher left at least 25 seconds between groups.
+
+The `ulx3s` DRC group passed 18 tests. The connectivity score and difference groups passed 25 and 17 tests.
+
+The route preview and pad explanation groups used an isolated copy of `kicad-python` 0.9.3.
+They passed 21 and 17 tests. The nine visual report tests passed. Two used the live DRC.
+These groups had no skips.
+
+Both live cases in `test_tools.py` passed. They checked a hollow keepout and the `ecc83-pp` demo.
+The reverse path, gap report and gridless export groups passed 17, 21 and five tests.
+The reverse path fixture has one deliberate DRC error. It is separate from the benchmark.
+
+The five tiled video tests also passed. `TILED_VIDEO_DEMO` selected the installed KiCad demo.
+The live case checked the synthetic boards with two, four, eight and 16 copies.
+None of these groups skipped a test.
+
 ## Test selection and coverage
 
 The first selection passed 1,016 CTest cases. It excluded nine Python groups.
