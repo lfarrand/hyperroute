@@ -7,6 +7,7 @@
 #include <set>
 
 #include "kr/audit_report.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
 #include "route_checks.hpp"
 
@@ -24,10 +25,15 @@ TEST_CASE("Check the copper and placement of a native microboard", "[.microboard
     REQUIRE(pcb.arcs.empty());
     REQUIRE(pcb.zones.empty());
     const auto placement = extract_placement_board(pcb);
-    auto board = build_router_board_from_kicad_pcb(pcb, placement, &rules);
+    // For a session use the original router input. The placement adapter encloses each
+    // roundrect in a rectangle. A routed track can pass close to its rounded corner.
+    const char* dsn = std::getenv("KR_MICROBOARD_DSN");
+    auto board = dsn && *dsn ? read_dsn(read_file(dsn)) : build_router_board_from_kicad_pcb(pcb, placement, &rules);
     REQUIRE_FALSE(board.boundaries.empty());
+    REQUIRE(board.fixed_wires.empty());
+    REQUIRE(board.fixed_vias.empty());
 
-    // The native adapter supplies the pads and rules. Submit all existing tracks and vias as
+    // Submit all tracks and vias from the KiCad board as
     // the candidate route so verify_routes checks them against the pads and each other.
     RouteResult candidate;
     candidate.nets.resize(board.nets.size());

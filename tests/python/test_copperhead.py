@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
 """Check the Copperhead fixtures with HyperRoute and the three complete routes with KiCad."""
+from collections import Counter
 import hashlib
 import json
 import os
@@ -23,6 +24,18 @@ ROUTES = {"completion": 2, "four-layer": 4, "six-layer": 6}
 
 def expected(case):
     return json.loads((BOARDS / case / "expected.json").read_bytes())
+
+
+def pad_connections(case):
+    """Count pads in the original file independently of the C++ board reader."""
+    board, = rt.sexpr_parse((BOARDS / case / "board.kicad_pcb").read_text(encoding="utf-8"))
+
+    def children(parent, kind):
+        return (child for child in parent if isinstance(child, list) and child[0] == kind)
+
+    pads = Counter(net[2] for fp in children(board, "footprint") for pad in children(fp, "pad")
+                   for net in children(pad, "net"))
+    return {name: count - 1 for name, count in pads.items() if count > 1}
 
 
 class Provenance(unittest.TestCase):
@@ -48,10 +61,11 @@ class Provenance(unittest.TestCase):
                 self.assertTrue((folder / "board.kicad_pro").is_file())
 
 
-def verify(pcb):
+def verify(pcb, dsn=None):
     """Read only the checks from kr_tests. An empty report or a failed check must fail the test."""
     report = pcb.with_suffix(".tsv")
-    env = dict(os.environ, KR_MICROBOARD=str(pcb), KR_MICROBOARD_REPORT=str(report))
+    env = dict(os.environ, KR_MICROBOARD=str(pcb), KR_MICROBOARD_REPORT=str(report),
+               KR_MICROBOARD_DSN=str(dsn) if dsn else "")
     proc = rt.run_hidden([env["KR_TESTS"], "[.microboard]"], env=env, capture_output=True, text=True)
     if proc.returncode:
         raise AssertionError(proc.stdout + proc.stderr)
@@ -109,12 +123,12 @@ class Verification(unittest.TestCase):
         self.assertEqual(partial, diagnostics.get("conn.open", {
             "short": ["VCC"], "clearance": ["SIG1", "SIG2"], "power-width": ["VIN"], "via-span": ["XI"]
         }.get(case, [])))
-        # KiCad also counts the isolated XI track between two buried vias as a separate island.
+        # None of the input tracks connects two pads. KiCad also counts the isolated XI track.
+        self.assertEqual({name: row[0] for name, row in nets.items()}, pad_connections(case))
         self.assertEqual(sum(n[0] for n in nets.values()) + (case == "via-span"), spec["drc"]["unconnected"])
         if case in ROUTES:
             self.assertEqual((segments, vias), (0, 0))
             self.assertTrue(set(diagnostics["conn.unrouted"]) <= set(nets))
-            self.assertTrue(all(n[0] > 0 for n in nets.values()))
 
         profile = result["profile"]
         if "geom.via-layers" in diagnostics:
@@ -148,6 +162,20 @@ class Verification(unittest.TestCase):
                 if case == "open":
                     self.assertEqual(result["net"], {"SIG1": (0, 1, 0), "GND": (1, 0, 0)})
 
+    def test_through_vias_reach_the_front_pads(self):
+        # Keep the XI track on In1.Cu. Extend both vias to the outer layers.
+        with tempfile.TemporaryDirectory() as tmp:
+            pcb = copy_board("via-span", Path(tmp) / "through")
+            text = pcb.read_text(encoding="utf-8")
+            span = '(layers "In1.Cu" "In2.Cu")'
+            self.assertEqual(text.count(span), 2)
+            text = text.replace("(via blind", "(via").replace(span, '(layers "F.Cu" "B.Cu")')
+            pcb.write_text(text, encoding="utf-8")
+            result = verify(pcb)
+            self.assertEqual(result["net"]["XI"], (0, 1, 2))
+            self.assertEqual(result["profile"], [])
+            self.assertEqual(result["violation"], [])
+
 
 class Routes(unittest.TestCase):
     def test_round_trips(self):
@@ -177,13 +205,13 @@ class Routes(unittest.TestCase):
                 self.assertEqual(row["new_violations"], [])
                 self.assertEqual(row["drc"]["unconnected"], 0)
                 self.assertEqual(row["drc"]["violations"], 0)
-                routed = verify(out / "board.routed.kicad_pcb")
+                routed = verify(out / "board.routed.kicad_pcb", out / "board.dsn")
                 self.assertEqual(routed["board"][0], layers)
                 self.assertGreater(routed["board"][1], 0)
                 self.assertEqual(routed["violation"], [])
                 self.assertEqual(routed["profile"], [])
-                self.assertEqual(len(routed["net"]), row["router"]["nets_to_route"])
-                self.assertTrue(all(n[0] == 0 for n in routed["net"].values()))
+                self.assertEqual({name: net[0] for name, net in routed["net"].items()},
+                                 dict.fromkeys(pad_connections(case), 0))
 
 
 if __name__ == "__main__":
