@@ -252,6 +252,8 @@ The scale must be a finite number of 1 or more. A value of 1 gives the same rout
 The plan parser rejects an unknown key. In a plugin plan, the key belongs in the `options` of the `route` stage.
 
 The routing report from `--report` gives two ratios without units.
+The report uses the final route in memory before the writer rounds the session coordinates.
+Near the 1.10 limit, the rounded coordinates can give a different result.
 
 - `clearance_min_ratio` is the minimum of the gap divided by the applicable clearance for each pair.
   A gap of 210 µm with a 200 µm rule gives 1.05.

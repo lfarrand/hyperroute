@@ -30,6 +30,24 @@ The [default regression gate](regression.json) passed on five demos and three sy
 The variants use `tools/rule_corpus.py` on `pic_programmer`, `complex_hierarchy` and `StickHub`.
 Each of the eight results met both connection floors. Each had zero new DRC violations and zero class width errors.
 
+## KiCad checks
+
+The incremental check moved Q1 by 3 mm on `pic_programmer`.
+It restored all three open connections in 7,163 expansions. KiCad found no new DRC violation.
+On `StickHub`, the refill check kept all connected GND pad pairs. KiCad found no new DRC violation.
+
+The first live plugin test stopped during import on Windows.
+The package called `HyperRouteAction().register()` outside the PCB editor.
+KiCad reported `action_plugin.cpp(163): assert "PgmOrNull()" failed in register_action()`.
+
+The external test launcher now isolates only the editor registration call during import.
+It restores the method before the tests. This check excludes editor registration.
+The launcher directs the demo search to the Windows installation of KiCad.
+
+All 13 plugin tests and 17 incremental tests passed with `KR_REQUIRE_LIVE=1`.
+The three live plugin tests used the real KiCad functions to load and save boards and the real router.
+All 38 off-board tests and 23 graphic keepout tests also passed with the KiCad Python module.
+
 ## Checks without a new board run
 
 The 1,016 CTest cases outside the nine live Python groups passed.
