@@ -109,12 +109,9 @@ PLANNER_BASELINES = {
 # newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
 # KiCad's counts and the expansions are the same on every machine. The seconds here stay the
 # 2-core cloud runner's, because the gate that reads them (full-gate.yml) runs there; a PC
-# record's seconds are never copied into these lines. Updated from `pc/0026` (PR #239, Steps C4 &
-# C5 / plan items 14 & 53, 2026-12-16: witnessed-neighbourhood legal-approach & bounded multi-tree
-# regional repair on top of Step C9 + K2 Cause #3; total 8 demos 2,803/2,835 (+0 vs pc/0025, 5/8
-# complete including coldfire 534/534, video 1,432/1,458) with 0 new DRC, 1,461 vias,
-# 1,301,805,898 expansions (+0.076%), 112.01 s PC router time). Cloud seconds stay the 2-core
-# cloud VM's (scaled conservatively where escape planning expands more nodes on 2 cores).
+# record's seconds are never copied into these lines.
+# Item 41, Step C10 (pc/0027, 2026-12-17). KiCad 10.0.9 counts 2,805 of 2,835 connections
+# and no new DRC violations. Only video differs from pc/0026. Keep the cloud time limits.
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51955, "seconds": 0.1},                         # (20)
     "interf_u": {"routed": 198, "kicad": 198, "expansions": 32889047, "seconds": 32.0},                   # (200)
@@ -125,9 +122,8 @@ FULL_BASELINES = {
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1029658, "seconds": 1.1},            # (112)
     # Step C9 / KiCad 10.0.9 (pc/0024): 534/534 routed (100.0%, +4), 359 vias, 251.65M exp. Cloud seconds scaled conservatively.
     "kit-dev-coldfire-xilinx_5213": {"routed": 534, "kicad": 534, "expansions": 251654514, "seconds": 520.0},  # (534)
-    # Step C9 (plan item 15, --escape-planner default) on KiCad 10.0.9 (pc/0024): 1,432/1,458 routed (+16),
-    # 923 vias, 999.75M exp, 80.45 s PC router time. Cloud seconds scaled conservatively.
-    "video": {"routed": 1432, "kicad": 1432, "expansions": 999749470, "seconds": 920.0},                  # (1458)
+    # Step C10 connects /TVG1 and /CLKCDA after via removal (+2 connections, +3,481,423 expansions).
+    "video": {"routed": 1434, "kicad": 1434, "expansions": 1003230893, "seconds": 920.0},                 # (1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
