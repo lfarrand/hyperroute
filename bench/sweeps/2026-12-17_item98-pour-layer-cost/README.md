@@ -33,3 +33,30 @@ Only two boards have an inner layer with at least 80% cover.
 | video | 95.60% | 93.92% |
 
 These input checks give no result for a new route or a new DRC check.
+
+## Synthetic checks on 17 December 2026
+
+The [unit results](unit.json) are from `8d432a00` with MinGW GCC 16.2.0.
+The file includes six different `pour_layer_cost` objects from the CLI test.
+Run `kr_tests "[pour_cost],[golden]" --rng-seed 98 --success --reporter xml` to see the reports and session hashes.
+All 98 assertions passed. All three golden sessions kept their hashes.
+
+The synthetic board has one connection between two through-hole pads.
+The test sets `--layer-cost outer:1.5 --layer-cost In2.Cu:2` for both routes.
+Only the second route uses `--pour-layer-cost`.
+
+| Layer | Cover | Cost after | Share before | Share after |
+|---|---:|---:|---:|---:|
+| F.Cu | 100% | 1.5 | 0% | 100% |
+| In1.Cu | 80% | 3 | 100% | 0% |
+| In2.Cu | 79.995% | 2 | 0% | 0% |
+| B.Cu | 0% | 1.5 | 0% | 0% |
+
+The verifier found no violation. The copper connected both pads.
+A manual cost of 3 on `In1.Cu` gave the same session as the automatic cost.
+In a separate check, an explicit cost of 1 restored the default session.
+Without manual costs, both routes used the outer layer.
+
+The 23 tests in `[pour_cost],[golden],[dru_router]` passed 350 assertions.
+GCC coverage shows that these tests ran 209 of 227 changed executable lines in the four C++ source files.
+The 29-board comparison and the checks with real pours remain open.
