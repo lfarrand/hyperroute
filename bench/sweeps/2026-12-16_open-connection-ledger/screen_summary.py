@@ -12,6 +12,7 @@ gave the open connections, each open pad with the nets in its way, and for `--po
 result of every attempt. Seconds are left out: the PC was in use.
 """
 import argparse
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -26,7 +27,7 @@ def board_row(row):
     out = dict(board=row["board"], connections=row["score"]["connections"], routed=row["score"]["routed"],
                open=row["score"]["unconnected"], off_board=row["score"]["off_board"],
                new_violations=len(row["new_violations"]),
-               new_violation_types=sorted({v.get("type", "?") for v in row["new_violations"]}),
+               new_violation_types=Counter(v.split("|", 1)[0] for v in row["new_violations"]),
                vias=row["copper"]["vias"], tracks=row["copper"]["tracks"],
                timed_out=row.get("timed_out"), stopped_early=report.get("stopped_early"),
                expansions=report.get("expansions"),

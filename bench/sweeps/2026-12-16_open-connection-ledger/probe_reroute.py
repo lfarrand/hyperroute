@@ -59,7 +59,7 @@ def probe(board_path, name, base_dir, probe_dir, router, label, only=None, rerou
         return row
     report = result.get("router") or {}
     row.update(score=result["score"], new_violations=len(result["new_violations"]),
-               new_violation_types=sorted({v.get("type", "?") for v in result["new_violations"]}),
+               new_violation_types=sorted({v.split("|", 1)[0] for v in result["new_violations"]}),
                open_by_net=result["drc"].get("unconnected_nets", {}),
                copper=result["copper"],
                router={k: report.get(k) for k in (
