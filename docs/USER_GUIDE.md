@@ -236,6 +236,8 @@ hyperroute --input board.dsn --output trial.ses --via-span F.Cu:In1.Cu:micro:250
   Use comma-separated patterns or `@FILE` with one pattern on each line. The match
   ignores case. Use `*` for any sequence, `?` for one character or `re:` for a regular
   expression. Do not combine protection with session replacement, teardrops or hygiene repair.
+  This restriction also applies to `protect_nets` in an enabled route stage.
+  Wire normalization keeps the vertices of nets that these stages protect.
 - `--normalize-existing` requires `--pcb-in`. It aligns nearby wire ends on the same
   net and adds vertices at T-junctions before routing. With `--pcb-in`, `--protect-nets`
   also starts this step for unprotected wires. A standard run keeps the input vertices.

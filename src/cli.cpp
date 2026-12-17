@@ -2907,13 +2907,25 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     std::map<std::string, double> decoupling_limits;
+    // These edits precede the first route stage. Preserve all protected copper here
+    // without changing the order in which the route stages select their nets.
+    std::vector<std::string> plan_protection;
     if (parsed_plan) {
         for (const auto& stage : parsed_plan->stages) {
-            if (!stage.enabled || stage.kind != PlanStageKind::Verify) continue;
+            if (!stage.enabled) continue;
+            if (stage.kind == PlanStageKind::Route) {
+                const auto& patterns = std::get<RouteStageParams>(stage.params).protect_nets;
+                plan_protection.insert(plan_protection.end(), patterns.begin(), patterns.end());
+            }
+            if (stage.kind != PlanStageKind::Verify) continue;
             for (const auto& [cls, mm] : std::get<VerifyStageParams>(stage.params).decoupling_mm_by_class) {
                 auto [it, added] = decoupling_limits.emplace(cls, mm);
                 if (!added) it->second = std::min(it->second, mm);
             }
+        }
+        if (!plan_protection.empty() && (add_teardrops || repair_hygiene || !opt.initial_session.empty())) {
+            err << "error: A plan with protected nets cannot replace the session or repair the board.\n";
+            return kExitUsage;
         }
         if (!decoupling_limits.empty()) audit_board_flag = true;
     }
@@ -3310,7 +3322,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         std::vector<std::pair<std::size_t, FixedWire>> saved;
         for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
             const auto& wire = board.fixed_wires[i];
-            if (wire.net >= 0 && protection.net_protected(board.nets[wire.net].name)) saved.emplace_back(i, wire);
+            if (wire.net < 0) continue;
+            const auto& name = board.nets[wire.net].name;
+            if (protection.net_protected(name) ||
+                std::any_of(plan_protection.begin(), plan_protection.end(),
+                            [&](const auto& pattern) { return glob_match(pattern, name); }))
+                saved.emplace_back(i, wire);
         }
         detail::normalize_existing_copper(board);
         for (auto& [i, wire] : saved) board.fixed_wires[i] = std::move(wire);

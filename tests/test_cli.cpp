@@ -316,6 +316,20 @@ TEST_CASE("cli: routing options validate layer pairs, copper and scope", "[cli][
         const auto session = read_file(out);
         REQUIRE(cli({"--input", dsn, "--output", out, "--plan", saved}).code == kExitOk);
         CHECK(read_file(out) == session);
+        const auto empty = d.file("empty.ses", "(session x (routes (resolution um 10) (network_out)))");
+        CHECK(cli({"--input", dsn, "--output", out, "--plan", saved, "--initial-session", empty}).code == kExitUsage);
+        CHECK(read_file(out) == session);
+        const auto board_out = d.file("new.kicad_pcb", "keep");
+        for (const auto* action : {"--repair-hygiene", "--add-teardrops"}) {
+            CHECK(cli({"--input", dsn, "--output", out, "--plan", saved, "--pcb-in", pcb,
+                       "--pcb-out", board_out, action}).code == kExitUsage);
+            CHECK(read_file(board_out) == "keep");
+            CHECK(read_file(out) == session);
+        }
+        REQUIRE(cli({"--input", dsn, "--output", out, "--plan", saved, "--pcb-in", pcb,
+                     "--normalize-existing"}).code == kExitOk);
+        CHECK_THAT(read_file(out), ContainsSubstring("30000 30000  150000 30000"));
+        CHECK_THAT(read_file(out), !ContainsSubstring("30000 30000  90000 30000  150000 30000"));
     }
     SECTION("The normalizer splits a T junction and the router accepts repeated via rules") {
         const auto r = cli({"--input", dsn, "--output", out, "--pcb-in", pcb, "--normalize-existing",
