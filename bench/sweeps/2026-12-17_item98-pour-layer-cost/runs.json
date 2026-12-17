@@ -1035,7 +1035,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 139,
+    "connections_routed": 115,
+    "expansions": 155564367,
+    "searches": 8183,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac"
+   },
+   "default": {
+    "connections": 139,
+    "connections_routed": 115,
+    "expansions": 155564367,
+    "searches": 8183,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac"
+   }
   },
   {
    "board": "fb_t2q_human",
@@ -1088,7 +1106,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 139,
+    "connections_routed": 118,
+    "expansions": 127332988,
+    "searches": 7609,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25"
+   },
+   "default": {
+    "connections": 139,
+    "connections_routed": 118,
+    "expansions": 127332988,
+    "searches": 7609,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25"
+   }
   },
   {
    "board": "fb_t2q_pairs",
@@ -1141,7 +1177,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 139,
+    "connections_routed": 115,
+    "expansions": 155564367,
+    "searches": 8183,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c"
+   },
+   "default": {
+    "connections": 139,
+    "connections_routed": 115,
+    "expansions": 155564367,
+    "searches": 8183,
+    "workers": 32,
+    "stopped_early": false,
+    "ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c"
+   }
   },
   {
    "board": "fb_t2q_pairs2",
