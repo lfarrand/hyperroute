@@ -669,6 +669,39 @@ TEST_CASE("Distinguish estimated analytical delay from partially and fully calib
     CHECK_THAT(json_est, ContainsSubstring("\"calibration_status\": \"estimated\""));
     CHECK_THAT(json_est, ContainsSubstring("\"is_calibrated\": false"));
 
+    DiffPairInspectOptions model;
+    model.model_solder_mask = true;
+    model.via_return_diameter_um = 800.0;
+    const auto loaded = inspect_diff_pair(pcb_est, intent, nullptr, model);
+    REQUIRE(loaded.delay_available);
+    REQUIRE(loaded.layer_propagation.size() == 2);
+    REQUIRE(r_est.layer_propagation.size() == 2);
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto& layer = loaded.layer_propagation[i];
+        const auto& bare = r_est.layer_propagation[i];
+        REQUIRE(layer.effective_er);
+        REQUIRE(bare.effective_er);
+        // B.Mask has no epsilon_r. Only F.Mask contributes to the estimate.
+        const double delta = layer.layer == "F.Cu" ? 0.7 * (1.0 - std::exp(-4.6 * 15 / 120)) : 0;
+        CHECK(*layer.effective_er == Approx(*bare.effective_er + delta));
+        CHECK(layer.ps_per_mm == Approx(1000 * std::sqrt(*bare.effective_er + delta) / 299.792458));
+    }
+    REQUIRE(loaded.layer_transitions.size() == 2);
+    const auto& tr = loaded.layer_transitions.front();
+    REQUIRE(tr.barrel_length_um);
+    REQUIRE(tr.via_delay_ps);
+    // Compute L and C independently in SI units for a cylindrical barrel.
+    const double er = (240 * 4.2 + 1250 * 4.4) / 1490;
+    const double l = 2e-7 * *tr.barrel_length_um * 1e-6 * std::log(800.0 / 250.0);
+    const double c = 2 * std::acos(-1.0) * 8.8541878128e-12 * er * *tr.barrel_length_um * 1e-6 /
+                     std::log(800.0 / 250.0);
+    const double expected = 0.5e12 * (l / 50 + c * 50);
+    CHECK(*tr.via_delay_ps == Approx(expected));
+    CHECK(loaded.delay_p.via_delay_ps == Approx(expected));
+    CHECK(loaded.delay_uncertainty_percent == 20.0);
+    model.via_return_diameter_um = 250.0;
+    CHECK_FALSE(inspect_diff_pair(pcb_est, intent, nullptr, model).delay_available);
+
     // 2. Partial calibration (only F.Cu calibrated; B.Cu and via remain estimated)
     {
         DiffPairInspectOptions opts;
@@ -692,6 +725,10 @@ TEST_CASE("Distinguish estimated analytical delay from partially and fully calib
     full_cal.layers.push_back({"B.Cu", 6.25, 1.5, "TDR_B"});
     full_cal.vias.push_back({"F.Cu", "B.Cu", 9.5, 2.5, "VNA_via"});
 
+    model.calibration = full_cal;
+    const auto calibrated = inspect_diff_pair(pcb_est, intent, nullptr, model);
+    CHECK(calibrated.delay_p.via_delay_ps == Approx(9.5));
+    CHECK(calibrated.delay_calibration_status == DelayCalibrationStatus::Calibrated);
     const KiCadBoardProperty cal_prop = encode_layer_delay_calibration_property(full_cal);
     auto decoded = decode_layer_delay_calibration_property(cal_prop);
     REQUIRE(decoded.has_value());

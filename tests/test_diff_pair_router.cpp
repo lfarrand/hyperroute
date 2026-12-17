@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <string>
@@ -248,6 +249,43 @@ TEST_CASE("Strategy names and straight/obstacle coupled routing for Joint and Le
         CHECK(reparsed.find_footprint("R9") != nullptr);
         CHECK(reparsed.stackup.has_stackup);
     }
+}
+
+TEST_CASE("Fly-by routes connect both legs at each intermediate footprint or emit no copper", "[diff_pair][item90]") {
+    auto raw = make_synthetic_pair_pcb({});
+    auto intent = make_pair_intent();
+    REQUIRE(resolve_pair_endpoints(read_kicad_pcb(raw), intent));
+    raw.insert(raw.rfind(')'), R"pcb(
+        (footprint "Test:TAP" (layer "F.Cu") (at 15 0)
+            (property "Reference" "U3")
+            (pad "1" smd rect (at 0 6) (size 0.5 0.25) (layers "F.Cu") (net "PAIR_P"))
+            (pad "2" smd rect (at 0 6.5) (size 0.5 0.25) (layers "F.Cu") (net "PAIR_N")))
+    )pcb");
+    const auto pcb = read_kicad_pcb(raw);
+    DiffPairRouteOptions opt;
+    opt.route_fly_by = true;
+    for (auto strategy : {DiffPairStrategy::LeadAndFollow, DiffPairStrategy::Joint}) {
+        opt.strategy = strategy;
+        auto r = route_diff_pair(pcb, intent, {}, opt);
+        REQUIRE(r.routed);
+        CHECK(r.metrics.endpoints_connected);
+        for (const auto& leg : {r.segments_p, r.segments_n}) {
+            const Vec2 tap{15000, leg.front().net_name == "PAIR_P" ? 6000.0 : 6500.0};
+            CHECK(std::any_of(leg.begin(), leg.end(), [&](const auto& s) { return norm(s.end_um - tap) < 1.0; }));
+        }
+    }
+    auto unpaired = pcb;
+    unpaired.footprints.back().pads.pop_back();
+    CHECK(route_diff_pair(unpaired, intent, {}, opt).refused_hard_limit);
+    auto blocked = pcb;
+    blocked.footprints[1].pads[0].copper_layers = {"B.Cu"};
+    opt.allow_vias = false;
+    std::string out;
+    const auto failed = route_diff_pair(blocked, intent, {}, opt, &out);
+    CHECK_FALSE(failed.routed);
+    CHECK(failed.segments_p.empty());
+    CHECK(failed.segments_n.empty());
+    CHECK(out == raw);
 }
 
 TEST_CASE("Paired-via escape, layer transition permissions, and return-path checking", "[diff_pair]") {
@@ -658,6 +696,13 @@ TEST_CASE("4-layer qfn_csi_underpad_diff head-to-head Joint vs LeadAndFollow and
             CHECK(pr.metrics.violations.empty());
             CHECK(pr.metrics.all_via_transitions_permitted);
             CHECK(pr.metrics.combined_parallel_fraction >= 0.65);
+            CHECK(pr.metrics.unpaired_via_count == 0);
+            REQUIRE(pr.vias_p.size() == pr.vias_n.size());
+            REQUIRE(pr.paired_vias.size() == pr.vias_p.size());
+            for (std::size_t i = 0; i < pr.vias_p.size(); ++i) {
+                CHECK(pr.vias_p[i].span_layers == pr.vias_n[i].span_layers);
+                CHECK(pr.paired_vias[i].center_spacing_um >= pr.effective_via_pitch_um - 0.1);
+            }
             REQUIRE(pr.metrics.min_edge_gap_um.has_value());
             CHECK(*pr.metrics.min_edge_gap_um >= 195.0);
         }

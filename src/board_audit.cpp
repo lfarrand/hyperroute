@@ -271,13 +271,6 @@ HjSingleOut eval_hj_microstrip(double w, double h, double t, double er) {
     return {z0, er_eff};
 }
 
-// Bounded analytical conformal solder-mask correction for outer layers.
-double apply_solder_mask_er_shift(double er_eff, double er_sub, double h,
-                                  double mask_t, double mask_er) {
-    const double delta = 0.25 * (mask_er - 1.0) * (1.0 - std::exp(-4.6 * mask_t / h));
-    return std::clamp(er_eff + delta, 1.0, std::max(er_sub, mask_er));
-}
-
 bool read_dielectric_stack(const KiCadStackup& stackup,
                            std::string_view layer_a,
                            std::string_view layer_b,

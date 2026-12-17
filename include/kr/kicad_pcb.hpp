@@ -105,6 +105,9 @@ struct StackupMaskLayer {
     std::optional<double> loss_tangent;
 };
 
+// The board audit and the pair inspector use the same conformal mask model.
+double apply_solder_mask_er_shift(double er_eff, double er_sub, double h, double mask_t, double mask_er);
+
 struct KiCadStackup {
     bool has_stackup = false;
     std::optional<double> board_thickness_um;

@@ -1302,6 +1302,12 @@ std::string quote_kicad_string(std::string_view s) {
 // KiCadStackup helpers
 // ---------------------------------------------------------------------------
 
+double apply_solder_mask_er_shift(double er_eff, double er_sub, double h,
+                                  double mask_t, double mask_er) {
+    const double delta = 0.25 * (mask_er - 1.0) * (1.0 - std::exp(-4.6 * mask_t / h));
+    return std::clamp(er_eff + delta, 1.0, std::max(er_sub, mask_er));
+}
+
 const StackupCopperLayer* KiCadStackup::find_copper(std::string_view canonical_name) const {
     for (const auto& c : copper_layers) {
         if (c.canonical_name == canonical_name) return &c;

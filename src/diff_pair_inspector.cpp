@@ -126,7 +126,7 @@ struct SpanDielectricInputs {
     double er1 = 1.0;
     double h2_um = 0.0;
     double er2 = 1.0;
-    bool has_solder_mask = false;
+    const StackupMaskLayer* mask = nullptr;
     std::vector<std::string> missing_reasons;
 };
 
@@ -213,7 +213,7 @@ SpanDielectricInputs extract_span_dielectric_inputs(const KiCadPcb& pcb, const R
         const std::string mask_name = (span.layer == "F.Cu") ? "F.Mask" : "B.Mask";
         for (const auto& m : pcb.stackup.solder_masks) {
             if (m.name == mask_name && m.thickness_um && *m.thickness_um > 0.0) {
-                out.has_solder_mask = true;
+                out.mask = &m;
                 break;
             }
         }
@@ -364,11 +364,21 @@ LineElectricalEstimate eval_stripline(double w, std::optional<double> gap_um, do
 }
 
 LineElectricalEstimate eval_span_line(const SpanDielectricInputs& di, double width_um,
-                                      std::optional<double> gap_um) {
+                                      std::optional<double> gap_um, bool model_mask) {
     if (di.topology == "stripline") {
         return eval_stripline(width_um, gap_um, di.h1_um, di.h2_um, di.copper_thickness_um, di.er1, di.er2);
     }
-    return eval_microstrip(width_um, gap_um, di.h1_um, di.copper_thickness_um, di.er1);
+    auto est = eval_microstrip(width_um, gap_um, di.h1_um, di.copper_thickness_um, di.er1);
+    if (model_mask && di.mask && di.mask->epsilon_r && *di.mask->epsilon_r >= 1.0) {
+        const double er = apply_solder_mask_er_shift(est.effective_er, di.er1, di.h1_um,
+                                                     *di.mask->thickness_um, *di.mask->epsilon_r);
+        const double ratio = std::sqrt(est.effective_er / er);
+        est.effective_er = er;
+        est.z0_ohm *= ratio;
+        est.z_diff_ohm *= ratio;
+        est.ps_per_um = std::sqrt(er) / kSpeedOfLightUmPerPs;
+    }
+    return est;
 }
 
 // ---------------------------------------------------------------------------
@@ -551,6 +561,7 @@ std::optional<double> infer_target_gap_um(const RoutedPairLeg& leg_p, const Rout
 
 double compute_via_barrel_delay_ps(const KiCadStackup& stackup, const RoutedViaTransition& vt,
                                    const std::optional<PairDelayCalibration>& cal,
+                                   const DiffPairInspectOptions& options,
                                    bool& calibrated_out, std::string& unavail_reason) {
     calibrated_out = false;
     unavail_reason.clear();
@@ -580,7 +591,20 @@ double compute_via_barrel_delay_ps(const KiCadStackup& stackup, const RoutedViaT
         return -1.0;
     }
     const double er_avg = er_num / h_sum;
-    return (*vt.barrel_length_um) * std::sqrt(er_avg) / kSpeedOfLightUmPerPs;
+    const double flight = (*vt.barrel_length_um) * std::sqrt(er_avg) / kSpeedOfLightUmPerPs;
+    if (!options.via_return_diameter_um) return flight;
+
+    const double diameter = *options.via_return_diameter_um;
+    const double zref = options.via_reference_impedance_ohm;
+    if (!(diameter > vt.drill_um && vt.drill_um > 0.0 && zref > 0.0) ||
+        !std::isfinite(diameter) || !std::isfinite(zref)) {
+        unavail_reason = "The via model requires a return diameter above the drill diameter and a positive impedance.";
+        return -1.0;
+    }
+    // Coaxial barrel. L = flight * Z and C = flight / Z.
+    // The group delay at zero frequency includes the flight time once.
+    const double z = kEta0Ohm / (2.0 * kPi * std::sqrt(er_avg)) * std::log(diameter / vt.drill_um);
+    return 0.5 * flight * (z / zref + zref / z);
 }
 
 std::vector<std::string> active_reference_layers_for(const KiCadPcb& pcb, const DiffPairIntent& intent,
@@ -682,7 +706,16 @@ void analyze_leg(const KiCadPcb& pcb, const RoutedPairLeg& leg, const RoutedPair
         }
 
         const SpanDielectricInputs di = extract_span_dielectric_inputs(pcb, sp);
-        if (di.has_solder_mask) any_solder_mask = true;
+        if (di.mask) any_solder_mask = true;
+        if (options.model_solder_mask && di.topology == "microstrip" && di.stackup_ready) {
+            if (di.mask && di.mask->epsilon_r && *di.mask->epsilon_r >= 1.0) {
+                push_unique(model_assumptions, "The conformal mask model uses " + di.mask->name +
+                            " thickness and relative permittivity.");
+            } else {
+                push_unique(model_assumptions, "The stackup lacks mask data for " + sp.layer +
+                            ". The model uses bare copper.");
+            }
+        }
         if (di.stackup_ready) {
             if (di.topology == "microstrip") any_microstrip = true;
             else if (di.topology == "stripline") any_stripline = true;
@@ -790,7 +823,7 @@ void analyze_leg(const KiCadPcb& pcb, const RoutedPairLeg& leg, const RoutedPair
             // Electrical model evaluation for delay and impedance.
             std::optional<double> model_gap = pc.coupled ? pc.edge_gap_um : std::nullopt;
             if (di.stackup_ready) {
-                const LineElectricalEstimate est = eval_span_line(di, pc.width_um, model_gap);
+                const LineElectricalEstimate est = eval_span_line(di, pc.width_um, model_gap, options.model_solder_mask);
                 if (!pc.in_reference_gap) {
                     pc.impedance_ready = true;
                     pc.z0_ohm = est.z0_ohm;
@@ -881,7 +914,7 @@ void analyze_leg(const KiCadPcb& pcb, const RoutedPairLeg& leg, const RoutedPair
 
         bool vcal = false;
         std::string vreason;
-        const double vd = compute_via_barrel_delay_ps(pcb.stackup, vt, cal, vcal, vreason);
+        const double vd = compute_via_barrel_delay_ps(pcb.stackup, vt, cal, options, vcal, vreason);
         if (vd >= 0.0) {
             ve.delay_ready = true;
             ve.delay_ps = vd;
@@ -1256,7 +1289,7 @@ void evaluate_leg_transitions(const KiCadPcb& pcb, const DiffPairIntent& intent,
 
         bool vcal = false;
         std::string vreason;
-        const double vd = compute_via_barrel_delay_ps(pcb.stackup, vt, cal, vcal, vreason);
+        const double vd = compute_via_barrel_delay_ps(pcb.stackup, vt, cal, options, vcal, vreason);
         if (vd >= 0.0) tr.via_delay_ps = vd;
 
         const auto refs_from = active_reference_layers_for(pcb, intent, vt.from_layer);
@@ -1870,15 +1903,23 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
                     "stripline Z0 and Z_diff use Cohn conformal-mapping equations with finite copper thickness "
                     "and facing-wall odd-mode coupling");
     }
-    if (any_solder_mask) {
+    if (any_solder_mask && !options.model_solder_mask) {
         push_unique(rep.model_assumptions,
                     "outer-layer solder mask loading is not analytically modeled and is absorbed into the "
                     "reported impedance/delay uncertainty band");
     }
     if (!view.leg_p.vias.empty() || !view.leg_n.vias.empty()) {
-        push_unique(rep.model_assumptions,
-                    "via delay uses stackup barrel length and dielectric Er (or supplied calibration); 3D pad/"
-                    "antipad parasitic L/C and via stubs are not modeled");
+        if (options.via_return_diameter_um) {
+            push_unique(rep.model_assumptions,
+                        "Calibration takes precedence over the coaxial via model. The model excludes stubs and pad capacitance.");
+            if (rep.delay_uncertainty_percent && rep.delay_calibration_status != DelayCalibrationStatus::Calibrated) {
+                rep.delay_uncertainty_percent = std::max(*rep.delay_uncertainty_percent, 20.0);
+            }
+        } else {
+            push_unique(rep.model_assumptions,
+                        "via delay uses stackup barrel length and dielectric Er (or supplied calibration); 3D pad/"
+                        "antipad parasitic L/C and via stubs are not modeled");
+        }
     }
     if (rep.delay_calibration_status == DelayCalibrationStatus::Estimated ||
         rep.delay_calibration_status == DelayCalibrationStatus::PartiallyCalibrated) {
