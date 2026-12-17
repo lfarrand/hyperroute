@@ -25,6 +25,11 @@ The [comparison](comparison.json) contains the completed pairs. The full set has
 Both builds use ordinary pages, the same DSN and the same project rules.
 Neither build gets a plan or a scale. Each session file has the same name in a separate folder.
 
+The comparison records the Git tree IDs of the tools and the Python tests before item 89.
+Each board row gives the SHA-256 of the source board, the DSN, both sessions and the project files.
+A missing project or custom rule file has a null hash.
+The row also gives the options from the project rules.
+
 For each pair, `tools/bench.py` runs the new build. KiCad checks the result against the board without tracks.
 The reference build uses the same input. The check requires identical session bytes, counts, expansions, searches and vias.
 Thus the KiCad result applies to both sessions.

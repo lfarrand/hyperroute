@@ -27,7 +27,21 @@
       "reference_searches": 35,
       "candidate_searches": 35,
       "class_width_issues": 0,
-      "segments": 36
+      "segments": 36,
+      "board_sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb",
+      "dsn_sha256": "4afcaf12b4578f3db218115babab1165dd6dbefa23fca5ad743761519e0e0017",
+      "project_sha256": "84cf9a3cbd96164bfb9c381c84772341f9a70b35f7645d03efef32a12503d9eb",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
     },
     {
       "board": "complex_hierarchy",
@@ -49,7 +63,21 @@
       "reference_searches": 551,
       "candidate_searches": 551,
       "class_width_issues": 0,
-      "segments": 289
+      "segments": 289,
+      "board_sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34",
+      "dsn_sha256": "1dce3733d74bf3e20da72640640545a60bacffe74eb48c83bab110e9e4677173",
+      "project_sha256": "8f5cb40fd1e8d353e2630f3865aedeebbf3438c2707bab672c80165e30f8d335",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
     },
     {
       "board": "pic_programmer",
@@ -71,7 +99,21 @@
       "reference_searches": 1047,
       "candidate_searches": 1047,
       "class_width_issues": 0,
-      "segments": 334
+      "segments": 334,
+      "board_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+      "dsn_sha256": "1f35ce187e483fa131119e9bd58aafce599d83f2bc300c34e6e979aaa997fe63",
+      "project_sha256": "af03568672387ff66ed600a8f5b125075bf3f70b5c6a8204059628dd0d72aafc",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
     },
     {
       "board": "StickHub",
@@ -93,7 +135,21 @@
       "reference_searches": 3906,
       "candidate_searches": 3906,
       "class_width_issues": 0,
-      "segments": 553
+      "segments": 553,
+      "board_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+      "dsn_sha256": "8ab86df15a7387c6151f9cc04e6e79ec25ca6b56e73bcf7c87a648cc308a1671",
+      "project_sha256": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
     },
     {
       "board": "interf_u",
@@ -115,7 +171,21 @@
       "reference_searches": 6062,
       "candidate_searches": 6062,
       "class_width_issues": 0,
-      "segments": 1048
+      "segments": 1048,
+      "board_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "dsn_sha256": "eb1c175911eb59e1cda80eee37316ba5576dedffd53ac666be35e61b5af6d87e",
+      "project_sha256": "6ec86bdd3ffc65ab45bf158a991fcea421b472da3022ce90979f31e98d76e379",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
     },
     {
       "board": "multichannel_mixer-unrouted",
@@ -137,7 +207,12 @@
       "reference_searches": 1202,
       "candidate_searches": 1202,
       "class_width_issues": 0,
-      "segments": 424
+      "segments": 424,
+      "board_sha256": "c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d",
+      "dsn_sha256": "1467a2e39893b45e5169731ccb47f525c5383f78743aa6c82112ad239cbc7eb6",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "cap_chain",
@@ -159,7 +234,12 @@
       "reference_searches": 4,
       "candidate_searches": 4,
       "class_width_issues": 0,
-      "segments": 8
+      "segments": 8,
+      "board_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "dsn_sha256": "beffad117ab8cc9e97b2dcc1a0509260bd71231ae2c6a41ea5d96b24c9b7f3ce",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "esp_prog",
@@ -181,7 +261,12 @@
       "reference_searches": 310,
       "candidate_searches": 310,
       "class_width_issues": 0,
-      "segments": 132
+      "segments": 132,
+      "board_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "dsn_sha256": "ec9150198d07062fb9b94c728c6fe2e76cf5db1014ec577c9a8f781d5b261a2f",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "qfn_diffpair_escape",
@@ -203,7 +288,12 @@
       "reference_searches": 1,
       "candidate_searches": 1,
       "class_width_issues": 0,
-      "segments": 1
+      "segments": 1,
+      "board_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "dsn_sha256": "c9e59ff12d6e12de84b547e1eebb26faed1d4f90a81a696381891da6fa590277",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "qfn_csi_underpad_diff",
@@ -225,7 +315,12 @@
       "reference_searches": 37,
       "candidate_searches": 37,
       "class_width_issues": 0,
-      "segments": 16
+      "segments": 16,
+      "board_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "dsn_sha256": "bc47edb365d41fa52f659afe14e49aa889ade7494d950d9c37c34d2a17cb569f",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "qfn_interior_pads",
@@ -247,7 +342,12 @@
       "reference_searches": 3,
       "candidate_searches": 3,
       "class_width_issues": 0,
-      "segments": 3
+      "segments": 3,
+      "board_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "dsn_sha256": "60122f3ea1b95062a62f760715a4656cbe0cea5d2d35b5104bbe01cf9ad2bf67",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "qfn_underpad_coupling",
@@ -269,7 +369,12 @@
       "reference_searches": 0,
       "candidate_searches": 0,
       "class_width_issues": 0,
-      "segments": 0
+      "segments": 0,
+      "board_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "dsn_sha256": "55a1db549d6d3496fa9de14aee21825f84051523cf82ea179bb3ecd18f1cc700",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "fb_t2q_fresh",
@@ -291,7 +396,21 @@
       "reference_searches": 8183,
       "candidate_searches": 8183,
       "class_width_issues": 0,
-      "segments": 786
+      "segments": 786,
+      "board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "dsn_sha256": "e2ae946899c9e470d6a026597d2282234bf84dc5871c4f904f04f6c48ab1cd43",
+      "project_sha256": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ]
     },
     {
       "board": "fb_t2q_human",
@@ -313,7 +432,21 @@
       "reference_searches": 7609,
       "candidate_searches": 7609,
       "class_width_issues": 0,
-      "segments": 751
+      "segments": 751,
+      "board_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "dsn_sha256": "bb06e319616e9be7ff68b82d2e3ccd3c29fd142765a4b75707e7791e3937a82d",
+      "project_sha256": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ]
     },
     {
       "board": "fb_t2q_pairs",
@@ -335,7 +468,21 @@
       "reference_searches": 8183,
       "candidate_searches": 8183,
       "class_width_issues": 0,
-      "segments": 786
+      "segments": 786,
+      "board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "dsn_sha256": "1a4cef6f37d8309e58c318098319826600891bad0250b3c6ee740cb14abbfacd",
+      "project_sha256": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ]
     },
     {
       "board": "fb_t2q_pairs2",
@@ -357,7 +504,21 @@
       "reference_searches": 6175,
       "candidate_searches": 6175,
       "class_width_issues": 0,
-      "segments": 662
+      "segments": 662,
+      "board_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "dsn_sha256": "cdcabdf51871f3ea7493ece817be6c9b0ae1e0b2338b3241820d3f69cee6ab49",
+      "project_sha256": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ]
     },
     {
       "board": "flat_hierarchy",
@@ -379,7 +540,21 @@
       "reference_searches": 1046,
       "candidate_searches": 1046,
       "class_width_issues": 0,
-      "segments": 330
+      "segments": 330,
+      "board_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "dsn_sha256": "9f8f43200ed6a0b06ccf3f6b66b453d8f535f1d0563c07cfc050a22d9a215fcb",
+      "project_sha256": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
     },
     {
       "board": "lvds_converter_dualclk",
@@ -401,7 +576,12 @@
       "reference_searches": 347,
       "candidate_searches": 347,
       "class_width_issues": 0,
-      "segments": 158
+      "segments": 158,
+      "board_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "dsn_sha256": "c4f990613c1c016a1848230fdb57b0d34739ad46c95a240ebc737c69112facfc",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "sonde_u",
@@ -423,7 +603,12 @@
       "reference_searches": 310,
       "candidate_searches": 310,
       "class_width_issues": 0,
-      "segments": 156
+      "segments": 156,
+      "board_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "dsn_sha256": "88df57e4b9e83ce3a3c5deeccb216ec07bd254c9692b34a4dcf9a4e8b10abd71",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "splitflap_driver",
@@ -445,7 +630,12 @@
       "reference_searches": 2554,
       "candidate_searches": 2554,
       "class_width_issues": 0,
-      "segments": 652
+      "segments": 652,
+      "board_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "dsn_sha256": "3b1cd5faf956a352984cc1949faabcf2f377d2ff574568531b39e3d1c1a99c68",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "tigard",
@@ -467,7 +657,12 @@
       "reference_searches": 2301,
       "candidate_searches": 2301,
       "class_width_issues": 0,
-      "segments": 890
+      "segments": 890,
+      "board_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "dsn_sha256": "97cf2d510d3021273491a62b76be9228e1918db8e25e91e152891be17a4292e9",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     },
     {
       "board": "kit-dev-coldfire-xilinx_5213",
@@ -489,7 +684,77 @@
       "reference_searches": 15586,
       "candidate_searches": 15586,
       "class_width_issues": 0,
-      "segments": 2552
+      "segments": 2552,
+      "board_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+      "dsn_sha256": "96063b39d32d48be1e2986132b4efd57e2e51dd99d5bf1b7c0c1bc7e02a4f2b5",
+      "project_sha256": "5021b698c318134d96686bd7c31bb28086d23e6657cd1f21ec1f531599c5d8aa",
+      "custom_rules_sha256": null,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
+    },
+    {
+      "board": "watchy",
+      "dsn_body_sha256": "2559677d2a5c5185c104b772db6f6e87e7e1e92004482107ce7886a2f0d24187",
+      "reference_ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+      "candidate_ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+      "reference_routed": 178,
+      "candidate_routed": 178,
+      "reference_expansions": 7169693,
+      "candidate_expansions": 7169693,
+      "kicad_routed": 178,
+      "kicad_connections": 192,
+      "new_drc": 0,
+      "workers": 32,
+      "clearance_min_ratio": 1.0053544847250122,
+      "tight_segment_share": 0.08282828282828283,
+      "reference_vias": 73,
+      "candidate_vias": 73,
+      "reference_searches": 1534,
+      "candidate_searches": 1534,
+      "class_width_issues": 0,
+      "segments": 495,
+      "board_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "dsn_sha256": "37ad7e46eb6dc7e998ab1d7929798a5795b7d8679926727d5e469d7f7be5bdb8",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "dsn_body_sha256": "4b3416f18f4d7a1f90c325d7a9f6fda9a8c594172bea856b6e62c5fa0a989dea",
+      "reference_ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+      "candidate_ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+      "reference_routed": 195,
+      "candidate_routed": 195,
+      "reference_expansions": 109503618,
+      "candidate_expansions": 109503618,
+      "kicad_routed": 181,
+      "kicad_connections": 227,
+      "new_drc": 0,
+      "workers": 32,
+      "clearance_min_ratio": 1.04138126514911,
+      "tight_segment_share": 0.1501416430594901,
+      "reference_vias": 78,
+      "candidate_vias": 78,
+      "reference_searches": 10317,
+      "candidate_searches": 10317,
+      "class_width_issues": 0,
+      "segments": 706,
+      "board_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "dsn_sha256": "147d91a65d1c2ba389cb018784c32797f47cb6f62bdaf075d0d38684c3d8d6ff",
+      "project_sha256": null,
+      "custom_rules_sha256": null,
+      "rule_options": []
     }
-  ]
+  ],
+  "tools_tree": "9e4a0c7c35fc1923d4a596230121fc897f82134e",
+  "python_tests_tree": "fe56923831ad01c9859b7575df12611475cc041e"
 }
