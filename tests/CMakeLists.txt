@@ -178,6 +178,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_current_sizing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_current_sizing.py)
   # Zero-SWIG selective-color SVG/HTML visual PCB audit & before/after copper diff report tool.
   add_test(NAME python_visual_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_visual_report.py)
+  add_test(NAME python_fab_rules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_rules.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
   # Plan item 65 (PR 3): 29-board native .kicad_pcb lossless round-trip, silkscreen, DRC & DSN parity.

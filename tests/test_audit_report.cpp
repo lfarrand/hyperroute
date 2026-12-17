@@ -778,7 +778,11 @@ TEST_CASE("audit_report: JSON escaping, NaN/Inf safety, total-order sorting, and
 
     res.verdict = classify_board_verdict(BoardVerdictInput{4, 4, 0, 0, 0, false, {}, false});
     CHECK_THAT(render_unified_audit_html(res), ContainsSubstring("badge-clean"));
-    res.verdict = classify_board_verdict(BoardVerdictInput{4, 4, 0, 0, 0, true, {"N1"}, false});
+    BoardVerdictInput relaxed{4, 4, 0, 0, 0, true, {"N1"}, false};
+    relaxed.rule_checks.requested = FabTier::Advanced;
+    relaxed.rule_checks.original_kicad_violations = 0;
+    res.verdict = classify_board_verdict(relaxed);
+    CHECK(res.verdict.verdict == BoardVerdict::CompleteEscalated);
     CHECK_THAT(render_unified_audit_html(res), ContainsSubstring("badge-escalated"));
     res.verdict = classify_board_verdict(BoardVerdictInput{4, 3, 1, 0, 0, false, {}, false});
     CHECK_THAT(render_unified_audit_html(res), ContainsSubstring("badge-incomplete"));

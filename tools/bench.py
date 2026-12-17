@@ -110,8 +110,15 @@ def table(rows):
     totals = {}
     for r in rows:
         label = r.get("label", "")
+        check = r.get("fab_check")
+        if check:
+            label += f" ({check['requested_tier']})"
         t = totals.setdefault(label, {"routed": 0, "boards": set(), "seconds": 0.0, "violations": 0, "failed": 0})
         t["boards"].add(r.get("board"))
+        if check:
+            label += f" original KiCad DRC {check['original_kicad_drc']}, {check['verdict']}"
+            if check["exit_code"] != 0:
+                t["unaccepted"] = t.get("unaccepted", 0) + 1
         if "error" in r or "score" not in r:
             t["failed"] += 1
             out.append(f"| {board_name(r)} | {label} | {r.get('error', 'no result')[:60]} | | "
@@ -135,6 +142,8 @@ def table(rows):
         pct = 100.0 * t["routed"] / conns if conns else 0.0
         n = len(t["boards"])
         off = sum(board_off.get(b, 0) for b in t["boards"])
+        if "unaccepted" in t:
+            label += f" ({t['unaccepted']} failed or incomplete)"
         out.append(f"| {label} | {n - t['failed']}/{n} | {t['routed']}/{conns} "
                    f"({pct:.1f}%){f', {off} off-board not counted' if off else ''} | {t['seconds']:.1f} | "
                    f"{t['violations']} |")
@@ -339,7 +348,11 @@ def merge_main(paths, md_path, json_path):
             f.write(md + "\n")
     if json_path:
         write_json(json_path, rows)
-    return 0
+    return fab_exit(rows)
+
+
+def fab_exit(rows):
+    return max((r.get("fab_check", {}).get("exit_code", 0) for r in rows), default=0)
 
 
 def write_json(path, data):
@@ -496,6 +509,9 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            if "--fab-tier" in extra and "fab_check" not in row:
+                row["fab_check"] = {"requested_tier": "unknown", "original_kicad_drc": "unchecked",
+                                    "verdict": "incomplete", "exit_code": 2}
             if entry:  # the board's manifest entry travels with its result
                 row["corpus"] = os.path.basename(os.path.abspath(args.corpus))
                 row["manifest"] = entry
@@ -527,7 +543,7 @@ def main():
             f.write(md + "\n")
     if args.json:
         write_json(args.json, rows)
-    return 0
+    return fab_exit(rows)
 
 
 if __name__ == "__main__":

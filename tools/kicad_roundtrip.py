@@ -353,6 +353,8 @@ def copy_project_rules(board_path, dest_board_path):
     src_stem = os.path.splitext(board_path)[0]
     dst_stem = os.path.splitext(dest_board_path)[0]
     for ext in (".kicad_pro", ".kicad_dru"):
+        if same_file(src_stem + ext, dst_stem + ext):
+            raise SystemExit("refusing to overwrite source rules: " + src_stem + ext)
         _remove(dst_stem + ext)
         if os.path.exists(src_stem + ext):
             shutil.copyfile(src_stem + ext, dst_stem + ext)
@@ -1916,12 +1918,29 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=keep_pours)
     stages["baseline_drc"] = round(time.perf_counter() - t_stage, 3)
     result["unrouted_baseline"] = baseline
-    # hyperroute: 2 = partial result. Other routers' exit codes vary; their session is the proof.
-    ok = code in (0, 2) if kind == "hyperroute" else (code == 0 or kind.startswith("template"))
+    # For a tier, keep the session after exit 3 so KiCad can identify the errors.
+    router_report = None
+    tier = None
+    if kind == "hyperroute":
+        if os.path.exists(report) and (code in (0, 2, 3) or timed_out):
+            with open(report) as f:
+                router_report = json.load(f)
+            requested = router_report.get("rule_checks", {}).get("requested_tier")
+            if requested and requested != "none":
+                tier = requested
+        if "--fab-tier" in router_args:
+            index = router_args.index("--fab-tier") + 1
+            tier = router_args[index] if index < len(router_args) else "unknown"
+        ok = code in (0, 2) or (tier is not None and code == 3)
+    else:
+        ok = code == 0 or kind.startswith("template")
     if timed_out:
         ok = True  # a router that keeps its best result on disk is scored with what it has
     if not ok or not session_usable(output):
         result["error"] = "timeout" if timed_out else f"router exited with {code}"
+        if tier:
+            result["fab_check"] = {"requested_tier": tier, "original_kicad_drc": "unchecked",
+                                   "verdict": "incomplete", "exit_code": 2}
         return result
     t_stage = time.perf_counter()
     if kind == "template-pcb":
@@ -1938,10 +1957,6 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
     refill = keep_pours or kind == "template-pcb"
-    router_report = None
-    if kind == "hyperroute" and os.path.exists(report):
-        with open(report) as f:
-            router_report = json.load(f)
     result["score"], result["off_board"] = scored(stripped, routed, keep_pours, refill, router_report)
     result["copper"] = copper_stats(routed)
     result["class_width_issues"] = class_width_issues(routed)
@@ -1963,6 +1978,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
             with open(gaps, "w", encoding="utf-8") as f:
                 json.dump(detail, f, indent=2)
             result.update(gap_report.summary(detail))
+    if tier:
+        import fab_rules
+        result["fab_check"] = fab_rules.evaluate(result, tier, fab_rules.same_rules(board_path, stripped, routed))
     return result
 
 
@@ -2048,7 +2066,9 @@ def main(argv):
         print(json.dumps(pads(argv[2])))
     elif cmd == "run" and len(argv) >= 5:
         keep, timeout, extra = split_run_options(argv[5:])
-        print(json.dumps(run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)))
+        row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)
+        print(json.dumps(row))
+        return row.get("fab_check", {}).get("exit_code", 0)
     else:
         print(__doc__)
         return 2
