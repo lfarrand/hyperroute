@@ -150,8 +150,8 @@ KiCad confirmed the same connection count on each board. No board had a new DRC 
 | Total | 29 | 6,735/7,523 | 0 |
 
 The local check with `tools/ci_regression.py --baselines full` passed for all eight demos with the option on.
-I also ran the reference and default executables on 27 of the same DSNs.
-The three sessions, expansion counts and search counts matched for each of these 27 boards.
+I also ran the reference and default executables on all 29 of the same DSNs.
+For every board, the three sessions matched byte for byte. The expansion counts and search counts also matched.
 
 ## Coldfire with pours
 

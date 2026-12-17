@@ -2098,7 +2098,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 544,
+    "connections_routed": 334,
+    "expansions": 2043453943,
+    "searches": 18529,
+    "workers": 23,
+    "stopped_early": false,
+    "ses_sha256": "a2daa3c66ecda09439582b16f19ce40154648e1a76a2eeeafbf6f8c10dac12de"
+   },
+   "default": {
+    "connections": 544,
+    "connections_routed": 334,
+    "expansions": 2043453943,
+    "searches": 18529,
+    "workers": 23,
+    "stopped_early": false,
+    "ses_sha256": "a2daa3c66ecda09439582b16f19ce40154648e1a76a2eeeafbf6f8c10dac12de"
+   }
   },
   {
    "board": "orangecrab_ext_pll",
@@ -2349,7 +2367,25 @@
    },
    "ledger_dsn_match": true,
    "ledger_session_match": true,
-   "ledger_kicad_delta": 0
+   "ledger_kicad_delta": 0,
+   "reference": {
+    "connections": 1458,
+    "connections_routed": 1432,
+    "expansions": 999749470,
+    "searches": 46624,
+    "workers": 17,
+    "stopped_early": false,
+    "ses_sha256": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665"
+   },
+   "default": {
+    "connections": 1458,
+    "connections_routed": 1432,
+    "expansions": 999749470,
+    "searches": 46624,
+    "workers": 17,
+    "stopped_early": false,
+    "ses_sha256": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665"
+   }
   },
   {
    "board": "kit-dev-coldfire-xilinx_5213",
