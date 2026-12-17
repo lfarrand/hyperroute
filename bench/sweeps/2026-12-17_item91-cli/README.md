@@ -53,3 +53,32 @@ All 122 cases passed with 2713 assertions.
 The run covered 403 of the 411 changed lines with counters (98.05%).
 The count uses the union of the lines in the JSON output from `gcov -j`.
 It excludes lines without counters.
+
+## Native board
+
+The [JSON file](native.json) contains the four CLI reports, the board hashes and the DRC counts.
+The input was the `native_board` fixture from `tests/test_cli.cpp`.
+An extra CRLF follows the last newline of this fixture.
+The empty version 1 cache contained `{"schema_version":1,"entries":{}}`.
+
+```text
+hyperroute --input bank.kicad_pcb --pin-swap U1:3,4 --output swap.kicad_pcb --report swap.json
+hyperroute --input bank.kicad_pcb --tune-diff-pair DP --output tune.kicad_pcb --report tune.json
+hyperroute --input bank.kicad_pcb --part-data cache.json --report lookup.json
+hyperroute --input bank.kicad_pcb --infer-currents --report infer.json
+```
+
+The two legs of the pair had the same length. The tuner kept the original bytes.
+The pin swap removed one crossover between the two connections.
+KiCad 10.0.9 found zero errors and the same two open connections on all three boards.
+The DRC command used `--severity-error --format json`.
+
+The lookup returned two missing keys. The current report gives estimates.
+
+## Live checks
+
+The three cases with the tags `[via_spans][kicad_pcb]` passed with 140 assertions.
+The Python test `test_plan_limits_one_rail_per_layer_after_refill` passed with `KR_REQUIRE_LIVE=1`.
+The plan specified one rail per layer.
+KiCad refilled the two planes on the four-layer board.
+It found no DRC errors or open connections.
