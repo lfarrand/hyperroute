@@ -1294,3 +1294,68 @@ TEST_CASE("PlacerMode::Missing legalize_placement separates overlapping post-glo
     CHECK(full.board.parts[0].pos_um.y == Approx(10000.0));
 }
 
+
+TEST_CASE("The grid preserves placement order on large synthetic boards", "[placer][item96]") {
+    for (int n : {500, 1000, 2000}) {
+        PlacerBoard input;
+        input.outline_um = rect_outline(-25000, -15000, 175000, -15000 + 4000.0 * (n / 50));
+        for (int i = 0; i < n; ++i) {
+            PlacerPart p;
+            p.ref = "R" + std::to_string(i);
+            p.allowed_rotations_deg = {0};
+            p.pos_um = {-23000 + 4000.0 * (i % 50), -13000 + 4000.0 * (i / 50)};
+            p.locked = i % 2 == 0;
+            p.pins.push_back({"1", "N" + std::to_string(i / 2), {}, 100, false});
+            input.parts.push_back(p);
+        }
+        PlacerOptions opt;
+        opt.max_global_iters = 4;
+        PlacementPairCounts first;
+        auto place = [&](PlacerBoard b, PlacementPairCounts& counts) {
+            REQUIRE(run_global_placement(b, {}, opt, nullptr, nullptr, &counts));
+            REQUIRE(legalize_placement(b, {}, opt, input, nullptr, nullptr, nullptr, &counts));
+            REQUIRE(verify_placement_legality(b, {}, opt, &input).ok);
+            std::map<std::string, std::pair<double, double>> poses;
+            for (const auto& part : b.parts) poses[part.ref] = {part.pos_um.x, part.pos_um.y};
+            return poses;
+        };
+        const auto a = place(input, first);
+        CAPTURE(n, first.density, first.legalizer);
+        CHECK(first.density > 0);
+        CHECK(first.density < static_cast<std::uint64_t>(n) * (n - 1) * opt.max_global_iters / 20);
+        CHECK(first.legalizer > 0);
+        CHECK(first.legalizer < static_cast<std::uint64_t>(n) * 500);
+        std::reverse(input.parts.begin(), input.parts.end());
+        PlacementPairCounts second;
+        const auto b = place(input, second);
+        CHECK(a == b);
+        CHECK(first.density == second.density);
+        CHECK(first.legalizer == second.legalizer);
+    }
+}
+
+TEST_CASE("The grid includes remote pads and footprint keepouts", "[placer][item96]") {
+    PlacerBoard b;
+    b.outline_um = rect_outline(0, 0, 100000, 100000);
+    for (int i = 0; i < 100; ++i) {
+        PlacerPart p;
+        p.ref = "U" + std::to_string(i);
+        p.pos_um = {2000 + 10000.0 * (i % 10), 2000 + 10000.0 * (i / 10)};
+        p.locked = true;
+        b.parts.push_back(p);
+    }
+    b.parts[55].locked = false;
+    b.parts[55].allowed_rotations_deg = {0};
+    SECTION("The fixed pad projects beyond the courtyard") {
+        b.parts[0].pins.push_back({"1", "HV", {46800, 50000}, 200, true});
+        b.parts[55].pins.push_back({"1", "LV", {}, 200, false});
+        b.nets.push_back({"HV", 1, 3000});
+    }
+    SECTION("The local keepout projects beyond the courtyard") {
+        b.parts[0].local_keepouts_um.push_back({49500, 49500, 50500, 50500});
+    }
+    const auto ref = b;
+    REQUIRE_FALSE(verify_placement_legality(b).ok);
+    REQUIRE(legalize_placement(b, {}, {}, ref));
+    CHECK(verify_placement_legality(b).ok);
+}

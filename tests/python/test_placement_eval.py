@@ -189,7 +189,49 @@ class SExprAndPoseTransformerTests(unittest.TestCase):
             self.assertEqual(fp.angle_deg, 0.0)
 
 
+def _pour_and_keepout():
+    parts = [{"ref": ref, "x_mm": x, "y_mm": 10,
+              "pads": [("1", "smd", "rect", 0, 0, 1, 1, None, "SIG")]}
+             for ref, x in (("R1", 4), ("R2", 26))]
+    text = pe._make_kicad10_pcb("zones", 30, 20, parts)
+    return text.rstrip()[:-1] + """
+    (zone (net "GND") (layer "B.Cu") (hatch edge 0.5)
+        (connect_pads (clearance 0.3)) (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+        (polygon (pts (xy 11 11) (xy 39 11) (xy 39 29) (xy 11 29))))
+    (zone (net "") (layer "F.Cu") (hatch edge 0.5)
+        (keepout (tracks not_allowed) (vias not_allowed) (pads allowed)
+                 (copperpour allowed) (footprints allowed))
+        (polygon (pts (xy 22 17) (xy 28 17) (xy 28 23) (xy 22 23))))
+    )"""
+
+
 class DsnSesBridgeAndConnectivityTests(unittest.TestCase):
+    def test_pour_and_keepout(self):
+        text = _pour_and_keepout()
+        dsn = pe.export_kicad_pcb_to_dsn(text)
+        self.assertIn("(plane GND (polygon B.Cu 0  11000 -11000", dsn)
+        self.assertIn("(net GND)", dsn)
+        self.assertIn('(keepout "" (polygon F.Cu 0  22000 -17000', dsn)
+        self.assertNotIn("(plane GND (polygon F.Cu", dsn)
+        with self.assertRaisesRegex(pe.PlacementEvalError, "three different"):
+            pe.export_kicad_pcb_to_dsn(text.replace("(xy 28 23) (xy 22 23)", ""))
+
+    def test_zone_layers_holes_and_footprint_rotation(self):
+        poly = "(polygon (pts (xy 0 0) (xy 6 0) (xy 6 6) (xy 0 6)))"
+        hole = "(polygon (pts (xy 1 1) (xy 2 1) (xy 2 2) (xy 1 2)))"
+        zones = f'''(zone (net 2) (layers "*.Cu") {poly} {hole})
+          (zone (layer "B.Cu") (keepout (vias not_allowed)) {poly})
+          (zone (layer "F.Cu") (keepout (pads not_allowed)) {poly})'''
+        text = KICAD7_SAMPLE.rstrip()[:-1] + zones + ")"
+        text = text.replace("(at 10 10 90)", f'''(at 10 10 90)
+            (zone (layer "F.Cu") (keepout (tracks not_allowed)) {poly})''')
+        dsn = pe.export_kicad_pcb_to_dsn(text)
+        self.assertEqual(dsn.count("(plane GND "), 2)
+        self.assertEqual(dsn.count("(window (polygon "), 2)
+        self.assertIn('(via_keepout "" (polygon B.Cu ', dsn)
+        self.assertIn('(wire_keepout "" (polygon F.Cu 0  10000 -10000  10000 -4000', dsn)
+        self.assertNotIn('(keepout ""', dsn)
+
     def test_dsn_export_and_ses_import_roundtrip(self):
         dsn = pe.export_kicad_pcb_to_dsn(KICAD7_SAMPLE, board_name="sample")
         self.assertIn("(resolution um 10)", dsn)
@@ -684,6 +726,16 @@ class LiveKiCadPlacementEvalTests(unittest.TestCase):
             if self.require:
                 self.fail(msg)
             self.skipTest(msg)
+
+    def test_live_pour_and_keepout_round_trip(self):
+        text = _pour_and_keepout()
+        result = pe.route_and_verify_pcb(text, router=self.router, kicad_cli=self.kicad_cli,
+                                         pro_dict=pe._make_kicad_pro("zones", pe.DEFAULT_RULES))
+        self.assertEqual(result["connections_routed"], 1)
+        self.assertEqual(result["kicad_unconnected"], 0)
+        self.assertEqual(result["kicad_drc_new"], 0)
+        self.assertEqual(result["routed_pcb_text"].count("(zone "), 2)
+        self.assertGreater(result["total_wirelength_mm"], 22)
 
     def test_live_led_matrix_unlocked_and_locked(self):
         unlocked = pe.run_led_matrix_rotation_eval(

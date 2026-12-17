@@ -776,6 +776,8 @@ struct CanonicalProblem {
     Box outline_bbox;
     Vec2 outline_centroid{0.0, 0.0};
     double board_span = 1000.0;
+    std::map<std::string, double> clearance;
+    double collision_margin = 0.0;
 };
 
 CanonicalProblem build_canonical_problem(const PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -846,6 +848,9 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
         }
     }
 
+    cp.collision_margin = options.courtyard_margin_um;
+    for (const auto& ka : floorplan.keep_away)
+        if (ka.hard) cp.collision_margin = std::max(cp.collision_margin, ka.min_distance_um);
     cp.part_nets.resize(static_cast<std::size_t>(n));
     for (auto& kv : net_map) {
         const int ni = static_cast<int>(cp.nets.size());
@@ -854,6 +859,10 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
             if (seen_parts.insert(pr.part_idx).second) {
                 cp.part_nets[static_cast<std::size_t>(pr.part_idx)].push_back(ni);
             }
+        }
+        if (kv.second.min_clearance_um > 0) {
+            cp.clearance[kv.second.name] = kv.second.min_clearance_um;
+            cp.collision_margin = std::max(cp.collision_margin, kv.second.min_clearance_um);
         }
         cp.nets.push_back(std::move(kv.second));
     }
@@ -1059,11 +1068,75 @@ double evaluate_full_objective(const PlacerBoard& board, const FloorplanSpec& fl
     return obj;
 }
 
+// Use the same order for the exact checks and for the gradient sums on every grid.
+// Clamp overhangs to the edge bins. Large boxes go into a separate list.
+class PlacementGrid {
+    Box domain;
+    int side;
+    std::vector<std::vector<int>> bins;
+    std::vector<int> large;
+    std::vector<Box> bounds;
+    std::vector<int> hits;
+
+    template<class Visit>
+    bool visit(const Box& b, Visit emit) {
+        auto bin = [&](double x, double lo, double hi) {
+            const double t = (x - lo) / (hi - lo);
+            return static_cast<int>(std::clamp(t * side, 0.0, double(side - 1)));
+        };
+        const int x0 = bin(b.x0, domain.x0, domain.x1), x1 = bin(b.x1, domain.x0, domain.x1);
+        const int y0 = bin(b.y0, domain.y0, domain.y1), y1 = bin(b.y1, domain.y0, domain.y1);
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) return false;
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) emit(bins[static_cast<std::size_t>(y * side + x)]);
+        return true;
+    }
+
+public:
+    explicit PlacementGrid(const CanonicalProblem& cp)
+        : domain(cp.outline_bbox),
+          side(std::max(1, static_cast<int>(std::sqrt(cp.canon_to_orig.size())))),
+          bins(static_cast<std::size_t>(side * side)), bounds(cp.canon_to_orig.size()) {}
+
+    void update(int id, const Box& box) {
+        auto& old = bounds[static_cast<std::size_t>(id)];
+        if (!old.empty() && !visit(old, [&](auto& bin) { std::erase(bin, id); }))
+            std::erase(large, id);
+        old = box;
+        if (!visit(box, [&](auto& bin) { bin.push_back(id); })) large.push_back(id);
+    }
+
+    const std::vector<int>& query(const Box& box) {
+        hits.clear();
+        auto collect = [&](const auto& bin) { hits.insert(hits.end(), bin.begin(), bin.end()); };
+        if (visit(box, collect)) {
+            collect(large);
+            std::sort(hits.begin(), hits.end());
+            hits.erase(std::unique(hits.begin(), hits.end()), hits.end());
+        } else {
+            for (std::size_t i = 0; i < bounds.size(); ++i)
+                if (!bounds[i].empty()) hits.push_back(static_cast<int>(i));
+        }
+        return hits;
+    }
+};
+
+Box collision_bounds(const PlacerPart& part) {
+    Box box = placer_part_courtyard_world(part);
+    for (const auto& ko : placer_part_keepouts_world(part)) box.add(ko);
+    for (const auto& pin : part.pins) {
+        const auto p = placer_part_pin_world(part, pin);
+        box.add(Box{p.x, p.y, p.x, p.y}.inflated(pin.pad_radius_um));
+    }
+    return box;
+}
+
 // Single-part exact hard-constraint check against outline, cutouts, keepouts, hard fences,
 // hard keep_away, placed parts' courtyards/keepouts, and inter-net pad clearances.
 bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan,
                         const PlacerOptions& options, const CanonicalProblem& cp, int ci,
-                        const std::vector<std::uint8_t>& active_mask) {
+                        const std::vector<std::uint8_t>& active_mask,
+                        PlacementGrid* index = nullptr, PlacementPairCounts* counts = nullptr) {
     const int orig_i = cp.canon_to_orig[static_cast<std::size_t>(ci)];
     const PlacerPart& part = board.parts[static_cast<std::size_t>(orig_i)];
     const Box cw = placer_part_courtyard_world(part);
@@ -1115,14 +1188,14 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
 
     // 6. Pairwise checks against active parts (courtyard overlap, local keepouts, hard keep_away,
     //    and inter-net pad clearance).
-    const int n = static_cast<int>(board.parts.size());
-    std::map<std::string, double> net_clr;
-    for (const auto& net : cp.nets) {
-        if (net.min_clearance_um > 0.0) net_clr[net.name] = net.min_clearance_um;
-    }
-
-    for (int cj = 0; cj < n; ++cj) {
+    const auto& net_clr = cp.clearance;
+    const auto* candidates = index ? &index->query(collision_bounds(part).inflated(
+        cp.collision_margin + kCoordEps)) : nullptr;
+    const auto count = candidates ? candidates->size() : board.parts.size();
+    for (std::size_t k = 0; k < count; ++k) {
+        const int cj = candidates ? (*candidates)[k] : static_cast<int>(k);
         if (cj == ci || !active_mask[static_cast<std::size_t>(cj)]) continue;
+        if (counts) ++counts->legalizer;
         const PlacerPart& other =
             board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(cj)])];
         const Box other_cw = placer_part_courtyard_world(other);
@@ -1233,7 +1306,8 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
                                         const PlacerOptions& options, const CanonicalProblem& cp,
                                         int ci, Vec2 target_pos, double target_angle,
                                         PlacerSide target_side,
-                                        const std::vector<std::uint8_t>& active_mask) {
+                                        const std::vector<std::uint8_t>& active_mask,
+                                        PlacementGrid& index, PlacementPairCounts* counts) {
     const int orig_i = cp.canon_to_orig[static_cast<std::size_t>(ci)];
     PlacerPart& part = board.parts[static_cast<std::size_t>(orig_i)];
     const Vec2 saved_pos = part.pos_um;
@@ -1276,7 +1350,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
         part.pos_um = pos;
         part.angle_deg = ang;
         part.side = side;
-        if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask)) return;
+        if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, &index, counts)) return;
         const double disp = norm(pos - target_pos);
         const double hpwl = compute_incident_hpwl(board, cp, ci);
         double side_pen = 0.0;
@@ -2433,7 +2507,9 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
 // --- Stage 1: Deterministic analytical global placer ---
 
 bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
-                          const PlacerOptions& options, int* iters_run, std::string* error) {
+                          const PlacerOptions& options, int* iters_run, std::string* error,
+                          PlacementPairCounts* counts) {
+    if (counts) counts->density = 0;
     if (iters_run) *iters_run = 0;
     if (!validate_placer_board(board, options, error)) return false;
     if (!floorplan.empty()) {
@@ -2767,12 +2843,17 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         const double density_scale = options.density_weight * (0.25 + 2.75 * progress * progress);
         const double pad_inflate = 0.5 * options.courtyard_margin_um + 150.0 * (1.0 - progress);
         if (density_scale > 0.0) {
+            PlacementGrid density(cp);
+            for (int ci = 0; ci < n; ++ci)
+                density.update(ci, cw[static_cast<std::size_t>(ci)].inflated(pad_inflate));
             for (int ci = 0; ci < n; ++ci) {
                 const auto& pa = board.parts[static_cast<std::size_t>(
                     cp.canon_to_orig[static_cast<std::size_t>(ci)])];
                 const Box ba = cw[static_cast<std::size_t>(ci)].inflated(pad_inflate);
                 const Vec2 ca_c{0.5 * (ba.x0 + ba.x1), 0.5 * (ba.y0 + ba.y1)};
-                for (int cj = ci + 1; cj < n; ++cj) {
+                for (int cj : density.query(ba)) {
+                    if (cj <= ci) continue;
+                    if (counts) ++counts->density;
                     if (!cp.movable[static_cast<std::size_t>(ci)] &&
                         !cp.movable[static_cast<std::size_t>(cj)]) {
                         continue;
@@ -2936,7 +3017,8 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
 bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                         const PlacerOptions& options, const PlacerBoard& staged_reference,
                         std::vector<std::string>* unplaced_parts, int* blockers_relocated,
-                        std::string* error) {
+                        std::string* error, PlacementPairCounts* counts) {
+    if (counts) counts->legalizer = 0;
     if (unplaced_parts) unplaced_parts->clear();
     if (blockers_relocated) *blockers_relocated = 0;
     if (!validate_placer_board(board, options, error)) return false;
@@ -2953,6 +3035,12 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     for (const auto& sp : staged_reference.parts) staged_map[sp.ref] = sp;
 
     std::vector<std::uint8_t> active_mask(static_cast<std::size_t>(n), std::uint8_t{0});
+    PlacementGrid index(cp);
+    auto activate = [&](int id) {
+        const auto i = static_cast<std::size_t>(id);
+        index.update(id, collision_bounds(board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])]));
+        active_mask[i] = std::uint8_t{1};
+    };
     std::vector<int> movable_order;
     for (int ci = 0; ci < n; ++ci) {
         const auto& part =
@@ -2963,7 +3051,7 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         if (cp.movable[static_cast<std::size_t>(ci)]) {
             movable_order.push_back(ci);
         } else {
-            active_mask[static_cast<std::size_t>(ci)] = std::uint8_t{1};
+            activate(ci);
         }
     }
 
@@ -3000,7 +3088,7 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             find_best_legal_slot(board, floorplan, options, cp, ci,
                                  target_pos[static_cast<std::size_t>(ci)],
                                  target_ang[static_cast<std::size_t>(ci)],
-                                 target_side[static_cast<std::size_t>(ci)], active_mask);
+                                 target_side[static_cast<std::size_t>(ci)], active_mask, index, counts);
 
         if (best.found) {
             PlacerPart& part = board.parts[static_cast<std::size_t>(
@@ -3008,7 +3096,7 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             part.pos_um = best.pos;
             part.angle_deg = best.angle;
             part.side = best.side;
-            active_mask[static_cast<std::size_t>(ci)] = std::uint8_t{1};
+            activate(ci);
             continue;
         }
 
@@ -3054,24 +3142,24 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                 for (const Vec2& pt : push_targets) {
                     LegalPoseCandidate slot_b = find_best_legal_slot(
                         board, floorplan, options, cp, blk_ci, pt, b_saved_ang, b_saved_side,
-                        active_mask);
+                        active_mask, index, counts);
                     if (!slot_b.found) continue;
                     blocker.pos_um = slot_b.pos;
                     blocker.angle_deg = slot_b.angle;
                     blocker.side = slot_b.side;
-                    active_mask[static_cast<std::size_t>(blk_ci)] = std::uint8_t{1};
+                    activate(blk_ci);
 
                     LegalPoseCandidate slot_i = find_best_legal_slot(
                         board, floorplan, options, cp, ci, target_pos[static_cast<std::size_t>(ci)],
                         target_ang[static_cast<std::size_t>(ci)],
-                        target_side[static_cast<std::size_t>(ci)], active_mask);
+                        target_side[static_cast<std::size_t>(ci)], active_mask, index, counts);
                     if (slot_i.found) {
                         PlacerPart& part_i = board.parts[static_cast<std::size_t>(
                             cp.canon_to_orig[static_cast<std::size_t>(ci)])];
                         part_i.pos_um = slot_i.pos;
                         part_i.angle_deg = slot_i.angle;
                         part_i.side = slot_i.side;
-                        active_mask[static_cast<std::size_t>(ci)] = std::uint8_t{1};
+                        activate(ci);
                         ++reloc_used;
                         placed_via_reloc = true;
                         break;
@@ -3082,7 +3170,7 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                 blocker.pos_um = b_saved_pos;
                 blocker.angle_deg = b_saved_ang;
                 blocker.side = b_saved_side;
-                active_mask[static_cast<std::size_t>(blk_ci)] = std::uint8_t{1};
+                activate(blk_ci);
             }
         }
 
