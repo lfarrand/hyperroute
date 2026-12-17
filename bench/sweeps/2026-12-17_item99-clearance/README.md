@@ -50,9 +50,13 @@ All 38 off-board tests and 23 graphic keepout tests also passed with the KiCad P
 The CTest groups for the held-out boards, placement and the harness without SWIG passed.
 Both live cases for the held-out boards also passed with the KiCad Python module and `KR_REQUIRE_LIVE=1`.
 
-## Checks without a new board run
+## Test selection and coverage
 
-The 1,016 CTest cases outside the nine live Python groups passed.
+The first selection passed 1,016 CTest cases. It excluded nine Python groups.
+It included two native via cases and a visual report case that can run KiCad outside the router lock.
+I excluded those results and seven other cases with optional live checks.
+This leaves 1,006 cases in the first selection. The separate list for the router lock has 19 entries.
+
 The focused run included the new zone case and the golden sessions.
 All 25 cases passed 343 assertions.
 MSVC 19.52 accepted the seven changed C++ source and test files with `/Zs /W4 /WX`.
