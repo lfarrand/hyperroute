@@ -1,0 +1,1520 @@
+[
+ {
+  "net": "/SCL",
+  "pad": "U30-H9",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad H9 [/SCL] of U30 on F.Cu",
+    "pos": {
+     "x": 82.1,
+     "y": 97.9
+    },
+    "uuid": "fb04fb2b-f006-4581-87d8-cc06628cad88"
+   },
+   {
+    "description": "Track [/SCL] on B.Cu, length 0.9899 mm",
+    "pos": {
+     "x": 82.0,
+     "y": 106.9
+    },
+    "uuid": "3b7fe734-bfdb-4164-b24d-ad8361c63031"
+   }
+  ]
+ },
+ {
+  "net": "/SDA",
+  "pad": "U30-J8",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad J8 [/SDA] of U30 on F.Cu",
+    "pos": {
+     "x": 81.3,
+     "y": 97.1
+    },
+    "uuid": "b3a370dd-5b1f-4279-9a3e-1edc6f261d91"
+   },
+   {
+    "description": "Pad 1 [/SDA] of TP4 on F.Cu",
+    "pos": {
+     "x": 76.4,
+     "y": 103.3
+    },
+    "uuid": "91c8df6d-e40b-46b7-8db4-36c6027c36ea"
+   }
+  ]
+ },
+ {
+  "net": "+3V3",
+  "pad": "U30-H6",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad F8 [+3V3] of U30 on F.Cu",
+    "pos": {
+     "x": 83.7,
+     "y": 97.1
+    },
+    "uuid": "1a541d89-1671-4582-9cdd-abb3597105fc"
+   },
+   {
+    "description": "Pad H6 [+3V3] of U30 on F.Cu",
+    "pos": {
+     "x": 82.1,
+     "y": 95.5
+    },
+    "uuid": "6972870e-8d7f-4a50-80e7-a55a1901a56e"
+   }
+  ]
+ },
+ {
+  "net": "+3V3",
+  "pad": "U30-F8",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+3V3] of C23 on B.Cu",
+    "pos": {
+     "x": 84.185,
+     "y": 96.7
+    },
+    "uuid": "145d92a2-a011-4419-8a0c-dc6303553447"
+   },
+   {
+    "description": "Pad F8 [+3V3] of U30 on F.Cu",
+    "pos": {
+     "x": 83.7,
+     "y": 97.1
+    },
+    "uuid": "1a541d89-1671-4582-9cdd-abb3597105fc"
+   }
+  ]
+ },
+ {
+  "net": "+3V3",
+  "pad": "U30-D6",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+3V3] of C21 on B.Cu",
+    "pos": {
+     "x": 85.7,
+     "y": 95.285
+    },
+    "uuid": "b01bca50-c68b-4998-9f9d-c7295349e6ad"
+   },
+   {
+    "description": "Pad D6 [+3V3] of U30 on F.Cu",
+    "pos": {
+     "x": 85.3,
+     "y": 95.5
+    },
+    "uuid": "7382c735-5e8a-41ca-8085-278fb76c3782"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/U5",
+  "pad": "U30-E8",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/IO_Banks/U5] of R23 on F.Cu",
+    "pos": {
+     "x": 59.0,
+     "y": 109.515
+    },
+    "uuid": "cd3b7857-8338-41e8-92e0-c9ee534906b2"
+   },
+   {
+    "description": "Pad E8 [/IO_Banks/U5] of U30 on F.Cu",
+    "pos": {
+     "x": 84.5,
+     "y": 97.1
+    },
+    "uuid": "a39a62d6-fc51-421c-8bc8-bd39b70ece71"
+   }
+  ]
+ },
+ {
+  "net": "/CLKREF",
+  "pad": "U30-D5",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad D5 [/CLKREF] of U30 on F.Cu",
+    "pos": {
+     "x": 85.3,
+     "y": 94.7
+    },
+    "uuid": "f86928e1-fd1e-4531-aee3-736cd4d362b6"
+   },
+   {
+    "description": "Pad L5 [/CLKREF] of U30 on F.Cu",
+    "pos": {
+     "x": 79.7,
+     "y": 94.7
+    },
+    "uuid": "67fbcb8c-6309-4bc8-b009-3e09fce791d2"
+   }
+  ]
+ },
+ {
+  "net": "/RD",
+  "pad": "U30-J5",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/RD] of U1 on F.Cu",
+    "pos": {
+     "x": 65.85,
+     "y": 92.25
+    },
+    "uuid": "24952598-b4cc-4312-b809-4834195f1a9d"
+   },
+   {
+    "description": "Pad J5 [/RD] of U30 on F.Cu",
+    "pos": {
+     "x": 81.3,
+     "y": 94.7
+    },
+    "uuid": "4bbefabe-5434-4592-85fc-dde573b915c6"
+   }
+  ]
+ },
+ {
+  "net": "/WR",
+  "pad": "U30-J4",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 2 [/WR] of U1 on F.Cu",
+    "pos": {
+     "x": 65.85,
+     "y": 92.75
+    },
+    "uuid": "2e20c2b7-ceec-4172-bdcb-5df66cd9a56f"
+   },
+   {
+    "description": "Pad J4 [/WR] of U30 on F.Cu",
+    "pos": {
+     "x": 81.3,
+     "y": 93.9
+    },
+    "uuid": "dea98692-ee01-4a26-88ef-0343b428247b"
+   }
+  ]
+ },
+ {
+  "net": "/CLKIF",
+  "pad": "U30-K6",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad K6 [/CLKIF] of U30 on F.Cu",
+    "pos": {
+     "x": 80.5,
+     "y": 95.5
+    },
+    "uuid": "885883f9-3d85-414e-a0ae-bfba684d69b9"
+   },
+   {
+    "description": "Pad 13 [/CLKIF] of U1 on F.Cu",
+    "pos": {
+     "x": 65.85,
+     "y": 98.25
+    },
+    "uuid": "5197945e-ae60-44df-87af-4932248d451f"
+   }
+  ]
+ },
+ {
+  "net": "/D2",
+  "pad": "U30-J9",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 20 [/D2] of U1 on F.Cu",
+    "pos": {
+     "x": 69.1,
+     "y": 99.5
+    },
+    "uuid": "c7c32918-ad3b-4b46-9406-5851acb186f3"
+   },
+   {
+    "description": "Pad J9 [/D2] of U30 on F.Cu",
+    "pos": {
+     "x": 81.3,
+     "y": 97.9
+    },
+    "uuid": "0b3821ce-0761-4010-8637-443597634936"
+   }
+  ]
+ },
+ {
+  "net": "/D3",
+  "pad": "U30-K10",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 21 [/D3] of U1 on F.Cu",
+    "pos": {
+     "x": 69.6,
+     "y": 99.5
+    },
+    "uuid": "1107c4ba-afbd-42f3-b8ff-0043b821ab01"
+   },
+   {
+    "description": "Pad K10 [/D3] of U30 on F.Cu",
+    "pos": {
+     "x": 80.5,
+     "y": 98.7
+    },
+    "uuid": "c5345bf7-606a-4711-b1ab-8d0d23b08ac9"
+   }
+  ]
+ },
+ {
+  "net": "/D6",
+  "pad": "U30-L8",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad 24 [/D6] of U1 on F.Cu",
+    "pos": {
+     "x": 71.1,
+     "y": 99.5
+    },
+    "uuid": "9b8b55ba-733b-44d1-a578-3ce73a2da253"
+   },
+   {
+    "description": "Pad L8 [/D6] of U30 on F.Cu",
+    "pos": {
+     "x": 79.7,
+     "y": 97.1
+    },
+    "uuid": "91618c9e-93c0-4de1-887c-d289d42dabc2"
+   }
+  ]
+ },
+ {
+  "net": "/FLAGB",
+  "pad": "U30-K5",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 30 [/FLAGB] of U1 on F.Cu",
+    "pos": {
+     "x": 73.85,
+     "y": 98.25
+    },
+    "uuid": "c28342d4-a212-4614-b0bd-5ec2bde6e608"
+   },
+   {
+    "description": "Pad K5 [/FLAGB] of U30 on F.Cu",
+    "pos": {
+     "x": 80.5,
+     "y": 94.7
+    },
+    "uuid": "bcfc5619-46e8-4740-a011-3bbe19e4975e"
+   }
+  ]
+ },
+ {
+  "net": "/~{ALERT}",
+  "pad": "U1-33",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad 33 [/~{ALERT}] of U1 on F.Cu",
+    "pos": {
+     "x": 73.85,
+     "y": 96.75
+    },
+    "uuid": "4482328f-fbb7-44a8-a1a8-a525e86f9fb1"
+   },
+   {
+    "description": "Track [/~{ALERT}] on In1.Cu, length 0.4243 mm",
+    "pos": {
+     "x": 78.8,
+     "y": 93.7
+    },
+    "uuid": "e85b3696-ac67-4d2d-8922-c484c95b90e9"
+   }
+  ]
+ },
+ {
+  "net": "/OE",
+  "pad": "U30-L3",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad 35 [/OE] of U1 on F.Cu",
+    "pos": {
+     "x": 73.85,
+     "y": 95.75
+    },
+    "uuid": "aca0c250-172c-48a5-a0c9-c52f0f75d2ea"
+   },
+   {
+    "description": "Pad L3 [/OE] of U30 on F.Cu",
+    "pos": {
+     "x": 79.7,
+     "y": 93.1
+    },
+    "uuid": "c6032bdc-c51e-47cd-9456-23a69272d027"
+   }
+  ]
+ },
+ {
+  "net": "/FLAGD",
+  "pad": "U30-J3",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad 40 [/FLAGD] of U1 on F.Cu",
+    "pos": {
+     "x": 73.85,
+     "y": 93.25
+    },
+    "uuid": "7f7f4d27-a553-4b7e-a8c5-888c9c83d748"
+   },
+   {
+    "description": "Pad J3 [/FLAGD] of U30 on F.Cu",
+    "pos": {
+     "x": 81.3,
+     "y": 93.1
+    },
+    "uuid": "87a01665-b0fa-4f97-9c61-a5c20d366903"
+   }
+  ]
+ },
+ {
+  "net": "/LED_ACT",
+  "pad": "R15-1",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad 1 [/LED_ACT] of R15 on F.Cu",
+    "pos": {
+     "x": 59.0,
+     "y": 87.485
+    },
+    "uuid": "89ce3394-fe28-4115-b7d7-b2a61d93fd48"
+   },
+   {
+    "description": "Pad 49 [/LED_ACT] of U1 on F.Cu",
+    "pos": {
+     "x": 70.1,
+     "y": 91.5
+    },
+    "uuid": "a46bc5a4-f71e-4211-99cc-232a934a8d2c"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/U2",
+  "pad": "U30-G8",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/IO_Banks/U2] of R20 on F.Cu",
+    "pos": {
+     "x": 59.0,
+     "y": 103.515
+    },
+    "uuid": "9498c10b-2717-4129-88dd-348a58973554"
+   },
+   {
+    "description": "Pad G8 [/IO_Banks/U2] of U30 on F.Cu",
+    "pos": {
+     "x": 82.9,
+     "y": 97.1
+    },
+    "uuid": "379649c9-1cbe-4c7b-800f-2e4f6b53fc41"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/DB3",
+  "pad": "U30-H11",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad H11 [/IO_Banks/DB3] of U30 on F.Cu",
+    "pos": {
+     "x": 82.1,
+     "y": 99.5
+    },
+    "uuid": "a15bef59-b3be-4645-90dd-65f221bbadc1"
+   },
+   {
+    "description": "Pad 5 [/IO_Banks/DB3] of U27 on F.Cu",
+    "pos": {
+     "x": 101.05,
+     "y": 99.7
+    },
+    "uuid": "d46519eb-e255-41c0-97aa-c8ee7d32037a"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/IO_Buffer_B/X1",
+  "pad": "RN1-7",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad 7 [/IO_Banks/IO_Buffer_B/X1] of RN1 on F.Cu",
+    "pos": {
+     "x": 91.3,
+     "y": 102.65
+    },
+    "uuid": "7155f259-b874-4bdd-8c1e-048590dba006"
+   },
+   {
+    "description": "Pad 3 [/IO_Banks/IO_Buffer_B/X1] of U26 on F.Cu",
+    "pos": {
+     "x": 99.15,
+     "y": 97.55
+    },
+    "uuid": "d3a64122-513e-4496-a65e-e7e9043c44fd"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/DB1",
+  "pad": "U30-G11",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad G11 [/IO_Banks/DB1] of U30 on F.Cu",
+    "pos": {
+     "x": 82.9,
+     "y": 99.5
+    },
+    "uuid": "5a320a39-7fb8-4e1c-976e-973684843fc4"
+   },
+   {
+    "description": "Pad 5 [/IO_Banks/DB1] of U26 on F.Cu",
+    "pos": {
+     "x": 101.05,
+     "y": 96.9
+    },
+    "uuid": "1cc436ec-2bdf-4840-b9d4-d1a415ad9236"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/DA5",
+  "pad": "U30-A8",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad A8 [/IO_Banks/DA5] of U30 on F.Cu",
+    "pos": {
+     "x": 87.7,
+     "y": 97.1
+    },
+    "uuid": "db6d7066-f8c8-43ca-834c-e36b2e985ac0"
+   },
+   {
+    "description": "Pad 5 [/IO_Banks/DA5] of U17 on F.Cu",
+    "pos": {
+     "x": 101.05,
+     "y": 91.3
+    },
+    "uuid": "55c0de08-0c4c-4b02-92ea-c442a405ced2"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/DA2",
+  "pad": "U30-D7",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad D7 [/IO_Banks/DA2] of U30 on F.Cu",
+    "pos": {
+     "x": 85.3,
+     "y": 96.3
+    },
+    "uuid": "378c15d8-7e8e-4f43-978b-9866182ae828"
+   },
+   {
+    "description": "Pad 5 [/IO_Banks/DA2] of U6 on F.Cu",
+    "pos": {
+     "x": 97.05,
+     "y": 88.5
+    },
+    "uuid": "8b9703a7-a45d-4d41-9faa-de47d1905188"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/QA7",
+  "pad": "RN8-4",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad A5 [/IO_Banks/QA7] of U30 on F.Cu",
+    "pos": {
+     "x": 87.7,
+     "y": 94.7
+    },
+    "uuid": "1c313702-210f-4dda-83e5-82fcc3cc0e7d"
+   },
+   {
+    "description": "Pad 4 [/IO_Banks/QA7] of RN8 on F.Cu",
+    "pos": {
+     "x": 90.3,
+     "y": 93.655
+    },
+    "uuid": "83f96405-4be9-407e-b68e-cd1050932007"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/QA4",
+  "pad": "RN8-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/IO_Banks/QA4] of RN8 on F.Cu",
+    "pos": {
+     "x": 90.3,
+     "y": 91.945
+    },
+    "uuid": "e6442d84-6540-4ec4-87f4-310816d9e762"
+   },
+   {
+    "description": "Pad B5 [/IO_Banks/QA4] of U30 on F.Cu",
+    "pos": {
+     "x": 86.9,
+     "y": 94.7
+    },
+    "uuid": "774049e1-e74a-46ee-b2f0-b15d17034472"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/Z1_N",
+  "pad": "J5-38",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 38 [/IO_Banks/Z1_N] of J5 on F.Cu",
+    "pos": {
+     "x": 82.025,
+     "y": 74.625
+    },
+    "uuid": "e5c4f050-a830-4414-a12e-c80cd0d41924"
+   },
+   {
+    "description": "Pad C3 [/IO_Banks/Z1_N] of U30 on F.Cu",
+    "pos": {
+     "x": 86.1,
+     "y": 93.1
+    },
+    "uuid": "9779f1f0-3dcc-4860-ab01-8430f45ab346"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/Z1_P",
+  "pad": "J5-40",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 40 [/IO_Banks/Z1_P] of J5 on F.Cu",
+    "pos": {
+     "x": 83.295,
+     "y": 74.625
+    },
+    "uuid": "9f22685a-12cc-4cb0-b11b-b1d0c9403523"
+   },
+   {
+    "description": "Pad C4 [/IO_Banks/Z1_P] of U30 on F.Cu",
+    "pos": {
+     "x": 86.1,
+     "y": 93.9
+    },
+    "uuid": "b3f1e4a0-68c0-4f0b-8ebd-32e5a72a0dc8"
+   }
+  ]
+ },
+ {
+  "net": "/GNDPLL1",
+  "pad": "C79-2",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad C5 [/GNDPLL1] of U30 on F.Cu",
+    "pos": {
+     "x": 86.1,
+     "y": 94.7
+    },
+    "uuid": "ed2ddaaa-5cfa-42f3-b4f9-d4169da9449d"
+   },
+   {
+    "description": "Pad 2 [/GNDPLL1] of C79 on B.Cu",
+    "pos": {
+     "x": 87.2,
+     "y": 95.015
+    },
+    "uuid": "b6a72d04-9e03-475e-bfec-6d19707f2970"
+   }
+  ]
+ },
+ {
+  "net": "/GNDPLL1",
+  "pad": "C80-2",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 2 [/GNDPLL1] of C79 on B.Cu",
+    "pos": {
+     "x": 87.2,
+     "y": 95.015
+    },
+    "uuid": "b6a72d04-9e03-475e-bfec-6d19707f2970"
+   },
+   {
+    "description": "Pad 2 [/GNDPLL1] of C80 on B.Cu",
+    "pos": {
+     "x": 88.4,
+     "y": 94.7125
+    },
+    "uuid": "9eec7b16-69cf-422e-a6d7-c8c0c4ff91aa"
+   }
+  ]
+ },
+ {
+  "net": "/VCCPLL1",
+  "pad": "C79-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad C6 [/VCCPLL1] of U30 on F.Cu",
+    "pos": {
+     "x": 86.1,
+     "y": 95.5
+    },
+    "uuid": "13edacaf-7bef-4614-9060-798f2d87cb3c"
+   },
+   {
+    "description": "Pad 1 [/VCCPLL1] of C79 on B.Cu",
+    "pos": {
+     "x": 87.2,
+     "y": 95.985
+    },
+    "uuid": "0254f046-8b4e-4720-89dd-cf1aacb8c111"
+   }
+  ]
+ },
+ {
+  "net": "/VCCPLL1",
+  "pad": "C80-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/VCCPLL1] of C79 on B.Cu",
+    "pos": {
+     "x": 87.2,
+     "y": 95.985
+    },
+    "uuid": "0254f046-8b4e-4720-89dd-cf1aacb8c111"
+   },
+   {
+    "description": "Pad 1 [/VCCPLL1] of C80 on B.Cu",
+    "pos": {
+     "x": 88.4,
+     "y": 96.2875
+    },
+    "uuid": "0ed5ae89-f371-4ac8-8139-1b0c1dacb96d"
+   }
+  ]
+ },
+ {
+  "net": "/VCCPLL1",
+  "pad": "R32-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/VCCPLL1] of C80 on B.Cu",
+    "pos": {
+     "x": 88.4,
+     "y": 96.2875
+    },
+    "uuid": "0ed5ae89-f371-4ac8-8139-1b0c1dacb96d"
+   },
+   {
+    "description": "Pad 1 [/VCCPLL1] of R32 on B.Cu",
+    "pos": {
+     "x": 89.85,
+     "y": 96.235
+    },
+    "uuid": "a7042639-c027-49ca-9e91-b1d4273b949d"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/DA0",
+  "pad": "U4-5",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad C7 [/IO_Banks/DA0] of U30 on F.Cu",
+    "pos": {
+     "x": 86.1,
+     "y": 96.3
+    },
+    "uuid": "614a4541-366a-4d6d-ae6a-d9595385ad1d"
+   },
+   {
+    "description": "Pad 5 [/IO_Banks/DA0] of U4 on F.Cu",
+    "pos": {
+     "x": 97.05,
+     "y": 85.7
+    },
+    "uuid": "9bba522e-c71a-4909-a085-635e39ee5974"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/DA1",
+  "pad": "U11-5",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad C8 [/IO_Banks/DA1] of U30 on F.Cu",
+    "pos": {
+     "x": 86.1,
+     "y": 97.1
+    },
+    "uuid": "4a937790-a769-4327-8ed4-b63e8af9e6eb"
+   },
+   {
+    "description": "Pad 5 [/IO_Banks/DA1] of U11 on F.Cu",
+    "pos": {
+     "x": 101.05,
+     "y": 85.7
+    },
+    "uuid": "3af9dcc3-4ee8-495a-bf4c-4902f78e9237"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/QB1",
+  "pad": "RN1-2",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad C11 [/IO_Banks/QB1] of U30 on F.Cu",
+    "pos": {
+     "x": 86.1,
+     "y": 99.5
+    },
+    "uuid": "6269bb3b-3948-4602-a771-062f4df21e22"
+   },
+   {
+    "description": "Pad 2 [/IO_Banks/QB1] of RN1 on F.Cu",
+    "pos": {
+     "x": 90.3,
+     "y": 102.65
+    },
+    "uuid": "c95fbd80-24b9-4a6f-b9aa-2c8d2bd29f70"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/Z4_N",
+  "pad": "J5-34",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 34 [/IO_Banks/Z4_N] of J5 on F.Cu",
+    "pos": {
+     "x": 79.485,
+     "y": 74.625
+    },
+    "uuid": "d0851dd6-104f-4ccd-9837-fc50af3523f5"
+   },
+   {
+    "description": "Pad D3 [/IO_Banks/Z4_N] of U30 on F.Cu",
+    "pos": {
+     "x": 85.3,
+     "y": 93.1
+    },
+    "uuid": "488f8438-f2e1-4426-b1db-731965dd1c7e"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "U36-2",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 2 [+1V2] of U36 on F.Cu",
+    "pos": {
+     "x": 66.95,
+     "y": 109.9
+    },
+    "uuid": "5c2777af-28c4-4654-9c56-75080f671b8a"
+   },
+   {
+    "description": "Pad 1 [+1V2] of U36 on F.Cu",
+    "pos": {
+     "x": 66.95,
+     "y": 110.55
+    },
+    "uuid": "f2e4d94d-29f7-4ae4-8baa-bdfb46f33e90"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "U36-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of U36 on F.Cu",
+    "pos": {
+     "x": 66.95,
+     "y": 110.55
+    },
+    "uuid": "f2e4d94d-29f7-4ae4-8baa-bdfb46f33e90"
+   },
+   {
+    "description": "Pad 1 [+1V2] of C27 on F.Cu",
+    "pos": {
+     "x": 68.5,
+     "y": 111.0875
+    },
+    "uuid": "78ef80df-59f4-4fe0-b033-c6c753d40a97"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "C27-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of C27 on F.Cu",
+    "pos": {
+     "x": 68.5,
+     "y": 111.0875
+    },
+    "uuid": "78ef80df-59f4-4fe0-b033-c6c753d40a97"
+   },
+   {
+    "description": "Pad 1 [+1V2] of TP17 on B.Cu",
+    "pos": {
+     "x": 70.65,
+     "y": 111.2
+    },
+    "uuid": "38278230-9cde-49e9-887f-ac7fd4e64a99"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "TP2-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of TP2 on F.Cu",
+    "pos": {
+     "x": 77.3,
+     "y": 101.4
+    },
+    "uuid": "0db6b122-cb68-4220-92bd-34c0af227684"
+   },
+   {
+    "description": "Pad 1 [+1V2] of C14 on B.Cu",
+    "pos": {
+     "x": 78.15,
+     "y": 100.5375
+    },
+    "uuid": "cfeeeda0-54d3-4864-a76d-c9b42e587423"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "TP17-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of TP2 on F.Cu",
+    "pos": {
+     "x": 77.3,
+     "y": 101.4
+    },
+    "uuid": "0db6b122-cb68-4220-92bd-34c0af227684"
+   },
+   {
+    "description": "Pad 1 [+1V2] of TP17 on B.Cu",
+    "pos": {
+     "x": 70.65,
+     "y": 111.2
+    },
+    "uuid": "38278230-9cde-49e9-887f-ac7fd4e64a99"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "R31-2",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 2 [+1V2] of R31 on B.Cu",
+    "pos": {
+     "x": 77.415,
+     "y": 97.6
+    },
+    "uuid": "01a0977d-f68f-4029-adbe-f126fb6607e5"
+   },
+   {
+    "description": "Pad 1 [+1V2] of C18 on B.Cu",
+    "pos": {
+     "x": 81.615,
+     "y": 97.5
+    },
+    "uuid": "86c7684b-5ab5-48cb-a0cf-543da67b1ce1"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "C14-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of C14 on B.Cu",
+    "pos": {
+     "x": 78.15,
+     "y": 100.5375
+    },
+    "uuid": "cfeeeda0-54d3-4864-a76d-c9b42e587423"
+   },
+   {
+    "description": "Pad 2 [+1V2] of R31 on B.Cu",
+    "pos": {
+     "x": 77.415,
+     "y": 97.6
+    },
+    "uuid": "01a0977d-f68f-4029-adbe-f126fb6607e5"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "U30-H8",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of C25 on B.Cu",
+    "pos": {
+     "x": 81.7,
+     "y": 94.215
+    },
+    "uuid": "c124d0c7-e9bb-4a91-a3e2-08194755fcc5"
+   },
+   {
+    "description": "Pad H8 [+1V2] of U30 on F.Cu",
+    "pos": {
+     "x": 82.1,
+     "y": 97.1
+    },
+    "uuid": "7d558e0f-a0e6-41cf-9457-a6012392e089"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "C25-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad H4 [+1V2] of U30 on F.Cu",
+    "pos": {
+     "x": 82.1,
+     "y": 93.9
+    },
+    "uuid": "2000b313-11f3-45d5-8e51-5bf2009ea4d2"
+   },
+   {
+    "description": "Pad 1 [+1V2] of C25 on B.Cu",
+    "pos": {
+     "x": 81.7,
+     "y": 94.215
+    },
+    "uuid": "c124d0c7-e9bb-4a91-a3e2-08194755fcc5"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "C18-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad H8 [+1V2] of U30 on F.Cu",
+    "pos": {
+     "x": 82.1,
+     "y": 97.1
+    },
+    "uuid": "7d558e0f-a0e6-41cf-9457-a6012392e089"
+   },
+   {
+    "description": "Pad 1 [+1V2] of C18 on B.Cu",
+    "pos": {
+     "x": 81.615,
+     "y": 97.5
+    },
+    "uuid": "86c7684b-5ab5-48cb-a0cf-543da67b1ce1"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "U30-H4",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of C24 on B.Cu",
+    "pos": {
+     "x": 84.815,
+     "y": 93.5
+    },
+    "uuid": "f335eec6-9633-4cdc-bfeb-6233c0af1bc2"
+   },
+   {
+    "description": "Pad H4 [+1V2] of U30 on F.Cu",
+    "pos": {
+     "x": 82.1,
+     "y": 93.9
+    },
+    "uuid": "2000b313-11f3-45d5-8e51-5bf2009ea4d2"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "U30-D8",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of C77 on B.Cu",
+    "pos": {
+     "x": 84.9,
+     "y": 95.985
+    },
+    "uuid": "20fd8a8d-2b84-4d9e-967e-e17495dc234c"
+   },
+   {
+    "description": "Pad D8 [+1V2] of U30 on F.Cu",
+    "pos": {
+     "x": 85.3,
+     "y": 97.1
+    },
+    "uuid": "08c59698-67b3-4992-ab9d-2bf29bc5c037"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "C77-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [+1V2] of C77 on B.Cu",
+    "pos": {
+     "x": 84.9,
+     "y": 95.985
+    },
+    "uuid": "20fd8a8d-2b84-4d9e-967e-e17495dc234c"
+   },
+   {
+    "description": "Pad D4 [+1V2] of U30 on F.Cu",
+    "pos": {
+     "x": 85.3,
+     "y": 93.9
+    },
+    "uuid": "5a0fef73-d01e-4593-9f9f-8c58e1d14660"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "C24-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad D4 [+1V2] of U30 on F.Cu",
+    "pos": {
+     "x": 85.3,
+     "y": 93.9
+    },
+    "uuid": "5a0fef73-d01e-4593-9f9f-8c58e1d14660"
+   },
+   {
+    "description": "Pad 1 [+1V2] of C24 on B.Cu",
+    "pos": {
+     "x": 84.815,
+     "y": 93.5
+    },
+    "uuid": "f335eec6-9633-4cdc-bfeb-6233c0af1bc2"
+   }
+  ]
+ },
+ {
+  "net": "+1V2",
+  "pad": "R32-2",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 2 [+1V2] of R32 on B.Cu",
+    "pos": {
+     "x": 89.85,
+     "y": 95.265
+    },
+    "uuid": "c39c12e7-1de0-4821-99b8-8ace357433f4"
+   },
+   {
+    "description": "Pad D4 [+1V2] of U30 on F.Cu",
+    "pos": {
+     "x": 85.3,
+     "y": 93.9
+    },
+    "uuid": "5a0fef73-d01e-4593-9f9f-8c58e1d14660"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/Z5_N",
+  "pad": "J5-26",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 26 [/IO_Banks/Z5_N] of J5 on F.Cu",
+    "pos": {
+     "x": 74.405,
+     "y": 74.625
+    },
+    "uuid": "24740e4f-be13-40fd-9954-ee28d1d969f0"
+   },
+   {
+    "description": "Pad E3 [/IO_Banks/Z5_N] of U30 on F.Cu",
+    "pos": {
+     "x": 84.5,
+     "y": 93.1
+    },
+    "uuid": "75ebb036-a3b1-46ee-93ec-670ad369e5fb"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/VIO_AUX",
+  "pad": "U30-G4",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad G4 [/IO_Banks/VIO_AUX] of U30 on F.Cu",
+    "pos": {
+     "x": 82.9,
+     "y": 93.9
+    },
+    "uuid": "21a34e3c-aca1-4e9d-ba67-70d5495af294"
+   },
+   {
+    "description": "Pad 1 [/IO_Banks/VIO_AUX] of C33 on B.Cu",
+    "pos": {
+     "x": 84.185,
+     "y": 94.3
+    },
+    "uuid": "07f7617d-0fb8-49b8-b91f-1ffde59153da"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/VIO_AUX",
+  "pad": "C33-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/IO_Banks/VIO_AUX] of C33 on B.Cu",
+    "pos": {
+     "x": 84.185,
+     "y": 94.3
+    },
+    "uuid": "07f7617d-0fb8-49b8-b91f-1ffde59153da"
+   },
+   {
+    "description": "Pad E4 [/IO_Banks/VIO_AUX] of U30 on F.Cu",
+    "pos": {
+     "x": 84.5,
+     "y": 93.9
+    },
+    "uuid": "8c1dd527-dd0c-43c4-b240-b0ca35a8d9a8"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/VIO_AUX",
+  "pad": "C92-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad E4 [/IO_Banks/VIO_AUX] of U30 on F.Cu",
+    "pos": {
+     "x": 84.5,
+     "y": 93.9
+    },
+    "uuid": "8c1dd527-dd0c-43c4-b240-b0ca35a8d9a8"
+   },
+   {
+    "description": "Pad 1 [/IO_Banks/VIO_AUX] of C92 on F.Cu",
+    "pos": {
+     "x": 91.45,
+     "y": 86.25
+    },
+    "uuid": "d79d324e-da8a-4880-902f-36404e8f3a52"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/VIO_AUX",
+  "pad": "J5-44",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/IO_Banks/VIO_AUX] of C92 on F.Cu",
+    "pos": {
+     "x": 91.45,
+     "y": 86.25
+    },
+    "uuid": "d79d324e-da8a-4880-902f-36404e8f3a52"
+   },
+   {
+    "description": "Pad 44 [/IO_Banks/VIO_AUX] of J5 on F.Cu",
+    "pos": {
+     "x": 85.835,
+     "y": 74.625
+    },
+    "uuid": "43aa7c6b-9165-4bb2-901f-467c40017ddb"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/U3",
+  "pad": "R21-1",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad 1 [/IO_Banks/U3] of R21 on F.Cu",
+    "pos": {
+     "x": 59.0,
+     "y": 105.515
+    },
+    "uuid": "6ee95faf-9a14-426e-a94e-db9c3d271ebd"
+   },
+   {
+    "description": "Pad E9 [/IO_Banks/U3] of U30 on F.Cu",
+    "pos": {
+     "x": 84.5,
+     "y": 97.9
+    },
+    "uuid": "3da656de-46d0-4a54-aae9-3dd1d30f8cdc"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/QB4",
+  "pad": "RN2-1",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad E10 [/IO_Banks/QB4] of U30 on F.Cu",
+    "pos": {
+     "x": 84.5,
+     "y": 98.7
+    },
+    "uuid": "907e22a1-309c-4ff7-a4eb-57f544cd3cfd"
+   },
+   {
+    "description": "Pad 1 [/IO_Banks/QB4] of RN2 on F.Cu",
+    "pos": {
+     "x": 90.3,
+     "y": 104.545
+    },
+    "uuid": "339c2d71-b485-4ea5-978e-2b31f1b9248c"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/Z7_P",
+  "pad": "J5-22",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 22 [/IO_Banks/Z7_P] of J5 on F.Cu",
+    "pos": {
+     "x": 71.865,
+     "y": 74.625
+    },
+    "uuid": "32e91c29-04ad-4a64-8ae9-94b720d5cd7a"
+   },
+   {
+    "description": "Pad F4 [/IO_Banks/Z7_P] of U30 on F.Cu",
+    "pos": {
+     "x": 83.7,
+     "y": 93.9
+    },
+    "uuid": "e3a04a14-d959-4049-a0f5-a6797ea96ed1"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/U1",
+  "pad": "R11-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/IO_Banks/U1] of R11 on F.Cu",
+    "pos": {
+     "x": 59.0,
+     "y": 101.515
+    },
+    "uuid": "b7f581e9-0c99-4b80-a9df-c42df1bfa0d4"
+   },
+   {
+    "description": "Pad G9 [/IO_Banks/U1] of U30 on F.Cu",
+    "pos": {
+     "x": 82.9,
+     "y": 97.9
+    },
+    "uuid": "457e6ddb-70d8-4316-8a4d-5173fc5d814e"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/DB2",
+  "pad": "U23-5",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad G10 [/IO_Banks/DB2] of U30 on F.Cu",
+    "pos": {
+     "x": 82.9,
+     "y": 98.7
+    },
+    "uuid": "0086ceb3-328e-4c15-a8e8-b60a66a66c6d"
+   },
+   {
+    "description": "Pad 5 [/IO_Banks/DB2] of U23 on F.Cu",
+    "pos": {
+     "x": 97.05,
+     "y": 99.7
+    },
+    "uuid": "9c75ed10-1c58-4ca3-9405-05701028a8a3"
+   }
+  ]
+ },
+ {
+  "net": "/VCCPLL0",
+  "pad": "R31-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/VCCPLL0] of C76 on B.Cu",
+    "pos": {
+     "x": 79.3875,
+     "y": 96.4
+    },
+    "uuid": "e9361722-3dcc-4c47-98ab-f9742195863b"
+   },
+   {
+    "description": "Pad 1 [/VCCPLL0] of R31 on B.Cu",
+    "pos": {
+     "x": 78.385,
+     "y": 97.6
+    },
+    "uuid": "6e88b91f-4619-46fd-83a4-59b57b556225"
+   }
+  ]
+ },
+ {
+  "net": "/VCCPLL0",
+  "pad": "C76-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad 1 [/VCCPLL0] of C78 on B.Cu",
+    "pos": {
+     "x": 80.3,
+     "y": 94.9
+    },
+    "uuid": "c09e2351-eab0-4455-b8d2-6bdafebd711a"
+   },
+   {
+    "description": "Pad 1 [/VCCPLL0] of C76 on B.Cu",
+    "pos": {
+     "x": 79.3875,
+     "y": 96.4
+    },
+    "uuid": "e9361722-3dcc-4c47-98ab-f9742195863b"
+   }
+  ]
+ },
+ {
+  "net": "/VCCPLL0",
+  "pad": "C78-1",
+  "cause": "boxed-in",
+  "ends": [
+   {
+    "description": "Pad J6 [/VCCPLL0] of U30 on F.Cu",
+    "pos": {
+     "x": 81.3,
+     "y": 95.5
+    },
+    "uuid": "5c6638ec-ccb8-4a98-97c9-29834ea226fc"
+   },
+   {
+    "description": "Pad 1 [/VCCPLL0] of C78 on B.Cu",
+    "pos": {
+     "x": 80.3,
+     "y": 94.9
+    },
+    "uuid": "c09e2351-eab0-4455-b8d2-6bdafebd711a"
+   }
+  ]
+ },
+ {
+  "net": "/IO_Banks/IO_Buffer_B/Y2",
+  "pad": "RN3-3",
+  "cause": "fine-pitch",
+  "ends": [
+   {
+    "description": "Pad 4 [/IO_Banks/IO_Buffer_B/Y2] of U23 on F.Cu",
+    "pos": {
+     "x": 97.05,
+     "y": 100.35
+    },
+    "uuid": "82a97624-3344-420e-bfcf-7ed74e40c47d"
+   },
+   {
+    "description": "Pad 3 [/IO_Banks/IO_Buffer_B/Y2] of RN3 on F.Cu",
+    "pos": {
+     "x": 105.45,
+     "y": 104.5
+    },
+    "uuid": "0c904596-adf4-47bd-abee-ab009a0af2d0"
+   }
+  ]
+ }
+]

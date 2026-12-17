@@ -926,6 +926,21 @@ removal. It skips guided nets, plane fan-out and nets with more than one open co
 The exact search must complete the net without a new conflict.
 It does not move other nets. `--no-cleanup` disables cleanup, via reduction and this search.
 
+The parallel pass can propose two changes to different paths on the same net in one wave.
+Before the router accepts a second path without vias, it splits the current tree again at the proposed cut.
+The two endpoints must touch opposite components, in either order.
+If they do not, the router defers the change as a `wave_conflict`.
+This check protects branches without pads when an earlier change removes a junction.
+The [Glasgow trace](../bench/sweeps/2026-12-17_glasgow-transition/README.md) shows the two cuts.
+
+**Pad contacts on vias.** A path records only the layers where it enters and leaves a via.
+The router also checks the copper of each open pad against the via radius on each layer in the effective span.
+Only vias on the connected tree can add a pad contact.
+
+The serial and parallel cleanup checks keep these contacts when they remove vias.
+The connection count, pad reasons and `--explain-unrouted` use these contacts.
+The search and repair passes keep their original grid nodes.
+
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets
 an independent connection instead: a search from the pad to any legal via site within
