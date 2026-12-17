@@ -196,6 +196,37 @@ Exit codes:
 - `1`: error; nothing was written.
 - `64`: bad command line.
 
+## Re-route after a change
+
+When the board already has tracks (the DSN's wiring), the router keeps them and routes only
+what is missing: pads that existing copper already joins count as connected
+(`connections_existing` in the report), and a new connection may end anywhere on an existing
+track of its net. Existing copper is never moved. So after moving a part:
+
+In KiCad, the IPC plugin's **Re-route selected parts** does all of this. By hand:
+
+1. Export the DSN as usual: its tracks go with it.
+2. `hyperroute --input board.dsn --output board.ses --only-parts R7 --drop-dangling`
+   (`--only-parts` with the parts you moved: only their nets are routed; `--drop-dangling`
+   removes the tracks left pointing at where the pads used to be).
+3. Import the session and run DRC.
+
+On coldfire (534 connections), moving one part and re-routing takes about a second instead of
+minutes. Other ways to choose what is routed:
+- `--only-nets A,B` (or `@nets.txt`, one name per line): only these nets.
+- `--reroute-nets A,B`: remove these nets' tracks and route them afresh.
+- Without `--only-nets` or `--only-parts`, every net is routed: complete nets cost nothing, and
+  incomplete ones get another try.
+- `--no-incremental`: the old behaviour; every connection is routed again, with existing tracks
+  only as obstacles.
+
+Existing copper that breaks a clearance rule (a part moved onto another net's track, say) is
+kept and listed in the report's `existing_violations`: move the track or the part, or use
+`--reroute-nets` on that net. The tracks `--drop-dangling` removed are in `removed_copper`.
+
+KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
+100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.
@@ -235,37 +266,6 @@ It excludes the temporary scale and the safety margins.
 The report excludes zero-length segments, holes, board edges, mask openings and nonconductive keepouts.
 It skips pairs without a positive clearance rule.
 If no pair qualifies, both values are `null`. These ratios do not replace the KiCad DRC check.
-
-## Re-route after a change
-
-When the board already has tracks (the DSN's wiring), the router keeps them and routes only
-what is missing: pads that existing copper already joins count as connected
-(`connections_existing` in the report), and a new connection may end anywhere on an existing
-track of its net. Existing copper is never moved. So after moving a part:
-
-In KiCad, the IPC plugin's **Re-route selected parts** does all of this. By hand:
-
-1. Export the DSN as usual: its tracks go with it.
-2. `hyperroute --input board.dsn --output board.ses --only-parts R7 --drop-dangling`
-   (`--only-parts` with the parts you moved: only their nets are routed; `--drop-dangling`
-   removes the tracks left pointing at where the pads used to be).
-3. Import the session and run DRC.
-
-On coldfire (534 connections), moving one part and re-routing takes about a second instead of
-minutes. Other ways to choose what is routed:
-- `--only-nets A,B` (or `@nets.txt`, one name per line): only these nets.
-- `--reroute-nets A,B`: remove these nets' tracks and route them afresh.
-- Without `--only-nets` or `--only-parts`, every net is routed: complete nets cost nothing, and
-  incomplete ones get another try.
-- `--no-incremental`: the old behaviour; every connection is routed again, with existing tracks
-  only as obstacles.
-
-Existing copper that breaks a clearance rule (a part moved onto another net's track, say) is
-kept and listed in the report's `existing_violations`: move the track or the part, or use
-`--reroute-nets` on that net. The tracks `--drop-dangling` removed are in `removed_copper`.
-
-KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
-100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
 
 ## When something stays unrouted
 

@@ -3702,6 +3702,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"large_pages\": " << large_pages_json(res.large_pages, page_diag)
           << ",\n  \"scratch_tiles\": " << scratch_tiles_json(res.scratch_tiles)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit);
+        const auto clearance = detail::clearance_metrics(board, res, opt);
+        const auto old_precision = r.precision(17);
+        r << ",\n  \"clearance_min_ratio\": ";
+        if (clearance.clearance_min_ratio) r << *clearance.clearance_min_ratio;
+        else r << "null";
+        r << ",\n  \"tight_segment_share\": ";
+        if (clearance.tight_segment_share) r << *clearance.tight_segment_share;
+        else r << "null";
+        r.precision(old_precision);
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
         if (res.power_planes.enabled)
@@ -3755,13 +3764,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"guide_polylines_applied\": " << res.guide_polylines_applied
           << ",\n  \"bus_stub_layer_swaps\": " << res.bus_stub_layer_swaps;
         if (!res.escalation_report_json.empty()) r << ",\n  \"escalation_report\": " << res.escalation_report_json;
-        const auto clearance = detail::clearance_metrics(board, res, opt);
-        r << std::setprecision(17) << ",\n  \"clearance_min_ratio\": ";
-        if (clearance.clearance_min_ratio) r << *clearance.clearance_min_ratio;
-        else r << "null";
-        r << ",\n  \"tight_segment_share\": ";
-        if (clearance.tight_segment_share) r << *clearance.tight_segment_share;
-        else r << "null";
         r << "\n}\n";
     }
     // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that

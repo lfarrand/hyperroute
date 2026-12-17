@@ -9,11 +9,6 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
-The JSON rows from `tools/bench.py` and the records from `tools/bench_history.py`
-include `clearance_min_ratio` and `tight_segment_share` when the router supplies them.
-Both values are ratios without units. A value of `null` indicates no applicable segment.
-Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-clearance).
-
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
@@ -27,6 +22,11 @@ python3 tools/bench_history.py record run.json --series pc --label "PR #N" \
   --settings "all threads, 1200 s cap, pours stripped, ordinary pages"
 git add bench/history/pc docs/BENCHMARK_HISTORY.md
 ```
+
+The JSON rows from `tools/bench.py` and the records from `tools/bench_history.py`
+include `clearance_min_ratio` and `tight_segment_share` when the router supplies them.
+Both values are ratios without units. A value of `null` indicates no applicable segment.
+Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-clearance).
 
 **Page mode in PC records (updated by Steps M1 and M2, 2026-12-14).** From 2026-11-22 (`pc/0002`
 onward) PC records were run with `--large-pages` (plan item 34), which changes no route so counts,
