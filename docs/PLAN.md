@@ -947,7 +947,7 @@ kept for the record.
 | 39 | **Stated by Lee, 2026-11-23, 08:43 UTC. Evidence updated 2026-12-17.** Is there a measured board to calibrate the thermal model against? | "no". Closed-form cases and refinement check the solver's equations. The independent comparison is outstanding (item 150). Hardware accuracy is **not validated**. Every temperature is reported as a simulation with its assumptions; a pessimistic surface loss is the default; no result is stated as a pass against a part's rated limit. What can be relied on is the ranking of placements of the same board under the same assumptions. **Lee, 2026-12-16:** a published measurement of somebody else's board counts as the measured board ("Item 155 - yes"), and item 155 is the validation step. Until its comparison is in item 45's report claims stay limited to the verification actually run; after it the report names the boards and the differences found. The rest of this row stands: the pessimistic default, and no result stated as a pass against a part's rated limit. | Without a measurement nothing else can be claimed. | A measured board appears (one Lee has already built would serve): item 45 gains a validation step and its report says which board. |
 | 40 | **Settled by Lee, 2026-11-23.** When are the placement items (42 to 49) worked? | After everything else: the last step of the order of work, after the gap is closed and after the release. Asked whether sessions should start building placement now, alongside the current work, or leave it queued until everything else in the plan is finished: "leave it queued until everything else in the plan is finished" (12:06 UTC). So no session takes an item from 42 to 49 while an item of an earlier step is open. | His decision. It agrees with speed on the PC first (decision 27), then completeness (2026-11-22), and with his "for a future phase" of the same day in another session (pull request #83, open when this was written). | Lee says to start it. Nothing in the items themselves would stop that: item 42 needed only item 36, which is done since 2026-11-23, items 43, 45 and 46 can be worked side by side after it, and only item 49 waits for item 17. |
 | 41 | Should any of TopoR's 15 numbered gaps ([TOPOR_COMPARISON.md](TOPOR_COMPARISON.md)) become a plan item? | **None becomes a plan item until Lee names it; the order of work stays unchanged.** Step K3 (2026-12-13) cross-checked all 15 gaps against existing items and Phase N (65–72): **8 are covered** (gap 2 diff pairs: 56–60, 69; gap 3 octilinear delay/length matching: 58–60, 69; gap 4 blind/buried/in-pad vias: 66; gap 5 BGA escape: 15, 55, 70; gap 6 pours: 17, 68; gap 10 PCB pin swap + ECO: 70 via 65; gap 11 layers allowed per net: 67; gap 14 teardrops, channel neck-down, per-layer widths, region rules: 67, 71). **2 are partially covered** (gap 8: item 16 slides parallel segments apart — ask whether a full board-wide dual min/nominal clearance & width model is wanted; gap 15: placement is 42–49/61 and incremental re-route is 6–7 — ask whether elastic post-route part nudging is wanted). **5 remain genuinely distinct** from KRT parity and need Lee's yes/no: **(1)** any-angle and arc geometry (plus arbitrary-angle serpentines from gap 3), **(7)** Pareto / convex-hull choice of multiple routing variants by via price, **(9)** flexible fixing (keep topology while copper moves), **(12)** complete illegal draft with violations marked (conflicts with the standing zero-new-DRC gate), and **(13)** single-layer boards with automatic jumpers — plus gate swapping / automatic KiCad schematic back-annotation from **(10)**. | Most of TopoR's designer-visible gaps overlap KRT parity; the remaining five either require a different topological geometry engine (1, 9), contradict the zero-new-DRC gate (12), or target niches not yet seen in Lee's boards (7, 13). | Lee names any of gaps 1, 7, 8 (dual nominal), 9, 10 (schematic ECO / gate swap), 12, 13 or 15 (elastic nudging) to promote: each promoted gap gets a numbered plan item with its own cost estimate and **Done when**. |
-| 42 | **Stated by Lee, 2026-12-16.** Which KiCad version does the project run on? | The latest released one, adopted when it is available: "I want to adopt the latest version of KiCad when available". When a release appears, the workflows' pins, the harness, the three baseline tables of `tools/ci_regression.py` and both record series move to it in one output-changing pull request with its own records. KiCad `11.0.0` is the first case: item 136 tests its release candidate and item 162 makes the move when it is released. Until then everything stays on `10.0.9`. | His decision. | Lee names a version to hold at; or a release breaks a gate in a way that cannot be fixed in the router or the harness, and then the move waits and the reason is written in the item that makes it. |
+| 42 | **Settled by Lee, 2026-12-17.** Which KiCad version applies to the remaining items? | Use **KiCad 10.0.9** for all remaining plan items. This includes the benchmarks, DRC and release gates. Keep the original version in past results. | Lee specified a version after the decision of 2026-12-16 to use the latest release. | Item 136 uses 10.0.9 as the reference for comparison with KiCad 11. Keep the version change in item 162 on hold while this instruction applies. |
 | 43 | **Stated by Lee, 2026-12-17.** Which inputs should HyperRoute read? | Read part power from footprint fields (163) and add Altium, Allegro and Gerber readers (164–168). Keep DSN/SES and native KiCad support, including decision 42. The new readers must work without going through KiCad. | Lee wants the router to work across design tools. | Lee changes the requested formats. A file lacking design intent limits what may be done with that file. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
@@ -1226,8 +1226,8 @@ than a wave has items, take them in the order the wave lists them.
    **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (inside this step
    128 and 131 follow 127, 135 follows 134, 139 follows 138 and 149 follows 148; 130 follows 82 in step 1
    and 137 follows 20 in step 3 and item 7. Item 147 moves to step 9 to use 167. Fifteen Phase U items have no open dependency and
-   may be taken at any time. Item 136 is dated: KiCad 11.0.0 had a release candidate on 2026-12-16. Item 162, added the same
-   night by decision 42, follows 136 and moves the project to KiCad 11.0.0 when it is released).
+   can start now. Item 136 can start with the KiCad 10.0.9 reference results. Item 162 follows 136.
+   Decision 42 keeps the project on KiCad 10.0.9).
 8. **Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, two fabrication checks and three small practices):**
    **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (inside this step
    151 follows 150, 154 follows 153, and 155 follows 152 and 153; the other nine
@@ -1954,10 +1954,10 @@ in the GUI.
 **Tests.** The `tests/python/test_plugin.py` pattern with the API mocked; a headless IPC test in CI
 if KiCad's API server runs there (verify before relying on it).
 
-**Done when.** On KiCad 10 on Lee's PC: moving a part on one of his boards and choosing "Re-route
-selected parts" finishes in under 10 s and is undone in one step. Needs Lee, or a session with
-computer use on the PC, for the GUI check. Until then the item is merged with the GUI check recorded
-as outstanding and stays `in progress`.
+**Done when.** In KiCad 10.0.9 on Lee's PC, move a part on one of his boards.
+Select "Re-route selected parts". The operation must take less than 10 seconds.
+One undo step must restore the board. Lee or an agent with access to the GUI can do this check.
+Keep the item `in progress` until the check passes.
 
 **Public rehearsal on Windows (2026-11-23).** The KRT corpus contains a routed board with a
 matching project, `fb_t2q_human`. KRT cut this memory-bus bench from hvwyl's Allwinner H3/DDR3
@@ -7232,7 +7232,7 @@ remaining CPU compute ceilings on the dual-96 MiB CCD Ryzen 9 9950X3D2; two item
 `GPU1`–`GPU2` in the new `GPU · Scoped GPU compute` lane) define strictly CPU-authoritative,
 GPU-advisory RX 9070 XT tracks gated on scaled-board censuses without reviving closed item 19's six
 killed fine-grid GPU families ([GPU_SPIKE.md](GPU_SPIKE.md)). All standing gates of
-[AGENTS.md](../AGENTS.md) hold on every item: `0` new KiCad 10.0.8 DRC, `1t == Nt` determinism,
+[AGENTS.md](../AGENTS.md) hold on every item: `0` new KiCad 10.0.9 DRC, `1t == Nt` determinism,
 exclusive-PC Step M2 timing, `copper_connected()` + verifier tests, and `>= 90%` C++ / `>= 80%`
 Python line coverage.
 
@@ -7324,8 +7324,8 @@ show unchanged defaults on all 29 boards, zero new KiCad 10.0.9 DRC violations i
 enough to trigger a region split. On synthetic `video-4x`, which does split, RND alone or with parallel endgame loses
 19 connections and parallel endgame alone loses 25. With global routing, adding RND loses 58
 against global routing alone. These are functional results from a PC in use. They establish a
-no-go for these settings even without timing. PR #262 did not run the KiCad 10.0.8 or `video-8x`
-checks below. Item 81 remains in progress. Both switches remain off by default.
+no-go for these settings even without timing. PR #262 did not include the original KiCad 10.0.8
+check or `video-8x`. Item 81 remains in progress. Both switches remain off by default.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** The options `rnd_decompose` and `parallel_endgame` (`include/kr/router.hpp`) have no command-line switch: `src/cli.cpp` names neither. No RND timing is under `bench/sweeps/`. The review called for both switches, KiCad DRC on all 29 boards and `1t == Nt` before any Step M2 timing.
 
@@ -7346,10 +7346,10 @@ checks below. Item 81 remains in progress. Both switches remain off by default.
 **Tests.** Synthetic multi-region crossing fixtures verifying portal legality, stitch continuity
 (`copper_connected()` + `verify_routes()`), and exact `1t == 8t == 16t` determinism; full Step S14
 `4×`/`8×` tiled `video` end-to-end timing (including split, portal selection, routing, and merge)
-and KiCad 10.0.8 DRC across all tested boards.
+and KiCad 10.0.9 DRC across all tested boards.
 
 **Kill criterion.** **`>= 1.5×` end-to-end speedup over `--wide-batch`** on Step S14's `4×`/`8×`
-tiled `video` (including split/portal/merge overhead), **`0` new KiCad 10.0.8 DRC**, **`<= 0`
+tiled `video` (including split/portal/merge overhead), **`0` new KiCad 10.0.9 DRC**, **`<= 0`
 routed connection loss**, and **`1t == 8t == 16t` bit-identical** output. Close as no-go if portal
 overhead or quality loss breaks the bar.
 
@@ -7449,12 +7449,12 @@ item 31) generate **`>= 2,048` simultaneous candidates** per wave.
 
 **Tests.** Unit tests comparing CPU-authoritative commit invariants with adversarial/permuted
 advisory GPU scores, `copper_connected()`, `verify_routes()`, `1t == 16t` determinism, `0` new
-KiCad 10.0.8 DRC, and exclusive-PC Step M2 interleaved A/B on `video` and `8×`/`16×` tiled `video`.
+KiCad 10.0.9 DRC, and exclusive-PC Step M2 interleaved A/B on `video` and `8×`/`16×` tiled `video`.
 
 **Kill criterion.** End-to-end wall time (including all host-device sync and exact verification)
 must reach **`< 49.5 s`** (`>= 10%` below `55 s` 16C CPU `--wide-batch`) on `video`, **OR
 `>= 1.25×` end-to-end speedup** over 16C CPU `--wide-batch` on `8×`/`16×` tiled `video`, with `0`
-new KiCad 10.0.8 DRC and `1t == 16t` identical output; otherwise record **NO-GO** immediately.
+new KiCad 10.0.9 DRC and `1t == 16t` identical output; otherwise record **NO-GO** immediately.
 
 **Done when.** Either the CPU-authoritative bulk GPU MIS/scoring path merges meeting its kill
 criterion with `0` new DRC and `1t == 16t` determinism (opt-in build, CPU default unchanged), or
@@ -7482,13 +7482,15 @@ highly parallel macro stage distinct from fine-grid maze search.
 - Benchmark end-to-end macro + full routing wall time against multi-threaded 16C CPU escape and
   layer assignment on multi-BGA carrier boards (including synthetic/real 8–16-layer BGA stress cases).
 
-**Tests.** Synthetic dense multi-BGA fixtures verifying escape legality, `copper_connected()`,
-`verify_routes()`, deterministic CPU-committed output (`1t == Nt`), `0` new KiCad 10.0.8 DRC, and
-exclusive-PC Step M2 interleaved A/B against multi-threaded CPU escape/layer assignment.
+**Tests.** Check escape legality on synthetic dense multi-BGA boards. Use `copper_connected()`
+and `verify_routes()`. Check that the CPU gives identical results at `1t` and `Nt`.
+Use KiCad **10.0.9** for item 84 (Lee, 2026-12-17). Require zero new DRC violations.
+Compare the GPU with multithreaded CPU escape and layer assignment in an exclusive Step M2 A/B test.
 
-**Kill criterion.** **`>= 1.5×` end-to-end speedup** over multi-threaded CPU escape and layer
-assignment on multi-BGA boards with **`>=` escape completion**, **`0` new KiCad 10.0.8 DRC**, and
-deterministic output; otherwise record **NO-GO**.
+**Kill criterion.** Require **`>= 1.5×` end-to-end speedup** over multithreaded CPU escape and
+layer assignment on multi-BGA boards. Require at least the same escape completion, **zero new
+KiCad 10.0.9 DRC violations**, and deterministic output. If the measured results fail these
+requirements, record **NO-GO**.
 
 **Done when.** Either the GPU-advisory dense BGA escape / layer-assignment macro path merges meeting
 `>= 1.5×` speedup with `>=` escape completion, `0` new DRC, and deterministic output, or closes as
@@ -8680,10 +8682,11 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 **Why.** KiCad published [release candidate 1 of 11.0.0](https://www.kicad.org/blog/2026/12/KiCad-Version-11.0.0-Release-Candidate-1-Available/); the post says the release follows soon unless testing finds critical issues (read 2026-12-16). Item 18 (`#212`) built the SWIG-free harness and tested it on KiCad 10. Every record and workflow is on `10.0.9`, and six places in five tools still import `pcbnew` on some path (`tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/kicad_roundtrip.py`, `tools/paired_bench.py`, `tools/rule_corpus.py`). [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports, to be confirmed on the candidate: the SWIG module is removed in 11, the board file format has a new version, and 11 adds a headless `kicad-cli api-server`, net chains and microvia stacks.
 
 **Do.**
-- Install the release candidate beside `10.0.9` on the PC or a cloud machine.
+- Use KiCad `10.0.9` for the reference run on all 29 boards.
+- Use a separate installation of the KiCad 11 release candidate only for the comparison.
 - Run four things and file one matrix of board by stage by KiCad version: (1) the native reader on copies of the 29 boards saved by the candidate, which must read them or refuse by name and never misread, and must refuse an unknown token or a newer file version; (2) the SWIG-free harness from export to DRC on the 29 boards; (3) the IPC plugin's calls against the candidate; (4) every tool path that still needs `pcbnew`.
 - Compare DRC results between the two versions by identity.
-- Leave the baselines on `10.0.9` in this item. Decision 42 (Lee, 2026-12-16) moves the project to `11.0.0` when it is released, and item 162 does that.
+- Keep the baselines on `10.0.9` throughout item 136.
 
 **Tests.** A fixture board with an unknown token and one with a newer version number: both refused with a message that names the cause.
 
@@ -9098,14 +9101,17 @@ One item from Lee's answer of 2026-12-16, "I want to adopt the latest version of
 
 **Status:** open
 
-**Why.** Decision 42: the project runs on the latest released KiCad. Today every workflow pins `10.0.9` (`ci.yml`, `full-gate.yml`, `planner-gate.yml`, `incremental-gate.yml`, `benchmark.yml`), the three baseline tables of `tools/ci_regression.py` were measured on it, and both record series (`pc`, `krt-boards`) were made with it. KiCad `11.0.0` had a release candidate on 2026-12-16. A new KiCad can change what its DRC reports and how it reads a board back, so the move is an output-changing pull request.
+**Version requirement (2026-12-17).** Decision 42 now specifies KiCad `10.0.9`. The migration steps below apply only after a change to that decision.
+
+**Why.** All five KiCad workflows use `10.0.9`. The three baseline tables in `tools/ci_regression.py` and the latest `pc` and `krt-boards` records use that version.
+A new version can change how KiCad reads a board or which DRC violations it reports. A version change needs its own pull request and benchmark records.
 
 **Do.**
 - When `11.0.0` is released and item 136's matrix has no failure left open, add its packages to the package store the workflows install from, and install it on the PC.
 - In one pull request: move every workflow's pin; run the 29 boards through the harness on `11.0.0`; update `BASELINES`, `FULL_BASELINES` and `PLANNER_BASELINES` from that run; file new `pc` and `krt-boards` records made on `11.0.0`; and change the version named in `AGENTS.md`, `README.md`, `STATUS.md` and `docs/BENCHMARKS.md` (`git grep` for `10.0.9` and for `KiCad 10` finds the rest, in comments and tests).
 - Compare DRC between `10.0.9` and `11.0.0` by identity for every board, and explain each board whose routed count or DRC result moves. A move the new version causes is reported as that, not tuned away.
 - Keep reading boards saved by KiCad 10: the native reader has to accept both file versions.
-- Each later KiCad release is adopted the same way, in a pull request of its own that names decision 42.
+- For each future version change, use a separate pull request that refers to decision 42.
 
 **Tests.** The gates of `AGENTS.md` on `11.0.0`, all green at the pull request's commit: 0 new DRC on the 29 boards, `1t == Nt`, the regression gate, the full gate, the planner gate and the incremental gate. A board saved by KiCad 10 and the same board saved by KiCad 11 route to the same session, or the difference is explained.
 
