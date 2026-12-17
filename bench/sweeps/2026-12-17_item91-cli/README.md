@@ -13,7 +13,7 @@ Other work used the PC. These results give no speed comparison.
 
 ## Regression tests
 
-At `ed6f5ea1`, all 966 C++ tests outside the separate live DRC check passed.
+At `53bced14`, all 966 C++ tests outside the separate live DRC check passed.
 MSVC found a block depth error in the CLI parser.
 The correction at `9e2bad11` uses early exits.
 MSVC 19.52.37032 compiled the CLI with `/W4 /WX /permissive-`.
@@ -107,9 +107,38 @@ The five demos came from the KiCad installation.
 `tools/ci_regression.py` checked the combined JSON results.
 The DRC counts include the violations in the input files.
 
+The reference executable SHA-256 is `611ae31b76d8e77808b4db5bd42bad99b610133070fd19b186fd1725a7241233`.
+The reference run used 32 threads and the same DSN files and project rules.
+`tools/determinism.py --project-rules` ran each board twice with 32 threads and once with one thread.
+All eight session hashes agree with the reference hashes.
+The numbers of routed connections, expansions and searches also agree.
+
 ## Incremental routing
 
 The [movement record](incremental.json) gives the results from `tools/incremental_check.py`.
 On pic_programmer, Q1 moved 3 mm in the positive Y direction.
 The move opened three connections. The router kept 39 connections and restored all three.
 KiCad found no new violations. The other nets kept the same session data.
+
+The Q1 move caused six DRC errors.
+Two shorts, two hole clearance errors and two solder mask bridges remained after the new route.
+
+On coldfire, C105 moved 1.5 mm in the negative Y direction.
+The move opened two connections. The router kept 125 connections and restored both open connections.
+The courtyards of C105 and LED_RST101 overlapped after the move.
+The same overlap remained after the new route.
+
+Both incremental checks passed.
+The gate compares the new route with the board after the move.
+It permits no additional violations.
+The two boards with moved parts still need correction before use.
+
+## Check after the merge from main
+
+Commit `632061ac` includes main at `9ef908fa`.
+The optional GPU test was off in this build.
+The SHA-256 of the new executable is `45606d58d03eaba96b0a137f7a84b418023cbb4c7f7d95c5c2d084c74b20b888`.
+
+Only the timestamp and the checksum in the Windows PE header changed.
+For the comparison, I set both fields to zero in memory for each file.
+The SHA-256 of both byte sequences was `989c74bfafdff6d9f297817bd65d68fb200e322f7b2d1bcc3f6cbcf79f3d5114`.
