@@ -142,3 +142,8 @@ The SHA-256 of the new executable is `45606d58d03eaba96b0a137f7a84b418023cbb4c7f
 Only the timestamp and the checksum in the Windows PE header changed.
 For the comparison, I set both fields to zero in memory for each file.
 The SHA-256 of both byte sequences was `989c74bfafdff6d9f297817bd65d68fb200e322f7b2d1bcc3f6cbcf79f3d5114`.
+
+The additional tests included the GPU score checks from main.
+All 141 cases passed with 3639 assertions.
+The 122 coverage tests exercised the same 403 of 411 changed lines relative to `9ef908fa`.
+The comparison excludes the GPU source from main.
