@@ -12,18 +12,22 @@ A release is two zips per platform, and they do not hold the same things:
                                           kicad_roundtrip.py and the binary under bin/; and
                                           a folder hyperroute_ipc with the IPC plugin's
                                           files (Python, plugin.json, requirements.txt, icons),
-                                          kicad_roundtrip.py, session_copper.py and the
-                                          binary under bin/
+                                          the modules of tools/ they import (IPC_SHARED) and
+                                          the binary under bin/
 
 Usage:
   python3 tools/check_release_zip.py ZIP...           check names and contents
-  python3 tools/check_release_zip.py --run ZIP...     also unpack each binary and run --version
+  python3 tools/check_release_zip.py --run ZIP...     also unpack each binary and run --version,
+                                                      and import the IPC plugin from its zip
 
-The tag every zip must carry is "v" plus the version in CMakeLists.txt. --run is for the job
-that built the zips: it runs the binaries, so they must be this machine's. Exit status 1 when a
+The tag every zip must carry is "v" plus the version in CMakeLists.txt. A plugin zip's Python
+files must find beside them every module of tools/ they import (import_problems). --run is for
+the job that built the zips: it runs the binaries, so they must be this machine's, and it imports
+every module of the IPC plugin with nothing but the unpacked zip to answer. Exit status 1 when a
 zip is wrong, 64 on a bad command line.
 """
 import argparse
+import ast
 import os
 import re
 import stat
@@ -39,7 +43,18 @@ from kicad_roundtrip import run_hidden  # noqa: E402
 ROOT = check_version.ROOT
 PLUGIN_DIR = os.path.join("kicad_plugin", "hyperroute")
 IPC_DIR = os.path.join("kicad_plugin", "hyperroute_ipc")
-IPC_SHARED = ("kicad_roundtrip.py", "session_copper.py")  # from tools/, copied beside the IPC plugin
+# From tools/, copied beside the IPC plugin: every module of tools/ its files import. hr_core imports
+# route_preview and pad_explain, which import connectivity_diff and connectivity_score when they
+# load, so without those two no action of an installed plugin starts (plan item 88).
+IPC_SHARED = ("board_fact_verify.py", "connectivity_diff.py", "connectivity_score.py", "kicad_roundtrip.py",
+              "session_copper.py")
+# Modules of tools/ that a shipped file imports inside a function no plugin reaches. They are not
+# shipped; import_problems() passes these names and no other.
+NOT_SHIPPED = {
+    "gap_report": "kicad_roundtrip.run(), the benchmark's pipeline, imports it; no plugin calls run()",
+    "kicad_noswig": "kicad_roundtrip uses it in place of pcbnew when KR_NO_SWIG=1 or pcbnew is absent; the "
+                    "plugins' steps that reach it (the DSN export, the preview's import) first import pcbnew",
+}
 NAME = re.compile(r"^hyperroute-(kicad-plugin-)?(v[0-9][0-9.]*)-([A-Za-z0-9_-]+)\.zip$")
 
 
@@ -106,6 +121,77 @@ def content_problems(names, kind, platform, sources, ipc=()):
     return problems
 
 
+def imported_modules(source):
+    """The modules a Python source imports, by their first name: at the top of the file or inside
+    a function, where an import waits for the call that reaches it."""
+    names = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.add(node.module.split(".")[0])
+    return names
+
+
+def tool_modules(root=ROOT):
+    """The modules of the repository's tools folder, by name: what a plugin file may import and
+    a zip not hold. Empty when the folder is not there."""
+    folder = os.path.join(root, "tools")
+    if not os.path.isdir(folder):
+        return set()
+    return {n[:-3] for n in os.listdir(folder) if n.endswith(".py")}
+
+
+def import_problems(zf, tools):
+    """The Python files of an open plugin zip that import a module of tools/ (`tools`, by name)
+    which is not beside them in the zip. In a checkout the plugins find tools/ two folders up; an
+    installed plugin has only its own folder, so such an import fails there. NOT_SHIPPED names
+    the modules left out on purpose."""
+    folders = {}
+    for name in zf.namelist():
+        if name.endswith(".py") and "/" in name:
+            folders.setdefault(name.rsplit("/", 1)[0], []).append(name)
+    problems = []
+    for folder, members in sorted(folders.items()):
+        beside = {m.rsplit("/", 1)[1][:-3] for m in members}
+        for member in sorted(members):
+            try:
+                wanted = imported_modules(zf.read(member).decode("utf-8"))
+            except (SyntaxError, UnicodeDecodeError) as e:
+                problems.append("%s cannot be read as Python: %s" % (member, e))
+                continue
+            for module in sorted((wanted & set(tools)) - beside - set(NOT_SHIPPED)):
+                problems.append("%s imports %s, and the zip holds no %s/%s.py" % (member, module, folder, module))
+    return problems
+
+
+IMPORT_ALL = "import sys; sys.path.insert(0, sys.argv[1]); [__import__(m) for m in sys.argv[2:]]"
+
+
+def import_ipc_plugin(zf, runner=run_hidden, python=sys.executable):
+    """Unpack the IPC plugin's folder from the open zip and import every module in it, in an
+    interpreter that can find nothing else of ours: -I leaves out PYTHONPATH, the user's packages
+    and the current folder, and the unpacked folder has no tools/ two levels up. Returns why an
+    import failed, or None. Nothing of KiCad is needed: the plugin imports it only when it runs."""
+    members = sorted(n for n in zf.namelist() if n.startswith("hyperroute_ipc/") and n.endswith(".py")
+                     and n.count("/") == 1)
+    if not members:
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        zf.extractall(d, members)
+        modules = [m.rsplit("/", 1)[1][:-3] for m in members]
+        try:
+            done = runner([python, "-I", "-c", IMPORT_ALL, os.path.join(d, "hyperroute_ipc")] + modules,
+                          capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.SubprocessError) as e:
+            return "the IPC plugin could not be imported from the zip: %s" % e
+        if done.returncode != 0:
+            lines = (getattr(done, "stderr", "") or "").strip().splitlines()
+            return "the IPC plugin does not import from the zip: %s" % (lines[-1] if lines else
+                                                                      "exit status %d" % done.returncode)
+    return None
+
+
 def reported_version(output):
     """The version in the output of `hyperroute --version` ("hyperroute 0.1.0"), or None."""
     m = re.match(r"^hyperroute\s+([0-9]+(?:\.[0-9]+){0,3})\s*$", output.strip())
@@ -130,8 +216,9 @@ def run_binary(zf, member, runner=run_hidden):
         return done.stdout, None
 
 
-def zip_problems(path, version, sources, run=False, runner=run_hidden, ipc=()):
-    """Everything wrong with one release zip (empty when it is right)."""
+def zip_problems(path, version, sources, run=False, runner=run_hidden, ipc=(), tools=()):
+    """Everything wrong with one release zip (empty when it is right). `tools` is the names of
+    the repository's tools modules, for import_problems()."""
     parsed = parse_name(path)
     if parsed is None:
         return ["is not named hyperroute-<tag>-<os>.zip or hyperroute-kicad-plugin-<tag>-<os>.zip"]
@@ -143,6 +230,8 @@ def zip_problems(path, version, sources, run=False, runner=run_hidden, ipc=()):
     try:
         with zipfile.ZipFile(path) as zf:
             problems += content_problems(zf.namelist(), kind, platform, sources, ipc)
+            if kind == "plugin":
+                problems += import_problems(zf, tools)
             if run:
                 member = binary_path(kind, platform)
                 output, problem = run_binary(zf, member, runner)
@@ -150,6 +239,10 @@ def zip_problems(path, version, sources, run=False, runner=run_hidden, ipc=()):
                     problems.append(problem)
                 elif reported_version(output) != version:
                     problems.append("%s --version printed %r, not hyperroute %s" % (member, output.strip(), version))
+                if kind == "plugin":
+                    problem = import_ipc_plugin(zf, runner)
+                    if problem:
+                        problems.append(problem)
     except (OSError, zipfile.BadZipFile) as e:
         problems.append("cannot be read: %s" % e)
     return problems
@@ -169,7 +262,8 @@ def set_problems(paths):
 def main(argv, root=ROOT, runner=run_hidden):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("zips", nargs="+", metavar="ZIP")
-    ap.add_argument("--run", action="store_true", help="unpack each binary and check what --version prints")
+    ap.add_argument("--run", action="store_true",
+                    help="unpack each binary and check what --version prints, and import the IPC plugin from its zip")
     try:
         args = ap.parse_args(argv)
     except SystemExit as e:
@@ -179,10 +273,10 @@ def main(argv, root=ROOT, runner=run_hidden):
     if version is None:
         print("FAIL: no project(... VERSION x.y.z) in CMakeLists.txt")
         return 1
-    sources, ipc = plugin_sources(root), ipc_sources(root)
+    sources, ipc, tools = plugin_sources(root), ipc_sources(root), tool_modules(root)
     failed = False
     for path in args.zips:
-        problems = zip_problems(path, version, sources, run=args.run, runner=runner, ipc=ipc)
+        problems = zip_problems(path, version, sources, run=args.run, runner=runner, ipc=ipc, tools=tools)
         for p in problems:
             print("FAIL: %s %s" % (os.path.basename(path), p))
         if not problems:

@@ -2800,12 +2800,20 @@ private:
         return out;
     }
     // Set once the time limit or a cancel has cut any work short: such a run depends on
-    // timing, so it is neither reproducible nor comparable by its work counts.
+    // timing, so it is neither reproducible nor comparable by its work counts. (A cancel by
+    // RouterOptions::max_expansions is counted, not timed: that run is reproducible.)
     mutable std::atomic<bool> stopped_early_{false};
 
     // Polls opt_.cancel at most every opt_.cancel_poll_ms; once it says stop, stays stopped.
+    // RouterOptions::max_expansions cancels the same way, at the first check after the fine
+    // searches have made that many expansions. route_board() lets it through for one routing
+    // thread only, so the count read here is this thread's own.
     bool cancelled() const {
         if (cancelled_.load(std::memory_order_relaxed)) return true;
+        if (opt_.max_expansions > 0 && total_expansions() >= opt_.max_expansions) {
+            cancelled_.store(true);
+            return true;
+        }
         if (!opt_.cancel) return false;
         const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
                                   std::chrono::steady_clock::now().time_since_epoch())

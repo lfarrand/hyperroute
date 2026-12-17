@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -2641,6 +2642,16 @@ class Regression(unittest.TestCase):
         del rec["routers"]["hyperroute"][1]
         self.assertEqual(ci_regression.record_problems(rec, base), ["gone: not in the record"])
         self.assertEqual(ci_regression.record_problems({}, {"a": self.BASE["a"]}), ["a: not in the record"])
+        # Plan item 88: a record that holds the router's own count is held to the `routed` of the
+        # baseline, which is of that count. RECORD above holds none, as every older record.
+        rec = json.loads(json.dumps(self.RECORD))
+        a = rec["routers"]["hyperroute"][0]
+        a["router_routed"] = 10
+        self.assertEqual(ci_regression.record_problems(rec, base), [])
+        for own in (9, 11, 0):
+            a["router_routed"] = own
+            self.assertEqual(ci_regression.record_problems(rec, base),
+                             ["a: the record has the router counting %d routed, the baseline 10" % own])
         # Another column of the same record is another router.
         self.assertEqual(ci_regression.record_problems(self.RECORD, {"a": self.BASE["a"]}, column="other"),
                          ["a: the record has KiCad counting 3 routed, the baseline 9",
@@ -3117,6 +3128,122 @@ class History(unittest.TestCase):
         self.assertEqual(bh.condense(row)["original"], {"vias": 2, "tracks": 9, "track_mm": 30.5, "unconnected": 1})
         self.assertNotIn("original", bh.condense(dict(bench_row("b", 5, 5, 1.0), original=None)))
         self.assertNotIn("original", bh.condense(bench_row("b", 5, 5, 1.0)))
+
+    def test_condense_keeps_the_routers_own_count(self):
+        # Plan item 88: beside KiCad's count, and where the router's count is the only one.
+        report = {"connections_routed": 7, "connections": 9}
+        scored = bh.condense(bench_row("b", 5, 9, 1.0, router=report))
+        self.assertEqual((scored["routed"], scored["measure"], scored["router_routed"]), (5, "kicad", 7))
+        row = bench_row("b", 5, 9, 1.0, router=report)
+        del row["score"]
+        own = bh.condense(row)
+        self.assertEqual((own["routed"], own["measure"], own["router_routed"]), (7, "router", 7))
+        # A count of 0 is a count. A report without one, and a board that failed, store none.
+        self.assertEqual(bh.condense(bench_row("b", 0, 9, 1.0, router={"connections_routed": 0}))["router_routed"], 0)
+        self.assertNotIn("router_routed", bh.condense(bench_row("b", 5, 9, 1.0, router={"expansions": 3})))
+        self.assertNotIn("router_routed", bh.condense(bench_row("b", 5, 9, 1.0)))
+        self.assertNotIn("router_routed", bh.condense({"board": "b", "error": "timeout", "router": report}))
+
+    def test_a_record_holds_the_routers_own_count_for_the_baseline_check(self):
+        # Plan item 88: a bench.py row, the record filed from it, and ci_regression's reading of it.
+        base = {"a": {"routed": 10, "kicad": 9, "expansions": 1000, "seconds": 1.0}}
+        problem = "a: the record has the router counting 11 routed, the baseline 10"
+        with tempfile.TemporaryDirectory() as d:
+            hist, page = os.path.join(d, "history"), os.path.join(d, "page.md")
+            for n, (own, problems) in enumerate(((10, []), (11, [problem]))):
+                run = os.path.join(d, "run%d.json" % n)
+                with open(run, "w") as f:
+                    json.dump([bench_row("a", 9, 12, 1.0, router={"connections_routed": own, "connections": 12,
+                                                                   "expansions": 1000, "seconds": 0.9})], f)
+                self.assertEqual(bh.main(["record", run, "--label", "run %d" % n, "--commit", "abcdef1", "--date",
+                                          "2026-12-16", "--history", hist, "--page", page, "--machine", "m",
+                                          "--kicad", "10"]), 0)
+                saved = bh.load(hist)[-1]
+                row = saved["routers"]["hyperroute"][0]
+                self.assertEqual((row["routed"], row["measure"], row["router_routed"]), (9, "kicad", own))
+                self.assertEqual(ci_regression.record_problems(saved, base), problems)
+            # The count is stored and not shown: the page is the one the same records give without
+            # it, and a record without it (every one filed before this) has nothing read in its place.
+            with open(page, encoding="utf-8") as f:
+                text = f.read()
+            entries = bh.load(hist)
+            for e in entries:
+                del e["routers"]["hyperroute"][0]["router_routed"]
+            self.assertEqual(bh.render(entries), text)
+            self.assertEqual(ci_regression.record_problems(entries[-1], base), [])
+
+    def test_condense_keeps_the_gap_groups_and_the_stripped_pours(self):
+        groups = {"stripped_pour": 2, "pad_access": 1, "congestion": 0, "cap_timeout": 0, "other": 0}
+        c = bh.condense(bench_row("b", 5, 9, 1.0, gap_counts={"fine-pitch": 3}, gap_excluded=0, gap_groups=groups,
+                                  gap_stripped_pours=["GND"]))
+        self.assertEqual((c["gap_groups"], c["gap_stripped_pours"]), (groups, ["GND"]))
+        c = bh.condense(bench_row("b", 5, 9, 1.0, gap_counts={}))
+        self.assertNotIn("gap_groups", c)
+        self.assertNotIn("gap_stripped_pours", c)
+
+    def test_groups_text(self):
+        self.assertEqual(bh.groups_text({g: 0 for g in bh.GROUP_ORDER}), "none")
+        self.assertEqual(bh.groups_text({}), "none")
+        self.assertEqual(bh.groups_text({"other": 1, "cap_timeout": 4, "congestion": 0, "pad_access": 2, "stripped_pour": 3}),
+                         "stripped pour 3, pad access 2, cap / limit 4, other 1")
+        # Every group gap_report names has a word here, and one it names later is still shown.
+        self.assertEqual(sorted(bh.GROUP_LABELS), sorted(bh.GROUP_ORDER))
+        self.assertEqual(bh.groups_text({"congestion": 1, "new_group": 2, "a_group": 0}), "congestion 1, new_group 2")
+
+    def test_pours_text(self):
+        self.assertEqual(bh.pours_text([]), "none")
+        self.assertEqual(bh.pours_text(["GND", "+3V3"]), "`GND`, `+3V3`")
+        self.assertEqual(bh.pours_text(["A|B"]), r"`A\|B`")              # a cell of a table
+        self.assertEqual(bh.pours_text(["a`b", "`c", "d``e`"]), "``a`b``, `` `c ``, ``` d``e` ```")
+
+    def test_the_groups_and_the_stripped_pours_are_columns_where_a_row_has_them(self):
+        # Plan item 88. A column is there when a row of the table has the field. A row without it
+        # reads "unknown", and a row that was analysed and had no pour stripped reads "none".
+        def table(rows):
+            e = {"label": "run", "date": "2026-12-16", "commit": "abcdef1", "routers": {"hyperroute": rows}}
+            lines = bh.version_block(e, [r["board"] for r in rows], {})
+            start = next(i for i, line in enumerate(lines) if line.startswith("| board |"))
+            return lines[start:lines.index("", start)]
+
+        def cells(line):
+            return len(re.findall(r"(?<!\\)\|", line)) - 1
+        zero = {g: 0 for g in bh.GROUP_ORDER}
+        full = bh.condense(bench_row("a", 5, 9, 1.0, gap_counts={"fine-pitch": 2, "off-board": 1}, gap_excluded=1,
+                                     gap_groups=dict(zero, stripped_pour=1, pad_access=2),
+                                     gap_stripped_pours=["GND", "A|B"]))
+        kept = bh.condense(bench_row("b", 9, 9, 1.0, gap_counts={}, gap_excluded=0, gap_groups=zero))
+        causes = bh.condense(bench_row("c", 8, 9, 1.0, gap_counts={"congestion": 1}, gap_excluded=0))
+        plain = bh.condense(bench_row("d", 9, 9, 1.0))
+        failed = {"board": "e", "error": "timeout", "seconds": 3.0}
+        rest = " % | change | time (s) | change | vias | track (mm) | new DRC violations |"
+        by_cause = " open by cause (other edges) | off-board edges / excluded |"
+        # The records made before this have neither field: their tables are what they were.
+        self.assertEqual(table([plain])[:2], ["| board | routed |" + rest, "|" + "---|" * 9])
+        older = table([causes, plain])
+        self.assertEqual(older[:2], ["| board | routed |" + by_cause + rest, "|" + "---|" * 11])
+        self.assertEqual(older[-1], "| **total** | **17/18** | | | 94.4 | | 2.0 | | | | 0 |")
+        lines = table([full, kept, causes, plain, failed])
+        self.assertEqual(lines[:2], ["| board | routed |" + by_cause + " open by group | stripped pours |" + rest,
+                                     "|" + "---|" * 13])
+        self.assertEqual([cells(line) for line in lines], [13] * 8)
+        self.assertIn(r"| a | 5/9 | fine-pitch 2 | 1 / 1 | stripped pour 1, pad access 2 | `GND`, `A\|B` | 55.6 |", lines[2])
+        self.assertIn("| b | 9/9 | none | 0 / 0 | none | none | 100.0 |", lines[3])
+        self.assertIn("| c | 8/9 | congestion 1 | 0 / 0 | unknown | unknown | 88.9 |", lines[4])
+        self.assertIn("| d | 9/9 | unknown | unknown | unknown | unknown | 100.0 |", lines[5])
+        self.assertEqual(lines[6], "| e | timeout | unknown | unknown | unknown | unknown | | | 3.0 (timeout) | | | | |")
+        # The board that failed has no count from any router here, so the total is of the other four.
+        self.assertEqual(lines[7], "| **total** | **31/36** | | | | | 86.1 | | 4.0 | | | | 0 |")
+        # Each of the two is a column on its own.
+        groups = table([dict(plain, gap_groups=dict(zero, other=3)), dict(plain, board="x")])
+        self.assertEqual(groups[0], "| board | routed | open by group |" + rest)
+        self.assertIn("| d | 9/9 | other 3 | 100.0 |", groups[2])
+        self.assertIn("| x | 9/9 | unknown | 100.0 |", groups[3])
+        self.assertEqual([cells(line) for line in groups], [10] * 5)
+        pours = table([dict(plain, gap_stripped_pours=["GND"]), dict(plain, board="x")])
+        self.assertEqual(pours[0], "| board | routed | stripped pours |" + rest)
+        self.assertIn("| d | 9/9 | `GND` | 100.0 |", pours[2])
+        self.assertIn("| x | 9/9 | unknown | 100.0 |", pours[3])
+        self.assertEqual([cells(line) for line in pours], [10] * 5)
 
     def test_condense_keeps_the_repeat_counts(self):
         # Plan item 23: the nested repeats object is kept, without its zero counts, and left out

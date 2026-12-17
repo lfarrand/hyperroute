@@ -176,6 +176,23 @@ class DashboardTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     dash.roadmap_items(bad)
 
+    def test_the_dashboard_page_names_the_files_the_publisher_reads(self):
+        # Plan item 88: the page still named docs/NEXT_50.html, which the publisher stopped reading
+        # in #156. Every file snapshot() reads at a revision is named, and each exists.
+        import re
+        page = (ROOT / "docs/DEVELOPMENT_DASHBOARD.md").read_text(encoding="utf8")
+        source = (ROOT / "tools/dev_dashboard.py").read_text(encoding="utf8")
+        read = sorted(set(re.findall(r'text_at\(rev, "([^"]+)"\)', source)))
+        self.assertEqual(read, ["docs/NEXT_STEPS.html", "docs/PLAN.md"])
+        for rel in read:
+            self.assertIn("`%s`" % rel, page)
+            self.assertTrue((ROOT / rel).is_file(), rel)
+        for stale in ("NEXT_50", "50-step", "roadmap branch"):
+            self.assertNotIn(stale, page)
+        # What the page links to is there.
+        for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", page):
+            self.assertTrue((ROOT / "docs" / target).is_file(), target)
+
     def test_history_pages_marked_superseded(self):
         for rel in ("docs/NEXT_50.md", "docs/NEXT_50.html", "docs/RAW_SPEED.html"):
             text = (ROOT / rel).read_text(encoding="utf8")

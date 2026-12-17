@@ -153,6 +153,14 @@ struct RouterOptions {
     bool reroute_all = false;         // negotiation: reroute every net each pass (classic PathFinder)
     double max_cells = 60e6;          // grid size cap (all layers); grid is coarsened to fit
     double time_limit_s = 0;          // 0 = unlimited (checked between nets)
+    // A limit on the run's work in place of its time: once the fine searches have made this
+    // many A* expansions the run is cancelled, as if `cancel` below had said stop (0 or less =
+    // no limit; asked where the time limit is, so the search under way is finished first). It
+    // is counted, not timed: a run that reaches it stops at the same place on every machine,
+    // which is what a test or the fuzz harness needs of a limit. For one routing thread only
+    // (threads == 1, no portfolio, no speculation): with more, the check that sees the count
+    // pass the limit depends on timing, and route_board() refuses the two together.
+    long long max_expansions = 0;
     int threads = 0;                  // worker threads; 0 = all hardware threads (results don't depend on it)
     int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
     double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
@@ -980,8 +988,9 @@ struct RouteResult {
     // count, so they are what the regression gate measures speed by.
     long long expansions = 0;
     long long searches = 0;
-    // The time limit or a cancel cut some work short. Such a run depends on timing: it is
-    // not reproducible, and its work counts are not comparable with another run's.
+    // The time limit, a cancel or RouterOptions::max_expansions cut some work short. Its work
+    // counts are not comparable with a whole run's. Unless max_expansions was what stopped it,
+    // such a run also depends on timing, and is not reproducible.
     bool stopped_early = false;
     // How many workers the run's pool had: the threads asked for, capped by the batch size
     // (not with first_pass_at_once, whose pass is not held to its batches), by

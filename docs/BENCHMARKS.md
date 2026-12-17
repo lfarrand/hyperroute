@@ -622,9 +622,10 @@ gate: a release needs a green run at the commit being tagged. It is the only gat
 coldfire, video and multichannel, which hold 2192 of the 2875 connections. Its baselines are
 `FULL_BASELINES` (`--baselines full`): KiCad's count, the expansions and the seconds of
 benchmark record 0012, and the router's own count from a run of the same router on the VM
-(a record does not hold that count). A unit test fails while `FULL_BASELINES` disagrees with the
-newest benchmark record at default settings, or with `BASELINES` on the five shared boards, so a
-change of output cannot leave it behind.
+(a record did not hold that count then; one filed since plan item 88 does, as `router_routed`).
+A unit test fails while `FULL_BASELINES` disagrees with the newest benchmark record at default
+settings (KiCad's count, the expansions and, where the record holds it, the router's own count),
+or with `BASELINES` on the five shared boards, so a change of output cannot leave it behind.
 
 Measured on GitHub's `ubuntu-24.04` runner on 2026-11-19, on pull request #28 (the workflow can
 be started by hand on `main` only once it is merged):

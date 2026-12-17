@@ -2109,6 +2109,11 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
             "apply_initial_session() or call route_board_with_session(Board&, const RouterOptions&) so resumed copper "
             "is preserved");
     }
+    if (opt.max_expansions > 0 && (opt.threads != 1 || opt.portfolio > 1 || opt.speculate > 1)) {
+        throw std::invalid_argument(
+            "RouterOptions::max_expansions needs one routing thread (threads == 1, portfolio and speculate at 1): "
+            "with more, where the run stops depends on timing");
+    }
     if (opt.live && !opt.live_view) {
         LiveViewServer server;
         std::string err;

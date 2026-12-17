@@ -147,7 +147,9 @@ jobs:
           else
             which=(--others "$RUNNER_TEMP/routers/routers.json")
           fi
-          suffix="${{ matrix.shard && format('-{0}', matrix.shard) || '' }}"
+          # "--shard-" and not "-": a router's label may hold a hyphen (pcb-routing does), and
+          # no label, suite or shard holds two in a row, so the name is read one way only.
+          suffix="${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}"
           shard_label="${{ matrix.shard && format(', {0}', matrix.shard) || '' }}"
           rows_file="rows-${{ matrix.suite }}-${{ matrix.router }}${suffix}.json"
           runner_file="runner-${{ matrix.suite }}-${{ matrix.router }}${suffix}.txt"
@@ -236,10 +238,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: benchmark-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
+          name: benchmark-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}
           path: |
-            rows-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}.json
-            runner-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}.txt
+            rows-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}.json
+            runner-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}.txt
             update.txt
             resources.txt
             bench-out/**/*.drc.json
@@ -260,8 +262,10 @@ jobs:
           path: parts
       - name: One table of every router, for each suite
         # hyperroute first; a router with no rows (it did not build, or its job was cut) is named.
-        # Sharded jobs (benchmark-<suite>-<router>-<shard>) are collected alongside unsharded ones
-        # and joined by bench.py --merge into one router column.
+        # Sharded jobs (benchmark-<suite>-<router>--shard-<shard>) are collected alongside unsharded
+        # ones and joined by bench.py --merge into one router column. The delimiter is "--shard-":
+        # with a single hyphen, the shards of a router "krt" and the whole run of one named
+        # "krt-fast" would answer the same pattern.
         run: |
           shopt -s nullglob
           {
@@ -274,7 +278,7 @@ jobs:
               partial=()
               for r in hyperroute freerouting fastroute autoroute krt pcb-routing tscircuit tracemaker; do
                 found=()
-                candidates=("parts/benchmark-$suite-$r/rows-$suite-$r.json" parts/benchmark-"$suite"-"$r"-*/rows-"$suite"-"$r"-*.json)
+                candidates=("parts/benchmark-$suite-$r/rows-$suite-$r.json" parts/benchmark-"$suite"-"$r"--shard-*/rows-"$suite"-"$r"--shard-*.json)
                 for f in "${candidates[@]}"; do
                   if [ -s "$f" ] && [ "$(tr -d '[:space:]' < "$f")" != "[]" ]; then
                     found+=("$f")
@@ -302,7 +306,7 @@ jobs:
                 echo "**No result from:** ${missing[*]}."
                 for r in "${missing[@]}"; do
                   echo; echo "$r:"; echo '```'
-                  ufiles=(parts/benchmark-"$suite"-"$r"/update.txt parts/benchmark-"$suite"-"$r"-*/update.txt)
+                  ufiles=(parts/benchmark-"$suite"-"$r"/update.txt parts/benchmark-"$suite"-"$r"--shard-*/update.txt)
                   if [ ${#ufiles[@]} -gt 0 ]; then
                     tail -n 15 "${ufiles[0]}" 2>/dev/null || echo "its job kept nothing"
                   else
@@ -316,7 +320,7 @@ jobs:
                   r_skip=0
                   for r in "${missing[@]}"; do
                     case "$d" in
-                      "parts/benchmark-$suite-$r"|"parts/benchmark-$suite-$r"-*) r_skip=1 ;;
+                      "parts/benchmark-$suite-$r"|"parts/benchmark-$suite-$r"--shard-*) r_skip=1 ;;
                     esac
                   done
                   if [ "$r_skip" -eq 0 ]; then

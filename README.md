@@ -51,7 +51,8 @@ file is not saved. As of 2026-11-19 it has been run against a real KiCad 10.0.8 
 through the API with no screen, in CI, and not yet in KiCad's window, nor on Windows or
 macOS. To install it, copy the folder into KiCad's IPC plugin folder (`plugins` under KiCad's
 documents folder for your version, not the scripting plugins folder), put
-`tools/kicad_roundtrip.py`, `tools/session_copper.py` and the `hyperroute` binary (in `bin/`)
+`tools/kicad_roundtrip.py`, `tools/session_copper.py`, `tools/connectivity_score.py`,
+`tools/connectivity_diff.py`, `tools/board_fact_verify.py` and the `hyperroute` binary (in `bin/`)
 into the copy, and switch on **Enable KiCad API** in KiCad's preferences. The user guide
 (docs/USER_GUIDE.md, "The IPC plugin") has the steps, what to expect and how the board reaches
 the router on KiCad 10, whose API cannot export it.

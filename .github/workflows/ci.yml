@@ -191,8 +191,11 @@ jobs:
       - name: Mutate the corpus, fixed seed
         # A slow input is a failure too (-timeout): one that takes seconds would make the next
         # change to this step's run count a guess.
+        # Keep compared values such as addresses out of libFuzzer's mutation dictionary.
+        # With comparison tracing enabled, two runs of this build with the same seed tried
+        # different inputs. The harness also limits routing by expansion count (item 88).
         run: |
-          build-fuzz/fuzz/fuzz_dsn -seed=1 -runs=20000 -max_len=4096 -timeout=30 \
+          build-fuzz/fuzz/fuzz_dsn -seed=1 -runs=20000 -max_len=4096 -timeout=30 -use_cmp=0 \
             -artifact_prefix=fuzz-failures/ fuzz-work fuzz/corpus
       - name: Keep the failing input
         if: failure()

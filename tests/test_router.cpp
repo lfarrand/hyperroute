@@ -1240,6 +1240,87 @@ TEST_CASE("router: cancel is asked no more often than cancel_poll_ms", "[router]
     }
 }
 
+TEST_CASE("router: max_expansions stops a run at a count of work, the same each time", "[router]") {
+    // Plan item 88. The limit is a count of A* expansions, so nothing here waits for a clock:
+    // a run that reaches it stops at the same place each time, which is what fuzz/fuzz_dsn.cpp
+    // needs of a limit. Crossing nets, so that the work is spread over several passes.
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"TP1", "H" + std::to_string(k), 1500.0 + k * 3000, 5000.0});
+        s.comps.push_back({"TP1", "V" + std::to_string(k), 6000.0, 1500.0 + k * 2500});
+        s.comps.push_back({"TP1", "W" + std::to_string(k), 4000.0 + k * 1500, 1000.0});
+        s.comps.push_back({"TP1", "X" + std::to_string(k), 9000.0 - k * 1500, 9000.0});
+    }
+    s.nets.push_back({"H", {"H0-1", "H1-1", "H2-1", "H3-1"}});
+    s.nets.push_back({"V", {"V0-1", "V1-1", "V2-1", "V3-1"}});
+    for (int k = 0; k < 4; ++k)
+        s.nets.push_back({"D" + std::to_string(k), {"W" + std::to_string(k) + "-1", "X" + std::to_string(k) + "-1"}});
+    Board b = read_dsn(make_dsn(s));
+    auto limited = [&](long long limit) {
+        RouterOptions o = opts();
+        o.threads = 1;
+        o.max_expansions = limit;
+        return o;
+    };
+    auto session = [&](const RouteResult& r) {
+        std::ostringstream out;
+        write_ses(out, b, r, "s", "s.dsn");
+        return out.str();
+    };
+    auto check_copper = [&](const RouteResult& r) {
+        CHECK(verify_routes(b, r, opts()).empty());
+        for (std::size_t i = 0; i < r.nets.size(); ++i)
+            if (r.nets[i].complete()) CHECK(copper_connected(b, r, static_cast<int>(i)));
+    };
+    const RouteResult whole = route_board(b, limited(0));
+    REQUIRE_FALSE(whole.stopped_early);
+    REQUIRE(whole.expansions > 1000);
+    check_copper(whole);
+    // A limit the run does not reach changes nothing, and one below zero is no limit.
+    for (long long limit : {1LL << 60, -1LL}) {
+        const RouteResult r = route_board(b, limited(limit));
+        INFO("limit " << limit);
+        CHECK_FALSE(r.stopped_early);
+        CHECK(r.expansions == whole.expansions);
+        CHECK(session(r) == session(whole));
+    }
+    // The first search passes a limit of 1, and the run stops at the next check: it is
+    // reported as a cancel, and what it kept is legal.
+    const RouteResult first = route_board(b, limited(1));
+    CHECK(first.stopped_early);
+    CHECK(has_note(first, "cancelled"));
+    CHECK_FALSE(has_note(first, "time limit reached"));
+    CHECK(first.expansions >= 1);
+    CHECK(first.expansions < whole.expansions);
+    CHECK(first.connections_routed < whole.connections_routed);
+    check_copper(first);
+    // Part of the way: more work than that, less than the whole run, and the same run twice.
+    const long long part = whole.expansions / 4;
+    const RouteResult once = route_board(b, limited(part)), again = route_board(b, limited(part));
+    CHECK(once.stopped_early);
+    CHECK(again.stopped_early);
+    CHECK(once.expansions >= part);
+    CHECK(once.expansions > first.expansions);
+    CHECK(once.expansions < whole.expansions);
+    CHECK(once.expansions == again.expansions);
+    CHECK(once.connections_routed == again.connections_routed);
+    CHECK(session(once) == session(again));
+    check_copper(once);
+    // More than one routing thread is refused: where such a run stops would depend on timing.
+    // Without a limit, the same options route.
+    auto refused = [&](void (*set)(RouterOptions&)) {
+        RouterOptions o = limited(part);
+        set(o);
+        CHECK_THROWS_AS(route_board(b, o), std::invalid_argument);
+        o.max_expansions = 0;
+        CHECK_NOTHROW(route_board(b, o));
+    };
+    refused([](RouterOptions& o) { o.threads = 2; });
+    refused([](RouterOptions& o) { o.threads = 0; });
+    refused([](RouterOptions& o) { o.portfolio = 2; });
+    refused([](RouterOptions& o) { o.speculate = 2; });
+}
+
 TEST_CASE("router: a wider class passes between 0.1-inch pins where it exactly fits", "[router]") {
     // A column of 1.4 mm pins at 2.54 mm pitch (other nets) blocks the board apart from the
     // gaps between pins. A 0.5 mm track at 0.254 mm clearance needs 1.028 mm of the 1.14 mm
