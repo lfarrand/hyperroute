@@ -1,0 +1,44 @@
+# Item 100. Check the copper limits for a net
+
+Test date 2026-12-17. The base was `9ef908fa`. The test commit was `33ccaa0d`.
+The PC was **in use**. The release build used GCC 16.2, ordinary pages and KiCad 10.0.9.
+These tests give no speed result.
+
+## Synthetic power stage
+
+The [fixtures](../../../tests/test_net_bounds.cpp) model SW and VIN on a TPS5430 power stage.
+They do not represent a measured board. Both boards passed the existing board audit.
+The [JSON results](proof.json) give the values from the CLI.
+
+| SW check | Limit | Direct route | Detour |
+| --- | ---: | ---: | ---: |
+| Routed area outside pads (mm²) | ≤ 2 | 2 | 9.964705908 |
+| Track length (mm) | ≤ 6 | 6 | 14 |
+| Widest path (mm) | ≥ 0.5 | 0.5 | 0.25 |
+
+The direct route passed all three limits. The detour failed all three.
+The gap between the SW pads was 4 mm. Both VIN tracks passed the 1 mm width limit.
+
+## Copper comparison
+
+A separate synthetic DSN has one connection. The CLI routed it twice in separate empty directories.
+Both commands wrote `sw.ses` and `sw.kicad_pcb`. The second command specified a minimum width of 1 mm.
+The 0.25 mm route failed this limit. Both commands succeeded.
+
+The session header includes the file name. The first test at `8668cb2e` used two different names.
+It failed the comparison. The corrected test uses the same name in both directories.
+It checks that each file contains data and compares all bytes, including the headers.
+The JSON results include the size and SHA-256 digest of each output.
+
+## Repeat the checks
+
+Run `kr_tests "[net_bounds]"` from the test build. See the [measurement rules](../../../docs/USER_GUIDE.md#check-limits-for-a-net).
+The 10 cases passed 789 assertions. They include 360 rotations of a track joint.
+The coverage run also included `[part_data]`. All 18 cases passed 1,152 assertions.
+Gcov 16.2 recorded hits on 596 of 599 changed executable lines in `src` and `include`.
+This count includes the shared JSON reader.
+
+The complete list had 971 C++ cases. The offline run passed 936 cases and 5,345,214 assertions.
+The second run passed all 35 cases and 1,380 assertions with `[via_spans],[net_bounds]`.
+This run required both live KiCad checks. The two lists had no common names.
+Both `kicad-cli` and `pcbnew` reported 10.0.9.
