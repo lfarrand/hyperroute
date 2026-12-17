@@ -20,6 +20,11 @@ Both `video` floors in `FULL_BASELINES` increase to 1,434 of 1,458.
 The [pad list and test procedure](../bench/sweeps/2026-12-17_c10-final-access/README.md)
 give the two changes and the remaining 30 open demo connections.
 
+The [KRT run](../bench/history/krt-boards/0020_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-krt-boards_35664b4.json)
+gave **3,938 of 4,688 connections**. Glasgow and OrangeCrab gained one connection each.
+Haasoscope and `ulx3s` gained two each. KiCad found no new DRC violations on any of the 29 boards.
+The [results](../bench/sweeps/2026-12-17_c10-final-access/README.md#all-29-boards) include the remaining difference on Glasgow.
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21

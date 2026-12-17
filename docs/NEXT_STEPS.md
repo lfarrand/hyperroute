@@ -20,7 +20,7 @@ Both default-settings suites were re-recorded on Lee's PC on 16 December in an e
 The `pc/0015` seconds were recorded while the PC was in use; `pc/0021`, `pc/0026`, `krt-boards/0014` and `krt-boards/0019` are exclusive-slot ordinary-page records under Step M2 (single-run record seconds; see Step S4 #182, Step M3 #185/#196, Step MC2 #194, Hybrid Step MC3b / C8–C9 #196, Step MC6(a) / MC5 #201, and Phase P / C12 qualification #258 for interleaved A/B timings).
 
 - **30 open demo connections on 17 December.** [Step C10](../bench/sweeps/2026-12-17_c10-final-access/README.md) connects two more pads on `video`. Record `pc/0027` gives 1,434/1,458 on `video`, 222/226 on `StickHub` and 198/200 on `interf_u`. The other five demos are complete.
-- **Open on the KRT boards, 756 (`10/21` complete including `tigard 290/290`):** after `--wide-batch` default (`S8` #254, `3,892/4,688`, `221.3 s`), Step `K2` Cause #3 (`#235`) recovered `+40` fine-pitch pad-access opens to `3,932/4,688` at `0/21` new KiCad 10.0.9 DRC, and Step `C12` (`#258`) identified `--pass-rollback` (`+7` on `haasoscope_pro_max_test`, `0/29` regressions) as a zero-regression promotion candidate.
+- **750 open KRT connections on 17 December.** Record `krt-boards/0020` gives 3,938 of 4,688 connections. Step C10 added six connections on four boards. KiCad 10.0.9 found no new DRC violations. Step C12 (#258) also identified `--pass-rollback` as a candidate for the default settings.
 
 ## What changed the plan
 

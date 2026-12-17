@@ -67,6 +67,54 @@ These groups come from the original ledger. They do not prove that the remaining
 Step C10 still needs a fix or physical evidence for each of the 30 connections.
 Step C11 stays open.
 
+## All 29 boards
+
+KiCad 10.0.9 found no new DRC violations. No net lost a connection.
+The verifier removed no nets. The router finished each board within its limit.
+Compared with `pc/0026` and `krt-boards/0019`, the router gained eight connections with 17 more vias and 7,956,577 more expansions.
+
+| Record | Connections | Open | Vias | Expansions | Extra expansions |
+|---|---:|---:|---:|---:|---:|
+| [pc/0027](../../history/pc/0027_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-windows_35664b4.json) | 2,805/2,835 | 30 | 1,465 | 1,305,287,321 | 3,481,423 |
+| [krt-boards/0020](../../history/krt-boards/0020_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-krt-boards_35664b4.json) | 3,938/4,688 | 750 | 1,724 | 3,803,842,233 | 4,475,154 |
+
+The table below shows the changes from the [KRT ledger](../2026-12-16_open-connection-ledger/ledger_krt.csv).
+Each net gained one connection by the KiCad count.
+
+| Board | Before | After | Net | Extra vias |
+|---|---:|---:|---|---:|
+| `glasgow_revC` | 742/811 | 743/811 | `/IO_Banks/VIOB` | 1 |
+| `haasoscope_pro_max_test` | 334/544 | 336/544 | `/fpga_adc/lvds_rx_top_clkin1_P`, `/fpga_adc/lvds_rx1_2_P` | 4 |
+| `orangecrab_ext_pll` | 547/735 | 548/735 | `/sheetIO/_USB_D_N` | 3 |
+| `ulx3s` | 689/827 | 691/827 | `AUDIO_V3`, `GPDI_SDA` | 5 |
+
+Item 172 still applies to Glasgow. The router counts 812 of 879 connections and 67 open connections.
+KiCad counts 68 open connections. The difference was also one connection before this change.
+
+The four `fb_t2q_*` boards and `rp2350_fpga_eensy_prePlane` used more expansions with identical sessions.
+The other 19 boards had identical sessions and expansion counts.
+[results.json](results.json) gives the worker count, phase counts, open connections by net and SHA-256 hashes for each board.
+The session hash covers the full file. The DSN hash excludes the first line with the path.
+All 29 DSN hashes match PR #263.
+
+## Build and measurement conditions
+
+The tests used `35664b4a9515fdb42ba31554af557f43c885380e` from base `8f44be78`.
+The Release build used AMD Clang 24.0.0git (`522f87a2`) with `-O3 -DNDEBUG -ffp-contract=off`.
+The separate `video` run used the same executable as both suites.
+The executable had SHA-256 `2853b757c03907a30f0ef15d36d682ef0f211a943da8db822e5e1f505299a6c7`.
+
+After the update to main `9ef908fa`, I compared the executable from `81777020` with the test executable.
+The new executable had SHA-256 `11c3de0ad7f2a1538be2dbc9490d518d1c552feca08790fe65378bcf31c6a88c`.
+All bytes matched after I excluded the PE timestamp and checksum fields.
+
+The Windows 11 Pro PC was in use with the High performance power plan.
+The AMD Ryzen 9 9950X3D2 has 16 cores and 32 threads.
+The router used ordinary pages and the default thread count.
+I ran HyperRoute on one board at a time in small groups from each suite.
+I used `tools/bench.py --merge` to combine the groups.
+These results give no comparison of speeds or other routers.
+
 ## Synthetic regression
 
 The test in [test_endgame_budget.cpp](../../../tests/test_endgame_budget.cpp) uses a synthetic board with two layers.
@@ -106,6 +154,7 @@ python -c "import pcbnew; print(pcbnew.GetBuildVersion())"
 python tools/bench.py --router "$BUILD/hyperroute" --demos --route-timeout 3600 --out demos --json demos.json
 python tools/bench.py --router "$BUILD/hyperroute" --boards bench/corpus/krt --route-timeout 3600 --out krt --json krt.json
 python tools/ci_regression.py --baselines full demos.json
+python tools/ci_regression.py --baselines escape-planner demos.json
 ```
 
 For the small regression and determinism checks, add the three synthetic boards.
@@ -118,6 +167,16 @@ python tools/bench.py --merge demos.json rules.json --json gate.json
 python tools/ci_regression.py gate.json
 python tools/determinism.py --router "$BUILD/hyperroute" --project-rules --timeout 1200 \
   demos/ecc83-pp.dsn demos/complex_hierarchy.dsn demos/pic_programmer.dsn demos/StickHub.dsn demos/interf_u.dsn gate/*.dsn
+```
+
+Use the routed demos for the two incremental checks.
+
+```sh
+python tools/incremental_check.py --router "$BUILD/hyperroute" --part Q1 --dy 3 --max-seconds 10 \
+  --routed demos/pic_programmer.routed.kicad_pcb --out incr-pic "$DEMO/pic_programmer/pic_programmer.kicad_pcb"
+python tools/incremental_check.py --router "$BUILD/hyperroute" --part C105 --dy -1.5 --max-seconds 10 \
+  --routed demos/kit-dev-coldfire-xilinx_5213.routed.kicad_pcb --out incr-coldfire \
+  "$DEMO/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb"
 ```
 
 For the previous result, repeat the demo run with a build of `8f44be78` in a separate directory.

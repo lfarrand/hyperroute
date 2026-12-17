@@ -3,6 +3,8 @@
 **17 December 2026, PR description review through [#265](https://github.com/lfarrand/hyperroute/pull/265).**
 [Item 41](bench/sweeps/2026-12-17_c10-final-access/README.md) connects two more pads on `video` at the default settings.
 KiCad 10.0.9 counts 1,434 of 1,458 connections on this board. Step C10 remains open.
+The KRT boards gained six connections for a total of 3,938 of 4,688.
+KiCad found no new DRC violations across [all 29 boards](docs/BENCHMARKS.md#item-41-step-c10-17-december-2026).
 
 Phase X adds **172–183** to the [plan](docs/PLAN.md). Start with Glasgow’s unmatched `+3V3`
 edge and the distinction between disclosed size changes and original-rule DRC. In #263 the
@@ -351,7 +353,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **82 (`MC10`).** PR #229 added a bounded CDCL solver. Track B still needs to call it from repair behind an option and check all 29 boards. Track A still needs AMD uProf IBS profiling and the conditional AMAC comparison.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.
-  - **Step `K2`.** After #168, #198 and #235, 756 KRT connections remain open. Only 90 are on the four `fb_t2q_*` boards. Use the ledger and item 127's pad-access tests to choose the next cause.
+  - **Step `K2`.** After #274, 750 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Use the ledger and item 127's pad-access tests to choose the next cause.
 - **Open (97 plan items, `20, 41, 89–183`)**
   - **41 (`C10` / `C11`).** [PR #274](https://github.com/lfarrand/hyperroute/pull/274) closes two of the 32 demo connections from [PR #263](https://github.com/lfarrand/hyperroute/pull/263). The [pad list](bench/sweeps/2026-12-17_c10-final-access/demo_pads.csv) shows 24 open connections on `video`, four on `StickHub` and two on `interf_u`. Step C10 needs a fix or physical evidence for each. Step C11 follows C10.
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
