@@ -11,6 +11,10 @@ It removes D1 and adds TP1. C1 keeps its footprint.
 The expected coordinates of R5 and C1 are (62.375, 49.875) and (70, 40) mm.
 The exact poses of these parts take priority over the placement grid.
 
+Use the [corrected revision checks](#corrected-revision-checks) for the final comparison.
+The earlier checks used files with incorrect net declarations.
+The two original output boards are in `before.kicad_pcb.gz` and `after.kicad_pcb.gz`.
+
 ## Reference-free control
 
 The base is `9ef908fa`. The implementation is `9e8fefe1`.
@@ -98,3 +102,21 @@ The [Release flags](after-item96/instrumented-flags.txt) include LLVM profile co
 The executable contains the `.lprfc` and `.lcovmap` sections even with `KR_COVERAGE=OFF`.
 The PC was in use. The first load sample came after the failure.
 These data cannot separate the effects of the counters and the other work on the PC.
+
+## Corrected revision checks
+
+KiCad 10.0.9 rejected line 6 of the reference at `a0b5c6614cfbb2e1418b45bc435a8ee0b772d9b5`.
+The board had a net name where KiCad expected a number.
+The [original error log](after-item96/corrected/qualify.err.gz) includes the nine visual report tests.
+All nine passed under the lock before the board load failed.
+The [command log](after-item96/corrected/qualify.log.gz) records both KiCad versions.
+
+The new test [failed five checks](after-item96/corrected/fixtureRed.log.gz) on the two inputs and three outputs.
+I removed two board-level net declarations from each input.
+Each pad keeps its net name. The test checks all five assignments on each board.
+All 57 [placement and thermal tests](after-item96/corrected/fixtureGreen.log.gz) then passed.
+The [checksums](after-item96/corrected/original.sha256) apply to the logs after decompression.
+
+The control and implementation libraries still use `f76b85bc` and `abe7898f`, respectively.
+The [three output files](after-item96/corrected/reference-free.sha256) from each library match byte for byte on the corrected target.
+The correction changed only the board file. The staged poses and placement report have the same hashes as before.

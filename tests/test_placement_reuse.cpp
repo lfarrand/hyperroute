@@ -4,6 +4,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <map>
 #include <string>
 
 #include "kr/place_route_loop.hpp"
@@ -44,6 +45,30 @@ PlacementBoard legal(const LayoutReuseResult& result) {
 }
 
 }  // namespace
+
+TEST_CASE("Revision boards keep KiCad 10 net names on the pads", "[reuse]") {
+    using Nets = std::map<std::string, std::string>;
+    auto check = [](const KiCadPcb& pcb, const Nets& expected) {
+        CHECK(pcb.root.find("net") == nullptr);
+        Nets actual;
+        for (const auto& fp : pcb.footprints) {
+            REQUIRE(fp.pads.size() == 1);
+            CHECK(fp.pads.front().pad_number == "1");
+            CHECK(actual.emplace(fp.reference, fp.pads.front().net_name).second);
+        }
+        CHECK(actual == expected);
+    };
+    const auto old = reference();
+    const auto current = target();
+    check(old, {{"J1", "GND"}, {"J2", "GND"}, {"C1", "GND"}, {"R1", "BIAS"}, {"D1", "BIAS"}});
+    const Nets nets{{"J1", "GND"}, {"J2", "GND"}, {"C1", "GND"}, {"R5", "VCC"}, {"TP1", "VCC"}};
+    check(current, nets);
+    for (auto variant : {ReuseVariant::Keep, ReuseVariant::Pull, ReuseVariant::Ignore}) {
+        const auto result = reuse_layout(old, current, variant);
+        REQUIRE(result.ok());
+        check(read_kicad_pcb(result.pcb_text), nets);
+    }
+}
 
 TEST_CASE("Reuse fits both locked anchors and keeps the off-grid relative pose", "[reuse]") {
     const auto result = reuse_layout(reference(), target(), ReuseVariant::Keep);
