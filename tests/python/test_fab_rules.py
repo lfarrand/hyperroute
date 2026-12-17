@@ -39,6 +39,14 @@ class FabRules(unittest.TestCase):
         row["new_violations"] = kr.new_violations(row["drc"], row["unrouted_baseline"])
         return row
 
+    def test_direct_and_saved_requests(self):
+        self.assertEqual(kr.fab_request(["--fab-tier", "standard", "--fab-tier", "HDI"]), "hdi")
+        self.assertEqual(kr.fab_request(["--strict-sizes"]), "none")
+        self.assertEqual(kr.fab_request(["--plan", "saved.json"]), "unknown")
+        report = {"rule_checks": {"requested_tier": "advanced"}}
+        self.assertEqual(kr.fab_request(["--plan", "saved.json"], report), "advanced")
+        self.assertIsNone(kr.fab_request([], {"rule_checks": {"requested_tier": "none"}}))
+
     def test_legal_relaxation_and_discarded_pass(self):
         row = self.row()
         check = kr.evaluate_fab_rules(row, "advanced", True)

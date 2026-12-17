@@ -1935,6 +1935,19 @@ def attribute_fab_error(violation, changes):
             "cause": "disclosed-size" if matches else "rule-breach"}
 
 
+def fab_request(args, report=None):
+    """Use the last tier option, as the CLI does. A saved plan can supply the tier."""
+    for index in range(len(args) - 1, -1, -1):
+        if args[index] == "--fab-tier":
+            return (args[index + 1].lower() if index + 1 < len(args) else "") or "unknown"
+    if "--strict-sizes" in args:
+        return "none"
+    tier = (report or {}).get("rule_checks", {}).get("requested_tier")
+    if "--plan" in args:
+        return tier or "unknown"
+    return tier if tier != "none" else None
+
+
 def evaluate_fab_rules(row, tier, rules_match):
     """Keep the CLI result separate from the result of the native check."""
     report = row.get("router") or {}
@@ -1974,7 +1987,8 @@ def evaluate_fab_rules(row, tier, rules_match):
     # KiCad DRC does not check the class width. The project gate does.
     if fresh:
         result.update(verdict="drc-failed", exit_code=3)
-    elif (disclosed and result["exit_code"] != 3 and result["class_width_issues"] == []
+    elif (tier in ("none", "standard", "advanced", "hdi") and disclosed
+          and result["exit_code"] != 3 and result["class_width_issues"] == []
           and bool(report["used_fab_floor_escalation"]) == bool(report["escalated_nets"])
           and (tier != "none" or not report["escalated_nets"])
           and checks.get("requested_tier", tier) == tier
@@ -2033,14 +2047,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         if os.path.exists(report) and (code in (0, 2, 3) or timed_out):
             with open(report) as f:
                 router_report = json.load(f)
-            requested = router_report.get("rule_checks", {}).get("requested_tier")
-            if requested and requested != "none":
-                tier = requested
-        if "--fab-tier" in router_args:
-            index = router_args.index("--fab-tier") + 1
-            tier = router_args[index] if index < len(router_args) else "unknown"
-        elif "--strict-sizes" in router_args:
-            tier = "none"
+        tier = fab_request(router_args, router_report)
         ok = code in (0, 2) or (tier is not None and code == 3)
     else:
         ok = code == 0 or kind.startswith("template")

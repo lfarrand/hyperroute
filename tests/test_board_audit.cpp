@@ -962,6 +962,7 @@ TEST_CASE("board_audit: single designer verdict classifies all 4 states and dete
     in.escalated_nets = {"DDR_D0", "DDR_D1"};
     const auto v_esc_default = classify_board_verdict(in);
     CHECK(v_esc_default.verdict == BoardVerdict::CompleteEscalated);
+    CHECK(v_esc_default.rule_checks.escalated_nets == in.escalated_nets);
     CHECK(v_esc_default.verdict_name == "complete-escalated");
     CHECK(v_esc_default.exit_code == 0);
 

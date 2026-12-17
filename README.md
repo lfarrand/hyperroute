@@ -211,9 +211,13 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `-h`, `--help` | | Print the options and exit. |
 | `--version` | | Print the version and exit. |
 
-Exit codes: `0` everything routed (or audit clean), `2` outputs written but some connections
-unrouted, a pin the DSN names was not found (see below), or audit incomplete, `3` outputs written
-but audit/DRC check failed, `1` error (nothing written), `64` bad command line.
+| Exit code | Result |
+|---|---|
+| `0` | The route or audit passed. A fabrication tier requires an additional KiCad check. |
+| `2` | The route or audit is incomplete. Possible causes include a missing pin or an incomplete KiCad check. |
+| `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
+| `1` | An error prevented completion. |
+| `64` | The command line is incorrect. |
 
 A pad that is not wholly inside the board outline is **off the board**: outside it, across it
 (a pad that touches or crosses the outline could not be manufactured), or in a cut-out. Nothing
@@ -236,6 +240,10 @@ The CLI keeps the original project rules. The report lists the selected nets in
 `escalated_nets`. The `escalation_report` also includes changes that the router did
 not use. The `rule_checks` object identifies the selected rules and the internal errors.
 The plan report and the audit verdict include the same object.
+
+A saved plan keeps the tier and the protected classes. A tier requires one active route stage.
+The CLI rejects a tier that conflicts with the saved plan.
+The plan must specify a tier by name. The CLI rejects automatic selection and project writeback.
 
 A tier request requires a separate KiCad check, even if the router kept the strict result.
 The CLI writes the session for inspection. It returns 3 for a rule failure or 2 for an

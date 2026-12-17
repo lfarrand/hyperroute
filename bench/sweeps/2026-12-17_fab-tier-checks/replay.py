@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Lee Farrand
 """Check the tier sessions against PR #263 and its original KiCad projects."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import hashlib
 import json
 from pathlib import Path
@@ -128,6 +128,9 @@ def collect(args):
                 require(ses == base["ses_sha256"], key)
             for field, ext in (("drc", ".routed.drc.json"), ("unrouted_baseline", ".unrouted.drc.json")):
                 row[field]["report"] = str(artifact(ext))
+                raw = read(artifact(ext))
+                expected = name + (".routed" if field == "drc" else "") + ".kicad_pcb"
+                require(raw["source"] == expected and raw["kicad_version"] == "10.0.9", (key, field))
             require(kr.same_project_rules(source, artifact(".kicad_pcb"), artifact(".routed.kicad_pcb")), key)
             check = kr.evaluate_fab_rules(row, tier, True)
             require(check["original_kicad_drc"] != "unchecked", key)
@@ -142,6 +145,8 @@ def collect(args):
                      for ext in (".kicad_pro", ".kicad_dru")}
             summary.append(dict(board=name, suite=suite, source_sha256=sha(source), rules_sha256=rules,
                                 dsn_body_sha256=dsn, ses_sha256=ses, reused_strict_drc=duplicate,
+                                baseline_drc_sha256=sha(artifact(".unrouted.drc.json")),
+                                routed_drc_sha256=sha(artifact(".routed.drc.json")),
                                 router_exit=row["router_exit"], score=row["score"],
                                 errors=Counter(e["type"] for e in errors), **check))
     require(not results, ("Unexpected rows", list(results)))
@@ -157,19 +162,69 @@ def collect(args):
             f.write(json.dumps(detail, separators=(",", ":")) + "\n")
 
 
+def verify(dest):
+    """Check the filed results without KiCad or the PC work directories."""
+    strict = strict_rows()
+    rows = read(dest / "checks.json")
+    keys = {(name, tier) for name in strict for tier in ("none", *TIERS)}
+    errors = defaultdict(list)
+    with (dest / "findings.jsonl").open(encoding="utf-8") as f:
+        for line in f:
+            issue = json.loads(line)
+            errors[issue["board"], issue["tier"]].append(issue)
+    for row in rows:
+        name, tier = key = row["board"], row["requested_tier"]
+        require(key in keys, ("Duplicate or unexpected result", key))
+        keys.remove(key)
+        _, baseline = strict[name]
+        require(row["dsn_body_sha256"] == baseline["dsn_body_sha256"], key)
+        if tier == "none" or row["reused_strict_drc"]:
+            require(row["ses_sha256"] == baseline["ses_sha256"] and not row["changes_um"], key)
+        details = errors.pop(key, [])
+        require(Counter(e["type"] for e in details) == row["errors"], key)
+        require(row["original_kicad_drc"] == ("failed" if details else "passed"), key)
+        for detail in details:
+            nets = set(detail["nets"]) & row["changes_um"].keys()
+            require(nets and sorted(nets) == detail["changed_nets"], (key, detail))
+            require(detail["signature"].startswith(detail["type"] + "|"), (key, detail))
+            if detail["type"] == "solder_mask_bridge":
+                require(detail["cause"] == "rule-breach" and not detail["matches"], (key, detail))
+            else:
+                require(detail["matches"] and detail["cause"] == "disclosed-size", (key, detail))
+                for net in detail["matches"]:
+                    require(net in nets and detail["dimension"] in row["changes_um"][net], (key, detail))
+        code = row["exit_code"]
+        if details or row["class_width_issues"] or row["router_exit"] == 3:
+            require(code == 3 and row["verdict"] == "drc-failed", key)
+        elif row["score"]["unconnected"]:
+            require(code == 2 and row["verdict"] == "incomplete", key)
+        else:
+            verdict = "complete-escalated" if row["changes_um"] else "complete-clean"
+            require(code == 0 and row["verdict"] == verdict, key)
+    require(not errors and not keys, ("Unmatched errors or missing results", list(errors), sorted(keys)))
+    print(f"Verified {len(rows)} results for {len(strict)} boards.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("runs", type=Path, help="PR #263 output directory")
-    parser.add_argument("work", type=Path, help="Directory with the additional tier runs")
+    parser.add_argument("runs", nargs="?", type=Path, help="PR #263 output directory")
+    parser.add_argument("work", nargs="?", type=Path, help="Directory with the additional tier runs")
     parser.add_argument("--dest", type=Path, default=HERE)
     parser.add_argument("--tier", choices=TIERS, help="Replay complete boards with this tier")
     parser.add_argument("--router", type=Path)
     parser.add_argument("--board", action="append")
     parser.add_argument("--partial", action="store_true")
+    parser.add_argument("--verify", action="store_true", help="Check the filed results")
     arguments = parser.parse_args()
-    if arguments.tier:
+    if arguments.verify:
+        verify(arguments.dest)
+    elif not arguments.runs or not arguments.work:
+        parser.error("Specify the PR #263 directory and the work directory")
+    elif arguments.tier:
         if not arguments.router:
             parser.error("--tier requires --router")
         replay_complete(arguments)
     else:
         collect(arguments)
+        if not arguments.partial:
+            verify(arguments.dest)

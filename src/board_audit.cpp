@@ -4691,8 +4691,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
     const int implied_unrouted = std::max(0, input.total_connections - input.routed_connections);
     const int effective_unrouted = std::max(input.unrouted_connections, implied_unrouted);
     out.rule_checks = input.rule_checks;
-    const bool escalated = input.used_fab_floor_escalation || !input.escalated_nets.empty() ||
-                           !out.rule_checks.escalated_nets.empty();
+    if (out.rule_checks.escalated_nets.empty()) out.rule_checks.escalated_nets = input.escalated_nets;
+    const bool escalated = input.used_fab_floor_escalation || !out.rule_checks.escalated_nets.empty();
     const bool unchecked = out.rule_checks.pending() || (escalated && !out.rule_checks.original_kicad_violations);
 
     if (input.drc_violations > 0 || out.rule_checks.failed()) {

@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "existing.hpp"
+#include "kr/cli.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
@@ -3927,6 +3928,10 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << "  \"plan_name\": " << json_escape(report.plan_name) << ",\n";
     os << "  \"rule_checks\": " << report.rule_checks.to_json() << ",\n";
     os << "  \"verdict\": " << json_escape(plan_verdict_name(report.verdict)) << ",\n";
+    if (report.rule_checks.pending()) {
+        os << "  \"exit_code\": " << (report.verdict == PlanVerdict::DrcFailed ? kExitDrcFailed : kExitPartial)
+           << ",\n";
+    }
     os << "  \"ok\": " << (report.ok ? "true" : "false") << ",\n";
     os << "  \"stopped_early\": " << (report.stopped_early ? "true" : "false") << ",\n";
     os << "  \"total_expansions\": " << report.total_expansions << ",\n";

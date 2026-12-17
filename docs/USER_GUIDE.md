@@ -192,8 +192,9 @@ Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules]
 
 Run `hyperroute --help` for every option. The README has the full table.
 
-Exit codes:
-- `0`: everything was routed (or standalone/post-route audit passed cleanly).
+These exit codes apply to strict routing. For a tier, see [Check a fabrication tier](#check-a-fabrication-tier).
+
+- `0` indicates a complete route or a successful audit.
 - `0` also when the only connections left are to pads off the board: a pad not wholly inside
   the board outline (outside it, across it, or in a cut-out) is not routed and not counted. The
   summary says how many (`40 off the board, not counted: 44 pads not wholly inside the

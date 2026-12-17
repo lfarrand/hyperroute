@@ -882,6 +882,7 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board o
     CHECK(plan_code == kr::kExitDrcFailed);
     const auto plan = d.read("plan-report.json");
     CHECK_THAT(plan, ContainsSubstring("\"verdict\": \"drc-failed\""));
+    CHECK_THAT(plan, ContainsSubstring("\"exit_code\": 3"));
     CHECK_THAT(plan, ContainsSubstring("\"escalated_nets\": [\"N_TIGHT\"]"));
     CHECK_THAT(plan, ContainsSubstring("\"original_kicad_drc\": \"unchecked\""));
 }
