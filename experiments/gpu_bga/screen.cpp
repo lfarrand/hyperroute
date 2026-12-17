@@ -25,7 +25,8 @@ void export_pair(const std::filesystem::path& dir, const Board& b, const RouteRe
     pcb << "(kicad_pcb (version 20260206) (generator \"gpu2\")\n(layers\n";
     for (std::size_t i = 0; i < b.layers.size(); ++i) {
         const auto id = i == 0 ? 0 : i + 1 == b.layers.size() ? 2 : 2 * (i + 1);
-        pcb << '(' << id << " \"" << b.layers[i].name << "\" signal)\n";
+        pcb << '(' << id << " \"" << b.layers[i].name << "\" "
+            << (b.layers[i].power ? "power" : "signal") << ")\n";
     }
     const auto corner = b.boundaries.front()[2];
     pcb << "(25 \"Edge.Cuts\" user))\n(gr_rect (start 0 0) (end " << corner.x / 1000 << ' '
@@ -95,6 +96,24 @@ SyntheticCarrierBoard facing_pairs(int layers) {
     return carrier;
 }
 
+// Check each path from its pad to a point on its exit layer. Do not join the two stubs.
+void check_exits(const Board& b, const BgaEscapeResult& escape, const RouteResult& route) {
+    Board probe;
+    probe.layers = b.layers;
+    probe.vias = b.vias;
+    probe.pads.resize(2);
+    probe.nets.resize(1);
+    probe.nets[0].pads = {0, 1};
+    RouteResult copper;
+    copper.nets.resize(1);
+    for (const auto& c : escape.chosen) {
+        probe.pads[0].copper = b.pads.at(c.pad_index).copper;
+        probe.pads[1].copper = {{c.escape_layer, Shape::circle(c.exit_point, 0)}};
+        copper.nets[0] = route.nets.at(c.net_index);
+        require(krtest::copper_connected(probe, copper, 0), "Open escape at pad " + std::to_string(c.pad_index));
+    }
+}
+
 // Only the symmetric fixture permits a straight connection between the two exits.
 void join_pairs(const Board& b, const BgaEscapeResult& escape, RouteResult& route) {
     std::vector<const BgaEscapeCandidate*> first(b.nets.size());
@@ -144,7 +163,8 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
             require(e.ok, e.error);
             require(a.ok, a.error);
             require(!e.advisory_anomalies_rejected && !a.advisory_anomalies_rejected, "Incorrect HIP scores.");
-            require(e.chosen.size() == 2 * b.nets.size(), "Incomplete escape " + std::to_string(e.chosen.size()));
+            require(e.chosen.size() == 2 * b.nets.size() && e.escaped_balls == e.total_balls,
+                    "Incomplete escape " + std::to_string(e.chosen.size()));
             require(a.assigned_layer.size() == b.nets.size(), "Incomplete layer assignment.");
             for (int layer : a.assigned_layer)
                 require(layer >= 0 && !problem.layers.at(layer).is_plane, "Incorrect signal layer.");
@@ -154,6 +174,7 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
                         layers.chunks == a.chunks.size() && layers.rows >= b.nets.size() * b.layers.size(),
                         "Incomplete HIP dispatch.");
             }
+            check_exits(b, e, route);
             if (pairs) join_pairs(b, e, route);
             require(verify_routes(b, route, rules).empty(), "The CPU found a clearance violation.");
             const auto hash = hash_route_result_sha256(route);
@@ -167,6 +188,8 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
                       << " escaped=" << e.escaped_balls << " candidates=" << e.candidates_generated
                       << " assigned=" << a.assigned_layer.size() << " hip_escape_chunks=" << escapes.chunks
                       << " hip_layer_rows=" << layers.rows << " hip_layer_chunks=" << layers.chunks
+                      << " incorrect_scores=" << e.advisory_anomalies_rejected + a.advisory_anomalies_rejected
+                      << " clearance_errors=" << e.verify_violations
                       << " copper_sha256=" << hash << " assignment_sha256=" << assignment << std::endl;
         }
     }
