@@ -2290,6 +2290,9 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
                 found_tree = true;
                 for (std::size_t k = 0; k < np; ++k)
                     if (!p.terms[k].empty() && find(static_cast<int>(k)) == root) joined[k] = 1;
+                if (std::find(joined.begin(), joined.end(), 0) != joined.end())
+                    for (std::size_t i = 0; i < nc; ++i)
+                        if (find(static_cast<int>(np + i)) == root) add_via_contacts(net, st.conns[i], joined);
             }
         }
         if (!found_tree) {

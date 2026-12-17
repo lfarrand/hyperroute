@@ -821,9 +821,10 @@ If they do not, the router defers the change as a `wave_conflict`.
 This check protects branches without pads when an earlier change removes a junction.
 The [Glasgow trace](../bench/sweeps/2026-12-17_glasgow-transition/README.md) shows the two cuts.
 
-**Contacts at export.** A path records only the layers where it enters and leaves a via.
-For an incomplete tree, the report also checks the pad terminals at the via center on every layer in its effective span.
+**Pad contacts on vias.** A path records only the layers where it enters and leaves a via.
+The router also checks the copper of each open pad against the via radius on each layer in the effective span.
 Only vias on the connected tree can add a pad contact.
+The serial and parallel cleanup checks keep these contacts when they remove vias.
 The connection count, pad reasons and `--explain-unrouted` use these contacts.
 The search and repair passes keep their original grid nodes.
 

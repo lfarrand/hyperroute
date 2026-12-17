@@ -71,7 +71,7 @@ The pad center is at (86.1, 98.7) mm.
 The [intermediate report](intermediate.json) still listed U30-C10 as open.
 The router checked only the two layers of the path at that via.
 It missed the contact on F.Cu.
-At export the router now checks pad terminals on each layer in the actual via span.
+At `ef5d5c3e` the router checked pad terminals on each layer in the actual via span at export.
 Only vias on the connected tree contribute contacts.
 
 | Check | KiCad open edges on +3V3 | Router open pads on +3V3 | KiCad open edges on board | Router open on board | New DRC errors |
@@ -105,6 +105,46 @@ The tree check includes all four layers at each transition and compares each via
 The board still has 278 vias. The copper audit now counts 80 via centers in SMD pads, up from 79.
 The project DRC accepts the contact at U30-C10.
 Check the fabrication requirements for vias in pads before production.
+
+### Fabrication check at U30-C10
+
+The original project specifies a minimum via diameter of 0.50 mm and a minimum drill diameter of 0.30 mm.
+The minimum annular ring is 0.10 mm.
+The retained via has a diameter of 0.60 mm, a drill diameter of 0.30 mm and an annular ring of 0.15 mm.
+It meets these three limits.
+
+The round SMD pad has a diameter of 0.35 mm and a mask margin of 0.075 mm.
+The distance between the centers is 0.1414 mm.
+The drill overlaps the pad center. The pad has openings for the mask and the paste.
+The board specifies tenting on both sides. It specifies no plugging, filling or capping.
+The project files give no approval for this via in the BGA pad.
+
+KiCad 10.0.9 found the same 74 errors on the stripped board and on both routed boards.
+The corrected board at `ef5d5c3e` had no new error.
+This result does not establish that the board supplier can make the joint.
+Confirm the process for vias in pads with the supplier before production.
+
+### Additional synthetic checks after the first Glasgow run
+
+At `ef5d5c3e`, via removal could disconnect a pad on F.Cu.
+The two paths used B.Cu and In2.Cu. A through via at (4.5, 5.0) mm also connected the pad on F.Cu.
+The clearance check passed after removal. The copper check failed with 1 and 4 threads.
+
+The export check also missed a pad that touched the ring away from the center of the via.
+The via center was at (6.0, 5.0) mm. Its radius was 0.30 mm.
+The square pad had sides of 0.35 mm. Its center was at (6.3, 5.1) mm.
+KiCad 10.0.9 and `copper_connected()` found the contact.
+At X = 6.5 mm, both checks found the 0.025 mm gap.
+
+The new check uses the pad shape, the via radius and the effective layer span.
+Only vias on the connected tree can add a contact.
+The cleanup checks use the same test as the export report.
+The two cases failed 7 assertions before the correction.
+After the correction, the 98 focused C++ tests passed 32,546 assertions with MSVC 19.52.
+All 22 gap tests and 45 brief tests passed. The CLI and Python module both reported KiCad 10.0.9.
+The 10 tests with the `[glasgow],[parallel_via_reduce]` filter passed 8,161 assertions with Clang 24.
+LLVM recorded execution of all 49 changed lines with counters in the two C++ source files.
+The board results above apply to the earlier code. Repeat the Glasgow run after the merge of item 41.
 
 ## Regression tests
 

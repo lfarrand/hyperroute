@@ -9355,6 +9355,9 @@ The new check kept all copper together in both runs and with a third path at the
 KiCad 10.0.9 and `copper_connected()` agreed on all three via cases.
 Only the through via connected In2.Cu to B.Cu.
 The Glasgow sessions and expansion counts match with 4 and 32 workers.
+Two more synthetic cases found a lost pad during via removal and a missed contact at the edge of a via.
+Cleanup and export now check the pad copper against the via on each applicable layer.
+The Glasgow result above precedes this change. Check the board again with the new code.
 The full records for all 29 boards must follow item 41 and the merge from `main`.
 
 **Do.** Follow that net through the original board, DSN, router trees, SES and KiCad import.

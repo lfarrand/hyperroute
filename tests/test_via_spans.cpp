@@ -13,6 +13,7 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "kr/board.hpp"
@@ -225,6 +226,8 @@ struct ViaReductionTest {
             for (int y = 7200; y <= 8000; y += 100) append(2, 3, 6000, y);
         }
         router.stamp_net(0, +1);
+        router.export_result(result);
+        REQUIRE(krtest::copper_connected(router.b_, result, 0));
         router.hard_ = true;
         router.phase("layer-change reroute");
         bool hit_budget = false;
@@ -238,13 +241,16 @@ struct ViaReductionTest {
 }  // namespace kr::grid_router
 
 TEST_CASE("Glasgow: count a pad on a third layer only if the via reaches it", "[via_spans][glasgow]") {
-    for (bool through : {false, true}) {
-        CAPTURE(through);
+    // The via center is at (6000, 5000). Its radius is 300 um.
+    // At X = 6300 the pad touches only the ring. At X = 6500 the gap is 25 um.
+    for (const auto& [through, x, connected] : {std::tuple{false, 5900., false}, {true, 5900., true},
+                                              {true, 6300., true}, {true, 6500., false}}) {
+        CAPTURE(through, x);
         Board b = make_multilayer_board(4);
         const int net = add_net(b, "+3V3");
         add_smd_pad(b, net, "U1", "1", 3, {3000, 5000});
         add_smd_pad(b, net, "U2", "1", 2, {9000, 5000});
-        add_smd_pad(b, net, "U30", "C10", 0, {5900, 5100}, 175);
+        add_smd_pad(b, net, "U30", "C10", 0, {x, 5100}, 175);
         b.nets[net].via = add_via_padstack(b, "V", 600, 300, through ? ViaKind::Through : ViaKind::Blind,
                                           through ? 0 : 2, 3);
         auto opt = clean_opts();
@@ -253,10 +259,10 @@ TEST_CASE("Glasgow: count a pad on a third layer only if the via reaches it", "[
         grid_router::GridRouter router(b, opt, opt);
         const auto r = grid_router::ViaReductionTest::export_transition(router);
         CHECK(verify_routes(b, r, opt).empty());
-        CHECK(krtest::copper_connected(b, r, net) == through);
-        CHECK(r.nets[net].connections_routed == (through ? 2 : 1));
-        CHECK(r.nets[net].issues.empty() == through);
-        CHECK(r.nets[net].explain.empty() == through);
+        CHECK(krtest::copper_connected(b, r, net) == connected);
+        CHECK(r.nets[net].connections_routed == (connected ? 2 : 1));
+        CHECK(r.nets[net].issues.empty() == connected);
+        CHECK(r.nets[net].explain.empty() == connected);
     }
 }
 
@@ -291,6 +297,27 @@ static void check_glasgow_reduction(bool branch) {
 TEST_CASE("Glasgow: simultaneous via removal must keep the In2.Cu branch on the tree", "[glasgow][parallel_via_reduce]") {
     check_glasgow_reduction(false);
     check_glasgow_reduction(true);
+}
+
+TEST_CASE("Glasgow: via removal keeps a pad on a third layer", "[glasgow][parallel_via_reduce]") {
+    for (int threads : {1, 4}) {
+        CAPTURE(threads);
+        Board b = make_multilayer_board(4);
+        const int net = add_net(b, "+3V3");
+        add_smd_pad(b, net, "U1", "1", 3, {3000, 5000});
+        add_smd_pad(b, net, "U2", "1", 3, {9000, 5000});
+        add_smd_pad(b, net, "U30", "C10", 0, {4500, 5000}, 175);
+        b.nets[net].via = add_via_padstack(b, "Via[0-3]_600:300_um", 600, 300, ViaKind::Through, 0, 3);
+        auto opt = clean_opts();
+        opt.threads = threads;
+        opt.grid_um = 100;
+        opt.escape_planner = false;
+        grid_router::GridRouter router(b, opt, opt);
+        const auto r = grid_router::ViaReductionTest::replay(router, false);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, net));
+        CHECK(r.nets[net].complete());
+    }
 }
 
 TEST_CASE("via-span helpers, kinds, overlap and layer touch semantics", "[via_spans]") {

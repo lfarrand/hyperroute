@@ -979,7 +979,7 @@ void GridRouter::export_result(RouteResult& res) {
         if (p.fanout) out.fanout_pads = p.fanout_pad;
         if (st.routed < out.connections) {
             const int net = static_cast<int>(ni);
-            const auto joined = joined_pads(net, /*via_contacts=*/true);
+            const auto joined = joined_pads(net);
             if (!p.fanout) out.connections_routed = std::max(st.routed, routed_count(net, joined));
             if (out.connections_routed < out.connections) out.issues = unrouted_reasons(net, joined);
         }
@@ -1047,7 +1047,32 @@ std::vector<std::pair<std::size_t, std::string>> GridRouter::pad_reasons(int net
     return out;
 }
 
-std::vector<uint8_t> GridRouter::joined_pads(int net, bool via_contacts) const {
+// A pad can touch the ring without a terminal at the center of the via.
+// Check only connections on the tree. A track on another layer can use the same coordinates.
+void GridRouter::add_via_contacts(int net, const Conn& c, std::vector<uint8_t>& joined) const {
+    const auto& pads = b_.nets[net].pads;
+    for (std::size_t i = 1; i < c.nodes.size(); ++i) {
+        const int n = c.nodes[i];
+        const int from = node_l(c.nodes[i - 1]), to = node_l(n);
+        if (from == to) continue;
+        const int ps = resolve_conn_via_padstack(net, c, i - 1, from, to);
+        if (ps < 0 || static_cast<std::size_t>(ps) >= b_.vias.size()) continue;
+        const auto& via = b_.vias[ps];
+        const auto span = effective_via_span(b_, via);
+        const auto pos = center(node_x(n), node_y(n));
+        for (std::size_t k = 0; k < joined.size(); ++k) {
+            if (joined[k] || plans_[net].off(k)) continue;
+            for (const auto& cs : b_.pads[pads[k]].copper) {
+                if (via_touches_layer(span, cs.layer) && dist_point_shape(pos, cs.shape) <= via.diameter / 2 + 1e-6) {
+                    joined[k] = 1;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+std::vector<uint8_t> GridRouter::joined_pads(int net) const {
     const NetPlan& p = plans_[net];
     const NetState& st = states_[net];
     const std::size_t np = p.terms.size();
@@ -1072,25 +1097,8 @@ std::vector<uint8_t> GridRouter::joined_pads(int net, bool via_contacts) const {
                     break;
                 }
         }
-        // A via can touch a pad on a layer that neither track uses.
-        // Count only vias on the connected tree and only layers in the exported span.
-        if (via_contacts && !seed.empty()) {
-            std::unordered_set<int> sites;
-            for (const auto& c : seed) {
-                for (std::size_t i = 1; i < c.nodes.size(); ++i) {
-                    const int n = c.nodes[i];
-                    const int from = node_l(c.nodes[i - 1]), to = node_l(n);
-                    if (from == to) continue;
-                    const int ps = resolve_conn_via_padstack(net, c, i - 1, from, to);
-                    const auto span = resolved_padstack_via_span(b_, ps);
-                    for (int l = span.from; l >= 0 && l <= span.to && l < nl_; ++l)
-                        sites.insert(static_cast<int>(idx(l, node_x(n), node_y(n))));
-                }
-            }
-            for (std::size_t k = 0; k < np; ++k)
-                if (!joined[k] && std::any_of(p.terms[k].begin(), p.terms[k].end(), [&](int n) { return sites.contains(n); }))
-                    joined[k] = 1;
-        }
+        if (std::find(joined.begin(), joined.end(), 0) != joined.end())
+            for (const auto& c : seed) add_via_contacts(net, c, joined);
         // Existing copper joins a group's pads whatever the routed paths do (incremental
         // routing): a pad joined to the tree by it is not unrouted.
         if (p.group.size() == np) {
@@ -1203,7 +1211,7 @@ void GridRouter::explain_unrouted_nets(RouteResult& res,
         const NetPlan& p = plans_[ni];
         if (!p.routable || res.nets[ni].connections_routed >= res.nets[ni].connections) continue;
         const int net = static_cast<int>(ni);
-        auto joined = joined_pads(net, /*via_contacts=*/true);
+        auto joined = joined_pads(net);
         auto reasons = pad_reasons(net, joined);
         if (reasons.empty()) continue;
         todo.push_back({net, std::move(reasons), std::move(joined)});
