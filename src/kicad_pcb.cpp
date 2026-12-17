@@ -754,10 +754,11 @@ void detect_formatting(const std::string& raw, const KiCadSExpr& root,
 
 std::string format_segment_sexpr(const KiCadSegment& seg, std::size_t emit_index,
                                  const std::string& ind, const std::string& nl,
-                                 bool uses_named_nets, int net_id) {
+                                 bool uses_named_nets, int net_id, const Vec2* mid = nullptr) {
     std::string uuid = seg.uuid;
     if (uuid.empty()) {
         std::ostringstream seed;
+        if (mid) seed << "arc|" << format_mm(mid->x) << "," << format_mm(mid->y) << "|";
         seed << "seg|" << emit_index << "|" << seg.net_name << "|" << seg.layer << "|"
              << format_mm(seg.start_um.x) << "," << format_mm(seg.start_um.y) << "|"
              << format_mm(seg.end_um.x) << "," << format_mm(seg.end_um.y) << "|"
@@ -766,8 +767,9 @@ std::string format_segment_sexpr(const KiCadSegment& seg, std::size_t emit_index
     }
     std::string ind2 = ind + ind;
     std::ostringstream os;
-    os << ind << "(segment" << nl;
+    os << ind << (mid ? "(arc" : "(segment") << nl;
     os << ind2 << "(start " << format_mm(seg.start_um.x) << " " << format_mm(seg.start_um.y) << ")" << nl;
+    if (mid) os << ind2 << "(mid " << format_mm(mid->x) << " " << format_mm(mid->y) << ")" << nl;
     os << ind2 << "(end " << format_mm(seg.end_um.x) << " " << format_mm(seg.end_um.y) << ")" << nl;
     os << ind2 << "(width " << format_mm(seg.width_um) << ")" << nl;
     os << ind2 << "(layer " << quote_kicad_string(seg.layer) << ")" << nl;
@@ -1300,6 +1302,12 @@ std::string quote_kicad_string(std::string_view s) {
 // KiCadStackup helpers
 // ---------------------------------------------------------------------------
 
+double apply_solder_mask_er_shift(double er_eff, double er_sub, double h,
+                                  double mask_t, double mask_er) {
+    const double delta = 0.25 * (mask_er - 1.0) * (1.0 - std::exp(-4.6 * mask_t / h));
+    return std::clamp(er_eff + delta, 1.0, std::max(er_sub, mask_er));
+}
+
 const StackupCopperLayer* KiCadStackup::find_copper(std::string_view canonical_name) const {
     for (const auto& c : copper_layers) {
         if (c.canonical_name == canonical_name) return &c;
@@ -1365,6 +1373,90 @@ Shape KiCadPad::copper_shape_world() const {
         center + kicad_rotate_point({-hx, hy}, rotation_deg),
     };
     return Shape::polygon(std::move(corners));
+}
+
+namespace {
+struct ArcGeometry {
+    Vec2 offset;  // Circle center relative to the start point.
+    double radius = 0.0;
+    double sweep = 0.0;
+
+    Vec2 point_at(const KiCadArc& arc, double t) const {
+        if (t == 0.0) return arc.start_um;
+        if (t == 1.0) return arc.end_um;
+        if (radius == 0.0) return arc.start_um + (arc.end_um - arc.start_um) * t;
+        const double theta = sweep * t;
+        const double half = std::sin(theta / 2.0);
+        return arc.start_um + offset * (2.0 * half * half) + Vec2{offset.y, -offset.x} * std::sin(theta);
+    }
+
+    double nearest_fraction(const KiCadArc& arc, Vec2 p) const {
+        const Vec2 a = p - arc.start_um;
+        if (radius == 0.0) {
+            const Vec2 d = arc.end_um - arc.start_um;
+            return dot(d, d) > 0 ? std::clamp(dot(a, d) / dot(d, d), 0.0, 1.0) : 0.0;
+        }
+        // Measure the angle in the direction of the sweep. The sweep can exceed 180 degrees.
+        double angle = std::atan2(cross(a, offset), dot(offset, offset - a));
+        if (angle * sweep < 0) angle += std::copysign(2.0 * kPi, sweep);
+        const double t = angle / sweep;
+        if (t <= 1.0) return t;
+        return norm(a) <= norm(p - arc.end_um) ? 0.0 : 1.0;
+    }
+};
+
+ArcGeometry arc_geometry(const KiCadArc& arc) {
+    const Vec2 a = arc.mid_um - arc.start_um;
+    const Vec2 b = arc.end_um - arc.start_um;
+    const double d = 2.0 * cross(a, b);
+    if (d == 0.0) return {};  // collinear points have only the straight chord
+    const Vec2 c{(dot(a, a) * b.y - dot(b, b) * a.y) / d,
+                 (dot(b, b) * a.x - dot(a, a) * b.x) / d};
+    const double r = norm(c);
+    // Twice the signed angle gives the sweep through the middle point.
+    const double sweep = 2.0 * std::atan2(cross(a, b), dot(a, b - a));
+    if (!std::isfinite(r) || !std::isfinite(sweep)) throw std::invalid_argument("invalid copper arc");
+    return {c, r, sweep};
+}
+}  // namespace
+
+double KiCadArc::length_um() const {
+    const auto g = arc_geometry(*this);
+    return g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();
+}
+
+double KiCadArc::distance_um(Vec2 point) const {
+    const auto g = arc_geometry(*this);
+    return norm(point - g.point_at(*this, g.nearest_fraction(*this, point)));
+}
+
+namespace {
+std::vector<KiCadSegment> arc_chords(const KiCadArc& arc, double from, double to, bool enclose_copper) {
+    const auto g = arc_geometry(arc);
+    KiCadSegment chord = arc;
+    chord.start_um = g.point_at(arc, from);
+    chord.end_um = g.point_at(arc, to);
+    if (g.radius == 0.0) return {chord};
+    // Limit the number of chords for large radii. Use the actual sagitta if it exceeds 0.5 um.
+    const double step = 4.0 * std::asin(std::sqrt(std::min(1.0, 0.25 / g.radius)));
+    const double sweep = g.sweep * (to - from);
+    const int count = static_cast<int>(std::clamp(std::ceil(std::abs(sweep) / step), 2.0, 4096.0));
+    const double s = std::sin(sweep / (4.0 * count));
+    const double sagitta = 2.0 * g.radius * s * s;
+    if (enclose_copper) chord.width_um += 2.0 * sagitta;
+    std::vector<KiCadSegment> out;
+    out.reserve(count);
+    for (int i = 1; i <= count; ++i) {
+        chord.end_um = g.point_at(arc, i == count ? to : from + (to - from) * i / count);
+        out.push_back(chord);
+        chord.start_um = chord.end_um;
+    }
+    return out;
+}
+}  // namespace
+
+std::vector<KiCadSegment> KiCadArc::chords(bool enclose_copper) const {
+    return arc_chords(*this, 0.0, 1.0, enclose_copper);
 }
 
 bool KiCadVia::spans_layer(std::string_view layer) const {
@@ -1466,6 +1558,14 @@ std::vector<const KiCadSegment*> KiCadPcb::segments_on_net(std::string_view net_
     std::vector<const KiCadSegment*> out;
     for (const auto& s : segments) {
         if (s.net_name == net_name) out.push_back(&s);
+    }
+    return out;
+}
+
+std::vector<const KiCadArc*> KiCadPcb::arcs_on_net(std::string_view net_name) const {
+    std::vector<const KiCadArc*> out;
+    for (const auto& arc : arcs) {
+        if (arc.net_name == net_name) out.push_back(&arc);
     }
     return out;
 }
@@ -1830,15 +1930,17 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 fp.pads.push_back(std::move(pad));
             }
             pcb.footprints.push_back(std::move(fp));
-        } else if (h == "segment") {
-            KiCadSegment seg;
+        } else if (h == "segment" || h == "arc") {
+            KiCadArc seg;
             seg.top_level_index = idx;
             seg.byte_start = item.byte_start;
             seg.byte_end = item.byte_end;
-            if (const auto* st = item.find("start"); st && st->size() >= 3) {
+            const auto* st = item.find("start");
+            const auto* en = item.find("end");
+            if (st && st->size() >= 3) {
                 seg.start_um = {st->number_at(1) * 1000.0, st->number_at(2) * 1000.0};
             }
-            if (const auto* en = item.find("end"); en && en->size() >= 3) {
+            if (en && en->size() >= 3) {
                 seg.end_um = {en->number_at(1) * 1000.0, en->number_at(2) * 1000.0};
             }
             if (const auto* w = item.find("width"); w && w->size() >= 2) {
@@ -1852,7 +1954,17 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             resolve_net_ref(item.find("net"), nullptr, id_to_name, name_to_id,
                             seg.net_id, seg.net_name, saw_named_only);
             ensure_net(seg.net_id, seg.net_name);
-            pcb.segments.push_back(std::move(seg));
+            if (h == "arc") {
+                const auto* mid = item.find("mid");
+                if (!st || st->size() < 3 || !mid || mid->size() < 3 || !en || en->size() < 3 ||
+                    seg.layer.empty() || !(seg.width_um > 0.0)) {
+                    throw std::invalid_argument("incomplete KiCad copper arc");
+                }
+                seg.mid_um = {mid->number_at(1) * 1000.0, mid->number_at(2) * 1000.0};
+                pcb.arcs.push_back(std::move(seg));
+            } else {
+                pcb.segments.push_back(std::move(seg));
+            }
         } else if (h == "via") {
             KiCadVia via;
             via.top_level_index = idx;
@@ -2176,6 +2288,11 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         const auto& seg = edits.add_segments[i];
         int nid = resolve_write_net(seg.net_name, seg.net_id);
         append_blocks.push_back(format_segment_sexpr(seg, i, indent, newline, uses_named_nets, nid));
+    }
+    for (std::size_t i = 0; i < edits.add_arcs.size(); ++i) {
+        const auto& arc = edits.add_arcs[i];
+        const int nid = resolve_write_net(arc.net_name, arc.net_id);
+        append_blocks.push_back(format_segment_sexpr(arc, i, indent, newline, uses_named_nets, nid, &arc.mid_um));
     }
     for (std::size_t i = 0; i < edits.add_vias.size(); ++i) {
         const auto& via = edits.add_vias[i];
@@ -3237,6 +3354,9 @@ struct SubSegment {
     std::string layer;
     std::string uuid;
     std::size_t orig_index = 0;
+    const KiCadArc* arc = nullptr;
+    double from = 0.0;
+    double to = 1.0;
 };
 
 struct GraphVertex {
@@ -3279,7 +3399,8 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
 
     const auto net_segs = pcb.segments_on_net(net_name);
     const auto net_vias = pcb.vias_on_net(net_name);
-    if (net_segs.empty() && net_vias.empty()) {
+    const auto net_arcs = pcb.arcs_on_net(net_name);
+    if (net_segs.empty() && net_arcs.empty() && net_vias.empty()) {
         out.errors.push_back("leg " + leg_label + " net '" + net_name + "' has no routed copper");
         return;
     }
@@ -3308,6 +3429,11 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
         for (const auto* v : net_vias) {
             if (v->spans_layer(seg->layer)) maybe_cut(v->position_um);
         }
+        for (const auto* arc : net_arcs) {
+            if (arc->layer != seg->layer) continue;
+            maybe_cut(arc->start_um);
+            maybe_cut(arc->end_um);
+        }
         if (src_pad->on_layer(seg->layer)) maybe_cut(src_pad->position_um);
         if (dst_pad->on_layer(seg->layer)) maybe_cut(dst_pad->position_um);
 
@@ -3325,6 +3451,39 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
             ss.uuid = seg->uuid;
             ss.orig_index = si;
             subsegs.push_back(std::move(ss));
+        }
+    }
+
+    // Split only at contacts. Chord vertices inside pads must not shorten a path.
+    for (std::size_t i = 0; i < net_arcs.size(); ++i) {
+        const auto* arc = net_arcs[i];
+        const auto g = arc_geometry(*arc);
+        std::vector<double> cuts = {0.0, 1.0};
+        auto maybe_cut = [&](Vec2 p) {
+            const double t = g.nearest_fraction(*arc, p);
+            if (t > 0 && t < 1 && norm(g.point_at(*arc, t) - p) <= kConnectTolUm) cuts.push_back(t);
+        };
+        for (const auto* seg : net_segs) {
+            if (seg->layer != arc->layer) continue;
+            maybe_cut(seg->start_um);
+            maybe_cut(seg->end_um);
+        }
+        for (const auto* other : net_arcs) {
+            if (other == arc || other->layer != arc->layer) continue;
+            maybe_cut(other->start_um);
+            maybe_cut(other->end_um);
+        }
+        for (const auto* via : net_vias) {
+            if (via->spans_layer(arc->layer)) maybe_cut(via->position_um);
+        }
+        if (src_pad->on_layer(arc->layer)) maybe_cut(src_pad->position_um);
+        if (dst_pad->on_layer(arc->layer)) maybe_cut(dst_pad->position_um);
+        std::sort(cuts.begin(), cuts.end());
+        cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+        for (std::size_t k = 1; k < cuts.size(); ++k) {
+            const double a = cuts[k - 1], b = cuts[k];
+            subsegs.push_back({g.point_at(*arc, a), g.point_at(*arc, b), arc->width_um, arc->layer,
+                               arc->uuid, net_segs.size() + i, arc, a, b});
         }
     }
 
@@ -3370,7 +3529,8 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
     };
 
     for (std::size_t i = 0; i < subsegs.size(); ++i) {
-        const double len = norm(subsegs[i].b - subsegs[i].a);
+        const auto& ss = subsegs[i];
+        const double len = ss.arc ? ss.arc->length_um() * (ss.to - ss.from) : norm(ss.b - ss.a);
         add_undirected(subseg_nodes[i].first, subseg_nodes[i].second, len, false,
                        static_cast<int>(i), -1);
     }
@@ -3457,26 +3617,32 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
         if (edge.subseg_index >= 0) {
             const auto& ss = subsegs[static_cast<std::size_t>(edge.subseg_index)];
             used_orig_segs.insert(ss.orig_index);
-            Vec2 start = ss.a;
-            Vec2 end = ss.b;
-            // Orient along path direction (from vertex u to vertex edge.to).
-            if (norm(verts[u].pos - ss.b) < norm(verts[u].pos - ss.a)) {
-                std::swap(start, end);
+            const bool reverse = norm(verts[u].pos - ss.b) < norm(verts[u].pos - ss.a);
+            auto add_span = [&](Vec2 a, Vec2 b, double length) {
+                RoutedSpan sp;
+                sp.leg = leg_label;
+                sp.span_index = static_cast<int>(out.spans.size());
+                sp.start_um = reverse ? b : a;
+                sp.end_um = reverse ? a : b;
+                sp.width_um = ss.width_um;
+                sp.length_um = length;
+                sp.start_dist_um = running_dist;
+                running_dist += length;
+                sp.end_dist_um = running_dist;
+                sp.layer = ss.layer;
+                sp.segment_uuid = ss.uuid;
+                sp.arc_chord = ss.arc != nullptr;
+                out.spans.push_back(std::move(sp));
+            };
+            if (ss.arc) {
+                auto chords = arc_chords(*ss.arc, ss.from, ss.to, false);
+                if (reverse) std::reverse(chords.begin(), chords.end());
+                for (const auto& chord : chords) {
+                    add_span(chord.start_um, chord.end_um, edge.cost / chords.size());
+                }
+            } else {
+                add_span(ss.a, ss.b, edge.cost);
             }
-            const double len = norm(end - start);
-            RoutedSpan sp;
-            sp.leg = leg_label;
-            sp.span_index = static_cast<int>(out.spans.size());
-            sp.start_um = start;
-            sp.end_um = end;
-            sp.width_um = ss.width_um;
-            sp.length_um = len;
-            sp.start_dist_um = running_dist;
-            sp.end_dist_um = running_dist + len;
-            sp.layer = ss.layer;
-            sp.segment_uuid = ss.uuid;
-            running_dist += len;
-            out.spans.push_back(std::move(sp));
         } else if (edge.is_via && edge.via_index >= 0) {
             const auto* via = net_vias[static_cast<std::size_t>(edge.via_index)];
             used_vias.insert(edge.via_index);
@@ -3504,7 +3670,7 @@ void trace_leg_copper(const KiCadPcb& pcb, const DiffPairIntent& intent,
 
     out.complete = true;
     out.copper_length_um = running_dist;
-    out.unused_segment_count = static_cast<int>(net_segs.size() - used_orig_segs.size());
+    out.unused_segment_count = static_cast<int>(net_segs.size() + net_arcs.size() - used_orig_segs.size());
     out.unused_via_count = static_cast<int>(net_vias.size() - used_vias.size());
     out.has_branches = (out.unused_segment_count > 0 || out.unused_via_count > 0);
 }
