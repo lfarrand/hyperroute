@@ -133,8 +133,7 @@ bool has_issue_code(const std::vector<ViaSpanIssue>& issues, const std::string& 
 
 }  // namespace
 
-TEST_CASE("Glasgow: an In2.Cu endpoint at a B.Cu bend needs a via spanning both layers",
-          "[via_spans][glasgow]") {
+static void check_glasgow_transition(bool save_sessions) {
     Board b = make_multilayer_board(4);
     const int net = add_net(b, "+3V3");
     add_smd_pad(b, net, "U1", "1", 3, {3000, 5000});
@@ -150,11 +149,30 @@ TEST_CASE("Glasgow: an In2.Cu endpoint at a B.Cu bend needs a via spanning both 
     route.vias.push_back({through, {5000, 4000}});
     route.wires.push_back({0, 200, {{5000, 4000}, {7000, 4000}}});
 
-    CHECK_FALSE(krtest::copper_connected(b, r, net));
+    auto check = [&](const char* name, bool joined) {
+        CHECK(krtest::copper_connected(b, r, net) == joined);
+        if (save_sessions) {
+            REQUIRE_FALSE(std::filesystem::exists(name));
+            std::ofstream out(name);
+            write_ses(out, b, r, name, "bend.dsn");
+            out.close();
+            REQUIRE(out.good());
+        }
+    };
+    check("missing.ses", false);
     route.vias.push_back({through, bend});
-    CHECK(krtest::copper_connected(b, r, net));
-    route.vias.back().padstack = blind;  // F.Cu to In2.Cu, missing B.Cu.
-    CHECK_FALSE(krtest::copper_connected(b, r, net));
+    check("through.ses", true);
+    route.vias.back().padstack = blind;  // The via stops at In2.Cu.
+    check("blind.ses", false);
+}
+
+TEST_CASE("Glasgow: the via must connect the In2.Cu endpoint to the B.Cu bend", "[via_spans][glasgow]") {
+    check_glasgow_transition(false);
+}
+
+// The live KiCad test in test_gap_report.py uses a temporary directory.
+TEST_CASE("Export the Glasgow sessions for KiCad", "[.glasgow_ses]") {
+    check_glasgow_transition(true);
 }
 
 TEST_CASE("via-span helpers, kinds, overlap and layer touch semantics", "[via_spans]") {
