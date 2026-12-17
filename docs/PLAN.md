@@ -8134,6 +8134,7 @@ parity for every new CLI switch.
 **2026-12-17, [PR #281](https://github.com/lfarrand/hyperroute/pull/281).** The route stage accepts
 `clearance_scale`. The routing report and the benchmark records include both ratios.
 The [checks](../bench/sweeps/2026-12-17_item99-clearance/README.md) include a replay of 29 saved sessions.
+
 The two builds gave identical default sessions on all 29 boards at `5e76d9db`.
 No board lost a connection. KiCad 10.0.9 found no new DRC violations.
 The checks against the new records in #274 remain open.

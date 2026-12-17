@@ -19,7 +19,22 @@ The other 55 core object files matched the build at `42636357`.
 These files include the router and the clearance calculation.
 The default board comparisons do not use the placement or thermal options.
 
-## Comparison of the default routes
+## Checks after the merge of items 89, 90 and 41
+
+I merged `main` at `2b7a1377bee9d1a5ba6c0065e9fc9e5229f3c824` into the item 99 branch.
+I built `d556736cc4735662acfbd4a91b6d00d64a229132` in a separate directory with the same Release flags.
+The merge kept the new Python harness, the native arc changes and the recovery step after via removal.
+
+The offline CTest run passed 1,023 entries. It had 994 C++ cases and 29 Python groups.
+It covered the seven new arc and pair cases and the new test of recovery in a narrow channel.
+I used `ctest -j1 --no-tests=error --output-on-failure --tests-from-file` with the same 24 exclusions as before.
+
+The [score check](rescore.json) used the new harness on the 29 original pairs of stripped and routed boards.
+It removed the old score, copper and off-board fields before it called `kicad_roundtrip.rescore`.
+The check required the same scores, copper counts, off-board data, clearance ratios and board hashes.
+All 29 checks passed. This check used the original DRC reports.
+
+## Original comparison of the default routes
 
 The [comparison](comparison.json) covers all eight demos and all 21 KRT boards.
 Both builds use ordinary pages, the same DSN and the same project rules.
