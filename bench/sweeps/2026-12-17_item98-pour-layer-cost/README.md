@@ -81,6 +81,11 @@ python tools/determinism.py --router hyperroute --threads 32 bench/sweeps/2026-1
 
 The [board results](runs.json) use KiCad 10.0.9 and router commit `8d432a00`.
 The reference executable uses `8f44be78`. The update to `5e76d9db` changed four documents only.
+
+I built the production executable again at `c3d038ab` after the merge of `9ef908fa`.
+The SHA-256 values match after exclusion of the Windows executable timestamp and checksum.
+Every section matches byte for byte. The `merge_build` object gives both hashes for this check.
+
 Each group used the same project rules. Each check used the same DSN within a group of three runs.
 
 | Field | Run |
@@ -89,6 +94,8 @@ Each group used the same project rules. Each check used the same DSN within a gr
 | `default` | The same executable without the option |
 | `reference` | The reference executable without the option |
 | `rules` | The default executable on a synthetic board from `tools/rule_corpus.py` |
+| `basekeep` | `tools/bench.py --keep-pours` without the automatic cost |
+| `optkeep` | The same input with the automatic cost |
 | `ledger_*` | Comparison with the records of 16 December |
 
 The reference, default and optional runs gave identical sessions, expansions and search counts on the five small demos.
@@ -108,6 +115,34 @@ All five inputs had no pours. KiCad found no new DRC violations.
 `tools/ci_regression.py` passed on these eight rows.
 The three synthetic rows test custom rules. They do not count as part of the 29 boards.
 The `determinism` array gives the results of `tools/determinism.py --project-rules` with the option off.
-Each check compares two runs with 32 threads and one run with a single thread.
+Each check compares two runs with 32 threads and one run with a single thread. All eight checks passed.
 
-The 29-board comparison and the checks with real pours remain open.
+## Coldfire with pours
+
+This case keeps the pours on `kit-dev-coldfire-xilinx_5213`.
+Both runs used the same DSN body and left `GND` and `+3.3V` to the pours.
+The router reported 478 of 478 connections in both runs.
+
+KiCad checked the board after a refill. It found 25 open connections before the change and 9 after it.
+All opens were on the two nets left to the pours.
+Neither run added a DRC violation.
+
+| Measure | Cost off | Cost on |
+|---|---:|---:|
+| Connections that KiCad confirmed | 453/478 | 469/478 |
+| Open on GND | 9 | 5 |
+| Open on +3.3V | 16 | 4 |
+| Inner share | 42.36% | 6.29% |
+
+| Layer | Cover | Cost after | Share before | Share after |
+|---|---:|---:|---:|---:|
+| Top_layer | 0% | 1 | 37.83% | 49.25% |
+| In1.Cu | 94.03% | 3 | 22.36% | 3.19% |
+| In2.Cu | 95.26% | 3 | 20.00% | 3.10% |
+| B.Cu | 98.25% | 1 | 19.81% | 44.45% |
+
+I also calculated the track lengths from both sessions.
+Each layer share agrees with the report within 0.01 percentage point.
+The standard benchmark removes the pours. It has 534 connections and uses a different input.
+
+The 29-board comparison and the check on `video` with pours remain open.

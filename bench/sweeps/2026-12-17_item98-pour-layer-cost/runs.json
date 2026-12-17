@@ -9,7 +9,14 @@
   "kicad": "10.0.9",
   "pc": "Ryzen 9 9950X3D2, Windows 11, in use",
   "pages": "ordinary",
-  "threads": "default unless specified"
+  "threads": "default unless specified",
+  "merge_build": {
+   "commit": "c3d038ab140bb952663b735fc723f6c74c75b7ef",
+   "base": "9ef908fa",
+   "sha256": "f0ffeecabe66b15c335da8b51fccd719147d29d3cda6d5b2fec3be5743cba36b",
+   "same_code_sha256": "46cb9f28a6be8cef237010bc709b03c0006f26ec3ca542c1752c7c8cd97ab9a8",
+   "same_file_without_pe_timestamp_and_checksum_sha256": "476dc6d2783ae58a36bc1ec90876aa405bfa465e679e76cd002252a86e58ba7e"
+  }
  },
  "rows": [
   {
@@ -1332,6 +1339,182 @@
     "workers": 32,
     "stopped_early": false,
     "ses_sha256": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c"
+   }
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a",
+   "score": {
+    "connections": 534,
+    "routed": 534,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0
+   },
+   "new_violations": [],
+   "class_width_issues": [],
+   "copper": {
+    "tracks": 2552,
+    "track_mm": 8703.5,
+    "vias": 359
+   },
+   "unrouted_drc": 0,
+   "routed_drc": 0,
+   "on": {
+    "connections": 534,
+    "connections_routed": 534,
+    "expansions": 251654514,
+    "searches": 15586,
+    "workers": 20,
+    "stopped_early": false,
+    "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508"
+   },
+   "pour_layer_cost": {
+    "reference": "same_costs",
+    "inner_share_before": 0.440361653417467,
+    "inner_share_after": 0.440361653417467,
+    "layers": [
+     {
+      "layer": "Top_layer",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.331367326109577,
+      "share_after": 0.331367326109577
+     },
+     {
+      "layer": "In1.Cu",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.233250205841028,
+      "share_after": 0.233250205841028
+     },
+     {
+      "layer": "In2.Cu",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.207111447576438,
+      "share_after": 0.207111447576438
+     },
+     {
+      "layer": "B.Cu",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.228271020472957,
+      "share_after": 0.228271020472957
+     }
+    ]
+   },
+   "ledger_dsn_match": true,
+   "ledger_session_match": true,
+   "ledger_kicad_delta": 0
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "dsn_body_sha256": "7ef7fcbe5a47fa488b51795ac9d82f8a9c26743e55792cc65230ce117908ebd8",
+   "score": {
+    "connections": 478,
+    "routed": 453,
+    "unconnected": 25,
+    "percent": 94.77,
+    "off_board": 0
+   },
+   "new_violations": [],
+   "class_width_issues": [],
+   "copper": {
+    "tracks": 2066,
+    "track_mm": 7189.5,
+    "vias": 446
+   },
+   "unrouted_drc": 0,
+   "routed_drc": 0,
+   "basekeep": {
+    "connections": 478,
+    "connections_routed": 478,
+    "expansions": 144451753,
+    "searches": 8860,
+    "workers": 20,
+    "stopped_early": false,
+    "ses_sha256": "02eb567384d1252c7612bdfe6aa01581a7f07d4f7a48ca9e55e01f240e862b4e"
+   },
+   "pour_nets": [
+    "GND",
+    "+3.3V"
+   ],
+   "drc_unconnected_nets": {
+    "+3.3V": 16,
+    "GND": 9
+   }
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "dsn_body_sha256": "7ef7fcbe5a47fa488b51795ac9d82f8a9c26743e55792cc65230ce117908ebd8",
+   "score": {
+    "connections": 478,
+    "routed": 469,
+    "unconnected": 9,
+    "percent": 98.12,
+    "off_board": 0
+   },
+   "new_violations": [],
+   "class_width_issues": [],
+   "copper": {
+    "tracks": 2197,
+    "track_mm": 6974.0,
+    "vias": 488
+   },
+   "unrouted_drc": 0,
+   "routed_drc": 0,
+   "optkeep": {
+    "connections": 478,
+    "connections_routed": 478,
+    "expansions": 262605853,
+    "searches": 6216,
+    "workers": 20,
+    "stopped_early": false,
+    "ses_sha256": "9ffbefb01e3ecaa292259f820e58c2dd3798772fc32b39919c1a6ba349bccf6b"
+   },
+   "pour_layer_cost": {
+    "reference": "route_without_pour_cost",
+    "inner_share_before": 0.423617340557123,
+    "inner_share_after": 0.0629464183921086,
+    "layers": [
+     {
+      "layer": "Top_layer",
+      "cover": 0,
+      "cost": 1,
+      "share_before": 0.378268142948434,
+      "share_after": 0.492542900794526
+     },
+     {
+      "layer": "In1.Cu",
+      "cover": 0.940286178315412,
+      "cost": 3,
+      "share_before": 0.223585572468207,
+      "share_after": 0.0319190510342393
+     },
+     {
+      "layer": "In2.Cu",
+      "cover": 0.95260607187881,
+      "cost": 3,
+      "share_before": 0.200031768088916,
+      "share_after": 0.0310273673578693
+     },
+     {
+      "layer": "B.Cu",
+      "cover": 0.982474187170597,
+      "cost": 1,
+      "share_before": 0.198114516494444,
+      "share_after": 0.444510680813365
+     }
+    ]
+   },
+   "pour_nets": [
+    "GND",
+    "+3.3V"
+   ],
+   "drc_unconnected_nets": {
+    "+3.3V": 4,
+    "GND": 5
    }
   }
  ],
