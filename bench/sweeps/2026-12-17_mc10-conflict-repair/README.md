@@ -1,8 +1,8 @@
 # Item 82, MC10 Track B
 
-KiCad 10.0.9 found no new DRC violations on the first 24 boards.
+KiCad 10.0.9 found no new DRC violations on the first 27 boards.
 The router gained one connection each on `StickHub` and `fb_t2q_human`.
-All 24 DSN files match the ledger after removal of the export path.
+All 27 DSN files match the ledger after removal of the export path.
 The routing expansion counts agree after exclusion of the diagnostic and joint repair phases.
 The 29-board check and the last single-thread replays remain open.
 
