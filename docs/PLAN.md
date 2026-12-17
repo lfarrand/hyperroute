@@ -8000,6 +8000,26 @@ macOS with deterministic output and `>= 90%` changed-line coverage.
 
 **Status:** open
 
+**Partial result (2026-12-17, [PR #279](https://github.com/lfarrand/hyperroute/pull/279)).**
+The plan check accepts a chain in one wave. It reports the IDs in a cycle and excludes
+items that only depend on the cycle. The 93-step queue keeps its separate check.
+
+The process test uses a socket signal before the timeout. The Windows test uses a
+controlled clock with real sockets. It checks for no response at 159 ms and HTTP 408
+at 160 ms. Both socket tests passed 50 consecutive runs on Windows.
+
+The segment test checks all eight orders for 200,000 pairs. The old code gave two
+answers at index 77,711. The distance test now covers coordinates up to `1e308`.
+The exact boundary rule and the cancel poll test on `main` needed no change.
+The [free disk proof](ARCHITECTURE.md#router) gives a sufficient radius above 5m/4.
+The old limit near m fails at the midpoint of a diagonal.
+
+GCC coverage included 98 of 99 changed executable C++ lines and 13 of 14 in the library.
+Python coverage included all 36 changed executable lines.
+
+**Open.** Check all 29 boards with KiCad 10.0.9 after the other routing changes merge.
+Record both suites on the PC. Check the planner and incremental routing at the final commit.
+
 **PR review (2026-12-17).** Check the numbered plan for cycles within a wave (#38). A chain inside one wave is valid. Reject a two-item cycle and a longer one with the offending IDs. Keep the existing separate check of the 93-step queue.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** Two bullets hold on `main`: `point_in_shape`'s boundary policy is written at its definition in `src/geometry.cpp`, and the 150 ms sleep is gone from `tests/test_router.cpp` (`cancel_poll_ms = 0`). Open: `segments_intersect` symmetry, the `dist_point_segment` overflow guard, `free_skip_`, the `time.sleep(4)` calls in `tests/python/test_tools.py`, and the slow-client flake in `tests/test_live_view.cpp`. Item 143's generator checks the first two.
