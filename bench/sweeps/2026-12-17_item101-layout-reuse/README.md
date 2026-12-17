@@ -83,3 +83,18 @@ Both tests that need Node.js passed.
 The first board group used KiCad 10.0.9 and the new router under an exclusive lock.
 The boards were ecc83-pp, complex_hierarchy and pic_programmer.
 All three [determinism checks](after-item96/small-determinism.json) passed.
+
+## Instrumented regression run
+
+The same executable completed the [two remaining demos](after-item96/demos-determinism.json)
+and the [three synthetic cases](after-item96/custom-determinism.json).
+All eight cases passed the determinism checks. KiCad found zero new DRC violations.
+All eight routed counts and expansion counts matched the regression baselines.
+
+The [gate failed](after-item96/instrumented-gate.log) on the StickHub-rules wall-time guard.
+The harness measured 31.4 seconds against the limit of 17.5 seconds.
+See the [error log](after-item96/instrumented-gate.err) and the [original JSON](after-item96/instrumented-gate.json.gz).
+The [Release flags](after-item96/instrumented-flags.txt) include LLVM profile counters and coverage maps.
+The executable contains the `.lprfc` and `.lcovmap` sections even with `KR_COVERAGE=OFF`.
+The PC was in use. The first load sample came after the failure.
+These data cannot separate the effects of the counters and the other work on the PC.
