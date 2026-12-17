@@ -21,6 +21,10 @@ The [determinism check](determinism.json) uses `tools/determinism.py --project-r
 For each board, it compares two runs with 32 threads and one run with one thread.
 The session hashes and work counts must also agree with the comparison run.
 
+The [default regression gate](regression.json) passed on five demos and three synthetic rule variants.
+The variants use `tools/rule_corpus.py` on `pic_programmer`, `complex_hierarchy` and `StickHub`.
+Each of the eight results met both connection floors. Each had zero new DRC violations and zero class width errors.
+
 ## Checks without a new board run
 
 The 1,016 CTest cases outside the nine live Python groups passed.
