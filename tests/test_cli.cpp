@@ -17,6 +17,8 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/ses_reader.hpp"
+#include "route_checks.hpp"
 #include "kr/version.hpp"
 
 using namespace kr;
@@ -99,6 +101,7 @@ TEST_CASE("cli: self-check and the default yield limit keep the same session", "
     REQUIRE(r.code == kExitOk);
     CHECK(read_file(session) == original);
     CHECK_THAT(read_file(report), ContainsSubstring("\"self_check\""));
+    CHECK_THAT(read_file(report), !ContainsSubstring("\"self_check\": {\"runs\": 0,"));
     CHECK_THAT(read_file(report), ContainsSubstring("\"failures\": 0"));
     for (const char* bad : {"-1", "1.5", "10abc", "9223372036854775808", ""})
         CHECK(cli({"--input", input, "--output", session, "--yield-stop-exp", bad}).code == kExitUsage);
@@ -206,6 +209,8 @@ TEST_CASE("cli: native operations use separate inputs and atomic outputs", "[cli
             CHECK(cli({"--input", input, option}).code == kExitUsage);
         for (const auto* bad : {"U1", "U1:1", "U1:3,3", ":3,4", "U1:3,", "U1:3,,4", "U1:3, 4"})
             CHECK(cli({"--input", input, "--pin-swap", bad}).code == kExitUsage);
+        CHECK(cli({"--input", input, "--pin-swap", "U1:1,2", "--pin-swap", "U1:2,3"}).code == kExitUsage);
+        CHECK(cli({"--input", input, "--pin-swap", "U1:3,4", "--pin-swap", "U2:3,4"}).code == kExitOk);
         CHECK(cli({"--input", input, "--infer-currents", "--part-data", cache}).code == kExitUsage);
         CHECK(cli({"--input", input, "--infer-currents", "--audit-board"}).code == kExitUsage);
         CHECK(cli({"--input", input, "--infer-currents", "--output", output}).code == kExitUsage);
@@ -281,6 +286,13 @@ TEST_CASE("cli: routing options validate layer pairs, copper and scope", "[cli][
         for (const auto* bad : {"absent", "re:[", "@", ",,"})
             CHECK(cli({"--input", dsn, "--output", out, "--protect-nets", bad}).code == kExitUsage);
         CHECK(cli({"--input", dsn, "--output", out, "--protect-nets", "@" + list, "--report", list}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", out, "--protect-nets", "LOCK",
+                   "--initial-session", d.at("seed.ses")}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", out, "--protect-nets", "LOCK",
+                   "--net-current", "LOCK:1.0A"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", out, "--via-span", "F.Cu:B.Cu:through:800:400"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--self-check"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--edge-pad-windows"}).code == kExitUsage);
         CHECK(read_file(out) == "keep");
     }
     SECTION("A protected branch keeps its vertices during pruning and rerouting") {
@@ -293,6 +305,18 @@ TEST_CASE("cli: routing options validate layer pairs, copper and scope", "[cli][
         CHECK_THAT(read_file(report), ContainsSubstring("\"nets_not_selected\": 1"));
         CHECK_THAT(read_file(out), ContainsSubstring("(net SIG"));
     }
+    SECTION("A saved plan keeps the protected net") {
+        const auto saved = d.at("plan.json");
+        const auto r = cli({"--input", dsn, "--output", out, "--protect-nets", "LOC*",
+                            "--autoroute", "--drop-dangling", "--save-plan", saved, "--report", report});
+        INFO(r.err);
+        REQUIRE(r.code == kExitOk);
+        CHECK_THAT(read_file(out), ContainsSubstring("90000 30000  90000 15000"));
+        CHECK_THAT(read_file(saved), ContainsSubstring("\"protect_nets\": [\"LOCK\"]"));
+        const auto session = read_file(out);
+        REQUIRE(cli({"--input", dsn, "--output", out, "--plan", saved}).code == kExitOk);
+        CHECK(read_file(out) == session);
+    }
     SECTION("The normalizer splits a T junction and the router accepts repeated via rules") {
         const auto r = cli({"--input", dsn, "--output", out, "--pcb-in", pcb, "--normalize-existing",
                             "--via-span", "F.Cu:In1.Cu:micro:250:100", "--via-span", "In1.Cu:In2.Cu:buried",
@@ -302,6 +326,43 @@ TEST_CASE("cli: routing options validate layer pairs, copper and scope", "[cli][
         CHECK_THAT(read_file(report), ContainsSubstring("\"via_spans\": 3"));
         CHECK_THAT(read_file(out), ContainsSubstring("30000 30000  90000 30000  150000 30000"));
     }
+}
+
+TEST_CASE("Protected copper survives rerouting and session import", "[item91][incremental]") {
+    TempDir d;
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 15000, 3000}};
+    spec.nets = {{"LOCK", {"T1-1", "T2-1"}}};
+    spec.wiring = "    (wire (path F.Cu 250 3000 3000 15000 3000) (net LOCK))\n"
+                  "    (via \"Via[0-1]_600:300_um\" 9000 3000 (net LOCK))\n";
+    auto board = read_dsn(krtest::make_dsn(spec));
+    RouterOptions opt;
+    opt.protected_nets = {"LOCK"};
+    opt.reroute_nets = {"LOCK"};
+    opt.drop_dangling = true;
+    const auto check = [&](const RouteResult& result) {
+        CHECK(result.removed_copper.empty());
+        CHECK(krtest::copper_connected(board, result, 0, true));
+        CHECK(verify_routes(board, result, opt).empty());
+        REQUIRE(board.fixed_wires.size() == 1);
+        REQUIRE(board.fixed_vias.size() == 1);
+        CHECK(board.fixed_vias[0].pos.y == 3000);
+        CHECK(board.fixed_wires[0].pts.front().y == 3000);
+    };
+    check(route_board(board, opt));
+    opt.initial_session = d.file("empty.ses", "(session x (routes (resolution um 10) (network_out)))");
+    InitialSessionStats stats;
+    check(route_board_with_session(board, opt, &stats));
+    CHECK(stats.wires_replaced == 0);
+    CHECK(stats.vias_replaced == 0);
+    SesData proposed;
+    proposed.wires.push_back({"LOCK", "F.Cu", 250, {{3000, 7000}, {15000, 7000}}});
+    proposed.vias.push_back({"LOCK", "Via[0-1]_600:300_um", {9000, 7000}});
+    stats = apply_initial_session(board, proposed, opt);
+    CHECK(stats.wires_skipped == 1);
+    CHECK(stats.vias_skipped == 1);
+    opt.initial_session.clear();
+    check(route_board(board, opt));
 }
 
 TEST_CASE("cli: never overwrites its input", "[cli]") {

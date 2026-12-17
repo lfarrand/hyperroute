@@ -679,7 +679,16 @@ bool add_via_spans(Board& board, const std::vector<std::string>& specs, std::ost
             return false;
         }
         rules.drill_pairs.push_back(rule);
-        if (rule.kind == ViaKind::Through) continue;
+        if (rule.kind == ViaKind::Through) {
+            for (const auto& via : board.vias) {
+                if (via.kind != ViaKind::Through) continue;
+                if (via.diameter < rule.min_diameter_um || via.drill < rule.min_drill_um) {
+                    err << "error: The dimensions of " << via.name << " are less than the --via-span limits.\n";
+                    return false;
+                }
+            }
+            continue;
+        }
 
         ViaPadstack via;
         via.kind = rule.kind;
