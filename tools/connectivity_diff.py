@@ -68,6 +68,7 @@ _PHASE_STAGE_ORDER = {
     "cleanup second chance": 60,
     "via pair removal": 70,
     "layer-change reroute": 80,
+    "post-via recovery": 85,
     "export": 90,
     "smoothing": 95,
     "finish escapes": 98,

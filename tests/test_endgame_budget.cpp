@@ -163,6 +163,70 @@ Board two_layer_starved_board() {
 
 }  // namespace
 
+TEST_CASE("via removal releases the last connection in a narrow channel", "[router][endgame_budget][post_via]") {
+    // The front layer has a wall. Net A uses two vias and crosses the wall on the back layer.
+    // The back layer has space for only one track at the intersection with net B.
+    BoardSpec s;
+    s.w = 50000;
+    s.h = 40000;
+    s.width = 200;
+    s.extra_library =
+        "    (image TPb (pin SmallB 1 0 0))\n"
+        "    (padstack SmallB (shape (circle B.Cu 250)) (attach off))\n";
+    s.comps = {{"SMD1", "A1", 5000, 20000}, {"SMD1", "A2", 8000, 20000}, {"SMD1", "A3", 45000, 20000},
+               {"TPb", "B1", 25000, 18000}, {"TPb", "B2", 25000, 22000}};
+    s.nets = {{"A", {"A1-1", "A2-1", "A3-1"}}, {"B", {"B1-1", "B2-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (rect F.Cu 23000 15000 27000 25000))\n"
+        "    (keepout \"\" (rect B.Cu 23000 16000 27000 17000))\n"
+        "    (keepout \"\" (rect B.Cu 23000 23000 27000 24000))\n"
+        "    (keepout \"\" (rect B.Cu 23000 -100 24550 19550))\n"
+        "    (keepout \"\" (rect B.Cu 25450 -100 27000 19550))\n"
+        "    (keepout \"\" (rect B.Cu 23000 20450 24550 40100))\n"
+        "    (keepout \"\" (rect B.Cu 25450 20450 27000 40100))\n";
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o = base_opts();
+    o.max_iterations = 1;
+    o.grid_um = 100;
+    o.via_cost = 3;
+    o.explain_unrouted = false;
+    // Without a reserve, via removal clears the channel but leaves net B open.
+    const auto control = run_with_budgets(b, o, 0, 0);
+    check_sound(b, control);
+    REQUIRE(control.nets.size() == 2);
+    REQUIRE(control.nets[0].complete());
+    CHECK(control.nets[0].vias.empty());
+    CHECK_FALSE(control.nets[1].complete());
+
+    // The first search must use the same reserve as the search after via removal.
+    const auto capped = run_with_budgets(b, o, 0, 1);
+    check_sound(b, capped);
+    CHECK(find_phase(capped, "cleanup second chance").searches > 0);
+    CHECK(session_of(b, capped) == session_of(b, control));
+
+    int before = -1, after = -1;
+    o.on_checkpoint = [&](const RouteResult& snapshot, const std::string& stage, int) {
+        if (stage == "cleanup second chance") CHECK(snapshot.nets.at(0).vias.size() == 2);
+        if (stage == "layer-change reroute") before = snapshot.connections_routed;
+        if (stage == "post-via recovery") after = snapshot.connections_routed;
+    };
+    const auto r = run_with_budgets(b, o, 0, 100'000);
+    check_sound(b, r);
+    CHECK(before == 2);
+    CHECK(after == 3);
+    CHECK(r.connections_routed == 3);
+    CHECK(r.nets.at(0).vias.empty());
+    CHECK(find_phase(r, "post-via recovery").searches > 0);
+
+    o.on_checkpoint = {};
+    o.threads = 4;
+    o.explain_unrouted = true;
+    const auto parallel = run_with_budgets(b, o, 0, 100'000);
+    check_sound(b, parallel);
+    CHECK(session_of(b, parallel) == session_of(b, r));
+    CHECK(parallel.expansions == r.expansions);
+}
+
 TEST_CASE("starved cleanup second chance recovers clear-path and reverse-conflict nets", "[router][endgame_budget]") {
     const Board b = read_dsn(make_dsn(krtest::reverse_conflict_board(6000)));
     RouterOptions o = base_opts();

@@ -634,6 +634,17 @@ that closes the gap and passes them, with Opus 5.5 implementing in several sessi
 it was written he added three requirements, taken up below: use the cores, let an idle core take
 work from the others, and never repeat a search already done.
 
+**Demo gap at default settings (17 December 2026, item 41).**
+KiCad 10.0.9 counts 2,805 of 2,835 connections in `pc/0027`.
+The [pad list](../bench/sweeps/2026-12-17_c10-final-access/demo_pads.csv) gives all 30 open connections.
+
+| Board | Connections | Open |
+|---|---:|---:|
+| video | 1,434/1,458 | 24 |
+| StickHub | 222/226 | 4 |
+| interf_u | 198/200 | 2 |
+| Other five demos | 951/951 | 0 |
+
 **The gap, from record 0013** (2026-11-19, 2-core VM, each router alone, 1200 s cap, the others at
 their defaults; one run each). "Clean" means no new DRC violation.
 
@@ -1200,7 +1211,7 @@ than a wave has items, take them in the order the wave lists them.
 
 1. **Wave 1 (active in-progress compute & demo completion closeout):**
    **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
-   **41** (account for remaining 32 demo opens and lock final proven floors, Steps `C10`/`C11`),
+   **41** (check the 30 open demo connections in `C10` and set the final limits in `C11`),
    **81** (`MC9` record the failed quality check in #262 before any timing claim), and
    **82** (`MC10` Track B solver merged as a library, repair integration and Track A profiling remain).
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
@@ -1244,9 +1255,9 @@ than a wave has items, take them in the order the wave lists them.
     173 and 174. Item 183 uses the current pad ledger from 127.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
-40 and 53 are done (`pc/0026`: `2,803/2,835`, `5/8` demos complete including `coldfire 534/534`,
-`0/8` new KiCad `10.0.9` DRC). Only 41 remains to account for the last 32 demo opens and lock final
-proven floors.
+40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
+and no new DRC violations in `pc/0027`. Five demos are complete. One is `coldfire` (534/534).
+Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
 against a PCB editor with no screen; outstanding is the check in KiCad's window on the PC (moving
@@ -5408,6 +5419,19 @@ or the reason it cannot be emptied is recorded with a count.
 ### 41. Every demo complete, or each open connection accounted for; then held by the gate
 
 **Status:** open
+
+**Step C10 (2026-12-17, [PR #274](https://github.com/lfarrand/hyperroute/pull/274)).**
+After via removal, the router uses the remainder of the item 39 reserve to try one last connection per net.
+This change connects two fine-pitch pads on `video`, U10-73 on `/TVG1` and U22-79 on `/CLKCDA`.
+The default `video` count increases from 1,432 to 1,434 of 1,458.
+Only the two `video` floors in `FULL_BASELINES` increase.
+The negotiation stop rule in decision 32 stays the same.
+
+The [pad list](../bench/sweeps/2026-12-17_c10-final-access/README.md#remaining-demo-connections)
+identifies the remaining 24 connections on `video`, four on `StickHub` and two on `interf_u`.
+The previous ledger classifies 23 of the 30 as fine-pitch cases.
+The checks do not prove a physical barrier.
+Step C11 waits for C10. A change to a target requires Lee’s decision under decision 33.
 
 **Ledger (2026-12-17).** [PR #263](https://github.com/lfarrand/hyperroute/pull/263) accounts for all 32 demo opens on `pc/0026` (`video` 26, `StickHub` 4, `interf_u` 2) and all 756 KRT opens on `krt-boards/0019`. At `aeab4aba`, 599 rows are grouped under pad access (24 demo, 575 KRT) and two have indeterminate causes. Item 127 checks the ledger against `main` and tests exact pad access, starting with fine-pitch pads. Step `C10` still needs a fix or physical evidence for each demo gap before `C11` sets the floors.
 

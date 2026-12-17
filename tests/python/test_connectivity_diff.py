@@ -1277,6 +1277,10 @@ class LiveKiCadConnectivityDiffTest(unittest.TestCase):
         self.assertLess(cd._phase_order_key("escape lanes"), cd._phase_order_key("cleanup"))
         self.assertEqual(cd._phase_order_key("escape lanes")[0], cd._phase_order_key("escape planning")[0])
 
+    def test_post_via_recovery_precedes_export(self):
+        self.assertLess(cd._phase_order_key("layer-change reroute"), cd._phase_order_key("post-via recovery"))
+        self.assertLess(cd._phase_order_key("post-via recovery"), cd._phase_order_key("export"))
+
 
 if __name__ == "__main__":
     unittest.main()
