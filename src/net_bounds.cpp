@@ -72,7 +72,7 @@ constexpr double unlimited = std::numeric_limits<double>::infinity();
 struct Conductor {
     std::vector<Shape> shapes;
     std::vector<std::string> layers;
-    double width = unlimited;
+    double width_mm = unlimited;
 };
 
 bool common_layer(const Conductor& a, const Conductor& b) {
@@ -119,7 +119,7 @@ double path_width(const std::vector<Conductor>& parts, std::size_t pads) {
         if (i < pads && --left == 0) return width;
         *it = -1;
         for (std::size_t j = 0; j < parts.size(); ++j) {
-            const double candidate = std::min(width, parts[j].width);
+            const double candidate = std::min(width, parts[j].width_mm);
             if (best[j] >= 0 && best[j] < candidate && common_layer(parts[i], parts[j]) &&
                 gap(parts[i], parts[j]) <= kZeroGap) best[j] = candidate;
         }
@@ -170,6 +170,33 @@ std::vector<Shape> pad_shapes(const KiCadPad& p, const KiCadSExpr* node) {
         for (double dy : {-y, y})
             shapes.push_back(Shape::circle(center + rotate({dx, dy}, -p.rotation_deg), r));
     return shapes;
+}
+
+// Keep the original millimetres if the track has not changed. The conversion
+// to micrometres can map two adjacent widths to the same double.
+double track_mm(double um, const KiCadSExpr* field, std::size_t index) {
+    if (field && field->size() > index) {
+        const double mm = field->number_at(index);
+        if (mm * 1000 == um) return mm;
+    }
+    const double nm = std::round(um * 1000);
+    return nm / 1000 == um ? nm / 1e6 : um / 1000;
+}
+
+double track_length_nm(const KiCadSegment& track, const KiCadSExpr* node) {
+    const auto* start = node ? node->find("start") : nullptr;
+    const auto* end = node ? node->find("end") : nullptr;
+    auto delta = [&](double a, double b, std::size_t axis) {
+        const double from = track_mm(a, start, axis);
+        const double to = track_mm(b, end, axis);
+        // Subtract exact nanometres only when both coordinates are on the grid.
+        // The span can exceed INT32_MAX. Keep the span and diagonal in double.
+        const double x = std::round(from * 1e6), y = std::round(to * 1e6);
+        if (x / 1e6 == from && y / 1e6 == to) return y - x;
+        return (to - from) * 1e6;
+    };
+    return norm({delta(track.start_um.x, track.end_um.x, 1),
+                 delta(track.start_um.y, track.end_um.y, 2)});
 }
 
 struct LayerArea {
@@ -239,7 +266,7 @@ std::string measure(const KiCadPcb& pcb, const std::string& name, const NetBound
     const auto pads = parts.size();
     if (pads < 2) return "The net needs at least two pads.";
     const double tree = pad_gap_tree(parts);
-    double length = 0;
+    double length_nm = 0;
     for (const auto* s : pcb.segments_on_net(name)) {
         const auto* node = s->top_level_index > 0 && s->top_level_index < pcb.root.size()
                                ? &pcb.root.items[s->top_level_index] : nullptr;
@@ -247,10 +274,11 @@ std::string measure(const KiCadPcb& pcb, const std::string& name, const NetBound
             s->length_um() <= kZeroGap || !layers.contains(s->layer) ||
             (node && (!has_xy(*node, "start") || !has_xy(*node, "end"))))
             return "Invalid track geometry or layer.";
-        length += s->length_um();
+        length_nm += track_length_nm(*s, node);
+        const double width_mm = track_mm(s->width_um, node ? node->find("width") : nullptr, 1);
         auto shape = Shape::capsule(s->start_um, s->end_um, s->width_um / 2);
         layers.at(s->layer).copper.push_back(shape);
-        parts.push_back({{std::move(shape)}, {s->layer}, s->width_um});
+        parts.push_back({{std::move(shape)}, {s->layer}, width_mm});
     }
     for (const auto* v : pcb.vias_on_net(name)) {
         if (!valid(v->position_um) || !positive(v->size_um) || !positive(v->drill_um) ||
@@ -282,12 +310,12 @@ std::string measure(const KiCadPcb& pcb, const std::string& name, const NetBound
         m.area = std::round(std::max(0.0, sum) * 1000) / 1e9;
     }
     m.tree = tree / 1000;
-    m.length = length / 1000;
+    m.length = length_nm / 1e6;
     const double width = path_width(parts, pads);
     if (width == unlimited) {
         if (limits.min_width_mm) return "The pads connect without a track.";
     } else {
-        m.width = width / 1000;
+        m.width = width;
         if (width == 0) return "The routed copper does not connect all pads.";
     }
     return {};

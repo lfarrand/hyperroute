@@ -106,6 +106,86 @@ TEST_CASE("Net bounds: the schema accepts only named nets and positive limits", 
         CHECK_THROWS_AS(parse_net_bounds_json(bad), std::invalid_argument);
 }
 
+TEST_CASE("Net bounds: preserve exact limits after translation", "[net_bounds][net_limits]") {
+    SECTION("the exact value and the next stricter limit give different results") {
+        const auto shifted = read_kicad_pcb(power_stage(
+            R"((segment (start 8.001 8) (end 14.001 8) (width 0.5) (layer "F.Cu") (net 1)))"));
+        const auto narrow = read_kicad_pcb(power_stage(
+            R"((segment (start 8.017 8) (end 14.017 8) (width 0.1203) (layer "F.Cu") (net 1)))"));
+        for (const auto* pcb : {&shifted, &narrow}) {
+            const double width = pcb == &shifted ? 0.5 : 0.1203;
+            const double area = pcb == &shifted ? 2.0 : 0.4812;
+            const auto check = [&](double a, double length, double w) {
+                return audit_net_bounds(*pcb, {{"SW", {a, length, w}}}).at(0);
+            };
+            CAPTURE(width, area);
+            const auto equal = check(area, 6, width);
+            REQUIRE(equal.checks.size() == 3);
+            CHECK(equal.passed);
+            CHECK(equal.checks[0].measured == area);
+            CHECK(equal.checks[1].measured == 6);
+            CHECK(equal.checks[2].measured == width);
+            CHECK_FALSE(check(std::nextafter(area, 0.0), 6, width).checks[0].passed);
+            CHECK_FALSE(check(area, std::nextafter(6.0, 0.0), width).checks[1].passed);
+            CHECK_FALSE(check(area, 6, std::nextafter(width, 1.0)).checks[2].passed);
+            CHECK_FALSE(check(area, 5.999999, width).passed);
+            CHECK(check(area, 6.000001, width).passed);
+        }
+    }
+    SECTION("a negative offset cannot hide an excessive length") {
+        auto pcb = read_kicad_pcb(power_stage(
+            R"((segment (start -8.001 8) (end -2.001 8) (width 0.1203) (layer "F.Cu") (net 1)))"));
+        pcb.footprints[0].pads[0].position_um = pcb.segments.back().start_um;
+        pcb.footprints[1].pads[0].position_um = pcb.segments.back().end_um;
+        const auto bounds = parse_net_bounds_json(
+            R"({"schema_version":1,"nets":{"SW":{"max_length_mm":5.999999999999999}}})");
+        const auto result = audit_net_bounds(pcb, bounds).at(0);
+        CHECK(result.reason.empty());
+        CHECK(result.checks[0].permitted == std::nextafter(6.0, 0.0));
+        CHECK(result.checks[0].measured == 6);
+        CHECK_FALSE(result.passed);
+    }
+    SECTION("a translated diagonal retains its exact length") {
+        auto pcb = read_kicad_pcb(power_stage(
+            R"((segment (start 8.001 8.017) (end 11.001 12.017) (width 0.5) (layer "F.Cu") (net 1)))"));
+        pcb.footprints[1].pads[0].position_um = pcb.segments.back().end_um;
+        const auto length = [&](double limit) {
+            return audit_net_bounds(pcb, {{"SW", {{}, limit, {}}}}).at(0);
+        };
+        CHECK(length(5).passed);
+        CHECK(length(5).checks[0].measured == 5);
+        CHECK_FALSE(length(std::nextafter(5.0, 0.0)).passed);
+    }
+    SECTION("opposite signed endpoints have a span greater than INT32_MAX nanometers") {
+        auto pcb = read_kicad_pcb(power_stage(
+            R"((segment (start -2000 8) (end 2000 8) (width 0.5) (layer "F.Cu") (net 1)))"));
+        pcb.footprints[0].pads[0].position_um = pcb.segments.back().start_um;
+        pcb.footprints[1].pads[0].position_um = pcb.segments.back().end_um;
+        const auto result = audit_net_bounds(pcb, {{"SW", {{}, 4000, {}}}}).at(0);
+        CHECK(result.passed);
+        CHECK(result.checks[0].measured == 4000);
+    }
+    SECTION("dimensions between nanometers cannot round into compliance") {
+        const auto pcb = read_kicad_pcb(power_stage(
+            R"((segment (start 8 8) (end 14.0000001 8) (width 0.1202999) (layer "F.Cu") (net 1)))"));
+        const auto result = audit_net_bounds(pcb, {{"SW", {{}, 6, 0.1203}}}).at(0);
+        REQUIRE(result.checks.size() == 2);
+        CHECK_FALSE(result.checks[0].passed);
+        CHECK_FALSE(result.checks[1].passed);
+        REQUIRE(result.checks[0].measured);
+        REQUIRE(result.checks[1].measured);
+        CHECK(*result.checks[0].measured > 6);
+        CHECK(*result.checks[1].measured < 0.1203);
+    }
+    SECTION("the source distinguishes adjacent widths that map to the same micrometres") {
+        const auto pcb = read_kicad_pcb(power_stage(
+            R"((segment (start 8 8) (end 14 8) (width 0.12029999999999999) (layer "F.Cu") (net 1)))"));
+        const auto result = audit_net_bounds(pcb, {{"SW", {{}, {}, 0.1203}}}).at(0);
+        CHECK_FALSE(result.passed);
+        CHECK(result.checks[0].measured == std::nextafter(0.1203, 0.0));
+    }
+}
+
 TEST_CASE("Net bounds: the area counts common copper once", "[net_bounds]") {
     const double pi = std::acos(-1.0);
     auto a = Shape::capsule({0, 0}, {10, 0}, 1);
