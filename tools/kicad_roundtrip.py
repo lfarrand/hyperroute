@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Lee Farrand
 """KiCad round-trip harness for HyperRoute (`hyperroute`) and the benchmark.
 
-Uses KiCad's own Python API (pcbnew) and kicad-cli, so results are judged by KiCad itself.
+KiCad CLI checks the result. KiCad 10 can also supply its editor API through the plugin.
 
 Sub-commands
   prepare BOARD OUTDIR        strip tracks/vias/zones, save <name>.kicad_pcb + export <name>.dsn
@@ -372,8 +372,15 @@ def set_no_swig(enabled):
 
 
 def _pcbnew():
-    import pcbnew  # noqa: imported lazily so --help works without KiCad
-    return pcbnew
+    """Use the open editor or the optional KiCad 10 plugin adapter."""
+    if sys.modules.get("pcbnew") is not None:
+        return sys.modules["pcbnew"]
+    here = os.path.dirname(os.path.realpath(__file__))
+    bridge = os.path.join(os.path.dirname(here), "kicad_plugin", "hyperroute_ipc")
+    if os.path.isdir(bridge) and bridge not in sys.path:
+        sys.path.append(bridge)
+    import hr_legacy
+    return hr_legacy.api()
 
 
 def _noswig():
@@ -2010,7 +2017,7 @@ def evaluate_fab_rules(row, tier, rules_match):
     return result
 
 
-def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None):
+def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *, refill=None):
     # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
     # beyond routing. "export" loads the board, strips it and writes the DSN; "import" reads
     # the session into the board and saves it; "drc" checks the routed board. The baseline
@@ -2043,7 +2050,11 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
               "timed_out": timed_out, "router_stderr": (err or "")[-2000:], "router_stdout": (out or "")[-2000:],
               "stages": stages}
     t_stage = time.perf_counter()
-    baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=keep_pours)
+    refill_baseline = keep_pours if refill is None else refill
+    # A router can add pours under different rules. Check these pours with the project rules by default.
+    refill_routed = (keep_pours or kind == "template-pcb") if refill is None else refill
+    result.update(refill_baseline=refill_baseline, refill_routed=refill_routed)
+    baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=refill_baseline)
     stages["baseline_drc"] = round(time.perf_counter() - t_stage, 3)
     result["unrouted_baseline"] = baseline
     # For a tier, keep the session after exit 3 so KiCad can identify the errors.
@@ -2070,16 +2081,13 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     else:
         import_ses(stripped, ses, routed)
     stages["import"] = round(time.perf_counter() - t_stage, 3)
-    # Pours a board-writing router added were filled under its own rules: refill them under
-    # the project's, as KiCad would before fabrication.
     t_stage = time.perf_counter()
-    result["drc"] = drc(routed, refill=keep_pours or kind == "template-pcb")
+    result["drc"] = drc(routed, refill=refill_routed)
     stages["drc"] = round(time.perf_counter() - t_stage, 3)
     t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
-    refill = keep_pours or kind == "template-pcb"
-    result["score"], result["off_board"] = scored(stripped, routed, keep_pours, refill, router_report)
+    result["score"], result["off_board"] = scored(stripped, routed, refill_baseline, refill_routed, router_report)
     result["copper"] = copper_stats(routed)
     result["class_width_issues"] = class_width_issues(routed)
     stages["score"] = round(time.perf_counter() - t_stage, 3)
@@ -2096,7 +2104,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         if "--explain-unrouted" in router_args:
             import gap_report
             source = board_path if os.path.isfile(board_path) else None
-            detail = gap_report.from_artifacts(outdir, name, refill, source_board=source, bench_row=result)
+            detail = gap_report.from_artifacts(outdir, name, refill_routed, source_board=source, bench_row=result)
             with open(gaps, "w", encoding="utf-8") as f:
                 json.dump(detail, f, indent=2)
             result.update(gap_report.summary(detail))
@@ -2115,6 +2123,13 @@ def round_trip_share(stages):
     return (total - stages["route"]) / total if total > 0 else None
 
 
+def replay_refill(row):
+    """Use the old defaults only for results without refill data."""
+    pours = bool(row.get("pour_nets"))
+    return (row.get("refill_baseline", pours),
+            row.get("refill_routed", pours or row.get("router_kind") == "template-pcb"))
+
+
 def rescore(rows):
     """Recompute score and copper figures of `run` results from the boards they left on disk
     (for results written before a scoring change). Rows without a routed board are kept as is."""
@@ -2125,9 +2140,7 @@ def rescore(rows):
         stripped = r["unrouted_baseline"]["report"][:-len(".unrouted.drc.json")] + ".kicad_pcb"
         if not (os.path.exists(routed) and os.path.exists(stripped)):
             continue
-        pours = bool(r.get("pour_nets"))
-        r["score"], r["off_board"] = scored(stripped, routed, pours, pours or r.get("router_kind") == "template-pcb",
-                                            r.get("router"))
+        r["score"], r["off_board"] = scored(stripped, routed, *replay_refill(r), report=r.get("router"))
         r["copper"] = copper_stats(routed)
         # A new score cannot certify the original rules on the current board.
         check = r.get("fab_check")

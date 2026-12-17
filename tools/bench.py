@@ -47,7 +47,9 @@ violations it causes still count.
 import argparse
 import json
 import os
+import shutil
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -355,12 +357,25 @@ def merge_main(paths, md_path, json_path):
     return fab_exit(rows)
 
 
+def retry_locked(operation, src, dst):
+    """Retry a temporary Windows lock. Stop if a directory move leaves a partial copy."""
+    attempts = 5 if os.name == "nt" else 1
+    for i in range(attempts):
+        try:
+            operation(src, dst)
+            return
+        except PermissionError:
+            if i + 1 >= attempts or (operation is shutil.move and os.path.exists(dst)):
+                raise
+            time.sleep(0.01 * (i + 1))
+
+
 def write_json(path, data):
     """Write `data` whole or not at all: a run stopped mid-write keeps the last complete file."""
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
-    os.replace(tmp, path)
+    retry_locked(os.replace, tmp, path)
 
 
 def parse_threads(text):

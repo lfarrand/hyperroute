@@ -1049,6 +1049,8 @@ def evaluate_assertions(spec, board_score, copper_diff=None, refusal_reported=Fa
             `outcome="false_refusal"`, `false_refusal=True`
           - otherwise -> `outcome="true_accept"`, `passed=True`
     """
+    if board_score.get("compact_nets"):
+        raise ValueError("Assertions need full pad groups. Repeat score-bench without --compact-nets.")
     case_id = str(spec.get("case_id") or board_score.get("board") or "unnamed")
     expect_refusal = bool(spec.get("expect_refusal", False))
     exec_status = board_score.get("execution_status", "ok")
@@ -1369,162 +1371,73 @@ def format_markdown_table(summary):
 
 
 # ---------------------------------------------------------------------------
-# KiCad live extraction & replay (lazy pcbnew import)
+# KiCad board extraction and replay
 # ---------------------------------------------------------------------------
 
-def _pcbnew():
-    import pcbnew  # noqa: lazy import so offline scoring and unit tests need no KiCad
-    return pcbnew
-
-
-def _pad_tuple_from_pcbnew(board, cu_layers, pad):
-    fp = pad.GetParentFootprint()
-    ref = fp.GetReference() if fp else ""
-    pos = pad.GetPosition()
-    layers = tuple(sorted(board.GetLayerName(l) for l in cu_layers if pad.IsOnLayer(l)))
-    return (pad.m_Uuid.AsString(), ref, pad.GetNumber(), int(pos.x), int(pos.y), layers)
-
-
 def extract_kicad_board_snapshot(board_path, refill=False):
-    """Extract fixed physical pad identities, KiCad pad groups, copper items, and counts.
-
-    Applies Plan item 36's off-board pad exclusion in memory (without modifying the board on
-    disk) so `kicad_unconnected` and on-board pad groups reconcile identically against KiCad.
-    """
-    pcbnew = _pcbnew()
-    board = pcbnew.LoadBoard(board_path)
-    if refill and board.Zones():
-        pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-
-    cu_layers = list(board.GetEnabledLayers().CuStack())
-    off_pairs = rt.off_board_pads(pcbnew, board)
-    off_why_by_phys = {}
-    for pad, entry in off_pairs:
-        off_why_by_phys[_pad_tuple_from_pcbnew(board, cu_layers, pad)] = entry["why"]
-
-    # Measure KiCad unconnected counts before and after disconnecting off-board pads in memory.
-    board.BuildConnectivity()
-    unconn_all = board.GetConnectivity().GetUnconnectedCount(False)
-
-    # Record every copper pad's fixed physical identity before disconnecting off-board pads.
+    """Read the physical pads and copper from the copy that KiCad checks."""
+    ns = rt._noswig()
+    counts = ns.read_for_scoring(board_path, refill)
+    board = counts["board"]
+    names = board["canonical_to_dsn"]
+    off = {id(p): entry["why"] for p, entry in counts["off"]}
+    excluded = set()
     raw_pads = []
-    live_onboard_pads = []  # parallel list of (index_in_raw, pcbnew.PAD)
-    for fp in board.GetFootprints():
-        ref = fp.GetReference()
-        for pad in fp.Pads():
-            phys = _pad_tuple_from_pcbnew(board, cu_layers, pad)
-            if not phys[5]:
-                continue  # non-copper pad (e.g. NPTH mechanical hole with no copper)
-            net = _norm_net(pad.GetNetname()) if pad.GetNetCode() > 0 else ""
-            why = off_why_by_phys.get(phys, "")
-            off_flag = bool(why)
-            idx = len(raw_pads)
-            raw_pads.append({
-                "uuid": phys[0],
-                "ref": ref,
-                "pad_number": phys[2],
-                "x_nm": phys[3],
-                "y_nm": phys[4],
-                "layers": list(phys[5]),
-                "net": net,
-                "off_board": off_flag,
-                "off_board_why": why,
-            })
-            if net and not off_flag:
-                live_onboard_pads.append((idx, pad))
+    raw_index = {}
+    for idx, pad in enumerate(board["pads"]):
+        if not pad["cu_layers"]:
+            continue
+        why = off.get(id(pad), "")
+        if why:
+            excluded.add(idx)
+        raw_index[idx] = len(raw_pads)
+        raw_pads.append({
+            "uuid": pad["uuid"], "ref": pad["ref"], "pad_number": pad["number"],
+            "x_nm": pad["pos_nm"][0], "y_nm": pad["pos_nm"][1],
+            "layers": sorted(names[l] for l in pad["cu_layers"]),
+            "net": _norm_net(pad["net"]), "off_board": bool(why), "off_board_why": why,
+        })
 
     pads, id_by_index, _ = assign_physical_pad_ids(raw_pads)
-    phys_to_pid = defaultdict(list)
-    for idx, pad in live_onboard_pads:
-        phys = _pad_tuple_from_pcbnew(board, cu_layers, pad)
-        phys_to_pid[phys].append(id_by_index[idx])
+    groups = {}
+    for net, components in ns.pad_components(board, excluded).items():
+        groups[_norm_net(net)] = sorted(
+            sorted(id_by_index[raw_index[i]] for i in component) for component in components
+        )
 
-    # Disconnect off-board pads in memory to compute on-board KiCad connectivity and pad groups.
-    for pad, _ in off_pairs:
-        pad.SetNetCode(0)
-    board.BuildConnectivity()
-    conn = board.GetConnectivity()
-    unconn_onboard = conn.GetUnconnectedCount(False)
-
-    # Build per-net pad-group adjacency from KiCad's native connectivity graph.
-    net_pad_ids = defaultdict(list)
-    net_edges = defaultdict(list)
-    pid_net = {p["pad_id"]: p["net"] for p in pads}
-
-    for idx, pad in live_onboard_pads:
-        pid = id_by_index[idx]
-        net = pid_net[pid]
-        net_pad_ids[net].append(pid)
-        for peer in conn.GetConnectedItems(pad):
-            if peer.GetClass() != "PAD":
-                continue
-            peer_phys = _pad_tuple_from_pcbnew(board, cu_layers, peer)
-            peer_pids = phys_to_pid.get(peer_phys)
-            if not peer_pids:
-                continue
-            for peer_pid in peer_pids:
-                if peer_pid != pid and pid_net.get(peer_pid) == net:
-                    net_edges[net].append((pid, peer_pid))
-
-    pad_groups_by_net = {
-        net: canonical_pad_groups(pids, net_edges.get(net, ()))
-        for net, pids in sorted(net_pad_ids.items())
-    }
-
-    # Extract copper items, copper stats, and item_nets for DRC attribution & CopperBench diffs.
     copper_items = []
     item_nets = defaultdict(list)
-    tracks = vias = 0
-    length_mm = 0.0
-    for t in board.GetTracks():
-        t_net = _norm_net(t.GetNetname()) if t.GetNetCode() > 0 else ""
-        t_uid = t.m_Uuid.AsString()
-        if t.GetClass() == "PCB_VIA":
-            vias += 1
-            pos = t.GetPosition()
-            v_cu = [l for l in cu_layers if t.IsOnLayer(l)]
-            v_layers = sorted(board.GetLayerName(l) for l in v_cu)
-            dia = int(t.GetWidth(v_cu[0] if v_cu else cu_layers[0])) if cu_layers else 0
-            drill = int(t.GetDrillValue())
-            copper_items.append({
-                "kind": "via",
-                "net": t_net,
-                "pos": [int(pos.x), int(pos.y)],
-                "diameter": dia,
-                "drill": drill,
-                "layers": v_layers,
-            })
-            if t_net:
-                item_nets[t_uid].append((t_net, int(pos.x), int(pos.y)))
-        else:
-            tracks += 1
-            length_mm += t.GetLength() / 1e6
-            s, e = t.GetStart(), t.GetEnd()
-            copper_items.append({
-                "kind": "track",
-                "net": t_net,
-                "layer": board.GetLayerName(t.GetLayer()),
-                "width": int(t.GetWidth()),
-                "start": [int(s.x), int(s.y)],
-                "end": [int(e.x), int(e.y)],
-            })
-            if t_net:
-                item_nets[t_uid].append((t_net, int(s.x), int(s.y)))
 
-    for z in board.Zones():
-        if not z.GetIsRuleArea() and z.GetNetCode() > 0:
-            z_net = _norm_net(z.GetNetname())
-            if z_net:
-                item_nets[z.m_Uuid.AsString()].append((z_net, None, None))
+    def attribute(item, pos):
+        uid = item["node"].find("uuid") or item["node"].find("tstamp")
+        if uid and item["net"]:
+            item_nets[uid.atom(1)].append((_norm_net(item["net"]), *pos))
+
+    for track in board["tracks"]:
+        attribute(track, track["start_nm"])
+        copper_items.append({
+            "kind": "track", "net": _norm_net(track["net"]), "layer": names[track["layer"]],
+            "width": track["width_nm"], "start": list(track["start_nm"]), "end": list(track["end_nm"]),
+        })
+    for via in board["vias"]:
+        attribute(via, via["pos_nm"])
+        copper_items.append({
+            "kind": "via", "net": _norm_net(via["net"]), "pos": list(via["pos_nm"]),
+            "diameter": via["size_nm"], "drill": via["drill_nm"],
+            "layers": sorted(names[l] for l in ns.via_layers(board, via)),
+        })
+    for zone in board["zones"]:
+        if not zone["is_rule_area"]:
+            attribute(zone, (None, None))
 
     return {
         "board": os.path.splitext(os.path.basename(board_path))[0],
         "pads": pads,
-        "pad_groups_by_net": pad_groups_by_net,
-        "kicad_unconnected": int(unconn_onboard),
-        "kicad_unconnected_all": int(unconn_all),
-        "off_board_connections_excluded": int(unconn_all - unconn_onboard),
-        "copper": {"tracks": tracks, "vias": vias, "track_mm": round(length_mm, 1)},
+        "pad_groups_by_net": groups,
+        "kicad_unconnected": counts["unconnected"],
+        "kicad_unconnected_all": counts["unconnected_all"],
+        "off_board_connections_excluded": counts["unconnected_all"] - counts["unconnected"],
+        "copper": ns.board_copper_stats(board),
         "copper_items": copper_items,
         "item_nets": dict(item_nets),
     }
@@ -1619,14 +1532,14 @@ def execution_status_from_bench_row(row):
     return "ok", ""
 
 
-def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, count_timed_out_as_zero=True):
+def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, compact_nets=False,
+                    count_timed_out_as_zero=True):
     """Replay every board in a `tools/bench.py` result list from its saved artifacts."""
     scores = []
     for row in bench_rows:
         board = row["board"]
         status, err = execution_status_from_bench_row(row)
-        pours = bool(row.get("pour_nets"))
-        refill_routed = pours or row.get("router_kind") == "template-pcb"
+        refill_baseline, refill_routed = rt.replay_refill(row)
 
         stripped = os.path.join(artifacts_dir, board + ".kicad_pcb")
         routed = os.path.join(artifacts_dir, board + ".routed.kicad_pcb")
@@ -1652,7 +1565,7 @@ def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, count_time
             board_name=board,
             baseline_drc_path=base_drc_path if os.path.exists(base_drc_path) else None,
             routed_drc_path=routed_drc_path if os.path.exists(routed_drc_path) else None,
-            refill_baseline=pours,
+            refill_baseline=refill_baseline,
             refill_routed=refill_routed,
             execution_status=status,
             execution_error=err,
@@ -1669,6 +1582,13 @@ def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, count_time
                 sc_entry["denominators"]["total_independent_connections"] == b_sc.get("connections")
                 and sc_entry["independent_connections"]["raw_connected"] == b_sc.get("routed")
             )
+        if compact_nets:
+            groups = {"baseline_pad_groups", "pad_groups", "joined_groups", "split_groups"}
+            sc_entry = dict(sc_entry, compact_nets=True)
+            sc_entry["nets"] = {
+                net: {k: v for k, v in row.items() if k not in groups}
+                for net, row in sc_entry["nets"].items()
+            }
         scores.append(sc_entry)
     return summarize_scores(scores)
 
@@ -1697,6 +1617,8 @@ def main(argv=None):
     p_bench.add_argument("--bench-json", required=True, nargs="+", help="One or more bench.py JSON files")
     p_bench.add_argument("--artifacts-dir", required=True, nargs="+", help="Artifact directory per bench JSON")
     p_bench.add_argument("--include-pads", action="store_true", help="Include per-pad records in JSON")
+    p_bench.add_argument("--compact-nets", action="store_true",
+                         help="Omit pad groups from reports. Assertions need the full JSON.")
     p_bench.add_argument("--json", help="Write suite JSON summary to this path")
     p_bench.add_argument("--markdown", help="Write Markdown table to this path")
 
@@ -1743,7 +1665,7 @@ def main(argv=None):
         for bj, adir in zip(args.bench_json, args.artifacts_dir):
             with open(bj, encoding="utf-8") as f:
                 rows = json.load(f)
-            suite = score_bench_run(rows, adir, include_pads=args.include_pads)
+            suite = score_bench_run(rows, adir, include_pads=args.include_pads, compact_nets=args.compact_nets)
             all_scores.extend(suite["boards"])
         summary = summarize_scores(all_scores)
         md = format_markdown_table(summary)
@@ -1794,7 +1716,10 @@ def main(argv=None):
                 ses_text = f.read()
             cdiff = copper_diff_from_dsn_ses(dsn_text, ses_text)
         specs = spec_data if isinstance(spec_data, list) else [spec_data]
-        results = [evaluate_assertions(s, board_score, cdiff, args.refusal_reported) for s in specs]
+        try:
+            results = [evaluate_assertions(s, board_score, cdiff, args.refusal_reported) for s in specs]
+        except ValueError as exc:
+            parser.error(str(exc))
         out = {"summary": summarize_assertions(results), "results": results}
         text = json.dumps(out, indent=2)
         if args.json:

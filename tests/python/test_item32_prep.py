@@ -158,16 +158,24 @@ class TestItem32Prep(unittest.TestCase):
                 rep = cmd[cmd.index("--report") + 1]
                 with open(ses, "wb") as f:
                     f.write(f'(session "{ses}"\n  (base_design "{dsn}.dsn")\n  (routes (wire {dsn}))\n)\n'.encode())
+                # The exp2 job requests large pages. Simulate one successful allocation.
+                self.assertIn("--large-pages", cmd)
+                page = 2 * 1024 * 1024
+                pages = dict(requested=True, status="ok", first_refusal=None, page_bytes=page,
+                             bytes=page, large_bytes=page, events=[dict(bytes=page, large_granted=True)],
+                             arrays=[dict(name="grid", bytes=page, large_bytes=page, blocks=1,
+                                          large_blocks=1, refused=0)])
                 with open(rep, "w", encoding="utf-8") as f:
                     json.dump({"seconds": 0.5, "expansions": 42, "searches": 3,
+                               "large_pages": pages,
                                "connections_routed": 2, "connections": 2, "stopped_early": False}, f)
                 return 0, 0.5 if variant == "clang-base" else 0.4, 0.4, ""
 
             job = next(j for j in manifest["jobs"] if j["id"] == "exp2-hoist")
             argv = run_item32.ab_bench_command(manifest, job, td, repo_root=REPO, python_exe="py", windows=True)[2:]
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
                 rc = ab_bench.main(argv, runner=fake_router)
-            self.assertEqual(rc, 0)
+            self.assertEqual(rc, 0, err.getvalue())
             # 2 boards x 2 variants x 3 rounds = 12 runs; round 2 reverses board order and rotates variants.
             self.assertEqual(len(seen_order), 12)
             self.assertEqual(seen_order[:4], [("b1", "clang-base"), ("b1", "clang-hoist"),
@@ -188,6 +196,12 @@ class TestItem32Prep(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 rc_bad = ab_bench.main(argv, runner=diverging_router)
             self.assertEqual(rc_bad, 1)
+            with open(argv[argv.index("--json") + 1], encoding="utf-8") as f:
+                summary = json.load(f)
+            self.assertEqual(summary["failures"], [])
+            for board in ("b1", "b2"):
+                self.assertFalse(summary["boards"][board]["sessions_match"])
+                self.assertTrue(summary["boards"][board]["expansions_match"])
 
     def test_prepare_inputs_build_and_run_jobs_mocked(self):
         manifest = run_item32.load_manifest()
