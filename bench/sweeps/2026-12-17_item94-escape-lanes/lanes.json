@@ -16,9 +16,9 @@
    "+1V8": 2
   },
   "default_reference_routed": 222,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 222,
+  "prior_lanes_expansions": 8980890,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 222,
   "expansions": 8980890,
   "searches": 3914,
@@ -42,7 +42,11 @@
   "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
   "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+  "prior_lanes_vias": 50
  },
  {
   "board": "cap_chain",
@@ -57,9 +61,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 4,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 4,
+  "prior_lanes_expansions": 3252,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 4,
   "expansions": 3252,
   "searches": 4,
@@ -83,7 +87,11 @@
   "dsn_body_sha256": "1ee14d01e7e48f91c4ba110635466d3b7a56a65af70918d49e20ef2af15221a2",
   "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 4,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+  "prior_lanes_vias": 0
  },
  {
   "board": "complex_hierarchy",
@@ -98,9 +106,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 112,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 112,
+  "prior_lanes_expansions": 982990,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 112,
   "expansions": 982990,
   "searches": 534,
@@ -191,7 +199,11 @@
   "dsn_body_sha256": "645f9c7c46b11ce8174227e078c03145a9ac32e2f06fa5e3231357150761338e",
   "ses_sha256": "b9ef19621b6b6a445920ba464b20fb6e9111e543fcec2095766c15ff71381259",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "b9ef19621b6b6a445920ba464b20fb6e9111e543fcec2095766c15ff71381259",
+  "prior_lanes_vias": 0
  },
  {
   "board": "ecc83-pp",
@@ -206,9 +218,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 20,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 20,
+  "prior_lanes_expansions": 51955,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 20,
   "expansions": 51955,
   "searches": 35,
@@ -232,7 +244,11 @@
   "dsn_body_sha256": "bd702de0ac09856362d26ccdd5fd781f0f1678347978e17c22f1a06de1568c14",
   "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+  "prior_lanes_vias": 0
  },
  {
   "board": "esp_prog",
@@ -321,7 +337,11 @@
   "dsn_body_sha256": "ac0077232d643d674001cc606d77e630c3b59aafe99fd7e59de20edb76fc627d",
   "ses_sha256": "8ba5466ea1b2118c0fe43a24ec070d982c5e0b4cc15dce725b8936f434bfd8e7",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "8ba5466ea1b2118c0fe43a24ec070d982c5e0b4cc15dce725b8936f434bfd8e7",
+  "prior_lanes_vias": 20
  },
  {
   "board": "fb_t2q_fresh",
@@ -408,7 +428,11 @@
   "dsn_body_sha256": "1f8d27f7a47edd24987e075f8232e2128d69224a93d80ae9a02f8eb890873ae4",
   "ses_sha256": "65a0d622359e7979435d8f1028fc67e0a305dcc2a0ac2ef9e03052a7bc23feea",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "65a0d622359e7979435d8f1028fc67e0a305dcc2a0ac2ef9e03052a7bc23feea",
+  "prior_lanes_vias": 101
  },
  {
   "board": "fb_t2q_human",
@@ -496,7 +520,11 @@
   "dsn_body_sha256": "8abc34ce57e8f97afb7c2b7e633415d48ad5d4345d4ddd0dde09587524c852a7",
   "ses_sha256": "8c6c568cd4990711e026d21168f8a145b4da5575da47bc6167a89fc59888d368",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "8c6c568cd4990711e026d21168f8a145b4da5575da47bc6167a89fc59888d368",
+  "prior_lanes_vias": 145
  },
  {
   "board": "fb_t2q_pairs",
@@ -583,7 +611,11 @@
   "dsn_body_sha256": "1f8d27f7a47edd24987e075f8232e2128d69224a93d80ae9a02f8eb890873ae4",
   "ses_sha256": "98c75d201009a47807a71bf5bde9cfcc21b55c587c714c1019366e84df76010b",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "98c75d201009a47807a71bf5bde9cfcc21b55c587c714c1019366e84df76010b",
+  "prior_lanes_vias": 101
  },
  {
   "board": "fb_t2q_pairs2",
@@ -666,7 +698,11 @@
   "dsn_body_sha256": "5bf62cdbd244a337f80951ade4bfa1c7eaf985265678e1bbbc50bcbca4768bbd",
   "ses_sha256": "81f7978eade9a2f91745fe4b17d77f7f060b831629e0999cde91c0ad0b890441",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "81f7978eade9a2f91745fe4b17d77f7f060b831629e0999cde91c0ad0b890441",
+  "prior_lanes_vias": 131
  },
  {
   "board": "flat_hierarchy",
@@ -681,9 +717,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 127,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 127,
+  "prior_lanes_expansions": 5148061,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 127,
   "expansions": 5148061,
   "searches": 1058,
@@ -869,7 +905,11 @@
   "dsn_body_sha256": "16b1fcb4ff59599d084b9b7dfd68997551ecde65e6fc63e6669f835474b7a89c",
   "ses_sha256": "20a1f62cfb50e8da8b0c790f9e25f050871408c6cdb81cf2bce81484d375c368",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "20a1f62cfb50e8da8b0c790f9e25f050871408c6cdb81cf2bce81484d375c368",
+  "prior_lanes_vias": 5
  },
  {
   "board": "glasgow_revC",
@@ -1236,7 +1276,11 @@
   "dsn_body_sha256": "7a83e5646957ef104bf96d61d31f1690f4ee9f67a34926f6332483b8571ac086",
   "ses_sha256": "df2d67adfb141eaa4bcff3970d0c5598debc63139dc324f38dac0426a9daed91",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "df2d67adfb141eaa4bcff3970d0c5598debc63139dc324f38dac0426a9daed91",
+  "prior_lanes_vias": 318
  },
  {
   "board": "haasoscope_pro_max_test",
@@ -1488,7 +1532,11 @@
   "dsn_body_sha256": "087cb9fa8a48f7873390c32ac70c93f225dc4280d12182ea6bc06cd71ca417b8",
   "ses_sha256": "54f18709a73ec81ee5b91b30bd787593df4634e47917797b3125c939c279476a",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "54f18709a73ec81ee5b91b30bd787593df4634e47917797b3125c939c279476a",
+  "prior_lanes_vias": 251
  },
  {
   "board": "interf_u",
@@ -1511,9 +1559,9 @@
    "/MA7": 1
   },
   "default_reference_routed": 198,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 193,
+  "prior_lanes_expansions": 80480216,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 193,
   "expansions": 80480216,
   "searches": 10517,
@@ -1696,7 +1744,11 @@
   "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
   "ses_sha256": "05a11dc94ff93f605f5269c096c53e9aa42f874141c8f527e08ea12dc4595895",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "05a11dc94ff93f605f5269c096c53e9aa42f874141c8f527e08ea12dc4595895",
+  "prior_lanes_vias": 91
  },
  {
   "board": "kit-dev-coldfire-xilinx_5213",
@@ -1713,9 +1765,9 @@
    "/PST3": 1
   },
   "default_reference_routed": 534,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 533,
+  "prior_lanes_expansions": 268752774,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 533,
   "expansions": 268752774,
   "searches": 17199,
@@ -2048,7 +2100,11 @@
   "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a",
   "ses_sha256": "9bbdea8cdf336de4fb829e328e28681d970b53d2856d5ea8ba4b1149f016e248",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "9bbdea8cdf336de4fb829e328e28681d970b53d2856d5ea8ba4b1149f016e248",
+  "prior_lanes_vias": 369
  },
  {
   "board": "lvds_converter_dualclk",
@@ -2063,9 +2119,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 54,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 54,
+  "prior_lanes_expansions": 1246190,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 54,
   "expansions": 1246190,
   "searches": 358,
@@ -2136,7 +2192,11 @@
   "dsn_body_sha256": "a0b0e8aedbe011ce68685f31e368db6ce56901ac6d9963c35e7a48d91e74101b",
   "ses_sha256": "445afe45c8a39eba9c1670383c0300fff5771ae8eef78dc943e955b0a6b7cce6",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "445afe45c8a39eba9c1670383c0300fff5771ae8eef78dc943e955b0a6b7cce6",
+  "prior_lanes_vias": 21
  },
  {
   "board": "multichannel_mixer-unrouted",
@@ -2172,9 +2232,9 @@
    "Net-(IC3B-IN-)": 4
   },
   "default_reference_routed": 160,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 160,
+  "prior_lanes_expansions": 3466798,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 160,
   "expansions": 3466798,
   "searches": 952,
@@ -2600,7 +2660,11 @@
   "dsn_body_sha256": "16e9cfb5f63f0330b4101c05fbca3f6003808b957ef2836dde639c9d2382b8ab",
   "ses_sha256": "c0a51354f55e69743f3e553f97905969b5cc0fe6ffee1202a3b9f7e6c6a5f404",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "c0a51354f55e69743f3e553f97905969b5cc0fe6ffee1202a3b9f7e6c6a5f404",
+  "prior_lanes_vias": 40
  },
  {
   "board": "orangecrab_ext_pll",
@@ -3123,7 +3187,11 @@
   "dsn_body_sha256": "691b3ca34d7b9bca32db545aca68b22f845af2f1c094ac350ac524600e9c59ff",
   "ses_sha256": "06b41881c7e2b73f5cb7a757084d2a3e2b301c23a31ceb022251c1a55c1b32c1",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "80729f8646aac7de6bc7b3f9e876ee23d51eda5c094fb50870f51e941b63373d",
+  "prior_lanes_vias": 95
  },
  {
   "board": "pic_programmer",
@@ -3138,9 +3206,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 125,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 125,
+  "prior_lanes_expansions": 4752452,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 125,
   "expansions": 4752452,
   "searches": 1681,
@@ -3299,7 +3367,11 @@
   "dsn_body_sha256": "c328c96a8b90b0b042b6f06075e5b1e28530268fcf3e78c4cd23928665be0f27",
   "ses_sha256": "37edc81beaaa2d785716c6fd8b0663fa5bb07e9102d360e37b3da3a5b6145f62",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "37edc81beaaa2d785716c6fd8b0663fa5bb07e9102d360e37b3da3a5b6145f62",
+  "prior_lanes_vias": 5
  },
  {
   "board": "qfn_csi_underpad_diff",
@@ -3314,9 +3386,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 4,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 4,
+  "prior_lanes_expansions": 1511886,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 4,
   "expansions": 1511886,
   "searches": 37,
@@ -3340,7 +3412,11 @@
   "dsn_body_sha256": "54ce9ab4e2a9692c3a00eaba08cccb03e7b8b5fe36343bca944e7bd2009f0b0e",
   "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 4,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+  "prior_lanes_vias": 3
  },
  {
   "board": "qfn_diffpair_escape",
@@ -3355,9 +3431,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 1,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 1,
+  "prior_lanes_expansions": 4,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 1,
   "expansions": 4,
   "searches": 1,
@@ -3381,7 +3457,11 @@
   "dsn_body_sha256": "e81e335fe20837152d112a34b561044583df7d7bb74bf93ad874d49cd0615e3e",
   "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 1,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+  "prior_lanes_vias": 0
  },
  {
   "board": "qfn_interior_pads",
@@ -3396,9 +3476,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 3,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 3,
+  "prior_lanes_expansions": 38,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 3,
   "expansions": 38,
   "searches": 3,
@@ -3422,7 +3502,11 @@
   "dsn_body_sha256": "f4820b05a2b56b7c58814711c7faffdc475158a2016cf7d82db247d01458e9d2",
   "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 2,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+  "prior_lanes_vias": 0
  },
  {
   "board": "qfn_underpad_coupling",
@@ -3437,9 +3521,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 0,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 0,
+  "prior_lanes_expansions": 0,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 0,
   "expansions": 0,
   "searches": 0,
@@ -3463,7 +3547,11 @@
   "dsn_body_sha256": "77491145a9b0a05d5bfc51f3dd8a79fb86f9190e8e7495b7284d3f92fa9b3389",
   "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 1,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+  "prior_lanes_vias": 0
  },
  {
   "board": "rp2350_fpga_eensy_prePlane",
@@ -3850,7 +3938,11 @@
   "dsn_body_sha256": "4b3416f18f4d7a1f90c325d7a9f6fda9a8c594172bea856b6e62c5fa0a989dea",
   "ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+  "prior_lanes_vias": 78
  },
  {
   "board": "sonde_u",
@@ -3865,9 +3957,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 66,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 66,
+  "prior_lanes_expansions": 1016470,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 66,
   "expansions": 1016470,
   "searches": 226,
@@ -4007,7 +4099,11 @@
   "dsn_body_sha256": "59b4177f5b5abbb7199bfae4f28ec7b660e1633c680874af4c8cc8feb1151e49",
   "ses_sha256": "c19ad087bc5a5f3d162158c3c7451d4f7a6b4199846dca58b6b0141b6d33df92",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "c19ad087bc5a5f3d162158c3c7451d4f7a6b4199846dca58b6b0141b6d33df92",
+  "prior_lanes_vias": 9
  },
  {
   "board": "splitflap_driver",
@@ -4022,9 +4118,9 @@
   "kicad_version": "10.0.9",
   "open_by_net": {},
   "default_reference_routed": 201,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 201,
+  "prior_lanes_expansions": 31495200,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 201,
   "expansions": 31495200,
   "searches": 5126,
@@ -4319,7 +4415,11 @@
   "dsn_body_sha256": "ef99e5b2865840d401376f12e01b6013b4b5b205883dd4646830c1af70ee80ca",
   "ses_sha256": "073f59768a06e215b6ba13e9979c39710bbd68441d71c85eed3f55523261db94",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "073f59768a06e215b6ba13e9979c39710bbd68441d71c85eed3f55523261db94",
+  "prior_lanes_vias": 133
  },
  {
   "board": "tigard",
@@ -4338,9 +4438,9 @@
    "/TXLED": 1
   },
   "default_reference_routed": 290,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 287,
+  "prior_lanes_expansions": 35295357,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 308,
   "expansions": 35295357,
   "searches": 4718,
@@ -4656,7 +4756,11 @@
   "dsn_body_sha256": "17ff1ca382d0d9288ba7f2c2663a5cc8b51e677267cc455082ce8488f9981ecc",
   "ses_sha256": "64c7ef449fd16970070a072c447ed13d91f35e63f49d61d2ef3cca089202837c",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "64c7ef449fd16970070a072c447ed13d91f35e63f49d61d2ef3cca089202837c",
+  "prior_lanes_vias": 131
  },
  {
   "board": "ulx3s",
@@ -4981,7 +5085,11 @@
   "dsn_body_sha256": "41ed3a426ad19321ac639c25182381b206a97f27f7c2326320392aa363ce417a",
   "ses_sha256": "bd878b2fceed61ad9f452fdb84defae36b0a754adb03018805775e9ca5af4199",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "bd878b2fceed61ad9f452fdb84defae36b0a754adb03018805775e9ca5af4199",
+  "prior_lanes_vias": 283
  },
  {
   "board": "video",
@@ -5029,9 +5137,9 @@
    "/X_CLK": 2
   },
   "default_reference_routed": 1432,
-  "prior_lanes_routed": null,
-  "prior_lanes_expansions": null,
-  "same_ses_as_prior_lanes": null,
+  "prior_lanes_routed": 1423,
+  "prior_lanes_expansions": 1104747762,
+  "same_ses_as_prior_lanes": true,
   "connections_routed": 1423,
   "expansions": 1104747762,
   "searches": 46684,
@@ -5309,7 +5417,11 @@
   "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
   "ses_sha256": "21debcc49474e9051b1c7c48ecdbd2d6ec9046818f5c0a1723fefdd0e007451e",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": false
+  "same_ses_as_default_ledger": false,
+  "workers": 8,
+  "prior_lanes_source": "8f44be78",
+  "prior_lanes_ses_sha256": "21debcc49474e9051b1c7c48ecdbd2d6ec9046818f5c0a1723fefdd0e007451e",
+  "prior_lanes_vias": 952
  },
  {
   "board": "watchy",
@@ -5365,6 +5477,10 @@
   "dsn_body_sha256": "2559677d2a5c5185c104b772db6f6e87e7e1e92004482107ce7886a2f0d24187",
   "ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
   "same_dsn_as_ledger": true,
-  "same_ses_as_default_ledger": true
+  "same_ses_as_default_ledger": true,
+  "workers": 8,
+  "prior_lanes_source": "d59a3ce9",
+  "prior_lanes_ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+  "prior_lanes_vias": 73
  }
 ]

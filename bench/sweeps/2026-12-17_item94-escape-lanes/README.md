@@ -146,8 +146,13 @@ Both DRC reports for each board give the same version.
 
 All 29 DSN files matched the [ledger](../2026-12-16_open-connection-ledger/README.md) after the first line.
 KiCad found no new violations. Only OrangeCrab used guides.
-The ledger has a previous lane result for 11 KRT boards.
-The other ten kept identical sessions and expansion counts.
+The ledger gives the previous lane results for 11 KRT boards at `d59a3ce9`.
+I ran the original lane option at `8f44be78` on the other 18 boards.
+All 28 boards other than OrangeCrab kept the same session, expansion count and via count.
+
+The previous lanes closed 6,666 connections. The new lanes closed 6,712.
+The expansion count rose from 5,681,750,625 to 5,702,735,123.
+Both totals include the searches that explain open connections.
 
 | Suite | Connections | Default | Lanes | Gains by net | Losses by net | Change | New DRC |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -176,8 +181,6 @@ The score excludes them.
 | `ulx3s` | 689 | 686 | -3 |
 
 The other 17 boards kept the same open counts by net.
-I also checked the original lane option at `8f44be78` on coldfire, `interf_u` and `tigard`.
-All three sessions and expansion counts matched the new lane option.
 
 With the lane option, coldfire reached 533 of 534. The planner gate uses `--escape-planner` alone.
 Keep these two checks separate.
@@ -276,3 +279,31 @@ with `--escape-planner` and no new DRC violations. The session and work counts
 agreed across thread counts. Each run used 251654514 expansions and 15586 searches.
 The [manual gate at the board revision](https://github.com/lfarrand/hyperroute/actions/runs/50080812106)
 also passed at `3ba1c772`.
+
+### Local gates and controls
+
+The [gate results](gates.json) include the source revisions and executable hashes.
+I used the router at `3ba1c772` for all 29 board checks and the local gates.
+The host was Lee's Windows 11 PC with an AMD Ryzen 9 9950X3D2 and 32 hardware threads.
+I used ordinary pages. The PC was in use.
+
+The local coldfire test with `--escape-planner --threads 8` also passed.
+It gave 534 connections, 359 vias and 251,654,514 expansions.
+The default regression gate passed on five demos and three synthetic boards with class rules.
+I used `tools/rule_corpus.py` to make the synthetic boards from the installed demos.
+
+For these eight boards, I ran `tools/determinism.py --project-rules --threads 8`.
+It checked two runs with eight threads and one run with one thread.
+All three runs agreed on the SES bytes, routes, searches and expansions for each board.
+These gates omit `--explain-unrouted`. Compare expansion counts only for the same options.
+
+The controls for coldfire, `interf_u` and `tigard` used the same harness as the candidate.
+The merge at `6bd1e648` includes the harness changes at `28987340`.
+I used that harness for the other 15 original lane controls.
+The router executables and the DSN content stayed the same across the harness change.
+
+I also checked the 58 saved DRC reports with the new harness.
+The violation signatures and the open counts by net matched the saved results.
+KiCad lists only the first 499 opens on some boards.
+I used the ledger totals and the open counts after routing to check all 29 scores.
+All scores agreed.
