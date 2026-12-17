@@ -187,7 +187,7 @@ TEST_CASE("GPU2: Ordered bus exit minimizes crossing inversions vs unguided esca
     CHECK(guided.total_crossing_inversions < unguided.total_crossing_inversions);
     CHECK(guided.total_crossing_inversions == 0);
 
-    // A correct static score cannot account for peers committed later by the CPU.
+    // The CPU must include the effect of earlier bus exits with correct static scores, too.
     guided_opt.advisory_scorer = [&](BgaCandidateBatch batch, std::vector<std::int64_t>& out) {
         score_bga_escape_batch_cpu(batch, guided_opt.weights);
         out = std::move(batch.scores);
@@ -319,9 +319,16 @@ TEST_CASE("GPU2: Multi-BGA 8-layer & 16-layer carrier stress, GAP-LA balance, 1t
     scaled_cfg.include_reference_planes = true;
     scaled_cfg.target_nets = 5000;
 
+    // Each net needs two balls. A target cannot add balls to the carrier.
+    const auto small = estimate_gpu2_batch_census(scaled_cfg);
+    CHECK(small.net_count == 2592);
+    CHECK(small.net_count == make_synthetic_multibga_carrier(scaled_cfg).board.nets.size());
+
+    scaled_cfg.bga_grid_x = 5;
+    scaled_cfg.bga_grid_y = 4;
     const Gpu2BatchCensus scaled = estimate_gpu2_batch_census(scaled_cfg);
-    CHECK(scaled.bga_count == 9);
-    CHECK(scaled.ball_count == 5184);
+    CHECK(scaled.bga_count == 20);
+    CHECK(scaled.ball_count == 11520);
     CHECK(scaled.net_count == 5000);
     CHECK(scaled.signal_layers == 10);
     CHECK(scaled.escape_candidate_count > 500000);

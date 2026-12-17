@@ -7471,13 +7471,15 @@ highly parallel macro stage distinct from fine-grid maze search.
 - Benchmark end-to-end macro + full routing wall time against multi-threaded 16C CPU escape and
   layer assignment on multi-BGA carrier boards (including synthetic/real 8–16-layer BGA stress cases).
 
-**Tests.** Synthetic dense multi-BGA fixtures verifying escape legality, `copper_connected()`,
-`verify_routes()`, deterministic CPU-committed output (`1t == Nt`), `0` new KiCad 10.0.8 DRC, and
-exclusive-PC Step M2 interleaved A/B against multi-threaded CPU escape/layer assignment.
+**Tests.** Check escape legality on synthetic dense multi-BGA boards. Use `copper_connected()`
+and `verify_routes()`. Check that the CPU gives identical results at `1t` and `Nt`.
+Use KiCad **10.0.9** for item 84 (Lee, 2026-12-17). Require zero new DRC violations.
+Compare the GPU with multithreaded CPU escape and layer assignment in an exclusive Step M2 A/B test.
 
-**Kill criterion.** **`>= 1.5×` end-to-end speedup** over multi-threaded CPU escape and layer
-assignment on multi-BGA boards with **`>=` escape completion**, **`0` new KiCad 10.0.8 DRC**, and
-deterministic output; otherwise record **NO-GO**.
+**Kill criterion.** Require **`>= 1.5×` end-to-end speedup** over multithreaded CPU escape and
+layer assignment on multi-BGA boards. Require at least the same escape completion, **zero new
+KiCad 10.0.9 DRC violations**, and deterministic output. If the measured results fail these
+requirements, record **NO-GO**.
 
 **Done when.** Either the GPU-advisory dense BGA escape / layer-assignment macro path merges meeting
 `>= 1.5×` speedup with `>=` escape completion, `0` new DRC, and deterministic output, or closes as
