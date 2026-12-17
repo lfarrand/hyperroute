@@ -1,9 +1,8 @@
 # Item 82, MC10 Track B
 
-The first 16 boards passed the KiCad 10.0.9 checks.
-One and eight threads gave the same session and work counts on all 16.
-The router gained one connection on `StickHub` and kept the other 15 sessions.
-The 29-board check remains open.
+KiCad 10.0.9 found no new DRC violations on the first 22 boards.
+The router gained one connection each on `StickHub` and `fb_t2q_human`.
+The 29-board check and the last single-thread replays remain open.
 
 ## StickHub
 
@@ -21,6 +20,22 @@ These six differences describe the final session.
 The pass used 724,626 fine A* expansions.
 The control used 8,840,897 expansions. The run with joint repair used 9,565,523.
 One and eight threads gave the same session and work counts.
+
+## fb_t2q_human
+
+The eight-thread control reproduced the original session with 118 of 139 connections.
+Joint repair closed `/DDR3 16x1/SDQ2` and increased the count to 119.
+KiCad found no new DRC violations.
+The other open connection counts did not change.
+
+The router tried two zones, 43 candidates and seven minimal UNSAT cores.
+The pass used 2,000,000 fine A* expansions and 702 coarse expansions.
+The `phase` object includes both counts.
+The `conflict_repair.expansions` counter includes only the fine searches.
+
+The final session has different copper on six nets.
+Five belong to `/DDR3 16x1` and have the names `SDQ11`, `SDQ12`, `SDQ2`, `SDQS0N` and `SDQS1N`.
+The sixth net is `VCC-DRAM`.
 
 ## Local tests
 
@@ -43,6 +58,11 @@ The focused LLVM run covered 207 of the 213 changed executable lines in the four
 
 The test used commit `f96953920095273d768ae31511eec7e71a891f0e` with `5e76d9db` as the main branch reference.
 The worker checked the executable hash before and after each group.
+The rebuild at `0929dbf0` includes the merge of `9ef908fa`.
+Only bytes 128 and 129 of the PE timestamp changed.
+All board runs used the original executable.
+
+The rebuilt executable had SHA-256 `e9e960c75298ae9a495c3fcdf0268f8079bbb849d34653a7a76b1591d3b14477`.
 AMD Clang 24.0.0 built the Release executable with `-O3 -DNDEBUG -ffp-contract=off`.
 The PC ran Windows 11 Pro on a Ryzen 9 9950X3D2 with 16 cores and 32 hardware threads.
 
