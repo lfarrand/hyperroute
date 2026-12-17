@@ -285,6 +285,71 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     check_bit_identical(b, r1, rs);
 }
 
+TEST_CASE("parallel endgame: second chance preserves the wide-batch routing order across spatial waves",
+          "[rnd_endgame][router]") {
+    // These nets compete for paths on two layers. Each wave must see the same copper until the batch commits.
+    BoardSpec s;
+    s.w = 22000;
+    s.h = 18000;
+    s.width = 200;
+    s.extra_library = small_pad_lib(2);
+    auto pad = [&](double x, double y) {
+        const auto ref = "U" + std::to_string(s.comps.size() + 1);
+        s.comps.push_back({"P1", ref, x, y});
+        return ref + "-1";
+    };
+    s.nets = {
+        {"N0", {pad(15500, 7500), pad(19500, 1500), pad(20500, 4500)}},
+        {"N1", {pad(19500, 9500), pad(15500, 9500)}},
+        {"N2", {pad(4500, 15500), pad(14500, 5500)}},
+        {"N3", {pad(16500, 12500), pad(13500, 12500), pad(2500, 14500)}},
+        {"N4", {pad(12500, 14500), pad(11500, 6500)}},
+        {"N5", {pad(20500, 2500), pad(15500, 6500)}},
+        {"N6", {pad(18500, 3500), pad(20500, 16500), pad(5500, 12500)}},
+        {"N7", {pad(5500, 14500), pad(14500, 9500)}},
+        {"N8", {pad(20500, 5500), pad(7500, 6500)}},
+        {"N9", {pad(10500, 7500), pad(18500, 8500), pad(14500, 1500)}},
+        {"N10", {pad(14500, 13500), pad(1500, 11500)}},
+        {"N11", {pad(14500, 6500), pad(2500, 3500)}},
+        {"N12", {pad(8500, 12500), pad(12500, 8500), pad(7500, 11500)}},
+        {"N13", {pad(19500, 13500), pad(13500, 10500)}},
+        {"N14", {pad(13500, 16500), pad(18500, 9500)}},
+        {"N15", {pad(10500, 10500), pad(6500, 2500), pad(7500, 16500)}},
+        {"N16", {pad(2500, 7500), pad(2500, 10500)}},
+        {"N17", {pad(15500, 13500), pad(9500, 5500)}},
+        {"N18", {pad(1500, 3500), pad(12500, 9500), pad(10500, 11500)}},
+        {"N19", {pad(1500, 1500), pad(20500, 10500)}},
+        {"N20", {pad(1500, 13500), pad(17500, 9500)}},
+        {"N21", {pad(5500, 5500), pad(6500, 9500), pad(1500, 16500)}},
+        {"N22", {pad(11500, 8500), pad(7500, 12500)}},
+        {"N23", {pad(8500, 9500), pad(7500, 5500)}},
+        {"N24", {pad(16500, 15500), pad(7500, 4500), pad(11500, 7500)}},
+    };
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 200;
+    o.max_iterations = 1;
+    o.repair_rounds = 1;
+    o.self_check = true;
+    o.threads = 1;
+    const auto wide = route_board(b, o);
+    check_clean_and_connected(b, wide);
+    REQUIRE(wide.connections_routed == wide.connections);
+
+    o.parallel_endgame = true;
+    const auto reference = route_board(b, o);
+    check_clean_and_connected(b, reference);
+    CHECK(reference.connections_routed == wide.connections_routed);
+    CHECK(to_ses(b, reference) == to_ses(b, wide));
+    for (int threads : {8, 16}) {
+        o.threads = threads;
+        const auto other = route_board(b, o);
+        check_clean_and_connected(b, other);
+        check_bit_identical(b, reference, other);
+    }
+}
+
 TEST_CASE("parallel endgame: the first net keeps the slot and the second net gets a new path",
           "[rnd_endgame][router]") {
     const Board b = make_wave_conflict_deferral_board();
