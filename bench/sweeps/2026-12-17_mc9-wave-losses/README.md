@@ -156,3 +156,34 @@ I imported the control session again with KiCad 10.0.9.
 The [portal comparison](portals.json) now uses KiCad 10.0.9 for all three cases.
 The control kept 5,513 connections and all 183 original DRC errors. It added no errors.
 The seven lost connections still prevent qualification of this portal control.
+
+## Second chance on incomplete nets
+
+The [first change](results.json) reached 25 of the 29 boards at 16 threads.
+The same build repeated the three boards from #262 at eight threads.
+The session hashes, search counts and expansion counts on those boards agreed at both thread counts.
+
+This check exposed a new loss on `fb_t2q_human`.
+KiCad scored 116 of 139 connections. The default router completed 118.
+Two other boards, `fb_t2q_fresh` and `fb_t2q_pairs`, each gained one connection.
+These gains do not compensate for a loss on another board.
+I stopped the check of this build and changed the second chance.
+
+Commit `672b6319` separates the search order from the commit order.
+A batch takes all incomplete nets in a hard pass or up to 16 in a penalised pass.
+Soft keep-away partners use different batches.
+Spatial waves within a batch use the same copper.
+The router then checks the results in batch order and retries conflicts.
+
+A synthetic two-layer board with 25 nets reproduced a loss with the first change.
+The default router completed 34 connections. The first change completed 33.
+The second change completed all 34 and matched the default session.
+The test checks clearance and connectivity and compares the sessions at 1, 8 and 16 threads.
+
+The [new LLVM counts](batch-coverage.tsv) cover 110 of the 113 executable lines that changed from `8f44be78`.
+The MC9 tests missed two lines for a final conflict and one for budget denial in a later soft keep-away group.
+All 26 MC9 tests passed with 7,781 assertions. All 1,013 CTest cases passed.
+
+One CTest case ran a temporary coldfire board while another worker ran `ulx3s`.
+The tests used different files. No item 81 board result came from this CTest case.
+The results exclude all times.
