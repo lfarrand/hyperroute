@@ -917,7 +917,31 @@ heuristic-guided search and 4,000-expansion cap. Tier 2 retries small through-ho
 multi-connection nets (2 to 6 connections) as a whole with early via-budget and join aborts.
 Both passes check the pads joined to the net's tree before and after the change, including pads
 joined by kept existing copper. Each pass restores the old route if any joined pad leaves the
-tree, the routed count falls, the via count fails to drop, or a new conflict appears. `--no-cleanup` turns all three passes off.
+tree, the routed count falls, the via count fails to drop, or a new conflict appears.
+
+**Access after via removal (item 41).** If the shared budget is empty at the start of
+`cleanup second chance`, the router can use the reserve from item 39.
+Via removal can then open a channel to a pad.
+
+The `post-via recovery` phase uses only the remaining reserve after at least one via
+removal. It skips guided nets, plane fan-out and nets with more than one open connection.
+The exact search must complete the net without a new conflict.
+It does not move other nets. `--no-cleanup` disables cleanup, via reduction and this search.
+
+The parallel pass can propose two changes to different paths on the same net in one wave.
+Before the router accepts a second path without vias, it splits the current tree again at the proposed cut.
+The two endpoints must touch opposite components, in either order.
+If they do not, the router defers the change as a `wave_conflict`.
+This check protects branches without pads when an earlier change removes a junction.
+The [Glasgow trace](../bench/sweeps/2026-12-17_glasgow-transition/README.md) shows the two cuts.
+
+**Pad contacts on vias.** A path records only the layers where it enters and leaves a via.
+The router also checks the copper of each open pad against the via radius on each layer in the effective span.
+Only vias on the connected tree can add a pad contact.
+
+The serial and parallel cleanup checks keep these contacts when they remove vias.
+The connection count, pad reasons and `--explain-unrouted` use these contacts.
+The search and repair passes keep their original grid nodes.
 
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets

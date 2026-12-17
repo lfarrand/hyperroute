@@ -171,7 +171,7 @@ void GridRouter::restore_stamped(int net, NetState saved, const std::vector<std:
     for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
 }
 
-bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp) {
+int GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp) {
     Ctx& cx = ctx_[0];
     int improved = 0, vias_removed = 0;
     bool hit_budget = false;
@@ -348,7 +348,7 @@ bool GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
     if (improved > 0)
         note(res, "via-pair removal rerouted " + std::to_string(improved) + " stretches, removing " +
                       std::to_string(vias_removed) + " vias");
-    return hit_budget;
+    return vias_removed;
 }
 
 bool GridRouter::split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b,
@@ -2290,6 +2290,9 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
                 found_tree = true;
                 for (std::size_t k = 0; k < np; ++k)
                     if (!p.terms[k].empty() && find(static_cast<int>(k)) == root) joined[k] = 1;
+                if (std::find(joined.begin(), joined.end(), 0) != joined.end())
+                    for (std::size_t i = 0; i < nc; ++i)
+                        if (find(static_cast<int>(np + i)) == root) add_via_contacts(net, st.conns[i], joined);
             }
         }
         if (!found_tree) {
@@ -2643,6 +2646,18 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
         std::vector<int> accepted_attempt_indices;
     };
 
+    // Another change in this wave can move a junction or remove the last contact
+    // to a branch. The pad count alone cannot detect a branch without pads.
+    auto rejoins_current_tree = [&](const ViaTaskResult& r) {
+        std::vector<int> a, b;
+        if (r.repl_path.empty() || !split_stretch_fast(nullptr, r.net, r.ci, r.cut_a, r.cut_b, a, b)) return false;
+        const int first = r.repl_path.front(), last = r.repl_path.back();
+        auto contains = [](const std::vector<int>& nodes, int n) {
+            return std::binary_search(nodes.begin(), nodes.end(), n);
+        };
+        return (contains(a, first) && contains(b, last)) || (contains(b, first) && contains(a, last));
+    };
+
     auto record_ov = [&](const Ctx& cx, ViaTaskResult& out, int net, const char* mode, const char* outcome, int old_v,
                          int new_v, long long e0, long long c0, long long s0, bool accepted = false) {
         const long long srch = cx.searches - s0;
@@ -2941,9 +2956,7 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
                         }
                     } else if (r.single_stretch_0via && r.changes.size() == 1 && r.net >= 0 &&
                                !wave_whole_mod[static_cast<std::size_t>(r.net)] &&
-                               !wave_mod_ci.count({r.net, r.ci}) && r.ci >= 0 &&
-                               static_cast<std::size_t>(r.ci) < states_[r.net].conns.size() &&
-                               r.cut_b < states_[r.net].conns[static_cast<std::size_t>(r.ci)].nodes.size()) {
+                               !wave_mod_ci.count({r.net, r.ci}) && rejoins_current_tree(r)) {
                         // Same-net 0-via stretch fast-path merge (works for both full connections
                         // and sub-stretches because apply_stretch_nar replaces conns[ci] in place
                         // and appends split parts at the back without shifting other indices).
@@ -4491,11 +4504,11 @@ GridRouter::ScopedHistoryClear::~ScopedHistoryClear() {
     for (auto& c : self->ctx_) c.hcache_valid = false;
 }
 
-void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
+int GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
     // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
     // Plan item 66: skip through-via-only return-pair / layer-change rewrites when partial vias are
     // active so chosen per-transition padstacks and micro-via stack spacing stay intact.
-    if (partial_vias_active_ || out_of_time()) return;
+    if (partial_vias_active_ || out_of_time()) return 0;
     // Negotiation history is stale once all tracks are legally placed: high history on
     // formerly-congested free cells breaks A* guidance and inflates via costs in via reduction.
     // Temporarily clear non-zero entries (via the 8x8 block summary) and restore them on exit.
@@ -4514,12 +4527,13 @@ void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& 
     // multichannel_mixer after #112).
     const long long pair_limit = start_exp + std::min(budget, std::max(kViaPairWorkFloor, (budget * 45) / 100));
     phase("via pair removal");
-    remove_return_pairs(res, order, pair_limit);
-    if (out_of_time()) return;
+    int removed = remove_return_pairs(res, order, pair_limit);
+    if (out_of_time()) return removed;
     bool hit_budget = total_expansions() >= limit_exp;
     phase("layer-change reroute");
-    if (!hit_budget) reroute_layer_changes(res, order, limit_exp, hit_budget);
+    if (!hit_budget) removed += reroute_layer_changes(res, order, limit_exp, hit_budget);
     if (hit_budget) note(res, "via reduction stopped at its work budget");
+    return removed;
 }
 
 bool GridRouter::soft_via_reneg_preserves_nets(const std::vector<int>& order,

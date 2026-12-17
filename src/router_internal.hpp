@@ -3256,8 +3256,8 @@ private:
     // the result is deterministic. Via-pair removal and the elevated reroute are
     // reduce_layer_changes, after clean-up's second chance.
     void cleanup(RouteResult& res, const std::vector<int>& order);
-    // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
-    void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // Number of vias removed by pair removal and the elevated via-cost reroute.
+    int reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
     // RAII guard that temporarily saves and clears all non-zero negotiation history entries
     // via blk_nz_h_ and restores them on exit (shared by reduce_layer_changes and soft_via_renegotiate).
     struct ScopedHistoryClear {
@@ -3285,7 +3285,7 @@ private:
                           const Ctx* cx = nullptr) const;
     bool has_return_pair(int net) const;
     void restore_stamped(int net, NetState saved, const std::vector<std::pair<int, int>>& saved_c);
-    bool remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp);
+    int remove_return_pairs(RouteResult& res, const std::vector<int>& order, long long limit_exp);
     // Partition net's pads and connections (excluding skip_ci) into the two components joined by skip_ci.
     bool split_without_conn(int net, int skip_ci, std::vector<int>& comp_a, std::vector<int>& comp_b,
                             const Ctx* cx = nullptr) const;
@@ -3321,6 +3321,8 @@ public:
     ClearanceStorageStats clearance_storage_stats() const;
     // Tests only: prepare grid and stamp tables without routing, returning storage stats.
     bool prepare_for_test(RouteResult& res);
+    // The regression test supplies a tree before the parallel pass removes vias.
+    friend struct ViaReductionTest;
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
@@ -3391,12 +3393,13 @@ private:
     void export_result(RouteResult& res);
 
     // Why a net is incomplete: one (pad index, reason) per pad the routing doesn't join.
-    std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net) const;
+    std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net, const std::vector<uint8_t>& joined) const;
 
+    void add_via_contacts(int net, const Conn& c, std::vector<uint8_t>& joined) const;
     std::vector<uint8_t> joined_pads(int net) const;
 
     // Why a net is incomplete, pad by pad, grouped into one line per reason.
-    std::vector<std::string> unrouted_reasons(int net) const;
+    std::vector<std::string> unrouted_reasons(int net, const std::vector<uint8_t>& joined) const;
 
     // Failure diagnostics for incomplete nets (RouterOptions::explain_unrouted), run after
     // pull-tight so every path is searched and checked against the copper the board ends with.

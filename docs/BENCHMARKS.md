@@ -9,6 +9,41 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 172, Glasgow (17 December 2026)
+
+At `b4746063`, KiCad 10.0.9 found no new DRC violations on the 29 boards.
+The [eight demos](../bench/history/pc/0028_2026-12-17_pr-269-glasgow-via-contact-on-windows_b474606.json) kept **2,805 of 2,835 connections**.
+The [21 KRT boards](../bench/history/krt-boards/0021_2026-12-17_pr-269-glasgow-via-contact-on-krt-boards_b474606.json) reached **3,940 of 4,688 connections**.
+
+Three sessions changed from `krt-boards/0020`.
+Only `glasgow_revC` gained connections.
+KiCad now counts 745 of 811 connections, up from 743.
+The via at the bend keeps the In2.Cu track on the tree and connects U30-C10 on F.Cu.
+The [Glasgow results](../bench/sweeps/2026-12-17_glasgow-transition/README.md#result-after-item-41) account for all 66 open edges.
+
+The router used 221,876,514 expansions on Glasgow, a decrease of 23,226.
+Haasoscope used 8,796 more expansions and `ulx3s` used 1,877 more.
+Both boards kept their connection counts. No board lost connections or used more vias.
+The other 26 sessions and expansion counts match the previous records.
+
+All demo limits stay the same. The PC was in use. These records give no speed comparison.
+
+## Item 41, Step C10 (17 December 2026)
+
+The [default demo run](../bench/history/pc/0027_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-windows_35664b4.json)
+at `35664b4a` gave **2,805 of 2,835 connections** and no new KiCad 10.0.9 DRC violations.
+Five of eight demos are complete. The PC was in use. These results give no speed comparison.
+
+On `video`, the router connected `/TVG1` and `/CLKCDA` after via removal.
+Both `video` floors in `FULL_BASELINES` increase to 1,434 of 1,458.
+The [pad list and test procedure](../bench/sweeps/2026-12-17_c10-final-access/README.md)
+give the two changes and the remaining 30 open demo connections.
+
+The [KRT run](../bench/history/krt-boards/0020_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-krt-boards_35664b4.json)
+gave **3,938 of 4,688 connections**. Glasgow and OrangeCrab gained one connection each.
+Haasoscope and `ulx3s` gained two each. KiCad found no new DRC violations on any of the 29 boards.
+The [results](../bench/sweeps/2026-12-17_c10-final-access/README.md#all-29-boards) include the remaining difference on Glasgow.
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
@@ -265,7 +300,7 @@ Windows 11 Pro, AMD Clang `24.0.0git` Release `-O3 -ffp-contract=off`, ordinary 
 
 Combined at `pc/0026 + krt-boards/0019`: **`6,735 / 7,523`** (89.5%, `15/29` complete) in **`363.6 s`
 total router time** (`3.60×` faster than `1,307.4 s` in `pc/0021 + krt-boards/0014`) with **`0/29`
-new KiCad `10.0.9` DRC**. `FULL_BASELINES` is tied to default-settings `pc/0026`. Reopened PR `#179`
+new KiCad `10.0.9` DRC**. The 16 December gate used `pc/0026`. Reopened PR `#179`
 (`e11bff3e`, Step `S2`) also merged on 2026-12-16 per Lee's approval (`-89.7%` tree visits, `-92.4%`
 `dist_to_pad`, `-94.6%` FastDiv, `-99.95%` reallocs; byte-identical).
 
