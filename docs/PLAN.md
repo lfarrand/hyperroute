@@ -1206,7 +1206,7 @@ than a wave has items, take them in the order the wave lists them.
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
 2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
    **83** (`GPU1` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel after 81),
-   **84** (`GPU2` can screen synthetic multi-BGA boards now), and
+   **84** (`GPU2` synthetic screen complete, full routing and exclusive tests remain), and
    **5** when Lee's boards arrive (unblocking 17's `W5` and the real-board evaluation in 84).
 3. **Wave 3 (`v0.2` release gate):**
    **20** (`v0.2.0` release after the live plugin check in 7 and a green full gate and release dry run at the proposed tag commit).
@@ -7452,9 +7452,14 @@ the census/prototype is recorded cleanly as **NO-GO** with exclusive PC evidence
 
 **Status:** in progress
 
-**Review note (2026-12-16, `main` = `d59a3ce9`).** `gpu_bga_escape` is used only by its own source and test. This section allows synthetic multi-BGA boards and the table gives no dependency on item 5, so a synthetic Phase 2 screen does not wait for Lee's boards; [NEXT_STEPS.md](NEXT_STEPS.md) lists `W4` among Step `GPU2`'s needs for the real boards.
+**Progress (2026-12-17, Step `GPU2`).** PR #243 added the CPU library.
+The [synthetic Phase 2 screen](../bench/sweeps/2026-12-17_gpu2-synthetic/README.md) used the RX 9070 XT with `KR_GPU2_SCREEN=ON`.
+The CPU checked every HIP score. Copper and layer assignments matched at 1 and 16 threads with and without HIP.
+KiCad 10.0.9 found zero new errors and zero opens on each 300-net board.
+The 5,000-net carrier passed all 10,000 escape checks and all layer assignments. Its exits still need connections between arrays.
 
-**Progress (2026-12-16, PR `#243` `6dce7a0a`, Step `GPU2`):** Phase 1 (CPU-authoritative batched BGA escape `CERT` & multi-layer assignment `GAP-LA` library) is merged. Remaining: Phase 2 RX 9070 XT advisory kernel evaluation on multi-BGA carrier boards awaiting item 5 (`W4`).
+The production router does not call these kernels. The full routing comparison needs exclusive Step M2 tests.
+The real carriers still need item 5 (`W4`). The screen gives no speed result or go/no-go decision.
 
 **Why.** Future 8–16-layer multi-BGA server and FPGA carrier boards (`>= 5,000` nets, after item 55's
 directional escape lanes and Lee's larger boards in item 5) spend large macro-level combinatorial
