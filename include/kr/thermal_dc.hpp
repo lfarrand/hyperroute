@@ -20,6 +20,7 @@
 //    dependence, producing byte-identical outputs across runs and thread counts.
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -244,6 +245,12 @@ struct ThermalDcOptions {
 
     // Whether solve_coupled_thermal_dc also runs find_current_bottleneck per active net.
     bool compute_bottlenecks = true;
+
+    // These options leave the grid limit and the default Jacobi method intact.
+    bool geometric_multigrid = false;
+    bool project_diagonal_tracks = false;
+    // The solver checks this function before assembly and at each PCG iteration.
+    std::function<bool()> cancelled;
 };
 
 // ---------------------------------------------------------------------------
@@ -299,7 +306,8 @@ struct DcNetSolveResult {
     bool max_j_in_via = false;
 
     int pcg_iters = 0;
-    double pcg_rel_residual = 0.0;
+    double pcg_rel_residual = 0.0;  // True norm of b - Ax relative to b.
+    int multigrid_levels = 0;
     int active_cells = 0;
 
     std::vector<DcPadResult> pads;
@@ -329,7 +337,8 @@ struct ThermalSolveResult {
     double energy_balance_rel_err = 0.0;
 
     int pcg_iters = 0;
-    double pcg_rel_residual = 0.0;
+    double pcg_rel_residual = 0.0;  // True norm of b - Ax relative to b.
+    int multigrid_levels = 0;
 
     // Full L * nx * ny grid indexed as (layer * ny + iy) * nx + ix.
     std::vector<double> cell_temp_c;
