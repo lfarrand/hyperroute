@@ -12,6 +12,13 @@ Neither router executable contains the GPU screen functions.
 Only the PE timestamp and checksum changed when I built the candidate again at `42636357`.
 All comparisons use the original two executables.
 
+The merge at `decc798a` includes the solver and placement changes for item 96 at `f76b85bc`.
+I made a separate Release build for the checks after this merge.
+The build changed five object files for placement, the solvers and the CLI.
+The other 55 core object files matched the build at `42636357`.
+These files include the router and the clearance calculation.
+The default board comparisons do not use the placement or thermal options.
+
 ## Comparison of the default routes
 
 The [comparison](comparison.json) contains the completed pairs. The full set has 29 boards.
@@ -53,9 +60,14 @@ Both live cases for the held-out boards also passed with the KiCad Python module
 ## Test selection and coverage
 
 The first selection passed 1,016 CTest cases. It excluded nine Python groups.
-It included two native via cases and a visual report case that can run KiCad outside the router lock.
-I excluded those results and seven other cases with optional live checks.
-This leaves 1,006 cases in the first selection. The separate list for the router lock has 19 entries.
+It included two native via cases and the visual report, which can run KiCad outside the router lock.
+I excluded those results and kept the original logs.
+
+At `decc798a` I separated all 24 entries that can use KiCad.
+I used `ctest --tests-from-file` with separate lists for the other 986 C++ cases and 29 Python groups.
+All 1,015 entries passed. The separate check of the CLI, clearance, golden sessions, placement and solvers passed 4,746 assertions in 147 cases.
+GCC reported `-Wstringop-overread` in the rule engine in both builds.
+It also reported `-Wstringop-overflow` in the unchanged search memo tests.
 
 The focused run included the new zone case and the golden sessions.
 All 25 cases passed 343 assertions.
