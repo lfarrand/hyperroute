@@ -284,6 +284,7 @@ The `run` counts exclude skips.
 I also ran 158 tests with KiCad Python and the full path to the router in `KR_ROUTER`. All passed without skips.
 The two tests from `test_tools.py` checked the hollow keepout and the export and routing of the ecc83 demo.
 For the other files, I used `python tests/python/test_NAME.py -v`.
+
 The route preview and pad checks used the isolated IPC package with `KR_REQUIRE_LIVE=1`.
 These results overlap the CTest cases. They do not cover every skip.
 The plugin and incremental tests that need the Linux demo paths still need a check on Linux.
@@ -310,3 +311,21 @@ The ten Python CTest suites ran 458 tests and skipped 16. These include the nati
 The four additional groups with KiCad Python ran 67 tests without skips.
 They covered the two live cases in `test_tools.py`, the connectivity scores, the comparison of scores and the gap report.
 The local regression check passed on the five small demos and three synthetic rule variants.
+
+The [test groups](c10-groups.jsonl) give the commit and log hash for each group.
+All commits have the same source, headers, tools and tests as `74ff21a5`.
+The `on` runs use `tools/bench.py` with `--pour-layer-cost`. The `default` runs use the same DSNs without that option.
+
+All 29 DSN bodies and sessions match the C10 reference hashes.
+For each board, the default session matches the `on` session.
+The three sets also have the same expansion counts and via counts.
+All ten cases with recovery after via removal match the C10 search counts and expansion counts for that phase.
+
+| Suite | Connections that KiCad confirmed | Vias | Expansions | New DRC violations |
+|---|---:|---:|---:|---:|
+| 8 demos | 2,805/2,835 | 1,465 | 1,305,287,321 | 0 |
+| 21 KRT boards | 3,938/4,688 | 1,724 | 3,803,842,233 | 0 |
+
+No board lost a connection or had a class width error.
+The local full check passed against the new demo limits. The eight checks with `tools/determinism.py` also passed.
+The eight additional connections since the first test came from C10. The standard harness removes the pours.
