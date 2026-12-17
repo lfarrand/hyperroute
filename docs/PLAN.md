@@ -7663,7 +7663,8 @@ and a green release dry run confirming the IPC plugin zip imports `connectivity_
 **2026-12-17.** [PR #270](https://github.com/lfarrand/hyperroute/pull/270) implements the five changes and checks the MC8 masks.
 The [benchmark guide](BENCHMARKS.md#pc-timing-protocol) gives the commands and the limits of the checks.
 The Python tests simulate power and clock failures on the shared PC.
-The coverage gate and merge remain open.
+The [local tests](../bench/sweeps/2026-12-17_item89-harness/README.md) covered 90.10% of the changed Python modules.
+The CI coverage gate and merge remain open.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Six places in five tools still import `pcbnew`: `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/kicad_roundtrip.py`, `tools/paired_bench.py` and `tools/rule_corpus.py` (twice). Item 136 lists which of them a run on KiCad 11 reaches.
 
