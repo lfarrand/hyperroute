@@ -15,6 +15,7 @@
 #include <iomanip>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <unordered_map>
 
 #include "kr/audit_report.hpp"
@@ -40,6 +41,7 @@
 #include "existing.hpp"
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
+#include "pour_cost.hpp"
 
 namespace fs = std::filesystem;
 
@@ -119,6 +121,8 @@ Options:
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
+  --pour-layer-cost      set the track cost to 3 on inner layers with at least 80% pour cover
+                         (manual costs take priority). A report can require a second route.
   --net-layers SPEC      per-net/class allowed copper layers PATTERN:L1,L2,... (repeatable,
                          e.g. CLK*:F.Cu,B.Cu or class:RF:F.Cu)
   --keep-away SPEC       symmetric pairwise keep-away GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]
@@ -634,6 +638,89 @@ std::string json_str(const std::string& s) {
             o << c;
     }
     o << '"';
+    return o.str();
+}
+
+struct TrackLengths {
+    std::vector<double> layer;
+    double inner = 0, total = 0;
+
+    TrackLengths(const RouteResult& result, std::size_t n) : layer(n) {
+        for (const auto& net : result.nets)
+            for (const auto& wire : net.wires)
+                for (std::size_t i = 1; i < wire.pts.size(); ++i)
+                    layer.at(wire.layer) += norm(wire.pts[i] - wire.pts[i - 1]);
+        for (std::size_t l = 0; l < n; ++l) {
+            total += layer[l];
+            if (l > 0 && l + 1 < n) inner += layer[l];
+        }
+    }
+};
+
+std::string pour_cost_json(const Board& board, const std::vector<double>& cover, const RouterOptions& opt,
+                           const RouteResult& result, const RoutingPlan* plan) {
+    const auto n = board.layers.size();
+    auto costs = [&](const RouterOptions& options) {
+        auto values = detail::PolicyContext::build(board, options).layer_cost_scale;
+        values.resize(n, 1.0);
+        return values;
+    };
+    const auto effective = costs(opt);
+    const TrackLengths after(result, n);
+    RouterOptions reference = opt;
+    reference.poured_inner_layers = 0;
+    std::optional<TrackLengths> before;
+    std::string source;
+    if (result.stopped_early) {
+        source = "stopped";
+    } else if (!opt.poured_inner_layers || effective == costs(reference)) {
+        source = "same_costs";
+        before = after;
+    } else if (opt.time_limit_s > 0 || opt.checkpoint) {
+        source = "time_limit_or_checkpoint";
+    } else {
+        // Measure the same job without the automatic cost. Only the requested
+        // route can update the live view, progress stream or session.
+        reference.live_view = nullptr;
+        reference.progress = {};
+        reference.log = {};
+        reference.watchdog_log = {};
+        RouteResult base;
+        if (plan) {
+            RoutingPlanRunnerOptions runner;
+            runner.base_options = reference;
+            if (reference.threads > 0) runner.threads_override = reference.threads;
+            auto run = RoutingPlanRunner(std::move(runner)).run(board, *plan);
+            if (!run.validation_errors.empty()) throw std::runtime_error(run.validation_errors.front().format());
+            base = std::move(run.result);
+        } else {
+            base = route_board(board, reference);
+        }
+        source = base.stopped_early ? "stopped" : "route_without_pour_cost";
+        if (!base.stopped_early) before.emplace(base, n);
+    }
+    std::ostringstream o;
+    o << std::setprecision(15);
+    auto share = [&](double length, double total) {
+        if (total > 0) o << length / total;
+        else o << "null";
+    };
+    o << "{\"reference\": " << json_str(source) << ", \"inner_share_before\": ";
+    share(before ? before->inner : 0, before ? before->total : 0);
+    o << ", \"inner_share_after\": ";
+    share(after.inner, after.total);
+    o << ", \"layers\": [";
+    for (std::size_t l = 0; l < n; ++l) {
+        o << (l ? ", " : "") << "{\"layer\": " << json_str(board.layers[l].name) << ", \"cover\": ";
+        if (cover.empty()) o << "null";
+        else o << cover[l];
+        o << ", \"cost\": " << effective[l] << ", \"share_before\": ";
+        share(before ? before->layer[l] : 0, before ? before->total : 0);
+        o << ", \"share_after\": ";
+        share(after.layer[l], after.total);
+        o << "}";
+    }
+    o << "]}";
     return o.str();
 }
 
@@ -1436,8 +1523,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool strict_sizes_set = false;
     bool fab_tier_set = false;
     bool policy_flag_set = false;
+    bool pour_layer_cost = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a == "--pour-layer-cost") {
+            pour_layer_cost = true;
+            continue;
+        }
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
         auto need = [&](double& dst, double lo, double hi) -> bool {
             if (i + 1 >= args.size() || !to_double(args[i + 1], dst)) {
@@ -2936,6 +3028,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitError;
     }
     for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
+    std::vector<double> cover;
+    if (pour_layer_cost) {
+        try {
+            cover = detail::pour_cover(board, pcb_in_doc ? &*pcb_in_doc : nullptr);
+        } catch (const std::exception& e) {
+            err << "error: cannot measure pour cover: " << e.what() << "\n";
+            return kExitError;
+        }
+        if (cover.empty()) err << "warning: the board has no measurable area for --pour-layer-cost\n";
+        for (std::size_t l = 1; l + 1 < cover.size() && l < 64; ++l)
+            if (cover[l] >= 0.8) opt.poured_inner_layers |= uint64_t{1} << l;
+    }
     if (opt.obstacle_zones && pcb_in_doc && board.planes.empty()) {
         for (const KiCadZone& kz : pcb_in_doc->zones) {
             if (kz.is_keepout || kz.outline_um.size() < 3) continue;
@@ -3676,6 +3780,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     if (!report.empty()) {
+        // The reference route can replace the last allocation statistics.
+        const auto pages = large_pages_json(res.large_pages, page_diag);
+        std::string pour_json;
+        if (pour_layer_cost) {
+            try {
+                pour_json = pour_cost_json(board, cover, route_opt, res, use_plan_runner ? &*active_plan_to_run : nullptr);
+            } catch (const std::exception& e) {
+                err << "error: cannot compare pour costs: " << e.what() << "\n";
+                return kExitError;
+            }
+        }
         std::ofstream r(report);
         if (!r) {
             err << "error: cannot write report '" << report << "'\n";
@@ -3699,9 +3814,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
-          << ",\n  \"large_pages\": " << large_pages_json(res.large_pages, page_diag)
+          << ",\n  \"large_pages\": " << pages
           << ",\n  \"scratch_tiles\": " << scratch_tiles_json(res.scratch_tiles)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit);
+        if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
         if (res.power_planes.enabled)

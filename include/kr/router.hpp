@@ -395,6 +395,7 @@ struct RouterOptions {
     // All off/empty by default so default routing stays 100% bit-identical ([golden]).
     const DruRuleEngine* dru_engine = nullptr;               // non-owning compiled DRU engine
     std::vector<LayerCostOverride> layer_cost_multipliers;   // per-layer routing cost multipliers (finite > 0)
+    std::uint64_t poured_inner_layers = 0;                    // inner layers with at least 80% input pour cover
     std::vector<NetLayerRestriction> net_layer_restrictions; // per-net/class allowed copper layer restrictions
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
