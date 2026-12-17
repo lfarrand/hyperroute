@@ -1902,10 +1902,12 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             seg.top_level_index = idx;
             seg.byte_start = item.byte_start;
             seg.byte_end = item.byte_end;
-            if (const auto* st = item.find("start"); st && st->size() >= 3) {
+            const auto* st = item.find("start");
+            const auto* en = item.find("end");
+            if (st && st->size() >= 3) {
                 seg.start_um = {st->number_at(1) * 1000.0, st->number_at(2) * 1000.0};
             }
-            if (const auto* en = item.find("end"); en && en->size() >= 3) {
+            if (en && en->size() >= 3) {
                 seg.end_um = {en->number_at(1) * 1000.0, en->number_at(2) * 1000.0};
             }
             if (const auto* w = item.find("width"); w && w->size() >= 2) {
@@ -1921,7 +1923,7 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             ensure_net(seg.net_id, seg.net_name);
             if (h == "arc") {
                 const auto* mid = item.find("mid");
-                if (!mid || mid->size() < 3 || !item.find("start") || !item.find("end") ||
+                if (!st || st->size() < 3 || !mid || mid->size() < 3 || !en || en->size() < 3 ||
                     seg.layer.empty() || !(seg.width_um > 0.0)) {
                     throw std::invalid_argument("incomplete KiCad copper arc");
                 }

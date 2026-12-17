@@ -439,6 +439,22 @@ TEST_CASE("Lossless write_with_edits preserves CRLF and unrelated bytes verbatim
     CHECK_THROWS_AS(pcb.write_with_edits(bad2), std::invalid_argument);
 }
 
+TEST_CASE("A copper arc needs two coordinates at each point", "[kicad_pcb][item90]") {
+    auto parse = [](const std::string& points) {
+        return read_kicad_pcb("(kicad_pcb (arc " + points + " (width 0.2) (layer \"F.Cu\") (net \"1\")))");
+    };
+    CHECK_THROWS_AS(parse("(start 2) (mid 1 1) (end 2 0)"), std::invalid_argument);
+    CHECK_THROWS_AS(parse("(start 0 0) (mid 1) (end 2 0)"), std::invalid_argument);
+    CHECK_THROWS_AS(parse("(start 0 0) (mid 1 1) (end)"), std::invalid_argument);
+    const auto pcb = parse("(start 0 0) (mid 1 1) (end 2 0)");
+    REQUIRE(pcb.arcs.size() == 1);
+    CHECK(pcb.arcs.front().net_name == "1");
+    CHECK(pcb.arcs.front().length_um() == Approx(1000 * std::acos(-1.0)));
+    const auto flat = parse("(start 0 0) (mid 1 0) (end 2 0)");
+    CHECK(flat.arcs.front().length_um() == 2000.0);
+    CHECK(flat.arcs.front().chords().size() == 1);
+}
+
 TEST_CASE("Native copper arcs retain handedness, metadata and unrelated raw bytes", "[kicad_pcb][item90]") {
     const std::string raw = R"pcb((kicad_pcb (version 20240108)
     (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
