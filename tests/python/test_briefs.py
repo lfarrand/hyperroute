@@ -311,9 +311,7 @@ def order_steps(text):
 
 
 def wave_problems(text):
-    """Items the order of work places in an earlier step than an item they depend on. Two items
-    of one step may depend on each other's merge ("as each one's dependencies merge"); an item
-    outside the numbered list, or done, holds nothing back."""
+    """Reject dependencies on later steps and cycles within a step. Allow chains in one step."""
     steps = order_steps(text)
     if steps is None:
         return ["the plan has no 'Order of work' section"]
@@ -322,11 +320,28 @@ def wave_problems(text):
         for n in items:
             step_of.setdefault(n, k)
     problems = []
-    for n, deps in sorted(table_depends(text).items()):
+    dependencies = table_depends(text)
+    for n, deps in sorted(dependencies.items()):
         for d in sorted(deps):
             if n in step_of and d in step_of and step_of[d] > step_of[n]:
                 problems.append("item %d is in step %d of the order of work, before item %d (step %d), which it depends on"
                                 % (n, step_of[n] + 1, d, step_of[d] + 1))
+    for k in range(len(steps)):
+        wave = {n for n in step_of if step_of[n] == k}
+        # An item is in a cycle only if a path leads back to that item.
+        cyclic = []
+        for n in sorted(wave):
+            pending = dependencies.get(n, set()) & wave
+            seen = set()
+            while pending:
+                d = pending.pop()
+                if d == n:
+                    cyclic.append(n)
+                    break
+                seen.add(d)
+                pending.update((dependencies.get(d, set()) & wave) - seen)
+        if cyclic:
+            problems.append("dependency cycle in step %d for items %s" % (k + 1, cyclic))
     return problems
 
 
@@ -911,6 +926,16 @@ class Parsers(unittest.TestCase):
         self.assertEqual(wave_problems(self.WAVES.replace("**2**.", "**2**, **3**, **4**.").replace("**3**,\n", "\n").replace("line **4**", "line")), [])
         # an item named twice counts where it first stands
         self.assertEqual(wave_problems(self.WAVES.replace("line **4**", "line **4** **2**")), [])
+
+    def test_cycles_in_one_wave(self):
+        chain = self.WAVES.replace("**2**.\n2. **Wave 2:**", "**2**,")
+        self.assertEqual(order_steps(chain), [[2, 3, 4]])
+        self.assertEqual(wave_problems(chain), [])
+        # Item 4 depends on the pair. Only items 2 and 3 form the cycle.
+        for dep, cycle in [(2, [2]), (3, [2, 3]), (4, [2, 3, 4])]:
+            with self.subTest(dep=dep):
+                loop = chain.replace("second | 1", "second | 1, %d" % dep)
+                self.assertEqual(wave_problems(loop), ["dependency cycle in step 1 for items %s" % cycle])
 
     LANES = ("### Dependency graph\n```mermaid\nflowchart LR\n"
              "  subgraph study [Study]\n    i2[2 second]\n  end\n"
