@@ -541,3 +541,67 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
+
+### Check limits for a net
+
+Supply a UTF-8 JSON file with `--net-bounds`. Use `--pcb-in` for the native board.
+For a check after routing, add the same options to the DSN command.
+
+```bash
+hyperroute --pcb-in stage.kicad_pcb --net-bounds limits.json --audit-json audit.json --report-html audit.html
+```
+
+This example uses synthetic limits for two nets of a power stage.
+Use the limits from your design.
+
+```json
+{
+  "schema_version": 1,
+  "nets": {
+    "SW":  {"max_area_mm2": 2, "max_length_mm": 6, "min_width_mm": 0.5},
+    "VIN": {"min_width_mm": 1}
+  }
+}
+```
+
+Use exactly these two top-level keys. Specify one or more nets.
+Use the exact net name, with the same case as on the board.
+Each net needs at least one of the three limits.
+
+Each limit must be a finite positive number. A value at the limit passes.
+The reader rejects duplicate or unknown keys, empty names, control characters and extra text.
+
+The audit does not round the limits or add a tolerance.
+For coordinates on the KiCad grid, it subtracts the endpoints in nanometers.
+It keeps fractional coordinates between grid points and does not round diagonal lengths to whole nanometers.
+For an unchanged track, it reads the width in millimeters from the board file.
+
+| Limit | Measurement |
+| --- | --- |
+| `max_area_mm2` | The audit adds the area of routed tracks and via lands on each copper layer. It counts overlaps once per layer. It excludes the pad outlines of this net and the via holes. It rounds the result to the nearest 0.000000001 mm². |
+| `max_length_mm` | The audit adds the full centerline length of each track, in mm. This includes branches, duplicate tracks and the parts under pads. It excludes vertical travel through vias. |
+| `min_width_mm` | The audit finds the largest track width that permits a path between all pads. Each track on the path must have at least this width. A narrow stub or an alternative narrow path does not reduce the result. |
+
+The reference `pad_gap_tree_mm` gives the shortest tree length between pad outlines.
+Each edge uses the shortest gap in the board plane, independent of the layer.
+The length limit applies to the full track length. The reference helps you select that limit.
+
+Tracks must touch on the same layer. Plated holes connect their copper layers.
+Pads and vias do not set a track width. Zones, teardrops and graphics do not contribute to these measurements.
+The check does not assess current capacity.
+
+The audit fails the net if its pads are disconnected. In this case, the path width is zero.
+If only pads and vias connect the pads, the audit cannot give a track width.
+An unknown net, fewer than two pads, invalid geometry or a routed arc prevents a measurement.
+The audit accepts rectangular, circular, oval and roundrect pads, round drills and vias with a uniform pad stack.
+It refuses custom pad stacks, chamfered pads, backdrills and vias that omit unused lands.
+
+Read `net_bounds` in the audit JSON or **Net bounds** in the HTML report.
+Each net has a result and a reason if the audit cannot verify the path or geometry.
+Each limit has a measured value, a permitted value and a result.
+An unavailable value appears as `null` in JSON and fails that check.
+Check the result for the **net** even when all its upper limits pass.
+
+The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
+An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
+Without `--net-bounds`, the reports omit this section.

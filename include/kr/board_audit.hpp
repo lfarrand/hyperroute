@@ -26,6 +26,7 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
 
 namespace kr {
@@ -506,6 +507,7 @@ struct BoardAuditOptions {
     SiAuditOptions si;
     HygieneAuditOptions hygiene;
     std::optional<BoardVerdictInput> verdict_input;
+    NetBoundsMap net_bounds;
 };
 
 struct BoardAuditReport {
@@ -516,6 +518,7 @@ struct BoardAuditReport {
     HygieneAuditReport hygiene;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
+    NetBoundsReport net_bounds;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
