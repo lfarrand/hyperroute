@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 
 import ab_bench  # noqa: E402
 import bench  # noqa: E402
+import benchmark_graph  # noqa: E402
 import bench_history as bh  # noqa: E402
 import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
@@ -401,10 +402,11 @@ class RunPipeline(unittest.TestCase):
     """kicad_roundtrip.run with KiCad stubbed out: which router outcomes get scored."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(prefix="router test ")
         d = self.tmp.name
-        self.script = os.path.join(d, "fake_router.py")
-        with open(self.script, "w") as f:
+        script = os.path.join(d, "fake_router.py")
+        self.router = f"{kr.quote_arg(sys.executable)} {kr.quote_arg(script)}"
+        with open(script, "w") as f:
             f.write(FAKE_ROUTER)
         self.saved = {n: getattr(kr, n) for n in ("prepare", "drc", "import_ses", "copper_stats", "project_rules",
                                                   "unconnected_count", "connection_counts", "finish_routed_board",
@@ -456,7 +458,7 @@ class RunPipeline(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_mode(self, mode, timeout=None, keep_pours=False, refill=None):
-        router = f"{sys.executable} {self.script} {{dsn}} {{ses}} {mode}"
+        router = f"{self.router} {{dsn}} {{ses}} {mode}"
         return kr.run("/boards/b.kicad_pcb", self.out, router, [], keep_pours=keep_pours,
                       route_timeout=timeout, refill=refill)
 
@@ -480,7 +482,7 @@ class RunPipeline(unittest.TestCase):
     def test_paired_board_template_keeps_all_three_refill_modes(self):
         import paired_bench as pb
 
-        template = f"{sys.executable} {self.script} {{pcb}} {{pcb_out}} ok"
+        template = f"{self.router} {{pcb}} {{pcb_out}} ok"
         board = dict(board="b", dsn_path="b.dsn", pcb_path="/boards/b.kicad_pcb",
                      derived_project_rules=[], explicit_rule_args=[])
         cfg = dict(pb.prepare_arm_configs([("template", template, [])])[0], arm_key="template")
@@ -589,7 +591,8 @@ class RunPipeline(unittest.TestCase):
         script = os.path.join(self.tmp.name, "board_router.py")
         with open(script, "w") as f:
             f.write("import shutil, sys\nopen(sys.argv[2], 'w').write('(kicad_pcb)')\n")
-        r = kr.run("/boards/b.kicad_pcb", self.out, f"{sys.executable} {script} {{pcb}} {{pcb_out}}", [])
+        template = f"{kr.quote_arg(sys.executable)} {kr.quote_arg(script)} {{pcb}} {{pcb_out}}"
+        r = kr.run("/boards/b.kicad_pcb", self.out, template, [])
         self.assertEqual(r["router_kind"], "template-pcb")
         self.assertEqual(r["score"]["routed"], 7)
         self.assertIn(("b.routed.kicad_pcb", True), self.refills)  # its own pours are refilled
@@ -624,6 +627,74 @@ class RunPipeline(unittest.TestCase):
             f.write("(old session)")
         r = self.run_mode("fail")
         self.assertIn("error", r)
+
+
+class BenchmarkGraph(unittest.TestCase):
+    def setUp(self):
+        self.boards = ["a", "b"]
+        self.rows = [dict(board=b, label=r, score=kr.score(10, 0, 1), route_seconds=2.5,
+                          copper=dict(vias=4, tracks=15), new_violations=[])
+                     for r in ("hyperroute", "krt") for b in self.boards]
+
+    def summary(self):
+        return benchmark_graph.summarize(self.boards, self.rows)
+
+    def test_partial_coverage_never_looks_like_a_fast_clean_run(self):
+        self.rows[-1] = dict(label="krt", board="b", error="timeout", route_seconds=1200)
+        self.rows[2]["new_violations"] = ["clearance", "clearance"]
+        result = self.summary()
+        self.assertEqual(result["hyperroute"].seconds, 5)
+        self.assertEqual(result["hyperroute"].clean, 2)
+        krt = result["krt"]
+        self.assertEqual((krt.scored, krt.timeouts, krt.clean, krt.errors), (1, 1, 0, 2))
+        self.assertEqual((krt.routed, krt.total, krt.vias, krt.tracks), (10, 20, 4, 15))
+        self.assertEqual(krt.seconds, 1202.5)
+        self.assertEqual(result["freerouting"].scored, 0)
+        self.assertIsNone(result["freerouting"].seconds)
+        self.rows[-1].update(error="no result: its run did not reach this board", route_seconds=0)
+        self.assertIsNone(self.summary()["krt"].seconds)
+        self.rows[2]["router_version"] = "version 1"
+        self.rows[3]["router_version"] = "version 2"
+        with self.assertRaisesRegex(ValueError, "Mixed versions"):
+            self.summary()
+
+    def test_keep_a_scored_timeout_and_flag_it(self):
+        self.rows[-1].update(timed_out=True, route_seconds=1200, score=kr.score(10, 4, 1))
+        krt = self.summary()["krt"]
+        self.assertEqual((krt.scored, krt.timeouts, krt.clean, krt.routed), (2, 1, 1, 16))
+        self.assertEqual(krt.seconds, 1202.5)
+
+    def test_require_the_same_boards_and_a_valid_reference(self):
+        for field in (dict(board="other"), dict(score=kr.score(11, 0, 1)),
+                      dict(score=kr.score(10, 0, 2)), dict(route_seconds=float("nan")),
+                      dict(new_violations=None), dict(label="hyperroute")):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                benchmark_graph.summarize(self.boards, self.rows[:-1] + [dict(self.rows[-1], **field)])
+        for rows in (self.rows[1:], self.rows[:2], self.rows + self.rows[:1]):
+            with self.assertRaises(ValueError):
+                benchmark_graph.summarize(self.boards, rows)
+
+    def test_build_both_suites_from_merged_files(self):
+        import xml.etree.ElementTree as ET
+        self.assertEqual(list(benchmark_graph.NAMES), ["hyperroute", *orr.ROUTERS])
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for suite, boards in benchmark_graph.suites().items():
+                rows = [dict(self.rows[0], label=router, board=b, router_version="<script>|[url](x)")
+                        for router in ("hyperroute", "krt") for b in boards]
+                (folder / f"benchmark-{suite}.json").write_text(json.dumps(rows), encoding="utf-8")
+            benchmark_graph.build(folder, folder / "chart", "a" * 40, "lfarrand/hyperroute", 123)
+            svg = (folder / "chart/summary.svg").read_text(encoding="utf-8")
+            table = (folder / "chart/README.md").read_text(encoding="utf-8")
+            ET.fromstring(svg)
+            self.assertIn("80/80", svg)
+            self.assertIn("210/210", svg)
+            self.assertIn("HyperRoute", svg)
+            self.assertIn("No result", svg)
+            self.assertIn("actions/runs/123", table)
+            self.assertIn("aaaaaaaa", table)
+            self.assertNotIn("<script>", table + svg)
+            self.assertNotIn("[url]", table + svg)
 
 
 class Table(unittest.TestCase):
@@ -1273,8 +1344,13 @@ class ProcessTree(unittest.TestCase):
                 self.assertEqual(answer, b"", "grandchild answered after interrupted startup")
 
     def test_timeout_with_exited_launcher_and_inherited_pipe(self):
-        # Wait for both facts that trigger the race before starting the real timeout:
-        # the launcher is gone and its grandchild is alive with a copy of stderr.
+        self.check_grandchild_timeout(launcher_exits=True)
+
+    def test_timeout_kills_grandchildren(self):
+        self.check_grandchild_timeout(launcher_exits=False)
+
+    def check_grandchild_timeout(self, launcher_exits):
+        # Start the timeout only after the grandchild signals that it has the pipe.
         for runner in (bench.run_tree, ab_bench.run_process):
             with self.subTest(runner=runner), socket.socket() as listener, contextlib.ExitStack() as stack:
                 listener.bind(("127.0.0.1", 0))
@@ -1292,19 +1368,24 @@ class ProcessTree(unittest.TestCase):
                     "s.sendall(b'A')\n"
                 )
                 child = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {grandchild!r}])"
+                if not launcher_exits:
+                    child += ".wait()"
                 communicate = subprocess.Popen.communicate
                 peer = None
 
-                def after_exit(proc, *args, **kwargs):
+                def after_ready(proc, *args, **kwargs):
                     nonlocal peer
                     if peer is None:
                         peer = stack.enter_context(listener.accept()[0])
                         peer.settimeout(8)
                         self.assertEqual(peer.recv(1), b"R")
-                        self.assertEqual(proc.wait(timeout=8), 0)
+                        if launcher_exits:
+                            self.assertEqual(proc.wait(timeout=8), 0)
+                        else:
+                            self.assertIsNone(proc.poll())
                     return communicate(proc, *args, **kwargs)
 
-                with mock.patch.object(subprocess.Popen, "communicate", after_exit):
+                with mock.patch.object(subprocess.Popen, "communicate", after_ready):
                     start = time.monotonic()
                     result = runner([sys.executable, "-c", child], timeout=1)
                 self.assertIsNone(result[0])
@@ -1318,19 +1399,6 @@ class ProcessTree(unittest.TestCase):
                     answer = b""
                 self.assertEqual(answer, b"", "grandchild answered after the timeout")
                 self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
-
-    def test_timeout_kills_grandchildren(self):
-        with tempfile.TemporaryDirectory() as d:
-            marker = os.path.join(d, "alive")
-            # child spawns a grandchild that would write the marker after 3 s
-            grandchild = f"import time; time.sleep(3); open({marker!r}, 'w').close()"
-            child = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {grandchild!r}]); time.sleep(30)"
-            t0 = time.time()
-            code, _, _ = bench.run_tree([sys.executable, "-c", child], timeout=1)
-            self.assertIsNone(code)
-            self.assertLess(time.time() - t0, 10)
-            time.sleep(4)
-            self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
 
     @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_a_group_that_cannot_be_signalled_is_treated_as_gone(self):

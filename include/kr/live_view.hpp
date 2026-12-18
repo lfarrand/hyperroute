@@ -15,8 +15,10 @@
 // 100% byte-identical with or without --live.
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -79,6 +81,9 @@ public:
     static constexpr int kDefaultClientTimeoutMs = 2000;
 
     LiveViewServer();
+    // Supply a clock for the absolute client deadlines in loopback tests.
+    using ClientClock = std::function<std::chrono::steady_clock::time_point()>;
+    explicit LiveViewServer(ClientClock clock);
     ~LiveViewServer();
     LiveViewServer(const LiveViewServer&) = delete;
     LiveViewServer& operator=(const LiveViewServer&) = delete;
@@ -142,6 +147,7 @@ private:
     std::atomic<bool> done_delivered_{false};
     std::atomic<std::int64_t> last_client_poll_ms_{0};
     std::atomic<int> client_timeout_ms_{kDefaultClientTimeoutMs};
+    const ClientClock client_now_;
     int bound_port_ = 0;
     std::intptr_t listen_fd_ = -1;
     std::thread worker_;

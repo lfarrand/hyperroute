@@ -169,6 +169,25 @@ class ThisRepository(unittest.TestCase):
         self.assertNotIn("secrets.", body)
         self.assertNotIn("GITHUB_TOKEN", body)
 
+    def test_benchmark_chart_only_publishes_the_table_jobs_artifact_on_main(self):
+        body = code(self.texts["benchmark.yml"])
+        readonly, publish = body.split("\n  publish:\n")
+        self.assertIn("queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}", readonly)
+        self.assertNotIn("contents: write", readonly)
+        self.assertNotIn("github.token", readonly)
+        self.assertIn("python3 tools/benchmark_graph.py", readonly)
+        self.assertIn("chart: ${{ steps.chart.outputs.artifact-id }}", readonly)
+        self.assertIn("needs: table", publish)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
+        self.assertIn("needs.table.result == 'success'", publish)
+        self.assertIn("artifact-ids: ${{ needs.table.outputs.chart }}", publish)
+        self.assertIn("contents: write", publish)
+        self.assertNotIn("checkout@", publish)
+        self.assertIn("ref=refs/heads/benchmark-results", publish)
+        self.assertIn("git add -- summary.svg README.md", publish)
+        self.assertIn('git push origin "HEAD:$ref"', publish)
+        self.assertNotIn("--force", publish)
+
     def test_benchmark_shard_names_are_read_one_way_only(self):
         # Plan item 88. A shard's artefact was benchmark-<suite>-<router>-<shard>, and the table
         # job found a router's shards with benchmark-<suite>-<router>-*: the pattern of a router
