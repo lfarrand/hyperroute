@@ -1,5 +1,29 @@
 # Item 82, MC10 Track B
 
+## Check after item 105 on 18 December 2026
+
+The [repeat](after-105.json) used `4fbfa43dd03527fc466976428ff3196fedf0b7a6` after the merge of `9ae50b88`.
+This build includes the CLI, fabrication and Copperhead changes.
+KiCad CLI and `pcbnew` both reported 10.0.9.
+The PC was in use. These results give no speed comparison.
+
+The option raised the total from 6,745 to 6,747 of 7,523 connections.
+KiCad found zero new DRC violations. No net lost a connection.
+All 29 boards matched the item 97 sessions, copper counts, work counts and solver counters.
+The five default controls and all 29 one-thread replays also matched.
+
+The Release build passed 1,531,172 assertions in 106 focused cases.
+All 1,037 offline CTest entries passed. The Python suites skipped 19 internal cases.
+The separate IPC run passed 97 tests and skipped the Linux schema check.
+
+All 46 document checks and 134 option checks passed.
+MSVC accepted the five C++ files. The focused LLVM tests covered 219 of 225 changed executable lines in those files.
+The regression, determinism and incremental checks passed.
+
+The two live via tests passed.
+The 24 Python suites passed 644 tests and skipped five platform cases.
+These suites include all 12 Copperhead tests and 11 fabrication tests.
+
 ## Geometry check after item 97 on 18 December 2026
 
 The [repeat](after-97.json) used `6c9887ebceeafc7d404e2a2a81016d9e26f4dee0` after the merge of `20ca84cc`.
