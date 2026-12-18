@@ -16,7 +16,10 @@
 #include <iomanip>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <sstream>
+#include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 
 #include "kr/audit_report.hpp"
@@ -34,6 +37,7 @@
 #include "kr/live_view.hpp"
 #include "kr/part_data.hpp"
 #include "kr/place_route_loop.hpp"
+#include "kr/placement_reuse.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/routing_plan.hpp"
@@ -77,6 +81,8 @@ Usage:
              [--repair-hygiene] [--max-drill-mm N] [--audit-json out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--floorplan fp.json] [--place-rounds N]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
+  hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
+             [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --save-plan plan.json [options]
   hyperroute --input board.dsn --output board.ses [--autoroute | --plan plan.json] [--plan-report out.json]
 
@@ -137,6 +143,7 @@ Options:
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --report-html FILE     write self-contained single-file HTML5 audit report (implies --audit-board)
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
@@ -266,10 +273,11 @@ Options:
                          --autoroute or --plan)
   --place MODE           closed-loop place-route-solve-verify over real copper on --pcb-in
                          (plan item 49): off (default), missing, or all
-  --floorplan FILE       declarative JSON floorplan for closed-loop placement (implies --place
-                         missing unless --place all is given; requires --pcb-in)
+  --reuse-layout FILE    place unlocked parts of --pcb-in from a reference board without routing
+  --reuse-variant MODE   keep legal poses (default), pull toward them, or ignore the reference
+  --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing)
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
-  --place-report FILE    write deterministic schema_version=1 closed-loop placement JSON report
+  --place-report FILE    write the placement report or the layout reuse delta as JSON
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
@@ -336,7 +344,8 @@ In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Spec
 
 Exit codes: 0 all routed (or audit clean), 2 outputs written but some connections unrouted,
             a pin the DSN names was not found, or audit incomplete, 3 outputs written but
-            audit/DRC check failed, 1 error (nothing written), 64 bad command line.
+            audit/DRC check failed, 1 error, 64 bad command line.
+Layout reuse writes a delta on a placement error and leaves the output board unchanged.
 A pad that is not wholly inside the board outline is off the board: nothing is routed to it
 and its connections are not counted, so a board with every pad on the board joined exits 0.
 The summary line and the report (connections_off_board, off_board_pads) say what was left out.
@@ -661,6 +670,11 @@ void print_audit_summary(std::ostream& out,
         << ", hygiene=" << ures.board_audit.hygiene.counts.total()
         << ", fab_drills=" << ures.fab_drills.violations.size()
         << ", decoupling=" << ures.decoupling.findings.size();
+    if (!ures.board_audit.net_bounds.empty()) {
+        const auto& rows = ures.board_audit.net_bounds;
+        const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
+        out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
             << (ures.hygiene_repair->removed_stub_segments + ures.hygiene_repair->removed_dangling_vias);
@@ -1643,7 +1657,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::vector<std::string> via_spans;
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
+    std::string bounds_path;
     std::string floorplan_file, place_report_path;
+    std::string reuse_file;
+    std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
+    std::optional<ReuseVariant> reuse_variant;
     std::string plan_file, save_plan_file, plan_report_path;
     PlacementMode place_mode = PlacementMode::Off;
     bool place_set = false;
@@ -1673,6 +1691,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool policy_flag_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        // The reuse option can follow the paths. Defer these checks until the mode is known.
+        if (a == "--pcb-in" || a == "--pcb-out" || a == "--place-report" || a == "--floorplan" ||
+            a == "--reuse-layout") {
+            if ((a == "--pcb-in" && !pcb_in.empty()) || (a == "--floorplan" && !floorplan_file.empty()) ||
+                (a == "--pcb-out" && !pcb_out.empty()) || (a == "--place-report" && !place_report_path.empty())) {
+                reuse_duplicate = a;
+            }
+            if (i + 1 < args.size() && (args[i + 1].empty() || args[i + 1].starts_with('-'))) {
+                reuse_missing_path = a;
+            }
+        } else if (a != "--reuse-variant" && a != "--threads") {
+            reuse_conflict = a;
+        }
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
         auto need = [&](double& dst, double lo, double hi) -> bool {
             if (i + 1 >= args.size() || !to_double(args[i + 1], dst)) {
@@ -1689,6 +1720,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         constexpr double kMaxLength = 1e6;   // um (1 m)
         constexpr double kMaxCount = 1e6;    // iterations
         constexpr double kMaxSeconds = 1e7;  // ~116 days
+        if (a == "--net-bounds") {
+            if (!bounds_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --net-bounds\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            bounds_path = args[++i];
+            list_file_inputs.emplace_back(bounds_path);
+            audit_board_flag = true;
+            continue;
+        }
         double v = 0;
         const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data";
         if (!native_value && a != "--infer-currents" && a != "--input" && a != "--output" && a != "--report")
@@ -2087,6 +2130,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             plan_report_path = args[++i];
+        } else if (a == "--reuse-layout") {
+            if (!reuse_file.empty() || i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --reuse-layout needs one reference board\n";
+                return kExitUsage;
+            }
+            reuse_file = args[++i];
+        } else if (a == "--reuse-variant") {
+            const auto value = i + 1 < args.size() ? args[++i] : std::string{};
+            if (value == "keep") reuse_variant = ReuseVariant::Keep;
+            else if (value == "pull") reuse_variant = ReuseVariant::Pull;
+            else if (value == "ignore") reuse_variant = ReuseVariant::Ignore;
+            else {
+                err << "error: --reuse-variant needs keep, pull or ignore\n";
+                return kExitUsage;
+            }
         } else if (a == "--place") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --place needs off, missing, or all\n";
@@ -2449,6 +2507,27 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    const bool reuse = !reuse_file.empty();
+    if (reuse_variant && !reuse) {
+        err << "error: --reuse-variant requires --reuse-layout\n";
+        return kExitUsage;
+    }
+    if (reuse && !reuse_duplicate.empty()) {
+        err << "error: specify " << reuse_duplicate << " only once with --reuse-layout\n";
+        return kExitUsage;
+    }
+    if (reuse && !reuse_missing_path.empty()) {
+        err << "error: " << reuse_missing_path << " needs a file path\n";
+        return kExitUsage;
+    }
+    if (reuse && lower_extension(reuse_file) != ".kicad_pcb") {
+        err << "error: --reuse-layout needs a .kicad_pcb file\n";
+        return kExitUsage;
+    }
+    if (reuse && !reuse_conflict.empty()) {
+        err << "error: --reuse-layout conflicts with " << reuse_conflict << "\n";
+        return kExitUsage;
+    }
     if (native.active()) {
         if (!native_path_error.empty()) {
             err << "error: " << native_path_error << "\n";
@@ -2497,6 +2576,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
         return kExitUsage;
+    }
+    NetBoundsMap net_bounds;
+    if (!bounds_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --net-bounds requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(bounds_path, "--net-bounds",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            net_bounds = parse_net_bounds_json(read_file(bounds_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --net-bounds '" << bounds_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --net-bounds '" << bounds_path << "': " << e.what() << "\n";
+            return kExitError;
+        }
     }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
     if (!inspect_diff_pair_name.empty()) {
@@ -2693,7 +2792,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     };
 
     // Item 49: closed-loop place-route-solve-verify mode (--place, --floorplan, --place-rounds, --place-report).
-    if (!floorplan_file.empty()) {
+    if (!reuse && !floorplan_file.empty()) {
         if (place_set && place_mode == PlacementMode::Off) {
             err << "error: --floorplan cannot be combined with --place off\n";
             return kExitUsage;
@@ -2702,14 +2801,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             place_mode = PlacementMode::Missing;
         }
     }
-    const bool place_active = (place_mode != PlacementMode::Off);
+    const bool place_active = reuse || place_mode != PlacementMode::Off;
     if (!place_active && (!place_report_path.empty() || place_rounds_set)) {
         err << "error: --place-rounds and --place-report require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
     if (place_active) {
         if (pcb_in.empty()) {
-            err << "error: --place requires --pcb-in <board.kicad_pcb>\n";
+            err << "error: " << (reuse ? "--reuse-layout" : "--place") << " requires --pcb-in <board.kicad_pcb>\n";
             return kExitUsage;
         }
         if (!output.empty()) {
@@ -2718,7 +2817,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         const fs::path pcb_in_path(pcb_in);
         if (lower_extension(pcb_in_path) != ".kicad_pcb") {
-            err << "error: --pcb-in must end in .kicad_pcb for --place\n";
+            err << "error: --pcb-in must end in .kicad_pcb for " << (reuse ? "--reuse-layout" : "--place") << "\n";
             return kExitUsage;
         }
         if (!pcb_out.empty() && lower_extension(fs::path(pcb_out)) != ".kicad_pcb") {
@@ -2730,6 +2829,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         fs::path cdru = pcb_in_path;
         cdru.replace_extension(".kicad_dru");
         std::vector<fs::path> protected_inputs = {pcb_in_path, cpro, cdru};
+        if (reuse) {
+#ifdef _WIN32
+            if (place_report_path.ends_with('.') || place_report_path.ends_with(' ')) {
+                err << "error: --place-report must not end with a period or space on Windows\n";
+                return kExitUsage;
+            }
+#endif
+            protected_inputs.emplace_back(reuse_file);
+            protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_pro"));
+            protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_dru"));
+        }
         if (!floorplan_file.empty()) protected_inputs.emplace_back(floorplan_file);
         if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
         if (!plan_file.empty()) protected_inputs.emplace_back(plan_file);
@@ -2743,7 +2853,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
         if (!pcb_out.empty() && !place_report_path.empty() &&
-            same_file(fs::path(pcb_out), fs::path(place_report_path))) {
+            (same_file(pcb_out, place_report_path) || (reuse && same_output_name(pcb_out, place_report_path)))) {
             err << "error: --place-report must not alias --pcb-out\n";
             return kExitUsage;
         }
@@ -2786,6 +2896,30 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
             return kExitError;
+        }
+
+        if (reuse) {
+            LayoutReuseResult result;
+            try {
+                result = reuse_layout(read_kicad_pcb_file(reuse_file), pcb_doc,
+                                      reuse_variant.value_or(ReuseVariant::Keep), fp_spec, &design_rules);
+            } catch (const std::exception& e) {
+                err << "error: --reuse-layout '" << reuse_file << "': " << e.what() << "\n";
+                return kExitError;
+            }
+            const auto delta = result.to_json();
+            if (place_report_path.empty()) out << delta;
+            else if (!write_atomic_bytes(place_report_path, delta, protected_inputs, "delta", err)) return kExitError;
+            if (!result.ok()) {
+                err << "error: " << result.error;
+                for (const auto& ref : result.unplaced) err << " " << ref;
+                err << "\n";
+                return kExitError;
+            }
+            if (!pcb_out.empty() && !write_atomic_bytes(pcb_out, result.pcb_text, protected_inputs, "output", err)) {
+                return kExitError;
+            }
+            return kExitOk;
         }
 
         PlaceRouteLoopOptions lopt;
@@ -3102,6 +3236,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
+        uopt.board_audit.net_bounds = std::move(net_bounds);
 
         UnifiedAuditResult ures;
         try {
@@ -4021,6 +4156,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
+                uopt.board_audit.net_bounds = std::move(net_bounds);
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;

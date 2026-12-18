@@ -10,6 +10,12 @@ plan is right: speed and incremental routing now come before the remaining compl
 - Exact verifier; zero new KiCad DRC violations on the demo set.
 - KiCad harness and benchmark runner; about 95% unit-test line coverage.
 
+## Layout reuse for board revisions
+
+Item 101 added an optional placement command for board revisions.
+It keeps legal poses or moves the new placement toward the old layout.
+Items 46 and 61 still use reference-free placement for evaluation.
+
 ## Next: quality
 1. ~~Neck-down at pads~~ (done: `--neckdown-um`).
 2. ~~Planes and pours~~ (done: `--skip-net`, `--keep-pours` in the harness, and plane fan-out

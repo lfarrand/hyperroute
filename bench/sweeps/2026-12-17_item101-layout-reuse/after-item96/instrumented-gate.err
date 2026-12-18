@@ -1,0 +1,16 @@
+ecc83-pp / hyperroute: 20/20 in 0.2s
+complex_hierarchy / hyperroute: 112/112 in 1.3s
+pic_programmer / hyperroute: 125/125 in 2.9s
+StickHub / hyperroute: 222/226 in 6.0s
+interf_u / hyperroute: 198/200 in 30.1s
+  {"power": ["GND", "VCC"], "hv": ["/PC-DATA-IN", "Net-(C5-Pad1)"], "hv_room_mm": [2.54, 5.0], "hv_gap_mm": [0.94, 3.4]}
+  {"power": "HT", "hv": ["/12Vext", "/ampli_ht_horizontal/PIEZO_IN"], "hv_room_mm": [5.0, 3.565], "hv_gap_mm": [2.0, 2.0]}
+  {"power": "+5V", "hv": ["Net-(J1-Pin_1)"], "hv_room_mm": [1.714], "hv_gap_mm": [0.15]}
+complex_hierarchy-rules / hyperroute: 112/112 in 1.2s
+pic_programmer-rules / hyperroute: 125/125 in 3.0s
+StickHub-rules / hyperroute: 217/226 in 31.4s
+Exception: D:\hr-101-fba3f5ba\gatecheck.ps1:11
+Line |
+  11 |      if($LASTEXITCODE){throw "Exit $LASTEXITCODE from $args"}
+     |                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Exit 1 from C:\Program Files\KiCad\10.0\bin\python.exe tools/ci_regression.py D:\hr-101-fba3f5ba\bench.json

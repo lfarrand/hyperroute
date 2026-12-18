@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/placement_io.hpp"
+#include "kr/placement_reuse.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1989,6 +1990,50 @@ PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text
     result.ok = true;
     result.pcb_text = std::move(out);
     return result;
+}
+
+std::string LayoutReuseResult::to_json() const {
+    std::string out = "{\"schema_version\":1,\"ok\":";
+    out += ok() ? "true" : "false";
+    out += ",\"error\":" + escape_json_string(error);
+    out += ",\"variant\":";
+    out += variant == ReuseVariant::Keep ? "\"keep\"" : variant == ReuseVariant::Pull ? "\"pull\"" : "\"ignore\"";
+    out += ",\"transform\":";
+    if (!fitted) {
+        out += "null";
+    } else {
+        out += "{\"basis\":";
+        out += anchors.size() >= 2 ? "\"anchors\"" : "\"outline\"";
+        out += ",\"anchors\":";
+        append_json_string_array(out, anchors);
+        out += ",\"rotation_deg\":" + std::to_string(rotation_deg);
+        out += ",\"translation_um\":[" + format_double_classic(translation_um.x) + "," +
+               format_double_classic(translation_um.y) + "]}";
+    }
+    out += ",\"matches\":[";
+    for (const auto& match : matches) {
+        if (&match != &matches.front()) out += ',';
+        out += "{\"reference\":" + escape_json_string(match.reference) +
+               ",\"target\":" + escape_json_string(match.target) +
+               ",\"tier\":" + std::to_string(match.tier) +
+               ",\"old_footprint\":" + escape_json_string(match.old_footprint) +
+               ",\"new_footprint\":" + escape_json_string(match.new_footprint) + "}";
+    }
+    out += "],\"added\":";
+    append_json_string_array(out, added);
+    out += ",\"removed\":";
+    append_json_string_array(out, removed);
+    out += ",\"ambiguous\":";
+    append_json_string_array(out, ambiguous);
+    out += ",\"changed_footprints\":";
+    append_json_string_array(out, changed_footprints);
+    out += ",\"changed_nets\":";
+    append_json_string_array(out, changed_nets);
+    out += ",\"kept\":";
+    append_json_string_array(out, kept);
+    out += ",\"unplaced\":";
+    append_json_string_array(out, unplaced);
+    return out + "}\n";
 }
 
 }  // namespace kr
