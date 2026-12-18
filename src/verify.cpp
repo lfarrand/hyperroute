@@ -54,6 +54,7 @@ struct SpanStaticItem {
     bool pad_hole = false;
     int pad_index = -1;
     bool is_fixed_via = false;
+    bool outer_edge = false;
     ViaKind via_kind = ViaKind::Through;
     double fixed_via_drill = 0;
 };
@@ -195,9 +196,12 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
             items.push_back(it);
         }
     }
-    for (const auto& poly : b.boundaries)
+    const auto holes = opt.edge_pad_windows ? detail::classify_boundary_holes(b) : std::vector<uint8_t>{};
+    for (std::size_t bi = 0; bi < b.boundaries.size(); ++bi) {
+        const auto& poly = b.boundaries[bi];
         for (std::size_t i = 0; i < poly.size(); ++i) {
             SpanStaticItem it;
+            it.outer_edge = !holes.empty() && !holes[bi];
             it.kind = StaticItem::Kind::Edge;
             it.span = all_layers;
             it.net = -1;
@@ -205,6 +209,7 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
             it.shape = Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0);
             items.push_back(std::move(it));
         }
+    }
     for (const auto& cutout : b.cutouts) {
         SpanStaticItem it;
         it.kind = StaticItem::Kind::Edge;
@@ -317,13 +322,17 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                                         opt.clearance_margin_um);
         }
 
+        const auto windows = opt.edge_pad_windows ? detail::edge_pad_outline_windows(b, opt.edge_clearance_um)
+                                                  : std::vector<detail::EdgePadOutlineWindow>{};
         // 1. Routed vs Static (span-aware copper, drill-span, stacked/staggered micro-via, via-in-pad).
         for (const auto& it : items) {
             const double c = detail::net_clearance(b, it.net, opt);
             if (!b.boundaries.empty()) {
                 const Vec2 probe = it.shape.a;
-                if (!b.inside_outline(probe) ||
-                    (it.shape.kind == Shape::Kind::Capsule && !b.inside_outline(it.shape.b)))
+                if ((!b.inside_outline(probe) ||
+                     (it.shape.kind == Shape::Kind::Capsule && !b.inside_outline(it.shape.b))) &&
+                    (windows.empty() || !detail::shape_outline_ok_with_windows(b, windows, it.net, it.span.from,
+                                                                                it.via, it.shape)))
                     out.push_back({describe(b, "copper outside board outline", it.net, -1), it.net, -1, probe});
             }
             if (pol_on && pol->dru_active) {
@@ -350,6 +359,9 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 double need = 0;
                 switch (s.kind) {
                     case StaticItem::Kind::Edge:
+                        if (s.outer_edge && detail::edge_window_exempts(windows, it.net, it.span.from, it.via,
+                                                                       it.shape, s.shape.a, s.shape.b, opt.edge_clearance_um))
+                            return;
                         need = opt.edge_clearance_um;
                         break;
                     case StaticItem::Kind::Keepout:
@@ -559,7 +571,10 @@ std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const
 }
 
 detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt, const PolicyContext* policy)
-    : b_(b), opt_(opt), statics_(build_static_items(b, opt)), sidx_(new SpatialIndex) {
+    : b_(b), opt_(opt), statics_(build_static_items(b, opt)),
+      edge_windows_(opt.edge_pad_windows ? edge_pad_outline_windows(b, opt.edge_clearance_um)
+                                         : std::vector<EdgePadOutlineWindow>{}),
+      sidx_(new SpatialIndex) {
     if (policy) {
         policy_ptr_ = policy;
     } else if (opt.dru_engine || !opt.layer_cost_multipliers.empty() || !opt.net_layer_restrictions.empty() ||
@@ -600,7 +615,8 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
     // outline containment
     if (!b.boundaries.empty()) {
         Vec2 probe = shape.a;
-        if (!b.inside_outline(probe) || (shape.kind == Shape::Kind::Capsule && !b.inside_outline(shape.b)))
+        if ((!b.inside_outline(probe) || (shape.kind == Shape::Kind::Capsule && !b.inside_outline(shape.b))) &&
+            (edge_windows_.empty() || !shape_outline_ok_with_windows(b, edge_windows_, net, layer, via, shape)))
             out.push_back({describe(b, "copper outside board outline", net, -1), net, -1, probe});
     }
     if (pol_on) {
@@ -687,6 +703,9 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
         }
         double d = dist_shape_shape(shape, s.shape);
         if (too_close(d, need, kTol)) {
+            if (!edge_windows_.empty() && s.kind == StaticItem::Kind::Edge && !s.is_cutout &&
+                edge_window_exempts(edge_windows_, net, layer, via, shape, s.shape.a, s.shape.b, opt.edge_clearance_um))
+                return;
             std::ostringstream ss;
             ss << "clearance " << d << " um < " << need << " um";
             out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});

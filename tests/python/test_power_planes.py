@@ -354,6 +354,44 @@ class PowerPlanesLiveTests(unittest.TestCase):
             self.assertEqual(drc_out.get("unconnected_items", []), [],
                              f"unconnected items left after refill: {drc_out.get('unconnected_items')}")
 
+    def test_plan_limits_one_rail_per_layer_after_refill(self):
+        self._require_live()
+        with tempfile.TemporaryDirectory(prefix="hr_single_rail_") as folder:
+            board = os.path.join(folder, "input.kicad_pcb")
+            dsn = os.path.join(folder, "input.dsn")
+            output = os.path.join(folder, "output.kicad_pcb")
+            filled = os.path.join(folder, "filled.kicad_pcb")
+            report = os.path.join(folder, "report.json")
+            plan = os.path.join(folder, "plan.json")
+            _make_synthetic_4layer_kicad_pcb(board)
+            _export_dsn_from_pcb(board, dsn)
+            with open(plan, "w", encoding="utf-8") as file:
+                json.dump({"schema_version": 1, "stages": [
+                    {"id": "planes", "stage": "auto_planes",
+                     "params": {"auto_detect": True, "allow_split_planes": False}},
+                    {"id": "route", "stage": "route", "params": {"wide_batch": False}},
+                    {"id": "verify", "stage": "verify", "params": {}},
+                ]}, file)
+            proc = _run([
+                ROUTER, "--input", dsn, "--output", os.path.join(folder, "board.ses"),
+                "--pcb-in", board, "--pcb-out", output, "--plan", plan, "--report", report,
+                "--self-check", "--yield-stop-exp", "0", "--threads", "1",
+            ])
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            with open(report, encoding="utf-8") as file:
+                data = json.load(file)
+            self.assertEqual(data["self_check"]["failures"], 0)
+            self.assertGreater(data["self_check"]["runs"], 0)
+            self.assertEqual(data["yield_stop_exp"], 0)
+            zones = data["power_planes"]["zones"]
+            self.assertEqual(len(zones), 2)
+            self.assertEqual({zone["layer"] for zone in zones}, {"In1.Cu", "In2.Cu"})
+            self.assertTrue(all(zone["topology"] == "whole" for zone in zones))
+            self.assertEqual(len(_refill_and_inspect_zones(output, filled)["zones"]), 2)
+            drc = _run_kicad_drc(filled, os.path.join(folder, "drc.json"))
+            self.assertFalse(_drc_error_keys(drc))
+            self.assertEqual(drc["unconnected_items"], [])
+
     def test_synthetic_4layer_plane_share_and_solid_nets_live(self):
         self._require_live()
         with tempfile.TemporaryDirectory(prefix="hr_planes_share_") as d:

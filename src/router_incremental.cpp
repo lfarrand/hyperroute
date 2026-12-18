@@ -25,7 +25,7 @@ void GridRouter::plan_existing(RouteResult& res) {
     bool removing = false;
     for (const auto& name : opt_.reroute_nets) {
         const int n = b_.net_index(name);
-        if (n < 0) continue;  // plan_nets has noted it
+        if (n < 0 || plans_[static_cast<std::size_t>(n)].not_selected) continue;
         reroute[static_cast<std::size_t>(n)] = 1;
         removing = true;
     }

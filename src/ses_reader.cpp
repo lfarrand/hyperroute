@@ -806,14 +806,20 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
     // A Specctra .ses is a full snapshot of net-owned board wiring: retain netless (net < 0)
     // fixed copper that .ses cannot represent and reconcile net-owned fixed copper against `ses`
     // so copper removed by --reroute-nets or --drop-dangling in the saved session is not restored.
+    // Keep each protected net in the static geometry. Ignore its session replacements.
+    const auto protected_net = [&](int net) {
+        return net >= 0 && static_cast<std::size_t>(net) < board.nets.size() &&
+               std::find(opt.protected_nets.begin(), opt.protected_nets.end(), board.nets[net].name) !=
+                   opt.protected_nets.end();
+    };
     std::vector<FixedWire> netless_wires;
     for (auto& w : board.fixed_wires) {
-        if (w.net < 0) netless_wires.push_back(std::move(w));
+        if (w.net < 0 || protected_net(w.net)) netless_wires.push_back(std::move(w));
         else ++stats.wires_replaced;
     }
     std::vector<FixedVia> netless_vias;
     for (auto& v : board.fixed_vias) {
-        if (v.net < 0) netless_vias.push_back(std::move(v));
+        if (v.net < 0 || protected_net(v.net)) netless_vias.push_back(std::move(v));
         else ++stats.vias_replaced;
     }
     board.fixed_wires = std::move(netless_wires);
@@ -845,6 +851,10 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
     std::vector<std::size_t> touched_masks;
     for (const auto& sw : ses.wires) {
         const int net = board.net_index(sw.net);
+        if (protected_net(net)) {
+            ++stats.wires_skipped;
+            continue;
+        }
         if (net < 0) {
             ++stats.wires_skipped;
             stats.warnings.push_back("wire on unknown net '" + sw.net + "' ignored");
@@ -945,6 +955,10 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
 
     for (const auto& sv : ses.vias) {
         const int net = board.net_index(sv.net);
+        if (protected_net(net)) {
+            ++stats.vias_skipped;
+            continue;
+        }
         if (net < 0) {
             ++stats.vias_skipped;
             stats.warnings.push_back("via on unknown net '" + sv.net + "' ignored");
