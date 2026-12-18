@@ -116,6 +116,10 @@ struct EdgePadOutlineWindow {
     bool crosses_outline = false;  // true if pad copper touches or crosses the outer outline
 };
 
+std::vector<uint8_t> classify_boundary_holes(const Board& b);
+bool shape_outline_ok_with_windows(const Board& b, const std::vector<EdgePadOutlineWindow>& windows, int net,
+                                   int layer, bool via, const Shape& shape);
+
 // Recognize edge-connector fingers and castellated half-hole pads whose copper touches,
 // crosses, or lies within edge_clearance_um of Board::boundaries while still having on-board
 // copper (excluding pads in board cutouts or wholly outside the board).
@@ -159,6 +163,7 @@ private:
     const Board& b_;
     RouterOptions opt_;
     std::vector<StaticItem> statics_;
+    std::vector<EdgePadOutlineWindow> edge_windows_;
     SpatialIndex* sidx_;
     double max_c_ = 0;
     const PolicyContext* policy_ptr_ = nullptr;

@@ -1054,6 +1054,22 @@ TEST_CASE("routing_plan: review regressions for planes, capability checks, and v
     RoutingPlanRunnerOptions opt;
     opt.threads_override = 1;
 
+    SECTION("The live router assigns one rail per layer when the plan prohibits split planes") {
+        const auto plan = make_power_plane_autoroute_plan({}, 0.0, {}, false);
+        const auto parsed = parse_routing_plan_json(serialize_routing_plan_json(plan));
+        REQUIRE(parsed.ok);
+        const auto result = RoutingPlanRunner(opt).run(board4, parsed.plan);
+        REQUIRE(result.validation_errors.empty());
+        REQUIRE(result.stages_executed == 3);
+        REQUIRE(result.result.power_planes.zones.size() == 2);
+        CHECK(result.result.power_planes.zones[0].layer != result.result.power_planes.zones[1].layer);
+        CHECK(verify_routes(board4, result.result, opt.base_options).empty());
+        CHECK(copper_connected(board4, result.result, board4.net_index("DATA0")));
+        CHECK(copper_connected(board4, result.result, board4.net_index("DATA1")));
+        const auto conflict = make_power_plane_autoroute_plan({"+5V:In2.Cu", "+3V3:In2.Cu"}, 0.0, {}, false);
+        CHECK_FALSE(parse_routing_plan_json(serialize_routing_plan_json(conflict)).ok);
+    }
+
     SECTION("Finding 1: unresolved explicit plane_specs fail stage and surface diagnostics") {
         RoutingPlan plan = make_power_plane_autoroute_plan({"GND:MissingLayer", "NoSuchNet:In1.Cu"}, 0.0, {}, true);
         plan.stages[0].rollback_on_regression = false;
@@ -1080,7 +1096,7 @@ TEST_CASE("routing_plan: review regressions for planes, capability checks, and v
         const PlanExecutionReport bad = RoutingPlanRunner(opt).run(board4, unsupported);
         CHECK_FALSE(bad.ok);
         CHECK(bad.stages_executed == 0);
-        CHECK(has_error_at(bad.validation_errors, "stages[0].params.allow_split_planes"));
+        CHECK_FALSE(has_error_at(bad.validation_errors, "stages[0].params.allow_split_planes"));
         CHECK(has_error_at(bad.validation_errors, "stages[1].params.escape_lanes"));
         CHECK(has_error_at(bad.validation_errors, "stages[1].params.target_refs"));
         CHECK(has_error_at(bad.validation_errors, "stages[1].params.target_classes"));
