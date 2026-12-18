@@ -7401,6 +7401,10 @@ It lost the same three connections on synthetic `video-8x` with zero regions and
 The tree changed the search work. A trace of each commit must still identify the first change to the copper.
 Global routing with RND still lost seven connections on synthetic `video-4x`. All nine runs had zero new violations.
 
+**Check after items 100 and 101 at `d3527a1a`.**
+At `2e4c9978`, the [four RND checks](../bench/sweeps/2026-12-17_mc9-wave-losses/sync81.json) matched their sessions and counts at `62696d29`.
+KiCad 10.0.9 found zero new violations.
+
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.
 
 **2026-12-17, [PR #262](https://github.com/lfarrand/hyperroute/pull/262) fails the no-loss criterion.**

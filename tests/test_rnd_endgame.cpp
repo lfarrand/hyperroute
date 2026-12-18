@@ -1748,7 +1748,7 @@ TEST_CASE("parallel endgame: partially routed nets union copper and unrouted ter
     check_bit_identical(b, r1, r4);
 
     // A soft keep-away rule puts the two incomplete nets in separate batches.
-    // With no budget, pass 2 must record both denials, including the net in the next batch.
+    // With no budget, pass 2 must record both denials across the two batches.
     // Here the seeded searches spend no expansions. A budget of one lets both nets reach pass 3.
     o.profile_budget = true;
     o.keep_away_rules = {

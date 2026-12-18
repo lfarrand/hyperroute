@@ -664,3 +664,21 @@ The loss of three connections on synthetic `video-8x` occurs even without the tr
 The next check must compare the copper at each commit and each reverse clearance retry in the shared parallel path.
 The loss of seven with global routing on synthetic `video-4x` also persists.
 Both switches stay off by default. These results give no speed comparison.
+
+## Check after items 100 and 101 on 18 December 2026
+
+Commit `2e4c9978` includes main at `d3527a1a`.
+The new checks for net limits and the new layout reuse option do not apply to the MC9 commands.
+The changes did not touch either endgame or the KiCad harness.
+
+The Release build passed 1,027 offline C++ tests, 46 brief tests, 15 workflow tests and 136 option checks.
+The [small gate](small-gate-sync81.json) passed all eight regression cases and 24 determinism checks.
+The eight DSN bodies and all session hashes, scores, searches and expansions matched the checks at `62696d29`.
+The [live checks](live-sync81.json) passed 70 cases without skips.
+They covered via conversion, placement, incremental routes and native boards.
+
+The [four RND checks](sync81.json) used the same DSNs and 16 requested threads.
+Each matched its session, counts, vias, searches and expansions from `62696d29`.
+KiCad 10.0.9 found zero new violations.
+The other 25 boards and the synthetic split cases retain their results and hashes from `62696d29`.
+The PC was in use. These checks exclude all times.
