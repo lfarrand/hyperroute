@@ -536,6 +536,8 @@ public:
     // Hot-loop rule resolution queries (no string parsing at query time!)
     ResolvedScalarRule query_track_width(const WidthQuery& q) const;
     ResolvedScalarRule query_clearance(const ClearanceQuery& q) const;
+    // Upper bound for copper pairs without a pad or footprint ID, inclusive of local rule areas.
+    double pair_clearance_bound_um() const;
     ResolvedScalarRule query_hole_clearance(
         int net_idx, int layer_idx,
         std::optional<Vec2> pos = std::nullopt,
@@ -584,6 +586,7 @@ public:
                                                   int layer_idx = -1) const;
 
     // Routing policy controls (O(1) pre-compiled queries)
+    bool has_layer_cost_override(int layer_idx) const;
     double layer_cost_multiplier(int layer_idx) const;
     std::uint64_t allowed_layers_mask(int net_idx) const;
     bool is_layer_allowed(int net_idx, int layer_idx) const;

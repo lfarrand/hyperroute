@@ -509,6 +509,19 @@ TEST_CASE("cli: never overwrites its input", "[cli]") {
     CHECK(content == "(session x)");
 }
 
+TEST_CASE("cli: the report includes both clearance metrics for an isolated net", "[cli][clearance_metrics]") {
+    TempDir d;
+    krtest::BoardSpec spec;
+    spec.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 15000, 5000}};
+    spec.nets = {{"A", {"U1-1", "U2-1"}}};
+    const auto input = d.file("single.dsn", krtest::make_dsn(spec));
+    const auto report = d.at("single.json");
+    REQUIRE(cli({"--input", input, "--output", d.at("single.ses"), "--report", report}).code == kExitOk);
+    const auto json = read_file(report);
+    CHECK_THAT(json, ContainsSubstring("\"clearance_min_ratio\": null"));
+    CHECK_THAT(json, ContainsSubstring("\"tight_segment_share\": null"));
+}
+
 TEST_CASE("cli: the report may not alias the input or the output", "[cli]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());
@@ -826,6 +839,8 @@ TEST_CASE("cli: a path beside a wider net is no longer refused by the reverse ch
     CHECK_THAT(r.err, !ContainsSubstring("explained"));
     const std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 3"));
+    CHECK(std::regex_search(report, std::regex(R"("clearance_min_ratio": [0-9])")));
+    CHECK(std::regex_search(report, std::regex(R"("tight_segment_share": [0-9])")));
     CHECK_THAT(report, !ContainsSubstring("\"reverse_cells\""));
 }
 

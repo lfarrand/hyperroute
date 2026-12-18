@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**Revised 2026-12-18 after the item 100 and 101 checks.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 87 done, 7 in progress, 88 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. Item 173 checks the original rules for all 29 boards at each fabrication tier.
+**Revised 2026-12-18 after the checks for items 98 and 99.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 88 done, 8 in progress, 86 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. Item 173 checks the original rules for all 29 boards at each fabrication tier.
 
 **Revised 2026-12-17 after #265.** [PR #261](https://github.com/lfarrand/hyperroute/pull/261) closed item 88. At that point 79 of 171 items were done, 6 in progress, 85 open and 1 blocked.
 
@@ -1109,8 +1109,8 @@ item's work can be done on a cloud machine.
 | 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81 | open |
 | 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | open |
 | 97 | Geometry and core test-hygiene cleanups | CI, VM | geometry, router_grid, router_internal, test_router, test_geometry, test_tools | | done 2026-12-18 |
-| 98 | Automatic track cost on poured inner layers | VM, PC | router_grid, dru_rules, CLI, README | 65, 67, 68 | open |
-| 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | open |
+| 98 | Automatic track cost on poured inner layers | VM, PC | pour_cost, obstacles, dru_rules, CLI, README | 65, 67, 68 | in progress |
+| 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | done 2026-12-17 |
 | 100 | Net assertions from datasheet bounds | CI, VM | net_bounds, board_audit, audit_report, CLI, tests | 71 | done 2026-12-17 |
 | 101 | Layout reuse from a reference board | VM, PC | placement_reuse, placement_io, CLI | 46 | done 2026-12-17 |
 | 102 | Placement intent audit with measured values | CI, VM | region_infer, board_audit, audit_report, tests | 47, 71 | open |
@@ -1225,7 +1225,7 @@ than a wave has items, take them in the order the wave lists them.
    **92**, **93**, **94**, **95** and **96** (items 94 and 96 have no
    open dependencies and may be taken in parallel at any time; 92 follows 7, 93 follows 17, and 95 follows 81).
 5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
-   **98**, **99**, **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **106**, **107**, **108**,
+   **98**, **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **106**, **107**, **108**,
    **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93
    in step 4; all other Phase S items have no open dependencies and may be taken in parallel at any time).
 6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0029`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0031`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -1294,7 +1294,6 @@ flowchart LR
   end
   subgraph copperhead [Lane: Copperhead parity]
     i98["98 Automatic track cost on poured inner layers"]
-    i99["99 Clearance-margin metrics and spacious-first stage"]
     i102["102 Placement intent audit with measured values"]
     i103["103 Connector edge and mating-face rules"]
     i104["104 Input pre-flight with stable refusal codes"]
@@ -1546,7 +1545,7 @@ item 27.
 | multicore compute | `src/heuristic.hpp`, `src/parallel_astar.hpp`, `src/global_router.cpp`, `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_repair.cpp`, `src/router_internal.hpp`, `src/cli.cpp`, `bench/sweeps/` | **81**, **82** (Phase O items 73–78 done 2026-12-14 to 2026-12-15; items 79–80 closed 2026-12-16) | Remaining Ryzen 9 9950X3D2 RND M2 timing and uProf IBS/AMAC (MC9–MC10) |
 | scoped GPU | `CMakeLists.txt`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `bench/sweeps/` | **83**, **84** | Phase 2 RX 9070 XT MIS & dense BGA escape kernels (Phase 1 CPU engines merged) |
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **92**, **93**, **94**, **95**, **96** | Pre-ship follow-ups audited from PRs #1–#252 (packaging, harness, arcs/diff-pairs, CLI/plugin, planes, recovery, scaling, hygiene) |
-| Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **98**, **99**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114**, **115** | Copperhead routing guardrails, placement reuse/audits, pre-flight, test corpus, CLI tools and designer-parity survey |
+| Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **98**, **102**, **103**, **104**, **105**, **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114**, **115** | Copperhead routing guardrails, placement reuse/audits, pre-flight, test corpus, CLI tools and designer-parity survey |
 | workflow parity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125**, **126** | Power-pour intrusion, named DC load maps, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, a third part-data source, two fabrication checks, and three small command-line and repository practices |
@@ -7375,6 +7374,17 @@ routed loss, `0` new DRC, and `1t == 8t == 16t` determinism (or closes with reco
 
 **Status:** in progress
 
+**Work left on 18 December 2026.** Track B passed the repair checks. Keep
+`--conflict-repair` off by default. Track A still needs the following measurements.
+
+1. Reserve an exclusive PC session. Use AMD uProf IBS to measure L2, L3 and DRAM stalls
+   on `video` and the synthetic `video-4x` and `video-8x` boards.
+2. If DRAM stalls account for at most 25% of active search cycles, file the profile and
+   close Track A without an AMAC prototype.
+3. Above 25%, test an allocation-free AMAC prototype against sequential search at 16 threads
+   and SMT at 32 threads under the M2 protocol. Keep it only if it beats both and preserves
+   the session bytes on all 29 boards. File the measurements and decision in `bench/sweeps/`.
+
 **Progress (2026-12-17, PR #271).** The new `--conflict-repair` option calls the solver from
 `src/router_repair.cpp`. The router uses minimal UNSAT cores to select nets for new routes.
 It checks exact clearance and physical connectivity at SES resolution before each commit.
@@ -8183,7 +8193,28 @@ parity for every new CLI switch.
 
 ### 98. Automatic track cost on poured inner layers
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-17.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds `--pour-layer-cost` and a comparison of new track lengths.
+The [checks](../bench/sweeps/2026-12-17_item98-pour-layer-cost/README.md) separate the normal benchmark from the cases with pours.
+After C10, all 29 default and optional sessions match the reference at `2b7a1377` byte for byte.
+KiCad confirmed 6,743 of 7,523 connections. No board lost a connection or had a new DRC violation.
+The standard harness removes the pours.
+
+With pours, the inner share fell from 42.36% to 6.29% on coldfire.
+On video, it fell from 48.76% to 10.90%.
+KiCad confirmed 16 more connections on coldfire and 123 more on video. Both boards used more vias.
+
+On video the option closed 11 signal connections. C10 had already closed `/TVG7` in the control run.
+The option left one new open connection on `/X_IRQ` at pad 11 of U24.
+
+**2026-12-18.** The [repeat on main at `a0cdbaf7`](../bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md)
+matched all 29 item 99 sessions with the option off and on. The standard runs strip pours.
+KiCad confirmed 6,745 of 7,523 connections and zero new DRC violations in `pc/0031`
+and `krt-boards/0024`. The four sessions with pours matched the 17 December checks.
+Keep the option off by default. Find how to keep `/X_IRQ` connected and explain why
+KiCad reports more open power connections than the router with the option on.
+The difference is nine on coldfire and 13 on video.
 
 **Why.** Copperhead measures the pour cover of each inner layer (`src/routing-engine/specctra-helper.py`: `poured_inner_layers`, `add_layer_costs` at `f6a29b36`; `docs/src/content/docs/reference/routing-survey.md`). A layer with `>= 80%` pour cover gets a track cost of `3`, cutting HackRF One's inner-layer route share from `64%` to `1%`. HyperRoute applies plane discipline only to planes created by `--auto-planes` or `--plane`; `--layer-cost` is manual and `--obstacle-zones` is a hard block.
 
@@ -8198,9 +8229,28 @@ parity for every new CLI switch.
 
 ### 99. Clearance-margin metrics and spacious-first routing stage
 
-**Status:** open
+**Status:** done 2026-12-17
 
-**Why.** Copperhead (`pcb-placement` `313cc2a6`: `docs/src/content/docs/concepts/routing.md`, `src/pcb/verify/metrics.ts` `clearanceMargin`) routes every stage before the last at `1.5×` the clearance rule (capped at `0.5 mm`), then routes the final stage at the rule, and reports `clearance_min_ratio` and `tight_segment_share` (the share of segments within `10%` of the rule). HyperRoute's `--clearance-margin-um` is a single fixed value and `--report` has no clearance-margin metrics.
+**2026-12-17, [PR #281](https://github.com/lfarrand/hyperroute/pull/281).** The route stage accepts
+`clearance_scale` and rejects unknown keys. Without the key, it uses the original rules.
+The report and the benchmark records include `clearance_min_ratio` and `tight_segment_share`.
+Both are null when no segment has a positive rule against foreign copper.
+
+The [comparison](../bench/sweeps/2026-12-17_item99-clearance/README.md) matched all 29 default sessions at `5e76d9db`.
+After the merge of #274, all 29 sessions matched the new reference at `2b7a1377`.
+KiCad 10.0.9 counted 6,743 of 7,523 connections. No board lost a connection or had a new DRC violation.
+Both regression gates and all eight determinism checks passed.
+
+The [final comparison](../bench/sweeps/2026-12-18_item99-clearance/README.md) on 18 December
+matched the 29 item 97 sessions. KiCad counted 6,745 of 7,523 connections with zero new
+DRC violations. The two clearance fields in `pc/0030` and `krt-boards/0023` match the
+route reports on all 29 boards. Both are null on the board without tracks.
+
+**Why.** Before item 99, HyperRoute had a single fixed `--clearance-margin-um` and no clearance ratios in `--report`.
+
+Copperhead uses 1.5 times the clearance rule up to 0.5 mm before the last stage.
+It uses the original rule in the last stage. It reports the minimum ratio and the share of segments within 10% of the rule.
+See `pcb-placement` at `313cc2a6`, `docs/src/content/docs/concepts/routing.md` and `clearanceMargin` in `src/pcb/verify/metrics.ts`.
 
 **Do.**
 - Add `clearance_min_ratio` and `tight_segment_share` to `--report` (and `tools/bench.py` records).

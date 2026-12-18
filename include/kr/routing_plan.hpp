@@ -129,6 +129,7 @@ struct RouteStageParams {
     std::vector<std::string> net_patterns;
     std::vector<std::string> protect_nets;
     IncrementalMode incremental = IncrementalMode::Auto;
+    std::optional<double> clearance_scale = std::nullopt;  // This route stage only. The minimum factor is 1.
 
     bool operator==(const RouteStageParams&) const = default;
 };

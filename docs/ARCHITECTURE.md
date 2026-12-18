@@ -16,6 +16,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
+| `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost`. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
@@ -211,6 +212,19 @@ smallest pad contains cell centres. It is then snapped to a divisor of 1.27 mm o
 an origin offset that puts the most pad centres on grid points. That way the channel between
 2.54 mm pins lands on a grid line. Nodes are `(layer, x, y)`; moves are 8 octilinear
 neighbours plus a through via to any other layer.
+
+**Pour cover (item 98).** The CLI measures the input pours before the router adds planes.
+The sweep divides the board at polygon vertices and edge intersections.
+The width of each interval changes linearly between cuts. Its midpoint width times its height gives its area.
+The board outlines use the even-odd rule. Each pour has its own windows.
+The sweep counts an area once per layer if one or more pours cover it.
+For round cutouts, the sweep uses 256 chords per quarter circle.
+
+The CLI marks only inner layers with a cover fraction of at least 0.8.
+`PolicyContext::build` applies a multiplier of 3 before it applies the compiled and manual costs.
+`GridRouter::build_dir_steps` and the A* heuristic use the same policy as `--layer-cost`.
+The report compares the lengths of new track segments in the two route results before session conversion.
+The reference route cannot write a session or change the live view.
 
 **Clearance model.** Every rule is enforced with no reliance on DRC afterwards:
 
@@ -985,6 +999,18 @@ an independent connection instead: a search from the pad to any legal via site w
 `--plane-fanout-um`, inside the pour outline and outside its windows, at least the via radius
 plus the net's clearance from their edges, so the refilled pour reaches the via. These stubs
 take part in negotiation like any other connection.
+
+**Clearance report.** For `--report`, `src/clearance_metrics.cpp` uses the final copper
+after all stages and any checkpoint restore. It uses `board_as_written` and the static
+obstacle model to include retained copper and the correct via spans. A spatial index
+limits the search to pairs that can decrease the minimum ratio or meet the 1.10 limit.
+The search includes the largest possible custom rule, even if that rule applies only
+to a specific pair or area. The report uses the original rules without safety margins.
+
+For a route stage with `clearance_scale` above 1, `routing_plan.cpp` copies the board.
+It multiplies each net clearance after the board minimum and caps the increase at 500 µm.
+The router adds its usual safety margins. The stage keeps the original board and options
+for the next stage and the verification checks.
 
 **Pull-tight and copper audit.** After export, wires are straightened geometrically (`smooth.cpp`)
 in four stages: (1) merging degree-2 same-layer, same-width wire-to-wire splices, (2) straightening

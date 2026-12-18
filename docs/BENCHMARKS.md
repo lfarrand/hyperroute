@@ -9,6 +9,28 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 98, track cost on inner layers (18 December 2026)
+
+The [default runs and separate tests with pours](../bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md)
+used `0b3383af` and KiCad 10.0.9. The eight demos reached **2,805 of 2,835** connections
+(`pc/0031`). The 21 KRT boards reached **3,940 of 4,688** (`krt-boards/0024`).
+All 29 sessions matched item 99. No board gained a DRC violation. The PC was in use.
+
+The standard harness strips pours. With pours retained, `--pour-layer-cost` gained 16
+connections on ColdFire and 123 on video. Both boards used more vias. Video lost
+one signal connection at U24-11. Use the KiCad counts after refill for power nets.
+
+## Item 99, clearance metrics (18 December 2026)
+
+The [default comparison](../bench/sweeps/2026-12-18_item99-clearance/README.md) at `bb5cc07d`
+matched all 29 sessions, expansion counts and via counts from item 97. KiCad 10.0.9 counted
+**2,805 of 2,835** connections on the demos (`pc/0030`) and **3,940 of 4,688** on the KRT
+boards (`krt-boards/0023`). No board gained a DRC violation. The PC was in use.
+
+The records include `clearance_min_ratio` and `tight_segment_share` for each board.
+Both are null on `qfn_underpad_coupling`, which has no routed segments.
+The optional `clearance_scale` setting was absent from these runs.
+
 ## Item 97, geometry (18 December 2026)
 
 The [geometry checks](../bench/sweeps/2026-12-18_item97-geometry/README.md) at `f722457f`
@@ -103,6 +125,11 @@ python3 tools/bench_history.py record run.json --series pc --label "PR #N" \
   --settings "all threads, 1200 s cap, pours stripped, ordinary pages"
 git add bench/history/pc docs/BENCHMARK_HISTORY.md
 ```
+
+The JSON rows from `tools/bench.py` and the records from `tools/bench_history.py`
+include `clearance_min_ratio` and `tight_segment_share` when the router supplies them.
+Both values are ratios without units. A value of `null` indicates no applicable segment.
+Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-clearance).
 
 **Page mode in PC records (updated by Steps M1 and M2, 2026-12-14).** From 2026-11-22 (`pc/0002`
 onward) PC records were run with `--large-pages` (plan item 34), which changes no route so counts,
