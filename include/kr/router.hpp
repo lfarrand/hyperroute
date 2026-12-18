@@ -105,6 +105,8 @@ struct RouterOptions {
     // Automatic and explicit power-plane planning (plan items 17, 65, 68). Off by default so
     // default routing stays 100% byte-identical.
     bool auto_planes = false;
+    bool allow_split_planes = true;
+    bool edge_pad_windows = false;
     std::vector<std::string> plane_specs;        // explicit NET:LAYER assignments
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
@@ -211,6 +213,7 @@ struct RouterOptions {
     // every net. The others keep their copper and are not touched.
     std::vector<std::string> only_nets;
     std::vector<std::string> only_parts;
+    std::vector<std::string> protected_nets;  // Exact names after the CLI expands the patterns.
     // Remove these nets' existing copper and route them afresh (routed even when only_nets or
     // only_parts leave them out).
     std::vector<std::string> reroute_nets;
@@ -848,7 +851,7 @@ struct WorkProfile {
     // with no congestion on it). All zero when the option is off. Deterministic.
     LegalityCounts legality;
     TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33, count 2)
-    SelfCheck self_check;  // RouterOptions::self_check; not in the JSON report
+    SelfCheck self_check;  // The CLI reports this data only with --self-check.
     // The table of search identities (SearchRepeats): its size in entries, and how many
     // inserts and drops (oldest entry of a full set) each of its two keys made.
     long long search_table_capacity = 0;

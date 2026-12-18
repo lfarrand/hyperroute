@@ -40,8 +40,6 @@ RouterOptions with_margin(const RouterOptions& opt) {
     return o;
 }
 
-namespace {
-
 // Classify each loop in Board::boundaries using the same even-odd nesting rule as
 // Board::inside_outline(): a loop enclosed by an odd number of other boundary loops is an
 // inner board-hole (cutout) loop, while even nesting depth is an outer board outline.
@@ -85,6 +83,8 @@ std::vector<uint8_t> classify_boundary_holes(const Board& b) {
     }
     return is_hole;
 }
+
+namespace {
 
 Vec2 closest_point_on_segment(Vec2 p, Vec2 a, Vec2 b) {
     const Vec2 ab = b - a;
@@ -911,6 +911,8 @@ bool segment_off_board_ok(const Board& b, const std::vector<EdgePadOutlineWindow
     return true;
 }
 
+}  // namespace
+
 bool shape_outline_ok_with_windows(const Board& b, const std::vector<EdgePadOutlineWindow>& windows, int net,
                                    int layer, bool via, const Shape& shape) {
     if (shape.kind == Shape::Kind::Circle)
@@ -924,8 +926,6 @@ bool shape_outline_ok_with_windows(const Board& b, const std::vector<EdgePadOutl
     }
     return true;
 }
-
-}  // namespace
 
 bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, bool via,
                          const Shape& shape, Vec2 edge_a, Vec2 edge_b, double edge_clearance_um) {
