@@ -536,6 +536,10 @@ def main():
                     row["corpus_source"] = manifest["source"]
             if sweep:
                 row["sweep_router"], row["threads"] = sweep
+            report = row.get("router") or {}
+            for key in ("clearance_min_ratio", "tight_segment_share"):
+                if key in report:
+                    row[key] = report[key]
             if label in versions:
                 row["router_version"] = versions[label]
             rows.append(row)

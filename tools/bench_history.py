@@ -164,6 +164,9 @@ def condense(row):
                 keep[k] = round(float(aud[k]), 3)
         if keep:
             out["audit"] = keep
+    for key in ("clearance_min_ratio", "tight_segment_share"):
+        if key in rep:
+            out[key] = rep[key]
     st = row.get("stages")
     if st:
         out["stages"] = {k: round(st[k], 2) for k in STAGE_KEYS if k in st}

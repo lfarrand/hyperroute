@@ -1,0 +1,234 @@
+[
+  {
+    "board": "complex_hierarchy",
+    "dsn_body_sha256": "645f9c7c46b11ce8174227e078c03145a9ac32e2f06fa5e3231357150761338e",
+    "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+    "min_clearance_um": 200.0,
+    "clearance_min_ratio": 1.045,
+    "tight_segment_share": 0.03806228373702422
+  },
+  {
+    "board": "ecc83-pp",
+    "dsn_body_sha256": "bd702de0ac09856362d26ccdd5fd781f0f1678347978e17c22f1a06de1568c14",
+    "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+    "min_clearance_um": 0.0,
+    "clearance_min_ratio": 1.070749999999971,
+    "tight_segment_share": 0.05555555555555555
+  },
+  {
+    "board": "interf_u",
+    "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
+    "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+    "min_clearance_um": 0.0,
+    "clearance_min_ratio": 1.00657231813988,
+    "tight_segment_share": 0.09637404580152671
+  },
+  {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a",
+    "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+    "min_clearance_um": 100.0,
+    "clearance_min_ratio": 1.056486238540916,
+    "tight_segment_share": 0.028996865203761754
+  },
+  {
+    "board": "multichannel_mixer-unrouted",
+    "dsn_body_sha256": "16e9cfb5f63f0330b4101c05fbca3f6003808b957ef2836dde639c9d2382b8ab",
+    "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.0533014662324252,
+    "tight_segment_share": 0.018867924528301886
+  },
+  {
+    "board": "pic_programmer",
+    "dsn_body_sha256": "c328c96a8b90b0b042b6f06075e5b1e28530268fcf3e78c4cd23928665be0f27",
+    "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+    "min_clearance_um": 0.0,
+    "clearance_min_ratio": 1.05,
+    "tight_segment_share": 0.02694610778443114
+  },
+  {
+    "board": "StickHub",
+    "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+    "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+    "min_clearance_um": 150.0,
+    "clearance_min_ratio": 1.0199683715895023,
+    "tight_segment_share": 0.06871609403254973
+  },
+  {
+    "board": "video",
+    "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+    "ses_sha256": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665",
+    "min_clearance_um": 100.0,
+    "clearance_min_ratio": 1.017641875651222,
+    "tight_segment_share": 0.030576789437109102
+  },
+  {
+    "board": "cap_chain",
+    "dsn_body_sha256": "1ee14d01e7e48f91c4ba110635466d3b7a56a65af70918d49e20ef2af15221a2",
+    "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 4.000729931136171,
+    "tight_segment_share": 0.0
+  },
+  {
+    "board": "esp_prog",
+    "dsn_body_sha256": "ac0077232d643d674001cc606d77e630c3b59aafe99fd7e59de20edb76fc627d",
+    "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.055,
+    "tight_segment_share": 0.09090909090909091
+  },
+  {
+    "board": "fb_t2q_fresh",
+    "dsn_body_sha256": "1f8d27f7a47edd24987e075f8232e2128d69224a93d80ae9a02f8eb890873ae4",
+    "ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac",
+    "min_clearance_um": 88.9,
+    "clearance_min_ratio": 1.0332427590650508,
+    "tight_segment_share": 0.01272264631043257
+  },
+  {
+    "board": "fb_t2q_human",
+    "dsn_body_sha256": "8abc34ce57e8f97afb7c2b7e633415d48ad5d4345d4ddd0dde09587524c852a7",
+    "ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25",
+    "min_clearance_um": 88.9,
+    "clearance_min_ratio": 1.040215665608884,
+    "tight_segment_share": 0.005326231691078562
+  },
+  {
+    "board": "fb_t2q_pairs",
+    "dsn_body_sha256": "1f8d27f7a47edd24987e075f8232e2128d69224a93d80ae9a02f8eb890873ae4",
+    "ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+    "min_clearance_um": 88.9,
+    "clearance_min_ratio": 1.0332427590650508,
+    "tight_segment_share": 0.01272264631043257
+  },
+  {
+    "board": "fb_t2q_pairs2",
+    "dsn_body_sha256": "5bf62cdbd244a337f80951ade4bfa1c7eaf985265678e1bbbc50bcbca4768bbd",
+    "ses_sha256": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852",
+    "min_clearance_um": 88.9,
+    "clearance_min_ratio": 1.040215665608884,
+    "tight_segment_share": 0.0015105740181268882
+  },
+  {
+    "board": "flat_hierarchy",
+    "dsn_body_sha256": "16b1fcb4ff59599d084b9b7dfd68997551ecde65e6fc63e6669f835474b7a89c",
+    "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+    "min_clearance_um": 200.0,
+    "clearance_min_ratio": 1.025,
+    "tight_segment_share": 0.03939393939393939
+  },
+  {
+    "board": "glasgow_revC",
+    "dsn_body_sha256": "7a83e5646957ef104bf96d61d31f1690f4ee9f67a34926f6332483b8571ac086",
+    "ses_sha256": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad",
+    "min_clearance_um": 0.0,
+    "clearance_min_ratio": 1.0052038200428268,
+    "tight_segment_share": 0.0998329156223893
+  },
+  {
+    "board": "haasoscope_pro_max_test",
+    "dsn_body_sha256": "087cb9fa8a48f7873390c32ac70c93f225dc4280d12182ea6bc06cd71ca417b8",
+    "ses_sha256": "a2daa3c66ecda09439582b16f19ce40154648e1a76a2eeeafbf6f8c10dac12de",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.04138126514911,
+    "tight_segment_share": 0.07334710743801653
+  },
+  {
+    "board": "lvds_converter_dualclk",
+    "dsn_body_sha256": "a0b0e8aedbe011ce68685f31e368db6ce56901ac6d9963c35e7a48d91e74101b",
+    "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.054220705048052,
+    "tight_segment_share": 0.04430379746835443
+  },
+  {
+    "board": "orangecrab_ext_pll",
+    "dsn_body_sha256": "691b3ca34d7b9bca32db545aca68b22f845af2f1c094ac350ac524600e9c59ff",
+    "ses_sha256": "3309b8d3655252ed67e8a984f305ad9e19228394f06a731fb868900b62f765f3",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.0356094116338175,
+    "tight_segment_share": 0.057719054242002785
+  },
+  {
+    "board": "qfn_csi_underpad_diff",
+    "dsn_body_sha256": "54ce9ab4e2a9692c3a00eaba08cccb03e7b8b5fe36343bca944e7bd2009f0b0e",
+    "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.090990257669732,
+    "tight_segment_share": 0.0625
+  },
+  {
+    "board": "qfn_diffpair_escape",
+    "dsn_body_sha256": "e81e335fe20837152d112a34b561044583df7d7bb74bf93ad874d49cd0615e3e",
+    "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.532843034551611,
+    "tight_segment_share": 0.0
+  },
+  {
+    "board": "qfn_interior_pads",
+    "dsn_body_sha256": "f4820b05a2b56b7c58814711c7faffdc475158a2016cf7d82db247d01458e9d2",
+    "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.090990257669732,
+    "tight_segment_share": 0.6666666666666666
+  },
+  {
+    "board": "qfn_underpad_coupling",
+    "dsn_body_sha256": "77491145a9b0a05d5bfc51f3dd8a79fb86f9190e8e7495b7284d3f92fa9b3389",
+    "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": null,
+    "tight_segment_share": null
+  },
+  {
+    "board": "rp2350_fpga_eensy_prePlane",
+    "dsn_body_sha256": "4b3416f18f4d7a1f90c325d7a9f6fda9a8c594172bea856b6e62c5fa0a989dea",
+    "ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.04138126514911,
+    "tight_segment_share": 0.1501416430594901
+  },
+  {
+    "board": "sonde_u",
+    "dsn_body_sha256": "59b4177f5b5abbb7199bfae4f28ec7b660e1633c680874af4c8cc8feb1151e49",
+    "ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.0684999999999854,
+    "tight_segment_share": 0.00641025641025641
+  },
+  {
+    "board": "splitflap_driver",
+    "dsn_body_sha256": "ef99e5b2865840d401376f12e01b6013b4b5b205883dd4646830c1af70ee80ca",
+    "ses_sha256": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.042617705200583,
+    "tight_segment_share": 0.010736196319018405
+  },
+  {
+    "board": "tigard",
+    "dsn_body_sha256": "17ff1ca382d0d9288ba7f2c2663a5cc8b51e677267cc455082ce8488f9981ecc",
+    "ses_sha256": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.04138126514911,
+    "tight_segment_share": 0.06629213483146068
+  },
+  {
+    "board": "ulx3s",
+    "dsn_body_sha256": "41ed3a426ad19321ac639c25182381b206a97f27f7c2326320392aa363ce417a",
+    "ses_sha256": "cf99e54eb8576bc4abb78552189f46f4c76ac06f8db6368a250a99232c08f7b5",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.0356094116338692,
+    "tight_segment_share": 0.03247697527872031
+  },
+  {
+    "board": "watchy",
+    "dsn_body_sha256": "2559677d2a5c5185c104b772db6f6e87e7e1e92004482107ce7886a2f0d24187",
+    "ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+    "min_clearance_um": 0,
+    "clearance_min_ratio": 1.0053583844290785,
+    "tight_segment_share": 0.08282828282828283
+  }
+]

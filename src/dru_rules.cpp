@@ -3898,6 +3898,18 @@ ResolvedScalarRule DruRuleEngine::query_clearance(const ClearanceQuery& q) const
     return impl_->resolve_clearance_impl(q, /*apply_local_overrides=*/true);
 }
 
+double DruRuleEngine::pair_clearance_bound_um() const {
+    double bound = 0;
+    for (const auto& entry : impl_->base_clearance_table) bound = std::max(bound, entry.effective_um);
+    for (const auto& pair : impl_->keep_away_matrix) bound = std::max(bound, pair.hard_clearance_um);
+    for (const auto& rule : impl_->compiled_rules) {
+        for (const auto& c : rule.raw.constraints)
+            if (c.kind == "clearance")
+                bound = std::max({bound, c.min_um.value_or(0), c.opt_um.value_or(0), c.max_um.value_or(0)});
+    }
+    return bound;
+}
+
 ResolvedScalarRule DruRuleEngine::query_hole_clearance(
     int net_idx, int layer_idx, std::optional<Vec2> pos, DruItemType hole_type,
     std::optional<Vec2> track_pos, std::optional<std::pair<Vec2, Vec2>> track_segment) const {
