@@ -1,0 +1,54 @@
+decoupling-far	capacitor VCC 2.0	board	2	0	0
+decoupling-far	capacitor VCC 2.0	net	GND	1	0	0
+decoupling-far	capacitor VCC 2.0	net	VCC	1	0	0
+decoupling-far	capacitor VCC 2.0	checked	1
+decoupling-far	capacitor VCC 2.0	distant	U1	8	C1	24978.2
+decoupling-qfn	capacitor VDD 1.5	board	2	0	0
+decoupling-qfn	capacitor VDD 1.5	net	GND	2	0	0
+decoupling-qfn	capacitor VDD 1.5	net	VDD	1	0	0
+decoupling-qfn	capacitor VDD 1.5	net	VDDA	1	0	0
+decoupling-qfn	capacitor VDD 1.5	checked	1
+decoupling-qfn	capacitor VDD 1.5	distant	U1	16	C1	16877.2
+decoupling-qfn	capacitor VDDA 2.5	board	2	0	0
+decoupling-qfn	capacitor VDDA 2.5	net	GND	2	0	0
+decoupling-qfn	capacitor VDDA 2.5	net	VDD	1	0	0
+decoupling-qfn	capacitor VDDA 2.5	net	VDDA	1	0	0
+decoupling-qfn	capacitor VDDA 2.5	checked	1
+ldo-caps	capacitor VIN 3	board	2	0	0
+ldo-caps	capacitor VIN 3	net	GND	2	0	0
+ldo-caps	capacitor VIN 3	net	VIN	1	0	0
+ldo-caps	capacitor VIN 3	net	VOUT	2	0	0
+ldo-caps	capacitor VIN 3	checked	1
+ldo-caps	capacitor VIN 3	distant	U1	3	C1	3725
+ldo-caps	capacitor VOUT 3	board	2	0	0
+ldo-caps	capacitor VOUT 3	net	GND	2	0	0
+ldo-caps	capacitor VOUT 3	net	VIN	1	0	0
+ldo-caps	capacitor VOUT 3	net	VOUT	2	0	0
+ldo-caps	capacitor VOUT 3	checked	2
+ldo-caps	capacitor VOUT 3	distant	U1	2	C2	21240.1
+ldo-caps	capacitor VOUT 3	distant	U1	2	C2	15300.5
+keepout	ring H1 3.5	board	2	0	0
+keepout	ring H1 3.5	net	SIG	1	0	0
+keepout	ring H1 3.5	net	VCC	1	0	0
+keepout	ring H1 3.5	placement	keepout_collision	R2	H1
+separation	separation analog 10 digital U1 R1 U2 R2	board	2	0	0
+separation	separation analog 10 digital U1 R1 U2 R2	net	AIN	1	0	0
+separation	separation analog 10 digital U1 R1 U2 R2	net	GND	3	0	0
+separation	separation analog 10 digital U1 R1 U2 R2	net	IO	1	0	0
+separation	separation analog 10 digital U1 R1 U2 R2	net	SIG	1	0	0
+separation	separation analog 10 digital U1 R1 U2 R2	placement	hard_fence_violation	R1	R2
+separation	separation analog 10 digital U1 R1 U2 R2	placement	hard_fence_violation	R1	U2
+separation	separation analog 10 digital U1 R1 U2 R2	placement	hard_fence_violation	R2	U1
+separation	separation analog 10 digital U1 R1 U2 R2	placement	hard_fence_violation	U1	U2
+power-width	width VIN 0.8	board	2	2	0
+power-width	width VIN 0.8	net	GND	1	0	0
+power-width	width VIN 0.8	net	VIN	1	2	0
+power-width	width VIN 0.8	width	VIN	neckdown forbidden on class: width 250 um < 800 um between VIN and <obstacle>
+power-width	width VIN 0.8	width	VIN	neckdown forbidden on class: width 250 um < 800 um between VIN and <obstacle>
+fixed-connector	west J1 3	board	2	0	0
+fixed-connector	west J1 3	net	GND	1	0	0
+fixed-connector	west J1 3	net	SIG1	1	0	0
+fixed-connector	west J1 3	net	SIG2	1	0	0
+fixed-connector	west J1 3	net	VCC	1	0	0
+fixed-connector	west J1 3	west_gap	14230
+fixed-connector	west J1 3	placement	hard_fence_violation	J1	west
