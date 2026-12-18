@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0032`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0033`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -7466,6 +7466,12 @@ routed loss, `0` new DRC, and `1t == 8t == 16t` determinism (or closes with reco
 ### 82. uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair
 
 **Status:** in progress
+
+**18 December 2026, [repeat after item 81](../bench/sweeps/2026-12-18_item82-conflict-repair/README.md).**
+All 29 default sessions matched item 81 in `pc/0033` and `krt-boards/0026`.
+With joint repair, KiCad 10.0.9 counted 6,747 of 7,523 connections, up from 6,745.
+The gains were on `StickHub` and `fb_t2q_human`. No net lost a connection.
+Neither run added a DRC violation.
 
 **Work left on 18 December 2026.** Track B passed the repair checks. Keep
 `--conflict-repair` off by default. Track A still needs the following measurements.

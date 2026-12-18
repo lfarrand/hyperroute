@@ -1,5 +1,10 @@
 # HyperRoute: status
 
+**18 December 2026.** [Item 82](bench/sweeps/2026-12-18_item82-conflict-repair/README.md)
+preserved all 29 default sessions. With `--conflict-repair`, KiCad counted 6,747 of
+7,523 connections, two more than the default, with no new DRC violations. The option
+stays off by default. Track B passed. Track A still needs an exclusive PC session.
+
 **18 December 2026.** The [item 81 checks](bench/sweeps/2026-12-18_item81-endgame/README.md)
 matched all 29 default sessions from item 98. With region decomposition, only `interf_u`
 changed its session. KiCad confirmed the same connection counts with no new DRC violations.
@@ -401,7 +406,7 @@ The plan's section 4 gives the reasons and dependencies. 95 items remain
 10. Wave 10 (Phase X) covers **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174. Item 183 needs 127.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 remains open.
-KiCad counts 2,805 of 2,835 connections in `pc/0032`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0033`. Five of the eight demos are complete.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
