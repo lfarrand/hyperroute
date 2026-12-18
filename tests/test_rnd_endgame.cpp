@@ -163,12 +163,9 @@ Board make_multi_region_contested_board(int layers = 2, bool add_wide_class = fa
     return read_dsn(make_dsn(multi_region_contested_spec(layers, add_wide_class)));
 }
 
-// 1-layer funnel board specifically designed to trigger wave-conflict deferral:
-// Two spatially disjoint nets (left and right of center) each clash with a local blocker on
-// pass 1 (so their initial copper boxes are disjoint and both enter Wave 0 of settle_conflicts).
-// When both reroute in parallel in Wave 0, both detour through the closer narrow center gap
-// between keepout walls, colliding during canonical net-index commit so the lower-index net
-// commits and the higher-index net defers and re-routes cleanly through the outer bypass.
+// Two nets clash with separate blockers in pass 1. Their initial copper areas do not overlap.
+// Both searches in the first wave use the narrow gap between the walls.
+// After the first commit, the other net must find a path around the outside.
 Board make_wave_conflict_deferral_board() {
     BoardSpec s;
     s.w = 28000;
@@ -230,23 +227,43 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     base.threads = 1;
     base.self_check = true;
     base.profile_searches = 10;
+    base.profile_endgame = true;
     const RouteResult r_serial = route_board(b, base);
     check_clean_and_connected(b, r_serial);
 
     RouterOptions par = base;
     par.parallel_endgame = true;
-    par.profile_endgame = true;
     par.threads = 1;
-    const RouteResult r1 = route_board(b, par);
+    std::vector<int> attempts(b.nets.size());
+    grid_router::GridRouter router(b, detail::with_margin(par), par);
+    router.set_test_endgame_worker_hook([&](int n) { ++attempts.at(n); });
+    const RouteResult r1 = router.run();
     check_clean_and_connected(b, r1);
     CHECK(r1.connections_routed >= r_serial.connections_routed);
 
     const PhaseProfile* eg1 = find_phase(r1, "endgame");
     REQUIRE(eg1 != nullptr);
     CHECK(eg1->parallel_endgame_waves >= 1);
-    CHECK(eg1->parallel_endgame_nets >= 2);
+    CHECK(eg1->parallel_endgame_nets > eg1->parallel_endgame_waves);
+    CHECK(eg1->parallel_endgame_conflicts_deferred > 0);
+    // A stale candidate gets one more search at its turn.
+    CHECK(*std::max_element(attempts.begin(), attempts.end()) == 2);
     REQUIRE(eg1->endgame_attempts.has_value());
     CHECK_FALSE(eg1->endgame_attempts->empty());
+    // A candidate can pass the clearance check after a different net takes its path.
+    // Compare each decision with the serial order, even if the totals agree.
+    const PhaseProfile* serial = find_phase(r_serial, "endgame");
+    REQUIRE(serial != nullptr);
+    REQUIRE(serial->endgame_attempts.has_value());
+    const auto& expected = *serial->endgame_attempts;
+    const auto& actual = *eg1->endgame_attempts;
+    REQUIRE(actual.size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CAPTURE(i);
+        CHECK(actual[i].net == expected[i].net);
+        CHECK(actual[i].kept == expected[i].kept);
+    }
+    CHECK(to_ses(b, r1) == to_ses(b, r_serial));
 
     for (int t : {4, 8, 16}) {
         RouterOptions pt = par;
@@ -265,7 +282,72 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     check_bit_identical(b, r1, rs);
 }
 
-TEST_CASE("parallel endgame: wave-conflict deferral commits lower-index net and cleanly reroutes second net",
+TEST_CASE("parallel endgame: second chance preserves the wide-batch routing order across spatial waves",
+          "[rnd_endgame][router]") {
+    // These nets compete for paths on two layers. Each wave must see the same copper until the batch commits.
+    BoardSpec s;
+    s.w = 22000;
+    s.h = 18000;
+    s.width = 200;
+    s.extra_library = small_pad_lib(2);
+    auto pad = [&](double x, double y) {
+        const auto ref = "U" + std::to_string(s.comps.size() + 1);
+        s.comps.push_back({"P1", ref, x, y});
+        return ref + "-1";
+    };
+    s.nets = {
+        {"N0", {pad(15500, 7500), pad(19500, 1500), pad(20500, 4500)}},
+        {"N1", {pad(19500, 9500), pad(15500, 9500)}},
+        {"N2", {pad(4500, 15500), pad(14500, 5500)}},
+        {"N3", {pad(16500, 12500), pad(13500, 12500), pad(2500, 14500)}},
+        {"N4", {pad(12500, 14500), pad(11500, 6500)}},
+        {"N5", {pad(20500, 2500), pad(15500, 6500)}},
+        {"N6", {pad(18500, 3500), pad(20500, 16500), pad(5500, 12500)}},
+        {"N7", {pad(5500, 14500), pad(14500, 9500)}},
+        {"N8", {pad(20500, 5500), pad(7500, 6500)}},
+        {"N9", {pad(10500, 7500), pad(18500, 8500), pad(14500, 1500)}},
+        {"N10", {pad(14500, 13500), pad(1500, 11500)}},
+        {"N11", {pad(14500, 6500), pad(2500, 3500)}},
+        {"N12", {pad(8500, 12500), pad(12500, 8500), pad(7500, 11500)}},
+        {"N13", {pad(19500, 13500), pad(13500, 10500)}},
+        {"N14", {pad(13500, 16500), pad(18500, 9500)}},
+        {"N15", {pad(10500, 10500), pad(6500, 2500), pad(7500, 16500)}},
+        {"N16", {pad(2500, 7500), pad(2500, 10500)}},
+        {"N17", {pad(15500, 13500), pad(9500, 5500)}},
+        {"N18", {pad(1500, 3500), pad(12500, 9500), pad(10500, 11500)}},
+        {"N19", {pad(1500, 1500), pad(20500, 10500)}},
+        {"N20", {pad(1500, 13500), pad(17500, 9500)}},
+        {"N21", {pad(5500, 5500), pad(6500, 9500), pad(1500, 16500)}},
+        {"N22", {pad(11500, 8500), pad(7500, 12500)}},
+        {"N23", {pad(8500, 9500), pad(7500, 5500)}},
+        {"N24", {pad(16500, 15500), pad(7500, 4500), pad(11500, 7500)}},
+    };
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 200;
+    o.max_iterations = 1;
+    o.repair_rounds = 1;
+    o.self_check = true;
+    o.threads = 1;
+    const auto wide = route_board(b, o);
+    check_clean_and_connected(b, wide);
+    REQUIRE(wide.connections_routed == wide.connections);
+
+    o.parallel_endgame = true;
+    const auto reference = route_board(b, o);
+    check_clean_and_connected(b, reference);
+    CHECK(reference.connections_routed == wide.connections_routed);
+    CHECK(to_ses(b, reference) == to_ses(b, wide));
+    for (int threads : {8, 16}) {
+        o.threads = threads;
+        const auto other = route_board(b, o);
+        check_clean_and_connected(b, other);
+        check_bit_identical(b, reference, other);
+    }
+}
+
+TEST_CASE("parallel endgame: the first net keeps the slot and the second net gets a new path",
           "[rnd_endgame][router]") {
     const Board b = make_wave_conflict_deferral_board();
 
@@ -292,7 +374,7 @@ TEST_CASE("parallel endgame: wave-conflict deferral commits lower-index net and 
     CHECK(total_waves >= 1);
     CHECK(total_deferred >= 1);
 
-    // Lower-index net N0 must win the center slot and both N0 and N1 must be cleanly routed.
+    // Both nets must connect after the retry.
     CHECK(r1.nets[0].complete());
     CHECK(r1.nets[1].complete());
 
@@ -306,7 +388,7 @@ TEST_CASE("parallel endgame: wave-conflict deferral commits lower-index net and 
     }
 }
 
-TEST_CASE("rnd_decompose + global_route: fixed-tree RND portals guide global corridors and stay 1t==4t==8t identical",
+TEST_CASE("rnd_decompose + global_route: fixed-tree RND portals give identical sessions at 1, 4, 8 and 16 threads",
           "[rnd_endgame][router]") {
     const Board b = make_multi_region_contested_board(/*layers=*/2, /*add_wide_class=*/false);
 
@@ -337,7 +419,7 @@ TEST_CASE("rnd_decompose + global_route: fixed-tree RND portals guide global cor
     CHECK(eg->rnd_regions >= 2);
     CHECK(eg->rnd_portals_placed >= 1);
 
-    for (int t : {4, 8}) {
+    for (int t : {4, 8, 16}) {
         RouterOptions ot = o;
         ot.threads = t;
         const RouteResult rt = route_board(b, ot);
@@ -1316,7 +1398,7 @@ TEST_CASE("parallel endgame: second_chance_parallel wave collision defers retry 
     // SC0/SC1/SC2 cross BL0/BL1 straight across instead of occupying x=17000; hard settle_conflicts
     // trims all three to their local seeds (leaving x=17000 empty); hard second_chance cannot reach
     // x=17000; then SC0 and SC1 enter penalised pass 2 in the SAME wave and collide at x=17000!
-    // SC2 overlaps SC0's widened seed box so it sits in wave 2 and exercises outer deny_unused().
+    // SC2 overlaps the seed area of SC0. It runs in a later wave of the same batch.
     s.nets.push_back({"SC0", {add_pad(2000, 3500), add_pad(800, 3500), add_pad(2000, 6500)}});
     s.nets.push_back({"SC1", {add_pad(32000, 3500), add_pad(30800, 3500), add_pad(32000, 6500)}});
     s.nets.push_back({"SC2", {add_pad(2000, 2900), add_pad(800, 2900), add_pad(2000, 7100)}});
@@ -1350,19 +1432,24 @@ TEST_CASE("parallel endgame: second_chance_parallel wave collision defers retry 
     check_clean_and_connected(b, r4);
     check_bit_identical(b, r1, r4);
 
-    // Tight penalised budget (shared_limit=1): wave 1 round 0 runs SC0 + SC1, exhausts budget,
-    // and defers SC1 to retry_round=1 -> run_sc_wave records unfinished deferred SC1 as denied,
-    // sets starved=true, outer loop denies remaining wave 2 net SC2, and reserve recovers cleanly!
+    // All three nets start pass 2 before the first batch spends the budget.
+    // The router must record a denial for each net that still needs a retry.
     o.pool_shuffle = 0;
     o.threads = 1;
     const RouteResult rp1 = run_with_budget(b, o, 1, 50000);
     check_clean_and_connected(b, rp1);
     const PhaseProfile* psc = find_phase(rp1, "second chance");
     REQUIRE(psc != nullptr);
-    int denied_sc = 0;
-    for (const auto& u : psc->budget_units)
-        if (u.state == PhaseProfile::BudgetUnit::denied) ++denied_sc;
-    CHECK(denied_sc >= 2);
+    std::set<int> admitted_sc;
+    std::set<int> denied_sc;
+    for (const auto& u : psc->budget_units) {
+        if (u.state == PhaseProfile::BudgetUnit::denied) CHECK(denied_sc.insert(u.net).second);
+        if (u.pass == 2 && u.state == PhaseProfile::BudgetUnit::admitted) admitted_sc.insert(u.net);
+    }
+    const std::set<int> seeded{b.net_index("SC0"), b.net_index("SC1"), b.net_index("SC2")};
+    CHECK(admitted_sc == seeded);
+    CHECK(denied_sc.size() == 2);
+    for (int n : denied_sc) CHECK(seeded.contains(n));
     o.threads = 4;
     const RouteResult rp4 = run_with_budget(b, o, 1, 50000);
     check_clean_and_connected(b, rp4);
@@ -1499,12 +1586,8 @@ TEST_CASE("parallel endgame: pass-2 starvation enqueues seedless and incomplete 
         return ref + "-1";
     };
 
-    // SC0 (x=800..2000), SC1 (x=30800..32000), and NO_SEED (x=4200, 2-pad seedless, disjoint from
-    // SC0 and SC1 so all three enter Wave 1 together with used==1!) are all > 120 cells from the
-    // two 1-track slots at x=17000 and x=19200. In pass 2 Wave 1, NO_SEED is marked `used=1` and
-    // skipped for lacking a clean seed while SC0+SC1 collide and exhaust the tiny budget; when
-    // pass 2 starves, NO_SEED (despite used==1) MUST be recorded as denied and recovered by
-    // starved_clear_pass without duplicating deferred retries.
+    // Pass 2 skips NO_SEED because it has no clean seed. SC0 and SC1 compete for a slot.
+    // The reserve must include NO_SEED if the budget runs out before pass 3.
     s.nets.push_back({"SC0", {add_pad(2000, 3500), add_pad(800, 3500), add_pad(2000, 8500)}});
     s.nets.push_back({"SC1", {add_pad(32000, 3500), add_pad(30800, 3500), add_pad(32000, 8500)}});
     s.nets.push_back({"NO_SEED", {add_pad(4200, 3500), add_pad(4200, 8500)}});
@@ -1530,8 +1613,7 @@ TEST_CASE("parallel endgame: pass-2 starvation enqueues seedless and incomplete 
     o.self_check = true;
     o.threads = 1;
 
-    // Shared budget = 1 lets pass 2 wave 1 run and exhaust budget -> starves pass 2!
-    // Positive starved_reserve allows cleanup second chance's starved_clear_pass to recover NO_SEED!
+    // The first batch in pass 2 spends the budget. The reserve lets the router recover NO_SEED.
     const RouteResult r1 = run_with_budget(b, o, 1, 500000);
     check_clean_and_connected(b, r1);
     CHECK(r1.nets[static_cast<std::size_t>(no_seed_idx)].complete());
@@ -1664,11 +1746,45 @@ TEST_CASE("parallel endgame: partially routed nets union copper and unrouted ter
     const RouteResult r4 = route_board(b, o);
     check_clean_and_connected(b, r4);
     check_bit_identical(b, r1, r4);
+
+    // A soft keep-away rule puts the two incomplete nets in separate batches.
+    // With no budget, pass 2 must record both denials across the two batches.
+    // Here the seeded searches spend no expansions. A budget of one lets both nets reach pass 3.
+    o.profile_budget = true;
+    o.keep_away_rules = {
+        {"apart", {KeepAwaySelector::Kind::Net, "U0"}, {KeepAwaySelector::Kind::Net, "U1"}, 0, 800, 1},
+    };
+    const std::set<int> partners{b.net_index("U0"), b.net_index("U1")};
+    for (int budget : {0, 1}) {
+        CAPTURE(budget);
+        const auto result = run_with_budget(b, o, budget, 0);
+        check_clean_and_connected(b, result);
+        const auto* phase = find_phase(result, "second chance");
+        REQUIRE(phase != nullptr);
+        std::set<int> seeded;
+        std::set<int> visited;
+        for (const auto& unit : phase->budget_units) {
+            if (budget && unit.pass == 2) {
+                CHECK(seeded.insert(unit.net).second);
+                CHECK(unit.state == PhaseProfile::BudgetUnit::admitted);
+                CHECK(unit.spent == 0);
+                continue;
+            }
+            CHECK(unit.pass == (budget ? 3 : 2));
+            if (budget && visited.empty()) {
+                CHECK(unit.state == PhaseProfile::BudgetUnit::admitted);
+                CHECK(unit.spent > 0);
+            } else {
+                CHECK(unit.state == PhaseProfile::BudgetUnit::denied);
+            }
+            CHECK(visited.insert(unit.net).second);
+        }
+        if (budget) CHECK(seeded == partners);
+        CHECK(visited == partners);
+    }
 }
 
-// Regression (PR #245 round-2b thread #10): run_sc_wave must not drop deferred nets after 4 retry
-// rounds; 6 spatially disjoint nets colliding sequentially on 6 distinct 1-track slots need 5
-// retry rounds (6 total rounds) and all 6 must route cleanly in one pass with 1t == 4t bit-identity.
+// PR #245, thread 10. Six nets compete for six slots. The last net needs five retries.
 TEST_CASE("parallel endgame: second_chance_parallel retries past 4 collision rounds without dropping nets",
           "[rnd_endgame][router]") {
     BoardSpec s;

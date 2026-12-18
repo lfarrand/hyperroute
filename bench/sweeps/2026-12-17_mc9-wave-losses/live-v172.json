@@ -1,0 +1,219 @@
+{
+ "binary_source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+ "router_sha256": "837e14fdb7fc309f6bdd4a495043bed58074ffec48094b3b8aac549ff4f9e6c4",
+ "tests_sha256": "8bc62e77c46414387c8143be62f933322fd94538ac0cb4897ed7d88023f3cfb1",
+ "kicad_cli": "10.0.9",
+ "pcbnew": "10.0.9",
+ "KR_REQUIRE_LIVE": 1,
+ "ordinary_pages": true,
+ "slot": "in use",
+ "cases": [
+  {
+   "case": "connectivity_diff",
+   "command": "python tests/python/test_connectivity_diff.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 18,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "4c11c2f3df9000d0c46bbea1e3d292c4bf0890fbfac63224d53550d7dc29b35d"
+  },
+  {
+   "case": "connectivity_score",
+   "command": "python tests/python/test_connectivity_score.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 26,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "53dc87a6e8842b8e820d91989ab4baccacb813af7c1290429ed2fb66109182f6"
+  },
+  {
+   "case": "gap_report",
+   "command": "python tests/python/test_gap_report.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 22,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "10bdc47a4594381bb96ead71dd865778aed06bd40e078b815817c197a776db10"
+  },
+  {
+   "case": "graphic_keepouts",
+   "command": "python tests/python/test_graphic_keepouts.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 23,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "4dc0c79956aa9310e078630f47f87632e50880a671ed286aa1c22e2f4ed5eed1"
+  },
+  {
+   "case": "gridless_replay_extract",
+   "command": "python tests/python/test_gridless_replay_extract.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 5,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "bbe2061e3beeb07405065d30d1da2715f1f6dd9d186227b5ff297195d672447d"
+  },
+  {
+   "case": "heldout_corpus",
+   "command": "python tests/python/test_heldout_corpus.py -v LiveKiCadHeldoutCorpusTest",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 2,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "33f323fbe9f06ec959dcb6d71320ff8c0407e03d4f1c580fbd15f3e6b5c475c7"
+  },
+  {
+   "case": "incremental",
+   "command": "python tests/python/test_incremental.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 17,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "6474c673b741fbddca8199a13ceced39bd6dbf4380f832460ad2deab7c06ee2f"
+  },
+  {
+   "case": "item16_via_prep",
+   "command": "python tests/python/test_item16_via_prep.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 14,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "5e9d51fd304c85078996c3a64ab593e820de51cc8f01bdc9861da0583c78d68d"
+  },
+  {
+   "case": "krt_drc_reproduction",
+   "command": "python tests/python/test_krt_drc_reproduction.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 10,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "620c919eace2689349de165d59886c2326b4aae337112c6f1638ec22719b52fa"
+  },
+  {
+   "case": "native_roundtrip",
+   "command": "python tests/python/test_native_roundtrip.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 29,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "b4413a6673376fafaa67ecda2250ede01526acee5fa51656dd9239079db26177"
+  },
+  {
+   "case": "no_swig_harness",
+   "command": "python tests/python/test_no_swig_harness.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 13,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "46b5c25490d101e9061a51686f4ddf300e1510dba217a33053b349484fb98818"
+  },
+  {
+   "case": "off_board",
+   "command": "python tests/python/test_off_board.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 38,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "529aa48b60eb5196653d184d5a50ae7e9739a12e479aa5e2e71c81328119188b"
+  },
+  {
+   "case": "pad_explain",
+   "command": "python tests/python/test_pad_explain.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 17,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "22193623ee221800a534d4935a92cc261f424dc4b1003a84f501380f3357b109"
+  },
+  {
+   "case": "placement_eval",
+   "command": "python tests/python/test_placement_eval.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 22,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "00b7af5f3daddeed07a321a20fdc32e235210b9339295949b4c153f50b08d493"
+  },
+  {
+   "case": "plugin",
+   "command": "python tests/python/test_plugin.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 13,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "e3ed5ddfc8dc9f53b7b065bd934599dff3b0545b5c6d44dce15b067472033d89"
+  },
+  {
+   "case": "power_planes",
+   "command": "python tests/python/test_power_planes.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 8,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "7b520019d3f76021fc86eb4c05c974ab6348b57a40e5656f7f5872e180f045d2"
+  },
+  {
+   "case": "reverse_path_evidence",
+   "command": "python tests/python/test_reverse_path_evidence.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 17,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "a35960d64b0467d87153a4d84e26d53197e8f1a066f62afa9704935b1b94abc8"
+  },
+  {
+   "case": "route_preview",
+   "command": "python tests/python/test_route_preview.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 21,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "dd3d1150e3a51d6ceb59c07bbc30b0474fb8cfc973450aed80e2c5f2563b0143"
+  },
+  {
+   "case": "tiled_video",
+   "command": "python tests/python/test_tiled_video.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 5,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "df93f57cda60ef1ae204a86cf49f8c3a8decc1242cab7140efdf1eed5769bfee"
+  },
+  {
+   "case": "tools",
+   "command": "python tests/python/test_tools.py -v DsnKeepouts.test_live_kicad_hollow_keepout_roundtrip_and_drc TestABBench.test_demo_board_through_kicads_export_and_two_real_runs",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 2,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "464bbba88cf477f7990c2d2e2f85338ff1ffd0e8b93f8091561cce3c524e8c56"
+  },
+  {
+   "case": "ulx3s_drc_repros",
+   "command": "python tests/python/test_ulx3s_drc_repros.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 18,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "194c90749df22088096407cefef0f4cac9c9f3cba46a402fbbb1c4ef600dbd31"
+  },
+  {
+   "case": "via",
+   "command": "ctest -C Release --parallel 1 --no-tests=error -V -R \"live KiCad DRC|native KiCad via conversion\"",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 2,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "462b5893e8cb285be82e6634a57e83cb79bde7936b14cbd8c612d32062f6f152"
+  },
+  {
+   "case": "visual_report",
+   "command": "python tests/python/test_visual_report.py -v",
+   "source": "509c8294e80aab93aace40254e04d2fa4bb79673",
+   "ran": 9,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "86576bfea1f7eea5675d6001e2262e94fe18500054f3b57420036c50fc0ee649"
+  }
+ ]
+}

@@ -1212,7 +1212,7 @@ than a wave has items, take them in the order the wave lists them.
 1. **Wave 1 (active in-progress compute & demo completion closeout):**
    **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
    **41** (check the 30 open demo connections in `C10` and set the final limits in `C11`),
-   **81** (`MC9` record the failed quality check in #262 before any timing claim), and
+   **81** (`MC9` check the revised endgame and portal guidance before any speed test), and
    **82** (`MC10` Track A IBS measurements).
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
 2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0031`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0032`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -7327,6 +7327,99 @@ no-go with exclusive M2 PC figures recorded.
 ### 81. Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals
 
 **Status:** in progress
+
+**18 December 2026, [integration results](../bench/sweeps/2026-12-18_item81-endgame/README.md).**
+All 29 default sessions matched item 98. KiCad 10.0.9 confirmed 6,745 of 7,523 connections
+in `pc/0032` and `krt-boards/0025`. With RND, all 29 boards kept the same counts and
+28 kept the same session. Neither run added a DRC violation.
+
+**Work left on 18 December 2026.** Keep `--rnd-decompose` and `--parallel-endgame` off by default.
+The revised order recovered the five losses on the standard boards. It also gave up 13 gains
+on seven boards. The synthetic boards still fail the test for lost connections.
+
+1. Trace the first change to copper on synthetic `video-8x`, including each reverse clearance
+   retry. The parallel endgame alone loses three connections without any portals.
+2. Find why the portals lose seven connections on synthetic `video-4x` with global routing.
+   Route and join the independent copper fragments. Check clearance and connectivity at each join.
+3. Repeat the 29 boards and both synthetic cases. Check for zero lost connections, zero new
+   DRC violations and identical sessions at 1, 8 and 16 threads. Then test the 1.5× target
+   on both synthetic boards in an exclusive PC session. Record the results even if the target fails.
+
+**2026-12-17, [PR #267](https://github.com/lfarrand/hyperroute/pull/267).**
+The [traces and checks](../bench/sweeps/2026-12-17_mc9-wave-losses/README.md) separate the order of the commits from the deferred conflicts.
+Only `interf_u` had a deferred conflict in the old endgame.
+The old waves changed the commit order on all three boards.
+Commit `80d40080` restored the serial priority and recovered all five connections.
+It lost two connections on `fb_t2q_human`.
+
+The control on that board matched all 47 endgame decisions.
+The default second chance restored both connections and the default session.
+Commit `672b6319` keeps the copper constant across all spatial waves in a second chance batch.
+The router checks and commits the results in batch order.
+
+At 16 requested threads, RND matched the default connection counts on all 29 benchmark boards.
+KiCad 10.0.9 found zero new violations. The session hashes matched the default on 28 boards.
+The new order also lost the 13 gains from the old waves on seven boards.
+Only the RND session on `interf_u` differed from the default. It used three fewer vias.
+
+With global routing and the default endgame, the portals cost seven connections on synthetic `video-4x`.
+The old waves with those portals lost another 51.
+The new waves matched the default endgame session with portals.
+The combination of RND and global routing still fails the quality requirement at 5,513 against 5,520 connections.
+
+Without global routing, the revised RND run completed 5,653 of 5,832 connections at 16 threads.
+The default completed 5,650. KiCad 10.0.9 found zero new violations.
+On synthetic `video-8x`, RND completed 11,194 of 11,664 against 11,197 by default.
+KiCad 10.0.9 found zero new violations. Both the router and KiCad counted a loss of three.
+This fails the quality requirement without portal guidance.
+
+The [phase data](../bench/sweeps/2026-12-17_mc9-wave-losses/split-changes.json) show equal work before the endgame.
+The first different commit on `video-8x` remains unknown.
+Both switches stay off by default. The shared PC cannot supply an exclusive speed test.
+
+**Check against C10 at `2b7a1377`.**
+The [repeat at `1298b516`](../bench/sweeps/2026-12-17_mc9-wave-losses/c10.json) kept all eight additional C10 connections.
+KiCad 10.0.9 counted 6,743 of 7,523 connections in each set with zero new violations.
+RND matched the default counts on all 29 boards and the sessions on 28.
+The 24 small determinism checks passed at 1 and 32 threads.
+
+**Check against item 172 at `b8630592`.**
+The [repeat at `509c8294`](../bench/sweeps/2026-12-17_mc9-wave-losses/v172.json) kept both additional connections on Glasgow.
+KiCad 10.0.9 counted 6,745 of 7,523 connections in both sets and found zero new violations.
+RND matched all 29 default counts and 28 default sessions.
+
+**Synthetic split checks on 18 December 2026 at `509c8294`.**
+The [new comparisons](../bench/sweeps/2026-12-17_mc9-wave-losses/split-v172.json) show a gain of nine on synthetic `video-4x` with RND alone.
+The earlier gain was three. Recovery after via reduction added six connections.
+With global routing, RND still lost seven. On synthetic `video-8x`, RND alone still lost three.
+After item 172, the router and KiCad 10.0.9 both counted three opens on `T08_+5V`.
+The earlier router counted four.
+
+RND sessions matched across 1, 8 and 16 requested threads on each synthetic board.
+The router used at most nine workers on the smaller board and eight on the larger one.
+KiCad 10.0.9 found zero new violations. The quality check still fails.
+The first different commit on synthetic `video-8x` and the cause of the portal losses need further investigation.
+The router does not yet route and join independent copper fragments.
+
+**Check against item 97 at `617713f7`.**
+The [repeat at `51cc898c`](../bench/sweeps/2026-12-17_mc9-wave-losses/v97.json) kept all 29 RND sessions from `509c8294`.
+RND matched all 29 default counts and 28 default sessions.
+KiCad 10.0.9 counted 6,745 of 7,523 connections in both sets and found zero new violations.
+
+**Check after items 91, 173 and 105 at `9ae50b88`.**
+The [repeat at `62696d29`](../bench/sweeps/2026-12-17_mc9-wave-losses/v91.json) checked each switch alone on all 29 boards.
+The parallel endgame alone matched the RND session on each board.
+Both switches together gave the same sessions on the three boards from #262 and `fb_t2q_human`.
+KiCad 10.0.9 found zero new violations in all 62 runs.
+
+In the [nine synthetic runs](../bench/sweeps/2026-12-17_mc9-wave-losses/split-v91.json), the parallel endgame alone matched the RND sessions without global routing.
+It lost the same three connections on synthetic `video-8x` with zero regions and zero portals.
+The tree changed the search work. A trace of each commit must still identify the first change to the copper.
+Global routing with RND still lost seven connections on synthetic `video-4x`. All nine runs had zero new violations.
+
+**Check after items 100 and 101 at `d3527a1a`.**
+At `2e4c9978`, the [four RND checks](../bench/sweeps/2026-12-17_mc9-wave-losses/sync81.json) matched their sessions and counts at `62696d29`.
+KiCad 10.0.9 found zero new violations.
 
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.
 
