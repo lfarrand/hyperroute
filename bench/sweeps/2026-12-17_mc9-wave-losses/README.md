@@ -568,3 +568,33 @@ Searches, expansions, vias, connection counts and work after via reduction also 
 The router used 1, 8 and 9 workers on synthetic `video-4x`.
 It used 1, 8 and 8 workers on synthetic `video-8x`.
 KiCad 10.0.9 found zero new violations in all ten runs.
+
+## Check after item 97 on 18 December 2026
+
+Commit `51cc898c` includes main at `617713f7`.
+The [29 results](v97.json) use the same DSN files and project rules as the item 172 checks.
+I compared the DSN bodies with the [item 97 controls](../2026-12-18_item97-geometry/results.json).
+The comparison excludes the export path on the first line.
+Each group checked the KiCad CLI and Python module for version 10.0.9.
+I checked this version in both DRC reports for each board.
+
+RND matched all 29 default counts and 28 default sessions at 16 requested threads.
+KiCad scored 6,745 of 7,523 connections in each set. The router counted 6,857 in each set.
+KiCad retained all 977 violations and found no new violation.
+Only `interf_u` changed its session against the default. RND used 83 vias there against 86.
+
+Every RND session matched the RND run at `509c8294`.
+The searches, expansions, vias, connection counts and work after via reduction also matched on all 29 boards.
+RND used 5,184,245,498 expansions against 5,109,117,001 by default.
+The PC was in use. The checks exclude all times.
+
+The [small gate](small-gate-v97.json) passed all eight regression cases and 24 determinism checks.
+The Release build passed 996 offline C++ tests.
+The 26 MC9 tests passed 7,816 assertions.
+All 46 brief tests, 15 workflow tests and 123 option checks passed.
+
+The [live checks](live-v97.json) covered 195 cases in 11 entries. All passed without skips.
+They used the same headless plugin setup and the same lock as the C10 checks.
+
+The Windows run of `test_tools.py` used KiCad Python 10.0.9 and `KR_REQUIRE_LIVE=1`.
+It passed 262 cases and skipped five. Four need POSIX process control. One needs an executable script as the router.
