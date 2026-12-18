@@ -586,6 +586,7 @@ public:
                                                   int layer_idx = -1) const;
 
     // Routing policy controls (O(1) pre-compiled queries)
+    bool has_layer_cost_override(int layer_idx) const;
     double layer_cost_multiplier(int layer_idx) const;
     std::uint64_t allowed_layers_mask(int net_idx) const;
     bool is_layer_allowed(int net_idx, int layer_idx) const;

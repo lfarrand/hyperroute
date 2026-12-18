@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**Revised 2026-12-18 after the item 101 and 99 checks.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 88 done, 7 in progress, 87 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. Item 173 checks the original rules for all 29 boards at each fabrication tier.
+**Revised 2026-12-18 after the checks for items 98 and 99.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 88 done, 8 in progress, 86 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. Item 173 checks the original rules for all 29 boards at each fabrication tier.
 
 **Revised 2026-12-17 after #265.** [PR #261](https://github.com/lfarrand/hyperroute/pull/261) closed item 88. At that point 79 of 171 items were done, 6 in progress, 85 open and 1 blocked.
 
@@ -1109,7 +1109,7 @@ item's work can be done on a cloud machine.
 | 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81 | open |
 | 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | open |
 | 97 | Geometry and core test-hygiene cleanups | CI, VM | geometry, router_grid, router_internal, test_router, test_geometry, test_tools | | done 2026-12-18 |
-| 98 | Automatic track cost on poured inner layers | VM, PC | router_grid, dru_rules, CLI, README | 65, 67, 68 | open |
+| 98 | Automatic track cost on poured inner layers | VM, PC | pour_cost, obstacles, dru_rules, CLI, README | 65, 67, 68 | in progress |
 | 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | done 2026-12-17 |
 | 100 | Net assertions from datasheet bounds | CI, VM | net_bounds, board_audit, audit_report, CLI, tests | 71 | done 2026-12-17 |
 | 101 | Layout reuse from a reference board | VM, PC | placement_reuse, placement_io, CLI | 46 | done 2026-12-17 |
@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0030`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0031`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -8163,7 +8163,28 @@ parity for every new CLI switch.
 
 ### 98. Automatic track cost on poured inner layers
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-17.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds `--pour-layer-cost` and a comparison of new track lengths.
+The [checks](../bench/sweeps/2026-12-17_item98-pour-layer-cost/README.md) separate the normal benchmark from the cases with pours.
+After C10, all 29 default and optional sessions match the reference at `2b7a1377` byte for byte.
+KiCad confirmed 6,743 of 7,523 connections. No board lost a connection or had a new DRC violation.
+The standard harness removes the pours.
+
+With pours, the inner share fell from 42.36% to 6.29% on coldfire.
+On video, it fell from 48.76% to 10.90%.
+KiCad confirmed 16 more connections on coldfire and 123 more on video. Both boards used more vias.
+
+On video the option closed 11 signal connections. C10 had already closed `/TVG7` in the control run.
+The option left one new open connection on `/X_IRQ` at pad 11 of U24.
+
+**2026-12-18.** The [repeat on main at `a0cdbaf7`](../bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md)
+matched all 29 item 99 sessions with the option off and on. The standard runs strip pours.
+KiCad confirmed 6,745 of 7,523 connections and zero new DRC violations in `pc/0031`
+and `krt-boards/0024`. The four sessions with pours matched the 17 December checks.
+Keep the option off by default. Find how to keep `/X_IRQ` connected and explain why
+KiCad reports more open power connections than the router with the option on.
+The difference is nine on coldfire and 13 on video.
 
 **Why.** Copperhead measures the pour cover of each inner layer (`src/routing-engine/specctra-helper.py`: `poured_inner_layers`, `add_layer_costs` at `f6a29b36`; `docs/src/content/docs/reference/routing-survey.md`). A layer with `>= 80%` pour cover gets a track cost of `3`, cutting HackRF One's inner-layer route share from `64%` to `1%`. HyperRoute applies plane discipline only to planes created by `--auto-planes` or `--plane`; `--layer-cost` is manual and `--obstacle-zones` is a hard block.
 
