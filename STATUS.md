@@ -7,6 +7,11 @@ lanes connected 6,719 of 7,523 against 6,743 by default. KiCad found no new DRC 
 The option stays off by default. The plan keeps the losses, recovery, GND negotiation
 and exclusive PC tests open.
 
+**18 December 2026.** The [item 81 checks](bench/sweeps/2026-12-18_item81-endgame/README.md)
+matched all 29 default sessions from item 98. With region decomposition, only `interf_u`
+changed its session. KiCad confirmed the same connection counts with no new DRC violations.
+Item 81 stays in progress for the synthetic losses and speed target.
+
 **18 December 2026.** The [item 98 tests](bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md)
 matched all 29 standard sessions with automatic track costs off and on. The harness strips pours.
 With pours, the option reduced the share of inner-layer tracks on ColdFire and video.
@@ -391,7 +396,7 @@ are not done.
 The plan's section 4 gives the reasons and dependencies. 95 items remain
 (`8` in progress, `86` open, `1` blocked).
 
-1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` quality check failed on #262), and **82** (`MC10` repair integration and Track A profiling).
+1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` endgame and portal checks), and **82** (`MC10` repair integration and Track A profiling).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
 3. Wave 3 covers **20** (release after the live plugin check in 7 and the release gates).
 4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **92**, **93**, **94**, **95** and **96** (items 94 and 96 have no open dependencies).
@@ -403,7 +408,7 @@ The plan's section 4 gives the reasons and dependencies. 95 items remain
 10. Wave 10 (Phase X) covers **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174. Item 183 needs 127.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 remains open.
-KiCad counts 2,805 of 2,835 connections in `pc/0031`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0032`. Five of the eight demos are complete.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
@@ -415,7 +420,17 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **In progress (8 plan items, `7, 17, 81–84, 98, 105`)**
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
   - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
-  - **81 (`MC9`).** The RND engine and parallel endgame are on `main`. [PR #262](https://github.com/lfarrand/hyperroute/pull/262) preserves all 29 default sessions. All three opt-in settings lose connections on `interf_u`, `coldfire` and `orangecrab_ext_pll`, and on synthetic `video-4x`. This fails the quality requirement. No speed claim follows.
+  - **81 (`MC9`).** [PR #267](https://github.com/lfarrand/hyperroute/pull/267) changes the commit order in the parallel endgame and the second chance.
+    The [results](bench/sweeps/2026-12-17_mc9-wave-losses/README.md) include the first different decision on each of the three boards that lost connections in #262.
+    RND matched the default counts on all 29 benchmark boards with zero new KiCad 10.0.9 violations.
+    It lost the previous gains on seven boards. Only `interf_u` changed its session from the default.
+
+    On 18 December, RND alone gained nine connections on synthetic `video-4x` against the default.
+    With global routing, RND still lost seven connections against global routing alone.
+    On synthetic `video-8x`, RND alone lost three against the default with no new DRC violations.
+    The parallel endgame alone lost the same three without a region tree or portals.
+    RND sessions matched at 1, 8 and 16 requested threads on each synthetic board.
+    Both switches stay off by default until the quality and speed checks pass.
   - **82 (`MC10`).** PR #229 added a bounded CDCL solver. Track B still needs to call it from repair behind an option and check all 29 boards. Track A still needs AMD uProf IBS profiling and the conditional AMAC comparison.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.

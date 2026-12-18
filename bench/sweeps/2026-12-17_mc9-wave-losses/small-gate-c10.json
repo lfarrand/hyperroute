@@ -1,0 +1,286 @@
+{
+ "router_commit": "1298b516758876180ac3aa8df242037b5ef6c191",
+ "binary": "4ce682ed703e2d44340eb13826cb06fdfb0a85af1ad1d4f32e12acfaf531b9a4",
+ "kicad": "10.0.9",
+ "slot": "in use",
+ "pages": "ordinary",
+ "threads": [
+  32,
+  32,
+  1
+ ],
+ "runs": [
+  {
+   "board": "ecc83-pp",
+   "dsn": "5d42f25d9929ab644c07d3ee1988bdf7682764a029c03b8e1e212bfd3a715c99",
+   "routed": 20,
+   "connections": 20,
+   "new_drc": 0,
+   "width_issues": 0,
+   "determinism": {
+    "default": {
+     "board": "ecc83-pp",
+     "ok": true,
+     "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+     "connections_routed": 20,
+     "expansions": 51955,
+     "searches": 35
+    },
+    "rnd": {
+     "board": "ecc83-pp",
+     "ok": true,
+     "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+     "connections_routed": 20,
+     "expansions": 51955,
+     "searches": 35
+    },
+    "pe": {
+     "board": "ecc83-pp",
+     "ok": true,
+     "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+     "connections_routed": 20,
+     "expansions": 51955,
+     "searches": 35
+    }
+   }
+  },
+  {
+   "board": "complex_hierarchy",
+   "dsn": "9402b8b2bbea3562de5eed01bf401a97b26d3e152c47e0f62653e8d4d2ac4dcb",
+   "routed": 112,
+   "connections": 112,
+   "new_drc": 0,
+   "width_issues": 0,
+   "determinism": {
+    "default": {
+     "board": "complex_hierarchy",
+     "ok": true,
+     "sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+     "connections_routed": 112,
+     "expansions": 1029658,
+     "searches": 551
+    },
+    "rnd": {
+     "board": "complex_hierarchy",
+     "ok": true,
+     "sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+     "connections_routed": 112,
+     "expansions": 1029658,
+     "searches": 551
+    },
+    "pe": {
+     "board": "complex_hierarchy",
+     "ok": true,
+     "sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+     "connections_routed": 112,
+     "expansions": 1029658,
+     "searches": 551
+    }
+   }
+  },
+  {
+   "board": "pic_programmer",
+   "dsn": "7c608568f62abe2f81a6304281b2f276699942e6c36a9812890c1c1f9d3a6f25",
+   "routed": 125,
+   "connections": 125,
+   "new_drc": 0,
+   "width_issues": 0,
+   "determinism": {
+    "default": {
+     "board": "pic_programmer",
+     "ok": true,
+     "sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+     "connections_routed": 125,
+     "expansions": 3247439,
+     "searches": 1047
+    },
+    "rnd": {
+     "board": "pic_programmer",
+     "ok": true,
+     "sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+     "connections_routed": 125,
+     "expansions": 3247439,
+     "searches": 1047
+    },
+    "pe": {
+     "board": "pic_programmer",
+     "ok": true,
+     "sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+     "connections_routed": 125,
+     "expansions": 3247439,
+     "searches": 1047
+    }
+   }
+  },
+  {
+   "board": "StickHub",
+   "dsn": "a6c43cf4a1b9b1d4ea46bfdb80cd7956eefe09dbeba419af3d1daabcc755f0e0",
+   "routed": 222,
+   "connections": 226,
+   "new_drc": 0,
+   "width_issues": 0,
+   "determinism": {
+    "default": {
+     "board": "StickHub",
+     "ok": true,
+     "sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+     "connections_routed": 222,
+     "expansions": 8840897,
+     "searches": 3906
+    },
+    "rnd": {
+     "board": "StickHub",
+     "ok": true,
+     "sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+     "connections_routed": 222,
+     "expansions": 8840897,
+     "searches": 3906
+    },
+    "pe": {
+     "board": "StickHub",
+     "ok": true,
+     "sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+     "connections_routed": 222,
+     "expansions": 8840897,
+     "searches": 3906
+    }
+   }
+  },
+  {
+   "board": "interf_u",
+   "dsn": "603f09f61656df8d1880a042d0b4df9d245b578c6fecdf14fc75ac91a0d4b6b6",
+   "routed": 198,
+   "connections": 200,
+   "new_drc": 0,
+   "width_issues": 0,
+   "determinism": {
+    "default": {
+     "board": "interf_u",
+     "ok": true,
+     "sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+     "connections_routed": 198,
+     "expansions": 32889047,
+     "searches": 6062
+    },
+    "rnd": {
+     "board": "interf_u",
+     "ok": true,
+     "sha256": "b6b375879dd7bb0892800a0b8be56a76ac9ffd63b33e47ea27a9c24eeb3ee91c",
+     "connections_routed": 198,
+     "expansions": 35277166,
+     "searches": 6228
+    },
+    "pe": {
+     "board": "interf_u",
+     "ok": true,
+     "sha256": "b6b375879dd7bb0892800a0b8be56a76ac9ffd63b33e47ea27a9c24eeb3ee91c",
+     "connections_routed": 198,
+     "expansions": 35277166,
+     "searches": 6228
+    }
+   }
+  },
+  {
+   "board": "pic_programmer-rules",
+   "dsn": "d8998f60cf4bcc924f62388e779495eeca74fce61f2291a4def1e60ea9b3cf56",
+   "routed": 125,
+   "connections": 125,
+   "new_drc": 0,
+   "width_issues": 0,
+   "determinism": {
+    "default": {
+     "board": "pic_programmer-rules",
+     "ok": true,
+     "sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+     "connections_routed": 125,
+     "expansions": 5326201,
+     "searches": 1787
+    },
+    "rnd": {
+     "board": "pic_programmer-rules",
+     "ok": true,
+     "sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+     "connections_routed": 125,
+     "expansions": 5326201,
+     "searches": 1787
+    },
+    "pe": {
+     "board": "pic_programmer-rules",
+     "ok": true,
+     "sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+     "connections_routed": 125,
+     "expansions": 5326201,
+     "searches": 1787
+    }
+   }
+  },
+  {
+   "board": "complex_hierarchy-rules",
+   "dsn": "94cef7253a0c3962dafbe10d76029efd50c92c6dce7bac62a18355d68b81babe",
+   "routed": 112,
+   "connections": 112,
+   "new_drc": 0,
+   "width_issues": 0,
+   "determinism": {
+    "default": {
+     "board": "complex_hierarchy-rules",
+     "ok": true,
+     "sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+     "connections_routed": 112,
+     "expansions": 1095336,
+     "searches": 595
+    },
+    "rnd": {
+     "board": "complex_hierarchy-rules",
+     "ok": true,
+     "sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+     "connections_routed": 112,
+     "expansions": 1095336,
+     "searches": 595
+    },
+    "pe": {
+     "board": "complex_hierarchy-rules",
+     "ok": true,
+     "sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+     "connections_routed": 112,
+     "expansions": 1095336,
+     "searches": 595
+    }
+   }
+  },
+  {
+   "board": "StickHub-rules",
+   "dsn": "896a038f6553d5617cc5be3a99c254882b44de17f2780bef41bd2546aeb4cad7",
+   "routed": 217,
+   "connections": 226,
+   "new_drc": 0,
+   "width_issues": 0,
+   "determinism": {
+    "default": {
+     "board": "StickHub-rules",
+     "ok": true,
+     "sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+     "connections_routed": 217,
+     "expansions": 7580273,
+     "searches": 4347
+    },
+    "rnd": {
+     "board": "StickHub-rules",
+     "ok": true,
+     "sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+     "connections_routed": 217,
+     "expansions": 7580273,
+     "searches": 4347
+    },
+    "pe": {
+     "board": "StickHub-rules",
+     "ok": true,
+     "sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+     "connections_routed": 217,
+     "expansions": 7580273,
+     "searches": 4347
+    }
+   }
+  }
+ ]
+}
