@@ -1,8 +1,21 @@
 # HyperRoute user guide
 
 HyperRoute (`hyperroute`) routes KiCad boards through the Specctra round trip: KiCad exports a DSN, the
-router writes a session (SES), KiCad imports it. Everything it adds is checked against your
-design rules with exact geometry before it is written.
+router writes a session (SES), KiCad imports it. HyperRoute checks the copper with its internal
+geometry verifier. KiCad checks the result against the original project rules after import.
+
+## Check a fabrication tier
+
+The default route uses strict sizes. A fabrication tier can decrease the width or clearance
+on an incomplete net. The original project rules stay in effect.
+
+1. Keep the original board, project and custom rules together.
+2. Use a separate output directory for each tier.
+3. Run the [benchmark](BENCHMARKS.md#fabrication-tiers) for the selected tier.
+4. Check the `fab_check` result before you use the session.
+
+Exit 3 indicates a failure. Exit 2 indicates an incomplete route or check.
+The CLI alone cannot give a native KiCad verdict for a tier.
 
 ## Install
 
@@ -179,8 +192,9 @@ Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules]
 
 Run `hyperroute --help` for every option. The README has the full table.
 
-Exit codes:
-- `0`: everything was routed (or standalone/post-route audit passed cleanly).
+These exit codes apply to strict routing. For a tier, see [Check a fabrication tier](#check-a-fabrication-tier).
+
+- `0` indicates a complete route or a successful audit.
 - `0` also when the only connections left are to pads off the board: a pad not wholly inside
   the board outline (outside it, across it, or in a cut-out) is not routed and not counted. The
   summary says how many (`40 off the board, not counted: 44 pads not wholly inside the

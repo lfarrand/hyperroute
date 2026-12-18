@@ -1889,6 +1889,15 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
         const PlanParseResult parsed = parse_routing_plan_json(plugin_json);
         REQUIRE(parsed.ok);
         CHECK(parsed.plan.name == "power_plane");
+        CHECK(parsed.plan.fab_tier == FabTier::Standard);
+        CHECK(parsed.plan.no_neckdown_classes == std::vector<std::string>{"Power"});
+        for (const auto& saved : {serialize_routing_plan_json(parsed.plan),
+                                  serialize_plugin_routing_plan_json(parsed.plan)}) {
+            const auto restored = parse_routing_plan_json(saved);
+            REQUIRE(restored.ok);
+            CHECK(restored.plan.fab_tier == parsed.plan.fab_tier);
+            CHECK(restored.plan.no_neckdown_classes == parsed.plan.no_neckdown_classes);
+        }
         bool saw_planes = false;
         bool saw_route = false;
         bool saw_cleanup = false;

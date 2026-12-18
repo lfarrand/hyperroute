@@ -1070,6 +1070,28 @@ std::vector<DruRule> convert_kicad_dru_rules(const std::vector<KiCadDruRule>& ru
 // EscalationReport deterministic JSON serialization
 // ---------------------------------------------------------------------------
 
+std::string FabRuleCheck::to_json() const {
+    std::ostringstream os;
+    auto strings = [&](const char* key, const std::vector<std::string>& values) {
+        os << ", \"" << key << "\": [";
+        for (std::size_t i = 0; i < values.size(); ++i)
+            os << (i ? ", " : "") << json_escape(values[i]);
+        os << "]";
+    };
+    os << "{\"requested_tier\": " << json_escape(fab_tier_name(requested))
+       << ", \"routing_rules\": " << json_escape(escalated_nets.empty() ? "strict" : "disclosed")
+       << ", \"original_kicad_drc\": "
+       << json_escape(!original_kicad_violations ? "unchecked" : *original_kicad_violations ? "failed" : "passed");
+    if (requested != FabTier::None) {
+        strings("escalated_nets", escalated_nets);
+        strings("router_original_findings", original_findings);
+        if (!escalated_nets.empty()) strings("router_disclosed_findings", disclosed_findings);
+        if (!disclosure_json.empty()) os << ", \"escalation_report\": " << disclosure_json;
+    }
+    os << "}";
+    return os.str();
+}
+
 std::string EscalationReport::to_json() const {
     std::ostringstream os;
     os << "{\n";

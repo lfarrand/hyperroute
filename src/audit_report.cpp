@@ -2056,6 +2056,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"verdict\": {\n";
     o << "    \"exit_code\": " << v.exit_code << ",\n";
     o << "    \"exit_code_policy\": " << json_escape(v.exit_code_policy) << ",\n";
+    o << "    \"rule_checks\": " << v.rule_checks.to_json() << ",\n";
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
     o << ",\n";
@@ -2148,6 +2149,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << " &middot; Mode: " << (res.read_only ? "Read-only" : "Modified (gated)")
       << " &middot; Exit code: <code>" << res.verdict.exit_code << "</code></div>\n"
       << "<div class=\"meta\">" << html_escape(res.verdict.summary) << "</div>\n";
+    if (res.verdict.rule_checks.requested != FabTier::None) {
+        o << "<details><summary>Fabrication rules and selected nets</summary><pre>"
+          << html_escape(res.verdict.rule_checks.to_json()) << "</pre></details>\n";
+    }
     if (!res.verdict.reasons.empty()) {
         o << "<div class=\"meta\">Reasons: ";
         for (std::size_t i = 0; i < res.verdict.reasons.size(); ++i) {
