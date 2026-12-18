@@ -7396,6 +7396,11 @@ The parallel endgame alone matched the RND session on each board.
 Both switches together gave the same sessions on the three boards from #262 and `fb_t2q_human`.
 KiCad 10.0.9 found zero new violations in all 62 runs.
 
+In the [nine synthetic runs](../bench/sweeps/2026-12-17_mc9-wave-losses/split-v91.json), the parallel endgame alone matched the RND sessions without global routing.
+It lost the same three connections on synthetic `video-8x` with zero regions and zero portals.
+The tree changed the search work. A trace of each commit must still identify the first change to the copper.
+Global routing with RND still lost seven connections on synthetic `video-4x`. All nine runs had zero new violations.
+
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.
 
 **2026-12-17, [PR #262](https://github.com/lfarrand/hyperroute/pull/262) fails the no-loss criterion.**

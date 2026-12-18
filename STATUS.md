@@ -393,8 +393,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
     On 18 December, RND alone gained nine connections on synthetic `video-4x` against the default.
     With global routing, RND still lost seven connections against global routing alone.
     On synthetic `video-8x`, RND alone lost three against the default with no new DRC violations.
+    The parallel endgame alone lost the same three without a region tree or portals.
     RND sessions matched at 1, 8 and 16 requested threads on each synthetic board.
-    Both switches stay off by default. The speed criterion remains open.
+    Both switches stay off by default until the quality and speed checks pass.
   - **82 (`MC10`).** PR #229 added a bounded CDCL solver. Track B still needs to call it from repair behind an option and check all 29 boards. Track A still needs AMD uProf IBS profiling and the conditional AMAC comparison.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.

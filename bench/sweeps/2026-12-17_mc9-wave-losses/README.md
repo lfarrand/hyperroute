@@ -629,3 +629,38 @@ Only `interf_u` differed from the default. It used 83 vias against 86.
 KiCad counted 6,745 of 7,523 connections in each full set. The router counted 6,857.
 
 All 62 runs kept the original violation signatures and their counts. KiCad 10.0.9 found zero new violations.
+
+## Separate checks for the region tree at `62696d29`
+
+The [nine synthetic runs](v91.json) used the same Release binary as the 62 runs above.
+The harness at `e634be36` differs from `62696d29` only in documents and results.
+The checks used KiCad 10.0.9, ordinary pages and 16 requested threads on the shared PC.
+The router used nine workers on synthetic `video-4x` and eight on synthetic `video-8x`.
+Each run kept every original violation and added none.
+
+| Synthetic board | Options | Regions | Portals | Connections | Vias | Expansions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `video-4x` | Default | 0 | 0 | 5,650/5,832 | 4,810 | 5,638,682,057 |
+| `video-4x` | Parallel endgame | 0 | 0 | 5,659/5,832 | 4,837 | 6,440,051,839 |
+| `video-4x` | RND | 4 | 492 | 5,659/5,832 | 4,837 | 6,408,665,363 |
+| `video-4x` | Both switches | 4 | 492 | 5,659/5,832 | 4,837 | 6,408,665,363 |
+| `video-4x` | Global routing | 0 | 0 | 5,520/5,832 | 4,574 | 2,936,128,846 |
+| `video-4x` | Global routing and RND | 4 | 492 | 5,513/5,832 | 4,887 | 3,846,582,361 |
+| `video-8x` | Default | 0 | 0 | 11,197/11,664 | 10,761 | 8,849,250,835 |
+| `video-8x` | Parallel endgame | 0 | 0 | 11,194/11,664 | 10,714 | 10,385,818,651 |
+| `video-8x` | RND | 8 | 1,048 | 11,194/11,664 | 10,714 | 9,908,450,351 |
+
+The [phase and net comparisons](split-v91.json) matched all three comparisons from `509c8294`.
+Each of the six common runs kept its previous session, connection counts, vias, searches and expansions.
+I did not repeat the 1 and 8 thread runs on this build.
+
+Without global routing, the parallel endgame alone gave the same session as RND on each board.
+Both switches together also matched RND on synthetic `video-4x`.
+The tree changed the work in the endgame.
+Without the tree, the endgame needed 36 more searches and 31,386,476 more expansions on the smaller board.
+It needed 598 more searches and 477,368,300 more expansions on the larger board.
+
+The loss of three connections on synthetic `video-8x` occurs even without the tree or portals.
+The next check must compare the copper at each commit and each reverse clearance retry in the shared parallel path.
+The loss of seven with global routing on synthetic `video-4x` also persists.
+Both switches stay off by default. These results give no speed comparison.
