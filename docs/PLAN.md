@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0031`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0032`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -7327,6 +7327,11 @@ no-go with exclusive M2 PC figures recorded.
 ### 81. Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals
 
 **Status:** in progress
+
+**18 December 2026, [integration results](../bench/sweeps/2026-12-18_item81-endgame/README.md).**
+All 29 default sessions matched item 98. KiCad 10.0.9 confirmed 6,745 of 7,523 connections
+in `pc/0032` and `krt-boards/0025`. With RND, all 29 boards kept the same counts and
+28 kept the same session. Neither run added a DRC violation.
 
 **Work left on 18 December 2026.** Keep `--rnd-decompose` and `--parallel-endgame` off by default.
 The revised order recovered the five losses on the standard boards. It also gave up 13 gains

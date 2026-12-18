@@ -9,6 +9,15 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 81, parallel endgame (18 December 2026)
+
+The [comparison on 29 boards](../bench/sweeps/2026-12-18_item81-endgame/README.md)
+at `53afac2f` matched all default sessions from item 98. KiCad 10.0.9 confirmed
+**2,805 of 2,835** connections on the demos (`pc/0032`) and **3,940 of 4,688** on the
+KRT boards (`krt-boards/0025`). With `--rnd-decompose`, every board kept its connection
+count. Neither run added a DRC violation. The PC was in use. Both options stay off
+by default because the earlier synthetic tests lost connections.
+
 ## Item 98, track cost on inner layers (18 December 2026)
 
 The [default runs and separate tests with pours](../bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md)
