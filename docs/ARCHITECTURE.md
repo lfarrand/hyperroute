@@ -301,18 +301,42 @@ neighbours plus a through via to any other layer.
     excess plus 2m of one. Beyond that every cell of its padded disk is clear of every
     obstacle, so the disk test passes exactly where the exact check would: the argument the
     board-wide zone already rests on, applied per class.
-  - *Free disks at both ends.* Inside its zone, a move whose padded disks are entirely free of
-    static copper at both ends is not checked exactly. This rests on a claim about the grid: if
-    every cell centre within r of an obstacle is marked, and none of the centres within
-    e + 2m of either end of a grid edge is marked, then no obstacle is within r + e of the
-    edge. **It is not proved.** It is false when r is under m (an obstacle can sit between
-    cell centres and mark nothing), so the router takes the skip only when every obstacle was
-    rasterised at r of at least m (`free_skip_`); for r of at least m a numerical search over
-    point obstacles, the worst case, finds no counterexample
-    (`bench/sweeps/2026-11-22_item10-class-tests/free_disk_scan.py`), and
-    `RouterOptions::self_check` checks every skip against the exact check it stands for. If
-    the claim were wrong somewhere, a track would be laid too close to an obstacle and the
-    verifier, which is exact, would drop that net.
+  - *Free disks at both ends.* `free_skip_` requires a minimum static radius of
+    `5m/4 + 0.001 µm`. Here m is half the cell diagonal. The proof below applies to one
+    grid step and to each obstacle point Q. The raster marks each center at distance less
+    than r from Q.
+
+    The excess e includes the extra half width and clearance of the segment.
+    Thus the exact check needs at most r + e. At a neck, the segment uses the smaller width.
+    Both disks include all centers within e + 2m of their respective endpoints.
+
+    Suppose Q is closer than r + e to the segment. If endpoint A is closest, choose X
+    on AQ at distance min(AQ, e + m) from A. Then QX < r − m. A nearest grid center
+    is at most m from X. Thus this center is in the disk at A and less than r from Q.
+
+    Otherwise, use rows of grid centers parallel to the segment on the side of Q.
+    Include the row through the segment. For an axis step the rows have pitch √2 m.
+    Each row up to distance e + 2m has a center opposite each endpoint.
+
+    For a diagonal step the rows have pitch m. The centers alternate between the two
+    endpoint projections and the midpoint projection. Use rows up to distance e + 1.5m.
+    Even the midpoint center is in a disk because `(e + 1.5m)² + m² ≤ (e + 2m)²`.
+
+    In both cases the last such row is at least e + m/2 from the segment.
+    Select the row nearest Q from these rows. The distance along the row to the nearest
+    center is at most m. Between rows the perpendicular distance is at most m/√2,
+    less than r − m/2. Beyond the last row the distance is less than
+    `(r + e) − (e + m/2) = r − m/2`.
+
+    Thus the center is less than r from Q
+    because `m² + (r − m/2)² < r²` for r > 5m/4.
+    This marked center contradicts two free disks. An out-of-grid span also blocks a disk.
+    `RouterOptions::self_check` compares each skip with the exact check.
+
+    The old limit near m fails on a diagonal. In units of m, set r = 1.001 and e = 1.1.
+    Put Q on the perpendicular bisector at distance 2.099 from the midpoint.
+    The only marked center is √10 from each endpoint. Both disks stop at 3.1.
+
   The report's `class_zone_skips` and `class_free_skips` count the two.
 - Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed

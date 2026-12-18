@@ -3,6 +3,7 @@
 #include "kr/geometry.hpp"
 
 #include <cstdint>
+#include <limits>
 
 namespace kr {
 
@@ -81,7 +82,75 @@ Shape Transform::apply(const Shape& s) const {
     return out;
 }
 
+// Twice the signed area of a triangle after the power-of-two scale below.
+// The six products can cancel to leave a gap much smaller than one ulp of
+// either endpoint. Keep each product and its error as separate terms.
+static double scaled_area2(Vec2 a, Vec2 b, Vec2 p) {
+    double parts[12];
+    int count = 0;
+    auto add = [&](double x) {
+        int kept = 0;
+        for (int i = 0; i < count; ++i) {
+            double y = parts[i];
+            if (std::abs(x) < std::abs(y)) std::swap(x, y);
+            // FastTwoSum needs the larger operand first. Save the low part
+            // for the next term before the high parts cancel.
+            const double sum = x + y;
+            const double low = y - (sum - x);
+            if (low != 0) parts[kept++] = low;
+            x = sum;
+        }
+        parts[kept++] = x;
+        count = kept;
+    };
+    auto product = [&](double x, double y) {
+        const double hi = x * y;
+        add(std::fma(x, y, -hi));
+        add(hi);
+    };
+    product(a.x, b.y);
+    product(-a.y, b.x);
+    product(b.x, p.y);
+    product(-b.y, p.x);
+    product(p.x, a.y);
+    product(-p.y, a.x);
+    double area = 0;
+    for (int i = 0; i < count; ++i) area += parts[i];
+    return area;
+}
+
+// Reserve a factor of 16 for roundoff in the dot products, division and projection.
+// Use the same coordinate limit for the distance and the fast clearance check.
+static constexpr double kProjectionLimit = kZeroGap / (16 * std::numeric_limits<double>::epsilon());
+
+static double projection_extent(Vec2 p, Vec2 a, Vec2 b) {
+    return std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(a.x),
+                     std::fabs(a.y), std::fabs(b.x), std::fabs(b.y)});
+}
+
 double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
+    const double extent = projection_extent(p, a, b);
+    if (extent >= kProjectionLimit && std::isfinite(extent)) {
+        // A large common coordinate can make the scaled squared length of a short segment zero.
+        // For a horizontal or vertical segment, clamp the point directly to the segment.
+        if (a.x == b.x || a.y == b.y) {
+            const auto [xmin, xmax] = std::minmax(a.x, b.x);
+            const auto [ymin, ymax] = std::minmax(a.y, b.y);
+            return std::hypot(p.x - std::clamp(p.x, xmin, xmax), p.y - std::clamp(p.y, ymin, ymax));
+        }
+        // Scale all three points by the same power of two before subtraction.
+        // Each difference stays below 2^502, so both products and their sum fit in a double.
+        const double scale = std::scalbn(1.0, 499 - std::ilogb(extent));
+        p = p * scale;
+        a = a * scale;
+        b = b * scale;
+        const Vec2 ab = b - a;
+        if (dot(p - a, ab) <= 0) return norm(p - a) / scale;
+        if (dot(p - b, ab) >= 0) return norm(p - b) / scale;
+        // Inside the segment, use the height of the triangle. A rounded
+        // projection parameter can lose the entire offset near the origin.
+        return std::abs(scaled_area2(a, b, p)) / norm(ab) / scale;
+    }
     Vec2 ab = b - a;
     double len2 = dot(ab, ab);
     if (len2 <= 0) return norm(p - a);
@@ -90,6 +159,15 @@ double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
 }
 
 static int orient(Vec2 a, Vec2 b, Vec2 c) {
+    // Opposite signs can overflow even the first subtraction. A common power of two
+    // preserves the orientation and the relative tolerance. Each difference stays below 2^501.
+    const double extent = projection_extent(a, b, c);
+    if (extent >= 0x1p500 && std::isfinite(extent)) {
+        const double factor = std::scalbn(1.0, 499 - std::ilogb(extent));
+        a = a * factor;
+        b = b * factor;
+        c = c * factor;
+    }
     double v = cross(b - a, c - a);
     double scale = std::max(std::max(std::fabs(b.x - a.x), std::fabs(b.y - a.y)),
                             std::max(std::max(std::fabs(c.x - a.x), std::fabs(c.y - a.y)), 1.0));
@@ -107,6 +185,11 @@ bool segments_intersect(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
     if (std::max(a.x, b.x) < std::min(c.x, d.x) - 1e-9 || std::max(c.x, d.x) < std::min(a.x, b.x) - 1e-9 ||
         std::max(a.y, b.y) < std::min(c.y, d.y) - 1e-9 || std::max(c.y, d.y) < std::min(a.y, b.y) - 1e-9)
         return false;
+    // The first point sets the scale in orient. Use the same origin in both directions.
+    // An exchange of the two segments only exchanges the two pairs of tests below.
+    auto after = [](Vec2 p, Vec2 q) { return p.x > q.x || (p.x == q.x && p.y > q.y); };
+    if (after(a, b)) std::swap(a, b);
+    if (after(c, d)) std::swap(c, d);
     int o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
     if (o1 != o2 && o3 != o4) return true;
     if (o1 == 0 && on_segment(a, b, c)) return true;
@@ -679,6 +762,10 @@ double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
 }
 
 static double dist_point_segment_sq(Vec2 p, Vec2 a, Vec2 b) {
+    if (projection_extent(p, a, b) >= kProjectionLimit) {
+        const double d = dist_point_segment(p, a, b);
+        return d * d;
+    }
     const Vec2 ab = b - a;
     const double len2 = dot(ab, ab);
     if (len2 <= 0) {

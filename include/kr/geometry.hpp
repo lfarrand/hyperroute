@@ -90,6 +90,7 @@ struct Transform {
 Vec2 rotate(Vec2 p, double deg);
 
 double dist_point_segment(Vec2 p, Vec2 a, Vec2 b);
+// The result is the same for all eight orders of the two segments and their endpoints.
 bool segments_intersect(Vec2 a, Vec2 b, Vec2 c, Vec2 d);
 double dist_segment_segment(Vec2 a, Vec2 b, Vec2 c, Vec2 d);
 bool point_in_polygon(Vec2 p, const std::vector<Vec2>& poly);  // even-odd rule
@@ -101,6 +102,7 @@ double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s);
 // Exact equivalent of dist_segment_shape(a, b, s) < limit, avoiding sqrt and stopping early.
 bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit);
 double dist_shape_shape(const Shape& s, const Shape& t);
+// Include the boundary at zero distance. A positive gap excludes the point, even below kZeroGap.
 bool point_in_shape(Vec2 p, const Shape& s);
 
 // Area of the union in square micrometers. Supply solid shapes without holes.
