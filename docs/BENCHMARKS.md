@@ -9,6 +9,33 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 97, geometry (18 December 2026)
+
+The [geometry checks](../bench/sweeps/2026-12-18_item97-geometry/README.md) at `f722457f`
+matched every session, expansion count and via count from item 172. KiCad 10.0.9 confirmed
+**2,805 of 2,835** connections on the eight demos (`pc/0029`) and **3,940 of 4,688** on the
+21 KRT boards (`krt-boards/0022`). No board gained a DRC violation. The PC was in use.
+The existing gate limits still apply.
+
+## Item 172, Glasgow (17 December 2026)
+
+At `b4746063`, KiCad 10.0.9 found no new DRC violations on the 29 boards.
+The [eight demos](../bench/history/pc/0028_2026-12-17_pr-269-glasgow-via-contact-on-windows_b474606.json) kept **2,805 of 2,835 connections**.
+The [21 KRT boards](../bench/history/krt-boards/0021_2026-12-17_pr-269-glasgow-via-contact-on-krt-boards_b474606.json) reached **3,940 of 4,688 connections**.
+
+Three sessions changed from `krt-boards/0020`.
+Only `glasgow_revC` gained connections.
+KiCad now counts 745 of 811 connections, up from 743.
+The via at the bend keeps the In2.Cu track on the tree and connects U30-C10 on F.Cu.
+The [Glasgow results](../bench/sweeps/2026-12-17_glasgow-transition/README.md#result-after-item-41) account for all 66 open edges.
+
+The router used 221,876,514 expansions on Glasgow, a decrease of 23,226.
+Haasoscope used 8,796 more expansions and `ulx3s` used 1,877 more.
+Both boards kept their connection counts. No board lost connections or used more vias.
+The other 26 sessions and expansion counts match the previous records.
+
+All demo limits stay the same. The PC was in use. These records give no speed comparison.
+
 ## Item 41, Step C10 (17 December 2026)
 
 The [default demo run](../bench/history/pc/0027_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-windows_35664b4.json)

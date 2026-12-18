@@ -1,0 +1,169 @@
+[
+ {
+  "board": "glasgow_revC",
+  "sha256_before": "7bade96e6236e6857aff12121c0e9ff9f0d1973489028e0bd22f4d02fe9eaf94",
+  "sha256_after": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15",
+  "nets": 191,
+  "changed": [
+   "+3V3"
+  ],
+  "phase_deltas": {
+   "layer-change reroute": {
+    "expansions": -23226,
+    "searches": 0
+   }
+  },
+  "audit_before_after": {
+   "segments": [
+    2397,
+    2398
+   ],
+   "track_mm": [
+    3589.976,
+    3598.501
+   ],
+   "acute_corners": [
+    4,
+    3
+   ],
+   "stubs": [
+    5,
+    3
+   ],
+   "vias_in_smd_pads": [
+    80,
+    81
+   ]
+  },
+  "expansion_delta": -23226,
+  "old_edges": [
+   [
+    [
+     "Pad C10 [+3V3] of U30 on F.Cu",
+     86.1,
+     98.7,
+     "737d4a2e-4a35-4330-920f-25fb4d4ecdbc"
+    ],
+    [
+     "Track [+3V3] on In2.Cu, length 0.1000 mm",
+     86.2,
+     98.8,
+     ""
+    ]
+   ],
+   [
+    [
+     "Track [+3V3] on B.Cu, length 0.9000 mm",
+     87.1,
+     98.8,
+     ""
+    ],
+    [
+     "Track [+3V3] on In2.Cu, length 0.1000 mm",
+     86.2,
+     98.8,
+     ""
+    ]
+   ]
+  ],
+  "new_edges": [],
+  "same_router_pad_details": false
+ },
+ {
+  "board": "haasoscope_pro_max_test",
+  "sha256_before": "847b1f992cd512dd7968a885b1738fff9f60a26e671594482f508f92b0082331",
+  "sha256_after": "84f8926604bc02d7b5ba441da8b8a0a8f67c715965c0b9315d1568c712afe634",
+  "nets": 68,
+  "changed": [
+   "GND"
+  ],
+  "phase_deltas": {
+   "layer-change reroute": {
+    "expansions": 8796,
+    "searches": 2
+   }
+  },
+  "audit_before_after": {
+   "track_mm": [
+    2993.166,
+    2993.494
+   ],
+   "right_angle_corners": [
+    15,
+    14
+   ]
+  },
+  "expansion_delta": 8796,
+  "old_edges": [
+   [
+    [
+     "Pad Y16 [GND] of U3 on F.Cu",
+     189.0,
+     106.2,
+     "689f0aef-3528-4b0d-afce-da57e76c91bb"
+    ],
+    [
+     "Pad Y18 [GND] of U3 on F.Cu",
+     189.0,
+     107.8,
+     "08d93853-b54f-4cd7-ad9f-75c2d57de649"
+    ]
+   ]
+  ],
+  "new_edges": [
+   [
+    [
+     "Pad Y14 [GND] of U3 on F.Cu",
+     189.0,
+     104.6,
+     "aaee216b-72a3-402e-93d5-824eefd9361e"
+    ],
+    [
+     "Pad Y16 [GND] of U3 on F.Cu",
+     189.0,
+     106.2,
+     "689f0aef-3528-4b0d-afce-da57e76c91bb"
+    ]
+   ]
+  ],
+  "same_router_pad_details": true
+ },
+ {
+  "board": "ulx3s",
+  "sha256_before": "eb1658283ffb5acf6dedf3498800fcf7e6b7ff5a65105f6783316633611b51aa",
+  "sha256_after": "bbe02db912c1516d7e807812cd5014a98c9e06b3b2c059e7a1e6b98a917f83a2",
+  "nets": 183,
+  "changed": [
+   "+3V3",
+   "GN26"
+  ],
+  "phase_deltas": {
+   "layer-change reroute": {
+    "expansions": 1903,
+    "searches": 1
+   },
+   "post-via recovery": {
+    "expansions": -26,
+    "searches": 0
+   }
+  },
+  "audit_before_after": {
+   "segments": [
+    2078,
+    2076
+   ],
+   "track_mm": [
+    4451.007,
+    4450.004
+   ],
+   "stubs": [
+    1,
+    0
+   ]
+  },
+  "expansion_delta": 1877,
+  "old_edges": [],
+  "new_edges": [],
+  "same_router_pad_details": true
+ }
+]
