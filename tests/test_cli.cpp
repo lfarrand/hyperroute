@@ -134,6 +134,46 @@ static const std::string native_board = R"pcb((kicad_pcb (version 20260206) (gen
 )
 )pcb";
 
+TEST_CASE("cli: native operations reject net bounds before opening outputs", "[cli][net_bounds][item91]") {
+    TempDir d;
+    const auto input = d.file("bank.kicad_pcb", native_board);
+    const std::string limits = R"({"schema_version":1,"nets":{"DP_N":{"max_length_mm":20}}})";
+    const std::string parts = R"({"schema_version":1,"entries":{}})";
+    const auto cache = d.file("parts.json", parts);
+    const auto bounds = d.file("bounds.json", limits);
+    const auto report = d.at("report.json");
+    const std::vector<std::vector<std::string>> operations = {
+        {"--infer-currents"}, {"--part-data", cache}, {"--pin-swap", "U1:3,4"}, {"--tune-diff-pair", "DP"}};
+    for (const auto& op : operations) {
+        CAPTURE(op);
+        std::vector<std::string> native{"--input", input};
+        native.insert(native.end(), op.begin(), op.end());
+        REQUIRE(cli(native).code == kExitOk);
+        for (bool first : {false, true}) {
+            for (bool alias : {false, true}) {
+                CAPTURE(first, alias);
+                d.file("bounds.json", limits);
+                d.file("report.json", "old report");
+                auto args = native;
+                args.insert(first ? args.begin() : args.end(), {"--net-bounds", bounds});
+                args.insert(args.end(), {"--report", alias ? bounds : report});
+                CHECK(cli(args).code == kExitUsage);
+                CHECK(read_file(bounds) == limits);
+                CHECK(read_file(report) == "old report");
+                CHECK(read_file(input) == native_board);
+                CHECK(read_file(cache) == parts);
+            }
+        }
+    }
+    d.file("bounds.json", limits);
+    // The fixture leaves D0 and D1 open. The bounds report must keep the audit verdict.
+    REQUIRE(cli({"--pcb-in", input, "--audit-board"}).code == kExitPartial);
+    REQUIRE(cli({"--pcb-in", input, "--net-bounds", bounds, "--audit-json", report}).code == kExitPartial);
+    CHECK_THAT(read_file(report), ContainsSubstring("\"net_bounds\""));
+    CHECK(read_file(bounds) == limits);
+    CHECK(read_file(input) == native_board);
+}
+
 TEST_CASE("cli: native commands reject ambiguous paths before writing", "[cli][item91]") {
     TempDir d;
     struct ScopedDirectory {

@@ -105,4 +105,7 @@ double dist_shape_shape(const Shape& s, const Shape& t);
 // Include the boundary at zero distance. A positive gap excludes the point, even below kZeroGap.
 bool point_in_shape(Vec2 p, const Shape& s);
 
+// Area of the union in square micrometers. Supply solid shapes without holes.
+double solid_union_area(const std::vector<Shape>& solids);
+
 }  // namespace kr
