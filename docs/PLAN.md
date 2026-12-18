@@ -7390,6 +7390,12 @@ The [repeat at `51cc898c`](../bench/sweeps/2026-12-17_mc9-wave-losses/v97.json) 
 RND matched all 29 default counts and 28 default sessions.
 KiCad 10.0.9 counted 6,745 of 7,523 connections in both sets and found zero new violations.
 
+**Check after items 91, 173 and 105 at `9ae50b88`.**
+The [repeat at `62696d29`](../bench/sweeps/2026-12-17_mc9-wave-losses/v91.json) checked each switch alone on all 29 boards.
+The parallel endgame alone matched the RND session on each board.
+Both switches together gave the same sessions on the three boards from #262 and `fb_t2q_human`.
+KiCad 10.0.9 found zero new violations in all 62 runs.
+
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.
 
 **2026-12-17, [PR #262](https://github.com/lfarrand/hyperroute/pull/262) fails the no-loss criterion.**

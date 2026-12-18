@@ -598,3 +598,34 @@ They used the same headless plugin setup and the same lock as the C10 checks.
 
 The Windows run of `test_tools.py` used KiCad Python 10.0.9 and `KR_REQUIRE_LIVE=1`.
 It passed 262 cases and skipped five. Four need POSIX process control. One needs an executable script as the router.
+
+## Checks after items 91, 173 and 105 on 18 December 2026
+
+Commit `62696d29` includes main at `9ae50b88`.
+The Release build passed 1,003 offline C++ tests.
+The 26 MC9 tests passed 7,816 assertions.
+All 46 brief tests, 15 workflow tests and 133 option checks passed.
+
+The [small gate](small-gate-v91.json) passed all eight regression cases and 24 determinism checks.
+The export path on the first line changed in each DSN. All eight DSN bodies matched the item 97 checks.
+All session hashes, searches, expansions and connection counts matched the previous checks for the same options.
+
+The [live checks](live-v91.json) passed 118 cases without skips.
+They covered via conversion, board edges, incremental routes, power planes, native boards, fabrication rules and the Copperhead microboards.
+The checks used the same lock and KiCad 10.0.9 version checks as the item 97 tests.
+
+The [board results](v91.json) cover each switch separately on all 29 boards.
+I also used the two switches together on `interf_u`, `kit-dev-coldfire-xilinx_5213`, `orangecrab_ext_pll` and `fb_t2q_human`.
+Each run requested 16 threads and used the same inputs and rules as the previous checks.
+The PC was in use. The checks exclude all times.
+
+Both switches gave the same sessions, searches, expansions, vias and connection counts on each board.
+The two switches together matched each switch alone on all four boards.
+The 29 RND sessions also matched the runs at `51cc898c`.
+No board in this set triggered a region split.
+
+Each switch matched all 29 default counts and 28 default sessions.
+Only `interf_u` differed from the default. It used 83 vias against 86.
+KiCad counted 6,745 of 7,523 connections in each full set. The router counted 6,857.
+
+All 62 runs kept the original violation signatures and their counts. KiCad 10.0.9 found zero new violations.
