@@ -1,0 +1,111 @@
+{
+ "binary_source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+ "router_sha256": "d0d22705f141383af11152053067d511968a5040243e16bd1fc4482024a7e7ef",
+ "tests_sha256": "915138b398f12a71074daff75d3ce349497902c0d0f50f2257cdc312e263be2e",
+ "kicad_cli": "10.0.9",
+ "pcbnew": "10.0.9",
+ "KR_REQUIRE_LIVE": 1,
+ "ordinary_pages": true,
+ "slot": "in use",
+ "cases": [
+  {
+   "case": "connectivity_diff",
+   "command": "python tests/python/test_connectivity_diff.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 18,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "6b96ebdb18038bdd3b4f70b968606c548098c7da47c28db5712b9ac953587205"
+  },
+  {
+   "case": "connectivity_score",
+   "command": "python tests/python/test_connectivity_score.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 26,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "186c77d1f64cd422442320fe85c910516e590fe8c4f6a848cf27bf28f21fefef"
+  },
+  {
+   "case": "gap_report",
+   "command": "python tests/python/test_gap_report.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 22,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "309e2a96c222e3e92321924baeec36844b4928305f26e24ad3acbd43c03b78e2"
+  },
+  {
+   "case": "graphic_keepouts",
+   "command": "python tests/python/test_graphic_keepouts.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 23,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "520d96a443a2fee0dc083a3f0a505a72f77c8823ed01847bd5a5c656ed524ca6"
+  },
+  {
+   "case": "heldout_corpus",
+   "command": "python tests/python/test_heldout_corpus.py -v LiveKiCadHeldoutCorpusTest",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 2,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "8951a6d28f334f8b870fa8f40396c13e2f175c801a0a9294b549d51ce2d1d8a8"
+  },
+  {
+   "case": "incremental",
+   "command": "python tests/python/test_incremental.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 17,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "3f140b31acc137fef6a3e2b79464c476ccc2c63184b8383fc15ae1d84d18e100"
+  },
+  {
+   "case": "native_roundtrip",
+   "command": "python tests/python/test_native_roundtrip.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 29,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "ab9e7d575c33a3cb9e0157b804d2819f358a073fc70ce2733a8869151ccceb11"
+  },
+  {
+   "case": "off_board",
+   "command": "python tests/python/test_off_board.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 38,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "dac02c2407513a3ad16653844bedcd5a3fd731a1bf5239065787d92fb85fb71d"
+  },
+  {
+   "case": "plugin",
+   "command": "python tests/python/test_plugin.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 13,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "505cd95ea9886f2fc3791fbfda4822c5f797a5d69092812948fedf5a8eeb2e1b"
+  },
+  {
+   "case": "tiled_video",
+   "command": "python tests/python/test_tiled_video.py -v",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 5,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "737cd15235898cd91b8d42e77014e92b8d0846c861fa472d5dd70c97e0c5d365"
+  },
+  {
+   "case": "via",
+   "command": "ctest -C Release --parallel 1 --no-tests=error -V -R \"live KiCad DRC|native KiCad via conversion\"",
+   "source": "51cc898c31f708a29743d95fc64a49ddb601b1d8",
+   "ran": 2,
+   "skipped": [],
+   "exit": 0,
+   "log_sha256": "7631b23bd35aa86ee4cca3d734e54990fd5a5b1ae276c57755be4a3e3b677873"
+  }
+ ]
+}
