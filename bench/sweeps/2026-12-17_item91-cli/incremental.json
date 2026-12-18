@@ -1,0 +1,141 @@
+{
+  "kit-dev-coldfire-xilinx_5213": {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "connections": 127,
+    "connections_existing": 125,
+    "connections_new": 2,
+    "connections_routed": 127,
+    "drc": {
+      "kit-dev-coldfire-xilinx_5213.moved.drc.json": {
+        "kicad_version": "10.0.9",
+        "types": [
+          "courtyards_overlap"
+        ],
+        "unconnected": 2,
+        "violations": 1
+      },
+      "kit-dev-coldfire-xilinx_5213.rerouted.drc.json": {
+        "kicad_version": "10.0.9",
+        "types": [
+          "courtyards_overlap"
+        ],
+        "unconnected": 0,
+        "violations": 1
+      }
+    },
+    "dx_mm": 0.0,
+    "dy_mm": -1.5,
+    "existing_violations": [],
+    "expansions": 1411,
+    "failures": [],
+    "new_violations": [],
+    "part": "C105",
+    "part_nets": [
+      "GND",
+      "Net-(D102-K)"
+    ],
+    "removed_copper": [
+      {
+        "length_mm": 2.068,
+        "net": "GND",
+        "segments": 2,
+        "vias": 0,
+        "why": "dangling"
+      },
+      {
+        "length_mm": 4.335,
+        "net": "Net-(D102-K)",
+        "segments": 3,
+        "vias": 0,
+        "why": "dangling"
+      }
+    ],
+    "router_exit": 0,
+    "stopped_early": false,
+    "unconnected_full": 0,
+    "unconnected_moved": 2,
+    "unconnected_rerouted": 0,
+    "untouched_max_shift_nm": 500,
+    "untouched_nets_changed": [],
+    "untouched_nets_differ_in_session": []
+  },
+  "pic_programmer": {
+    "board": "pic_programmer",
+    "connections": 42,
+    "connections_existing": 39,
+    "connections_new": 3,
+    "connections_routed": 42,
+    "drc": {
+      "pic_programmer.moved.drc.json": {
+        "kicad_version": "10.0.9",
+        "types": [
+          "shorting_items",
+          "hole_clearance",
+          "shorting_items",
+          "hole_clearance",
+          "solder_mask_bridge",
+          "solder_mask_bridge"
+        ],
+        "unconnected": 3,
+        "violations": 6
+      },
+      "pic_programmer.rerouted.drc.json": {
+        "kicad_version": "10.0.9",
+        "types": [
+          "shorting_items",
+          "hole_clearance",
+          "shorting_items",
+          "hole_clearance",
+          "solder_mask_bridge",
+          "solder_mask_bridge"
+        ],
+        "unconnected": 0,
+        "violations": 6
+      }
+    },
+    "dx_mm": 0.0,
+    "dy_mm": 3.0,
+    "existing_violations": [
+      {
+        "net": "GND",
+        "other": "Net-(D11-K)",
+        "what": "clearance 0 um < 280 um between GND and Net-(D11-K)",
+        "x_mm": 148.59,
+        "y_mm": -70.485
+      }
+    ],
+    "expansions": 7163,
+    "failures": [],
+    "new_violations": [],
+    "part": "Q1",
+    "part_nets": [
+      "GND",
+      "Net-(D11-K)",
+      "Net-(Q1-B)"
+    ],
+    "removed_copper": [
+      {
+        "length_mm": 13.119,
+        "net": "GND",
+        "segments": 2,
+        "vias": 0,
+        "why": "dangling"
+      },
+      {
+        "length_mm": 4.867,
+        "net": "Net-(D11-K)",
+        "segments": 2,
+        "vias": 0,
+        "why": "dangling"
+      }
+    ],
+    "router_exit": 0,
+    "stopped_early": false,
+    "unconnected_full": 0,
+    "unconnected_moved": 3,
+    "unconnected_rerouted": 0,
+    "untouched_max_shift_nm": 500,
+    "untouched_nets_changed": [],
+    "untouched_nets_differ_in_session": []
+  }
+}
