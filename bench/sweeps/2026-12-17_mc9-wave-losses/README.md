@@ -503,3 +503,68 @@ The checks used the same lock and headless plugin setup as the C10 checks.
 The separate Windows run of `test_tools.py` passed 256 cases and skipped seven.
 The live checks covered the two cases that needed KiCad.
 Four other cases need POSIX process control. One needs an executable script as the router.
+
+## Synthetic split checks on 18 December 2026
+
+The [results](v172.json) use the router from `509c8294` and the harness at `cd98137d`.
+The two commits differ only in documents and results.
+The tests used the same DSNs and project rules as the earlier runs.
+I checked the KiCad CLI, the Python module and each DRC report for version 10.0.9.
+The PC was in use. The checks exclude all times.
+
+The table gives the results at 16 requested threads.
+Each row kept the original violation signatures and their counts.
+KiCad and the router agreed on every net in each comparison.
+The [changes by net and phase](split-v172.json) compare each run with its control.
+A positive change means that the router completed more connections on that net.
+
+| Synthetic board | Options | Workers | Connections | Vias | Expansions | New DRC |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `video-4x` | Default | 9 | 5,650/5,832 | 4,810 | 5,638,682,057 | 0 |
+| `video-4x` | RND | 9 | 5,659/5,832 | 4,837 | 6,408,665,363 | 0 |
+| `video-4x` | Global routing | 9 | 5,520/5,832 | 4,574 | 2,936,128,846 | 0 |
+| `video-4x` | Global routing and RND | 9 | 5,513/5,832 | 4,887 | 3,846,582,361 | 0 |
+| `video-8x` | Default | 8 | 11,197/11,664 | 10,761 | 8,849,250,835 | 0 |
+| `video-8x` | RND | 8 | 11,194/11,664 | 10,714 | 9,908,450,351 | 0 |
+
+RND used four regions and 492 portals on synthetic `video-4x`.
+Without global routing, ten nets gained one connection each. Only `T01_/buspci.sch/P_AD23` lost one.
+The first 23 phases matched the default on searches, expansions, coarse expansions and conflicts.
+The first difference in work occurred in the endgame.
+
+The [comparison with `672b6319`](split-history.json) shows six more connections with RND alone.
+The new recovery after vias used 377 searches and 10,629,657 expansions. The old run had no such phase.
+The phase counts matched through the layer change reroute.
+
+With global routing, the first difference in work occurred in the global route phase.
+The portals changed the coarse expansions from 25,117,257 to 20,101,549.
+The final routes gained 182 connections on 157 nets and lost 189 on 165 nets.
+The loss of seven still fails the quality requirement.
+
+The global route session without portals matched the earlier session.
+With portals, the session differed from the earlier portal control on two nets, `T02_GND` and `T02_/X_DONE`.
+The layer change reroute used 32 fewer expansions. The final session had one more via.
+The open connections on each net stayed the same.
+
+On synthetic `video-8x`, RND used eight regions and 1,048 portals without global routing.
+The first 23 phases again matched the default. The endgame was the first phase with different work.
+
+Ten nets gained ten connections. Twelve nets lost 13 connections. The net `T08_//PCWR` lost two.
+The loss of three still fails the quality requirement.
+
+Both sessions on synthetic `video-8x` matched their respective sessions from `672b6319`.
+After item 172, the router and KiCad both counted three opens on `T08_+5V` in each session.
+
+The old router counted four. Only the count changed on this net.
+The default had 467 opens on 401 nets. RND had 470 opens on 404 nets.
+
+The stripped DRC list cannot supply the total.
+The checks used the connectivity score and the 11,664 connections from the DSN.
+The first different commit on this board remains unknown.
+The phase totals alone cannot identify it.
+
+RND gave the same session SHA-256 at 1, 8 and 16 requested threads on each synthetic board.
+Searches, expansions, vias, connection counts and work after via reduction also matched.
+The router used 1, 8 and 9 workers on synthetic `video-4x`.
+It used 1, 8 and 8 workers on synthetic `video-8x`.
+KiCad 10.0.9 found zero new violations in all ten runs.

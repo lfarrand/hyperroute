@@ -367,9 +367,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
     RND matched the default counts on all 29 benchmark boards with zero new KiCad 10.0.9 violations.
     It lost the previous gains on seven boards. Only `interf_u` changed its session from the default.
 
-    RND alone gained three connections on synthetic `video-4x` against the default. KiCad 10.0.9 found zero new violations on that run.
+    On 18 December, RND alone gained nine connections on synthetic `video-4x` against the default.
     With global routing, RND still lost seven connections against global routing alone.
     On synthetic `video-8x`, RND alone lost three against the default with no new DRC violations.
+    RND sessions matched at 1, 8 and 16 requested threads on each synthetic board.
     Both switches stay off by default. The speed criterion remains open.
   - **82 (`MC10`).** PR #229 added a bounded CDCL solver. Track B still needs to call it from repair behind an option and check all 29 boards. Track A still needs AMD uProf IBS profiling and the conditional AMAC comparison.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.

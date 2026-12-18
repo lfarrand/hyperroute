@@ -7377,6 +7377,19 @@ The [repeat at `509c8294`](../bench/sweeps/2026-12-17_mc9-wave-losses/v172.json)
 KiCad 10.0.9 counted 6,745 of 7,523 connections in both sets and found zero new violations.
 RND matched all 29 default counts and 28 default sessions.
 
+**Synthetic split checks on 18 December 2026 at `509c8294`.**
+The [new comparisons](../bench/sweeps/2026-12-17_mc9-wave-losses/split-v172.json) show a gain of nine on synthetic `video-4x` with RND alone.
+The earlier gain was three. Recovery after via reduction added six connections.
+With global routing, RND still lost seven. On synthetic `video-8x`, RND alone still lost three.
+After item 172, the router and KiCad 10.0.9 both counted three opens on `T08_+5V`.
+The earlier router counted four.
+
+RND sessions matched across 1, 8 and 16 requested threads on each synthetic board.
+The router used at most nine workers on the smaller board and eight on the larger one.
+KiCad 10.0.9 found zero new violations. The quality check still fails.
+The first different commit on synthetic `video-8x` and the cause of the portal losses need further investigation.
+The router does not yet route and join independent copper fragments.
+
 **PR review (2026-12-17).** Before another timing run, trace the first deferred wave that loses a connection on each of the three real boards in #262. Isolate the additional portal losses on synthetic `video-4x`. Retest any fix on all 29 boards and the split cases below. Keep both switches opt-in.
 
 **2026-12-17, [PR #262](https://github.com/lfarrand/hyperroute/pull/262) fails the no-loss criterion.**
