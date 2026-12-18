@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 
 import ab_bench  # noqa: E402
 import bench  # noqa: E402
+import benchmark_graph  # noqa: E402
 import bench_history as bh  # noqa: E402
 import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
@@ -626,6 +627,74 @@ class RunPipeline(unittest.TestCase):
             f.write("(old session)")
         r = self.run_mode("fail")
         self.assertIn("error", r)
+
+
+class BenchmarkGraph(unittest.TestCase):
+    def setUp(self):
+        self.boards = ["a", "b"]
+        self.rows = [dict(board=b, label=r, score=kr.score(10, 0, 1), route_seconds=2.5,
+                          copper=dict(vias=4, tracks=15), new_violations=[])
+                     for r in ("hyperroute", "krt") for b in self.boards]
+
+    def summary(self):
+        return benchmark_graph.summarize(self.boards, self.rows)
+
+    def test_partial_coverage_never_looks_like_a_fast_clean_run(self):
+        self.rows[-1] = dict(label="krt", board="b", error="timeout", route_seconds=1200)
+        self.rows[2]["new_violations"] = ["clearance", "clearance"]
+        result = self.summary()
+        self.assertEqual(result["hyperroute"].seconds, 5)
+        self.assertEqual(result["hyperroute"].clean, 2)
+        krt = result["krt"]
+        self.assertEqual((krt.scored, krt.timeouts, krt.clean, krt.errors), (1, 1, 0, 2))
+        self.assertEqual((krt.routed, krt.total, krt.vias, krt.tracks), (10, 20, 4, 15))
+        self.assertEqual(krt.seconds, 1202.5)
+        self.assertEqual(result["freerouting"].scored, 0)
+        self.assertIsNone(result["freerouting"].seconds)
+        self.rows[-1].update(error="no result: its run did not reach this board", route_seconds=0)
+        self.assertIsNone(self.summary()["krt"].seconds)
+        self.rows[2]["router_version"] = "version 1"
+        self.rows[3]["router_version"] = "version 2"
+        with self.assertRaisesRegex(ValueError, "Mixed versions"):
+            self.summary()
+
+    def test_keep_a_scored_timeout_and_flag_it(self):
+        self.rows[-1].update(timed_out=True, route_seconds=1200, score=kr.score(10, 4, 1))
+        krt = self.summary()["krt"]
+        self.assertEqual((krt.scored, krt.timeouts, krt.clean, krt.routed), (2, 1, 1, 16))
+        self.assertEqual(krt.seconds, 1202.5)
+
+    def test_require_the_same_boards_and_a_valid_reference(self):
+        for field in (dict(board="other"), dict(score=kr.score(11, 0, 1)),
+                      dict(score=kr.score(10, 0, 2)), dict(route_seconds=float("nan")),
+                      dict(new_violations=None), dict(label="hyperroute")):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                benchmark_graph.summarize(self.boards, self.rows[:-1] + [dict(self.rows[-1], **field)])
+        for rows in (self.rows[1:], self.rows[:2], self.rows + self.rows[:1]):
+            with self.assertRaises(ValueError):
+                benchmark_graph.summarize(self.boards, rows)
+
+    def test_build_both_suites_from_merged_files(self):
+        import xml.etree.ElementTree as ET
+        self.assertEqual(list(benchmark_graph.NAMES), ["hyperroute", *orr.ROUTERS])
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for suite, boards in benchmark_graph.suites().items():
+                rows = [dict(self.rows[0], label=router, board=b, router_version="<script>|[url](x)")
+                        for router in ("hyperroute", "krt") for b in boards]
+                (folder / f"benchmark-{suite}.json").write_text(json.dumps(rows), encoding="utf-8")
+            benchmark_graph.build(folder, folder / "chart", "a" * 40, "lfarrand/hyperroute", 123)
+            svg = (folder / "chart/summary.svg").read_text(encoding="utf-8")
+            table = (folder / "chart/README.md").read_text(encoding="utf-8")
+            ET.fromstring(svg)
+            self.assertIn("80/80", svg)
+            self.assertIn("210/210", svg)
+            self.assertIn("HyperRoute", svg)
+            self.assertIn("No result", svg)
+            self.assertIn("actions/runs/123", table)
+            self.assertIn("aaaaaaaa", table)
+            self.assertNotIn("<script>", table + svg)
+            self.assertNotIn("[url]", table + svg)
 
 
 class Table(unittest.TestCase):

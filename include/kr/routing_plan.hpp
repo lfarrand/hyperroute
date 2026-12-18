@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -165,6 +166,7 @@ struct VerifyStageParams {
     bool require_zero_drc = true;
     double min_routed_ratio = 1.0;  // [0.0, 1.0]
     bool refill_zones = false;
+    std::map<std::string, double> decoupling_mm_by_class = {};
 
     bool operator==(const VerifyStageParams&) const = default;
 };
@@ -197,6 +199,8 @@ struct RoutingPlan {
     std::string description;
     bool fail_fast = false;
     std::vector<PlanStage> stages;
+    std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
+    std::vector<std::string> no_neckdown_classes;
 
     bool operator==(const RoutingPlan&) const = default;
 };
@@ -340,6 +344,7 @@ struct PlanExecutionReport {
     std::vector<PlanValidationError> validation_errors;
     RouteResult result;
     std::vector<Violation> violations;
+    FabRuleCheck rule_checks;
 };
 
 // Serialize a PlanExecutionReport as canonical deterministic JSON.

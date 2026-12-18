@@ -132,9 +132,15 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--net-layers SPEC` | | Restrict matching nets or net classes to listed copper layers `PATTERN:L1,L2,...` (repeatable, e.g. `CLK*:F.Cu,B.Cu` or `class:RF:F.Cu`). Enforced during search and verification. |
 | `--keep-away SPEC` | | Symmetric pairwise hard and optional soft keep-away rule `GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]` (repeatable, e.g. `class:HV:class:LV:1.5` or `net:SW:net:FB:0.8:2.5:15.0`). Hard `MM` tightens exact pair clearance; soft `SOFT_MM:PENALTY` adds a deterministic A* proximity penalty without rejecting legal paths. |
 | `--no-neckdown-classes LIST` | | Comma-separated net-class globs forbidden from track neckdown or width narrowing (repeatable, e.g. `RF*,HV`), respected by both normal routing and `--fab-tier` recovery. |
-| `--fab-tier TIER` | off | Opt-in disclosed fab-tier recovery ladder (`standard`, `advanced`, or `hdi`) for incomplete nets after strict routing. Escalated nets are disclosed in `--report` (`used_fab_floor_escalation`, `escalated_nets`, `escalation_report`) and `--audit-board` (`CompleteEscalated`); conflicts with `--strict-sizes`. |
+| `--fab-tier TIER` | off | Try smaller sizes on incomplete nets after strict routing. Select `standard`, `advanced`, or `hdi`. The CLI reports the original and disclosed checks in `rule_checks`. Exit 3 indicates a failure. Exit 2 requires a native KiCad check. Do not combine this option with `--strict-sizes`. |
 | `--strict-sizes` | on | Explicitly enforce strict board and `.kicad_dru` track/clearance/via sizes with zero fab-floor escalation (default; conflicts with `--fab-tier`). |
 | `--max-iterations N` | 20 (40 with `--no-wide-batch`) | Negotiation passes. |
+| `--self-check` | off | Compare the routing data in memory with a new calculation. Show counts on stderr and in the JSON report. A difference stops the final write. |
+| `--yield-stop-exp N` | 40000000 | With `--no-wide-batch`, set the maximum expansions per conflict removed over four passes, from pass 10. Use 0 to disable this stop. |
+| `--protect-nets LIST` | | Protect nets from routing, removal and plane assignment. Use comma-separated patterns or `@FILE`. With `--pcb-in`, the router also normalizes other wires. |
+| `--normalize-existing` | off | With `--pcb-in`, align wire ends and split T-junctions on the input copper before routing. |
+| `--edge-pad-windows` | off | Permit track access at an edge pad only on its net and layer. Vias and cutouts keep the full clearance. |
+| `--via-span FROM:TO:KIND[:DIAMETER_UM:DRILL_UM]` | | Add a rule for a through, blind, buried or micro via. Repeat for each layer pair. This enables `--allow-partial-vias`. |
 | `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
 | `--via-cost N` | auto | Via cost in grid steps. |
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
@@ -202,6 +208,10 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--count-cost-first` | | Count the legality tests of the A* loop (cell, disk, exact, cached edge) that a cost test placed before them would skip, in `-v` and in the `--report` JSON (`work.legality`). A measurement for a possible optimisation: it routes nothing differently, and costs a few loads per neighbour while on. |
 | `--count-target-failures` | | On each failed search, flood backwards from the target inside the same window (capped at 100,001 cells; checks static/hard-occupancy, corridor, forbid, own-via and BFS-tree via spacing) and count how many failures end within 1k, 10k and 100k cells (`work.target_failures` in `-v` and `--report`). Measurement option (plan item 33): routes nothing differently. |
 | `--pin-order ORDER` | `prim` | Measurement option (plan item 33): order in which a net's pads join its growing tree: `prim` (nearest first, default), `farthest` (farthest first), or `dsn` (the order in the DSN). |
+| `--tune-diff-pair NAME` | | Adjust the skew of a pair on a native board. Use `--output` to save the board and `--report` to save the JSON report. |
+| `--pin-swap REF:PAD,PAD` | | Permit swaps only within the specified group on a native board. Repeat for each group. Use `--output` to save the board. The JSON report gives the pin changes. |
+| `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
+| `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
 | `--match-lengths FILE` | | Opt-in single-ended length matching and bus/group delay matching on a native `.kicad_pcb` (plan item 69). Generates exact-clearance-verified multi-run 45° trombone meanders, marks tuned segments `(locked yes)` with lossless protection metadata, writes the tuned board to `--output FILE` (when provided; never overwrites the input), and emits a structured versioned JSON report to `--length-report FILE` (or stdout). Default routing is unchanged unless requested. |
 | `--time-matching` | off | With `--match-lengths`: match end-to-end propagation delay in picoseconds instead of physical length, distinguishing outer microstrip vs inner stripline from the board stackup, plus via-barrel delay and per-pad `die_length`/`die_delay`. |
@@ -212,9 +222,13 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `-h`, `--help` | | Print the options and exit. |
 | `--version` | | Print the version and exit. |
 
-Exit codes: `0` everything routed (or audit clean), `2` outputs written but some connections
-unrouted, a pin the DSN names was not found (see below), or audit incomplete, `3` outputs written
-but audit/DRC check failed, `1` error (nothing written), `64` bad command line.
+| Exit code | Result |
+|---|---|
+| `0` | The route or audit passed. A fabrication tier requires an additional KiCad check. |
+| `2` | The route or audit is incomplete. Possible causes include a missing pin or an incomplete KiCad check. |
+| `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
+| `1` | An error prevented completion. |
+| `64` | The command line is incorrect. |
 
 A pad that is not wholly inside the board outline is **off the board**: outside it, across it
 (a pad that touches or crosses the outline could not be manufactured), or in a cut-out. Nothing
@@ -230,6 +244,28 @@ and the session written, and the run says so every time: a line after the summar
 ...` line for each on stderr, `connections_not_attempted` and `pins_not_found` in the report,
 and exit code `2`, whichever nets the run was asked to route. The counts of routed connections
 are of the pads the router was given, so they do not include such a connection.
+
+### Fabrication tiers
+
+The CLI keeps the original project rules. The report lists the selected nets in
+`escalated_nets`. The `escalation_report` also includes changes that the router did
+not use. The `rule_checks` object identifies the selected rules and the internal errors.
+The plan report and the audit verdict include the same object.
+
+A saved plan keeps the tier and the protected classes. A tier requires one active route stage.
+The CLI rejects a tier that conflicts with the saved plan.
+The plan must specify a tier by name. The CLI rejects automatic selection and project writeback.
+
+A tier request requires a separate KiCad check, even if the router kept the strict result.
+The CLI writes the session for inspection. It returns 3 for a rule failure or 2 for an
+incomplete check. The CLI cannot certify native KiCad DRC.
+
+Run `tools/bench.py` with the original board and `-- --fab-tier standard` to check the session.
+Read `fab_check` in the benchmark JSON.
+
+A new KiCad error or a class width error always fails the check.
+A complete route with a legal size change has the verdict `complete-escalated`.
+The benchmark returns 0 only if all requested tier checks pass and all connections are complete.
 
 ### Things KiCad leaves out of the DSN
 

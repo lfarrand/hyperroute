@@ -1,0 +1,426 @@
+{
+  "bank": {
+    "drc": {
+      "kicad_version": "10.0.9",
+      "unconnected": 2,
+      "violations": 0
+    },
+    "sha256": "b412dd22e030f9d3b8a75c9b411018cc86038c2190b1dbfd6b3f75f9ff468114"
+  },
+  "infer_report": {
+    "board_name": "pcbnew",
+    "branches": [
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "unknown branch current (no part ratings or overrides on D0)",
+        "downstream_sinks": [],
+        "from_explicit_tree": false,
+        "from_pin": "4",
+        "from_ref": "U1",
+        "governing_limiter": null,
+        "is_ground_return": false,
+        "max_a": null,
+        "net_name": "D0",
+        "to_pin": "3",
+        "to_ref": "U2",
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "unknown branch current (no part ratings or overrides on D1)",
+        "downstream_sinks": [],
+        "from_explicit_tree": false,
+        "from_pin": "3",
+        "from_ref": "U1",
+        "governing_limiter": null,
+        "is_ground_return": false,
+        "max_a": null,
+        "net_name": "D1",
+        "to_pin": "4",
+        "to_ref": "U2",
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "unknown branch current (no part ratings or overrides on DP_N)",
+        "downstream_sinks": [],
+        "from_explicit_tree": false,
+        "from_pin": "2",
+        "from_ref": "U1",
+        "governing_limiter": null,
+        "is_ground_return": false,
+        "max_a": null,
+        "net_name": "DP_N",
+        "to_pin": "2",
+        "to_ref": "U2",
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "unknown branch current (no part ratings or overrides on DP_P)",
+        "downstream_sinks": [],
+        "from_explicit_tree": false,
+        "from_pin": "1",
+        "from_ref": "U1",
+        "governing_limiter": null,
+        "is_ground_return": false,
+        "max_a": null,
+        "net_name": "DP_P",
+        "to_pin": "1",
+        "to_ref": "U2",
+        "typical_a": null
+      }
+    ],
+    "has_inferred_data": false,
+    "known_branch_count": 0,
+    "known_power_count": 0,
+    "known_voltage_count": 1,
+    "notes": [
+      "no part ratings or overrides produced inferred currents/powers; routes remain unchanged"
+    ],
+    "ok": true,
+    "pad_bounds": [
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "+3V3",
+        "pad_number": "5",
+        "part_ref": "U1",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "D0",
+        "pad_number": "4",
+        "part_ref": "U1",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "D0",
+        "pad_number": "3",
+        "part_ref": "U2",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "D1",
+        "pad_number": "3",
+        "part_ref": "U1",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "D1",
+        "pad_number": "4",
+        "part_ref": "U2",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "DP_N",
+        "pad_number": "2",
+        "part_ref": "U1",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "DP_N",
+        "pad_number": "2",
+        "part_ref": "U2",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "DP_P",
+        "pad_number": "1",
+        "part_ref": "U1",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part rating/circuit data",
+        "max_a": null,
+        "net_name": "DP_P",
+        "pad_number": "1",
+        "part_ref": "U2",
+        "role": "unknown",
+        "tightest_limiter": null,
+        "typical_a": null
+      }
+    ],
+    "part_powers": [
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part/circuit data to infer power dissipation",
+        "is_upper_bound": false,
+        "kind": "ic",
+        "missing_switching_loss_term": false,
+        "part_ref": "U1",
+        "part_value": "DRV",
+        "power_max_w": null,
+        "power_typical_w": null,
+        "uncertainty_pct": 0
+      },
+      {
+        "assumptions": [],
+        "confidence": "unknown",
+        "derivation": "insufficient part/circuit data to infer power dissipation",
+        "is_upper_bound": false,
+        "kind": "ic",
+        "missing_switching_loss_term": false,
+        "part_ref": "U2",
+        "part_value": "RX",
+        "power_max_w": null,
+        "power_typical_w": null,
+        "uncertainty_pct": 0
+      }
+    ],
+    "unknown_branch_count": 4,
+    "unknown_count": 10,
+    "unknown_power_count": 2,
+    "unknown_voltage_count": 4,
+    "voltages": [
+      {
+        "derivation": "rail name convention: '+3V3' -> 3.3 V (+/- 5% nominal)",
+        "is_ground": false,
+        "net_name": "+3V3",
+        "source": "rail_name_convention",
+        "source_parts": [],
+        "uncertainty_v": 0.165,
+        "voltage_v": 3.3
+      },
+      {
+        "derivation": "voltage unknown (no override, divider, regulator, or rail-name convention)",
+        "is_ground": false,
+        "net_name": "D0",
+        "source": "unknown",
+        "source_parts": [],
+        "uncertainty_v": 0,
+        "voltage_v": null
+      },
+      {
+        "derivation": "voltage unknown (no override, divider, regulator, or rail-name convention)",
+        "is_ground": false,
+        "net_name": "D1",
+        "source": "unknown",
+        "source_parts": [],
+        "uncertainty_v": 0,
+        "voltage_v": null
+      },
+      {
+        "derivation": "voltage unknown (no override, divider, regulator, or rail-name convention)",
+        "is_ground": false,
+        "net_name": "DP_N",
+        "source": "unknown",
+        "source_parts": [],
+        "uncertainty_v": 0,
+        "voltage_v": null
+      },
+      {
+        "derivation": "voltage unknown (no override, divider, regulator, or rail-name convention)",
+        "is_ground": false,
+        "net_name": "DP_P",
+        "source": "unknown",
+        "source_parts": [],
+        "uncertainty_v": 0,
+        "voltage_v": null
+      }
+    ],
+    "warnings": []
+  },
+  "lookup_report": {
+    "cache": {
+      "entries": {},
+      "schema_version": 1
+    },
+    "queries": [
+      {
+        "key": "mpn=|mfr=|val=DRV|fp=TEST:BANK|pkg=BANK",
+        "references": [
+          "U1"
+        ],
+        "status": "missing"
+      },
+      {
+        "key": "mpn=|mfr=|val=RX|fp=TEST:BANK|pkg=BANK",
+        "references": [
+          "U2"
+        ],
+        "status": "missing"
+      }
+    ],
+    "schema_version": 1
+  },
+  "swap": {
+    "drc": {
+      "kicad_version": "10.0.9",
+      "unconnected": 2,
+      "violations": 0
+    },
+    "sha256": "274bd36a7d32556c99618c2a9971309d243e71aa11aed8ef61a73633296e7853"
+  },
+  "swap_report": {
+    "crossings_after": 0,
+    "crossings_before": 1,
+    "final_assignments": [
+      {
+        "new_net": "D0",
+        "old_net": "D1",
+        "pad": "3",
+        "ref": "U1"
+      },
+      {
+        "new_net": "D1",
+        "old_net": "D0",
+        "pad": "4",
+        "ref": "U1"
+      }
+    ],
+    "refusals": [],
+    "schema_version": 1,
+    "swaps": [
+      {
+        "crossings_after": 0,
+        "crossings_before": 1,
+        "group": "U1:3,4",
+        "new_net_a": "D0",
+        "new_net_b": "D1",
+        "old_net_a": "D1",
+        "old_net_b": "D0",
+        "pad_a": "3",
+        "pad_b": "4",
+        "ref": "U1",
+        "wirelength_delta_um": -792.156
+      }
+    ],
+    "total_refusals": 0,
+    "total_swaps": 1,
+    "wirelength_after_um": 40000,
+    "wirelength_before_um": 40792.156,
+    "wirelength_delta_um": -792.156
+  },
+  "tune": {
+    "drc": {
+      "kicad_version": "10.0.9",
+      "unconnected": 2,
+      "violations": 0
+    },
+    "sha256": "b412dd22e030f9d3b8a75c9b411018cc86038c2190b1dbfd6b3f75f9ff468114"
+  },
+  "tune_report": {
+    "candidates": [
+      {
+        "area_ok": true,
+        "clearance_ok": true,
+        "failure_reasons": [],
+        "generated": true,
+        "geometry": {
+          "added_length_mm": 0,
+          "amplitude_mm": 0,
+          "bump_count": 0,
+          "copper_bbox_area_mm2": 0,
+          "distance_from_onset_mm": 0,
+          "excursion_area_mm2": 0,
+          "inter_finger_gap_mm": 0,
+          "locked_segment_count": 0,
+          "longitudinal_span_mm": 0,
+          "modified": false,
+          "tuned_layer": "",
+          "tuned_leg": ""
+        },
+        "impedance_ok": true,
+        "is_control": false,
+        "kind": "no_change",
+        "legal": true,
+        "metrics": {
+          "compensation_efficiency_eta": 0,
+          "delay_uncertainty_percent": null,
+          "em_effective_skew_ps": null,
+          "em_skew_uncertainty_ps": null,
+          "end_to_end_delay_skew_ps": null,
+          "end_to_end_length_mismatch_mm": 0,
+          "impedance_uncertainty_percent": null,
+          "max_uncoupled_length_mm": 0,
+          "max_z_diff_ohm": null,
+          "min_z_diff_ohm": null,
+          "mode_conversion_scd21_rms_db": null,
+          "peak_local_delay_skew_ps": null,
+          "peak_local_length_mismatch_mm": 0,
+          "return_loss_sdd11_max_db": null
+        },
+        "mode_conversion_ok": true,
+        "peak_local_skew_ok": true,
+        "selected": true,
+        "skew_ok": true
+      }
+    ],
+    "earlier_leg": "",
+    "hardware_accuracy_claim_withheld": true,
+    "hardware_calibrated": false,
+    "in_budget_untouched": true,
+    "initial_delay_skew_ps": null,
+    "initial_length_mismatch_mm": 0,
+    "model_disclaimer": "All effective-skew efficiencies, mode-conversion (|S_cd21|) proxies, return-loss (|S_dd11|) proxies, and impedance estimates are analytical or grounded in Step D4's simulated openEMS Copperhead ranking (hardware_calibrated = false; hardware accuracy claims withheld until de-embedded VNA coupon measurement).",
+    "modified": false,
+    "notes": [
+      "no explicit skew budget in options, intent, or rules; defaulted skew_limit_um to 50 um",
+      "pair already meets all skew, impedance, and mode-conversion budgets; left untouched"
+    ],
+    "ok": true,
+    "pair": {
+      "name": "DP",
+      "net_n": "DP_N",
+      "net_p": "DP_P"
+    },
+    "refusal_reasons": [],
+    "schema_version": 1,
+    "selected_kind": "no_change",
+    "skew_onset_distance_mm": 0
+  }
+}

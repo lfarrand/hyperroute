@@ -1468,7 +1468,7 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
         }
     }
     if (opt.strict_decoupling) {
-        const DecouplingAuditReport dc = audit_decoupling_proximity(pcb, opt.decoupling);
+        const DecouplingAuditReport dc = audit_decoupling_proximity(pcb, opt.decoupling, rules);
         for (const auto& f : dc.findings) {
             ++g.drc_violations;
             g.violation_ids.push_back(f.rule_id + ":" + f.ic_ref + ":" + f.pin_number);
@@ -1641,7 +1641,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
             audit_board_signal_integrity(pcb_without_teardrop_zones(state.pcb), rules, opt.board_audit.si);
     }
     res.fab_drills = audit_fab_drills(state.pcb, opt.fab_drills);
-    res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling);
+    res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling, rules);
 
     bool any_unverified_pads = false;
     (void)extract_connectivity_partition(state.pcb, &any_unverified_pads);
@@ -2058,6 +2058,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"verdict\": {\n";
     o << "    \"exit_code\": " << v.exit_code << ",\n";
     o << "    \"exit_code_policy\": " << json_escape(v.exit_code_policy) << ",\n";
+    o << "    \"rule_checks\": " << v.rule_checks.to_json() << ",\n";
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
     o << ",\n";
@@ -2150,6 +2151,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << " &middot; Mode: " << (res.read_only ? "Read-only" : "Modified (gated)")
       << " &middot; Exit code: <code>" << res.verdict.exit_code << "</code></div>\n"
       << "<div class=\"meta\">" << html_escape(res.verdict.summary) << "</div>\n";
+    if (res.verdict.rule_checks.requested != FabTier::None) {
+        o << "<details><summary>Fabrication rules and selected nets</summary><pre>"
+          << html_escape(res.verdict.rule_checks.to_json()) << "</pre></details>\n";
+    }
     if (!res.verdict.reasons.empty()) {
         o << "<div class=\"meta\">Reasons: ";
         for (std::size_t i = 0; i < res.verdict.reasons.size(); ++i) {
