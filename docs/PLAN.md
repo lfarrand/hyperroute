@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**Revised 2026-12-18 after the item 173 and 101 checks.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 86 done, 6 in progress, 90 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. Item 173 checks the original rules for all 29 boards at each fabrication tier.
+**Revised 2026-12-18 after the item 105 and 101 checks.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 86 done, 7 in progress, 89 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. Item 173 checks the original rules for all 29 boards at each fabrication tier.
 
 **Revised 2026-12-17 after #265.** [PR #261](https://github.com/lfarrand/hyperroute/pull/261) closed item 88. At that point 79 of 171 items were done, 6 in progress, 85 open and 1 blocked.
 
@@ -1116,7 +1116,7 @@ item's work can be done on a cloud machine.
 | 102 | Placement intent audit with measured values | CI, VM | region_infer, board_audit, audit_report, tests | 47, 71 | open |
 | 103 | Connector edge and mating-face placement rules | VM | placer, placement_io, floorplan schema, tests | 46 | open |
 | 104 | Input pre-flight check with stable refusal codes | CI | CLI, kicad_pcb, placement_io, dru_rules, tests | 65, 67 | open |
-| 105 | Copperhead golden microboards as a third test corpus | CI | bench corpus, corpus tools, Python tests | | open |
+| 105 | Copperhead golden microboards as a third test corpus | CI | bench corpus, C++ and Python tests | | in progress |
 | 106 | Metamorphic degradation tests for post-route audits | CI | test_board_audit, test_audit_report | 71 | open |
 | 107 | IPC-D-356 pad oracle for native `.kicad_pcb` reader | VM | native_roundtrip_check, Python tests | 65 | open |
 | 108 | Checker disagreement ledger between verifier and KiCad DRC | VM | kicad_roundtrip, bench_history, BENCHMARK_HISTORY | | open |
@@ -1225,7 +1225,7 @@ than a wave has items, take them in the order the wave lists them.
    **92**, **93**, **94**, **95** and **96** (items 94 and 96 have no
    open dependencies and may be taken in parallel at any time; 92 follows 7, 93 follows 17, and 95 follows 81).
 5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
-   **98**, **99**, **100**, **102**, **103**, **104**, **105**, **106**, **107**, **108**,
+   **98**, **99**, **100**, **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **106**, **107**, **108**,
    **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93
    in step 4; all other Phase S items have no open dependencies and may be taken in parallel at any time).
 6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
@@ -1299,7 +1299,7 @@ flowchart LR
     i102["102 Placement intent audit with measured values"]
     i103["103 Connector edge and mating-face rules"]
     i104["104 Input pre-flight with stable refusal codes"]
-    i105["105 Copperhead golden microboards corpus"]
+    i105["105 Copperhead microboards — verifier work remains"]
     i106["106 Metamorphic degradation tests for audits"]
     i107["107 IPC-D-356 pad oracle for native reader"]
     i108["108 Checker disagreement ledger"]
@@ -8277,9 +8277,10 @@ See the [evidence](../bench/sweeps/2026-12-17_item101-layout-reuse/README.md).
 
 ### 105. Copperhead golden microboards as a third test corpus
 
-**Status:** open
+**Status:** in progress
 
-**Why.** Copperhead (`pcb-placement` `313cc2a6`: `test/fixtures/microboards/README.md`) and `copperbench` ship 18 small Apache-2.0 golden microboards with `expected.json` ground truth covering shorts, opens, overlaps, keepouts, clearance, via spans, 4-layer and 6-layer boards. HyperRoute does not currently test against these fixtures.
+**Why.** Copperhead (`313cc2a6`) and `copperbench` supply 18 small boards under Apache 2.0.
+Each `expected.json` file identifies a fault or a set of connections for a test.
 
 **Do.**
 - Import the 18 Apache-2.0 microboards under `bench/corpus/` with a checked manifest recording source commit, licence and SHA-256 of every file (following `AGENTS.md`'s corpus rules).
@@ -8288,6 +8289,18 @@ See the [evidence](../bench/sweeps/2026-12-17_item101-layout-reuse/README.md).
 **Tests.** Manifest integrity test, verifier fault-matching test (each seeded short/open/clearance fault reported with zero false positives), and router completion + `0` new KiCad DRC check on `completion`, `four-layer` and `six-layer`.
 
 **Done when.** The corpus manifest tracks commit, licence and SHA-256, HyperRoute's verifier matches every seeded fault with no spurious faults, and the router completes `completion`, `four-layer` and `six-layer` with `0` new KiCad DRC violations.
+
+**Result (2026-12-17).** The [manifest](../bench/corpus/copperhead/PROVENANCE.json) covers all 83 source files.
+The [tests and reports](../bench/sweeps/2026-12-17_item105-copperhead/README.md) cover all 18 inputs.
+The native checks found the short, open and clearance faults with no extra reports.
+KiCad 10.0.9 confirmed 14/14, 14/14 and 21/21 connections and no new DRC errors.
+The two benchmark suites have no new boards.
+
+**Work left.** The verifier needs checks for group spread and congestion at J2.
+The capacitor audit measures supply pad centers. This gives an extra result on VIN.
+The separation check reports four pairs. Copperhead reports only the nearest pair.
+The placement adapter also gives six extra clearance reports on routed copies with rounded pads.
+The DSN pad shapes pass the same verifier with the imported copper.
 
 ### 106. Metamorphic degradation tests for post-route audits
 

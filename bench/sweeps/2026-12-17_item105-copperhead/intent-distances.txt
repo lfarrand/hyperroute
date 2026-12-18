@@ -1,0 +1,16 @@
+Independent saved geometry calculations in mm on Copperhead 313cc2a6a6d76b498f5a2d6fcef3828b75375aca
+No verifier invoked. These measurements compare fixture conventions only.
+decoupling-far C1 limit 2.0 closest edge 23.509646 C1.1 -> U1.8@112.475   matching supply centers [(24.978221, 'C1.1 -> U1.8@112.475')]
+decoupling-qfn C1 limit 1.5 closest edge 16.018712 C1.1 -> U1.16@111.250   matching supply centers [(16.87719, 'C1.1 -> U1.16@111.250')]
+decoupling-qfn C2 limit 2.5 closest edge 1.231180 C2.1 -> U1.8@112.750   matching supply centers [(2.179915, 'C2.1 -> U1.8@112.750')]
+ldo-caps C1 limit 3 closest edge 0.725000 C1.2 -> U1.3@108.850   matching supply centers [(3.725, 'C1.1 -> U1.3@108.850')]
+ldo-caps C2 limit 3 closest edge 13.318139 C2.1 -> U1.2@115.150   matching supply centers [(21.240071, 'C2.1 -> U1.2@108.850'), (15.300511, 'C2.1 -> U1.2@115.150')]
+separation U1 U2 courtyards 1.100000, boxes 1.100000, limit 10
+separation R1 U2 courtyards 4.349540, boxes 4.198488, limit 10
+separation U1 R2 courtyards 4.349540, boxes 4.198488, limit 10
+separation R1 R2 courtyards 5.540000, boxes 5.540000, limit 10
+keepout U1 nearest courtyard to H1 center 11.695367 radius 5.1 circle to courtyard boundary 6.619885
+keepout R2 nearest courtyard to H1 center 4.951495 radius 5.1 circle to courtyard boundary 0.000000
+J1 west edge gap 14.23 default limit 3
+crystal offset from U1 [('U1', 0.0), ('Y1', 6.0), ('C1', 7.211103), ('C2', 12.529964)] intent max spread 8
+power-width [('VIN', '0.25'), ('VIN', '0.25')] minimum 0.8
