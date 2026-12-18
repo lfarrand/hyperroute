@@ -7392,7 +7392,8 @@ The other 27 sessions match the ledger byte for byte.
 One and eight threads gave identical sessions and work counts on all 29 boards.
 The C10 repeat reached 6,745 of 7,523 connections, up from 6,743.
 After item 172, joint repair increased that total from 6,745 to 6,747.
-All three runs closed the same two connections with zero new KiCad 10.0.9 DRC violations.
+The 18 December 2026 repeat after item 97 matched all 29 sessions and work counts from item 172.
+All four runs closed the same two connections with zero new KiCad 10.0.9 DRC violations.
 Track B meets its target. Joint repair stays optional.
 Track A needs an exclusive PC slot. Only an IBS result above 25% DRAM stalls permits an AMAC prototype.
 

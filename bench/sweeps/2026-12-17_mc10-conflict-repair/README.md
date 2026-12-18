@@ -1,8 +1,31 @@
 # Item 82, MC10 Track B
 
+## Geometry check after item 97 on 18 December 2026
+
+The [repeat](after-97.json) used `6c9887ebceeafc7d404e2a2a81016d9e26f4dee0` after the merge of `20ca84cc`.
+Item 97 changed the minimum obstacle radius for the free disk test.
+The [reference](../2026-12-18_item97-geometry/README.md) uses `f722457f` and the records `pc/0029` and `krt-boards/0022`.
+KiCad CLI and `pcbnew` both reported 10.0.9. The PC was in use. These results give no speed comparison.
+
+The option again closed two connections and raised the total from 6,745 to 6,747 of 7,523.
+All 29 sessions, work counts and solver counters match the item 172 run.
+All five default controls and all 29 one-thread replays also match.
+No net lost a connection. KiCad found zero new DRC violations.
+
+The Release build passed 1,530,625 assertions in 82 focused cases.
+All 1,030 offline CTest entries passed. The Python suites skipped 19 internal cases.
+The separate IPC run passed 97 tests and skipped the Linux schema check.
+
+All 46 document checks and 124 option checks passed.
+MSVC accepted the five C++ files. The focused LLVM tests covered 219 of 225 changed executable lines in those files.
+
+The regression, determinism and incremental checks passed.
+Both live via tests passed. The 22 Python suites passed 616 tests and skipped five platform cases.
+The tools test used the full path to the KiCad interpreter.
+
 ## Repeat after item 172 on 18 December 2026
 
-The [latest run](after-172.json) used `4cbd2110b899373ce0e23ac7c972a89bce6a196c` after the merge of `b8630592`.
+The [item 172 run](after-172.json) used `4cbd2110b899373ce0e23ac7c972a89bce6a196c` after the merge of `b8630592`.
 The [reference](../2026-12-17_glasgow-transition/README.md) uses `b4746063` and the records `pc/0028` and `krt-boards/0021`.
 KiCad CLI and `pcbnew` both reported 10.0.9.
 The PC was in use. These results give no speed comparison.
