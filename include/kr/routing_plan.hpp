@@ -199,6 +199,8 @@ struct RoutingPlan {
     std::string description;
     bool fail_fast = false;
     std::vector<PlanStage> stages;
+    std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
+    std::vector<std::string> no_neckdown_classes;
 
     bool operator==(const RoutingPlan&) const = default;
 };
@@ -342,6 +344,7 @@ struct PlanExecutionReport {
     std::vector<PlanValidationError> validation_errors;
     RouteResult result;
     std::vector<Violation> violations;
+    FabRuleCheck rule_checks;
 };
 
 // Serialize a PlanExecutionReport as canonical deterministic JSON.

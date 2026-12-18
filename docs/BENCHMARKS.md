@@ -52,6 +52,44 @@ gave **3,938 of 4,688 connections**. Glasgow and OrangeCrab gained one connectio
 Haasoscope and `ulx3s` gained two each. KiCad found no new DRC violations on any of the 29 boards.
 The [results](../bench/sweeps/2026-12-17_c10-final-access/README.md#all-29-boards) include the remaining difference on Glasgow.
 
+## Fabrication tiers
+
+The [116 results](../bench/sweeps/2026-12-17_fab-tier-checks/README.md) use the #263 router.
+They precede the default route changes in #274.
+
+Use one output directory per tier. For example, use this command for the standard tier.
+
+```bash
+python3 tools/bench.py --router build/hyperroute --out standard --json standard.json board.kicad_pcb -- --fab-tier standard
+```
+
+The router exit code describes the internal check. The benchmark imports the session
+even after a tier failure. It checks the original project and custom rule files on both
+board copies. It compares the KiCad errors with those on the stripped board.
+
+The JSON field `fab_check.changes_um` gives the original and selected dimensions for each net.
+Each new KiCad error entry has one row in `fab_check.findings`. The count includes
+repeated signatures. KiCad can limit its reports. The count cannot establish the
+number of distinct physical defects.
+
+A dimension match identifies a possible cause. It does not cancel an error.
+A solder mask bridge always breaks the original rules.
+
+The benchmark also checks the net class widths. A class width error fails the result
+even if native DRC passes.
+The benchmark returns 3 for a failure, 2 for an incomplete check or route, and 0 for success.
+These exit codes apply to fabrication tiers.
+
+The `--merge` command keeps a separate result for each board, router and tier.
+If a check has more than one result, a failure takes priority over an incomplete result.
+An incomplete result takes priority over a pass.
+
+The `rescore` command calculates a new score without a new DRC check.
+It changes a previous native pass to `unchecked`, even if a class width error gave exit 3.
+It keeps failures, their findings and exit 3. It marks other tier results as incomplete.
+
+Run the tier benchmark again to check the board.
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
