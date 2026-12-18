@@ -41,10 +41,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  # One run at a time on a branch. On main a newer push waits for the run in progress and
-  # replaces any older one still waiting, so a burst of merges costs two runs, not one each. On
-  # a pull request a new push cancels the run of the commit it supersedes.
+  # Keep each main merge in the queue. A new PR push supersedes the previous one.
   group: benchmark-${{ github.ref }}
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   route:
@@ -252,6 +251,8 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      chart: ${{ steps.chart.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -345,3 +346,56 @@ jobs:
           path: |
             benchmark-*.json
             benchmark-*.md
+      - name: Draw both comparisons from this run
+        run: python3 tools/benchmark_graph.py
+      - name: Keep the graph and accessible table
+        id: chart
+        uses: actions/upload-artifact@v7
+        with:
+          name: autorouter-comparison
+          path: chart/
+          if-no-files-found: error
+
+  # No checkout or third-party router code in the only job that can push. Download
+  # by the table job's artifact ID. A router cannot substitute a same-named upload.
+  publish:
+    needs: table
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.table.result == 'success' && needs.table.outputs.chart != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.table.outputs.chart }}
+          merge-multiple: true
+          path: chart
+      - name: Update only the benchmark-results branch
+        working-directory: chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q -b benchmark-results
+          git config credential.helper '!gh auth git-credential'
+          git config user.name 'Lee Farrand'
+          git config user.email 'lee@leefarrand.com'
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          ref=refs/heads/benchmark-results
+          previous=$(git ls-remote origin "$ref")
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin "$ref"
+            subject=$(git log -1 --format=%s FETCH_HEAD)
+            [[ $subject =~ ^Benchmark\ ([0-9]+)\ at\ [0-9a-f]+$ ]] || exit 1
+            # An older run can be retried after a more recent merge.
+            if (( BASH_REMATCH[1] > GITHUB_RUN_NUMBER )); then exit 0; fi
+            git update-ref HEAD FETCH_HEAD
+          fi
+          git add -- summary.svg README.md
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Benchmark $GITHUB_RUN_NUMBER at $GITHUB_SHA"
+          git push origin "HEAD:$ref"

@@ -70,6 +70,19 @@ the routers roughly; they are not the PC's. The jobs run other projects' newest 
 repository: their token can only read it and is not left on disk, and that they can read the
 source while they run is accepted (Lee, 2026-11-22). It can also be started by hand (Run workflow).
 
+Each merge to `main` queues a comparison. The table job runs `tools/benchmark_graph.py` on
+the two merged JSON files from that run. The `autorouter-comparison` artifact contains
+`summary.svg` and a table with the router versions, track counts and vias. Only a push to
+`main` can publish these two files to the `benchmark-results` branch. The publisher runs in
+a separate job without a source checkout. An older rerun cannot replace a newer result.
+
+The graph shows the revision that was tested. It stays at the previous result while a run
+is pending or if the comparison cannot be built. Each suite needs a HyperRoute score for
+every board and at least one competitor score. A missing result earns no connections.
+Read the number of scored boards with the DRC count. The graph sums the recorded times
+of **all attempts**, including failures and timeouts. A dash indicates a missing time.
+The detailed workflow table sums only the times of scored boards.
+
 What you need (Node and npm as well, for tscircuit; for TraceMaker CMake 3.28+, Ninja, GCC 13+ or Clang and the libraries its README lists, on Linux or macOS only): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
 Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
