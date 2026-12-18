@@ -925,6 +925,17 @@ void parse_verify_params(const JsonValue& obj, const std::string& path, VerifySt
             read_double(v, kp, out.min_routed_ratio, errors);
         } else if (k == "refill_zones") {
             read_bool(v, kp, out.refill_zones, errors);
+        } else if (k == "decoupling_mm_by_class") {
+            if (v.kind != JsonValue::Kind::Object) {
+                push_err(errors, kp, "Specify an object with a distance for each net class.", &v);
+                continue;
+            }
+            for (std::size_t i = 0; i < v.obj_keys.size(); ++i) {
+                const auto& cls = v.obj_keys[i];
+                double mm;
+                if (read_double(v.obj_vals[i], join_path(kp, cls), mm, errors))
+                    out.decoupling_mm_by_class.emplace(cls, mm);
+            }
         } else {
             push_err(errors, kp, "unknown verify parameter '" + k + "'", &v);
         }
@@ -1811,6 +1822,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             ctx.options.plane_specs = p.plane_specs;
             ctx.options.plane_share_um = p.plane_share_um;
             ctx.options.plane_solid_nets = p.solid_nets;
+            ctx.options.allow_split_planes = p.allow_split_planes;
             ctx.options.auto_planes = p.auto_detect && p.plane_specs.empty();
             PowerPlanePlanReport plan_report = plan_power_planes(ctx.board, ctx.options);
             std::ostringstream note;
@@ -2232,11 +2244,16 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
         switch (st.kind) {
             case PlanStageKind::AutoPlanes: {
                 const auto& p = std::get<AutoPlanesStageParams>(st.params);
+                std::map<std::string, std::string> layer_nets;
                 for (std::size_t k = 0; k < p.plane_specs.size(); ++k) {
                     PlaneSpec parsed;
                     std::string err;
                     if (!parse_plane_spec(p.plane_specs[k], parsed, err)) {
                         push_err(errors, index_path(join_path(pp, "plane_specs"), k), err);
+                    } else if (!p.allow_split_planes &&
+                               layer_nets.emplace(parsed.layer_name, parsed.net_name).first->second != parsed.net_name) {
+                        push_err(errors, index_path(join_path(pp, "plane_specs"), k),
+                                 "Use only one net per layer when allow_split_planes is false.");
                     }
                 }
                 if (!std::isfinite(p.plane_share_um) || !valid_length_um(p.plane_share_um)) {
@@ -2322,6 +2339,11 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
                 const auto& p = std::get<VerifyStageParams>(st.params);
                 if (!std::isfinite(p.min_routed_ratio) || p.min_routed_ratio < 0.0 || p.min_routed_ratio > 1.0) {
                     push_err(errors, join_path(pp, "min_routed_ratio"), "min_routed_ratio must be within [0.0, 1.0]");
+                }
+                for (const auto& [cls, mm] : p.decoupling_mm_by_class) {
+                    if (cls.find_first_not_of(" \t\r\n") == std::string::npos || !(mm > 0) || !valid_length_um(mm * 1000.0))
+                        push_err(errors, join_path(join_path(pp, "decoupling_mm_by_class"), cls),
+                                 "Specify a net class and a positive distance in mm within the board limit.");
                 }
                 break;
             }
@@ -3197,6 +3219,15 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 const auto& p = std::get<VerifyStageParams>(st.params);
                 os << "        \"require_zero_drc\": " << (p.require_zero_drc ? "true" : "false") << ",\n";
                 os << "        \"min_routed_ratio\": " << json_double(p.min_routed_ratio) << ",\n";
+                if (!p.decoupling_mm_by_class.empty()) {
+                    os << "        \"decoupling_mm_by_class\": {";
+                    const char* sep = "";
+                    for (const auto& [cls, mm] : p.decoupling_mm_by_class) {
+                        os << sep << json_escape(cls) << ": " << json_double(mm);
+                        sep = ", ";
+                    }
+                    os << "},\n";
+                }
                 os << "        \"refill_zones\": " << (p.refill_zones ? "true" : "false") << "\n";
                 break;
             }
@@ -3644,14 +3675,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         const std::string sp = index_path("stages", i);
         const std::string pp = join_path(sp, "params");
         switch (st.kind) {
-            case PlanStageKind::AutoPlanes: {
-                const auto& p = std::get<AutoPlanesStageParams>(st.params);
-                if (!p.allow_split_planes) {
-                    push_err(report.validation_errors, join_path(pp, "allow_split_planes"),
-                             "allow_split_planes=false is not supported by built-in router adapter without a custom handler");
-                }
+            case PlanStageKind::AutoPlanes:
                 break;
-            }
             case PlanStageKind::Escape: {
                 const auto& p = std::get<EscapeStageParams>(st.params);
                 if (p.escape_lanes) {
@@ -3723,7 +3748,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
     RouteResult active_result;
     bool has_routed = false;
-    std::set<std::string> protected_nets;
+    std::set<std::string> protected_nets(active_options.protected_nets.begin(), active_options.protected_nets.end());
     std::vector<Violation> current_violations;
     StageMetrics current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations);
 

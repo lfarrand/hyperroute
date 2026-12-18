@@ -560,6 +560,25 @@ TEST_CASE("analyse_existing enforces protected nets, excluded nets, and locked c
     CHECK(ec_prune.via_removed[1] == Removal::Dangling);  // unlocked floating via pruned
 }
 
+TEST_CASE("The router can connect an edge finger with a short stub", "[item91][existing_normalize]") {
+    Board board = minimal_board();
+    const int net = add_net(board, "SIG");
+    add_pad(board, "J1", "1", net, {5400, 200}, 0, Shape::rect(5000, 0, 5800, 400));
+    add_pad(board, "U1", "1", net, {5400, 7000}, 0, Shape::circle({5400, 7000}, 500));
+    RouterOptions opt;
+    opt.grid_um = 100;
+    opt.edge_clearance_um = 500;
+    opt.threads = 1;
+    CHECK(route_board(board, opt).connections_off_board == 1);
+    opt.edge_pad_windows = true;
+    const auto routed = route_board(board, opt);
+    CAPTURE(routed.notes, routed.nets[net].issues, routed.nets_dropped_by_verifier, routed.searches);
+    CHECK(routed.connections_off_board == 0);
+    CHECK(routed.connections_routed == 1);
+    CHECK(krtest::copper_connected(board, routed, net));
+    CHECK(verify_routes(board, routed, opt).empty());
+}
+
 // ---------------------------------------------------------------- edge-pad outline keepout windows
 
 TEST_CASE("edge-connector and castellated-pad outline windows relax edge clearance only for own net, layer and window",
@@ -608,6 +627,18 @@ TEST_CASE("edge-connector and castellated-pad outline windows relax edge clearan
 
     // --- Edge-connector finger (SIG, F.Cu) ---
     const Shape enter_finger = Shape::capsule({5400, 2000}, {5400, 200}, 125);
+    RouteResult route;
+    route.nets.resize(b.nets.size());
+    route.nets[net_sig].wires.push_back({0, 250, {enter_finger.a, enter_finger.b}});
+    CHECK_FALSE(verify_routes(b, route, raw_opt).empty());
+    raw_opt.edge_pad_windows = true;
+    CHECK(verify_routes(b, route, raw_opt).empty());
+    b.via_span_rules.drill_pairs.emplace_back();
+    CHECK(verify_routes(b, route, raw_opt).empty());
+    route.nets[net_sig].wires[0].layer = 1;
+    CHECK_FALSE(verify_routes(b, route, raw_opt).empty());
+    route.nets[net_sig].wires[0] = {0, 250, {{8800, 6000}, {8800, 8000}}};
+    CHECK_FALSE(verify_routes(b, route, raw_opt).empty());
     CHECK_FALSE(chk.clear(net_sig, 0, false, enter_finger, 0));                     // default strict check blocks
     CHECK(chk.clear_with_edge_windows(net_sig, 0, false, enter_finger, 0, wins));   // own net F.Cu passes!
     CHECK_FALSE(chk.clear_with_edge_windows(net_sig, 1, false, enter_finger, 0, wins));    // wrong layer B.Cu rejected

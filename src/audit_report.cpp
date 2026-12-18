@@ -1468,7 +1468,7 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
         }
     }
     if (opt.strict_decoupling) {
-        const DecouplingAuditReport dc = audit_decoupling_proximity(pcb, opt.decoupling);
+        const DecouplingAuditReport dc = audit_decoupling_proximity(pcb, opt.decoupling, rules);
         for (const auto& f : dc.findings) {
             ++g.drc_violations;
             g.violation_ids.push_back(f.rule_id + ":" + f.ic_ref + ":" + f.pin_number);
@@ -1641,7 +1641,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
             audit_board_signal_integrity(pcb_without_teardrop_zones(state.pcb), rules, opt.board_audit.si);
     }
     res.fab_drills = audit_fab_drills(state.pcb, opt.fab_drills);
-    res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling);
+    res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling, rules);
 
     bool any_unverified_pads = false;
     (void)extract_connectivity_partition(state.pcb, &any_unverified_pads);
