@@ -1,0 +1,6549 @@
+[
+ {
+  "board": "watchy",
+  "dsn_body_sha256": "2559677d2a5c5185c104b772db6f6e87e7e1e92004482107ce7886a2f0d24187",
+  "ses_sha256": "bc8c888e325d7868685416e5e8791ec95e01049d5b83f5b6af6a64a771832386",
+  "router_exit": 3,
+  "bench_exit": 3,
+  "rule_checks": {
+   "requested_tier": "hdi",
+   "routing_rules": "disclosed",
+   "original_kicad_drc": "unchecked",
+   "escalated_nets": [
+    "+3V3",
+    "/32K_N",
+    "/40M_N",
+    "ACC_INT_2",
+    "BTN1",
+    "BUSY",
+    "DC",
+    "EN",
+    "GND",
+    "Net-(AE1-FEED)",
+    "Net-(U4-U0RXD{slash}PROG{slash}GPIO44)",
+    "SCK",
+    "SCL",
+    "USB_D+"
+   ],
+   "router_original_findings": [
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between +3V3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between GND and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BUSY and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BUSY and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BUSY and <obstacle>",
+    "track width 75 um < strict size floor 200 um between RES and <obstacle>",
+    "track width 75 um < strict size floor 200 um between DC and <obstacle>",
+    "track width 75 um < strict size floor 200 um between CS and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCK and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCK and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCK and <obstacle>",
+    "track width 75 um < strict size floor 200 um between MOSI and <obstacle>",
+    "track width 75 um < strict size floor 200 um between EN and <obstacle>",
+    "track width 75 um < strict size floor 200 um between EN and <obstacle>",
+    "track width 75 um < strict size floor 200 um between EN and <obstacle>",
+    "track width 75 um < strict size floor 200 um between EN and <obstacle>",
+    "track width 75 um < strict size floor 200 um between EN and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN1 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN1 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN1 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN1 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between /40M_N and <obstacle>",
+    "track width 75 um < strict size floor 200 um between /40M_N and <obstacle>",
+    "track width 75 um < strict size floor 200 um between /40M_N and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN2 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN2 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between VIB_PWM and <obstacle>",
+    "track width 75 um < strict size floor 200 um between Net-(AE1-FEED) and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN3 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between BTN4 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCL and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCL and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCL and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCL and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCL and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCL and <obstacle>",
+    "track width 75 um < strict size floor 200 um between SCL and <obstacle>",
+    "track width 75 um < strict size floor 200 um between ACC_INT_2 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between ACC_INT_1 and <obstacle>",
+    "track width 75 um < strict size floor 200 um between /32K_N and <obstacle>",
+    "track width 75 um < strict size floor 200 um between /32K_N and <obstacle>",
+    "track width 75 um < strict size floor 200 um between USB_D- and <obstacle>",
+    "track width 75 um < strict size floor 200 um between USB_D+ and <obstacle>",
+    "track width 75 um < strict size floor 200 um between USB_D+ and <obstacle>",
+    "track width 75 um < strict size floor 200 um between USB_D+ and <obstacle>",
+    "track width 75 um < strict size floor 200 um between USB_DET and <obstacle>",
+    "track width 75 um < strict size floor 200 um between Net-(U4-U0TXD{slash}PROG{slash}GPIO43) and <obstacle>",
+    "track width 75 um < strict size floor 200 um between Net-(U4-U0RXD{slash}PROG{slash}GPIO44) and <obstacle>",
+    "track width 75 um < strict size floor 200 um between Net-(U4-XTAL_P) and <obstacle>",
+    "clearance 132.5 um < 210 um between +3V3 and GND",
+    "clearance 152.097 um < 210 um between +3V3 and GND",
+    "clearance 132.5 um < 210 um between +3V3 and GND",
+    "clearance 95.1156 um < 210 um between +3V3 and GND",
+    "clearance 95.1156 um < 210 um between +3V3 and GND",
+    "clearance 183.414 um < 210 um between +3V3 and EN",
+    "clearance 205.329 um < 210 um between +3V3 and EN",
+    "clearance 122.5 um < 210 um between +3V3 and EN",
+    "clearance 202.5 um < 210 um between +3V3 and GND",
+    "clearance 187.452 um < 210 um between +3V3 and EN",
+    "clearance 117.5 um < 210 um between +3V3 and GND",
+    "clearance 100.386 um < 210 um between +3V3 and GND",
+    "clearance 157.5 um < 210 um between +3V3 and GND",
+    "clearance 110.992 um < 210 um between +3V3 and EN",
+    "clearance 141.444 um < 210 um between +3V3 and GND",
+    "clearance 92.5 um < 210 um between +3V3 and GND",
+    "clearance 167.561 um < 210 um between +3V3 and GND",
+    "clearance 180 um < 210 um between +3V3 and GND",
+    "clearance 160 um < 210 um between +3V3 and EN",
+    "clearance 150 um < 210 um between +3V3 and GND",
+    "clearance 152.5 um < 210 um between GND and /40M_N",
+    "clearance 123.812 um < 210 um between GND and /40M_N",
+    "clearance 92.5 um < 210 um between GND and <obstacle>",
+    "clearance 92.5 um < 210 um between GND and <obstacle>",
+    "clearance 92.5 um < 210 um between GND and Net-(AE1-FEED)",
+    "clearance 87.5 um < 210 um between GND and Net-(AE1-FEED)",
+    "clearance 87.5 um < 210 um between GND and <obstacle>",
+    "clearance 102.501 um < 210 um between GND and Net-(AE1-FEED)",
+    "clearance 87.5 um < 210 um between GND and Net-(AE1-FEED)",
+    "clearance 87.5 um < 210 um between GND and <obstacle>",
+    "clearance 102.5 um < 210 um between GND and Net-(AE1-FEED)",
+    "clearance 176.27 um < 210 um between GND and Net-(AE1-FEED)",
+    "clearance 144.866 um < 210 um between GND and +3V3",
+    "clearance 112.5 um < 210 um between GND and SCL",
+    "clearance 147.5 um < 210 um between GND and SCL",
+    "clearance 107.697 um < 210 um between GND and SCL",
+    "clearance 122.5 um < 210 um between GND and +3V3",
+    "clearance 185.479 um < 210 um between GND and +3V3",
+    "clearance 112.5 um < 210 um between GND and +3V3",
+    "clearance 117.742 um < 210 um between GND and +3V3",
+    "clearance 107.5 um < 210 um between GND and +3V3",
+    "clearance 107.5 um < 210 um between GND and +3V3",
+    "clearance 89.7792 um < 210 um between GND and +3V3",
+    "clearance 117.5 um < 210 um between GND and +3V3",
+    "clearance 96.8503 um < 210 um between GND and +3V3",
+    "clearance 132.5 um < 210 um between GND and <obstacle>",
+    "clearance 97.5 um < 210 um between GND and +3V3",
+    "clearance 139.318 um < 210 um between GND and BUSY",
+    "clearance 175 um < 210 um between GND and +3V3",
+    "clearance 180 um < 210 um between GND and +3V3",
+    "clearance 107.947 um < 210 um between BUSY and +3V3",
+    "clearance 102.599 um < 210 um between BUSY and GND",
+    "clearance 102.5 um < 210 um between BUSY and +3V3",
+    "clearance 122.5 um < 210 um between BUSY and GND",
+    "clearance 100.626 um < 210 um between BUSY and +3V3",
+    "clearance 128.442 um < 210 um between BUSY and GND",
+    "clearance 102.5 um < 210 um between BUSY and +3V3",
+    "clearance 192.5 um < 210 um between BUSY and GND",
+    "clearance 180 um < 210 um between BUSY and GND",
+    "clearance 148.503 um < 210 um between SCK and +3V3",
+    "clearance 141.323 um < 210 um between SCK and +3V3",
+    "clearance 112.5 um < 210 um between SCK and +3V3",
+    "clearance 180.001 um < 210 um between SCK and GND",
+    "clearance 202.5 um < 210 um between EN and +3V3",
+    "clearance 202.5 um < 210 um between EN and +3V3",
+    "clearance 180 um < 210 um between /40M_N and GND",
+    "clearance 202.667 um < 210 um between SCL and +3V3",
+    "clearance 140 um < 210 um between SCL and +3V3",
+    "clearance 103.921 um < 210 um between ACC_INT_2 and +3V3",
+    "clearance 97.5 um < 210 um between ACC_INT_2 and +3V3",
+    "clearance 97.5 um < 210 um between ACC_INT_2 and +3V3",
+    "clearance 171.494 um < 210 um between USB_D+ and GND",
+    "clearance 142.5 um < 201 um between +3V3 and GND",
+    "clearance 199.901 um < 201 um between +3V3 and GND",
+    "clearance 115.048 um < 201 um between +3V3 and BUSY",
+    "clearance 168.464 um < 201 um between +3V3 and BUSY",
+    "clearance 122.99 um < 201 um between +3V3 and EN",
+    "clearance 122.99 um < 201 um between +3V3 and EN",
+    "clearance 122.99 um < 201 um between +3V3 and EN",
+    "clearance 199.901 um < 201 um between +3V3 and GND",
+    "clearance 142.5 um < 201 um between +3V3 and GND",
+    "clearance 174.75 um < 201 um between +3V3 and SCL",
+    "clearance 171.617 um < 201 um between +3V3 and SCL",
+    "clearance 182.5 um < 201 um between +3V3 and GND",
+    "clearance 188.618 um < 201 um between +3V3 and GND",
+    "clearance 165 um < 201 um between +3V3 and GND",
+    "clearance 165 um < 201 um between +3V3 and GND",
+    "clearance 142.5 um < 201 um between +3V3 and GND",
+    "clearance 199.901 um < 201 um between +3V3 and GND",
+    "clearance 115.048 um < 201 um between +3V3 and BUSY",
+    "clearance 115.048 um < 201 um between +3V3 and BUSY",
+    "clearance 143.333 um < 201 um between +3V3 and GND",
+    "clearance 121.11 um < 201 um between +3V3 and GND",
+    "clearance 142.5 um < 201 um between +3V3 and /40M_N",
+    "clearance 142.5 um < 201 um between +3V3 and EN",
+    "clearance 149.121 um < 201 um between GND and /40M_N",
+    "clearance 143.333 um < 201 um between GND and /40M_N",
+    "clearance 142.5 um < 201 um between GND and USB_D+",
+    "clearance 182.5 um < 201 um between GND and SCK",
+    "clearance 115.048 um < 201 um between GND and EN",
+    "clearance 144.164 um < 201 um between GND and EN",
+    "clearance 144.164 um < 201 um between GND and EN",
+    "clearance 171.617 um < 201 um between GND and SCL",
+    "clearance 115.048 um < 201 um between GND and SCK",
+    "clearance 182.5 um < 201 um between GND and USB_D+",
+    "clearance 171.617 um < 201 um between GND and BTN1",
+    "clearance 161.052 um < 201 um between GND and BTN1",
+    "clearance 142.5 um < 201 um between EN and SCL",
+    "clearance 182.5 um < 201 um between EN and SCL",
+    "clearance 135.391 um < 201 um between EN and SCL",
+    "clearance 115.048 um < 201 um between BTN1 and USB_D+",
+    "clearance 182.5 um < 201 um between /40M_N and USB_D+",
+    "clearance 143.333 um < 201 um between SCL and ACC_INT_2",
+    "clearance 182.5 um < 201 um between SCL and ACC_INT_2",
+    "clearance 168.464 um < 201 um between SCL and ACC_INT_2",
+    "clearance 115.048 um < 201 um between SCL and ACC_INT_2",
+    "clearance 184.036 um < 201 um between SCL and ACC_INT_2",
+    "clearance 184.036 um < 201 um between SCL and ACC_INT_2"
+   ],
+   "router_disclosed_findings": [],
+   "escalation_report": {
+    "schema_version": 1,
+    "mode": "disclosed",
+    "fab_tier": "hdi",
+    "active_fab_floor": {
+     "min_track_width_um": 75,
+     "min_clearance_um": 75,
+     "min_via_diameter_um": 200,
+     "min_via_drill_um": 100,
+     "min_hole_clearance_um": 150
+    },
+    "entries": [
+     {
+      "net_name": "+3V3",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "GND",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "BUSY",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "DC",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "SCK",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "EN",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "BTN1",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "/40M_N",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "Net-(AE1-FEED)",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "SCL",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "ACC_INT_2",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "/32K_N",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "USB_D+",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     },
+     {
+      "net_name": "Net-(U4-U0RXD{slash}PROG{slash}GPIO44)",
+      "net_classes": [
+       "kicad_default"
+      ],
+      "step_applied": "fab_floor_step_down",
+      "accepted": true,
+      "neckdown_protected": false,
+      "original_width_um": 200,
+      "effective_width_um": 75,
+      "original_clearance_um": 200,
+      "effective_clearance_um": 75,
+      "original_via_diameter_um": 600,
+      "effective_via_diameter_um": 600,
+      "original_via_drill_um": 300,
+      "effective_via_drill_um": 300,
+      "reason": "accepted disclosed fab-tier hdi"
+     }
+    ]
+   }
+  },
+  "score": {
+   "connections": 192,
+   "routed": 188,
+   "unconnected": 4,
+   "percent": 97.92,
+   "off_board": 0
+  },
+  "fab_check": {
+   "requested_tier": "hdi",
+   "original_kicad_drc": "failed",
+   "routing_rules": "disclosed",
+   "verdict": "drc-failed",
+   "exit_code": 3,
+   "changes_um": {
+    "+3V3": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "GND": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "BUSY": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "DC": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "SCK": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "EN": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "BTN1": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "/40M_N": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "Net-(AE1-FEED)": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "SCL": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "ACC_INT_2": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "/32K_N": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "USB_D+": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    },
+    "Net-(U4-U0RXD/PROG/GPIO44)": {
+     "width": [
+      200,
+      75
+     ],
+     "clearance": [
+      200,
+      75
+     ]
+    }
+   },
+   "findings": [
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1650 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0b7a6c5e-9ffc-4557-8387-605d7efdf8bf|1351abc6-925c-4408-941f-eab21aa42833"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1225 mm)",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "EN"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0223403d-bc5d-4ff5-8cbc-7994c3cf6b7e|4d2786b6-4645-46b4-ac0a-703f63fa99f7"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1837 mm)",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "EN"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|121cb107-04ad-4c26-a308-62250ac17159|19c3f5fa-1b77-43b0-9972-dfa5799139ac"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1902 mm)",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "EN"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0223403d-bc5d-4ff5-8cbc-7994c3cf6b7e|866708ff-4fc9-418a-b5b8-bf2035e94516"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1416 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|75aabd45-615c-45c1-ad47-cd98bc152954|fd0fffb0-dfeb-4648-8666-0eba5cfde160"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1110 mm)",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "EN"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|03cb22fc-1919-4e78-ac5d-fa92600c1353|64d5d586-1dbf-4507-a0c3-a3c516da3588"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1575 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|3150f708-8376-418a-bd1e-52c6cf8003de|3bd7b806-18c7-4472-8301-2634063c983f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0954 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|166f7d3a-94e4-4242-a8fb-244b512b69ae|25cdadf0-f469-4016-80b8-1a3f68c22e15"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1177 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|68c6541e-6657-41d3-8984-99f341cfee03|6b4eddb6-bfe3-432a-ad19-c4591301181b"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0954 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|166f7d3a-94e4-4242-a8fb-244b512b69ae|ac78e0a8-d4d4-436d-bf8a-3efc9a7ba25f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1676 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|85901244-46c6-4946-a861-75a608d27d4f|b0e2eeb1-ba7c-4d3e-abd3-ac14f09bdd9c"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1425 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|21e8c032-960c-4d97-a6f9-7fa2cb7de99a|364996b8-b868-467f-835a-a5ea13303edb"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1792 mm)",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|17d75ae7-8933-40fe-9954-c17575e0a184|305d050c-74aa-4ba1-a082-46ae32a11975"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1650 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|1351abc6-925c-4408-941f-eab21aa42833|75aabd45-615c-45c1-ad47-cd98bc152954"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1025 mm)",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0dc07c96-933f-4bed-90e6-b215d278b88d|17d75ae7-8933-40fe-9954-c17575e0a184"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1716 mm)",
+     "nets": [
+      "GND",
+      "SCL"
+     ],
+     "changed_nets": [
+      "GND",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|e7c68b1f-ab52-456e-a413-8e06b56f60e5|f5da8daf-f387-4f15-8b29-2fb5e8fc082b"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1425 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|10c8691e-f9d8-4ae1-be7c-56ad52937ac1|4d2786b6-4645-46b4-ac0a-703f63fa99f7"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1004 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|875fce86-570a-4860-99f9-891001c97d04|90889dd8-ef8c-43e4-b27b-f718f2fb3775"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1175 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|7d143342-94ae-44eb-99ce-66d787eaa2a5|90889dd8-ef8c-43e4-b27b-f718f2fb3775"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1716 mm)",
+     "nets": [
+      "BTN1",
+      "GND"
+     ],
+     "changed_nets": [
+      "BTN1",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BTN1",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0be71aba-2b1d-4066-ad3e-f8b81e650e26|2788b323-379d-498a-bbe4-349df46a79e1"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1325 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|1329f7b1-77df-4446-b7d0-d5b472e5473d|65bd42ce-079b-438d-8705-d47ece43f7fe"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1881 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|32d63bcb-cdee-4508-9505-ab218e0a1c16|cbdbddcd-a62e-4156-8a5d-a0069b45d0de"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0969 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3|e249b05a-8163-46fa-9a27-db3c909d4c3d"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1125 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|68c6541e-6657-41d3-8984-99f341cfee03|70e51aa4-5b43-4343-950c-f9d85beda03f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1125 mm)",
+     "nets": [
+      "GND",
+      "SCL"
+     ],
+     "changed_nets": [
+      "GND",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|3e2b8341-3698-42cd-a0e1-9293bb8bda2a|9c209f57-44de-4ed0-acfb-379c4237e317"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0898 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3|76635848-a12a-460c-a341-6a634f8939b6"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1491 mm)",
+     "nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "/40M_N",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|7c8e37b0-0d14-49d2-a969-cf7ab31a12cf|ac724f84-0721-4525-9bb0-259dabf55d4f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1075 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3|9a913b7e-a3a2-4370-97b0-418659a058bb"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1393 mm)",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BUSY",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|30ac3fe0-148c-4801-b73d-bfcfde4fbd5b|4cb68d9e-af8d-4439-8d75-c3db3a6e664e"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1266 mm)",
+     "nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "/40M_N",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|5700fffd-1e55-472b-84c6-5a6a8b37098f|a02159f7-0096-4548-91c4-11e893128098"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1433 mm)",
+     "nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "/40M_N",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|65dd9b67-ca2d-4f42-90ef-92cbe34e789f|ac724f84-0721-4525-9bb0-259dabf55d4f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1825 mm)",
+     "nets": [
+      "GND",
+      "USB_D+"
+     ],
+     "changed_nets": [
+      "GND",
+      "USB_D+"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "USB_D+"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|c33fb7aa-3f1c-461f-abb3-3e87d0d4c75c|f7b978f9-acce-42ab-8e81-183e9585d58c"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1825 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|1142371e-eec2-4a03-8c42-52101a740ffc|cc26c3e7-5d4b-45b4-b855-8ab5904625d5"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1150 mm)",
+     "nets": [
+      "GND",
+      "SCK"
+     ],
+     "changed_nets": [
+      "GND",
+      "SCK"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "SCK"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|4ccae90e-7000-4834-a799-ce7b0d5e3a35|bbb4b7fc-3cf7-4175-9c5e-01d86e423daa"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1800 mm)",
+     "nets": [
+      "GND",
+      "SCK"
+     ],
+     "changed_nets": [
+      "GND",
+      "SCK"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "SCK"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|b36ca912-73cc-4a99-bc77-1f112e0f8033|fec202a8-51db-4fe6-bf33-bd79914b3e38"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1125 mm)",
+     "nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "SCK"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|756e18bf-4d95-4913-aa2c-22c60a5dd595|d4096234-2d5d-498e-ba01-5d89a8eb55e7"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1485 mm)",
+     "nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "SCK"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|756e18bf-4d95-4913-aa2c-22c60a5dd595|87e65fd9-3170-4fc9-ac2e-f1fe5b3f66a7"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1825 mm)",
+     "nets": [
+      "/40M_N",
+      "USB_D+"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "USB_D+"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "/40M_N",
+      "USB_D+"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|901fd19c-ee3b-4e34-93c3-c83ce3658cbc|ac724f84-0721-4525-9bb0-259dabf55d4f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1039 mm)",
+     "nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|5f75848c-d158-4f87-8a86-2376d2dc60c7|facb644e-d99c-4b34-aad3-21762fd09c5f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0975 mm)",
+     "nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|5f75848c-d158-4f87-8a86-2376d2dc60c7|ae073145-6d39-468d-9e1e-5a46f2ff5257"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0975 mm)",
+     "nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|4c8f7b1d-ba5c-426b-a31f-218c17e39903|5f75848c-d158-4f87-8a86-2376d2dc60c7"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1425 mm)",
+     "nets": [
+      "GND",
+      "USB_D+"
+     ],
+     "changed_nets": [
+      "GND",
+      "USB_D+"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "USB_D+"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0d2da0ec-ca24-497c-b1ad-47bb7bb58e39|f2d65e40-00ac-405c-aa99-72bc2463ce6f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1747 mm)",
+     "nets": [
+      "+3V3",
+      "SCL"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|1cde9a46-ee7f-4221-9e32-482ec7a33c8a|7d143342-94ae-44eb-99ce-66d787eaa2a5"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1433 mm)",
+     "nets": [
+      "ACC_INT_2",
+      "SCL"
+     ],
+     "changed_nets": [
+      "ACC_INT_2",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "ACC_INT_2",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|39f6ed36-f6a6-4fe1-ada1-39c6f36b44f3|eaceeaa1-0af0-4675-abf1-e25ebdbc64de"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1825 mm)",
+     "nets": [
+      "ACC_INT_2",
+      "SCL"
+     ],
+     "changed_nets": [
+      "ACC_INT_2",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "ACC_INT_2",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|1306db22-0124-460a-a849-885c296ae7e5|39f6ed36-f6a6-4fe1-ada1-39c6f36b44f3"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1425 mm)",
+     "nets": [
+      "+3V3",
+      "/40M_N"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "/40M_N"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "/40M_N"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|200e8e71-7b47-4f01-949c-a35a7e90e911|a447a694-1352-498e-a5ff-c1560fd6ae28"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1800 mm)",
+     "nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "/40M_N",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|1329f7b1-77df-4446-b7d0-d5b472e5473d|ac724f84-0721-4525-9bb0-259dabf55d4f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1425 mm)",
+     "nets": [
+      "EN",
+      "SCL"
+     ],
+     "changed_nets": [
+      "EN",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "EN",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|9ac84934-5f2d-484f-9403-a4e8c0d00f8f|f5da8daf-f387-4f15-8b29-2fb5e8fc082b"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1442 mm)",
+     "nets": [
+      "EN",
+      "GND"
+     ],
+     "changed_nets": [
+      "EN",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "EN",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|42b8b76e-4cd0-4411-b96e-8dc6dcfd13db|e7c68b1f-ab52-456e-a413-8e06b56f60e5"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1354 mm)",
+     "nets": [
+      "EN",
+      "SCL"
+     ],
+     "changed_nets": [
+      "EN",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "EN",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|42b8b76e-4cd0-4411-b96e-8dc6dcfd13db|b42766b9-6f1a-425c-9c6a-2eaea536bdad"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1354 mm)",
+     "nets": [
+      "EN",
+      "SCL"
+     ],
+     "changed_nets": [
+      "EN",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "EN",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|42b8b76e-4cd0-4411-b96e-8dc6dcfd13db|b42766b9-6f1a-425c-9c6a-2eaea536bdad"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1150 mm)",
+     "nets": [
+      "BTN1",
+      "USB_D+"
+     ],
+     "changed_nets": [
+      "BTN1",
+      "USB_D+"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BTN1",
+      "USB_D+"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|083bd64e-8b57-4674-a48d-266fb30ff8a2|0d2da0ec-ca24-497c-b1ad-47bb7bb58e39"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1611 mm)",
+     "nets": [
+      "BTN1",
+      "GND"
+     ],
+     "changed_nets": [
+      "BTN1",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BTN1",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|08c2bd49-d1b3-4f67-b82e-d6f4d021121b|0be71aba-2b1d-4066-ad3e-f8b81e650e26"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1611 mm)",
+     "nets": [
+      "BTN1",
+      "GND"
+     ],
+     "changed_nets": [
+      "BTN1",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BTN1",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|08c2bd49-d1b3-4f67-b82e-d6f4d021121b|0be71aba-2b1d-4066-ad3e-f8b81e650e26"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1413 mm)",
+     "nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "SCK"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0effbe7e-3977-4d0d-8415-7419e6560f02|756e18bf-4d95-4913-aa2c-22c60a5dd595"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1611 mm)",
+     "nets": [
+      "BTN1",
+      "GND"
+     ],
+     "changed_nets": [
+      "BTN1",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BTN1",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|08c2bd49-d1b3-4f67-b82e-d6f4d021121b|0be71aba-2b1d-4066-ad3e-f8b81e650e26"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1230 mm)",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "EN"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|2e8f55c0-8096-4e87-a41a-9d282c92d66c|ac78e0a8-d4d4-436d-bf8a-3efc9a7ba25f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1354 mm)",
+     "nets": [
+      "EN",
+      "SCL"
+     ],
+     "changed_nets": [
+      "EN",
+      "SCL"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "EN",
+      "SCL"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|42b8b76e-4cd0-4411-b96e-8dc6dcfd13db|b42766b9-6f1a-425c-9c6a-2eaea536bdad"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1611 mm)",
+     "nets": [
+      "BTN1",
+      "GND"
+     ],
+     "changed_nets": [
+      "BTN1",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BTN1",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|08c2bd49-d1b3-4f67-b82e-d6f4d021121b|0be71aba-2b1d-4066-ad3e-f8b81e650e26"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1230 mm)",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "EN"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|66d6f3ba-d3b1-45cf-93d5-7010c70e3009|ac78e0a8-d4d4-436d-bf8a-3efc9a7ba25f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1150 mm)",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "BUSY"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|6d17fda0-52e8-4da3-aa2b-51611339ec4f|e4d668d5-1999-4a2b-82e4-27e7507ffc6a"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1025 mm)",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "BUSY"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|51be1382-74e7-488f-a74e-9aa7f98baa3b|be9ab967-904c-4b94-925d-d8803e5ec3a3"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1230 mm)",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "EN"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|a72299f3-6628-4407-9aed-4b8e0736b719|ac78e0a8-d4d4-436d-bf8a-3efc9a7ba25f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1025 mm)",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "BUSY"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|51be1382-74e7-488f-a74e-9aa7f98baa3b|9845aa40-0204-46c6-a25b-fb25c1304c62"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1033 mm)",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "BUSY"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|51be1382-74e7-488f-a74e-9aa7f98baa3b|666c1fa8-3e08-4036-81b2-7bbe1ab6b841"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1800 mm)",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BUSY",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|1f92ad51-bc7f-4bef-8a81-2a07f0a1b987|a5e7ac89-e142-4c93-acbc-be80777984e3"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1075 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|5cbc19f8-ac56-4c86-b2b9-ec2ad24e82f1|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1079 mm)",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "BUSY"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|51be1382-74e7-488f-a74e-9aa7f98baa3b|5908c947-0aee-4e64-bd81-a9d90ce132e7"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1150 mm)",
+     "nets": [
+      "EN",
+      "GND"
+     ],
+     "changed_nets": [
+      "EN",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "EN",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|25c614b7-c1a8-4390-91a9-b8cc38c06b13|bef5a866-0802-4a57-a34b-86413727b64e"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0875 mm)",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|331ce21a-fd85-4138-9817-c43c02cc43f8|d88c0053-23de-4378-b95b-1bc212d9080f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1225 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|32d63bcb-cdee-4508-9505-ab218e0a1c16|422a83ee-2c83-4a66-a886-fb6195a1dc48"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1175 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|415aa981-6d50-493a-b939-c328748f1d56|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1425 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|36a22e37-f8e4-420e-a0bb-a21b429f507c|bb405c96-9a61-4b57-82eb-83c350fb2766"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1925 mm)",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "BUSY",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|812c8bf4-1db6-477a-b21b-2b60ffdc86d8|ef1da376-0860-4e53-838b-0dbedc273e1b"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1500 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|b5dd987e-0f02-4c29-a8e7-d06d0006eb9e|c8c9c57a-b8c1-4785-8ffd-dd6bbd9d3f90"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1525 mm)",
+     "nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "/40M_N",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|32d7907a-d6fd-4657-ab5e-4a9054193f27|5700fffd-1e55-472b-84c6-5a6a8b37098f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1025 mm)",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|08728593-6438-427c-92bb-2f0a67b71152|17d75ae7-8933-40fe-9954-c17575e0a184"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1211 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0dd97c32-8d1b-42f6-8c98-343b39f27a69|bbb4b7fc-3cf7-4175-9c5e-01d86e423daa"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1800 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|3776f9e3-e949-4117-8065-903034fa9181|4735d85e-4c09-4a25-92c1-54bc22fd006f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1425 mm)",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "EN"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|71c7dd7b-93f7-4dd9-9c01-2da06daf69ad|9ac84934-5f2d-484f-9403-a4e8c0d00f8f"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1458 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|075d95b6-e418-4631-9927-6ea43772d2f4|37416920-5b1f-48e5-aa04-0726f5f2b691"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1548 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|44f087a8-d7e4-4d14-bb61-98c7284fc6ed|e4d668d5-1999-4a2b-82e4-27e7507ffc6a"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1211 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0dd97c32-8d1b-42f6-8c98-343b39f27a69|bbb4b7fc-3cf7-4175-9c5e-01d86e423daa"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1211 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0dd97c32-8d1b-42f6-8c98-343b39f27a69|bbb4b7fc-3cf7-4175-9c5e-01d86e423daa"
+    },
+    {
+     "type": "clearance",
+     "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1211 mm)",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": "clearance",
+     "matches": [
+      "+3V3",
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "clearance|0dd97c32-8d1b-42f6-8c98-343b39f27a69|bbb4b7fc-3cf7-4175-9c5e-01d86e423daa"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|0b7a6c5e-9ffc-4557-8387-605d7efdf8bf"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|0e1b8f4e-7c7c-49f9-a05b-2ff242ed78c9"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|19c3f5fa-1b77-43b0-9972-dfa5799139ac"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|1c229b7a-07e6-4947-9e6c-1a6cea02d24e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|1cda2ecb-4de7-4bb7-a322-1e5dae4a93ee"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|21e8c032-960c-4d97-a6f9-7fa2cb7de99a"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|247b6f36-eab7-49e8-851d-68de51596905"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|25cdadf0-f469-4016-80b8-1a3f68c22e15"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|28f2cead-ece2-47a5-9df3-accf9e9a5383"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|30e2fba3-89a9-4146-8ccf-5fbe789d5c08"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|3150f708-8376-418a-bd1e-52c6cf8003de"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|46c3b30c-9e79-4ae4-99c0-0d5b8c0995da"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|46f1cc0f-43a2-4673-995d-f1c1d54956d4"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|4d2786b6-4645-46b4-ac0a-703f63fa99f7"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|4d40ecf1-c124-420e-bdf4-bbde21bd87b5"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|517cf10d-25a4-40d8-8317-2818ffff79c9"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|599ae26b-1b68-43ee-b570-56a2663ce47a"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|605d217b-42ad-4045-a35c-65b7269caf6d"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|64d5d586-1dbf-4507-a0c3-a3c516da3588"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|656195c3-31ec-44c8-9ea2-d3a07ba5c178"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|65bd42ce-079b-438d-8705-d47ece43f7fe"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|667123f3-3c8b-4b37-981b-91b65958b14d"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|6bff273d-9883-4374-a612-43af3121e81e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|6d27c5a1-62f7-4639-a1b4-f0fc0004564f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|72bd95c4-2b82-49a8-bcee-1ff3a36cff16"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|75aabd45-615c-45c1-ad47-cd98bc152954"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|79637d2a-5195-45c6-9d6b-b97626a8ea97"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|7d143342-94ae-44eb-99ce-66d787eaa2a5"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|85901244-46c6-4946-a861-75a608d27d4f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|866708ff-4fc9-418a-b5b8-bf2035e94516"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|875fce86-570a-4860-99f9-891001c97d04"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|88663b68-8fa4-4937-ac26-8a365e2ef619"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|8b9b4f79-9857-4a23-b4a2-ea0fd2c434c2"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|8cf946bb-ca7f-421c-adca-5d6417d2cc6d"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|8f57df04-aa5b-4eac-9d30-9b66bb59dd55"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|978eff1e-cb22-42d8-b19c-f5c7f8ee4342"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|999b061f-e66b-4750-a8b4-f51b97cf0211"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9a9f97a2-bde6-45c3-a96e-7ad047eb343f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9af4e55a-ee08-4684-9d28-b18800c7e1d7"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9c47f729-e59d-4826-b57e-a82bc9e073c2"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9e6543b9-b191-4842-b9fe-638926f1f117"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ac78e0a8-d4d4-436d-bf8a-3efc9a7ba25f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ade96f9f-7c6d-4e9a-b0e3-39e82be336b9"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|b682ef99-d12d-41bd-b651-b742615f3add"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|baba175e-577b-494c-af89-0400302aa0ef"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|cadf4bd4-64c4-4c71-a75f-a81139328e6f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|cbc2eaec-9f4f-485f-b977-4db52a746c70"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|cc265153-05fd-4ab5-9817-40805336ebc6"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|cc26c3e7-5d4b-45b4-b855-8ab5904625d5"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|d847bf8b-c556-4251-b904-d45707f49017"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ddf8d595-3223-4d58-854d-7fa08264a7fe"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e01b5cfc-8211-4a55-93e5-f285332c4d9a"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e1c3f32c-d6d7-48fe-b684-647fce094fa0"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e4d668d5-1999-4a2b-82e4-27e7507ffc6a"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e54e1de2-c076-47b9-ad6a-427d360c0b2f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e8213ffe-311c-48c0-a92b-fd272d4c4a7a"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|eeb4a23e-aa3a-40f2-af79-6932556cc33e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f1901343-7762-4d90-b299-ab689fad0ddc"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f60c1cb5-24b2-4917-b0c2-99111466e007"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f6770953-0c85-41aa-8e83-19632013cd97"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f8103c81-875f-4601-8fa4-8521d845533e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|fef42778-f8fa-4e01-8cbd-6590f9cac935"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|209da38c-29e8-4c30-a5d3-0d1bfab86f0f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|37d8357b-1798-4b02-949f-90385e09f532"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|62b9423e-de42-4ad8-b070-79ec14f86a11"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|7ca3811c-12e0-43f7-a51b-de866faf0485"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|48dbca90-2117-48ab-9ac7-40c4a6d727a4"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|b8762191-56e1-48ce-90c2-49cf3ab2d5df"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|bbf19744-1580-4be8-a0e1-aa7fd0ebbe1b"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|d6e8e0e2-4c74-4fd0-a802-82ebddf386ae"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f1273a5d-1fcd-4131-9024-99371d0d169b"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|17ece088-4fce-4f12-9cd0-75d30fbc05fa"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|2b5f96d6-e78b-4958-af60-502d7c89084e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|4166daaa-4d06-4d0c-84bd-36aabe51f3a9"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|599d6a5e-7d48-40a4-9fd0-cc6c9f987f4c"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|6cd865d6-b631-49d8-8427-f7625cf3cbbb"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|89461dc5-f4b6-446f-9c54-04a284514a0f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|8fac5ebf-c10f-41ea-8814-de51378d8e2e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "+3V3"
+     ],
+     "changed_nets": [
+      "+3V3"
+     ],
+     "dimension": "width",
+     "matches": [
+      "+3V3"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|a124b7e1-0f8f-4f54-b3aa-36054470735c"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|0045fec6-e9d4-4a14-a53b-648f7e52797e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|00f52117-92ad-4a3b-be7c-08faf13adadc"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|0473543f-664e-4469-8523-5d3bec00e4f5"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|059c6b55-98e0-4767-a984-6041986a6877"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|075d95b6-e418-4631-9927-6ea43772d2f4"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|08728593-6438-427c-92bb-2f0a67b71152"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|09a3a5e0-20aa-42dd-81da-db3bb410840a"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|0dc07c96-933f-4bed-90e6-b215d278b88d"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|1351abc6-925c-4408-941f-eab21aa42833"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|1371a878-7c6f-47cd-9f06-735dc354d775"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|162a8dc2-7895-41e7-b922-dc9e7ccc28ef"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|1a63e552-27f5-4b2f-b506-a1526a6ad374"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|2bc3d704-9efb-4a02-8838-53822e7872eb"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|2c27451c-8f80-4fb9-8cd7-b4baeabf55ed"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|2f3ceb7c-1582-49f9-9bc5-fef3da1b022e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|305d050c-74aa-4ba1-a082-46ae32a11975"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|32d7907a-d6fd-4657-ab5e-4a9054193f27"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|331ce21a-fd85-4138-9817-c43c02cc43f8"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|365f6ed0-55df-4679-8cc7-b725ecca0769"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|36a22e37-f8e4-420e-a0bb-a21b429f507c"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|3735594c-3640-4883-a87c-d9ba7009e4bf"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|3b01245e-09d1-4534-9c17-c068eb953673"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|3f90a1c3-980d-43c2-a904-fe519604a065"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|415aa981-6d50-493a-b939-c328748f1d56"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|422a83ee-2c83-4a66-a886-fb6195a1dc48"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|45ba8154-3913-4de8-831b-ac4051daad23"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|47a08687-4292-40e4-8d22-e4c8cc6ca669"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|4b447c7d-8fab-4a1a-badf-2e8d35725be5"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|5545aae1-d85c-4060-a929-e94b6cbf8b06"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|590f787b-8153-4b03-9624-e59bef39d923"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|5b59b784-5c85-4c99-95ad-200aeb84be1b"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|5cbc19f8-ac56-4c86-b2b9-ec2ad24e82f1"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|5d830eca-503a-4612-a9ad-81cb3bc3ba16"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|60119f18-e10b-4844-bfc0-7a641b157b34"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|65dd9b67-ca2d-4f42-90ef-92cbe34e789f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|65eb1d16-ab6e-40e0-89e6-e2868539167c"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|6b4eddb6-bfe3-432a-ad19-c4591301181b"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|6bdc18eb-4811-4756-b21e-ba27e515e867"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|6c9ed264-1ea7-447a-9a92-e9ef83765015"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|70e51aa4-5b43-4343-950c-f9d85beda03f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|71611387-c559-4f4e-a7c5-19a140208145"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|728f497c-c4cb-424e-94d8-c0af89ad29fd"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|76635848-a12a-460c-a341-6a634f8939b6"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|7b5faab9-5cdc-4b03-8aaf-a3c3f71b88cb"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|7c8e37b0-0d14-49d2-a969-cf7ab31a12cf"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|7de421c8-216a-4f05-ab2c-b832bcdeda7e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|8057a5cf-3bdf-487e-8c2e-dc784d2bf81c"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|80a19c23-bfdd-409b-97b2-6b0ceb304249"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|84e4cacd-dccd-4d80-a250-418aed30cdfd"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|85519cfb-c30f-428a-bc1c-ee50d5e0050e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|87cee46d-4c1e-4f1e-b3b6-57d2e01f5499"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|88b30332-0568-4492-92df-054fefdc16c4"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|89cd49d5-2212-4b4a-82c5-e162b7dae802"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|8c11219d-c8aa-4c91-9fa9-a5227de07a0b"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|8cffb243-ca35-459e-a618-8a4cbc205925"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|906c6b26-3093-40e6-a615-9d787dd4577f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|92e65997-70b8-475e-a705-7be36e0bcd2e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|94e2862c-6a27-4f37-91b0-cea9766663f9"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|955cd452-d0ad-4cc4-9630-a5c926f371fc"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|98440e7d-f370-401e-8e4d-6ba08540eab6"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|986055d4-d0de-48b2-9442-bcb60dc3852d"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|99eb9662-0e5f-4082-9e15-6e87d2639b50"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9a48111e-6899-4003-8666-263e986017ef"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9a913b7e-a3a2-4370-97b0-418659a058bb"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9b29fb8c-da2d-45ec-9e3a-2d2d28b248c3"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9c209f57-44de-4ed0-acfb-379c4237e317"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9c41db12-c8c7-4af4-b3f8-b8e96819ff74"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|9f2217e4-98cb-4abd-ab1b-1337b4b9421d"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|a02159f7-0096-4548-91c4-11e893128098"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|a022e111-13d6-46f0-8ad8-50b7aff76cd1"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|a86f88b2-bd19-4036-b413-61f2ee776702"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ab18941d-dee7-4741-84ed-c9d79f394110"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ab6da9cd-6ce1-43b9-9647-dac4a84e9ceb"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ad88d3cd-4ed9-451f-a25b-1c744a3747c8"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|b1a92ec2-2760-4756-ba5f-54e23361f804"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|bab745a2-c023-4e9a-b1dc-32cab4ca4b91"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|c071db87-34c0-4f1f-9983-64fea51708eb"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|c2115168-a1cf-48bd-b1d3-3d27f137ff9e"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|c3baafbb-344a-4b3b-9f22-483cccb50210"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|c478851a-dd6c-413a-be27-2c2c875e56ed"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|c67e2e4c-e107-470d-9f18-4b3c2c2803c3"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ca3a0363-0d41-419c-bbd7-3ac17e7ec7b0"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|cbdbddcd-a62e-4156-8a5d-a0069b45d0de"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|d6a6d3d9-64c8-479a-aa6f-2d690f13126b"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|d6bce611-9849-4166-aad8-ba572841ca86"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|d75bd6ac-7915-4482-afa0-63a86d83da71"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|d97b3ff9-e0af-4c2f-8579-96bb2d05a1c7"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|dadd555a-c09d-4ae4-817d-a31ae53a0ffa"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|daf65f36-70b4-40de-84cc-1c11a474f202"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|de0902db-73ae-4257-8431-70fbac2a24de"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e249b05a-8163-46fa-9a27-db3c909d4c3d"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e7c68b1f-ab52-456e-a413-8e06b56f60e5"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e8c1903d-8360-46d3-8b3d-6456c35185c1"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|eacc3187-a3b4-427e-a9b6-e762d685cdde"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ee3a26a9-427d-4845-8dc6-f51c4a50a8dc"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f17d8732-871c-4a32-a929-3a529f11f944"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f2d65e40-00ac-405c-aa99-72bc2463ce6f"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f40047f3-a1a1-4b00-84ee-796bb8304b14"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f508fc3d-e01f-4343-bf7b-d32f65191b44"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f62413a9-4446-41a9-a04e-1dff84ad7067"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|f6e78d7d-b64e-4c10-a4d9-e237fbda8248"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|fc7633f1-95b4-4603-85d6-2b5f135d8639"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|145a2325-ee46-40d7-85c3-260587a6eb26"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|591ce89f-955c-45b2-bfe1-97b830a780a2"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|5fe5a43a-fa80-4672-9420-529461614ce3"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|7ee6d589-032d-46ad-a34f-3cd6875e6cd8"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|8f005358-8984-4cb4-9e25-5259c35254aa"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|cae0251c-1398-482b-8d08-f3c1aeac1aa8"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|272c544c-f37b-4b30-afde-4ed956d578f1"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|345545f6-3b92-4f03-9735-5fcb50486f58"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|87fe3748-710a-42bd-a19f-9a71a28649bf"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|885a5ff3-872d-44a7-8ab2-9504bcd76526"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|a4776510-832d-4cba-bf67-6c1c1ea53918"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|bf80a8f0-f6b2-4f8e-b649-0b5e7c812be4"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|c0ce3185-f8f9-4cf0-8bb8-bc5941500e00"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|c1e5ba87-6cdf-4123-b9fc-c365a6ecfbad"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|c3925f1a-bd2c-4a7d-b80d-ba2f3ea09ea9"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e09c686e-19f4-4b54-b69f-fd3c1573568c"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|e29e2501-529b-4a8a-a707-0f15b6fe8183"
+    },
+    {
+     "type": "track_width",
+     "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.0750 mm)",
+     "nets": [
+      "GND"
+     ],
+     "changed_nets": [
+      "GND"
+     ],
+     "dimension": "width",
+     "matches": [
+      "GND"
+     ],
+     "cause": "disclosed-size",
+     "signature": "track_width|ede5d6a4-9113-435e-9478-6df05deb30d8"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|3150f708-8376-418a-bd1e-52c6cf8003de|3bd7b806-18c7-4472-8301-2634063c983f"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3|9a913b7e-a3a2-4370-97b0-418659a058bb"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|3776f9e3-e949-4117-8065-903034fa9181|4735d85e-4c09-4a25-92c1-54bc22fd006f"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|166f7d3a-94e4-4242-a8fb-244b512b69ae|ac78e0a8-d4d4-436d-bf8a-3efc9a7ba25f"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|0dc07c96-933f-4bed-90e6-b215d278b88d|17d75ae7-8933-40fe-9954-c17575e0a184"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "SCL"
+     ],
+     "changed_nets": [
+      "GND",
+      "SCL"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|3e2b8341-3698-42cd-a0e1-9293bb8bda2a|e7c68b1f-ab52-456e-a413-8e06b56f60e5"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "SCL"
+     ],
+     "changed_nets": [
+      "GND",
+      "SCL"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|7774de4e-2a30-4940-bb02-b031e1603fda|9c209f57-44de-4ed0-acfb-379c4237e317"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "SCL"
+     ],
+     "changed_nets": [
+      "GND",
+      "SCL"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|3e2b8341-3698-42cd-a0e1-9293bb8bda2a|9c209f57-44de-4ed0-acfb-379c4237e317"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|0effbe7e-3977-4d0d-8415-7419e6560f02|756e18bf-4d95-4913-aa2c-22c60a5dd595"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|5908c947-0aee-4e64-bd81-a9d90ce132e7|a5e7ac89-e142-4c93-acbc-be80777984e3"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|51be1382-74e7-488f-a74e-9aa7f98baa3b|5908c947-0aee-4e64-bd81-a9d90ce132e7"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|666c1fa8-3e08-4036-81b2-7bbe1ab6b841|a5e7ac89-e142-4c93-acbc-be80777984e3"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|51be1382-74e7-488f-a74e-9aa7f98baa3b|666c1fa8-3e08-4036-81b2-7bbe1ab6b841"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|0223403d-bc5d-4ff5-8cbc-7994c3cf6b7e|4d2786b6-4645-46b4-ac0a-703f63fa99f7"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|17d75ae7-8933-40fe-9954-c17575e0a184|305d050c-74aa-4ba1-a082-46ae32a11975"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|68c6541e-6657-41d3-8984-99f341cfee03|6b4eddb6-bfe3-432a-ad19-c4591301181b"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|5700fffd-1e55-472b-84c6-5a6a8b37098f|a02159f7-0096-4548-91c4-11e893128098"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|68c6541e-6657-41d3-8984-99f341cfee03|70e51aa4-5b43-4343-950c-f9d85beda03f"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|32d7907a-d6fd-4657-ab5e-4a9054193f27|5700fffd-1e55-472b-84c6-5a6a8b37098f"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|4c8f7b1d-ba5c-426b-a31f-218c17e39903|5f75848c-d158-4f87-8a86-2376d2dc60c7"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "changed_nets": [
+      "/40M_N",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|1329f7b1-77df-4446-b7d0-d5b472e5473d|ac724f84-0721-4525-9bb0-259dabf55d4f"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|812c8bf4-1db6-477a-b21b-2b60ffdc86d8|ef1da376-0860-4e53-838b-0dbedc273e1b"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "USB_D+"
+     ],
+     "changed_nets": [
+      "GND",
+      "USB_D+"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|0d2da0ec-ca24-497c-b1ad-47bb7bb58e39|89d7534f-1656-447a-9ad1-8ebb6164f363"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|121cb107-04ad-4c26-a308-62250ac17159|b5dd987e-0f02-4c29-a8e7-d06d0006eb9e"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|331ce21a-fd85-4138-9817-c43c02cc43f8|d88c0053-23de-4378-b95b-1bc212d9080f"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|22643aed-bfd2-40dc-8f81-e98edd2e134f|331ce21a-fd85-4138-9817-c43c02cc43f8"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3|76635848-a12a-460c-a341-6a634f8939b6"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|32d63bcb-cdee-4508-9505-ab218e0a1c16|cbdbddcd-a62e-4156-8a5d-a0069b45d0de"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|5f75848c-d158-4f87-8a86-2376d2dc60c7|ae073145-6d39-468d-9e1e-5a46f2ff5257"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|36a22e37-f8e4-420e-a0bb-a21b429f507c|5f521696-6061-4030-af5d-acf2480ff775"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|9845aa40-0204-46c6-a25b-fb25c1304c62|a5e7ac89-e142-4c93-acbc-be80777984e3"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|51be1382-74e7-488f-a74e-9aa7f98baa3b|9845aa40-0204-46c6-a25b-fb25c1304c62"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|b5dd987e-0f02-4c29-a8e7-d06d0006eb9e|c8c9c57a-b8c1-4785-8ffd-dd6bbd9d3f90"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "BUSY"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|51be1382-74e7-488f-a74e-9aa7f98baa3b|be9ab967-904c-4b94-925d-d8803e5ec3a3"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|415aa981-6d50-493a-b939-c328748f1d56|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3|e249b05a-8163-46fa-9a27-db3c909d4c3d"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "SCL"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "SCL"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|1cde9a46-ee7f-4221-9e32-482ec7a33c8a|5f75848c-d158-4f87-8a86-2376d2dc60c7"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|10c8691e-f9d8-4ae1-be7c-56ad52937ac1|32d63bcb-cdee-4508-9505-ab218e0a1c16"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|756e18bf-4d95-4913-aa2c-22c60a5dd595|87e65fd9-3170-4fc9-ac2e-f1fe5b3f66a7"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|32d63bcb-cdee-4508-9505-ab218e0a1c16|422a83ee-2c83-4a66-a886-fb6195a1dc48"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|03cb22fc-1919-4e78-ac5d-fa92600c1353|64d5d586-1dbf-4507-a0c3-a3c516da3588"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "ACC_INT_2"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|5f75848c-d158-4f87-8a86-2376d2dc60c7|facb644e-d99c-4b34-aad3-21762fd09c5f"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "SCK"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|756e18bf-4d95-4913-aa2c-22c60a5dd595|d4096234-2d5d-498e-ba01-5d89a8eb55e7"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|1142371e-eec2-4a03-8c42-52101a740ffc|354a2fd7-34db-4843-9c9c-85751ba68d67"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|1f92ad51-bc7f-4bef-8a81-2a07f0a1b987|a5e7ac89-e142-4c93-acbc-be80777984e3"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|44f087a8-d7e4-4d14-bb61-98c7284fc6ed|e4d668d5-1999-4a2b-82e4-27e7507ffc6a"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|1329f7b1-77df-4446-b7d0-d5b472e5473d|e4d668d5-1999-4a2b-82e4-27e7507ffc6a"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "SCK"
+     ],
+     "changed_nets": [
+      "GND",
+      "SCK"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|b36ca912-73cc-4a99-bc77-1f112e0f8033|fec202a8-51db-4fe6-bf33-bd79914b3e38"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|0b7a6c5e-9ffc-4557-8387-605d7efdf8bf|fd0fffb0-dfeb-4648-8666-0eba5cfde160"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|1329f7b1-77df-4446-b7d0-d5b472e5473d|65bd42ce-079b-438d-8705-d47ece43f7fe"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|75aabd45-615c-45c1-ad47-cd98bc152954|fd0fffb0-dfeb-4648-8666-0eba5cfde160"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|121cb107-04ad-4c26-a308-62250ac17159|19c3f5fa-1b77-43b0-9972-dfa5799139ac"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|166f7d3a-94e4-4242-a8fb-244b512b69ae|25cdadf0-f469-4016-80b8-1a3f68c22e15"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|5cbc19f8-ac56-4c86-b2b9-ec2ad24e82f1|6f1e888b-6c54-4a4e-a66d-9353e61d8cd3"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|7d143342-94ae-44eb-99ce-66d787eaa2a5|90889dd8-ef8c-43e4-b27b-f718f2fb3775"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "BUSY",
+      "GND"
+     ],
+     "changed_nets": [
+      "BUSY",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|30ac3fe0-148c-4801-b73d-bfcfde4fbd5b|4cb68d9e-af8d-4439-8d75-c3db3a6e664e"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|85901244-46c6-4946-a861-75a608d27d4f|b0e2eeb1-ba7c-4d3e-abd3-ac14f09bdd9c"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|075d95b6-e418-4631-9927-6ea43772d2f4|37416920-5b1f-48e5-aa04-0726f5f2b691"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "EN"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "EN"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|0223403d-bc5d-4ff5-8cbc-7994c3cf6b7e|866708ff-4fc9-418a-b5b8-bf2035e94516"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "+3V3",
+      "GND"
+     ],
+     "changed_nets": [
+      "+3V3",
+      "GND"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|875fce86-570a-4860-99f9-891001c97d04|90889dd8-ef8c-43e4-b27b-f718f2fb3775"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|08728593-6438-427c-92bb-2f0a67b71152|17d75ae7-8933-40fe-9954-c17575e0a184"
+    },
+    {
+     "type": "solder_mask_bridge",
+     "description": "Front solder mask aperture bridges items with different nets",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "changed_nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "dimension": null,
+     "matches": [],
+     "cause": "rule-breach",
+     "signature": "solder_mask_bridge|08728593-6438-427c-92bb-2f0a67b71152|d88c0053-23de-4378-b95b-1bc212d9080f"
+    }
+   ],
+   "class_width_issues": []
+  }
+ },
+ {
+  "board": "ecc83-pp",
+  "dsn_body_sha256": "bd702de0ac09856362d26ccdd5fd781f0f1678347978e17c22f1a06de1568c14",
+  "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+  "router_exit": 0,
+  "bench_exit": 0,
+  "rule_checks": {
+   "requested_tier": "none",
+   "routing_rules": "strict",
+   "original_kicad_drc": "unchecked"
+  },
+  "score": {
+   "connections": 20,
+   "routed": 20,
+   "unconnected": 0,
+   "percent": 100.0,
+   "off_board": 0
+  },
+  "fab_check": {
+   "requested_tier": "none",
+   "original_kicad_drc": "passed",
+   "routing_rules": "strict",
+   "verdict": "complete-clean",
+   "exit_code": 0,
+   "changes_um": {},
+   "findings": [],
+   "class_width_issues": []
+  }
+ }
+]

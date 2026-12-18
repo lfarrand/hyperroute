@@ -325,6 +325,7 @@ jobs:
             active=$((active + 1))
           }
           run_bg test_tools 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tools.py || rc=1'
+          run_bg test_fab_rules 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_rules.py || rc=1'
           run_bg test_native_roundtrip 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_roundtrip.py || rc=1'
           run_bg test_route_preview 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_preview.py || rc=1'
           run_bg test_pad_explain 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pad_explain.py || rc=1'
