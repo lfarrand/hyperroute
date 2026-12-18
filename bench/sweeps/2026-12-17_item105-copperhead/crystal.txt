@@ -1,0 +1,4 @@
+original reference U1 limit 8.0 mm members {'Y1': 6.0, 'C1': 7.2111, 'C2': 12.53}
+at limit reference U1 limit 8.0 mm members {'Y1': 6.0, 'C1': 7.2111, 'C2': 8.0}
+past limit reference U1 limit 8.0 mm members {'Y1': 6.0, 'C1': 7.2111, 'C2': 8.001}
+Independent check of the placement metric. The fixture supplies the spread rule. HyperRoute does not emit a group-spread diagnostic.

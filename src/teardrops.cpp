@@ -2675,7 +2675,8 @@ bool is_canonical_supply_net(std::string_view net_name) {
 }
 
 DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
-                                                 const DecouplingAuditOptions& opt) {
+                                                 const DecouplingAuditOptions& opt,
+                                                 const KiCadDesignRules* rules) {
     DecouplingAuditReport rep;
     rep.options = opt;
 
@@ -2766,11 +2767,6 @@ DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
     }
     rep.decoupling_caps_found = static_cast<int>(rep.capacitors.size());
 
-    const double max_euclid_um = opt.max_distance_mm * 1000.0;
-    const double max_routed_um = opt.max_routed_distance_mm.has_value()
-                                     ? (*opt.max_routed_distance_mm * 1000.0)
-                                     : max_euclid_um;
-
     // 2. Audit every supply pin on every active IC (`U*` / `IC*` with >= min_ic_pins copper pads).
     for (const auto& fp : pcb.footprints) {
         if (!is_active_ic_reference(fp.reference)) continue;
@@ -2785,6 +2781,17 @@ DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
             if (pad.pad_type == "np_thru_hole" || pad.net_name.empty()) continue;
             if (!is_supply(pad.net_name)) continue;
 
+            // The shortest applicable class limit replaces both global limits.
+            std::optional<double> limit;
+            if (rules && !opt.max_distance_mm_by_class.empty()) {
+                for (const auto& cls : rules->net_classes_for_net(pad.net_name)) {
+                    const auto it = opt.max_distance_mm_by_class.find(cls);
+                    if (it != opt.max_distance_mm_by_class.end() && (!limit || it->second < *limit))
+                        limit = it->second;
+                }
+            }
+            const double max_euclid_um = limit.value_or(opt.max_distance_mm) * 1000.0;
+            const double max_routed_um = limit.value_or(opt.max_routed_distance_mm.value_or(opt.max_distance_mm)) * 1000.0;
             supply_set.insert(pad.net_name);
             ++rep.total_ic_supply_pins_checked;
 
