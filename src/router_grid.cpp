@@ -3292,9 +3292,10 @@ void GridRouter::build_class_tests() {
         const double e = std::max({(p.w - w_def_) / 2 + (p.c - c_def_), p.has_neck ? p.c - c_def_ : 0.0, 0.0});
         p.near_thr = e + 2 * m_ + 1e-6;
     }
-    // Free disks at both ends stand for the exact check only if no obstacle can sit between
-    // cell centres without marking one.
-    free_skip_ = min_static_r_ >= m_ + 1e-3;
+    // The last full row of either disk reaches at least e + m/2 from the edge.
+    // The nearest center on that row can also be m away along the edge.
+    // m^2 + (r - m/2)^2 < r^2 requires r > 5m/4. See the proof in docs/ARCHITECTURE.md.
+    free_skip_ = min_static_r_ >= 1.25 * m_ + 1e-3;
     if (!exact_classes_.empty()) {
         class_slot_.assign(static_cell_.size(), -1);
         int32_t n = 0;
