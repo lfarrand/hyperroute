@@ -1,5 +1,10 @@
 # HyperRoute: status
 
+**18 December 2026.** The [item 99 checks](bench/sweeps/2026-12-18_item99-clearance/README.md)
+matched all 29 default sessions from item 97. KiCad 10.0.9 confirmed 6,745 of 7,523 connections
+with no new DRC violations. The two new records include the minimum clearance ratio
+and the share of segments close to the rule.
+
 **18 December 2026.** [Item 97](bench/sweeps/2026-12-18_item97-geometry/README.md) fixes
 segment order and distance calculations at extreme coordinates. It also checks the clearance
 shortcut and replaces fixed waits in the timeout tests. All 29 default sessions matched
@@ -385,7 +390,7 @@ The plan's section 4 gives the reasons and dependencies. 95 items remain
 10. Wave 10 (Phase X) covers **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174. Item 183 needs 127.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 remains open.
-KiCad counts 2,805 of 2,835 connections in `pc/0029`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0030`. Five of the eight demos are complete.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 

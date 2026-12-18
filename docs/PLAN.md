@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0029`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0030`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -8189,6 +8189,11 @@ The [comparison](../bench/sweeps/2026-12-17_item99-clearance/README.md) matched 
 After the merge of #274, all 29 sessions matched the new reference at `2b7a1377`.
 KiCad 10.0.9 counted 6,743 of 7,523 connections. No board lost a connection or had a new DRC violation.
 Both regression gates and all eight determinism checks passed.
+
+The [final comparison](../bench/sweeps/2026-12-18_item99-clearance/README.md) on 18 December
+matched the 29 item 97 sessions. KiCad counted 6,745 of 7,523 connections with zero new
+DRC violations. The two clearance fields in `pc/0030` and `krt-boards/0023` match the
+route reports on all 29 boards. Both are null on the board without tracks.
 
 **Why.** Before item 99, HyperRoute had a single fixed `--clearance-margin-um` and no clearance ratios in `--report`.
 
