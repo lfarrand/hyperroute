@@ -20,10 +20,13 @@
 #include "kr/board.hpp"
 #include "kr/cli.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "obstacles.hpp"
+#include "fixtures.hpp"
+#include "pour_cost.hpp"
 #include "route_checks.hpp"
 #include "router_internal.hpp"
 
@@ -135,6 +138,138 @@ double min_copper_distance_between_nets(const kr::RouteResult& r, int na, int nb
 }
 
 }  // namespace
+
+TEST_CASE("Pour cover counts the union inside the board and subtracts only local windows", "[pour_cost]") {
+    auto b = make_rect_board(4, 10, 10);
+    const auto full = b.boundaries.front();
+    auto rect = [](double x0, double x1) { return kr::Shape::rect(x0, -100, x1, 10100).pts; };
+    b.planes = {
+        {0, 0, rect(-1000, 11000), {}},
+        {0, 1, full, {rect(1000, 3000), rect(2000, 4000)}},
+        {1, 1, rect(2500, 3500), {}},
+        {1, 1, rect(2500, 3500), {}},
+        {1, 2, {{0, 0}, {10000, 0}, {0, 10000}}, {}},
+        {2, 2, {{0, 0}, {10000, 0}, {10000, 10000}}, {}},
+    };
+    CHECK(kr::detail::pour_cover(b) == std::vector<double>{1, 0.8, 0.75, 0});
+    b.boundaries.push_back(kr::Shape::rect(0, 0, 1000, 10000).pts);
+    b.cutouts = {kr::Shape::rect(0, 0, 2000, 10000), kr::Shape::rect(1000, 0, 2000, 10000)};
+    CHECK(kr::detail::pour_cover(b).at(1) == Approx(7.0 / 8));
+    b.boundaries = {{{0, 0}, {10000, 0}, {10000, 5000}, {5000, 5000}, {5000, 10000}, {0, 10000}}};
+    b.cutouts.clear();
+    CHECK(kr::detail::pour_cover(b).at(1) == Approx(55.0 / 75));
+    b.boundaries = {full};
+    b.planes = {{0, 1, rect(0, 5000), {}}};
+    b.cutouts = {kr::Shape::circle({2000, 2000}, 1000), kr::Shape::capsule({1000, 6000}, {3000, 6000}, 1000)};
+    const double holes = 2 * std::acos(-1.0) + 4;
+    CHECK(kr::detail::pour_cover(b).at(1) == Approx((50 - holes) / (100 - holes)).margin(0.000001));
+    b.boundaries.push_back(full);
+    CHECK(kr::detail::pour_cover(b).empty());
+    b.boundaries.clear();
+    CHECK(kr::detail::pour_cover(b).empty());
+}
+
+TEST_CASE("Native zones supply missing DSN pours without new obstacles", "[pour_cost]") {
+    auto b = make_rect_board(4, 10, 10, 200, 200, -10);
+    b.layers[1].name = "Return";
+    const auto pcb = kr::read_kicad_pcb(R"PCB(
+      (kicad_pcb (version 20241229)
+        (layers (0 "F.Cu" signal) (4 "In1.Cu" signal "Return") (6 "In2.Cu" signal) (2 "B.Cu" signal))
+        (zone (net "GND") (layers "In1.Cu" "In2.Cu")
+          (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))
+          (polygon (pts (xy 2 2) (xy 7 2) (xy 7 6) (xy 2 6))))
+        (zone (layer "F.Cu") (keepout (tracks not_allowed))
+          (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))))
+    )PCB");
+    CHECK(kr::detail::pour_cover(b, &pcb) == std::vector<double>{0, 0.8, 0.8, 0});
+    CHECK(b.planes.empty());
+    kr::DruEngineConfig config;
+    config.layer_cost_multipliers = {{"In1.Cu", 1.0}};
+    const auto engine = kr::DruRuleEngine::compile(pcb, {}, config);
+    REQUIRE(engine.ok());
+    CHECK_FALSE(engine.has_layer_cost_override(-1));
+    CHECK_FALSE(engine.has_layer_cost_override(64));
+    CHECK(engine.state_fingerprint() != kr::DruRuleEngine::compile(pcb, {}, {}).state_fingerprint());
+    kr::RouterOptions opt;
+    opt.dru_engine = &engine;
+    opt.poured_inner_layers = 0xf;
+    CHECK(kr::detail::PolicyContext::build(b, opt).layer_cost_scale == std::vector<double>{1, 1, 3, 1});
+    b.planes.push_back({0, 0, b.boundaries[0], {}});
+    CHECK(kr::detail::pour_cover(b, &pcb) == std::vector<double>{1, 0, 0, 0});
+}
+
+TEST_CASE("The CLI rejects a pour cost outside a DSN route in either option order", "[pour_cost][cli]") {
+    TempDir d("pour_usage");
+    for (bool first : {true, false}) {
+        for (const std::string mode : {"--inspect-diff-pair", "--match-lengths", "--save-plan"}) {
+            std::vector<std::string> args{mode, mode == "--inspect-diff-pair" ? "DP" : d.at("plan.json")};
+            if (mode != "--save-plan") {
+                args.insert(args.end(), {"--input", d.at("missing.kicad_pcb"), "--output", d.at("out.kicad_pcb")});
+            }
+            args.insert(first ? args.begin() : args.end(), "--pour-layer-cost");
+            std::ostringstream out, err;
+            CHECK(kr::run_cli(args, out, err) == kr::kExitUsage);
+            CHECK_THAT(err.str(), ContainsSubstring("DSN input and a session output"));
+        }
+    }
+}
+
+TEST_CASE("The CLI compares new track length with and without the automatic cost", "[pour_cost][cli]") {
+    TempDir d("pour_cost");
+    krtest::BoardSpec s;
+    s.layers = 4;
+    s.comps = {{"TP1", "P1", 3000, 5000}, {"TP1", "P2", 17000, 5000}};
+    s.nets = {{"A", {"P1-1", "P2-1"}}, {"GND", {}}};
+    s.extra_structure = R"DSN(
+      (plane GND (polygon F.Cu 0 0 0 20000 0 20000 10000 0 10000))
+      (plane GND (polygon In1.Cu 0 0 0 16000 0 16000 10000 0 10000))
+      (plane GND (polygon In2.Cu 0 0 0 15999 0 15999 10000 0 10000))
+    )DSN";
+    d.write("cost.dsn", krtest::make_dsn(s));
+    auto run = [&](std::vector<std::string> args) {
+        args.insert(args.end(), {"--input", d.at("cost.dsn"), "--output", d.at("out.ses"),
+                                 "--report", d.at("cost.json"), "--threads", "1"});
+        std::ostringstream out, err;
+        const int rc = kr::run_cli(args, out, err);
+        INFO(err.str());
+        REQUIRE(rc == kr::kExitOk);
+        return d.read("cost.json");
+    };
+    CHECK(run({}).find("pour_layer_cost") == std::string::npos);
+    const auto plain = d.read("out.ses");
+    const auto automatic = run({"--pour-layer-cost"});
+    CHECK_THAT(automatic, ContainsSubstring("\"layer\": \"F.Cu\", \"cover\": 1, \"cost\": 1"));
+    CHECK_THAT(automatic, ContainsSubstring("\"layer\": \"In1.Cu\", \"cover\": 0.8, \"cost\": 3"));
+    CHECK_THAT(automatic, ContainsSubstring("\"layer\": \"In2.Cu\", \"cover\": 0.79995, \"cost\": 1"));
+    CHECK_THAT(automatic, ContainsSubstring("\"layer\": \"B.Cu\", \"cover\": 0, \"cost\": 1"));
+    const auto adjusted = run({"--layer-cost", "In1.Cu:1", "--pour-layer-cost"});
+    CHECK_THAT(adjusted, ContainsSubstring("\"reference\": \"same_costs\""));
+    CHECK_THAT(adjusted, ContainsSubstring("\"layer\": \"In1.Cu\", \"cover\": 0.8, \"cost\": 1"));
+    CHECK(d.read("out.ses") == plain);
+    const auto manual = run({"--pour-layer-cost", "--layer-cost", "inner:0.5", "--layer-cost", "In1.Cu:2"});
+    CHECK_THAT(manual, ContainsSubstring("\"layer\": \"In1.Cu\", \"cover\": 0.8, \"cost\": 2"));
+    CHECK_THAT(manual, ContainsSubstring("\"layer\": \"In2.Cu\", \"cover\": 0.79995, \"cost\": 0.5"));
+
+    const auto report = run({"--layer-cost", "outer:1.5", "--layer-cost", "In2.Cu:2", "--pour-layer-cost"});
+    CHECK_THAT(report, ContainsSubstring("\"reference\": \"route_without_pour_cost\""));
+    CHECK_THAT(report, ContainsSubstring("\"inner_share_before\": 1, \"inner_share_after\": 0"));
+    CHECK_THAT(report, ContainsSubstring("\"layer\": \"In1.Cu\", \"cover\": 0.8, \"cost\": 3, \"share_before\": 1, \"share_after\": 0"));
+    const auto automatic_ses = d.read("out.ses");
+    const auto board = kr::read_dsn(krtest::make_dsn(s));
+    kr::RouterOptions opt;
+    opt.poured_inner_layers = 1u << 1;
+    opt.layer_cost_multipliers = {{"outer", 1.5}, {"In2.Cu", 2}};
+    const auto result = kr::route_board(board, opt);
+    CHECK(kr::verify_routes(board, result, opt).empty());
+    CHECK(krtest::copper_connected(board, result, 0));
+    run({"--layer-cost", "outer:1.5", "--layer-cost", "In2.Cu:2", "--layer-cost", "In1.Cu:3"});
+    CHECK(d.read("out.ses") == automatic_ses);
+    CHECK_THAT(run({"--pour-layer-cost", "--checkpoint"}), ContainsSubstring("\"inner_share_before\": null"));
+    s.nets.clear();
+    s.extra_structure.clear();
+    d.write("cost.dsn", krtest::make_dsn(s));
+    CHECK_THAT(run({"--pour-layer-cost"}), ContainsSubstring("\"inner_share_before\": null, \"inner_share_after\": null"));
+}
 
 TEST_CASE("DRU router: per-layer routing cost multipliers steer signals off penalized layers", "[dru_router]") {
     kr::Board b = make_rect_board(4, 30.0, 20.0);
@@ -683,6 +818,13 @@ TEST_CASE("DRU router: disclosed --fab-tier recovery ladder vs --strict-sizes an
     CHECK(kr::verify_routes(b, r_hdi, hdi_opt).empty());
     // Under strict verifier, the escalated narrow route MUST be flagged!
     CHECK_FALSE(kr::verify_routes(b, r_hdi, strict_opt).empty());
+    const auto checks = kr::check_fab_rules(b, r_hdi, hdi_opt);
+    CHECK(checks.failed());
+    CHECK_FALSE(checks.original_findings.empty());
+    CHECK(checks.disclosed_findings.empty());
+    CHECK(checks.escalated_nets == r_hdi.escalated_nets);
+    CHECK(b.nets[n_tight].width == 250.0);
+    CHECK(b.nets[n_tight].clearance == 200.0);
 
     // 3. --no-neckdown-classes protects SIG class even under --fab-tier hdi!
     // Width MUST stay >= 250 um so it cannot squeeze through the 600 um channel (250 + 400 = 650 > 600)!
@@ -697,7 +839,7 @@ TEST_CASE("DRU router: disclosed --fab-tier recovery ladder vs --strict-sizes an
     }
 }
 
-TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board CompleteEscalated", "[dru_router][cli]") {
+TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board original rules", "[dru_router][cli]") {
     TempDir d("cli");
 
     // 1. CLI validation error checks for all 6 new flags.
@@ -818,6 +960,9 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board C
     d.write("tight.kicad_pro", pro);
     d.write("tight.kicad_dru", "(version 1)\n");
 
+    CHECK(std::get<0>(run({"--pcb-in", d.at("tight.kicad_pcb"), "--audit-board",
+                           "--fab-tier", "hdi"})) == kr::kExitUsage);
+
     const auto [code, stdout_s, stderr_s] = run({
         "--input", d.at("tight.dsn"),
         "--output", d.at("out.ses"),
@@ -826,6 +971,7 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board C
         "--report", d.at("report.json"),
         "--audit-board",
         "--audit-json", d.at("audit.json"),
+        "--report-html", d.at("audit.html"),
         "--only-nets", "N_TIGHT",
         "--net-layers", "N_TIGHT:F.Cu",
         "--fab-tier", "hdi",
@@ -833,7 +979,10 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board C
     });
     INFO("stdout: " << stdout_s);
     INFO("stderr: " << stderr_s);
-    CHECK(code == kr::kExitOk);
+    CHECK(code == kr::kExitDrcFailed);
+    CHECK_THAT(stderr_s, ContainsSubstring("original KiCad DRC unchecked"));
+    CHECK(d.read("tight.kicad_pro") == pro);
+    CHECK(d.read("tight.kicad_dru") == "(version 1)\n");
 
     const std::string rep_json = d.read("report.json");
     CHECK_THAT(rep_json, ContainsSubstring("\"used_fab_floor_escalation\": true"));
@@ -842,7 +991,39 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board C
     CHECK_THAT(rep_json, ContainsSubstring("\"escalation_report\":"));
 
     const std::string audit_json = d.read("audit.json");
-    CHECK_THAT(audit_json, ContainsSubstring("complete-escalated"));
+    CHECK_THAT(audit_json, ContainsSubstring("drc-failed"));
+    CHECK_THAT(d.read("audit.html"), ContainsSubstring("original_kicad_drc"));
+    CHECK_THAT(rep_json, ContainsSubstring("\"exit_code\": 3"));
+    CHECK_THAT(rep_json, ContainsSubstring("\"verdict\": \"drc-failed\""));
+    for (const auto& text : {audit_json, rep_json}) {
+        CHECK_THAT(text, ContainsSubstring("\"original_kicad_drc\": \"unchecked\""));
+        CHECK_THAT(text, ContainsSubstring("\"router_original_findings\": [\""));
+        CHECK_THAT(text, ContainsSubstring("\"router_disclosed_findings\": []"));
+        CHECK_THAT(text, ContainsSubstring("\"routing_rules\": \"disclosed\""));
+        CHECK_THAT(text, ContainsSubstring("\"escalated_nets\": [\"N_TIGHT\"]"));
+    }
+
+    CHECK(std::get<0>(run({"--save-plan", d.at("tier.json"), "--fab-tier", "hdi",
+                           "--no-neckdown-classes", "RF*"})) == kr::kExitOk);
+    CHECK_THAT(d.read("tier.json"), ContainsSubstring("\"fab_tier\": \"hdi\""));
+    CHECK_THAT(d.read("tier.json"), ContainsSubstring("RF*"));
+    const auto [audit_code, audit_out, audit_err] = run({
+        "--pcb-in", d.at("absent.kicad_pcb"), "--plan", d.at("tier.json"), "--audit-board"});
+    CHECK(audit_code == kr::kExitUsage);
+    CHECK_THAT(audit_err, ContainsSubstring("requires a routing input"));
+    CHECK(std::get<0>(run({"--plan", d.at("tier.json"), "--strict-sizes",
+                           "--save-plan", d.at("copy.json")})) == kr::kExitUsage);
+    const auto [plan_code, output, errors] = run({
+        "--input", d.at("tight.dsn"), "--output", d.at("plan.ses"), "--plan", d.at("tier.json"),
+        "--net-layers", "N_TIGHT:F.Cu", "--only-nets", "N_TIGHT", "--threads", "1",
+        "--plan-report", d.at("plan-report.json"), "--report", d.at("plan-route.json")});
+    INFO(output << errors);
+    CHECK(plan_code == kr::kExitDrcFailed);
+    const auto plan = d.read("plan-report.json");
+    CHECK_THAT(plan, ContainsSubstring("\"verdict\": \"drc-failed\""));
+    CHECK_THAT(plan, ContainsSubstring("\"exit_code\": 3"));
+    CHECK_THAT(plan, ContainsSubstring("\"escalated_nets\": [\"N_TIGHT\"]"));
+    CHECK_THAT(plan, ContainsSubstring("\"original_kicad_drc\": \"unchecked\""));
 }
 
 TEST_CASE("DRU router: bit-identical determinism across 1, 4, and 8 threads", "[dru_router]") {
@@ -1334,7 +1515,8 @@ TEST_CASE("DRU router: CLI policy flags end-to-end, Kelvin auto-load, and invali
             "--threads", "1",
         });
         INFO("tier=" << tier << " stdout=" << stdout_s << " stderr=" << stderr_s);
-        CHECK(code == kr::kExitOk);
+        CHECK(code == kr::kExitPartial);
+        CHECK_THAT(stderr_s, ContainsSubstring("original KiCad DRC unchecked"));
     }
 
     // 3. Exercise additional malformed --net-layers / --keep-away forms + malformed .kicad_dru error path.

@@ -16,8 +16,10 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
+| `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost`. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
+| `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
 | `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
 | `escape_lanes` | Opt-in directional escape lanes and ordered bus fan-out planner (`include/kr/escape_lanes.hpp`, `src/escape_lanes.cpp`; plan item 55, `--escape-lanes`): classifies regular 2D BGA pin arrays and multi-row connector/bus headers while skipping irregular pad clusters, ranks signal layers by H/V direction and return-plane adjacency within permitted via spans, performs topology-first monotonic layer decomposition and ordered boundary exit allocation with exact `StaticChecker` and inter-lane clearance verification, and hands off clearance-verified escape stubs/lanes into `GridRouter`. |
@@ -43,6 +45,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `part_data` | Clean-room part datasheet attribute model, provenance tracking, deterministic canonical-JSON local cache, KiCad board part-query extraction and passive-value parser, pluggable provider orchestration (`OfflineOnlyProvider`, `CompositeCacheProvider`), and independent reference audit gate (`include/kr/part_data.hpp`, `src/part_data.cpp`, paired with the stdlib HTTP/MCP/Zenode fetcher and auditor in `tools/part_data_fetch.py`; plan item 43 / Step T2, PR 1 of 2). |
 | `thermal_dc` | Coupled steady-state DC IR-drop and multi-layer thermal copper solver plus exact max-flow / min-cut copper cross-section bottleneck analyzer (`include/kr/thermal_dc.hpp`, `src/thermal_dc.cpp`; plan item 45, PR 1 of 2): primary-source cited copper/FR-4/convection constants (`ThermalDcMaterials`), regular-grid deterministic fixed-order Jacobi-PCG electrical and 3D multi-layer thermal solves with temperature-dependent resistivity coupling (`sigma(T)`), Dinic fixed-point min-cut bottleneck locator across tracks, pours, thermal spokes, pad exits and plated via barrels, and locale-independent JSON reporting with mandatory non-validation disclosure. Item 96 adds an optional geometric multigrid V-cycle and a normal projection for isolated 45° tracks. PCG checks the true residual before success. The coupled solver checks the temperature limit and the final change after the last DC solve. |
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
+| `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. |
 | `teardrops` | Native KiCad 8/9/10 teardrop generator and Copperhead manufacturing/PI audits (`include/kr/teardrops.hpp`, `src/teardrops.cpp`; plan item 71, PR 2): deterministic pad/via `(teardrops ...)` parameter emission and exact-clearance-guarded teardrop copper zones with RFC-4122 UUIDv5 and lossless `.kicad_pcb` write-back, `fab-rules.max-drill` / `min-drill` audit across PTH/NPTH/via drills, `decoupling-review.net-uncoupled` and proximity (Euclidean + routed copper path) IC decoupling audit, and deterministic `schema_version = 1` JSON reporting. |
 | `board_audit` | Stackup impedance solver, whole-board signal-integrity and manufacturing/hygiene audit, safe deterministic hygiene repairs, step-level improvement gate, and single designer verdict engine (`include/kr/board_audit.hpp`, `src/board_audit.cpp`; plan item 71): Hammerstad-Jensen / Kirschning-Jansen microstrip, Wadell/Cohn symmetric and asymmetric stripline, and CPWG elliptic-integral solvers with explicit equation IDs, validity bounds and missing-stackup refusals; whole-board impedance, reference-plane split, return-via, and 10-class hygiene audits; connectivity-preserving stub/via pruning; lexicographic rollback gate; and versioned JSON reporting. |
@@ -55,6 +58,10 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `thermal_placement` | Thermal-aware placement term (`include/kr/thermal_placement.hpp`, `src/thermal_placement.cpp`; plan item 48 / Step T7): unit-heat impulse-response thermal kernel (`ThermalPlacementKernel`) built from `thermal_dc`'s `solve_thermal_steady()` under the ranking-only pessimistic still-air film coefficient (`5.0 W/(m²·K)`) with existing pours or stated per-layer copper fill fractions, deterministic `1t == Nt` 2D superposition (`evaluate_thermal_superposition()`), periodic full-3D solver residual correction (`FullSolveCorrection`), hard-constraint-preserving thermal refinement (`place_board_with_thermals()`) with exact zero-power delegation to `place_board()`, thermal-weight trade-off sweep, and 20-candidate Spearman rank correlation benchmark. With `empirical_green`, the full solver excludes cells outside the outline and in cutouts. The kernel samples one source per occupied tile on each outer layer of a 4 × 4 partition. It interpolates the difference from the free field and adds the zero-load field once. |
 | `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
+
+The optional `net_bounds` audit reads the final native copper for each specified net.
+The part data cache and the net bounds audit use the same private JSON reader in
+`src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
 ## Native copper arcs and differential pairs
 
@@ -206,6 +213,19 @@ an origin offset that puts the most pad centres on grid points. That way the cha
 2.54 mm pins lands on a grid line. Nodes are `(layer, x, y)`; moves are 8 octilinear
 neighbours plus a through via to any other layer.
 
+**Pour cover (item 98).** The CLI measures the input pours before the router adds planes.
+The sweep divides the board at polygon vertices and edge intersections.
+The width of each interval changes linearly between cuts. Its midpoint width times its height gives its area.
+The board outlines use the even-odd rule. Each pour has its own windows.
+The sweep counts an area once per layer if one or more pours cover it.
+For round cutouts, the sweep uses 256 chords per quarter circle.
+
+The CLI marks only inner layers with a cover fraction of at least 0.8.
+`PolicyContext::build` applies a multiplier of 3 before it applies the compiled and manual costs.
+`GridRouter::build_dir_steps` and the A* heuristic use the same policy as `--layer-cost`.
+The report compares the lengths of new track segments in the two route results before session conversion.
+The reference route cannot write a session or change the live view.
+
 **Clearance model.** Every rule is enforced with no reliance on DRC afterwards:
 
 - *Static obstacles* (pads, keepouts, existing copper, board edge) are stamped per layer at
@@ -297,18 +317,42 @@ neighbours plus a through via to any other layer.
     excess plus 2m of one. Beyond that every cell of its padded disk is clear of every
     obstacle, so the disk test passes exactly where the exact check would: the argument the
     board-wide zone already rests on, applied per class.
-  - *Free disks at both ends.* Inside its zone, a move whose padded disks are entirely free of
-    static copper at both ends is not checked exactly. This rests on a claim about the grid: if
-    every cell centre within r of an obstacle is marked, and none of the centres within
-    e + 2m of either end of a grid edge is marked, then no obstacle is within r + e of the
-    edge. **It is not proved.** It is false when r is under m (an obstacle can sit between
-    cell centres and mark nothing), so the router takes the skip only when every obstacle was
-    rasterised at r of at least m (`free_skip_`); for r of at least m a numerical search over
-    point obstacles, the worst case, finds no counterexample
-    (`bench/sweeps/2026-11-22_item10-class-tests/free_disk_scan.py`), and
-    `RouterOptions::self_check` checks every skip against the exact check it stands for. If
-    the claim were wrong somewhere, a track would be laid too close to an obstacle and the
-    verifier, which is exact, would drop that net.
+  - *Free disks at both ends.* `free_skip_` requires a minimum static radius of
+    `5m/4 + 0.001 µm`. Here m is half the cell diagonal. The proof below applies to one
+    grid step and to each obstacle point Q. The raster marks each center at distance less
+    than r from Q.
+
+    The excess e includes the extra half width and clearance of the segment.
+    Thus the exact check needs at most r + e. At a neck, the segment uses the smaller width.
+    Both disks include all centers within e + 2m of their respective endpoints.
+
+    Suppose Q is closer than r + e to the segment. If endpoint A is closest, choose X
+    on AQ at distance min(AQ, e + m) from A. Then QX < r − m. A nearest grid center
+    is at most m from X. Thus this center is in the disk at A and less than r from Q.
+
+    Otherwise, use rows of grid centers parallel to the segment on the side of Q.
+    Include the row through the segment. For an axis step the rows have pitch √2 m.
+    Each row up to distance e + 2m has a center opposite each endpoint.
+
+    For a diagonal step the rows have pitch m. The centers alternate between the two
+    endpoint projections and the midpoint projection. Use rows up to distance e + 1.5m.
+    Even the midpoint center is in a disk because `(e + 1.5m)² + m² ≤ (e + 2m)²`.
+
+    In both cases the last such row is at least e + m/2 from the segment.
+    Select the row nearest Q from these rows. The distance along the row to the nearest
+    center is at most m. Between rows the perpendicular distance is at most m/√2,
+    less than r − m/2. Beyond the last row the distance is less than
+    `(r + e) − (e + m/2) = r − m/2`.
+
+    Thus the center is less than r from Q
+    because `m² + (r − m/2)² < r²` for r > 5m/4.
+    This marked center contradicts two free disks. An out-of-grid span also blocks a disk.
+    `RouterOptions::self_check` compares each skip with the exact check.
+
+    The old limit near m fails on a diagonal. In units of m, set r = 1.001 and e = 1.1.
+    Put Q on the perpendicular bisector at distance 2.099 from the midpoint.
+    The only marked center is √10 from each endpoint. Both disks stop at 3.1.
+
   The report's `class_zone_skips` and `class_free_skips` count the two.
 - Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
@@ -393,7 +437,7 @@ tables (`TrackStampClass`, `ViaStampClass`) and a 1-byte `stamp_mark_` array cle
 list, while also maintaining per-net cell bounding boxes (`net_box_`) for O(1) overlap rejection
 and incremental conflict tracking (`net_conflicts_`) in the endgame, second chance and clean-up.
 Those tables are second copies of what the occupancy maps and the nets' paths already say, so
-`RouterOptions::self_check` (tests only, no command-line option) checks them: wherever the
+`RouterOptions::self_check` (`--self-check`) checks them: wherever the
 endgame, the second chance and clean-up rely on the kept conflict counts it counts every net
 afresh; it answers "did this net introduce a conflict" over every net as well as over the nets
 whose box overlaps; and after each phase that follows negotiation it rebuilds the occupancy maps
@@ -904,12 +948,39 @@ removal. It skips guided nets, plane fan-out and nets with more than one open co
 The exact search must complete the net without a new conflict.
 It does not move other nets. `--no-cleanup` disables cleanup, via reduction and this search.
 
+The parallel pass can propose two changes to different paths on the same net in one wave.
+Before the router accepts a second path without vias, it splits the current tree again at the proposed cut.
+The two endpoints must touch opposite components, in either order.
+If they do not, the router defers the change as a `wave_conflict`.
+This check protects branches without pads when an earlier change removes a junction.
+The [Glasgow trace](../bench/sweeps/2026-12-17_glasgow-transition/README.md) shows the two cuts.
+
+**Pad contacts on vias.** A path records only the layers where it enters and leaves a via.
+The router also checks the copper of each open pad against the via radius on each layer in the effective span.
+Only vias on the connected tree can add a pad contact.
+
+The serial and parallel cleanup checks keep these contacts when they remove vias.
+The connection count, pad reasons and `--explain-unrouted` use these contacts.
+The search and repair passes keep their original grid nodes.
+
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets
 an independent connection instead: a search from the pad to any legal via site within
 `--plane-fanout-um`, inside the pour outline and outside its windows, at least the via radius
 plus the net's clearance from their edges, so the refilled pour reaches the via. These stubs
 take part in negotiation like any other connection.
+
+**Clearance report.** For `--report`, `src/clearance_metrics.cpp` uses the final copper
+after all stages and any checkpoint restore. It uses `board_as_written` and the static
+obstacle model to include retained copper and the correct via spans. A spatial index
+limits the search to pairs that can decrease the minimum ratio or meet the 1.10 limit.
+The search includes the largest possible custom rule, even if that rule applies only
+to a specific pair or area. The report uses the original rules without safety margins.
+
+For a route stage with `clearance_scale` above 1, `routing_plan.cpp` copies the board.
+It multiplies each net clearance after the board minimum and caps the increase at 500 µm.
+The router adds its usual safety margins. The stage keeps the original board and options
+for the next stage and the verification checks.
 
 **Pull-tight and copper audit.** After export, wires are straightened geometrically (`smooth.cpp`)
 in four stages: (1) merging degree-2 same-layer, same-width wire-to-wire splices, (2) straightening

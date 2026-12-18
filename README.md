@@ -123,17 +123,25 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--pcb-out FILE` | | Write a lossless native `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and existing copper verbatim. |
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
+| `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
 | `--report-html FILE` | | Write a self-contained single-file HTML5 audit report (dark/light styling, zero external fetches or JS, strictly escaped) to `FILE` (implies `--audit-board`; never aliases another input or output file). |
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--repair-hygiene` | off | Apply safe deterministic hygiene repairs (orphan stub and dangling via pruning) gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
 | `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
+| `--pour-layer-cost` | off | Set the track cost multiplier to 3 on inner layers with at least 80% pour cover. Manual `--layer-cost` values take priority. With `--report`, a change in cost can cause a second route to measure the effect. |
 | `--net-layers SPEC` | | Restrict matching nets or net classes to listed copper layers `PATTERN:L1,L2,...` (repeatable, e.g. `CLK*:F.Cu,B.Cu` or `class:RF:F.Cu`). Enforced during search and verification. |
 | `--keep-away SPEC` | | Symmetric pairwise hard and optional soft keep-away rule `GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]` (repeatable, e.g. `class:HV:class:LV:1.5` or `net:SW:net:FB:0.8:2.5:15.0`). Hard `MM` tightens exact pair clearance; soft `SOFT_MM:PENALTY` adds a deterministic A* proximity penalty without rejecting legal paths. |
 | `--no-neckdown-classes LIST` | | Comma-separated net-class globs forbidden from track neckdown or width narrowing (repeatable, e.g. `RF*,HV`), respected by both normal routing and `--fab-tier` recovery. |
-| `--fab-tier TIER` | off | Opt-in disclosed fab-tier recovery ladder (`standard`, `advanced`, or `hdi`) for incomplete nets after strict routing. Escalated nets are disclosed in `--report` (`used_fab_floor_escalation`, `escalated_nets`, `escalation_report`) and `--audit-board` (`CompleteEscalated`); conflicts with `--strict-sizes`. |
+| `--fab-tier TIER` | off | Try smaller sizes on incomplete nets after strict routing. Select `standard`, `advanced`, or `hdi`. The CLI reports the original and disclosed checks in `rule_checks`. Exit 3 indicates a failure. Exit 2 requires a native KiCad check. Do not combine this option with `--strict-sizes`. |
 | `--strict-sizes` | on | Explicitly enforce strict board and `.kicad_dru` track/clearance/via sizes with zero fab-floor escalation (default; conflicts with `--fab-tier`). |
 | `--max-iterations N` | 20 (40 with `--no-wide-batch`) | Negotiation passes. |
+| `--self-check` | off | Compare the routing data in memory with a new calculation. Show counts on stderr and in the JSON report. A difference stops the final write. |
+| `--yield-stop-exp N` | 40000000 | With `--no-wide-batch`, set the maximum expansions per conflict removed over four passes, from pass 10. Use 0 to disable this stop. |
+| `--protect-nets LIST` | | Protect nets from routing, removal and plane assignment. Use comma-separated patterns or `@FILE`. With `--pcb-in`, the router also normalizes other wires. |
+| `--normalize-existing` | off | With `--pcb-in`, align wire ends and split T-junctions on the input copper before routing. |
+| `--edge-pad-windows` | off | Permit track access at an edge pad only on its net and layer. Vias and cutouts keep the full clearance. |
+| `--via-span FROM:TO:KIND[:DIAMETER_UM:DRILL_UM]` | | Add a rule for a through, blind, buried or micro via. Repeat for each layer pair. This enables `--allow-partial-vias`. |
 | `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
 | `--via-cost N` | auto | Via cost in grid steps. |
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
@@ -179,9 +187,11 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--save-plan FILE` | | Atomically serialize the active `schema_version = 1` JSON routing plan to `FILE`. Works standalone without `--input` to export a template plan, or alongside `--input`, `--autoroute` or `--plan`. Never aliases an input or other output file. |
 | `--plan-report FILE` | | Write the deterministic multi-stage plan execution JSON report (requires `--autoroute` or `--plan`; never aliases an input or other output file). |
 | `--place MODE` | `off` | Run the closed-loop place-route-solve-verify driver over real copper on `--pcb-in` (plan item 49): `off` (default), `missing` (place only off-board unlocked parts), or `all` (place all unlocked parts). Writes the updated board to `--pcb-out` when set; reported temperatures are simulated. |
-| `--floorplan FILE` | | Declarative `schema_version = 1` JSON floorplan for closed-loop placement (implies `--place missing` unless `--place all` is given; conflicts with `--place off`; requires `--pcb-in`). |
+| `--reuse-layout FILE` | off | Use a reference board to place the unlocked parts of `--pcb-in` without routing. Use an unrouted target. The command writes the delta as JSON to stdout or `--place-report`. Use `--pcb-out` to save the result. |
+| `--reuse-variant MODE` | `keep` | With `--reuse-layout`, keep legal reference poses (`keep`), move parts toward the reference before legalization (`pull`), or use only the target for placement (`ignore`). |
+| `--floorplan FILE` | | Use a `schema_version = 1` JSON floorplan with `--reuse-layout` or `--place`. Without a mode, this option selects `--place missing`. It requires `--pcb-in` and conflicts with `--place off`. |
 | `--place-rounds N` | 4 | Maximum bounded closed-loop place-route-verify correction rounds (`1..20`; requires `--place missing\|all` or `--floorplan`). |
-| `--place-report FILE` | | Write the deterministic `schema_version = 1` closed-loop placement JSON report (including explicit simulated-temperature disclosure) atomically to `FILE` (requires `--place missing\|all` or `--floorplan`). |
+| `--place-report FILE` | | Write the deterministic JSON report to `FILE` atomically. For `--reuse-layout`, the report gives the revision delta. For `--place missing\|all` or `--floorplan`, it gives the closed-loop result with simulated temperatures. |
 | `--global-route`, `--no-global-route` | off | Run a capacity-constrained coarse global router before detailed negotiation (plan item 11), guiding detailed searches along adaptively widened corridors and re-planning conflicting nets on real occupancy once after pass 3. Opt-in: cuts expansions by ~41% on `video` with 5 fewer routed connections, while costing 3–9 connections on 2-layer `interf_u`. `--no-global-route` turns it off again. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
 | `--via-renegotiate` | off | Plan item 87. Opt-in post-negotiation bounded soft high-via-cost renegotiation after layer-change via reduction: tries multi-net soft renegotiation over via-bearing clusters at `2.5×` via cost (falling back to `1.6×` on non-improvement) and commits only when routed connections do not drop, total vias strictly decrease, and conflicts are zero. |
@@ -201,6 +211,10 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--count-cost-first` | | Count the legality tests of the A* loop (cell, disk, exact, cached edge) that a cost test placed before them would skip, in `-v` and in the `--report` JSON (`work.legality`). A measurement for a possible optimisation: it routes nothing differently, and costs a few loads per neighbour while on. |
 | `--count-target-failures` | | On each failed search, flood backwards from the target inside the same window (capped at 100,001 cells; checks static/hard-occupancy, corridor, forbid, own-via and BFS-tree via spacing) and count how many failures end within 1k, 10k and 100k cells (`work.target_failures` in `-v` and `--report`). Measurement option (plan item 33): routes nothing differently. |
 | `--pin-order ORDER` | `prim` | Measurement option (plan item 33): order in which a net's pads join its growing tree: `prim` (nearest first, default), `farthest` (farthest first), or `dsn` (the order in the DSN). |
+| `--tune-diff-pair NAME` | | Adjust the skew of a pair on a native board. Use `--output` to save the board and `--report` to save the JSON report. |
+| `--pin-swap REF:PAD,PAD` | | Permit swaps only within the specified group on a native board. Repeat for each group. Use `--output` to save the board. The JSON report gives the pin changes. |
+| `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
+| `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
 | `--match-lengths FILE` | | Opt-in single-ended length matching and bus/group delay matching on a native `.kicad_pcb` (plan item 69). Generates exact-clearance-verified multi-run 45° trombone meanders, marks tuned segments `(locked yes)` with lossless protection metadata, writes the tuned board to `--output FILE` (when provided; never overwrites the input), and emits a structured versioned JSON report to `--length-report FILE` (or stdout). Default routing is unchanged unless requested. |
 | `--time-matching` | off | With `--match-lengths`: match end-to-end propagation delay in picoseconds instead of physical length, distinguishing outer microstrip vs inner stripline from the board stackup, plus via-barrel delay and per-pad `die_length`/`die_delay`. |
@@ -211,9 +225,15 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `-h`, `--help` | | Print the options and exit. |
 | `--version` | | Print the version and exit. |
 
-Exit codes: `0` everything routed (or audit clean), `2` outputs written but some connections
-unrouted, a pin the DSN names was not found (see below), or audit incomplete, `3` outputs written
-but audit/DRC check failed, `1` error (nothing written), `64` bad command line.
+| Exit code | Result |
+|---|---|
+| `0` | The route or audit passed. A fabrication tier requires an additional KiCad check. |
+| `2` | The route or audit is incomplete. Possible causes include a missing pin or an incomplete KiCad check. |
+| `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
+| `1` | An error prevented completion. |
+| `64` | The command line is incorrect. |
+
+With `--reuse-layout`, a placement error writes a delta and leaves the output board unchanged.
 
 A pad that is not wholly inside the board outline is **off the board**: outside it, across it
 (a pad that touches or crosses the outline could not be manufactured), or in a cut-out. Nothing
@@ -223,12 +243,45 @@ connections (40 off the board, not counted: 44 pads not wholly inside the outlin
 has a note, and the report has `connections_off_board` and `off_board_pads` (the pad, its net
 and why). A board with no outline has no pad off it.
 
+The route stage of a `--plan` file accepts an optional `clearance_scale` in `params`.
+The factor must be finite and at least 1. For example, 1.5 increases a 200 µm net rule to
+300 µm for that stage. The increase stops at 500 µm. Larger rules stay in force.
+Omit the key to use the original clearance.
+
+The routing report (`--report`) compares each new track segment with foreign copper on the same layer.
+For each pair, it divides the gap between copper edges by the applicable positive clearance rule.
+`clearance_min_ratio` is the smallest of these ratios.
+`tight_segment_share` is the fraction of applicable segments with a ratio of 1.10 or less.
+Both values have no units. Both are `null` if no pair qualifies.
+
 If a net in the DSN names a pin that no placed part has, the rest of the board is still routed
 and the session written, and the run says so every time: a line after the summary
 (`1 more connection not attempted: 1 pin in the DSN not found`), a `pin not found: net ...: pin
 ...` line for each on stderr, `connections_not_attempted` and `pins_not_found` in the report,
 and exit code `2`, whichever nets the run was asked to route. The counts of routed connections
 are of the pads the router was given, so they do not include such a connection.
+
+### Fabrication tiers
+
+The CLI keeps the original project rules. The report lists the selected nets in
+`escalated_nets`. The `escalation_report` also includes changes that the router did
+not use. The `rule_checks` object identifies the selected rules and the internal errors.
+The plan report and the audit verdict include the same object.
+
+A saved plan keeps the tier and the protected classes. A tier requires one active route stage.
+The CLI rejects a tier that conflicts with the saved plan.
+The plan must specify a tier by name. The CLI rejects automatic selection and project writeback.
+
+A tier request requires a separate KiCad check, even if the router kept the strict result.
+The CLI writes the session for inspection. It returns 3 for a rule failure or 2 for an
+incomplete check. The CLI cannot certify native KiCad DRC.
+
+Run `tools/bench.py` with the original board and `-- --fab-tier standard` to check the session.
+Read `fab_check` in the benchmark JSON.
+
+A new KiCad error or a class width error always fails the check.
+A complete route with a legal size change has the verdict `complete-escalated`.
+The benchmark returns 0 only if all requested tier checks pass and all connections are complete.
 
 ### Things KiCad leaves out of the DSN
 
@@ -318,6 +371,7 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang). `fuzz/corpus` holds the seeds it mutates, `fuzz/regressions` the inputs that once broke something; CI replays both and runs a fixed number of mutations |
 | `tools/` | KiCad round-trip harness, benchmark runner, cross-platform interleaved A/B harness (`ab_bench.py`), windowless command wrapper for Windows (batch files accept spaces but reject shell metacharacters; `hidden.py`, e.g. `python tools/hidden.py ctest --test-dir build -C Release -j 8`), benchmark history, other routers' fetcher and the bridge that runs tscircuit's router on a DSN (`tscircuit_bridge.py`, `tscircuit_run.mjs`), a comparison of two routed copies of one board (`compare_routes.py`), regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus and the synthetic high-voltage stand-in (`rule_corpus.py`), corpus manifests (`corpus.py`), the session reader the IPC plugin applies results with (`session_copper.py`), the IPC plugin's check against a headless PCB editor (`ipc_headless_check.py`), and the checks on options, the version and the release zips (`check_options.py`, `check_version.py`, `check_release_zip.py`) |
 | `bench/corpus/krt/` | 21 boards copied from KiCad Routing Tools: the benchmark's second suite, beside the 8 KiCad demos (series `krt-boards`). Not HyperRoute's files: each keeps the licence of where it came from, listed with its sha256 in the folder's README and PROVENANCE.json |
+| `bench/corpus/copperhead/` | 18 synthetic Copperhead microboards for verifier and routing tests. The folder contains the Apache 2.0 license, the copyright notice and a SHA-256 manifest. The two benchmark suites exclude these boards. |
 | `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md. Cloud VM records stop at 0015; since 2026-11-21 PC benchmark records live in their own series `pc/` (`--series pc`). Other subfolders hold separate corpora numbered on their own (`synthetic-hv/`, `rule-corpus/`: synthetic boards) |
 | `kicad_plugin/` | The two KiCad plugins: `hyperroute_ipc` on KiCad's IPC API (route, route selected nets, re-route selected parts, explain unrouted) and `hyperroute`, the older SWIG action plugin (one-click route) |
 | `docs/` | User guide, architecture, roadmap, the plan (`docs/PLAN.md`), the literature survey (`docs/LITERATURE.md`), benchmark results and history, comparison with other routers |

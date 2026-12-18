@@ -3,9 +3,11 @@ add_executable(kr_tests
   test_geometry.cpp
   test_dsn_reader.cpp
   test_kicad_pcb.cpp
+  test_copperhead.cpp
   test_dru_rules.cpp
   test_dru_router.cpp
   test_placement_io.cpp
+  test_placement_reuse.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
@@ -16,10 +18,12 @@ add_executable(kr_tests
   test_length_match.cpp
   test_board_audit.cpp
   test_audit_report.cpp
+  test_net_bounds.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
   test_smooth.cpp
+  test_clearance_metrics.cpp
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp
@@ -88,6 +92,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
   add_test(NAME python_paired_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_paired_bench.py)
   add_test(NAME python_gap_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gap_report.py)
+  set_tests_properties(python_gap_report PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   add_test(NAME python_tiled_video COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tiled_video.py)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
   add_test(NAME python_native_gpu_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_gpu_bench.py)
@@ -114,6 +119,8 @@ if(Python3_Interpreter_FOUND)
   # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with
   # its origin and licence recorded, and their manifest is what tools/corpus.py reads.
   add_test(NAME python_corpus_krt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_krt.py)
+  add_test(NAME python_copperhead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead.py)
+  set_tests_properties(python_copperhead PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # KRT DRC reproduction and reduced cause fixtures (roadmap steps 08/13); live KiCad checks run when available.
   add_test(NAME python_krt_drc_reproduction COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_krt_drc_reproduction.py)
   # Plan item 14 / roadmap step 24: recovered item-24 net-level evidence and license-safe fixture checks.
@@ -178,6 +185,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_current_sizing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_current_sizing.py)
   # Zero-SWIG selective-color SVG/HTML visual PCB audit & before/after copper diff report tool.
   add_test(NAME python_visual_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_visual_report.py)
+  add_test(NAME python_fab_rules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_rules.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
   # Plan item 65 (PR 3): 29-board native .kicad_pcb lossless round-trip, silkscreen, DRC & DSN parity.

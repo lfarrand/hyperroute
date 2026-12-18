@@ -1,0 +1,106 @@
+{
+  "direct": [
+    {
+      "checks": [
+        {
+          "bound": "max_area_mm2",
+          "measured": 2,
+          "passed": true,
+          "permitted": 2
+        },
+        {
+          "bound": "max_length_mm",
+          "measured": 6,
+          "passed": true,
+          "permitted": 6
+        },
+        {
+          "bound": "min_width_mm",
+          "measured": 0.5,
+          "passed": true,
+          "permitted": 0.5
+        }
+      ],
+      "net": "SW",
+      "pad_gap_tree_mm": 4,
+      "passed": true,
+      "reason": ""
+    },
+    {
+      "checks": [
+        {
+          "bound": "min_width_mm",
+          "measured": 1,
+          "passed": true,
+          "permitted": 1
+        }
+      ],
+      "net": "VIN",
+      "pad_gap_tree_mm": 2,
+      "passed": true,
+      "reason": ""
+    }
+  ],
+  "detour": [
+    {
+      "checks": [
+        {
+          "bound": "max_area_mm2",
+          "measured": 9.964705908,
+          "passed": false,
+          "permitted": 2
+        },
+        {
+          "bound": "max_length_mm",
+          "measured": 14,
+          "passed": false,
+          "permitted": 6
+        },
+        {
+          "bound": "min_width_mm",
+          "measured": 0.25,
+          "passed": false,
+          "permitted": 0.5
+        }
+      ],
+      "net": "SW",
+      "pad_gap_tree_mm": 4,
+      "passed": false,
+      "reason": ""
+    },
+    {
+      "checks": [
+        {
+          "bound": "min_width_mm",
+          "measured": 1,
+          "passed": true,
+          "permitted": 1
+        }
+      ],
+      "net": "VIN",
+      "pad_gap_tree_mm": 2,
+      "passed": true,
+      "reason": ""
+    }
+  ],
+  "without": {
+    "sw.ses": {
+      "sha256": "70142205f2250b71720b7898e337c287e18d2001bca9c8cb506ae9534a74d4d8",
+      "bytes": 282
+    },
+    "sw.kicad_pcb": {
+      "sha256": "a7d3c13616bbd6bc62c8b3a4f71b9073f942d73bc6700a3634f67556a907bcec",
+      "bytes": 877
+    }
+  },
+  "with": {
+    "sw.ses": {
+      "sha256": "70142205f2250b71720b7898e337c287e18d2001bca9c8cb506ae9534a74d4d8",
+      "bytes": 282
+    },
+    "sw.kicad_pcb": {
+      "sha256": "a7d3c13616bbd6bc62c8b3a4f71b9073f942d73bc6700a3634f67556a907bcec",
+      "bytes": 877
+    }
+  }
+}

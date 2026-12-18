@@ -9,6 +9,55 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 98, track cost on inner layers (18 December 2026)
+
+The [default runs and separate tests with pours](../bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md)
+used `0b3383af` and KiCad 10.0.9. The eight demos reached **2,805 of 2,835** connections
+(`pc/0031`). The 21 KRT boards reached **3,940 of 4,688** (`krt-boards/0024`).
+All 29 sessions matched item 99. No board gained a DRC violation. The PC was in use.
+
+The standard harness strips pours. With pours retained, `--pour-layer-cost` gained 16
+connections on ColdFire and 123 on video. Both boards used more vias. Video lost
+one signal connection at U24-11. Use the KiCad counts after refill for power nets.
+
+## Item 99, clearance metrics (18 December 2026)
+
+The [default comparison](../bench/sweeps/2026-12-18_item99-clearance/README.md) at `bb5cc07d`
+matched all 29 sessions, expansion counts and via counts from item 97. KiCad 10.0.9 counted
+**2,805 of 2,835** connections on the demos (`pc/0030`) and **3,940 of 4,688** on the KRT
+boards (`krt-boards/0023`). No board gained a DRC violation. The PC was in use.
+
+The records include `clearance_min_ratio` and `tight_segment_share` for each board.
+Both are null on `qfn_underpad_coupling`, which has no routed segments.
+The optional `clearance_scale` setting was absent from these runs.
+
+## Item 97, geometry (18 December 2026)
+
+The [geometry checks](../bench/sweeps/2026-12-18_item97-geometry/README.md) at `f722457f`
+matched every session, expansion count and via count from item 172. KiCad 10.0.9 confirmed
+**2,805 of 2,835** connections on the eight demos (`pc/0029`) and **3,940 of 4,688** on the
+21 KRT boards (`krt-boards/0022`). No board gained a DRC violation. The PC was in use.
+The existing gate limits still apply.
+
+## Item 172, Glasgow (17 December 2026)
+
+At `b4746063`, KiCad 10.0.9 found no new DRC violations on the 29 boards.
+The [eight demos](../bench/history/pc/0028_2026-12-17_pr-269-glasgow-via-contact-on-windows_b474606.json) kept **2,805 of 2,835 connections**.
+The [21 KRT boards](../bench/history/krt-boards/0021_2026-12-17_pr-269-glasgow-via-contact-on-krt-boards_b474606.json) reached **3,940 of 4,688 connections**.
+
+Three sessions changed from `krt-boards/0020`.
+Only `glasgow_revC` gained connections.
+KiCad now counts 745 of 811 connections, up from 743.
+The via at the bend keeps the In2.Cu track on the tree and connects U30-C10 on F.Cu.
+The [Glasgow results](../bench/sweeps/2026-12-17_glasgow-transition/README.md#result-after-item-41) account for all 66 open edges.
+
+The router used 221,876,514 expansions on Glasgow, a decrease of 23,226.
+Haasoscope used 8,796 more expansions and `ulx3s` used 1,877 more.
+Both boards kept their connection counts. No board lost connections or used more vias.
+The other 26 sessions and expansion counts match the previous records.
+
+All demo limits stay the same. The PC was in use. These records give no speed comparison.
+
 ## Item 41, Step C10 (17 December 2026)
 
 The [default demo run](../bench/history/pc/0027_2026-12-17_pr-274-step-c10-pad-access-after-via-removal-on-windows_35664b4.json)
@@ -25,6 +74,44 @@ gave **3,938 of 4,688 connections**. Glasgow and OrangeCrab gained one connectio
 Haasoscope and `ulx3s` gained two each. KiCad found no new DRC violations on any of the 29 boards.
 The [results](../bench/sweeps/2026-12-17_c10-final-access/README.md#all-29-boards) include the remaining difference on Glasgow.
 
+## Fabrication tiers
+
+The [116 results](../bench/sweeps/2026-12-17_fab-tier-checks/README.md) use the #263 router.
+They precede the default route changes in #274.
+
+Use one output directory per tier. For example, use this command for the standard tier.
+
+```bash
+python3 tools/bench.py --router build/hyperroute --out standard --json standard.json board.kicad_pcb -- --fab-tier standard
+```
+
+The router exit code describes the internal check. The benchmark imports the session
+even after a tier failure. It checks the original project and custom rule files on both
+board copies. It compares the KiCad errors with those on the stripped board.
+
+The JSON field `fab_check.changes_um` gives the original and selected dimensions for each net.
+Each new KiCad error entry has one row in `fab_check.findings`. The count includes
+repeated signatures. KiCad can limit its reports. The count cannot establish the
+number of distinct physical defects.
+
+A dimension match identifies a possible cause. It does not cancel an error.
+A solder mask bridge always breaks the original rules.
+
+The benchmark also checks the net class widths. A class width error fails the result
+even if native DRC passes.
+The benchmark returns 3 for a failure, 2 for an incomplete check or route, and 0 for success.
+These exit codes apply to fabrication tiers.
+
+The `--merge` command keeps a separate result for each board, router and tier.
+If a check has more than one result, a failure takes priority over an incomplete result.
+An incomplete result takes priority over a pass.
+
+The `rescore` command calculates a new score without a new DRC check.
+It changes a previous native pass to `unchecked`, even if a class width error gave exit 3.
+It keeps failures, their findings and exit 3. It marks other tier results as incomplete.
+
+Run the tier benchmark again to check the board.
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
@@ -38,6 +125,11 @@ python3 tools/bench_history.py record run.json --series pc --label "PR #N" \
   --settings "all threads, 1200 s cap, pours stripped, ordinary pages"
 git add bench/history/pc docs/BENCHMARK_HISTORY.md
 ```
+
+The JSON rows from `tools/bench.py` and the records from `tools/bench_history.py`
+include `clearance_min_ratio` and `tight_segment_share` when the router supplies them.
+Both values are ratios without units. A value of `null` indicates no applicable segment.
+Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-clearance).
 
 **Page mode in PC records (updated by Steps M1 and M2, 2026-12-14).** From 2026-11-22 (`pc/0002`
 onward) PC records were run with `--large-pages` (plan item 34), which changes no route so counts,

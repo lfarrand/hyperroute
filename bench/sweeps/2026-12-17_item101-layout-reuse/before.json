@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "mode": "all",
+  "seed": 1,
+  "error": "",
+  "movable_parts": 3,
+  "placed_parts": 3,
+  "unplaced_parts": [],
+  "initial_weighted_hpwl_um": 73000.000,
+  "final_weighted_hpwl_um": 31750.000,
+  "hpwl_reduction_pct": 56.507,
+  "initial_objective": 73000.000,
+  "final_objective": 31750.000,
+  "total_displacement_um": 93502.098,
+  "max_displacement_um": 36335.245,
+  "global_iters": 120,
+  "refine_passes": 1,
+  "rotations_improved": 0,
+  "nudges_improved": 0,
+  "swaps_improved": 0,
+  "blockers_relocated": 0,
+  "proxy_disagreed_with_routed": false,
+  "feasibility": {
+    "ok": true,
+    "diagnostics": []
+  },
+  "legality": {
+    "ok": true,
+    "out_of_bounds": 0,
+    "cutout_collision": 0,
+    "keepout_collision": 0,
+    "hard_fence_violation": 0,
+    "courtyard_overlap": 0,
+    "locked_part_moved": 0,
+    "clearance_violation": 0,
+    "violations": []
+  },
+  "blocks": [],
+  "keep_away": [],
+  "candidates": []
+}

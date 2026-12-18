@@ -285,6 +285,132 @@ TEST_CASE("routing_plan: full 7-stage schema JSON round-trip is byte-identical",
     CHECK(serialize_routing_plan_json(pm2.plan) == sm1);
 }
 
+TEST_CASE("route stages retain the optional clearance scale", "[routing_plan][clearance_scale]") {
+    const auto parsed = parse_routing_plan_json(R"({
+        "schema_version": 1, "stages": [
+            {"stage": "route", "id": "wide", "params": {"clearance_scale": 1.5}},
+            {"stage": "route", "id": "finish"}
+        ]})");
+    REQUIRE(parsed.ok);
+    const std::string json = serialize_routing_plan_json(parsed.plan);
+    const auto key = json.find("\"clearance_scale\": 1.5");
+    REQUIRE(key != std::string::npos);
+    CHECK(json.find("\"clearance_scale\"", key + 1) == std::string::npos);
+    const auto replay = parse_routing_plan_json(json);
+    REQUIRE(replay.ok);
+    CHECK(replay.plan == parsed.plan);
+}
+
+TEST_CASE("route stages reject an invalid clearance scale", "[routing_plan][clearance_scale]") {
+    for (const std::string value : {"0.999", "0", "-1", "true", "null", "\"1.5\"", "1e400"}) {
+        CAPTURE(value);
+        const auto parsed = parse_routing_plan_json(
+            R"({"schema_version":1,"stages":[{"stage":"route","params":{"clearance_scale":)" + value + "}}]}");
+        CHECK_FALSE(parsed.ok);
+    }
+    RoutingPlan plan = make_default_autoroute_plan();
+    auto& route = std::get<RouteStageParams>(plan.stages[0].params);
+    for (double value : {0.9, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        route.clearance_scale = value;
+        CHECK(has_error_at(validate_routing_plan(plan), "stages[0].params.clearance_scale", "finite"));
+    }
+}
+
+TEST_CASE("the plugin plan retains a route scale", "[routing_plan][clearance_scale]") {
+    auto plan = make_default_autoroute_plan();
+    CHECK(serialize_plugin_routing_plan_json(plan).find("clearance_scale") == std::string::npos);
+    std::get<RouteStageParams>(plan.stages[0].params).clearance_scale = 1.234567890123;
+    const auto parsed = parse_routing_plan_json(serialize_plugin_routing_plan_json(plan));
+    REQUIRE(parsed.ok);
+    bool found = false;
+    for (const auto& stage : parsed.plan.stages) {
+        if (stage.kind != PlanStageKind::Route) continue;
+        found = true;
+        CHECK(std::get<RouteStageParams>(stage.params).clearance_scale == 1.234567890123);
+    }
+    REQUIRE(found);
+}
+
+TEST_CASE("the default route keeps the same session without a scale", "[routing_plan][clearance_scale]") {
+    const Board board = make_simple_2layer_board();
+    RoutingPlan plan = make_default_autoroute_plan();
+    plan.stages.resize(1);
+    CHECK(serialize_routing_plan_json(plan).find("clearance_scale") == std::string::npos);
+    RoutingPlanRunnerOptions options;
+    options.threads_override = 1;
+    const auto original = RoutingPlanRunner(options).run(board, plan);
+    std::get<RouteStageParams>(plan.stages[0].params).clearance_scale = 1;
+    const auto unit = RoutingPlanRunner(options).run(board, plan);
+    REQUIRE(original.ok);
+    REQUIRE(unit.ok);
+    CHECK(render_ses(board, original.result) == render_ses(board, unit.result));
+    CHECK(original.result.expansions == unit.result.expansions);
+    CHECK(verify_routes(board, original.result, options.base_options).empty());
+    for (int n = 0; n < static_cast<int>(board.nets.size()); ++n)
+        CHECK(copper_connected(board, original.result, n));
+}
+
+TEST_CASE("a wide route stage keeps rule floors and releases the extra space for the next stage",
+          "[routing_plan][clearance_scale]") {
+    BoardSpec spec;
+    spec.layers = 1;
+    spec.with_via = false;
+    spec.width = 200;
+    spec.clearance = 100;
+    spec.comps = {{"SMD1", "U1", 3000, 5000}, {"SMD1", "U2", 17000, 5000}};
+    spec.nets = {{"A", {"U1-1", "U2-1"}}};
+    Board board = read_dsn(make_dsn(spec));
+    auto gap = [&](double half) {
+        board.keepouts.resize(2);
+        board.keepouts[0].shape = Shape::rect(9000, -100, 11000, 5000 - half);
+        board.keepouts[1].shape = Shape::rect(9000, 5000 + half, 11000, 10100);
+    };
+    RoutingPlanRunnerOptions options;
+    options.threads_override = 1;
+    options.base_options.grid_um = 50;
+    options.base_options.min_clearance_um = 200;
+    RoutingPlan plan = make_default_autoroute_plan();
+    plan.stages.resize(1);
+    auto& route = std::get<RouteStageParams>(plan.stages[0].params);
+    route.clearance_scale = 1.5;
+    gap(360);
+    const auto wide = RoutingPlanRunner(options).run(board, plan);
+    REQUIRE(wide.stages_executed == 1);
+    CHECK(wide.final_metrics.connections_routed == 0);
+    CHECK_FALSE(copper_connected(board, wide.result, 0));
+    CHECK(board.nets[0].clearance == 100);
+    SECTION("the final route uses the original board floor") {
+        plan.stages.push_back({"finish", PlanStageKind::Route, true, true, false, RouteStageParams{}});
+        const auto finish = RoutingPlanRunner(options).run(board, plan);
+        REQUIRE(finish.stages_executed == 2);
+        CHECK(finish.final_metrics.connections_routed == 1);
+        CHECK(verify_routes(board, finish.result, options.base_options).empty());
+        CHECK(copper_connected(board, finish.result, 0));
+    }
+    SECTION("the cap limits the increase and never reduces a wider net rule") {
+        gap(700);
+        route.clearance_scale = std::numeric_limits<double>::max();
+        const auto capped = RoutingPlanRunner(options).run(board, plan);
+        CHECK(copper_connected(board, capped.result, 0));
+        CHECK(verify_routes(board, capped.result, options.base_options).empty());
+        board.nets[0].clearance = 700;
+        const auto strict = RoutingPlanRunner(options).run(board, plan);
+        CHECK(strict.final_metrics.connections_routed == 0);
+        CHECK_FALSE(copper_connected(board, strict.result, 0));
+    }
+}
+
+TEST_CASE("the clearance scale key applies only to a route stage", "[routing_plan][clearance_scale]") {
+    const auto parsed = parse_routing_plan_json(R"({
+        "schema_version": 1, "stages": [
+            {"stage": "route", "params": {"clearance_scal": 1.5}},
+            {"stage": "verify", "params": {"clearance_scale": 1.5}}
+        ]})");
+    REQUIRE_FALSE(parsed.ok);
+    CHECK(has_error_at(parsed.errors, "stages[0].params.clearance_scal", "unknown"));
+    CHECK(has_error_at(parsed.errors, "stages[1].params.clearance_scale", "unknown"));
+}
+
 TEST_CASE("routing_plan: strict unknown-key and schema validation rejection", "[routing_plan]") {
     SECTION("unknown top-level and stage keys report exact JSON path") {
         const std::string bad = R"({
@@ -928,6 +1054,22 @@ TEST_CASE("routing_plan: review regressions for planes, capability checks, and v
     RoutingPlanRunnerOptions opt;
     opt.threads_override = 1;
 
+    SECTION("The live router assigns one rail per layer when the plan prohibits split planes") {
+        const auto plan = make_power_plane_autoroute_plan({}, 0.0, {}, false);
+        const auto parsed = parse_routing_plan_json(serialize_routing_plan_json(plan));
+        REQUIRE(parsed.ok);
+        const auto result = RoutingPlanRunner(opt).run(board4, parsed.plan);
+        REQUIRE(result.validation_errors.empty());
+        REQUIRE(result.stages_executed == 3);
+        REQUIRE(result.result.power_planes.zones.size() == 2);
+        CHECK(result.result.power_planes.zones[0].layer != result.result.power_planes.zones[1].layer);
+        CHECK(verify_routes(board4, result.result, opt.base_options).empty());
+        CHECK(copper_connected(board4, result.result, board4.net_index("DATA0")));
+        CHECK(copper_connected(board4, result.result, board4.net_index("DATA1")));
+        const auto conflict = make_power_plane_autoroute_plan({"+5V:In2.Cu", "+3V3:In2.Cu"}, 0.0, {}, false);
+        CHECK_FALSE(parse_routing_plan_json(serialize_routing_plan_json(conflict)).ok);
+    }
+
     SECTION("Finding 1: unresolved explicit plane_specs fail stage and surface diagnostics") {
         RoutingPlan plan = make_power_plane_autoroute_plan({"GND:MissingLayer", "NoSuchNet:In1.Cu"}, 0.0, {}, true);
         plan.stages[0].rollback_on_regression = false;
@@ -954,7 +1096,7 @@ TEST_CASE("routing_plan: review regressions for planes, capability checks, and v
         const PlanExecutionReport bad = RoutingPlanRunner(opt).run(board4, unsupported);
         CHECK_FALSE(bad.ok);
         CHECK(bad.stages_executed == 0);
-        CHECK(has_error_at(bad.validation_errors, "stages[0].params.allow_split_planes"));
+        CHECK_FALSE(has_error_at(bad.validation_errors, "stages[0].params.allow_split_planes"));
         CHECK(has_error_at(bad.validation_errors, "stages[1].params.escape_lanes"));
         CHECK(has_error_at(bad.validation_errors, "stages[1].params.target_refs"));
         CHECK(has_error_at(bad.validation_errors, "stages[1].params.target_classes"));
@@ -1747,6 +1889,15 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
         const PlanParseResult parsed = parse_routing_plan_json(plugin_json);
         REQUIRE(parsed.ok);
         CHECK(parsed.plan.name == "power_plane");
+        CHECK(parsed.plan.fab_tier == FabTier::Standard);
+        CHECK(parsed.plan.no_neckdown_classes == std::vector<std::string>{"Power"});
+        for (const auto& saved : {serialize_routing_plan_json(parsed.plan),
+                                  serialize_plugin_routing_plan_json(parsed.plan)}) {
+            const auto restored = parse_routing_plan_json(saved);
+            REQUIRE(restored.ok);
+            CHECK(restored.plan.fab_tier == parsed.plan.fab_tier);
+            CHECK(restored.plan.no_neckdown_classes == parsed.plan.no_neckdown_classes);
+        }
         bool saw_planes = false;
         bool saw_route = false;
         bool saw_cleanup = false;

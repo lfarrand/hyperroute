@@ -944,6 +944,9 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
         return report;
     }
 
+    const auto protected_net = [&](const std::string& name) {
+        return std::find(opt.protected_nets.begin(), opt.protected_nets.end(), name) != opt.protected_nets.end();
+    };
     // Precompute on-board pad counts per net.
     std::vector<int> on_board(board.nets.size(), 0);
     for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
@@ -978,6 +981,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             report.notes.push_back("power planes: " + err);
             continue;
         }
+        if (protected_net(ps.net_name)) continue;
         const int ni = board.net_index(ps.net_name);
         if (ni < 0) {
             report.notes.push_back("power planes: --plane net '" + ps.net_name + "' not found on board");
@@ -990,6 +994,10 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
         }
         if (on_board[static_cast<std::size_t>(ni)] == 0) {
             report.notes.push_back("power planes: --plane net '" + ps.net_name + "' has no on-board pads");
+            continue;
+        }
+        if (!opt.allow_split_planes && layer_nets.count(li) && layer_nets.at(li).front() != ni) {
+            report.notes.push_back("Split planes are off. Omitted " + raw_spec);
             continue;
         }
         add_assignment(li, ni, /*is_explicit=*/true);
@@ -1007,7 +1015,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             };
             std::vector<GroundCand> gnds;
             for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
-                if (assigned_nets.count(static_cast<int>(ni))) continue;
+                if (assigned_nets.count(static_cast<int>(ni)) || protected_net(board.nets[ni].name)) continue;
                 if (on_board[ni] < 2) continue;
                 if (classify_power_rail(board, static_cast<int>(ni), on_board[ni]) == PowerRailKind::Ground) {
                     gnds.push_back({static_cast<int>(ni), on_board[ni], board.nets[ni].name});
@@ -1035,7 +1043,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             };
             std::vector<RailCand> gnds, pwrs;
             for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
-                if (assigned_nets.count(static_cast<int>(ni))) continue;
+                if (assigned_nets.count(static_cast<int>(ni)) || protected_net(board.nets[ni].name)) continue;
                 PowerRailKind k = classify_power_rail(board, static_cast<int>(ni), on_board[ni]);
                 if (k == PowerRailKind::None && on_board[ni] >= 2) {
                     const ReconciledNetDemands rd = reconcile_net_current_demands(board, static_cast<int>(ni), opt);
@@ -1097,7 +1105,10 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
 
             // Assign remaining power rails across remaining free inner layers.
             if (!free_inner.empty() && !pwrs.empty()) {
-                if (free_inner.size() == 1) {
+                if (!opt.allow_split_planes) {
+                    for (std::size_t i = 0; i < std::min(pwrs.size(), free_inner.size()); ++i)
+                        add_assignment(free_inner[i], pwrs[i].net);
+                } else if (free_inner.size() == 1) {
                     const int pwr_layer = free_inner.front();
                     const std::size_t take = std::min<std::size_t>(pwrs.size(), 4);
                     for (std::size_t i = 0; i < take; ++i) add_assignment(pwr_layer, pwrs[i].net);

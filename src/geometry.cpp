@@ -3,6 +3,7 @@
 #include "kr/geometry.hpp"
 
 #include <cstdint>
+#include <limits>
 
 namespace kr {
 
@@ -81,7 +82,75 @@ Shape Transform::apply(const Shape& s) const {
     return out;
 }
 
+// Twice the signed area of a triangle after the power-of-two scale below.
+// The six products can cancel to leave a gap much smaller than one ulp of
+// either endpoint. Keep each product and its error as separate terms.
+static double scaled_area2(Vec2 a, Vec2 b, Vec2 p) {
+    double parts[12];
+    int count = 0;
+    auto add = [&](double x) {
+        int kept = 0;
+        for (int i = 0; i < count; ++i) {
+            double y = parts[i];
+            if (std::abs(x) < std::abs(y)) std::swap(x, y);
+            // FastTwoSum needs the larger operand first. Save the low part
+            // for the next term before the high parts cancel.
+            const double sum = x + y;
+            const double low = y - (sum - x);
+            if (low != 0) parts[kept++] = low;
+            x = sum;
+        }
+        parts[kept++] = x;
+        count = kept;
+    };
+    auto product = [&](double x, double y) {
+        const double hi = x * y;
+        add(std::fma(x, y, -hi));
+        add(hi);
+    };
+    product(a.x, b.y);
+    product(-a.y, b.x);
+    product(b.x, p.y);
+    product(-b.y, p.x);
+    product(p.x, a.y);
+    product(-p.y, a.x);
+    double area = 0;
+    for (int i = 0; i < count; ++i) area += parts[i];
+    return area;
+}
+
+// Reserve a factor of 16 for roundoff in the dot products, division and projection.
+// Use the same coordinate limit for the distance and the fast clearance check.
+static constexpr double kProjectionLimit = kZeroGap / (16 * std::numeric_limits<double>::epsilon());
+
+static double projection_extent(Vec2 p, Vec2 a, Vec2 b) {
+    return std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(a.x),
+                     std::fabs(a.y), std::fabs(b.x), std::fabs(b.y)});
+}
+
 double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
+    const double extent = projection_extent(p, a, b);
+    if (extent >= kProjectionLimit && std::isfinite(extent)) {
+        // A large common coordinate can make the scaled squared length of a short segment zero.
+        // For a horizontal or vertical segment, clamp the point directly to the segment.
+        if (a.x == b.x || a.y == b.y) {
+            const auto [xmin, xmax] = std::minmax(a.x, b.x);
+            const auto [ymin, ymax] = std::minmax(a.y, b.y);
+            return std::hypot(p.x - std::clamp(p.x, xmin, xmax), p.y - std::clamp(p.y, ymin, ymax));
+        }
+        // Scale all three points by the same power of two before subtraction.
+        // Each difference stays below 2^502, so both products and their sum fit in a double.
+        const double scale = std::scalbn(1.0, 499 - std::ilogb(extent));
+        p = p * scale;
+        a = a * scale;
+        b = b * scale;
+        const Vec2 ab = b - a;
+        if (dot(p - a, ab) <= 0) return norm(p - a) / scale;
+        if (dot(p - b, ab) >= 0) return norm(p - b) / scale;
+        // Inside the segment, use the height of the triangle. A rounded
+        // projection parameter can lose the entire offset near the origin.
+        return std::abs(scaled_area2(a, b, p)) / norm(ab) / scale;
+    }
     Vec2 ab = b - a;
     double len2 = dot(ab, ab);
     if (len2 <= 0) return norm(p - a);
@@ -90,6 +159,15 @@ double dist_point_segment(Vec2 p, Vec2 a, Vec2 b) {
 }
 
 static int orient(Vec2 a, Vec2 b, Vec2 c) {
+    // Opposite signs can overflow even the first subtraction. A common power of two
+    // preserves the orientation and the relative tolerance. Each difference stays below 2^501.
+    const double extent = projection_extent(a, b, c);
+    if (extent >= 0x1p500 && std::isfinite(extent)) {
+        const double factor = std::scalbn(1.0, 499 - std::ilogb(extent));
+        a = a * factor;
+        b = b * factor;
+        c = c * factor;
+    }
     double v = cross(b - a, c - a);
     double scale = std::max(std::max(std::fabs(b.x - a.x), std::fabs(b.y - a.y)),
                             std::max(std::max(std::fabs(c.x - a.x), std::fabs(c.y - a.y)), 1.0));
@@ -107,6 +185,11 @@ bool segments_intersect(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
     if (std::max(a.x, b.x) < std::min(c.x, d.x) - 1e-9 || std::max(c.x, d.x) < std::min(a.x, b.x) - 1e-9 ||
         std::max(a.y, b.y) < std::min(c.y, d.y) - 1e-9 || std::max(c.y, d.y) < std::min(a.y, b.y) - 1e-9)
         return false;
+    // The first point sets the scale in orient. Use the same origin in both directions.
+    // An exchange of the two segments only exchanges the two pairs of tests below.
+    auto after = [](Vec2 p, Vec2 q) { return p.x > q.x || (p.x == q.x && p.y > q.y); };
+    if (after(a, b)) std::swap(a, b);
+    if (after(c, d)) std::swap(c, d);
     int o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
     if (o1 != o2 && o3 != o4) return true;
     if (o1 == 0 && on_segment(a, b, c)) return true;
@@ -294,7 +377,8 @@ double dist_arc_arc(const BArc& p, const BArc& q) {
 }
 
 // Collect parameter values t in (0, 1) where segment [u, v] meets the boundary of solid shape h.
-void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double>& ts) {
+void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double>& ts,
+                              double tangent_tolerance = 0) {
     const Vec2 d = v - u;
     const double len2 = dot(d, d);
     if (len2 <= 0.0) return;
@@ -322,7 +406,10 @@ void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double
         const Vec2 f = u - a.c;
         const double B = dot(f, d);
         const double C = dot(f, f) - a.r * a.r;
-        const double disc = B * B - len2 * C;
+        double disc = B * B - len2 * C;
+        // At a tangent, cancellation can split one contact into two false intersections.
+        if (tangent_tolerance > 0 && std::abs(norm(f - d * (B / len2)) - a.r) <= tangent_tolerance)
+            disc = 0;
         if (disc < 0.0) continue;
         const double sd = std::sqrt(disc);
         for (double t : {(-B - sd) / len2, (-B + sd) / len2})
@@ -331,7 +418,8 @@ void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double
 }
 
 // Collect angular parameters in (arc.a0, arc.a1) where `arc` meets the boundary of solid shape h.
-void arc_splits_against_solid(const BArc& arc, const Shape& h, std::vector<double>& angs) {
+void arc_splits_against_solid(const BArc& arc, const Shape& h, std::vector<double>& angs,
+                              double tangent_tolerance = 0) {
     if (arc.r <= 0.0) return;
     auto push_ang = [&](double ang) {
         const double w = wrap_from(ang, arc.a0);
@@ -347,7 +435,9 @@ void arc_splits_against_solid(const BArc& arc, const Shape& h, std::vector<doubl
         const Vec2 f = e.a - arc.c;
         const double B = dot(f, d);
         const double C = dot(f, f) - arc.r * arc.r;
-        const double disc = B * B - A * C;
+        double disc = B * B - A * C;
+        if (tangent_tolerance > 0 && std::abs(norm(f - d * (B / A)) - arc.r) <= tangent_tolerance)
+            disc = 0;
         if (disc < 0.0) continue;
         const double sd = std::sqrt(disc);
         for (double t : {(-B - sd) / A, (-B + sd) / A}) {
@@ -413,6 +503,79 @@ static double point_interior_depth(Vec2 p, const Shape& h) {
             return dist_point_polyline_closed(p, h.pts);
     }
     return 0.0;
+}
+
+// Use Green's theorem on the exposed parts of lines and circular arcs.
+// Split each edge at intersections. Each open interval then has one owner or none.
+double solid_union_area(const std::vector<Shape>& solids) {
+    if (solids.empty()) return 0;
+    std::vector<Box> boxes;
+    for (const auto& s : solids) boxes.push_back(s.bbox());
+    const Vec2 origin{boxes.front().x0, boxes.front().y0};
+    double twice_area = 0;
+    for (std::size_t i = 0; i < solids.size(); ++i) {
+        std::vector<std::size_t> adjacent;
+        for (std::size_t j = 0; j < solids.size(); ++j) {
+            if (i != j && boxes_overlap(boxes[i], boxes[j])) adjacent.push_back(j);
+        }
+        // On a common edge, discard both copies if copper covers both sides.
+        // Otherwise the first shape owns the edge.
+        auto exposed = [&](Vec2 p, Vec2 outward) {
+            for (auto j : adjacent) {
+                if (point_interior_depth(p, solids[j]) > kZeroGap) return false;
+                if (dist_point_solid(p, solids[j]) <= kZeroGap &&
+                    (j < i || point_in_shape(p + outward * (2 * kZeroGap), solids[j]))) return false;
+            }
+            return true;
+        };
+        std::vector<BSeg> lines;
+        std::vector<BArc> arcs;
+        solid_boundary(solids[i], lines, arcs);
+        // Orient the lines counterclockwise, as for the arcs.
+        double winding = 0;
+        for (auto e : lines) winding += cross(e.a - origin, e.b - origin);
+        for (auto e : lines) {
+            if (solids[i].kind == Shape::Kind::Capsule || winding < 0) std::swap(e.a, e.b);
+            const Vec2 d = e.b - e.a;
+            const double length = norm(d);
+            if (length == 0) continue;
+            const Vec2 outward{d.y / length, -d.x / length};
+            std::vector<double> ts{0, 1};
+            for (auto j : adjacent) seg_splits_against_solid(e.a, e.b, solids[j], ts, kZeroGap);
+            sort_dedup(ts);
+            for (std::size_t k = 1; k < ts.size(); ++k) {
+                if (exposed(e.a + d * ((ts[k - 1] + ts[k]) / 2), outward))
+                    twice_area += cross(e.a - origin, d) * (ts[k] - ts[k - 1]);
+            }
+        }
+        for (const auto& arc : arcs) {
+            std::vector<double> angles{arc.a0, arc.a1};
+            for (auto j : adjacent) {
+                const auto& other = solids[j];
+                arc_splits_against_solid(arc, other, angles, kZeroGap);
+                // Coincident circles do not give two intersection points.
+                // Split at the ends of each coincident capsule cap instead.
+                if (other.kind == Shape::Kind::Capsule && other.r == arc.r &&
+                    (norm(arc.c - other.a) <= kZeroGap || norm(arc.c - other.b) <= kZeroGap)) {
+                    Vec2 axis = other.b - other.a;
+                    const double a = std::atan2(axis.y, axis.x) + kPi / 2;
+                    for (double t : {a, a + kPi}) {
+                        const double angle = wrap_from(t, arc.a0);
+                        if (angle < arc.a1) angles.push_back(angle);
+                    }
+                }
+            }
+            sort_dedup(angles);
+            for (std::size_t k = 1; k < angles.size(); ++k) {
+                const double a = angles[k - 1], b = angles[k];
+                const Vec2 mid = arc_pt(arc, (a + b) / 2);
+                if (exposed(mid, (mid - arc.c) * (1 / arc.r)))
+                    twice_area += cross(arc.c - origin, arc_pt(arc, b) - arc_pt(arc, a)) +
+                                  arc.r * arc.r * (b - a);
+            }
+        }
+    }
+    return twice_area / 2;
 }
 
 // Compute the exposed boundary of a union of solid holes: every segment/arc of each hole's
@@ -599,6 +762,10 @@ double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
 }
 
 static double dist_point_segment_sq(Vec2 p, Vec2 a, Vec2 b) {
+    if (projection_extent(p, a, b) >= kProjectionLimit) {
+        const double d = dist_point_segment(p, a, b);
+        return d * d;
+    }
     const Vec2 ab = b - a;
     const double len2 = dot(ab, ab);
     if (len2 <= 0) {

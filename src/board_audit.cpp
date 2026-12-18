@@ -4606,25 +4606,37 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
     BoardVerdictReport out;
     const int implied_unrouted = std::max(0, input.total_connections - input.routed_connections);
     const int effective_unrouted = std::max(input.unrouted_connections, implied_unrouted);
-    const bool escalated = input.used_fab_floor_escalation || !input.escalated_nets.empty();
+    out.rule_checks = input.rule_checks;
+    if (out.rule_checks.escalated_nets.empty()) out.rule_checks.escalated_nets = input.escalated_nets;
+    const bool escalated = input.used_fab_floor_escalation || !out.rule_checks.escalated_nets.empty();
+    const bool unchecked = out.rule_checks.pending() || (escalated && !out.rule_checks.original_kicad_violations);
 
-    if (input.drc_violations > 0) {
+    if (input.drc_violations > 0 || out.rule_checks.failed()) {
         out.verdict = BoardVerdict::DrcFailed;
         out.exit_code = 2;
         out.exit_code_policy = "drc-failed always exits 2";
-        out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
-        out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
+        if (out.rule_checks.failed()) {
+            out.summary = "Fabrication rule check failed";
+            out.reasons.push_back("see rule_checks for original and disclosed findings");
+        } else {
+            out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
+            out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
+        }
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
-    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0) {
+    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
-        out.exit_code_policy = "incomplete with 0 DRC exits 1";
+        out.exit_code_policy = "incomplete routing or checks exit 1";
         out.summary = "routing incomplete (" + std::to_string(effective_unrouted) + " unrouted, " +
                       std::to_string(input.connections_not_attempted) + " not attempted)";
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
+        }
+        if (unchecked) {
+            out.summary = "Original KiCad DRC unchecked";
+            out.reasons.push_back("original_kicad_drc=unchecked");
         }
         if (input.connections_not_attempted > 0) {
             out.reasons.push_back("connections_not_attempted=" +
@@ -4667,6 +4679,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.stackup_impedances = solve_stackup_impedances(pcb.stackup, options.impedance_request);
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
@@ -4712,6 +4725,37 @@ void write_grade_json(std::ostringstream& o, const BoardGrade& g) {
 }
 
 }  // namespace
+
+// Use the shortest number that preserves the limit, even for very small values.
+std::string net_bound_number(std::optional<double> value) {
+    if (!value || !std::isfinite(*value)) return "null";
+    char buf[64];
+    const auto result = std::to_chars(buf, buf + sizeof(buf), *value);
+    return std::string(buf, result.ptr);
+}
+
+std::string format_net_bounds_json(const NetBoundsReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::boolalpha << "[";
+    for (const auto& row : report) {
+        if (&row != &report.front()) o << ",";
+        o << "\n    {\"checks\":[";
+        for (const auto& check : row.checks) {
+            if (&check != &row.checks.front()) o << ",";
+            o << "{\"bound\":" << json_escape(check.bound)
+              << ",\"measured\":" << net_bound_number(check.measured)
+              << ",\"passed\":" << check.passed
+              << ",\"permitted\":" << net_bound_number(check.permitted) << "}";
+        }
+        o << "],\"net\":" << json_escape(row.net)
+          << ",\"pad_gap_tree_mm\":" << net_bound_number(row.pad_gap_tree_mm)
+          << ",\"passed\":" << row.passed
+          << ",\"reason\":" << json_escape(row.reason) << "}";
+    }
+    o << "\n  ]";
+    return o.str();
+}
 
 std::string format_board_audit_json(const BoardAuditReport& report) {
     std::ostringstream o;
@@ -4861,6 +4905,9 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     }
     o << "  ],\n";
 
+    if (!report.net_bounds.empty())
+        o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+
     // Single designer verdict.
     o << "  \"verdict\": ";
     if (report.verdict) {
@@ -4869,6 +4916,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"verdict\":" << json_escape(v.verdict_name) << ","
           << "\"exit_code\":" << v.exit_code << ","
           << "\"exit_code_policy\":" << json_escape(v.exit_code_policy) << ","
+          << "\"rule_checks\":" << v.rule_checks.to_json() << ","
           << "\"summary\":" << json_escape(v.summary) << ","
           << "\"reasons\":[";
         for (std::size_t i = 0; i < v.reasons.size(); ++i) {

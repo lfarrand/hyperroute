@@ -26,6 +26,7 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
 
 namespace kr {
@@ -481,7 +482,8 @@ struct BoardVerdictInput {
     int drc_violations = 0;
     bool used_fab_floor_escalation = false;
     std::vector<std::string> escalated_nets;
-    bool strict_escalation_exit = false;  // false => exit 0 for CompleteEscalated; true => exit 2
+    bool strict_escalation_exit = false;  // applies only after the native check passed
+    FabRuleCheck rule_checks{};
 };
 
 struct BoardVerdictReport {
@@ -491,6 +493,7 @@ struct BoardVerdictReport {
     std::string exit_code_policy;
     std::string summary;
     std::vector<std::string> reasons;
+    FabRuleCheck rule_checks{};
 };
 
 BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input);
@@ -504,6 +507,7 @@ struct BoardAuditOptions {
     SiAuditOptions si;
     HygieneAuditOptions hygiene;
     std::optional<BoardVerdictInput> verdict_input;
+    NetBoundsMap net_bounds;
 };
 
 struct BoardAuditReport {
@@ -514,6 +518,7 @@ struct BoardAuditReport {
     HygieneAuditReport hygiene;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
+    NetBoundsReport net_bounds;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

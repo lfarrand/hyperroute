@@ -413,6 +413,24 @@ struct EscalationReport {
 };
 
 // ---------------------------------------------------------------------------
+// Two internal checks of the same selected copper. Only the KiCad round trip
+// can establish whether the original project gained native DRC errors.
+struct FabRuleCheck {
+    FabTier requested = FabTier::None;
+    std::vector<std::string> escalated_nets;
+    std::string disclosure_json;
+    std::vector<std::string> original_findings;
+    std::vector<std::string> disclosed_findings;
+
+    std::optional<int> original_kicad_violations;
+    bool pending() const { return requested != FabTier::None && !original_kicad_violations; }
+    bool failed() const {
+        return !original_findings.empty() || !disclosed_findings.empty() || original_kicad_violations.value_or(0) != 0;
+    }
+    std::string to_json() const;
+};
+
+// ---------------------------------------------------------------------------
 // Engine configuration and compiled rule engine
 // ---------------------------------------------------------------------------
 
@@ -518,6 +536,8 @@ public:
     // Hot-loop rule resolution queries (no string parsing at query time!)
     ResolvedScalarRule query_track_width(const WidthQuery& q) const;
     ResolvedScalarRule query_clearance(const ClearanceQuery& q) const;
+    // Upper bound for copper pairs without a pad or footprint ID, inclusive of local rule areas.
+    double pair_clearance_bound_um() const;
     ResolvedScalarRule query_hole_clearance(
         int net_idx, int layer_idx,
         std::optional<Vec2> pos = std::nullopt,
@@ -566,6 +586,7 @@ public:
                                                   int layer_idx = -1) const;
 
     // Routing policy controls (O(1) pre-compiled queries)
+    bool has_layer_cost_override(int layer_idx) const;
     double layer_cost_multiplier(int layer_idx) const;
     std::uint64_t allowed_layers_mask(int net_idx) const;
     bool is_layer_allowed(int net_idx, int layer_idx) const;

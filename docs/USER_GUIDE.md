@@ -1,8 +1,21 @@
 # HyperRoute user guide
 
 HyperRoute (`hyperroute`) routes KiCad boards through the Specctra round trip: KiCad exports a DSN, the
-router writes a session (SES), KiCad imports it. Everything it adds is checked against your
-design rules with exact geometry before it is written.
+router writes a session (SES), KiCad imports it. HyperRoute checks the copper with its internal
+geometry verifier. KiCad checks the result against the original project rules after import.
+
+## Check a fabrication tier
+
+The default route uses strict sizes. A fabrication tier can decrease the width or clearance
+on an incomplete net. The original project rules stay in effect.
+
+1. Keep the original board, project and custom rules together.
+2. Use a separate output directory for each tier.
+3. Run the [benchmark](BENCHMARKS.md#fabrication-tiers) for the selected tier.
+4. Check the `fab_check` result before you use the session.
+
+Exit 3 indicates a failure. Exit 2 indicates an incomplete route or check.
+The CLI alone cannot give a native KiCad verdict for a tier.
 
 ## Install
 
@@ -179,8 +192,9 @@ Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules]
 
 Run `hyperroute --help` for every option. The README has the full table.
 
-Exit codes:
-- `0`: everything was routed (or standalone/post-route audit passed cleanly).
+These exit codes apply to strict routing. For a tier, see [Check a fabrication tier](#check-a-fabrication-tier).
+
+- `0` indicates a complete route or a successful audit.
 - `0` also when the only connections left are to pads off the board: a pad not wholly inside
   the board outline (outside it, across it, or in a cut-out) is not routed and not counted. The
   summary says how many (`40 off the board, not counted: 44 pads not wholly inside the
@@ -193,8 +207,174 @@ Exit codes:
   not include the connection.
 - `3`: outputs were written, but the unified board audit reported `drc-failed` (clearance/short,
   custom `.kicad_dru` disallow/keepout, or DRC failure).
-- `1`: error; nothing was written.
+- `1`: error. Layout reuse can still write a delta report.
 - `64`: bad command line.
+
+### Check or change a native board
+
+Use one operation per command. With no `--report`, HyperRoute writes JSON to stdout.
+Only the pair tuner and the pin swap operation accept `--output`. Omit it for a preview.
+Specify each of `--input`, `--output` and `--report` at most once. Use `./` before a filename
+that starts with `--`. On Windows, avoid report names that end in a space or a period.
+Give each output a separate name. HyperRoute checks for aliases of the board, its project,
+its rules, the cache and other outputs. It writes each file through a temporary file in
+the same directory. If the operation refuses a change, it returns 2 and writes the reason
+in the report. It keeps the old output board.
+
+```text
+hyperroute --input bank.kicad_pcb --tune-diff-pair DP --output tuned.kicad_pcb --report skew.json
+hyperroute --input bank.kicad_pcb --pin-swap U1:3,4 --output swapped.kicad_pcb --report pins.json
+hyperroute --input bank.kicad_pcb --infer-currents --report estimates.json
+hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
+```
+
+- `--tune-diff-pair NAME` uses the pair declaration or a pair found by name.
+  The tuner keeps a pair that meets the limits. The default length limit is 50 µm.
+- `--pin-swap REF:PAD,PAD` permits swaps only within the specified group.
+  Repeat the option for separate groups. Use each pad only once. The router refuses
+  power pins and pads with routed copper. Use the report to update the schematic.
+  Run the design rule check in KiCad 10.0.9 before you use the changed board.
+- `--infer-currents` reports current bounds, power estimates and unknown values.
+  Check the assumptions before you use the estimates to select track widths.
+- `--part-data CACHE` reads a local version 1 part cache. The JSON result has a query
+  for each distinct part and a copy of each matching record. A missing key differs
+  from a stored negative result (`not_found`). The operation makes no network requests.
+
+### Select routing options
+
+```text
+hyperroute --input board.dsn --output board.ses --pcb-in board.kicad_pcb --protect-nets "USB_*,GND" --edge-pad-windows --report route.json
+hyperroute --input board.dsn --output trial.ses --via-span F.Cu:In1.Cu:micro:250:100 --self-check --no-wide-batch --yield-stop-exp 40000000
+```
+
+- `--protect-nets LIST` keeps existing copper and prevents new routes and planes on
+  those nets. Protection takes priority over `--reroute-nets` and `--drop-dangling`.
+  Use comma-separated patterns or `@FILE` with one pattern on each line. The match
+  ignores case. Use `*` for any sequence, `?` for one character or `re:` for a regular
+  expression. Do not combine protection with session replacement, teardrops or hygiene repair.
+  This restriction also applies to `protect_nets` in an enabled route stage.
+  Wire normalization keeps the vertices of nets that these stages protect.
+- `--normalize-existing` requires `--pcb-in`. It aligns nearby wire ends on the same
+  net and adds vertices at T-junctions before routing. With `--pcb-in`, `--protect-nets`
+  also starts this step for unprotected wires. A standard run keeps the input vertices.
+- `--edge-pad-windows` permits a short track to enter an edge finger or a castellated
+  pad on its own net and layer. The exception stops at the local pad window.
+  The same clearance rules continue to apply to vias, other nets and cutouts.
+- `--via-span FROM:TO:KIND[:DIAMETER_UM:DRILL_UM]` uses the DSN layer names.
+  Use `through` for the full stack, `blind` for an outer layer to an inner layer,
+  `buried` between inner layers or `micro` between adjacent layers.
+  Give the copper diameter and drill diameter in micrometres. For a partial span,
+  omit both sizes only if the DSN has one via with known dimensions.
+  A through rule sets minimum sizes for the assigned via. Each partial span adds
+  a via and enables `--allow-partial-vias`. Repeat the option for different spans.
+  Check the permitted drill pairs with the fabricator before you select them.
+- `--self-check` compares the routing data with a separate calculation.
+  It writes the check and failure counts to stderr and to `--report`.
+  A failure stops the final session write.
+- `--yield-stop-exp N` sets the expansion limit for sequential negotiation
+  (`--no-wide-batch`). From pass 10, the router checks four passes at a time.
+  The default is 40000000 expansions per conflict removed. Use 0 to disable this stop.
+
+### Set plane and decoupling limits in a plan
+
+In a version 1 plan, set `allow_split_planes` to `false` in the `auto_planes`
+stage for one net per plane layer. Give each layer only one explicit net.
+The planner and the router use the same setting. The default is `true`.
+
+Use the following example for a `verify` stage. The values are distances in millimetres.
+
+```json
+{
+  "id": "check",
+  "stage": "verify",
+  "params": {"decoupling_mm_by_class": {"Core": 1.25, "PLL": 2, "Bulk": 20}}
+}
+```
+
+Use `--plan plan.json --pcb-in board.kicad_pcb --audit-json audit.json` for the audit.
+Add `--input board.dsn --output board.ses` to audit after routing. HyperRoute reads
+the net classes from the companion `.kicad_pro` file. The shortest matching limit from
+the enabled stages applies to both straight distances and routed paths. A supply net
+without a matching class keeps the global limits. The audit reports the limit for each finding.
+
+### Track cost on inner layers with pours
+
+Use `--pour-layer-cost` to increase the track cost on inner layers with at least 80% pour cover.
+The multiplier is 3. The layer stays available. A manual `--layer-cost` takes priority in either argument order.
+For example, `--layer-cost In1.Cu:1` cancels the increase on `In1.Cu` only.
+
+Check the open connections on each net after you refill the pours.
+The option can increase the via count. A net can lose a connection even if the board has fewer open connections.
+
+The router measures the DSN plane outlines before it adds new planes.
+If the DSN has no planes, `--pcb-in` supplies the copper zones.
+The calculation excludes board cutouts and the windows of each pour.
+It counts an overlap once. It does not measure the copper after a refill.
+
+With `--report`, the `pour_layer_cost.layers` array gives the layer name, `cover`, `cost`, `share_before` and `share_after`.
+Cover and share are fractions. The share is the new track length on the layer divided by the total new track length.
+The lengths exclude fixed copper and vias. The router measures the lengths before it rounds coordinates for the session.
+`inner_share_before` and `inner_share_after` give the totals for all inner layers.
+
+If the cost changes, the report needs a second route without the automatic cost.
+Both routes use the same manual costs. Only the requested route writes the session.
+If the costs stay the same, the report uses one route for both shares.
+The `reference` field identifies the source.
+
+The report gives `null` for the cover if the board has no measurable area.
+It gives `null` for a share if the route has no new track length.
+If a time limit or a checkpoint prevents a second route, the report gives `null` for the reference shares.
+If a route stops early, the reference shares are also `null`.
+
+## Use a layout from an earlier revision
+
+Use an unrouted target board. Lock the connectors and other parts that must stay in position.
+Use a separate output file. For example, this command saves the new layout and the revision delta.
+
+```bash
+hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb \
+  --reuse-variant keep --pcb-out placed.kicad_pcb --place-report delta.json
+```
+
+Omit `--pcb-out` to inspect the delta without a new board file.
+Omit `--place-report` to see the JSON on stdout.
+Use `--floorplan FILE` for target constraints.
+Do not combine this command with `--place` or routing options.
+Specify each file option once. Use different paths for the board and the report.
+If a name starts with a hyphen, give its directory. For example, use `./-old.kicad_pcb`.
+On Windows, do not end an output name with a period or a space.
+The command returns exit code 64 for these argument errors before it writes either output.
+
+The command uses the first unique match on both boards in this order.
+
+1. Schematic symbol path
+2. Reference designator and footprint ID
+3. Reference designator
+4. Footprint ID and the sorted pairs of pad numbers and net names
+5. Footprint ID and value
+6. Package family and value
+
+The package family is the part of the footprint name before the first underscore or hyphen, without the library name.
+Each tier uses only unmatched parts. A repeated key can resolve at a later tier.
+The report lists unresolved target references in `ambiguous`. The placer treats these parts as new parts.
+
+With two or more matched fixed parts, the command selects the quarter turn and translation with the least squared position error.
+The smallest angle wins a tie. With fewer anchors, it aligns the outline box centers without rotation.
+The transform uses KiCad coordinates in micrometers, with positive Y down. It never scales or mirrors the layout.
+
+| Variant | Effect |
+|---|---|
+| `keep` (default) | Keep legal poses on the target side. Resolve conflicts by tier, then by target reference. Place the remaining parts around them. |
+| `pull` | Move each matched movable part halfway from its global position toward its reference position. Then find legal poses for all movable parts. |
+| `ignore` | Use the old board only for the delta. Place the target with the reference-free placer. |
+
+The delta gives the match tier, old and new footprint IDs, added and removed parts, changed footprints and changed nets.
+A net changes if its name or pad membership changes. A part rename alone leaves the net unchanged.
+The `kept` list excludes locked parts. If the legalizer cannot fit a part, `unplaced` gives its reference.
+A placement failure returns exit code 1 and leaves the output board unchanged.
+
+The command changes only the target poses. Tracks and vias stay in position.
+Check the board in KiCad before routing. Run the KiCad design rule check after routing.
 
 ## Re-route after a change
 
@@ -226,6 +406,51 @@ kept and listed in the report's `existing_violations`: move the track or the par
 
 KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
 100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
+
+## Copper clearance
+
+To try a larger gap first, use a plan such as this one with `--plan`.
+
+```json
+{
+  "schema_version": 1,
+  "stages": [
+    {"stage": "route", "id": "wide", "params": {"clearance_scale": 1.5}},
+    {"stage": "route", "id": "finish"},
+    {"stage": "verify"}
+  ]
+}
+```
+
+The first stage multiplies the larger of the net clearance and the board minimum by 1.5.
+The target stops at 500 µm unless the original rule exceeds 500 µm.
+A 400 µm rule thus becomes 500 µm. A 600 µm rule stays at 600 µm.
+The router keeps the pad and custom rule floors and adds the usual safety margins.
+The second stage keeps the accepted copper and tries the remaining connections at the original clearance.
+
+The scale must be a finite number of 1 or more. A value of 1 gives the same route as an absent key.
+The plan parser rejects an unknown key. In a plugin plan, the key belongs in the `options` of the `route` stage.
+
+The routing report from `--report` gives two ratios without units.
+The report uses the final route in memory before the writer rounds the session coordinates.
+Near the 1.10 limit, the rounded coordinates can give a different result.
+
+- `clearance_min_ratio` is the minimum of the gap divided by the applicable clearance for each pair.
+  A gap of 210 µm with a 200 µm rule gives 1.05.
+- `tight_segment_share` counts the segments with at least one ratio of 1.10 or less.
+  It divides this count by the number of applicable segments. Each segment counts once, regardless of length.
+
+Each pair contains a new track segment and foreign copper on the same layer.
+The copper can be a pad, a via, a track or a fixed copper area.
+With `--obstacle-zones`, the report includes the fixed zones that have a net.
+It measures the gap to the zone boundary or a window. It excludes zone outlines without a fixed obstacle.
+
+The gap is the distance between copper edges. The rule includes board, net, pad, hard keep-away and custom clearance floors.
+It excludes the temporary scale and the safety margins.
+
+The report excludes zero-length segments, holes, board edges, mask openings and nonconductive keepouts.
+It skips pairs without a positive clearance rule.
+If no pair qualifies, both values are `null`. These ratios do not replace the KiCad DRC check.
 
 ## When something stays unrouted
 
@@ -395,3 +620,67 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
+
+### Check limits for a net
+
+Supply a UTF-8 JSON file with `--net-bounds`. Use `--pcb-in` for the native board.
+For a check after routing, add the same options to the DSN command.
+
+```bash
+hyperroute --pcb-in stage.kicad_pcb --net-bounds limits.json --audit-json audit.json --report-html audit.html
+```
+
+This example uses synthetic limits for two nets of a power stage.
+Use the limits from your design.
+
+```json
+{
+  "schema_version": 1,
+  "nets": {
+    "SW":  {"max_area_mm2": 2, "max_length_mm": 6, "min_width_mm": 0.5},
+    "VIN": {"min_width_mm": 1}
+  }
+}
+```
+
+Use exactly these two top-level keys. Specify one or more nets.
+Use the exact net name, with the same case as on the board.
+Each net needs at least one of the three limits.
+
+Each limit must be a finite positive number. A value at the limit passes.
+The reader rejects duplicate or unknown keys, empty names, control characters and extra text.
+
+The audit does not round the limits or add a tolerance.
+For coordinates on the KiCad grid, it subtracts the endpoints in nanometers.
+It keeps fractional coordinates between grid points and does not round diagonal lengths to whole nanometers.
+For an unchanged track, it reads the width in millimeters from the board file.
+
+| Limit | Measurement |
+| --- | --- |
+| `max_area_mm2` | The audit adds the area of routed tracks and via lands on each copper layer. It counts overlaps once per layer. It excludes the pad outlines of this net and the via holes. It rounds the result to the nearest 0.000000001 mm². |
+| `max_length_mm` | The audit adds the full centerline length of each track, in mm. This includes branches, duplicate tracks and the parts under pads. It excludes vertical travel through vias. |
+| `min_width_mm` | The audit finds the largest track width that permits a path between all pads. Each track on the path must have at least this width. A narrow stub or an alternative narrow path does not reduce the result. |
+
+The reference `pad_gap_tree_mm` gives the shortest tree length between pad outlines.
+Each edge uses the shortest gap in the board plane, independent of the layer.
+The length limit applies to the full track length. The reference helps you select that limit.
+
+Tracks must touch on the same layer. Plated holes connect their copper layers.
+Pads and vias do not set a track width. Zones, teardrops and graphics do not contribute to these measurements.
+The check does not assess current capacity.
+
+The audit fails the net if its pads are disconnected. In this case, the path width is zero.
+If only pads and vias connect the pads, the audit cannot give a track width.
+An unknown net, fewer than two pads, invalid geometry or a routed arc prevents a measurement.
+The audit accepts rectangular, circular, oval and roundrect pads, round drills and vias with a uniform pad stack.
+It refuses custom pad stacks, chamfered pads, backdrills and vias that omit unused lands.
+
+Read `net_bounds` in the audit JSON or **Net bounds** in the HTML report.
+Each net has a result and a reason if the audit cannot verify the path or geometry.
+Each limit has a measured value, a permitted value and a result.
+An unavailable value appears as `null` in JSON and fails that check.
+Check the result for the **net** even when all its upper limits pass.
+
+The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
+An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
+Without `--net-bounds`, the reports omit this section.

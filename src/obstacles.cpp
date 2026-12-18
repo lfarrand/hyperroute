@@ -40,8 +40,6 @@ RouterOptions with_margin(const RouterOptions& opt) {
     return o;
 }
 
-namespace {
-
 // Classify each loop in Board::boundaries using the same even-odd nesting rule as
 // Board::inside_outline(): a loop enclosed by an odd number of other boundary loops is an
 // inner board-hole (cutout) loop, while even nesting depth is an outer board outline.
@@ -85,6 +83,8 @@ std::vector<uint8_t> classify_boundary_holes(const Board& b) {
     }
     return is_hole;
 }
+
+namespace {
 
 Vec2 closest_point_on_segment(Vec2 p, Vec2 a, Vec2 b) {
     const Vec2 ab = b - a;
@@ -911,6 +911,8 @@ bool segment_off_board_ok(const Board& b, const std::vector<EdgePadOutlineWindow
     return true;
 }
 
+}  // namespace
+
 bool shape_outline_ok_with_windows(const Board& b, const std::vector<EdgePadOutlineWindow>& windows, int net,
                                    int layer, bool via, const Shape& shape) {
     if (shape.kind == Shape::Kind::Circle)
@@ -924,8 +926,6 @@ bool shape_outline_ok_with_windows(const Board& b, const std::vector<EdgePadOutl
     }
     return true;
 }
-
-}  // namespace
 
 bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, bool via,
                          const Shape& shape, Vec2 edge_a, Vec2 edge_b, double edge_clearance_um) {
@@ -1350,8 +1350,8 @@ uint64_t match_board_layers(const Board& b, const DruRuleEngine* dru, const std:
 PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, const EscalatedNetFloorMap* escalated) {
     PolicyContext ctx;
     const bool has_esc = escalated != nullptr && !escalated->empty();
-    if (!opt.dru_engine && opt.layer_cost_multipliers.empty() && opt.net_layer_restrictions.empty() &&
-        opt.keep_away_rules.empty() && opt.no_neckdown_classes.empty() && !has_esc) {
+    if (!opt.dru_engine && !opt.poured_inner_layers && opt.layer_cost_multipliers.empty() &&
+        opt.net_layer_restrictions.empty() && opt.keep_away_rules.empty() && opt.no_neckdown_classes.empty() && !has_esc) {
         return ctx;
     }
 
@@ -1384,10 +1384,13 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
 
     // 1. Per-layer routing cost multipliers.
     ctx.layer_cost_scale.assign(static_cast<std::size_t>(ctx.nl), 1.0);
+    // Apply manual costs last. A manual cost of 1 also overrides the automatic cost.
+    for (int l = 1; l + 1 < ctx.nl && l < 64; ++l)
+        if (opt.poured_inner_layers & (uint64_t{1} << l)) ctx.layer_cost_scale[l] = 3.0;
     if (ctx.dru_active) {
         for (int l = 0; l < ctx.nl; ++l) {
             const int dl = ctx.board_to_dru_layer[static_cast<std::size_t>(l)];
-            if (dl >= 0) {
+            if (ctx.dru->has_layer_cost_override(dl)) {
                 const double m = ctx.dru->layer_cost_multiplier(dl);
                 if (std::isfinite(m) && m > 0.0) ctx.layer_cost_scale[static_cast<std::size_t>(l)] = m;
             }

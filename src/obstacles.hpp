@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -88,6 +89,14 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
 // margin; the function applies `with_margin(opt)` for the close-run room check).
 CopperAudit audit_copper(const Board& b, const RouteResult& r, const RouterOptions& opt);
 
+struct ClearanceMetrics {
+    std::optional<double> clearance_min_ratio;
+    std::optional<double> tight_segment_share;
+};
+
+// Use the original copper rules and the final board. Exclude the router safety margins.
+ClearanceMetrics clearance_metrics(const Board& board, const RouteResult& result, const RouterOptions& opt);
+
 // verify_routes() with options that already include the safety margin.
 std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt);
 
@@ -106,6 +115,10 @@ struct EdgePadOutlineWindow {
     Box window;                    // local entry window (pad bbox extended inward up to edge_clearance_um)
     bool crosses_outline = false;  // true if pad copper touches or crosses the outer outline
 };
+
+std::vector<uint8_t> classify_boundary_holes(const Board& b);
+bool shape_outline_ok_with_windows(const Board& b, const std::vector<EdgePadOutlineWindow>& windows, int net,
+                                   int layer, bool via, const Shape& shape);
 
 // Recognize edge-connector fingers and castellated half-hole pads whose copper touches,
 // crosses, or lies within edge_clearance_um of Board::boundaries while still having on-board
@@ -150,6 +163,7 @@ private:
     const Board& b_;
     RouterOptions opt_;
     std::vector<StaticItem> statics_;
+    std::vector<EdgePadOutlineWindow> edge_windows_;
     SpatialIndex* sidx_;
     double max_c_ = 0;
     const PolicyContext* policy_ptr_ = nullptr;

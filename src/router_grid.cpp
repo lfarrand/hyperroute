@@ -979,6 +979,8 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
         }
 
         for (const auto& [ni, plist] : planes_by_net) {
+            if (std::find(opt_.protected_nets.begin(), opt_.protected_nets.end(), work_.nets[ni].name) !=
+                opt_.protected_nets.end()) continue;
             std::set<int> distinct_layers;
             for (const Plane* pl : plist) distinct_layers.insert(pl->layer);
             if (distinct_layers.size() < 2) continue;
@@ -1445,6 +1447,10 @@ void GridRouter::plan_nets() {
     off_board_pads_.clear();
     pad_place_.assign(b_.pads.size(), PadPlace::OnBoard);
     for (std::size_t i = 0; i < b_.pads.size(); ++i) pad_place_[i] = b_.pad_place(b_.pads[i]);
+    if (opt_.edge_pad_windows) {
+        for (const auto& window : detail::edge_pad_outline_windows(b_, opt_.edge_clearance_um))
+            if (pad_place_[window.pad] == PadPlace::AcrossEdge) pad_place_[window.pad] = PadPlace::OnBoard;
+    }
     for (std::size_t i = 0; i < b_.nets.size(); ++i) {
         const Net& n = b_.nets[i];
         NetPlan& p = plans_[i];
@@ -1462,8 +1468,9 @@ void GridRouter::plan_nets() {
             off_board_pads_.push_back({n.pads[k], static_cast<int>(i), place});
         }
         p.routable = p.on_board >= 2;
-        if (select && !named(opt_.only_nets, n.name) && !named(opt_.reroute_nets, n.name) &&
-            std::none_of(n.pads.begin(), n.pads.end(), [&](int pi) { return parts.count(b_.pads[pi].ref) > 0; })) {
+        if (named(opt_.protected_nets, n.name) ||
+            (select && !named(opt_.only_nets, n.name) && !named(opt_.reroute_nets, n.name) &&
+             std::none_of(n.pads.begin(), n.pads.end(), [&](int pi) { return parts.count(b_.pads[pi].ref) > 0; }))) {
             p.not_selected = true;
             p.routable = false;
         }
@@ -2728,6 +2735,10 @@ bool GridRouter::plan_no_terminal_pad_access() {
                             sx_step *= 0.5;
                             sy_step *= 0.5;
                         }
+                        // The grid keeps full edge clearance. Check a short stub from the pad
+                        // center with the exact window. A corner cannot contain the full track.
+                        if (opt_.edge_pad_windows && best_margin < -1e-6 && inside_pad(pad.pos))
+                            search_from_tip(pad.pos, kCardFirst.data(), 8, /*is_interior=*/true);
                         if (best_margin >= -1e-6) {
                             search_from_tip(best_int, kCardFirst.data(), 8, /*is_interior=*/true);
                             if (inside_pad(pad.pos) && norm(pad.pos - best_int) > 1e-3 &&
@@ -3292,9 +3303,10 @@ void GridRouter::build_class_tests() {
         const double e = std::max({(p.w - w_def_) / 2 + (p.c - c_def_), p.has_neck ? p.c - c_def_ : 0.0, 0.0});
         p.near_thr = e + 2 * m_ + 1e-6;
     }
-    // Free disks at both ends stand for the exact check only if no obstacle can sit between
-    // cell centres without marking one.
-    free_skip_ = min_static_r_ >= m_ + 1e-3;
+    // The last full row of either disk reaches at least e + m/2 from the edge.
+    // The nearest center on that row can also be m away along the edge.
+    // m^2 + (r - m/2)^2 < r^2 requires r > 5m/4. See the proof in docs/ARCHITECTURE.md.
+    free_skip_ = min_static_r_ >= 1.25 * m_ + 1e-3;
     if (!exact_classes_.empty()) {
         class_slot_.assign(static_cell_.size(), -1);
         int32_t n = 0;

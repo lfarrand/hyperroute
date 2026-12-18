@@ -1,0 +1,243 @@
+{
+ "meta": {
+  "router_commit": "8d432a00fda3a9528a0a02404661f1adf4afeddc",
+  "reference": "8f44be78",
+  "router_sha256": "5d00c46a7e7f64dcbc0e02987a8373a9d2ea72efa01bfc8c95e70b42dd935307",
+  "reference_sha256": "6ec35bd292cd8c7279341aa5b2f4668961acc81c83a547f5ed097ce1573f3593",
+  "compiler": "MinGW GCC 16.2.0",
+  "build": "Release -O3 -DNDEBUG -ffp-contract=off -static",
+  "kicad": "10.0.9",
+  "pc": "Ryzen 9 9950X3D2, Windows 11, in use",
+  "pages": "ordinary",
+  "threads": "default unless specified"
+ },
+ "cases": {
+  "reference": {
+   "sha256": "be165426f08c990ada87624c23d86de5b5c1fdc0b707f3a1d737e10bca701655",
+   "threads": 1,
+   "options": [
+    "--layer-cost",
+    "outer:1.5",
+    "--layer-cost",
+    "In2.Cu:2"
+   ],
+   "report": true,
+   "expansions": 116,
+   "connections_routed": 1,
+   "connections": 1,
+   "stopped_early": false
+  },
+  "manual_only": {
+   "sha256": "be165426f08c990ada87624c23d86de5b5c1fdc0b707f3a1d737e10bca701655",
+   "threads": 1,
+   "options": [
+    "--layer-cost",
+    "outer:1.5",
+    "--layer-cost",
+    "In2.Cu:2"
+   ],
+   "report": true,
+   "expansions": 116,
+   "connections_routed": 1,
+   "connections": 1,
+   "stopped_early": false
+  },
+  "automatic": {
+   "sha256": "e175f262281c5810717ca7e917700d5a63f5c832a44fa9394b7821530e98f1b1",
+   "threads": 1,
+   "options": [
+    "--layer-cost",
+    "outer:1.5",
+    "--layer-cost",
+    "In2.Cu:2",
+    "--pour-layer-cost"
+   ],
+   "report": true,
+   "expansions": 113,
+   "connections_routed": 1,
+   "connections": 1,
+   "stopped_early": false,
+   "pour_layer_cost": {
+    "reference": "route_without_pour_cost",
+    "inner_share_before": 1,
+    "inner_share_after": 0,
+    "layers": [
+     {
+      "layer": "F.Cu",
+      "cover": 1,
+      "cost": 1.5,
+      "share_before": 0,
+      "share_after": 1
+     },
+     {
+      "layer": "In1.Cu",
+      "cover": 0.8,
+      "cost": 3,
+      "share_before": 1,
+      "share_after": 0
+     },
+     {
+      "layer": "In2.Cu",
+      "cover": 0.79995,
+      "cost": 2,
+      "share_before": 0,
+      "share_after": 0
+     },
+     {
+      "layer": "B.Cu",
+      "cover": 0,
+      "cost": 1.5,
+      "share_before": 0,
+      "share_after": 0
+     }
+    ]
+   }
+  },
+  "automatic_8": {
+   "sha256": "e175f262281c5810717ca7e917700d5a63f5c832a44fa9394b7821530e98f1b1",
+   "threads": 8,
+   "options": [
+    "--layer-cost",
+    "outer:1.5",
+    "--layer-cost",
+    "In2.Cu:2",
+    "--pour-layer-cost"
+   ],
+   "report": true,
+   "expansions": 113,
+   "connections_routed": 1,
+   "connections": 1,
+   "stopped_early": false,
+   "pour_layer_cost": {
+    "reference": "route_without_pour_cost",
+    "inner_share_before": 1,
+    "inner_share_after": 0,
+    "layers": [
+     {
+      "layer": "F.Cu",
+      "cover": 1,
+      "cost": 1.5,
+      "share_before": 0,
+      "share_after": 1
+     },
+     {
+      "layer": "In1.Cu",
+      "cover": 0.8,
+      "cost": 3,
+      "share_before": 1,
+      "share_after": 0
+     },
+     {
+      "layer": "In2.Cu",
+      "cover": 0.79995,
+      "cost": 2,
+      "share_before": 0,
+      "share_after": 0
+     },
+     {
+      "layer": "B.Cu",
+      "cover": 0,
+      "cost": 1.5,
+      "share_before": 0,
+      "share_after": 0
+     }
+    ]
+   }
+  },
+  "automatic_8_no_report": {
+   "sha256": "e175f262281c5810717ca7e917700d5a63f5c832a44fa9394b7821530e98f1b1",
+   "threads": 8,
+   "options": [
+    "--layer-cost",
+    "outer:1.5",
+    "--layer-cost",
+    "In2.Cu:2",
+    "--pour-layer-cost"
+   ],
+   "report": false
+  },
+  "manual_3": {
+   "sha256": "e175f262281c5810717ca7e917700d5a63f5c832a44fa9394b7821530e98f1b1",
+   "threads": 1,
+   "options": [
+    "--layer-cost",
+    "outer:1.5",
+    "--layer-cost",
+    "In2.Cu:2",
+    "--layer-cost",
+    "In1.Cu:3"
+   ],
+   "report": true,
+   "expansions": 113,
+   "connections_routed": 1,
+   "connections": 1,
+   "stopped_early": false
+  },
+  "manual_override_1": {
+   "sha256": "be165426f08c990ada87624c23d86de5b5c1fdc0b707f3a1d737e10bca701655",
+   "threads": 1,
+   "options": [
+    "--layer-cost",
+    "outer:1.5",
+    "--layer-cost",
+    "In2.Cu:2",
+    "--pour-layer-cost",
+    "--layer-cost",
+    "In1.Cu:1"
+   ],
+   "report": true,
+   "expansions": 116,
+   "connections_routed": 1,
+   "connections": 1,
+   "stopped_early": false,
+   "pour_layer_cost": {
+    "reference": "same_costs",
+    "inner_share_before": 1,
+    "inner_share_after": 1,
+    "layers": [
+     {
+      "layer": "F.Cu",
+      "cover": 1,
+      "cost": 1.5,
+      "share_before": 0,
+      "share_after": 0
+     },
+     {
+      "layer": "In1.Cu",
+      "cover": 0.8,
+      "cost": 1,
+      "share_before": 1,
+      "share_after": 1
+     },
+     {
+      "layer": "In2.Cu",
+      "cover": 0.79995,
+      "cost": 2,
+      "share_before": 0,
+      "share_after": 0
+     },
+     {
+      "layer": "B.Cu",
+      "cover": 0,
+      "cost": 1.5,
+      "share_before": 0,
+      "share_after": 0
+     }
+    ]
+   }
+  }
+ },
+ "determinism": {
+  "rows": [
+   {
+    "board": "cost",
+    "ok": true,
+    "sha256": "4075755673a93319e17b7c316b976812ffb1214c3cac957f188bb0a2ed6a6030",
+    "connections_routed": 1,
+    "expansions": 113,
+    "searches": 1
+   }
+  ],
+  "failures": []
+ }
+}

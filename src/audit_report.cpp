@@ -1468,7 +1468,7 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
         }
     }
     if (opt.strict_decoupling) {
-        const DecouplingAuditReport dc = audit_decoupling_proximity(pcb, opt.decoupling);
+        const DecouplingAuditReport dc = audit_decoupling_proximity(pcb, opt.decoupling, rules);
         for (const auto& f : dc.findings) {
             ++g.drc_violations;
             g.violation_ids.push_back(f.rule_id + ":" + f.ic_ref + ":" + f.pin_number);
@@ -1641,7 +1641,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
             audit_board_signal_integrity(pcb_without_teardrop_zones(state.pcb), rules, opt.board_audit.si);
     }
     res.fab_drills = audit_fab_drills(state.pcb, opt.fab_drills);
-    res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling);
+    res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling, rules);
 
     bool any_unverified_pads = false;
     (void)extract_connectivity_partition(state.pcb, &any_unverified_pads);
@@ -1882,6 +1882,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     o << "  },\n";
 
+    if (!res.board_audit.net_bounds.empty())
+        o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
@@ -2056,6 +2058,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"verdict\": {\n";
     o << "    \"exit_code\": " << v.exit_code << ",\n";
     o << "    \"exit_code_policy\": " << json_escape(v.exit_code_policy) << ",\n";
+    o << "    \"rule_checks\": " << v.rule_checks.to_json() << ",\n";
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
     o << ",\n";
@@ -2148,6 +2151,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << " &middot; Mode: " << (res.read_only ? "Read-only" : "Modified (gated)")
       << " &middot; Exit code: <code>" << res.verdict.exit_code << "</code></div>\n"
       << "<div class=\"meta\">" << html_escape(res.verdict.summary) << "</div>\n";
+    if (res.verdict.rule_checks.requested != FabTier::None) {
+        o << "<details><summary>Fabrication rules and selected nets</summary><pre>"
+          << html_escape(res.verdict.rule_checks.to_json()) << "</pre></details>\n";
+    }
     if (!res.verdict.reasons.empty()) {
         o << "<div class=\"meta\">Reasons: ";
         for (std::size_t i = 0; i < res.verdict.reasons.size(); ++i) {
@@ -2281,6 +2288,28 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    if (!res.board_audit.net_bounds.empty()) {
+        o << "<h2>Net bounds</h2>\n<div class=\"panel\">\n"
+          << "<p>These checks do not change the board verdict.</p>\n";
+        for (const auto& row : res.board_audit.net_bounds) {
+            o << "<h3><code>" << html_escape(row.net) << "</code> &mdash; "
+              << (row.passed ? "PASS" : "FAIL") << "</h3>\n";
+            if (!row.reason.empty()) o << "<p>" << html_escape(row.reason) << "</p>\n";
+            if (row.pad_gap_tree_mm)
+                o << "<p>Minimum pad gap tree length " << net_bound_number(row.pad_gap_tree_mm) << " mm</p>\n";
+            o << "<table><thead><tr><th>Bound</th><th>Measured</th><th>Permitted</th>"
+              << "<th>Result</th></tr></thead><tbody>\n";
+            for (const auto& check : row.checks) {
+                o << "<tr><td>" << html_escape(check.bound) << "</td><td>"
+                  << (check.measured ? net_bound_number(check.measured) : "Unavailable")
+                  << "</td><td>" << net_bound_number(check.permitted) << "</td><td>"
+                  << (check.passed ? "PASS" : "FAIL") << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+        }
+        o << "</div>\n";
+    }
 
     // 3. Signal Integrity Findings
     o << "<h2>Signal Integrity Audit</h2>\n<div class=\"panel\">\n"

@@ -16,6 +16,7 @@
 //  * Lossless `.kicad_pcb` write-back preserves all unrelated bytes, silkscreen,
 //    UUIDs, and locked copper verbatim.
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -239,6 +240,7 @@ struct DecouplingAuditOptions {
     std::vector<std::string> explicit_supply_nets; // additional/explicit supply net names
     std::vector<std::string> explicit_ground_nets; // additional/explicit ground net names
     std::vector<std::string> excluded_nets;        // supply nets to ignore
+    std::map<std::string, double> max_distance_mm_by_class = {};
 };
 
 struct DecouplingCapacitor {
@@ -291,7 +293,8 @@ bool is_canonical_ground_net(std::string_view net_name);
 bool is_canonical_supply_net(std::string_view net_name);
 
 DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
-                                                 const DecouplingAuditOptions& opt = {});
+                                                 const DecouplingAuditOptions& opt = {},
+                                                 const KiCadDesignRules* rules = nullptr);
 
 // ---------------------------------------------------------------------------
 // 4. Deterministic schema_version = 1 JSON report serializer

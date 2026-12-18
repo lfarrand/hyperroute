@@ -647,10 +647,8 @@ private:
         if (static_cast<double>(f) > gap) f = std::nextafter(f, -std::numeric_limits<float>::infinity());
         if (f < near_gap_[i]) near_gap_[i] = f;
     }
-    // The smallest radius any obstacle was rasterised at. When it is at least m (half a cell's
-    // diagonal) every obstacle marks a cell wherever it is, and an edge whose two ends have
-    // their padded disks entirely free cannot fail the exact check (free_skip_; see
-    // docs/ARCHITECTURE.md for what that rests on).
+    // The minimum static radius must exceed 5m/4 for the free disk test.
+    // See the proof for axis and diagonal edges in docs/ARCHITECTURE.md.
     double min_static_r_ = std::numeric_limits<double>::infinity();
     bool free_skip_ = false;
     mutable std::vector<ExactClass> exact_classes_;
@@ -3325,6 +3323,8 @@ public:
     ClearanceStorageStats clearance_storage_stats() const;
     // Tests only: prepare grid and stamp tables without routing, returning storage stats.
     bool prepare_for_test(RouteResult& res);
+    // The regression test supplies a tree before the parallel pass removes vias.
+    friend struct ViaReductionTest;
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
@@ -3395,12 +3395,13 @@ private:
     void export_result(RouteResult& res);
 
     // Why a net is incomplete: one (pad index, reason) per pad the routing doesn't join.
-    std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net) const;
+    std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net, const std::vector<uint8_t>& joined) const;
 
+    void add_via_contacts(int net, const Conn& c, std::vector<uint8_t>& joined) const;
     std::vector<uint8_t> joined_pads(int net) const;
 
     // Why a net is incomplete, pad by pad, grouped into one line per reason.
-    std::vector<std::string> unrouted_reasons(int net) const;
+    std::vector<std::string> unrouted_reasons(int net, const std::vector<uint8_t>& joined) const;
 
     // Failure diagnostics for incomplete nets (RouterOptions::explain_unrouted), run after
     // pull-tight so every path is searched and checked against the copper the board ends with.
