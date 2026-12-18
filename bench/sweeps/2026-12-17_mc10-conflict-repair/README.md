@@ -1,5 +1,31 @@
 # Item 82, MC10 Track B
 
+## Checks after the audit and placement changes
+
+I merged `d3527a1a` into `34ee2fdf` after the full run.
+Items 100 and 101 cover per-net limits and optional placement reuse.
+They kept the previous router settings and benchmark inputs.
+
+The [focused repeat](after-101.json) covers both gains and a case with no gain on `interf_u`.
+All three sessions, copper counts, expansions and solver counters match the full run at `4fbfa43d`.
+The one-thread replays matched the eight-thread runs.
+Both default controls also matched.
+KiCad CLI and `pcbnew` both reported 10.0.9. KiCad found zero new DRC violations.
+
+The Release build passed 1,532,581 assertions in 130 focused cases.
+All 1,061 offline CTest entries passed. The Python suites skipped 19 internal cases.
+The separate IPC run passed 97 tests and skipped the Linux schema check.
+All 46 document checks and 137 option checks passed.
+
+MSVC 19.52.37032 accepted the five C++ files. The focused LLVM run covered 219 of 225 changed executable lines in those files.
+The five demo and three synthetic regression and determinism checks passed.
+The Q1 move on `pic_programmer` used 7,163 expansions with zero opens and zero new DRC violations.
+
+Both live via tests passed.
+The 24 Python suites passed 644 tests and skipped five platform cases.
+All live groups kept the router lock through child exit.
+The PC was in use. These results give no speed comparison.
+
 ## Check after item 105 on 18 December 2026
 
 The [repeat](after-105.json) used `4fbfa43dd03527fc466976428ff3196fedf0b7a6` after the merge of `9ae50b88`.
