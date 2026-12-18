@@ -34,6 +34,7 @@ add_library(kr_core STATIC
   src/kicad_pcb.cpp
   src/dru_rules.cpp
   src/placement_io.cpp
+  src/placement_reuse.cpp
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
   src/diff_pair_tuner.cpp

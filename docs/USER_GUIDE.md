@@ -207,7 +207,7 @@ These exit codes apply to strict routing. For a tier, see [Check a fabrication t
   not include the connection.
 - `3`: outputs were written, but the unified board audit reported `drc-failed` (clearance/short,
   custom `.kicad_dru` disallow/keepout, or DRC failure).
-- `1`: error; nothing was written.
+- `1`: error. Layout reuse can still write a delta report.
 - `64`: bad command line.
 
 ### Check or change a native board
@@ -325,6 +325,56 @@ The report gives `null` for the cover if the board has no measurable area.
 It gives `null` for a share if the route has no new track length.
 If a time limit or a checkpoint prevents a second route, the report gives `null` for the reference shares.
 If a route stops early, the reference shares are also `null`.
+
+## Use a layout from an earlier revision
+
+Use an unrouted target board. Lock the connectors and other parts that must stay in position.
+Use a separate output file. For example, this command saves the new layout and the revision delta.
+
+```bash
+hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb \
+  --reuse-variant keep --pcb-out placed.kicad_pcb --place-report delta.json
+```
+
+Omit `--pcb-out` to inspect the delta without a new board file.
+Omit `--place-report` to see the JSON on stdout.
+Use `--floorplan FILE` for target constraints.
+Do not combine this command with `--place` or routing options.
+Specify each file option once. Use different paths for the board and the report.
+If a name starts with a hyphen, give its directory. For example, use `./-old.kicad_pcb`.
+On Windows, do not end an output name with a period or a space.
+The command returns exit code 64 for these argument errors before it writes either output.
+
+The command uses the first unique match on both boards in this order.
+
+1. Schematic symbol path
+2. Reference designator and footprint ID
+3. Reference designator
+4. Footprint ID and the sorted pairs of pad numbers and net names
+5. Footprint ID and value
+6. Package family and value
+
+The package family is the part of the footprint name before the first underscore or hyphen, without the library name.
+Each tier uses only unmatched parts. A repeated key can resolve at a later tier.
+The report lists unresolved target references in `ambiguous`. The placer treats these parts as new parts.
+
+With two or more matched fixed parts, the command selects the quarter turn and translation with the least squared position error.
+The smallest angle wins a tie. With fewer anchors, it aligns the outline box centers without rotation.
+The transform uses KiCad coordinates in micrometers, with positive Y down. It never scales or mirrors the layout.
+
+| Variant | Effect |
+|---|---|
+| `keep` (default) | Keep legal poses on the target side. Resolve conflicts by tier, then by target reference. Place the remaining parts around them. |
+| `pull` | Move each matched movable part halfway from its global position toward its reference position. Then find legal poses for all movable parts. |
+| `ignore` | Use the old board only for the delta. Place the target with the reference-free placer. |
+
+The delta gives the match tier, old and new footprint IDs, added and removed parts, changed footprints and changed nets.
+A net changes if its name or pad membership changes. A part rename alone leaves the net unchanged.
+The `kept` list excludes locked parts. If the legalizer cannot fit a part, `unplaced` gives its reference.
+A placement failure returns exit code 1 and leaves the output board unchanged.
+
+The command changes only the target poses. Tracks and vias stay in position.
+Check the board in KiCad before routing. Run the KiCad design rule check after routing.
 
 ## Re-route after a change
 

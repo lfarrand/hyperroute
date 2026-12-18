@@ -187,9 +187,11 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--save-plan FILE` | | Atomically serialize the active `schema_version = 1` JSON routing plan to `FILE`. Works standalone without `--input` to export a template plan, or alongside `--input`, `--autoroute` or `--plan`. Never aliases an input or other output file. |
 | `--plan-report FILE` | | Write the deterministic multi-stage plan execution JSON report (requires `--autoroute` or `--plan`; never aliases an input or other output file). |
 | `--place MODE` | `off` | Run the closed-loop place-route-solve-verify driver over real copper on `--pcb-in` (plan item 49): `off` (default), `missing` (place only off-board unlocked parts), or `all` (place all unlocked parts). Writes the updated board to `--pcb-out` when set; reported temperatures are simulated. |
-| `--floorplan FILE` | | Declarative `schema_version = 1` JSON floorplan for closed-loop placement (implies `--place missing` unless `--place all` is given; conflicts with `--place off`; requires `--pcb-in`). |
+| `--reuse-layout FILE` | off | Use a reference board to place the unlocked parts of `--pcb-in` without routing. Use an unrouted target. The command writes the delta as JSON to stdout or `--place-report`. Use `--pcb-out` to save the result. |
+| `--reuse-variant MODE` | `keep` | With `--reuse-layout`, keep legal reference poses (`keep`), move parts toward the reference before legalization (`pull`), or use only the target for placement (`ignore`). |
+| `--floorplan FILE` | | Use a `schema_version = 1` JSON floorplan with `--reuse-layout` or `--place`. Without a mode, this option selects `--place missing`. It requires `--pcb-in` and conflicts with `--place off`. |
 | `--place-rounds N` | 4 | Maximum bounded closed-loop place-route-verify correction rounds (`1..20`; requires `--place missing\|all` or `--floorplan`). |
-| `--place-report FILE` | | Write the deterministic `schema_version = 1` closed-loop placement JSON report (including explicit simulated-temperature disclosure) atomically to `FILE` (requires `--place missing\|all` or `--floorplan`). |
+| `--place-report FILE` | | Write the deterministic JSON report to `FILE` atomically. For `--reuse-layout`, the report gives the revision delta. For `--place missing\|all` or `--floorplan`, it gives the closed-loop result with simulated temperatures. |
 | `--global-route`, `--no-global-route` | off | Run a capacity-constrained coarse global router before detailed negotiation (plan item 11), guiding detailed searches along adaptively widened corridors and re-planning conflicting nets on real occupancy once after pass 3. Opt-in: cuts expansions by ~41% on `video` with 5 fewer routed connections, while costing 3–9 connections on 2-layer `interf_u`. `--no-global-route` turns it off again. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
 | `--via-renegotiate` | off | Plan item 87. Opt-in post-negotiation bounded soft high-via-cost renegotiation after layer-change via reduction: tries multi-net soft renegotiation over via-bearing clusters at `2.5×` via cost (falling back to `1.6×` on non-improvement) and commits only when routed connections do not drop, total vias strictly decrease, and conflicts are zero. |
@@ -230,6 +232,8 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
 | `1` | An error prevented completion. |
 | `64` | The command line is incorrect. |
+
+With `--reuse-layout`, a placement error writes a delta and leaves the output board unchanged.
 
 A pad that is not wholly inside the board outline is **off the board**: outside it, across it
 (a pad that touches or crosses the outline could not be manufactured), or in a cut-out. Nothing

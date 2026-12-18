@@ -1659,7 +1659,161 @@ std::string make_cli_bus_guide_pcb() {
     return s;
 }
 
+struct ScopedReuseDirectory {
+    fs::path original = fs::current_path();
+    explicit ScopedReuseDirectory(const fs::path& dir) { fs::current_path(dir); }
+    ~ScopedReuseDirectory() { fs::current_path(original); }
+};
 }  // namespace
+
+TEST_CASE("cli: layout reuse protects the first input and rejects a switch as a path", "[cli][reuse]") {
+    TempDir d;
+    const auto old = d.file("old.kicad_pcb", read_file(KR_SOURCE_DIR "/tests/fixtures/reuse-reference.kicad_pcb"));
+    const auto board = read_file(KR_SOURCE_DIR "/tests/fixtures/reuse-target.kicad_pcb");
+    const auto target = d.file("new.kicad_pcb", board);
+    const auto fp = d.file("empty.json", R"({"schema_version":1,"blocks":[]})");
+    const std::string invalid = R"({"schema_version":1,"blocks":[{"name":"bad","refs":["absent"]}]})";
+
+    ScopedReuseDirectory cwd(d.path);
+    for (bool first : {false, true}) {
+        CAPTURE(first);
+        const auto output = d.at(first ? "first.kicad_pcb" : "last.kicad_pcb");
+        auto reject = [&](std::vector<std::string> args) {
+            const std::vector<std::string> reuse{"--reuse-layout", old};
+            args.insert(first ? args.begin() : args.end(), reuse.begin(), reuse.end());
+            CAPTURE(args);
+            const auto result = cli(args);
+            INFO(result.err);
+            CHECK(result.code == kExitUsage);
+            CHECK_FALSE(fs::exists(output));
+        };
+        const auto original = d.file("original.kicad_pcb", board);
+        reject({"--pcb-in", original, "--pcb-in", target, "--place-report", original});
+        reject({"--place-report", original, "--pcb-in", original, "--pcb-in", target});
+        CHECK(read_file(original) == board);
+        const auto bad = d.file("bad.json", invalid);
+        reject({"--pcb-in", target, "--floorplan", bad, "--floorplan", fp, "--place-report", bad});
+        reject({"--place-report", bad, "--floorplan", bad, "--pcb-in", target, "--floorplan", fp});
+        CHECK(read_file(bad) == invalid);
+        reject({"--pcb-in", original, "--pcb-in", target, "--pcb-out", output});
+        reject({"--pcb-in", target, "--floorplan", bad, "--floorplan", fp, "--pcb-out", output});
+        reject({"--pcb-in", target, "--pcb-out", original, "--pcb-out", output});
+        reject({"--pcb-in", target, "--place-report", bad, "--place-report", output});
+        CHECK(read_file(original) == board);
+        CHECK(read_file(bad) == invalid);
+
+        for (const auto* option : {"--self-check", "--normalize-existing", "--strict-sizes", "--audit-board"}) {
+            CAPTURE(option);
+            reject({"--pcb-in", target, "--place-report", option});
+            CHECK_FALSE(fs::exists(option));
+        }
+        reject({"--pcb-in", target, "--floorplan", "--strict-sizes"});
+        reject({"--pcb-in", "--self-check"});
+        reject({"--pcb-in", target, "--pcb-out", "--audit-board"});
+        CHECK(read_file(target) == board);
+        CHECK(read_file(old) == read_file(KR_SOURCE_DIR "/tests/fixtures/reuse-reference.kicad_pcb"));
+    }
+}
+
+TEST_CASE("cli: layout reuse rejects output aliases before either write", "[cli][reuse]") {
+    TempDir d;
+    const auto old = d.file("old.kicad_pcb", read_file(KR_SOURCE_DIR "/tests/fixtures/reuse-reference.kicad_pcb"));
+    const auto target = d.file("new.kicad_pcb", read_file(KR_SOURCE_DIR "/tests/fixtures/reuse-target.kicad_pcb"));
+    ScopedReuseDirectory cwd(d.path);
+    const auto linked = d.at("existing.kicad_pcb");
+    fs::create_hard_link(target, linked);
+    const auto saved = read_file(target);
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", old, "--place-report", linked}).code == kExitUsage);
+    CHECK(read_file(linked) == saved);
+    CHECK(read_file(target) == saved);
+#ifdef _WIN32
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", old, "--pcb-out", "case.kicad_pcb",
+               "--place-report", "CASE.KICAD_PCB"}).code == kExitUsage);
+    CHECK_FALSE(fs::exists("case.kicad_pcb"));
+    CHECK_FALSE(fs::exists("CASE.KICAD_PCB"));
+#endif
+    int id = 0;
+    for (bool relative_board : {false, true}) {
+        for (bool first : {false, true}) {
+            auto check = [&](const std::string& suffix, bool different) {
+                CAPTURE(relative_board, first, suffix, different);
+                const auto name = "absent" + std::to_string(++id) + ".kicad_pcb";
+                const auto board = relative_board ? name : d.at(name);
+                const auto other = suffix == "case" ? "ABSENT" + std::to_string(id) + ".KICAD_PCB" : name + suffix;
+                const auto report = relative_board ? d.at(other) : other;
+                REQUIRE_FALSE(fs::exists(board));
+                REQUIRE_FALSE(fs::exists(report));
+                const auto r = first ? cli({"--place-report", report, "--reuse-layout", old,
+                                            "--pcb-in", target, "--pcb-out", board})
+                                     : cli({"--pcb-out", board, "--pcb-in", target,
+                                            "--reuse-layout", old, "--place-report", report});
+                if (different) {
+                    REQUIRE(r.code == kExitOk);
+                    CHECK_THAT(read_file(board), ContainsSubstring("(kicad_pcb"));
+                    CHECK_THAT(read_file(report), ContainsSubstring(R"("ok":true)"));
+                } else {
+                    CHECK(r.code == kExitUsage);
+                    CHECK_FALSE(fs::exists(board));
+                    CHECK_FALSE(fs::exists(report));
+                }
+            };
+            check("", false);
+#ifdef _WIN32
+            check(".", false);
+            check(" ", false);
+            check("case", false);
+#endif
+            check(".json", true);
+        }
+    }
+}
+
+TEST_CASE("cli: layout reuse is a separate deterministic placement command", "[cli][reuse]") {
+    TempDir d;
+    const auto old = d.file("old.kicad_pcb", read_file(KR_SOURCE_DIR "/tests/fixtures/reuse-reference.kicad_pcb"));
+    const auto target = d.file("new.kicad_pcb", read_file(KR_SOURCE_DIR "/tests/fixtures/reuse-target.kicad_pcb"));
+    const auto placed = d.at("placed.kicad_pcb");
+    const auto report = d.at("delta.json");
+    const auto fp = d.file("floorplan.json", R"({"schema_version":1,"blocks":[]})");
+    for (const std::string variant : {"keep", "pull", "ignore"}) {
+        const auto one = cli({"--pcb-in", target, "--reuse-layout", old, "--reuse-variant", variant,
+                              "--floorplan", fp, "--threads", "1", "--pcb-out", placed});
+        INFO(one.err);
+        REQUIRE(one.code == kExitOk);
+        CHECK_THAT(one.out, ContainsSubstring("\"variant\":\"" + variant + "\""));
+        const auto many = cli({"--reuse-layout", old, "--pcb-in", target, "--threads", "4",
+                               "--reuse-variant", variant, "--pcb-out", d.at("many.kicad_pcb"),
+                               "--place-report", report});
+        INFO(many.err);
+        REQUIRE(many.code == kExitOk);
+        CHECK(read_file(report) == one.out);
+        CHECK(read_file(d.at("many.kicad_pcb")) == read_file(placed));
+    }
+
+    CHECK(cli({"--reuse-layout"}).code == kExitUsage);
+    CHECK(cli({"--reuse-layout", old}).code == kExitUsage);
+    CHECK(cli({"--reuse-layout", fp, "--pcb-in", target}).code == kExitUsage);
+    CHECK(cli({"--reuse-variant", "pull"}).code == kExitUsage);
+    CHECK(cli({"--reuse-variant", "unknown", "--reuse-layout", old}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", old, "--place", "all"}).code == kExitUsage);
+    CHECK(cli({"--input", old, "--reuse-layout", old, "--pcb-in", target}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", old, "--place-report", old}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", old, "--pcb-out", old}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", old, "--place-report", d.at("old.kicad_pro")}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", d.at("absent.kicad_pcb")}).code == kExitError);
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", old, "--pcb-out", d.at("absent/out.kicad_pcb")}).code == kExitError);
+    CHECK(cli({"--pcb-in", target, "--reuse-layout", old, "--place-report", d.at("absent/out.json")}).code == kExitError);
+
+    const auto previous = read_file(placed);
+    auto text = read_file(target);
+    text.insert(text.find("(at 90 35)"), "(locked yes) ");
+    const auto bad = d.file("locked.kicad_pcb", text);
+    const auto failure = cli({"--pcb-in", bad, "--reuse-layout", old, "--pcb-out", placed, "--place-report", report});
+    CHECK(failure.code == kExitError);
+    CHECK_THAT(failure.err, ContainsSubstring("TP1"));
+    CHECK_THAT(read_file(report), ContainsSubstring(R"("ok":false)"));
+    CHECK(read_file(placed) == previous);
+}
 
 TEST_CASE("cli: item 49 --place, --floorplan, --place-rounds, --place-report", "[cli][place]") {
     TempDir d;
