@@ -647,10 +647,8 @@ private:
         if (static_cast<double>(f) > gap) f = std::nextafter(f, -std::numeric_limits<float>::infinity());
         if (f < near_gap_[i]) near_gap_[i] = f;
     }
-    // The smallest radius any obstacle was rasterised at. When it is at least m (half a cell's
-    // diagonal) every obstacle marks a cell wherever it is, and an edge whose two ends have
-    // their padded disks entirely free cannot fail the exact check (free_skip_; see
-    // docs/ARCHITECTURE.md for what that rests on).
+    // The minimum static radius must exceed 5m/4 for the free disk test.
+    // See the proof for axis and diagonal edges in docs/ARCHITECTURE.md.
     double min_static_r_ = std::numeric_limits<double>::infinity();
     bool free_skip_ = false;
     mutable std::vector<ExactClass> exact_classes_;

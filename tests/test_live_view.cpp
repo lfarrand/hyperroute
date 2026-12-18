@@ -501,72 +501,71 @@ TEST_CASE("live_view: blocks DNS rebinding Host, cross-origin Origin, and unauth
     server.stop();
 }
 
-TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and responsive shutdown",
-          "[live_view]") {
-    Board board = read_dsn(crossing_board_dsn());
-    LiveViewServer server;
+TEST_CASE("live_view: enforces the absolute Slowloris deadline despite partial data", "[live_view]") {
+    std::atomic<int> elapsed_ms{0};
+    LiveViewServer server([&]() {
+        return std::chrono::steady_clock::time_point{} + std::chrono::milliseconds(elapsed_ms.load());
+    });
     server.set_client_timeout_ms(160);
-    REQUIRE(server.start(board, 0));
+    REQUIRE(server.start(read_dsn(crossing_board_dsn()), 0));
     const int port = server.port();
-
-    // 1. Slowloris client trickling 1 byte every 25 ms must be terminated by the absolute deadline.
-    {
-        ClientSock s = connect_loopback(port);
-        const std::string partial = "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Slow: ";
-        const auto t0 = std::chrono::steady_clock::now();
-        for (char c : partial) {
-            fd_set rfds;
-            FD_ZERO(&rfds);
-            FD_SET(s, &rfds);
-            timeval tv{0, 25000};
+    ClientSock s = connect_loopback(port);
+    auto readable = [s](long seconds) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(s, &rfds);
+        timeval tv{seconds, 0};
 #ifdef _WIN32
-            const int ready = ::select(0, &rfds, nullptr, nullptr, &tv);
+        return ::select(0, &rfds, nullptr, nullptr, &tv);
 #else
-            const int ready = ::select(s + 1, &rfds, nullptr, nullptr, &tv);
+        return ::select(s + 1, &rfds, nullptr, nullptr, &tv);
 #endif
-            if (ready > 0) break;  // Server already responded (408) or closed; read response now.
-#ifdef _WIN32
-            const int n = ::send(s, &c, 1, 0);
-#else
-            const ssize_t n = ::send(s, &c, 1, 0);
-#endif
-            if (n <= 0) break;
-            if (std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(2000)) break;
-        }
-        std::string resp;
-        char buf[1024];
-        for (;;) {
-#ifdef _WIN32
-            const int n = ::recv(s, buf, static_cast<int>(sizeof(buf)), 0);
-#else
-            const ssize_t n = ::recv(s, buf, sizeof(buf), 0);
-#endif
-            if (n <= 0) break;
-            resp.append(buf, static_cast<std::size_t>(n));
-        }
-        const auto elapsed_ms =
-            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-        close_client_sock(s);
-        CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 408 Request Timeout"));
-        CHECK(elapsed_ms < 3000);
+    };
+    // Each complete request lets the server process the partial request before the next clock change.
+    for (int ms : {0, 80, 159}) {
+        elapsed_ms.store(ms);
+        const char c = ms == 0 ? 'G' : (ms == 80 ? 'E' : 'T');
+        REQUIRE(::send(s, &c, 1, 0) == 1);
+        REQUIRE_THAT(loopback_http(port, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
+                     ContainsSubstring("HTTP/1.1 200 OK"));
+        REQUIRE(readable(0) == 0);
     }
+    // The real clock only limits the wait if the server fails to send a response.
+    elapsed_ms.store(160);
+    std::string resp;
+    char buf[1024];
+    while (resp.find("\r\n") == std::string::npos && readable(5) == 1) {
+        const auto n = ::recv(s, buf, sizeof(buf), 0);
+        if (n <= 0) break;
+        resp.append(buf, static_cast<std::size_t>(n));
+    }
+    close_client_sock(s);
+    CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 408 Request Timeout"));
 
     // Server remains healthy immediately after evicting the Slowloris client.
     CHECK_THAT(loopback_http(port, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
                ContainsSubstring("HTTP/1.1 200 OK"));
+}
 
-    // 2. Oversized header block (> 16 KiB without terminator) is rejected with 431.
+TEST_CASE("live_view: enforces the header cap and stops with open clients", "[live_view]") {
+    Board board = read_dsn(crossing_board_dsn());
+    LiveViewServer server;
+    server.set_client_timeout_ms(5000);
+    REQUIRE(server.start(board, 0));
+    const int port = server.port();
+
+    // The server rejects a header larger than 16 KiB without a terminator.
     {
         const std::string huge = "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Pad: " + std::string(17000, 'A');
         const std::string resp = loopback_http(port, huge);
         CHECK_THAT(resp, ContainsSubstring("HTTP/1.1 431"));
     }
 
-    // 3. Shutdown interrupts an idle open client promptly without waiting for the 5000 ms timeout.
+    // A second response confirms that the server accepted the idle socket.
     {
-        server.set_client_timeout_ms(5000);
         ClientSock idle = connect_loopback(port);
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        REQUIRE_THAT(loopback_http(port, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
+                     ContainsSubstring("HTTP/1.1 200 OK"));
         const auto t0 = std::chrono::steady_clock::now();
         server.stop();
         const auto stop_ms =
@@ -575,22 +574,15 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
         CHECK(stop_ms < 3000);
     }
 
-    // 4. Multiplexing: an idle/slow client holding a connection open (5000 ms budget) must never block
-    //    concurrent state polls or POST /api/stop from completing promptly.
+    // An incomplete request must not block a state request or a stop request.
     {
-        server.set_client_timeout_ms(5000);
         REQUIRE(server.start(board, 0));
         const int mport = server.port();
         const std::string mtok = server.stop_token();
 
         ClientSock idle = connect_loopback(mport);
         const char partial_byte = 'G';
-#ifdef _WIN32
         REQUIRE(::send(idle, &partial_byte, 1, 0) == 1);
-#else
-        REQUIRE(::send(idle, &partial_byte, 1, 0) == 1);
-#endif
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
 
         const auto t0 = std::chrono::steady_clock::now();
         const std::string r_state = loopback_http(mport, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
@@ -607,7 +599,7 @@ TEST_CASE("live_view: enforces hard Slowloris request deadline, header cap, and 
         server.stop();
     }
 
-    // 5. Non-blocking listener socket: rapid aborted connections (RST) never block accept() or stop().
+    // A reset must not block accept() or stop().
     {
         REQUIRE(server.start(board, 0));
         const int aport = server.port();

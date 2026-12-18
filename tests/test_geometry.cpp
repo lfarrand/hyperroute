@@ -6,6 +6,7 @@
 #include "kr/geometry.hpp"
 
 #include <algorithm>
+#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -203,13 +204,127 @@ TEST_CASE("segments_intersect: two segments on one line, far apart, do not inter
     CHECK(dist_segment_shape(a, b, Shape::capsule(c, d, 100.0)) == Approx(gap - 100.0).epsilon(1e-9));
 }
 
-TEST_CASE("segments_intersect: never an intersection between segments whose boxes are apart", "[geometry]") {
+TEST_CASE("Extreme parallel and crossing segments keep their gaps in all eight orders", "[geometry]") {
+    auto check = [](Vec2 a, Vec2 b, Vec2 c, Vec2 d, double gap) {
+        for (int order = 0; order < 8; ++order) {
+            CAPTURE(order, gap);
+            Vec2 p = a, q = b, r = c, s = d;
+            if (order & 1) std::swap(p, q);
+            if (order & 2) std::swap(r, s);
+            if (order & 4) {
+                std::swap(p, r);
+                std::swap(q, s);
+            }
+            std::fenv_t saved;
+            REQUIRE(std::feholdexcept(&saved) == 0);
+            const bool hit = segments_intersect(p, q, r, s);
+            const double distance = dist_segment_segment(p, q, r, s);
+            const int exceptions = std::fetestexcept(FE_INVALID | FE_OVERFLOW);
+            REQUIRE(std::fesetenv(&saved) == 0);
+            CHECK(exceptions == 0);
+            CHECK(hit == (gap == 0));
+            CHECK(distance == Approx(gap).epsilon(1e-13));
+        }
+    };
+    for (double h : {1e6, 1e150, 0x1p500, 1e155, 1e308, std::numeric_limits<double>::max()}) {
+        CAPTURE(h);
+        // The lines 2y - x = 0 and 2y - x = h have a common projection.
+        // At the two largest scales, even the difference between the x coordinates overflows.
+        check({-h, -h / 2}, {h, h / 2}, {-h, 0}, {h, h}, h / std::sqrt(5.0));
+        check({-h, -h / 2}, {h, h / 2}, {-h, h / 2}, {h, -h / 2}, 0);
+    }
+    // Only the products overflow here. The original differences are finite.
+    constexpr double h = 1e308;
+    check({0, 0}, {h, h}, {0, h / 2}, {h, 1.5 * h}, h / std::sqrt(8.0));
+}
+
+TEST_CASE("dist_point_segment keeps the projection finite at extreme coordinates", "[geometry]") {
+    for (double x : {1e155, 1e308}) {
+        CAPTURE(x);
+        const Vec2 a{-x, 0}, b{x, 0};
+        CHECK(dist_point_segment({0, x}, a, b) == x);
+        CHECK(dist_point_segment({0, 3}, b, a) == 3);
+        CHECK(dist_point_segment({x, 0}, a, {0, 0}) == x);
+        CHECK(dist_point_segment({0, 0}, b, b) == x);
+        CHECK(dist_point_segment({0, 0}, {-x, -x}, {x, x}) == 0);
+    }
+    // The numerator alone can overflow for a distant point and a shorter segment.
+    CHECK(dist_point_segment({1e155, -1e155}, {0, 0}, {5e153, 5e153}) == Approx(std::sqrt(2.0) * 1e155));
+}
+
+TEST_CASE("A large common coordinate preserves the distance to a short segment", "[geometry]") {
+    constexpr double offset = 1e308;
+    constexpr double length = 1e-5;
+    const Vec2 a{offset, 0}, b{offset, length}, p{offset, length / 4};
+    CHECK(dist_point_segment(p, a, b) == 0);
+    CHECK(dist_point_segment(p, b, a) == 0);
+    CHECK(dist_point_segment(b, a, b) == 0);
+    CHECK(dist_point_segment({offset, 2 * length}, a, b) == Approx(length));
+    CHECK(dist_point_segment({length / 4, -offset}, {length, -offset}, {0, -offset}) == 0);
+}
+
+TEST_CASE("A long diagonal preserves distances near its small endpoint in either order", "[geometry]") {
+    for (double x : {1e155, 1e308}) {
+        Vec2 a{x, x}, b{3, 3};
+        for (int order : {0, 1}) {
+            CAPTURE(x, order);
+            CHECK(dist_point_segment({3, 3}, a, b) == 0);
+            CHECK(dist_point_segment({0, 0}, a, b) == Approx(std::sqrt(18.0)));
+            CHECK(dist_point_segment({4, 3}, a, b) == Approx(std::sqrt(0.5)));
+            std::swap(a, b);
+        }
+    }
+}
+
+TEST_CASE("Extreme diagonals retain the perpendicular gap inside the segment", "[geometry]") {
+    auto check = [](Vec2 p, Vec2 a, Vec2 b, double gap) {
+        CHECK(dist_point_segment(p, a, b) == Approx(gap));
+        CHECK(dist_point_segment(p, b, a) == Approx(gap));
+    };
+    for (double h : {1e17, std::nextafter(1e140, 0.0), 1e140, 1e150, 1e155, 1e308}) {
+        CAPTURE(h);
+        check({3, 3}, {-h, -h}, {h, h}, 0);
+        check({4, 3}, {-h, -h}, {h, h}, std::sqrt(0.5));
+        // The line x + 2y = 0 crosses the origin at 8/9 of the span.
+        check({2, -1}, {-h, h / 2}, {h / 8, -h / 16}, 0);
+        check({4, 3}, {-h, h / 2}, {h / 8, -h / 16}, 10 / std::sqrt(5.0));
+
+        // All three points can also be close to one large offset.
+        const double u = std::nextafter(h, std::numeric_limits<double>::infinity()) - h;
+        check({h + u, h + u}, {h, h}, {h + 4 * u, h + 2 * u}, u / std::sqrt(5.0));
+    }
+}
+
+TEST_CASE("The clearance check keeps small gaps on long diagonals", "[geometry]") {
+    const Shape on = Shape::circle({3, 3}, 1);
+    const Shape off = Shape::circle({3, -3}, 1);
+    for (double h : {1e17, std::nextafter(1e140, 0.0), 1e140, 1e150, 1e155, 1e308}) {
+        Vec2 a{-h, -h}, b{h, h};
+        for (int order : {0, 1}) {
+            CAPTURE(h, order);
+            CHECK(dist_segment_shape(a, b, on) == 0);
+            CHECK(segment_closer_than(a, b, on, 1));
+            const double gap = dist_segment_shape(a, b, off);
+            CHECK(gap == Approx(std::sqrt(18.0) - 1));
+            CHECK_FALSE(segment_closer_than(a, b, off, gap));
+            CHECK(segment_closer_than(a, b, off, gap + kZeroGap));
+            std::swap(a, b);
+        }
+    }
+}
+
+TEST_CASE("point_in_shape includes the exact boundary and excludes a positive gap", "[geometry]") {
+    for (const Shape& s : {Shape::circle({0, 0}, 1), Shape::capsule({-1, 0}, {0, 0}, 1),
+                           Shape::rect(-1, -1, 1, 1)}) {
+        CHECK(point_in_shape({1, 0}, s));
+        CHECK_FALSE(point_in_shape({1 + kZeroGap / 2, 0}, s));
+    }
+}
+
+TEST_CASE("segments_intersect agrees in all eight orders and rejects disjoint boxes", "[geometry]") {
     // A fixed pseudo-random walk over grid-like and arbitrary segments, with ends nudged on to
     // and just off the other segment's line: an intersection needs boxes within the tolerance,
-    // and then the distance is 0. (Not asserted: that the answer is the same for every order of
-    // the arguments. At the edge of orient's tolerance it is not, since the tolerance is scaled
-    // from the first point given; this walk meets such a pair. The order-dependent answers are
-    // counted below so that a change to them is seen.)
+    // and then the distance is 0. The walk includes a pair at the limit of the orientation tolerance.
     uint64_t s = 0x9e3779b97f4a7c15ull;
     auto next = [&s]() {
         s ^= s << 13; s ^= s >> 7; s ^= s << 17;
@@ -217,7 +332,7 @@ TEST_CASE("segments_intersect: never an intersection between segments whose boxe
     };
     auto unit = [&]() { return static_cast<double>(next() >> 11) / 9007199254740992.0; };  // [0, 1)
     const double eps[] = {0.0, 1e-13, 9e-10, 1e-9, 1.1e-9, 1e-6};
-    int hits = 0, misses = 0, order_dependent = 0;
+    int hits = 0, misses = 0;
     for (int k = 0; k < 200000; ++k) {
         const double scale = (k % 3 == 0) ? 1.0 : (k % 3 == 1 ? 100.0 : 3e5);
         auto pt = [&]() {
@@ -230,8 +345,14 @@ TEST_CASE("segments_intersect: never an intersection between segments whose boxe
             c = {a.x + t * (b.x - a.x) + e, a.y + t * (b.y - a.y) - e};
         }
         const bool r = segments_intersect(a, b, c, d);
-        if (segments_intersect(b, a, c, d) != r || segments_intersect(a, b, d, c) != r || segments_intersect(c, d, a, b) != r)
-            ++order_dependent;
+        CAPTURE(k);
+        REQUIRE(segments_intersect(b, a, c, d) == r);
+        REQUIRE(segments_intersect(a, b, d, c) == r);
+        REQUIRE(segments_intersect(b, a, d, c) == r);
+        REQUIRE(segments_intersect(c, d, a, b) == r);
+        REQUIRE(segments_intersect(c, d, b, a) == r);
+        REQUIRE(segments_intersect(d, c, a, b) == r);
+        REQUIRE(segments_intersect(d, c, b, a) == r);
         if (r) {
             ++hits;
             const double gx = std::max({std::min(c.x, d.x) - std::max(a.x, b.x), std::min(a.x, b.x) - std::max(c.x, d.x), 0.0});
@@ -246,8 +367,6 @@ TEST_CASE("segments_intersect: never an intersection between segments whose boxe
     }
     CHECK(hits > 1000);    // the walk reaches both answers
     CHECK(misses > 1000);
-    INFO("pairs whose answer depends on the order of the arguments: " << order_dependent);
-    CHECK(order_dependent < 200);  // under one in a thousand, all at the tolerance's edge
 }
 
 TEST_CASE("a shape at an absurd coordinate is still found by the distance functions", "[geometry]") {
