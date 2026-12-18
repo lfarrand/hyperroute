@@ -7,6 +7,7 @@ add_executable(kr_tests
   test_dru_rules.cpp
   test_dru_router.cpp
   test_placement_io.cpp
+  test_placement_reuse.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_pair_tuner.cpp
@@ -17,6 +18,7 @@ add_executable(kr_tests
   test_length_match.cpp
   test_board_audit.cpp
   test_audit_report.cpp
+  test_net_bounds.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
