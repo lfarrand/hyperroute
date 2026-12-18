@@ -17,6 +17,7 @@
 #include <iomanip>
 #include <random>
 #include <sstream>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -328,7 +329,10 @@ std::string http_response(int status, const char* reason, const char* content_ty
 
 }  // namespace
 
-LiveViewServer::LiveViewServer() : stop_token_(generate_token()) {}
+LiveViewServer::LiveViewServer() : LiveViewServer(ClientClock{}) {}
+
+LiveViewServer::LiveViewServer(ClientClock clock)
+    : stop_token_(generate_token()), client_now_(clock ? std::move(clock) : std::chrono::steady_clock::now) {}
 
 LiveViewServer::~LiveViewServer() { stop(); }
 
@@ -878,7 +882,7 @@ void LiveViewServer::serve_loop() {
         c.resp_sent = 0;
         c.writing = true;
         c.served_done_state = done_state;
-        const auto now = std::chrono::steady_clock::now();
+        const auto now = client_now_();
         c.deadline = std::max(c.deadline, now + std::chrono::milliseconds(std::min(budget_ms, 500)));
     };
 
@@ -915,7 +919,7 @@ void LiveViewServer::serve_loop() {
         }
 
         const int rc = poll_many(pfds, kPollTimeoutMs);
-        const auto now = std::chrono::steady_clock::now();
+        const auto now = client_now_();
 
         // 1. Accept any ready incoming connections (non-blocking) up to kMaxClients.
         if (rc > 0 && watch_listener && (pfds[0].revents & kPollRead)) {
