@@ -28,6 +28,7 @@ add_library(kr_core STATIC
   src/sexpr.cpp
   src/geometry.cpp
   src/board.cpp
+  src/pour_cost.cpp
   src/via_spans.cpp
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
@@ -78,6 +79,7 @@ add_library(kr_core STATIC
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
+  src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
   src/checkpoint.cpp

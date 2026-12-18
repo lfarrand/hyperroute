@@ -745,6 +745,8 @@ class Table(unittest.TestCase):
                 return 1, "", "Traceback: boom"
             row = {"board": board, "route_seconds": 1.5, "score": kr.score(10, 2), "new_violations": [],
                    "copper": {"vias": 1, "track_mm": 3.0}, "timed_out": False}
+            if router == "build/hyperroute":
+                row["router"] = {"clearance_min_ratio": 1.005, "tight_segment_share": 0.0}
             return 0, "noise\n" + json.dumps(row) + "\n", ""
 
         saved_rt, saved_argv = bench.run_tree, sys.argv
@@ -759,6 +761,10 @@ class Table(unittest.TestCase):
                 rows = json.load(open(js))
                 self.assertEqual(len(rows), 9)
                 self.assertEqual([r["label"] for r in rows[:3]], ["hyperroute", "fr", "ar"])
+                self.assertEqual(rows[0]["clearance_min_ratio"], 1.005)
+                self.assertEqual(rows[0]["tight_segment_share"], 0.0)
+                self.assertNotIn("clearance_min_ratio", rows[1])
+                self.assertNotIn("tight_segment_share", rows[3])
                 self.assertEqual(rows[3]["error"], "timeout")
                 self.assertEqual(rows[3]["label"], "hyperroute")
                 self.assertEqual(rows[3]["route_seconds"], 960)
@@ -6010,6 +6016,15 @@ class HiddenRunner(unittest.TestCase):
 
 
 class CopperAuditHistory(unittest.TestCase):
+    def test_clearance_ratios_keep_precision_and_missing_values(self):
+        row = {"board": "sample", "score": kr.score(1, 0), "route_seconds": 1, "new_violations": []}
+        self.assertNotIn("clearance_min_ratio", bh.condense(row))
+        for minimum, share in [(1.000123456, 1 / 3), (None, None)]:
+            row["router"] = {"clearance_min_ratio": minimum, "tight_segment_share": share}
+            record = bh.condense(row)
+            self.assertEqual(record["clearance_min_ratio"], minimum)
+            self.assertEqual(record["tight_segment_share"], share)
+
     def test_condense_and_quality_table(self):
         row = {
             "board": "interf_u",

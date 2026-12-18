@@ -129,6 +129,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--repair-hygiene` | off | Apply safe deterministic hygiene repairs (orphan stub and dangling via pruning) gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
 | `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
+| `--pour-layer-cost` | off | Set the track cost multiplier to 3 on inner layers with at least 80% pour cover. Manual `--layer-cost` values take priority. With `--report`, a change in cost can cause a second route to measure the effect. |
 | `--net-layers SPEC` | | Restrict matching nets or net classes to listed copper layers `PATTERN:L1,L2,...` (repeatable, e.g. `CLK*:F.Cu,B.Cu` or `class:RF:F.Cu`). Enforced during search and verification. |
 | `--keep-away SPEC` | | Symmetric pairwise hard and optional soft keep-away rule `GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]` (repeatable, e.g. `class:HV:class:LV:1.5` or `net:SW:net:FB:0.8:2.5:15.0`). Hard `MM` tightens exact pair clearance; soft `SOFT_MM:PENALTY` adds a deterministic A* proximity penalty without rejecting legal paths. |
 | `--no-neckdown-classes LIST` | | Comma-separated net-class globs forbidden from track neckdown or width narrowing (repeatable, e.g. `RF*,HV`), respected by both normal routing and `--fab-tier` recovery. |
@@ -241,6 +242,17 @@ board joined is complete and exits `0`. It is never silent: the summary says `ro
 connections (40 off the board, not counted: 44 pads not wholly inside the outline)`, each pad
 has a note, and the report has `connections_off_board` and `off_board_pads` (the pad, its net
 and why). A board with no outline has no pad off it.
+
+The route stage of a `--plan` file accepts an optional `clearance_scale` in `params`.
+The factor must be finite and at least 1. For example, 1.5 increases a 200 µm net rule to
+300 µm for that stage. The increase stops at 500 µm. Larger rules stay in force.
+Omit the key to use the original clearance.
+
+The routing report (`--report`) compares each new track segment with foreign copper on the same layer.
+For each pair, it divides the gap between copper edges by the applicable positive clearance rule.
+`clearance_min_ratio` is the smallest of these ratios.
+`tight_segment_share` is the fraction of applicable segments with a ratio of 1.10 or less.
+Both values have no units. Both are `null` if no pair qualifies.
 
 If a net in the DSN names a pin that no placed part has, the rest of the board is still routed
 and the session written, and the run says so every time: a line after the summary
