@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0030`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0031`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -8177,7 +8177,14 @@ KiCad confirmed 16 more connections on coldfire and 123 more on video. Both boar
 
 On video the option closed 11 signal connections. C10 had already closed `/TVG7` in the control run.
 The option left one new open connection on `/X_IRQ` at pad 11 of U24.
-The power net counts and the new signal open need review. The benchmark records remain open.
+
+**2026-12-18.** The [repeat on main at `a0cdbaf7`](../bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md)
+matched all 29 item 99 sessions with the option off and on. The standard runs strip pours.
+KiCad confirmed 6,745 of 7,523 connections and zero new DRC violations in `pc/0031`
+and `krt-boards/0024`. The four sessions with pours matched the 17 December checks.
+Keep the option off by default. Find how to keep `/X_IRQ` connected and explain why
+KiCad reports more open power connections than the router with the option on.
+The difference is nine on coldfire and 13 on video.
 
 **Why.** Copperhead measures the pour cover of each inner layer (`src/routing-engine/specctra-helper.py`: `poured_inner_layers`, `add_layer_costs` at `f6a29b36`; `docs/src/content/docs/reference/routing-survey.md`). A layer with `>= 80%` pour cover gets a track cost of `3`, cutting HackRF One's inner-layer route share from `64%` to `1%`. HyperRoute applies plane discipline only to planes created by `--auto-planes` or `--plane`; `--layer-cost` is manual and `--obstacle-zones` is a hard block.
 
