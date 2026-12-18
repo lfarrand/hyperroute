@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**Revised 2026-12-18 after the item 91 and 98 checks.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 84 done, 7 in progress, 91 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. The original-rule checks on relaxed fabrication settings can proceed independently.
+**Revised 2026-12-18 after the item 173 and 98 checks.** The [PR review](#6-what-the-plan-rests-on-and-what-was-not-checked) adds Phase X, items **172 to 183**. The plan has **183 items, 85 done, 7 in progress, 90 open and 1 blocked**. [Item 172](#172-reconcile-the-missing-3v3-layer-transition-on-glasgow) keeps the Glasgow track on the tree. Item 173 checks the original rules for all 29 boards at each fabrication tier.
 
 **Revised 2026-12-17 after #265.** [PR #261](https://github.com/lfarrand/hyperroute/pull/261) closed item 88. At that point 79 of 171 items were done, 6 in progress, 85 open and 1 blocked.
 
@@ -1184,7 +1184,7 @@ item's work can be done on a cloud machine.
 | 170 | Locate each fabrication finding on the board | CI, PC | board_audit, audit_report, HTML, tests | 71, 158, 159 | open |
 | 171 | Replay preview, cancellation and undo sequences | CI, PC | IPC preview, plugin tests | 63, 86 | open |
 | 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | Router clean-up, SES, connectivity, tests | 50, 52, 86 | done 2026-12-17 |
-| 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | open |
+| 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | done 2026-12-17 |
 | 174 | Run native stages from a saved routing plan | CI, PC | routing_plan, CLI, pair routing, matching, audit | 57, 60, 69, 71, 72 | open |
 | 175 | Check inferred regions against labels and draw the floorplan | CI, PC | region_infer, placer, CLI, fixtures | 47 | open |
 | 176 | Qualify the part-data cache in real runs | CI, PC | part_data, part_data_fetch, CLI, placement | 43, 91 | open |
@@ -1249,9 +1249,9 @@ than a wave has items, take them in the order the wave lists them.
    Item 147 needs 107 and 167. Item 168 needs 163 and all three readers. Item 169 follows 152 and
    153. Item 170 follows 158 and 159. Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
-    **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**.
-    Start 173–176, 180 and 181 independently. Item 177 needs 5 and 176.
-    Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 173 and 174.
+    **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**.
+    Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176.
+    Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174.
     Item 183 uses the current pad ledger from 127.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
@@ -1377,7 +1377,6 @@ flowchart LR
     i171["171 Preview and undo sequences"]
   end
   subgraph followups [Lane: PR follow-ups]
-    i173["173 Original rules and fab tiers"]
     i174["174 Native plan stages"]
     i175["175 Region labels and SVG"]
     i176["176 Part cache validation"]
@@ -1444,10 +1443,11 @@ flowchart LR
   i150 --> i179
   i177 --> i179
   i178 --> i179
-  i173 --> i182
   i174 --> i182
   i127 --> i183
 ```
+
+**2026-12-18, items 91 and 173.** Items 176 and 181 can start. Only item 174 still blocks item 182.
 
 **2026-12-17, Phase X.** Twelve new items and 14 new arrows bring the graph to 104 unfinished items and 55 arrows. Five new items can start independently.
 
@@ -1551,7 +1551,7 @@ item 27.
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, a third part-data source, two fabrication checks, and three small command-line and repository practices |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **163**, **164**, **165**, **166**, **167**, **168**, **169**, **170**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
-| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **173**, **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Check rule disclosures first. Coordinate shared CLI and report edits. |
+| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Coordinate shared CLI and report edits. |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
 exactly the items the graph draws in its subgraphs other than "Later", grouped as the graph groups
@@ -1596,7 +1596,7 @@ The longest chains, which set how soon each gap can close:
 - The research round (Phase U, items 127–149): 127, then 128 and 131; 82, then 130; 134, then 135; 138, then 139; 148, then 149; 107 and 167, then 147; 20 and 7, then 137; 136, then 162 (decision 42). Fifteen Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): 150, then 151; 153, then 154; 152 and 153, then 155. The other nine wait for nothing.
 - Board inputs and review (Phase W). Start 163, 164 and 171 independently. From 164 branch to 165, 166 and 167, then combine all three with 163 for 168. Items 152 and 153 enable 169. Items 158 and 159 enable 170.
-- PR follow-ups (Phase X). The current and placement checks meet at 179. The evidence paths are 91 → 176 → 177 with item 5, and 175 → 178. Item 89 is complete. Item 179 also needs 17 and 150. The optional modes in 182 need 91, 173 and 174.
+- PR follow-ups (Phase X). The current and placement checks meet at 179. Item 177 needs 5 and 176. Item 178 needs 175. Items 89 and 91 are complete. Item 179 also needs 17 and 150. The optional modes in 182 still need 174.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -9501,7 +9501,22 @@ via that misses one layer. Check each result with `copper_connected()` and KiCad
 
 ### 173. Check disclosed fab tiers against the original board rules
 
-**Status:** open
+**Status:** done 2026-12-17
+
+**17 December 2026.** [PR #268](https://github.com/lfarrand/hyperroute/pull/268)
+separates the internal checks from native KiCad DRC. In the trial with the #263 router,
+the standard tier connected all 1,458 connections on `video`.
+KiCad reported 250 new error entries with 241 distinct signatures.
+The [tier checks](../bench/sweeps/2026-12-17_fab-tier-checks/README.md) cover
+29 boards under the strict rules and each of the three tiers. All 15 complete
+boards kept the same session under each tier. No tier gave an additional
+complete result that passed the original rules.
+
+The CLI, saved plan and audit share the internal checks. A tier request gives
+exit 3 for a rule failure or 2 until KiCad checks the result.
+The benchmark keeps separate results for native DRC and class width.
+The error list gives the affected nets and identifies each solder mask bridge
+as a rule breach.
 
 **Why.** [#263](https://github.com/lfarrand/hyperroute/pull/263) deliberately relaxed sizes on the
 11 incomplete KRT boards. Under the original rules `--fab-tier standard` added 2,678 DRC findings

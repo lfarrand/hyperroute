@@ -818,6 +818,13 @@ TEST_CASE("DRU router: disclosed --fab-tier recovery ladder vs --strict-sizes an
     CHECK(kr::verify_routes(b, r_hdi, hdi_opt).empty());
     // Under strict verifier, the escalated narrow route MUST be flagged!
     CHECK_FALSE(kr::verify_routes(b, r_hdi, strict_opt).empty());
+    const auto checks = kr::check_fab_rules(b, r_hdi, hdi_opt);
+    CHECK(checks.failed());
+    CHECK_FALSE(checks.original_findings.empty());
+    CHECK(checks.disclosed_findings.empty());
+    CHECK(checks.escalated_nets == r_hdi.escalated_nets);
+    CHECK(b.nets[n_tight].width == 250.0);
+    CHECK(b.nets[n_tight].clearance == 200.0);
 
     // 3. --no-neckdown-classes protects SIG class even under --fab-tier hdi!
     // Width MUST stay >= 250 um so it cannot squeeze through the 600 um channel (250 + 400 = 650 > 600)!
@@ -832,7 +839,7 @@ TEST_CASE("DRU router: disclosed --fab-tier recovery ladder vs --strict-sizes an
     }
 }
 
-TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board CompleteEscalated", "[dru_router][cli]") {
+TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board original rules", "[dru_router][cli]") {
     TempDir d("cli");
 
     // 1. CLI validation error checks for all 6 new flags.
@@ -953,6 +960,9 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board C
     d.write("tight.kicad_pro", pro);
     d.write("tight.kicad_dru", "(version 1)\n");
 
+    CHECK(std::get<0>(run({"--pcb-in", d.at("tight.kicad_pcb"), "--audit-board",
+                           "--fab-tier", "hdi"})) == kr::kExitUsage);
+
     const auto [code, stdout_s, stderr_s] = run({
         "--input", d.at("tight.dsn"),
         "--output", d.at("out.ses"),
@@ -961,6 +971,7 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board C
         "--report", d.at("report.json"),
         "--audit-board",
         "--audit-json", d.at("audit.json"),
+        "--report-html", d.at("audit.html"),
         "--only-nets", "N_TIGHT",
         "--net-layers", "N_TIGHT:F.Cu",
         "--fab-tier", "hdi",
@@ -968,7 +979,10 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board C
     });
     INFO("stdout: " << stdout_s);
     INFO("stderr: " << stderr_s);
-    CHECK(code == kr::kExitOk);
+    CHECK(code == kr::kExitDrcFailed);
+    CHECK_THAT(stderr_s, ContainsSubstring("original KiCad DRC unchecked"));
+    CHECK(d.read("tight.kicad_pro") == pro);
+    CHECK(d.read("tight.kicad_dru") == "(version 1)\n");
 
     const std::string rep_json = d.read("report.json");
     CHECK_THAT(rep_json, ContainsSubstring("\"used_fab_floor_escalation\": true"));
@@ -977,7 +991,39 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board C
     CHECK_THAT(rep_json, ContainsSubstring("\"escalation_report\":"));
 
     const std::string audit_json = d.read("audit.json");
-    CHECK_THAT(audit_json, ContainsSubstring("complete-escalated"));
+    CHECK_THAT(audit_json, ContainsSubstring("drc-failed"));
+    CHECK_THAT(d.read("audit.html"), ContainsSubstring("original_kicad_drc"));
+    CHECK_THAT(rep_json, ContainsSubstring("\"exit_code\": 3"));
+    CHECK_THAT(rep_json, ContainsSubstring("\"verdict\": \"drc-failed\""));
+    for (const auto& text : {audit_json, rep_json}) {
+        CHECK_THAT(text, ContainsSubstring("\"original_kicad_drc\": \"unchecked\""));
+        CHECK_THAT(text, ContainsSubstring("\"router_original_findings\": [\""));
+        CHECK_THAT(text, ContainsSubstring("\"router_disclosed_findings\": []"));
+        CHECK_THAT(text, ContainsSubstring("\"routing_rules\": \"disclosed\""));
+        CHECK_THAT(text, ContainsSubstring("\"escalated_nets\": [\"N_TIGHT\"]"));
+    }
+
+    CHECK(std::get<0>(run({"--save-plan", d.at("tier.json"), "--fab-tier", "hdi",
+                           "--no-neckdown-classes", "RF*"})) == kr::kExitOk);
+    CHECK_THAT(d.read("tier.json"), ContainsSubstring("\"fab_tier\": \"hdi\""));
+    CHECK_THAT(d.read("tier.json"), ContainsSubstring("RF*"));
+    const auto [audit_code, audit_out, audit_err] = run({
+        "--pcb-in", d.at("absent.kicad_pcb"), "--plan", d.at("tier.json"), "--audit-board"});
+    CHECK(audit_code == kr::kExitUsage);
+    CHECK_THAT(audit_err, ContainsSubstring("requires a routing input"));
+    CHECK(std::get<0>(run({"--plan", d.at("tier.json"), "--strict-sizes",
+                           "--save-plan", d.at("copy.json")})) == kr::kExitUsage);
+    const auto [plan_code, output, errors] = run({
+        "--input", d.at("tight.dsn"), "--output", d.at("plan.ses"), "--plan", d.at("tier.json"),
+        "--net-layers", "N_TIGHT:F.Cu", "--only-nets", "N_TIGHT", "--threads", "1",
+        "--plan-report", d.at("plan-report.json"), "--report", d.at("plan-route.json")});
+    INFO(output << errors);
+    CHECK(plan_code == kr::kExitDrcFailed);
+    const auto plan = d.read("plan-report.json");
+    CHECK_THAT(plan, ContainsSubstring("\"verdict\": \"drc-failed\""));
+    CHECK_THAT(plan, ContainsSubstring("\"exit_code\": 3"));
+    CHECK_THAT(plan, ContainsSubstring("\"escalated_nets\": [\"N_TIGHT\"]"));
+    CHECK_THAT(plan, ContainsSubstring("\"original_kicad_drc\": \"unchecked\""));
 }
 
 TEST_CASE("DRU router: bit-identical determinism across 1, 4, and 8 threads", "[dru_router]") {
@@ -1469,7 +1515,8 @@ TEST_CASE("DRU router: CLI policy flags end-to-end, Kelvin auto-load, and invali
             "--threads", "1",
         });
         INFO("tier=" << tier << " stdout=" << stdout_s << " stderr=" << stderr_s);
-        CHECK(code == kr::kExitOk);
+        CHECK(code == kr::kExitPartial);
+        CHECK_THAT(stderr_s, ContainsSubstring("original KiCad DRC unchecked"));
     }
 
     // 3. Exercise additional malformed --net-layers / --keep-away forms + malformed .kicad_dru error path.

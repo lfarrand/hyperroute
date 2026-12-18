@@ -28,6 +28,8 @@ other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a templat
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import codecs
+from collections import Counter
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
 import json
@@ -353,6 +355,8 @@ def copy_project_rules(board_path, dest_board_path):
     src_stem = os.path.splitext(board_path)[0]
     dst_stem = os.path.splitext(dest_board_path)[0]
     for ext in (".kicad_pro", ".kicad_dru"):
+        if same_file(src_stem + ext, dst_stem + ext):
+            raise SystemExit("refusing to overwrite source rules: " + src_stem + ext)
         _remove(dst_stem + ext)
         if os.path.exists(src_stem + ext):
             shutil.copyfile(src_stem + ext, dst_stem + ext)
@@ -1887,6 +1891,132 @@ def finish_routed_board(stripped, routed):
     copy_project_rules(stripped, routed)
 
 
+def same_project_rules(source, *copies):
+    """Check both the presence and the bytes of each companion file."""
+    for ext in (".kicad_pro", ".kicad_dru"):
+        paths = [Path(p).with_suffix(ext) for p in (source, *copies)]
+        original = paths[0].read_bytes() if paths[0].exists() else None
+        if any((p.read_bytes() if p.exists() else None) != original for p in paths[1:]):
+            return False
+    return True
+
+
+def selected_fab_changes(report):
+    """Ignore refused requests and the nets of a discarded pass."""
+    selected = {plain_net_name(n) for n in report["escalated_nets"]}
+    changes = {}
+    for entry in report.get("escalation_report", {}).get("entries", []):
+        name = plain_net_name(entry["net_name"])
+        if not entry["accepted"] or name not in selected:
+            continue
+        dims = {}
+        for dim in ("width", "clearance", "via_diameter", "via_drill"):
+            before = entry["original_" + dim + "_um"]
+            after = entry["effective_" + dim + "_um"]
+            if before != after:
+                dims[dim] = [before, after]
+        if dims:
+            changes[name] = dims
+    return changes
+
+
+def attribute_fab_error(violation, changes):
+    """A dimension match explains an error. It never removes the error."""
+    kind = violation["type"]
+    nets = sorted({plain_net_name(m[1]) for item in violation["items"]
+                   if (m := _ITEM_NET.search(item["description"]))})
+    related = [name for name in nets if name in changes]
+    dim = {"track_width": "width", "clearance": "clearance"}.get(kind)
+    actual = re.search(r"\bactual (\d+(?:\.\d+)?) mm\b", violation["description"])
+    matches = []
+    if dim and actual:
+        um = float(actual[1]) * 1000
+        # KiCad prints four decimal places in mm. Allow half of the last digit.
+        for name in related:
+            if dim in changes[name]:
+                before, after = changes[name][dim]
+                if after - 0.05 <= um < before and after < before:
+                    matches.append(name)
+    return {"type": kind, "description": violation["description"], "nets": nets,
+            "changed_nets": related, "dimension": dim, "matches": matches,
+            "cause": "disclosed-size" if matches else "rule-breach"}
+
+
+def fab_request(args, report=None):
+    """Use the last tier option, as the CLI does. A saved plan can supply the tier."""
+    for index in range(len(args) - 1, -1, -1):
+        if args[index] == "--fab-tier":
+            return (args[index + 1].lower() if index + 1 < len(args) else "") or "unknown"
+    if "--strict-sizes" in args:
+        return "none"
+    tier = (report or {}).get("rule_checks", {}).get("requested_tier")
+    if "--plan" in args:
+        return tier or "unknown"
+    return tier if tier != "none" else None
+
+
+def fab_exit(rows):
+    return max((r.get("fab_check", {}).get("exit_code", 0) for r in rows), default=0)
+
+
+def evaluate_fab_rules(row, tier, rules_match):
+    """Keep the CLI result separate from the result of the native check."""
+    report = row.get("router") or {}
+    checks = report.get("rule_checks", {})
+    result = {"requested_tier": tier, "original_kicad_drc": "unchecked",
+              "routing_rules": "unknown", "verdict": "incomplete", "exit_code": 2,
+              "changes_um": {}, "findings": [], "class_width_issues": row.get("class_width_issues")}
+    if (result["class_width_issues"] or row.get("router_exit") == 3 or report.get("verdict") == "drc-failed"
+            or checks.get("router_original_findings") or checks.get("router_disclosed_findings")):
+        result.update(verdict="drc-failed", exit_code=3)
+    disclosed = "escalated_nets" in report and "used_fab_floor_escalation" in report
+    if disclosed:
+        result["changes_um"] = selected_fab_changes(report)
+        result["routing_rules"] = "disclosed" if report["escalated_nets"] else "strict"
+    if not rules_match or "drc" not in row or "unrouted_baseline" not in row:
+        return result
+    for key in ("drc", "unrouted_baseline"):
+        path = row[key].get("report")
+        if not path or not Path(path).is_file():
+            return result
+        with open(path, encoding="utf-8") as f:
+            errors = json.load(f).get("violations")
+        if errors is None or [violation_signature(v) for v in errors] != row[key].get("signatures"):
+            return result
+        if key == "drc":
+            routed = errors
+    fresh = new_violations(row["drc"], row["unrouted_baseline"])
+    if row.get("new_violations") != fresh:
+        return result
+    result["original_kicad_drc"] = "failed" if fresh else "passed"
+    # Cancel the first occurrences, in the same order as new_violations().
+    remaining = Counter(row["unrouted_baseline"]["signatures"])
+    for violation in routed:
+        signature = violation_signature(violation)
+        if remaining[signature]:
+            remaining[signature] -= 1
+            continue
+        result["findings"].append(dict(attribute_fab_error(violation, result["changes_um"]), signature=signature))
+    # KiCad DRC does not check the class width. The project gate does.
+    if fresh:
+        result.update(verdict="drc-failed", exit_code=3)
+    elif (tier in ("none", "standard", "advanced", "hdi") and disclosed
+          and result["exit_code"] != 3 and result["class_width_issues"] == []
+          and bool(report["used_fab_floor_escalation"]) == bool(report["escalated_nets"])
+          and (tier != "none" or not report["escalated_nets"])
+          and checks.get("requested_tier", tier) == tier
+          and checks.get("routing_rules", result["routing_rules"]) == result["routing_rules"]
+          and checks.get("escalated_nets", report["escalated_nets"]) == report["escalated_nets"]
+          and report.get("escalation_report", {}).get("fab_tier", tier) == tier
+          and len(result["changes_um"]) == len(report["escalated_nets"])
+          and not row.get("error") and not row.get("timed_out") and row.get("router_exit") in (0, 2)
+          and not report.get("stopped_early") and not report.get("pins_not_found") and not report.get("connections_not_attempted")
+          and report.get("connections") is not None and report["connections"] == report.get("connections_routed")
+          and row.get("off_board", {}).get("router_agrees") is not False and row.get("score", {}).get("unconnected") == 0):
+        result.update(verdict="complete-escalated" if result["changes_um"] else "complete-clean", exit_code=0)
+    return result
+
+
 def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *, refill=None):
     # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
     # beyond routing. "export" loads the board, strips it and writes the DSN; "import" reads
@@ -1927,12 +2057,23 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=refill_baseline)
     stages["baseline_drc"] = round(time.perf_counter() - t_stage, 3)
     result["unrouted_baseline"] = baseline
-    # hyperroute: 2 = partial result. Other routers' exit codes vary; their session is the proof.
-    ok = code in (0, 2) if kind == "hyperroute" else (code == 0 or kind.startswith("template"))
+    # For a tier, keep the session after exit 3 so KiCad can identify the errors.
+    router_report = None
+    tier = None
+    if kind == "hyperroute":
+        if os.path.exists(report) and (code in (0, 2, 3) or timed_out):
+            with open(report) as f:
+                router_report = json.load(f)
+        tier = fab_request(router_args, router_report)
+        ok = code in (0, 2) or (tier is not None and code == 3)
+    else:
+        ok = code == 0 or kind.startswith("template")
     if timed_out:
         ok = True  # a router that keeps its best result on disk is scored with what it has
     if not ok or not session_usable(output):
         result["error"] = "timeout" if timed_out else f"router exited with {code}"
+        if tier:
+            result["fab_check"] = evaluate_fab_rules(dict(result, router=router_report), tier, False)
         return result
     t_stage = time.perf_counter()
     if kind == "template-pcb":
@@ -1946,10 +2087,6 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
-    router_report = None
-    if kind == "hyperroute" and os.path.exists(report):
-        with open(report) as f:
-            router_report = json.load(f)
     result["score"], result["off_board"] = scored(stripped, routed, refill_baseline, refill_routed, router_report)
     result["copper"] = copper_stats(routed)
     result["class_width_issues"] = class_width_issues(routed)
@@ -1971,6 +2108,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
             with open(gaps, "w", encoding="utf-8") as f:
                 json.dump(detail, f, indent=2)
             result.update(gap_report.summary(detail))
+    if tier:
+        result["fab_check"] = evaluate_fab_rules(result, tier, same_project_rules(board_path, stripped, routed))
     return result
 
 
@@ -2003,6 +2142,13 @@ def rescore(rows):
             continue
         r["score"], r["off_board"] = scored(stripped, routed, *replay_refill(r), report=r.get("router"))
         r["copper"] = copper_stats(routed)
+        # A new score cannot certify the original rules on the current board.
+        check = r.get("fab_check")
+        if check:
+            if check["original_kicad_drc"] == "passed":
+                check["original_kicad_drc"] = "unchecked"
+            if check["exit_code"] != 3:
+                check.update(verdict="incomplete", exit_code=2)
     return rows
 
 
@@ -2055,13 +2201,16 @@ def main(argv):
         with open(argv[2], "w", encoding="utf-8") as f:
             json.dump(rows[0] if single else rows, f, indent=2)
         print(json.dumps([{k: r.get(k) for k in ("board", "label", "score")} for r in rows]))
+        return fab_exit(rows)
     elif cmd == "off-board" and len(argv) == 3:
         print(json.dumps(connection_counts(argv[2])))
     elif cmd == "pads" and len(argv) == 3:
         print(json.dumps(pads(argv[2])))
     elif cmd == "run" and len(argv) >= 5:
         keep, timeout, extra = split_run_options(argv[5:])
-        print(json.dumps(run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)))
+        row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)
+        print(json.dumps(row))
+        return row.get("fab_check", {}).get("exit_code", 0)
     else:
         print(__doc__)
         return 2

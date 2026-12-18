@@ -413,6 +413,24 @@ struct EscalationReport {
 };
 
 // ---------------------------------------------------------------------------
+// Two internal checks of the same selected copper. Only the KiCad round trip
+// can establish whether the original project gained native DRC errors.
+struct FabRuleCheck {
+    FabTier requested = FabTier::None;
+    std::vector<std::string> escalated_nets;
+    std::string disclosure_json;
+    std::vector<std::string> original_findings;
+    std::vector<std::string> disclosed_findings;
+
+    std::optional<int> original_kicad_violations;
+    bool pending() const { return requested != FabTier::None && !original_kicad_violations; }
+    bool failed() const {
+        return !original_findings.empty() || !disclosed_findings.empty() || original_kicad_violations.value_or(0) != 0;
+    }
+    std::string to_json() const;
+};
+
+// ---------------------------------------------------------------------------
 // Engine configuration and compiled rule engine
 // ---------------------------------------------------------------------------
 
