@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -87,6 +88,14 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
 // Compute final-copper clean-up audit metrics on surviving routed copper (`opt` without extra
 // margin; the function applies `with_margin(opt)` for the close-run room check).
 CopperAudit audit_copper(const Board& b, const RouteResult& r, const RouterOptions& opt);
+
+struct ClearanceMetrics {
+    std::optional<double> clearance_min_ratio;
+    std::optional<double> tight_segment_share;
+};
+
+// Use the original copper rules and the final board. Exclude the router safety margins.
+ClearanceMetrics clearance_metrics(const Board& board, const RouteResult& result, const RouterOptions& opt);
 
 // verify_routes() with options that already include the safety margin.
 std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt);

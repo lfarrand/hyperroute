@@ -243,6 +243,17 @@ connections (40 off the board, not counted: 44 pads not wholly inside the outlin
 has a note, and the report has `connections_off_board` and `off_board_pads` (the pad, its net
 and why). A board with no outline has no pad off it.
 
+The route stage of a `--plan` file accepts an optional `clearance_scale` in `params`.
+The factor must be finite and at least 1. For example, 1.5 increases a 200 µm net rule to
+300 µm for that stage. The increase stops at 500 µm. Larger rules stay in force.
+Omit the key to use the original clearance.
+
+The routing report (`--report`) compares each new track segment with foreign copper on the same layer.
+For each pair, it divides the gap between copper edges by the applicable positive clearance rule.
+`clearance_min_ratio` is the smallest of these ratios.
+`tight_segment_share` is the fraction of applicable segments with a ratio of 1.10 or less.
+Both values have no units. Both are `null` if no pair qualifies.
+
 If a net in the DSN names a pin that no placed part has, the rest of the board is still routed
 and the session written, and the run says so every time: a line after the summary
 (`1 more connection not attempted: 1 pin in the DSN not found`), a `pin not found: net ...: pin

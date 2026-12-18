@@ -4424,6 +4424,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
         if (res.power_planes.enabled)
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
+        const auto clearance = detail::clearance_metrics(board, res, opt);
+        const auto old_precision = r.precision(17);
+        r << ",\n  \"clearance_min_ratio\": ";
+        if (clearance.clearance_min_ratio) r << *clearance.clearance_min_ratio;
+        else r << "null";
+        r << ",\n  \"tight_segment_share\": ";
+        if (clearance.tight_segment_share) r << *clearance.tight_segment_share;
+        else r << "null";
+        r.precision(old_precision);
         if (res.current_sizing.enabled)
             r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
         if (res.escape_lanes.enabled)

@@ -407,6 +407,51 @@ kept and listed in the report's `existing_violations`: move the track or the par
 KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
 100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
 
+## Copper clearance
+
+To try a larger gap first, use a plan such as this one with `--plan`.
+
+```json
+{
+  "schema_version": 1,
+  "stages": [
+    {"stage": "route", "id": "wide", "params": {"clearance_scale": 1.5}},
+    {"stage": "route", "id": "finish"},
+    {"stage": "verify"}
+  ]
+}
+```
+
+The first stage multiplies the larger of the net clearance and the board minimum by 1.5.
+The target stops at 500 µm unless the original rule exceeds 500 µm.
+A 400 µm rule thus becomes 500 µm. A 600 µm rule stays at 600 µm.
+The router keeps the pad and custom rule floors and adds the usual safety margins.
+The second stage keeps the accepted copper and tries the remaining connections at the original clearance.
+
+The scale must be a finite number of 1 or more. A value of 1 gives the same route as an absent key.
+The plan parser rejects an unknown key. In a plugin plan, the key belongs in the `options` of the `route` stage.
+
+The routing report from `--report` gives two ratios without units.
+The report uses the final route in memory before the writer rounds the session coordinates.
+Near the 1.10 limit, the rounded coordinates can give a different result.
+
+- `clearance_min_ratio` is the minimum of the gap divided by the applicable clearance for each pair.
+  A gap of 210 µm with a 200 µm rule gives 1.05.
+- `tight_segment_share` counts the segments with at least one ratio of 1.10 or less.
+  It divides this count by the number of applicable segments. Each segment counts once, regardless of length.
+
+Each pair contains a new track segment and foreign copper on the same layer.
+The copper can be a pad, a via, a track or a fixed copper area.
+With `--obstacle-zones`, the report includes the fixed zones that have a net.
+It measures the gap to the zone boundary or a window. It excludes zone outlines without a fixed obstacle.
+
+The gap is the distance between copper edges. The rule includes board, net, pad, hard keep-away and custom clearance floors.
+It excludes the temporary scale and the safety margins.
+
+The report excludes zero-length segments, holes, board edges, mask openings and nonconductive keepouts.
+It skips pairs without a positive clearance rule.
+If no pair qualifies, both values are `null`. These ratios do not replace the KiCad DRC check.
+
 ## When something stays unrouted
 
 `-v` prints, and the `--report` JSON lists under `unrouted_details`, why each net is
