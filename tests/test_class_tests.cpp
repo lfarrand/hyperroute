@@ -15,6 +15,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -138,6 +139,33 @@ TEST_CASE("class tests: every remembered answer is the fresh one, on boards with
     // the self-check above compared each with the exact check it stood for).
     CHECK(zone > 0);
     CHECK(free_ends > 0);
+}
+
+TEST_CASE("class tests: a diagonal can pass too close to a point outside both free disks", "[router][classes]") {
+    // The diagonal from (0,0) to (g,g) has length 2m. The point is on its perpendicular bisector.
+    const double g = 100, m = g / std::sqrt(2.0), r = 1.001 * m, e = 1.1 * m;
+    const Vec2 q{(1 + 2.099) * g / 2, (1 - 2.099) * g / 2};
+    REQUIRE(dist_point_segment(q, {0, 0}, {g, g}) < r + e - 1e-6);
+    const auto disk = grid_router::make_disk_spans(e + 2 * m, g, 10, 10);
+    for (double end : {0.0, g})
+        for (const auto& row : disk.spans)
+            for (int x = row.dx0; x <= row.dx1; ++x)
+                REQUIRE(norm(q - Vec2{end + x * g, end + row.dy * g}) > r);
+
+    // With zero edge clearance, the outline radius is 125 um. Here m is about 120 um.
+    const Board b = class_board(0);
+    RouterOptions o = opts();
+    o.grid_um = 170;
+    o.threads = 1;
+    o.self_check = true;
+    o.edge_clearance_um = 0;
+    const RouteResult checked = route_board(b, o);
+    CHECK(checked.work.class_edge_misses > 0);
+    CHECK(checked.work.class_free_skips == 0);
+    CHECK(checked.work.self_check.failures() == 0);
+    CHECK(verify_routes(b, checked, o).empty());
+    for (std::size_t n = 0; n < checked.nets.size(); ++n)
+        if (checked.nets[n].complete()) CHECK(krtest::copper_connected(b, checked, static_cast<int>(n)));
 }
 
 // Not run by default (ctest does not list hidden tests): `kr_tests "[.stress]"`. The same
