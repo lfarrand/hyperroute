@@ -401,10 +401,11 @@ class RunPipeline(unittest.TestCase):
     """kicad_roundtrip.run with KiCad stubbed out: which router outcomes get scored."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(prefix="router test ")
         d = self.tmp.name
-        self.script = os.path.join(d, "fake_router.py")
-        with open(self.script, "w") as f:
+        script = os.path.join(d, "fake_router.py")
+        self.router = f"{kr.quote_arg(sys.executable)} {kr.quote_arg(script)}"
+        with open(script, "w") as f:
             f.write(FAKE_ROUTER)
         self.saved = {n: getattr(kr, n) for n in ("prepare", "drc", "import_ses", "copper_stats", "project_rules",
                                                   "unconnected_count", "connection_counts", "finish_routed_board",
@@ -456,7 +457,7 @@ class RunPipeline(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_mode(self, mode, timeout=None, keep_pours=False, refill=None):
-        router = f"{sys.executable} {self.script} {{dsn}} {{ses}} {mode}"
+        router = f"{self.router} {{dsn}} {{ses}} {mode}"
         return kr.run("/boards/b.kicad_pcb", self.out, router, [], keep_pours=keep_pours,
                       route_timeout=timeout, refill=refill)
 
@@ -480,7 +481,7 @@ class RunPipeline(unittest.TestCase):
     def test_paired_board_template_keeps_all_three_refill_modes(self):
         import paired_bench as pb
 
-        template = f"{sys.executable} {self.script} {{pcb}} {{pcb_out}} ok"
+        template = f"{self.router} {{pcb}} {{pcb_out}} ok"
         board = dict(board="b", dsn_path="b.dsn", pcb_path="/boards/b.kicad_pcb",
                      derived_project_rules=[], explicit_rule_args=[])
         cfg = dict(pb.prepare_arm_configs([("template", template, [])])[0], arm_key="template")
@@ -589,7 +590,8 @@ class RunPipeline(unittest.TestCase):
         script = os.path.join(self.tmp.name, "board_router.py")
         with open(script, "w") as f:
             f.write("import shutil, sys\nopen(sys.argv[2], 'w').write('(kicad_pcb)')\n")
-        r = kr.run("/boards/b.kicad_pcb", self.out, f"{sys.executable} {script} {{pcb}} {{pcb_out}}", [])
+        template = f"{kr.quote_arg(sys.executable)} {kr.quote_arg(script)} {{pcb}} {{pcb_out}}"
+        r = kr.run("/boards/b.kicad_pcb", self.out, template, [])
         self.assertEqual(r["router_kind"], "template-pcb")
         self.assertEqual(r["score"]["routed"], 7)
         self.assertIn(("b.routed.kicad_pcb", True), self.refills)  # its own pours are refilled
@@ -1273,8 +1275,13 @@ class ProcessTree(unittest.TestCase):
                 self.assertEqual(answer, b"", "grandchild answered after interrupted startup")
 
     def test_timeout_with_exited_launcher_and_inherited_pipe(self):
-        # Wait for both facts that trigger the race before starting the real timeout:
-        # the launcher is gone and its grandchild is alive with a copy of stderr.
+        self.check_grandchild_timeout(launcher_exits=True)
+
+    def test_timeout_kills_grandchildren(self):
+        self.check_grandchild_timeout(launcher_exits=False)
+
+    def check_grandchild_timeout(self, launcher_exits):
+        # Start the timeout only after the grandchild signals that it has the pipe.
         for runner in (bench.run_tree, ab_bench.run_process):
             with self.subTest(runner=runner), socket.socket() as listener, contextlib.ExitStack() as stack:
                 listener.bind(("127.0.0.1", 0))
@@ -1292,19 +1299,24 @@ class ProcessTree(unittest.TestCase):
                     "s.sendall(b'A')\n"
                 )
                 child = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {grandchild!r}])"
+                if not launcher_exits:
+                    child += ".wait()"
                 communicate = subprocess.Popen.communicate
                 peer = None
 
-                def after_exit(proc, *args, **kwargs):
+                def after_ready(proc, *args, **kwargs):
                     nonlocal peer
                     if peer is None:
                         peer = stack.enter_context(listener.accept()[0])
                         peer.settimeout(8)
                         self.assertEqual(peer.recv(1), b"R")
-                        self.assertEqual(proc.wait(timeout=8), 0)
+                        if launcher_exits:
+                            self.assertEqual(proc.wait(timeout=8), 0)
+                        else:
+                            self.assertIsNone(proc.poll())
                     return communicate(proc, *args, **kwargs)
 
-                with mock.patch.object(subprocess.Popen, "communicate", after_exit):
+                with mock.patch.object(subprocess.Popen, "communicate", after_ready):
                     start = time.monotonic()
                     result = runner([sys.executable, "-c", child], timeout=1)
                 self.assertIsNone(result[0])
@@ -1318,19 +1330,6 @@ class ProcessTree(unittest.TestCase):
                     answer = b""
                 self.assertEqual(answer, b"", "grandchild answered after the timeout")
                 self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
-
-    def test_timeout_kills_grandchildren(self):
-        with tempfile.TemporaryDirectory() as d:
-            marker = os.path.join(d, "alive")
-            # child spawns a grandchild that would write the marker after 3 s
-            grandchild = f"import time; time.sleep(3); open({marker!r}, 'w').close()"
-            child = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {grandchild!r}]); time.sleep(30)"
-            t0 = time.time()
-            code, _, _ = bench.run_tree([sys.executable, "-c", child], timeout=1)
-            self.assertIsNone(code)
-            self.assertLess(time.time() - t0, 10)
-            time.sleep(4)
-            self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
 
     @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_a_group_that_cannot_be_signalled_is_treated_as_gone(self):
