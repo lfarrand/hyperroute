@@ -1,5 +1,47 @@
 # Item 82, MC10 Track B
 
+## Repeat after item 172 on 18 December 2026
+
+The [latest run](after-172.json) used `4cbd2110b899373ce0e23ac7c972a89bce6a196c` after the merge of `b8630592`.
+The [reference](../2026-12-17_glasgow-transition/README.md) uses `b4746063` and the records `pc/0028` and `krt-boards/0021`.
+KiCad CLI and `pcbnew` both reported 10.0.9.
+The PC was in use. These results give no speed comparison.
+
+| Suite | Default | With joint repair | New DRC violations |
+|---|---:|---:|---:|
+| Eight demos | 2,805/2,835 | 2,806/2,835 | 0 |
+| 21 KRT boards | 3,940/4,688 | 3,941/4,688 | 0 |
+| All 29 boards | 6,745/7,523 | 6,747/7,523 | 0 |
+
+Joint repair closed `/U7D-` on `StickHub` and `/DDR3 16x1/SDQ2` on `fb_t2q_human`.
+No net lost a connection. The other 27 sessions match the reference byte for byte.
+All 29 boards kept the reference expansion counts outside the joint repair phase.
+One and eight threads produced identical sessions, search counts, expansions and solver counters on all 29 boards.
+
+I repeated the default runs on both boards with gains.
+I also repeated them on `glasgow_revC`, `haasoscope_pro_max_test` and `ulx3s`.
+These three sessions changed between C10 and item 172.
+All five controls match the item 172 sessions and expansion counts.
+Glasgow kept 745 of 811 connections and 279 vias with both settings.
+The supplier check for the via at U30-C10 still applies.
+
+The router tried 150 targets and found 18 zones on ten boards.
+The solver used 372 candidates, 72 minimal UNSAT cores and 267 decisions.
+Both complete assignments passed certification.
+The 1,514 searches used 17,470,526 fine expansions and 89,106 coarse expansions.
+Each pass stayed within the limit of 2,000,000 fine expansions.
+
+The Release build passed 1,779 assertions in 41 focused cases.
+All 1,021 offline CTest entries passed. The Python suites skipped 19 internal cases.
+The separate IPC run passed 97 tests and skipped the Linux schema check.
+MSVC accepted the five C++ files. The focused LLVM run covered 219 of 225 changed executable lines in those files.
+
+Regression and determinism checks passed on five demos and three synthetic rule boards.
+The Q1 move on `pic_programmer` used 7,163 expansions and left no open connections or new DRC violations.
+Both live C++ via tests passed.
+The 22 Python suites passed 616 tests and skipped the same five platform cases.
+All live groups kept the router lock through child exit.
+
 ## Repeat after C10
 
 The [new run](after-c10.json) used `abfef32893c6ff596c3b0865d64626eb7cc22739` after the merge of `2b7a1377`.

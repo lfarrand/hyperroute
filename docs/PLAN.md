@@ -7391,7 +7391,10 @@ The pass closed `/U7D-` on `StickHub` and `/DDR3 16x1/SDQ2` on `fb_t2q_human`.
 The total rose from 6,735 to 6,737 of 7,523 connections.
 The other 27 sessions match the ledger byte for byte.
 One and eight threads gave identical sessions and work counts on all 29 boards.
-Track B meets its target against the 16 December ledger. Joint repair stays optional.
+The C10 repeat reached 6,745 of 7,523 connections, up from 6,743.
+After item 172, joint repair increased that total from 6,745 to 6,747.
+All three runs closed the same two connections with zero new KiCad 10.0.9 DRC violations.
+Track B meets its target. Joint repair stays optional.
 Track A needs an exclusive PC slot. Only an IBS result above 25% DRAM stalls permits an AMAC prototype.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Track B is a library that nothing calls: `conflict_sat` is used only by `src/conflict_sat.cpp`, its header and two test files, and `src/router_repair.cpp` does not include it. No Track B evidence is under `bench/sweeps/`. What remains: wire Track B into repair behind an option, with 29-board DRC and PC evidence, and all of Track A.
