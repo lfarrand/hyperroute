@@ -60,10 +60,14 @@ def check(data):
                     raise ValueError(f"{name}: the selected counts differ")
             else:
                 chosen = gains if mode == "narrow" else sorted(nets)
-                explained = {n: len(pads) for n, pads in trial["explain"].items()}
+                explained = {}
+                for net, pads in trial["explain"].items():
+                    if len({entry["pad"] for entry in pads}) != len(pads):
+                        raise ValueError(f"{name} {mode}: duplicate pad on {net}")
+                    explained[net] = len(pads)
                 if explained != {n: counts[n] for n in chosen if counts[n]}:
                     raise ValueError(f"{name} {mode}: check the explanations")
-                if (trial["rerouted"] != chosen or trial["other_copper_changed"]
+                if (trial["rerouted"] != chosen or trial["other_copper_changed"] != []
                         or trial["routed"] != ref["connections"] - sum(counts.values())
                         or any(counts[n] != expected[n] for n in nets if n not in chosen)):
                     raise ValueError(f"{name} {mode}: check other copper and the board total")

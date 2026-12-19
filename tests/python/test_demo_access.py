@@ -54,24 +54,24 @@ class DemoAccessTest(unittest.TestCase):
 
     def test_selective_recovery_and_tradeoffs(self):
         data = json.loads((HERE / "results.json").read_text())
-        for name, mode, recovered in [
+        for name, mode, changes in [
                 ("StickHub", "fixed", {"+1V8": 2}),
+                ("StickHub", "narrow", {}),
                 ("interf_u", "fixed", {}),
+                ("video", "fixed", {"/graphic/HDREFOUT": 1, "/TVG3": 1, "/CSYNC-OUT": 1, "/X_CLK": 1,
+                                    "/DQ5": -1, "/BE-2": -1, "/ADR4": -1, "/PTWR": -1}),
                 ("video", "narrow", {"/graphic/HDREFOUT": 1, "/TVG3": 1, "/X_CLK": 1})]:
             before = data[name]["default_open"]
             after = data[name][mode]["open_by_target"]
             self.assertEqual({n: before[n] - after[n] for n in before if before[n] != after[n]},
-                             recovered)
-        video = data["video"]
-        fixed = video["fixed"]["open_by_target"]
-        self.assertEqual({n for n, v in fixed.items() if v > video["default_open"][n]},
-                         {"/DQ5", "/BE-2", "/ADR4", "/PTWR"})
-        self.assertEqual(video["fixed"]["routed"], 1434)
+                             changes)
+        self.assertEqual(data["video"]["fixed"]["routed"], 1434)
         self.assertEqual(data["StickHub"]["narrow"]["routed"], 222)
 
     def test_reject_changed_background_and_bad_total(self):
         data = json.loads((HERE / "results.json").read_text())
-        for key, value in [("other_copper_changed", ["/DQ1"]), ("routed", 1458)]:
+        for key, value in [("other_copper_changed", ["/DQ1"]), ("other_copper_changed", None),
+                           ("routed", 1458)]:
             with self.subTest(key=key):
                 bad = deepcopy(data)
                 bad["video"]["narrow"][key] = value
@@ -84,8 +84,21 @@ class DemoAccessTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             access.check(data)
 
+    def test_one_pad_cannot_explain_both_gaps(self):
+        data = json.loads((HERE / "results.json").read_text())
+        pads = data["video"]["fixed"]["explain"]["/DQ1"]
+        pads[1] = deepcopy(pads[0])
+        with self.assertRaises(ValueError):
+            access.check(data)
+
     def test_selected_count_must_match_router_and_kicad(self):
         data = json.loads((HERE / "results.json").read_text())
+        self.assertEqual({name: row["selected"]["routed"] for name, row in data.items()},
+                         {"StickHub": 11, "interf_u": 3, "video": 58})
         data["video"]["selected"]["routed"] -= 1
         with self.assertRaises(ValueError):
             access.check(data)
+
+
+if __name__ == "__main__":
+    unittest.main()
