@@ -16,6 +16,31 @@ brought back into KiCad and judged by KiCad:
 The latest results are in [BENCHMARKS.md](BENCHMARKS.md#comparison-with-other-autorouters)
 and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 
+## External suites (item 133)
+
+These suites are separate from the 29 regression boards. Each row uses one attempt per board.
+The two result columns are empty until we run the pinned inputs. A dash means no measurement.
+
+| Suite and test set | Boards | Router cap | Suite pass | Fully connected with no new violation by identity |
+|---|---:|---:|---:|---:|
+| [Koppar](https://github.com/Koppar-AI/autorouter-bench/tree/ac4b16dadfe6750e19af892acbb10242c1d2c8e9) placement | 8 | 1,200 s | - | - |
+| Koppar zap25 placement | 25 | 1,200 s | - | - |
+| [pcb-corpus](https://github.com/punkfab/pcb-corpus/tree/1e999b4eefd5fdfcc90dc376d2882390245a8e0d) full manifest | 235 | 600 s | - | - |
+| [PCBWorld](https://github.com/LGAI-Research/PCBWorld/tree/30e94e84fbd2871489ec13ff98139726f68aa67b) D3 test, easy / medium / hard | 99 / 10 / 10 | local limit required | - | - |
+
+- Koppar removes pours. It counts the increase in each error type from the human board.
+  A pass needs all connections and no increase in any type. The MIT licence covers the code only.
+  Each manifest gives the source and licence for each board.
+- pcb-corpus keeps pours. Use the timeout from its baseline script. The 30 s TraceMaker example
+  has a separate router budget. Each board keeps its source licence. See its SOURCE.json and licence file.
+- PCBWorld has 679 source boards. The split file lists 677 eligible boards and 119 test boards.
+  Use the test lists as written. The public protocol does not set a common router time limit.
+  The benchmark code uses BSD-3-Clause. The separate GPLv3 engine stays out of process.
+  Check each PCBench design's terms before use. No permission to redistribute boards is implied.
+- For pcb-corpus and PCBWorld, a clean pass needs all connections and zero error-level violations.
+  For HyperRoute, compare error identities with the stripped board. Count repeated identities separately.
+  A new error can replace an old error of the same type. The identity check detects that change.
+
 ## The alternatives
 
 | router | licence | how it runs | input / output | benchmarked |
