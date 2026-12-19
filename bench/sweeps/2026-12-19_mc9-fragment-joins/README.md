@@ -53,7 +53,72 @@ It routed five more than the saved global control. These comparisons span differ
 
 Another router ran during the second chance phase while this run held the route lock.
 The launcher then refused the new global control because it detected an active router.
-The check gives no timing result. Repeat the control and the RND run on the same build.
+The check gives no timing result. The next section gives the repeat on the same build.
+
+## Synthetic video-4x with the same executable
+
+KiCad confirmed **seven gains and two losses** when I added `--rnd-decompose`.
+The total increased by five. Two nets that the control connected are open with RND.
+The check for zero lost connections still fails at the net level.
+
+| Global route | Connected out of 5,832 | Open | Track segments | Vias | New DRC errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Control](video-4x-control.ses.gz) | 5,520 | 312 | 30,174 | 4,574 | 0 |
+| [With RND](video-4x.ses.gz) | 5,525 | 307 | 30,514 | 4,657 | 0 |
+
+| Net open only with RND | First pad | Second pad |
+| --- | --- | --- |
+| `T01_/WRFULL` | `T01_U11.103` | `T01_U24.17` |
+| `T04_/graphic/RESERV1` | `T04_U23.59` | `T04_U24.44` |
+
+The control session has wires for both nets. The RND session has no block for either net.
+The new RND session matches the earlier session byte for byte. The link uses that copy.
+
+### Method and limits
+
+I used the Release executable from `ac735338` for both runs on Windows.
+I checked its SHA-256 against the earlier record. The only change to the router
+source up to `36bf81e1` was a comment. The [pair record](video-4x-pair.json)
+gives the hashes, options, phase counts and changed nets. Check the hashes of the
+sessions and the [control](video-4x-control.route.json.gz) and
+[RND](video-4x-rnd.route.json.gz) reports after decompression.
+
+I used the same synthetic DSN, stripped board, project rules and ordinary pages.
+I set `--global-route --threads 16` for the control. Each run used nine workers.
+Both routers returned 2 for a partial route. Neither stopped early. The verifier
+removed no nets. KiCad CLI and pcbnew both reported 10.0.9.
+I imported each session into a separate copy of the board. KiCad found the same
+183 DRC errors before and after each import. No pads were outside the board.
+
+I matched 8,184 pads on 2,352 nets by UUID. I checked the net, reference, pad
+number and position. For each net, I counted the groups of connected pads with
+`GetConnectedItems`. The number of opens is the number of groups minus one.
+The KiCad open counts and the DRC lists agreed on all nine changed counts.
+RND connected nine additional pad pairs and disconnected two. A group can
+contain more than two pads. The record identifies each pad by reference, pad
+number, X and Y in nanometres, separated by colons.
+
+The sessions differ in 175 net blocks. The same 175 nets have different track
+segments after import. Of these, 75 also have different vias. I compared segments
+by net, layer, width and endpoints. I ignored order and direction. I compared
+vias by net, position, diameter, drill, layer span and type. A split segment
+counts as a change even if the copper covers the same area.
+
+The first 25 phases through negotiation pass 20 have the same counts for searches,
+expansions, coarse expansions and nets in batches. The first difference in these
+counts is in the endgame. The 580 portal searches added no connections.
+The final sessions do not show which operation first changed the copper.
+
+The PC was in use. One controller held `route.lock` with `FileShare.None` across
+both runs. It found no other router before either launch. It waited for the
+control to exit before it started RND. After RND exited, the controller detected
+`kr_tests.exe` (PID 32136), released the lock and returned 1. Item 104 reported
+two synthetic routing tests during the reservation. The lock did not exclude
+these tests. The exact overlap is unknown. Ignore the times in the reports.
+
+This pair covers only the synthetic 4× board at 16 requested threads.
+It does not test the 8× case, the 29 standard boards, determinism across
+thread counts or the speed target.
 
 ## Windows unit tests
 
