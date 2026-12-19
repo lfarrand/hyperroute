@@ -100,6 +100,63 @@ To repeat the check, put KiCad 10.0.9 on PATH and use its Python interpreter fro
 python tests/python/test_connectivity_score.py LiveKiCadConnectivityScoreTest.test_haasoscope_free_vias_explain_the_four_extra_opens
 ```
 
+### Isolated copper on the mixer and the two QFN boards
+
+The other three differences also come from copper that has no connection to a pad.
+Both readers found the same physical pad groups on each net, before and after the strip.
+The table gives the counts after the exclusion of off-board pads. The designer check used
+the saved zone fills. The last column gives the KiCad count after removal of all isolated
+groups of tracks and vias from a copy of the designer board.
+
+| Board | Stripped opens | Designer pad opens | Designer KiCad opens | After removal |
+| --- | ---: | ---: | ---: | ---: |
+| `multichannel_mixer-unrouted` | 160 | 101 | 108 | 101 |
+| `qfn_diffpair_escape` | 1 | 1 | 2 | 1 |
+| `qfn_interior_pads` | 3 | 3 | 4 | 3 |
+
+For each test, start with a fresh copy. Remove one complete group at a time.
+Each removal decreased the KiCad count by one. No pad changed groups.
+All three designer boards remain incomplete. The tests keep the original scores and verdicts.
+
+**Mixer.** KiCad counted 148 opens before the exclusion of 44 off-board pads and 108 after it.
+The same seven isolated groups were present before and after the exclusion.
+The coordinates below are in mm.
+
+- `vbias` has ten separate pads and nine pad opens. The pads are C2-1, IC1-3, IC1-6, IC1-7,
+  IC2-3, IC2-5, IC4-3, IC4-5, IC5-3 and IC5-5. Four isolated vias increase the count to 13.
+  Their centres are (125, 83.000002), (127.8, 86.8), (147, 83.000002) and (149.8, 86.8).
+- `+12V` has nine pad groups and eight pad opens. C39-2 and IC5-8 share one group.
+  C3-2, C12-2, C30-2, IC1-8, IC2-8, IC4-8, J5-1 and R1-2 are separate.
+  Three isolated groups increase the count to 11. Two groups each contain a via and three
+  F.Cu segments. They run from (120.6, 86.2) to (125.46, 93.66) and from (142.6, 86.2)
+  to (147.46, 93.66). The third group is one F.Cu segment from (18.675, 91.225) to (37.675, 91.225).
+
+A separate zone refill connected C29-1 to the `GND` group that contains C1-2.
+Both readers found only this change. The counts decreased to 100 pad opens and 107 KiCad opens.
+The difference stayed at seven.
+
+**QFN boards.** On each board, `FOREIGN` has two separate pads, U1-31 and U1-32.
+One isolated F.Cu segment runs from (14.4, 9.55) to (16.5, 9.55) mm.
+KiCad counts two opens on this net. The pad check counts one.
+On `qfn_interior_pads`, both checks also count two opens between U1-33, U1-36 and U1-37 on `GND`.
+Neither board has zones or off-board pads.
+
+Use the KiCad 10.0.9 mixer demo and the two KRT files at `a1c862fd`.
+Check the SHA-256 of each input before you repeat the tests.
+
+| Board | SHA-256 |
+| --- | --- |
+| `multichannel_mixer-unrouted` | `c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d` |
+| `qfn_diffpair_escape` | `70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747` |
+| `qfn_interior_pads` | `ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b` |
+
+Put KiCad 10.0.9 on PATH. Use its Python interpreter from the repository root.
+
+```text
+python tests/python/test_connectivity_score.py LiveKiCadConnectivityScoreTest.test_mixer_seven_padless_components_and_zone_refill
+python tests/python/test_connectivity_score.py LiveKiCadConnectivityScoreTest.test_qfn_foreign_track_adds_one_open_without_a_pad
+```
+
 ## Item 94, escape lanes (19 December 2026)
 
 The [29-board comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)

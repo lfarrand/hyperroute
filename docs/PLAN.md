@@ -8645,6 +8645,8 @@ The check skipped 21 incomplete designs. All 29 stored E1 verdicts matched.
 The [SWIG-free replay](BENCHMARKS.md#swig-free-replay) gave the same control verdicts.
 Both tools reproduced both reports byte for byte. On `haasoscope_pro_max_test`, KiCad counted
 four isolated vias in addition to 544 pad opens. Both checks skipped this incomplete design.
+[Isolated tracks and vias](BENCHMARKS.md#isolated-copper-on-the-mixer-and-the-two-qfn-boards)
+account for the other three differences. Both readers found the same pad groups on these boards.
 A successful exit without an export and two failed arms cannot give a verified match.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `tools/paired_bench.py` already has `--mode`, and `tools/connectivity_score.py score-snapshot` already scores a saved snapshot with no KiCad: build on both.

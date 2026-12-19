@@ -1101,6 +1101,108 @@ class LiveKiCadConnectivityScoreTest(unittest.TestCase):
             self.assertEqual(by_net, {"/fpga_adc/VLVDS": 9, "/fpga_adc/VA19": 15,
                                       "/fpga_adc/VA11": 13, "/fpga_adc/VD11": 5})
 
+    def _check_padless_copper(self, source, stripped, pad_open, expected, off_delta=0):
+        import shutil
+
+        def groups(snapshot):
+            return {net: sorted(parts) for net, parts in snapshot["pad_groups_by_net"].items()}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = shutil.copy(source, tmp)
+            rt.copy_project_rules(source, path)
+            with mock.patch.object(rt, "use_no_swig", return_value=False):
+                native = cs._control_inputs(path, "gold")
+            with mock.patch.object(rt, "use_no_swig", return_value=True):
+                geometric = cs._control_inputs(path, "gold")
+            for stage in ("baseline", "designer"):
+                self.assertEqual(groups(native[stage]), groups(geometric[stage]))
+            opens = pad_open + len(expected)
+            for pair in (native, geometric):
+                empty = cs.control_verdict("noop", pair)
+                self.assertEqual((empty["status"], empty["kicad_open"]), ("passed", stripped))
+                gold = cs.control_verdict("gold", pair)
+                self.assertEqual((gold["status"], gold["pad_open"], gold["kicad_open"]),
+                                 ("incomplete_design", pad_open, opens))
+
+            board = pcbnew.LoadBoard(path)
+            board.BuildConnectivity()
+            graph = board.GetConnectivity()
+            self.assertEqual(graph.GetUnconnectedCount(False), opens + off_delta)
+            # Find components before the exclusion of off-board pads. Count each component once.
+            components = {}
+            for item in board.GetTracks():
+                peers = list(graph.GetConnectedItems(item))
+                if any(peer.Type() == pcbnew.PCB_PAD_T for peer in peers):
+                    continue
+                ids = frozenset(peer.m_Uuid.AsString() for peer in peers)
+                # KiCad can return a PCB_TRACK wrapper for a via. Use its KiCad type.
+                tracks = sum(peer.Type() == pcbnew.PCB_TRACE_T for peer in peers)
+                vias = sum(peer.Type() == pcbnew.PCB_VIA_T for peer in peers)
+                components[ids] = (item.GetNetname(), tracks, vias)
+            self.assertCountEqual(components.values(), expected)
+
+            def check_removal(ids, remaining):
+                trial = pcbnew.LoadBoard(path)
+                for item in list(trial.GetTracks()):
+                    if item.m_Uuid.AsString() in ids:
+                        trial.Delete(item)
+                after = cs._control_snapshot(trial, pcbnew)
+                self.assertEqual(after["kicad_unconnected"], remaining)
+                self.assertEqual(groups(after), groups(native["designer"]))
+
+            for ids in components:
+                with self.subTest(component=sorted(ids)):
+                    check_removal(ids, opens - 1)
+            if len(components) > 1:
+                check_removal(set().union(*components), pad_open)
+            return native["designer"]
+
+    def test_qfn_foreign_track_adds_one_open_without_a_pad(self):
+        for name, pad_open in (("qfn_diffpair_escape", 1), ("qfn_interior_pads", 3)):
+            with self.subTest(board=name):
+                source = os.path.join(ROOT, "bench", "corpus", "krt", name + ".kicad_pcb")
+                snap = self._check_padless_copper(source, pad_open, pad_open, [("FOREIGN", 1, 0)])
+                labels = {p["pad_id"]: p["label"] for p in snap["pads"]}
+                parts = snap["pad_groups_by_net"]["FOREIGN"]
+                self.assertCountEqual([[labels[i] for i in group] for group in parts], [["U1-31"], ["U1-32"]])
+
+    def test_mixer_seven_padless_components_and_zone_refill(self):
+        import bench
+        import shutil
+
+        name = "multichannel_mixer-unrouted.kicad_pcb"
+        source = next((p for p in bench.demo_boards() if os.path.basename(p) == name), None)
+        if not source and not REQUIRE_LIVE:
+            self.skipTest("KiCad mixer demo not installed")
+        self.assertIsNotNone(source)
+        expected = [("vbias", 0, 1)] * 4 + [("+12V", 3, 1)] * 2 + [("+12V", 1, 0)]
+        snap = self._check_padless_copper(source, 160, 101, expected, off_delta=40)
+        groups = {net: [part[:] for part in parts] for net, parts in snap["pad_groups_by_net"].items()}
+        ids = {p["label"]: p["pad_id"] for p in snap["pads"]}
+        bias = "C2-1 IC1-3 IC1-6 IC1-7 IC2-3 IC2-5 IC4-3 IC4-5 IC5-3 IC5-5"
+        supply = "C3-2 C12-2 C30-2 IC1-8 IC2-8 IC4-8 J5-1 R1-2"
+        self.assertCountEqual(groups["vbias"], [[ids[label]] for label in bias.split()])
+        self.assertCountEqual(groups["+12V"], [[ids[label]] for label in supply.split()]
+                              + [sorted([ids["C39-2"], ids["IC5-8"]])])
+
+        # Refill closes one GND gap. The seven other gaps stay open.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = shutil.copy(source, tmp)
+            rt.copy_project_rules(source, path)
+            board = pcbnew.LoadBoard(path)
+            pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+            filled = cs._control_snapshot(board, pcbnew)
+            geometric = cs.extract_kicad_board_snapshot(path, refill=True)
+            groups["GND"].remove([ids["C29-1"]])
+            ground = next(part for part in groups["GND"] if ids["C1-2"] in part)
+            ground.append(ids["C29-1"])
+            ground.sort()
+            for result in (filled, geometric):
+                self.assertEqual(result["kicad_unconnected"], 107)
+                self.assertEqual(result["pad_groups_by_net"].keys(), groups.keys())
+                for net, parts in groups.items():
+                    self.assertCountEqual(result["pad_groups_by_net"][net], parts, net)
+
     def test_cap_chain_duplicate_uuids_reconcile_exactly_with_kicad(self):
         board_path = os.path.join(ROOT, "bench", "corpus", "krt", "cap_chain.kicad_pcb")
         snap = cs.extract_kicad_board_snapshot(board_path)
