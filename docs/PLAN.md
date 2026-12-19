@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0033`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0034`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -8051,14 +8051,21 @@ and single-via ampacity test cases.
 
 **Status:** open
 
-**Work left on 18 December 2026 after [PR #278](https://github.com/lfarrand/hyperroute/pull/278).**
+**19 December 2026, [repeat after item 82](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md).**
+All 29 default sessions matched item 82. KiCad 10.0.9 counted 6,745 of 7,523
+connections in `pc/0034` and `krt-boards/0027`. With `--escape-lanes`, the same
+boards gained 151 connections and lost 176 by net, for a total of 6,720.
+Neither run added a DRC violation. The PC was in use.
+
+**Work left on 19 December 2026 after [PR #278](https://github.com/lfarrand/hyperroute/pull/278).**
 Keep `--escape-lanes` off by default. The separate escape planner already connects
-534 of 534 on `coldfire` with KiCad 10.0.9. The lane option connected 533 of 534 on C10.
+534 of 534 on `coldfire` with KiCad 10.0.9. The lane option connected 533 of 534 on C10 and again after item 82.
 
 1. Check losses by net with fixed and negotiable lanes. Start with OrangeCrab and Glasgow.
-   The 29-board C10 run gained 151 connections and lost 175. Only OrangeCrab used
-   negotiable guides. Its input has only through vias. The blind via and microvia
-   results below are from synthetic boards.
+   With lanes, OrangeCrab connected 540 of 735 against 548 by default. Glasgow
+   connected 732 of 811 against 745. Only OrangeCrab used negotiable guides.
+   Isolate the effect of fixed lanes on Glasgow. OrangeCrab has only through vias.
+   The blind via and microvia results below are from synthetic boards.
 2. Test recovery of clear paths after smoothing. Separate its effect from the recovery
    after via removal in item 41. Test bounded `B.Cu` GND co-negotiation on `StickHub`
    and `interf_u` separately from the joint repair in item 82.

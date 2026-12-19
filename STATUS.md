@@ -1,9 +1,9 @@
 # HyperRoute: status
 
-**18 December 2026.** [Item 94](https://github.com/lfarrand/hyperroute/pull/278) adds
-negotiable escape lanes for fine-pitch BGAs and retains each component's accepted lane
-report across routing stages. In the [C10 tests](bench/sweeps/2026-12-17_item94-escape-lanes/README.md),
-lanes connected 6,719 of 7,523 against 6,743 by default. KiCad found no new DRC violations.
+**19 December 2026.** [Item 94](https://github.com/lfarrand/hyperroute/pull/278) adds
+negotiable escape lanes for fine-pitch BGAs and keeps each component's accepted lane
+report across routing stages. In the [29-board repeat](bench/sweeps/2026-12-19_item94-escape-lanes/README.md),
+lanes connected 6,720 of 7,523 against 6,745 by default. Neither run added a DRC violation.
 The option stays off by default. The plan keeps the losses, recovery, GND negotiation
 and exclusive PC tests open.
 
@@ -413,7 +413,7 @@ The plan's section 4 gives the reasons and dependencies. 95 items remain
 10. Wave 10 (Phase X) covers **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174. Item 183 needs 127.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 remains open.
-KiCad counts 2,805 of 2,835 connections in `pc/0033`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0034`. Five of the eight demos are complete.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
