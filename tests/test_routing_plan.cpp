@@ -2575,3 +2575,31 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
         CHECK(rep.result.connections_routed == rep.final_metrics.connections_routed);
     }
 }
+
+TEST_CASE("Saved escape lanes reach the next route and refill needs a backend", "[plan_contract]") {
+    RoutingPlan plan;
+    EscapeStageParams escape;
+    escape.escape_lanes = true;
+    plan.stages = {
+        {"escape", PlanStageKind::Escape, true, true, false, escape},
+        {"route", PlanStageKind::Route, true, true, false, RouteStageParams{}},
+        {"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{}},
+    };
+    RoutingPlanRunner runner;
+    bool received = false;
+    runner.set_stage_handler(PlanStageKind::Route, [&](const PlanStage&, PlanStageContext& ctx) {
+        received = ctx.options.escape_lanes;
+        return PlanStageOutcome{};
+    });
+    const auto accepted = runner.run_json(Board{}, serialize_routing_plan_json(plan));
+    REQUIRE(accepted.validation_errors.empty());
+    CHECK(received);
+    CHECK_THAT(accepted.stages.at(0).note, ContainsSubstring("escape_lanes=on"));
+
+    std::get<VerifyStageParams>(plan.stages.back().params).refill_zones = true;
+    received = false;
+    const auto refused = runner.run_json(Board{}, serialize_routing_plan_json(plan));
+    CHECK(has_error_at(refused.validation_errors, "stages[2].params.refill_zones", "backend"));
+    CHECK_FALSE(received);
+    CHECK(refused.stages_executed == 0);
+}

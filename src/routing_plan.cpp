@@ -1926,6 +1926,10 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             const auto& p = std::get<EscapeStageParams>(stage.params);
             ctx.options.escape_planner = p.escape_planner;
             out.note = std::string("escape_planner=") + (p.escape_planner ? "on" : "off");
+            if (p.escape_lanes) {
+                ctx.options.escape_lanes = true;
+                out.note += ", escape_lanes=on";
+            }
             break;
         }
         case PlanStageKind::DiffPairs: {
@@ -3767,10 +3771,6 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                 break;
             case PlanStageKind::Escape: {
                 const auto& p = std::get<EscapeStageParams>(st.params);
-                if (p.escape_lanes) {
-                    push_err(report.validation_errors, join_path(pp, "escape_lanes"),
-                             "escape_lanes=true requires a registered escape stage handler");
-                }
                 if (!p.target_refs.empty()) {
                     push_err(report.validation_errors, join_path(pp, "target_refs"),
                              "escape target_refs requires a registered escape stage handler");
@@ -3779,7 +3779,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                     push_err(report.validation_errors, join_path(pp, "target_classes"),
                              "escape target_classes requires a registered escape stage handler");
                 }
-                if (p.escape_planner) {
+                if (p.escape_planner || p.escape_lanes) {
                     bool has_later_route = false;
                     for (std::size_t j = i + 1; j < plan.stages.size(); ++j) {
                         if (plan.stages[j].enabled && plan.stages[j].kind == PlanStageKind::Route) {
@@ -3788,8 +3788,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                         }
                     }
                     if (!has_later_route) {
-                        push_err(report.validation_errors, sp,
-                                 "built-in escape stage with escape_planner=true requires a later enabled route "
+                        push_err(report.validation_errors, p.escape_lanes ? join_path(pp, "escape_lanes") : sp,
+                                 "built-in escape stage requires a later enabled route "
                                  "stage or a registered escape stage handler");
                     }
                 }
@@ -3821,7 +3821,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                 const auto& p = std::get<VerifyStageParams>(st.params);
                 if (p.refill_zones) {
                     push_err(report.validation_errors, join_path(pp, "refill_zones"),
-                             "refill_zones=true requires a registered verify stage handler");
+                             "refill_zones=true requires a zone refill backend. Register a verify stage handler.");
                 }
                 break;
             }
