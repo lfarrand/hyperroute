@@ -6016,6 +6016,16 @@ class HiddenRunner(unittest.TestCase):
 
 
 class CopperAuditHistory(unittest.TestCase):
+    def test_quality_keeps_classes_and_does_not_invent_old_results(self):
+        old = bh.condense({"board": "old"})
+        self.assertNotIn("quality", old)
+        self.assertNotIn("designer_quality", old)
+        ours = {"board": {"bus_coherence": None}, "classes": {"USB": {"jogs": 0}}}
+        designer = {"board": {"jogs": 3}, "classes": {}}
+        row = bh.condense({"router": {"quality": ours}, "designer_quality": designer})
+        self.assertEqual(row["quality"], ours)
+        self.assertEqual(row["designer_quality"], designer)
+
     def test_clearance_ratios_keep_precision_and_missing_values(self):
         row = {"board": "sample", "score": kr.score(1, 0), "route_seconds": 1, "new_violations": []}
         self.assertNotIn("clearance_min_ratio", bh.condense(row))

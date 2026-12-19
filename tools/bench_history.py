@@ -152,6 +152,11 @@ def condense(row):
     if rep.get("phases"):
         # Zero counts are left out: most phases run no batches.
         out["phases"] = [condense_phase(p) for p in rep["phases"]]
+    # Keep both scopes. Older records have no measurement.
+    if isinstance(rep.get("quality"), dict):
+        out["quality"] = rep["quality"]
+    if isinstance(row.get("designer_quality"), dict):
+        out["designer_quality"] = row["designer_quality"]
     aud = rep.get("copper_audit")
     if isinstance(aud, dict):
         keep = {}
