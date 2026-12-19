@@ -23,6 +23,9 @@ assert.ok(validate(manifest), JSON.stringify(validate.errors));
 assert.equal(manifest.license, 'AGPL-3.0-or-later');
 assert.equal(manifest.executionMode, 'process');
 assert.equal(manifest.determinism, 'deterministic');
+assert.equal(manifest.capabilities.minLayers, 2);
+assert.equal(manifest.capabilities.maxLayers, 6);
+assert.equal(manifest.capabilities.blindBuriedVias, false);
 assert.equal(manifest.networkRequirement, 'none');
 function accepts(copperLayers, needs = {}) {
   return eligible(engine, { kind: 'router', copperLayers, needs, hardConstraintKinds: [] }).ok;
@@ -58,7 +61,21 @@ const route = input => engine.plugin.route(input, ctx);
 const installed = process.env.COPPERHEAD_HYPERROUTE;
 process.env.COPPERHEAD_HYPERROUTE = join(workDir, 'missing-engine');
 await assert.rejects(route({ ...job, scope: { ...scope, netIds: [] } }), /full board/);
+await assert.rejects(route({ ...job, scope: { ...scope, region: {} } }), /full board/);
+await assert.rejects(route({ ...job, scope: { ...scope, preserveExistingRoutes: true } }), /full board/);
+const preserved = structuredClone(job);
+preserved.snapshot.preserved.netIds.push(design.nets[0].id);
+await assert.rejects(route(preserved), /full board/);
 await assert.rejects(route({ ...job, strategy: { layers: {} } }), /default board rules/);
+await assert.rejects(route({ ...job, hardConstraints: [{}] }), /default board rules/);
+const classes = structuredClone(job);
+classes.snapshot.design.board.rules.netClasses.custom = {};
+await assert.rejects(route(classes), /default board rules/);
+for (const key of ['keepouts', 'cutouts']) {
+  const blocked = structuredClone(job);
+  blocked.snapshot.design.board[key].push({});
+  await assert.rejects(route(blocked), /keepouts or cutouts/);
+}
 const blind = structuredClone(job);
 blind.snapshot.design.routing.vias.push({ layers: ['F.Cu', 'In1.Cu'] });
 await assert.rejects(route(blind), /through vias only/);
@@ -70,6 +87,32 @@ zone.snapshot.design.routing.zones.push({});
 await assert.rejects(route(zone), /zones/);
 await assert.rejects(route(job), /ENOENT/);
 console.log('ExternalPlugin rejected unsupported jobs and a missing executable.');
+
+function verifyCompletion(routing) {
+  assert.ok(routing.segments.length > 0);
+  for (const via of routing.vias) assert.deepEqual(via.layers, ['F.Cu', 'B.Cu']);
+  const routed = applyCandidate(text, design, { routing }).text;
+  const verified = verifyDesign({ design: designOf(routed) });
+  assert.equal(verified.metrics.routed_nets, 6);
+  assert.equal(verified.metrics.unrouted_count, 0);
+  assert.equal(verified.metrics.shorts, 0);
+  assert.deepEqual(verified.diagnostics.filter(d => d.severity === 'error'), []);
+  assert.ok(verified.gates.routing.passed);
+  return routed;
+}
+
+// Parse the saved session with the IDs from this import. The design ID depends on the board path.
+const { parseSes } = await load('engines/routers/freerouting/ses');
+const saved = new URL('../bench/sweeps/2026-12-19_item111-engine/board.ses', import.meta.url);
+const copper = parseSes(readFileSync(saved, 'utf8'), {
+  copperLayers: ['F.Cu', 'B.Cu'], rules: design.board.rules,
+  netIdByName: new Map(design.nets.map(n => [n.name, n.id])),
+  namespace: design.designId + '/' + job.runId,
+});
+assert.equal(copper.segments.length, 46);
+assert.equal(copper.vias.length, 1);
+verifyCompletion(copper);
+console.log('Copperhead verified the saved completion session.');
 
 const check = new Ajv().compile(JSON.parse(readFileSync(join(root, 'schemas/pcb/RoutingResult.schema.json'))));
 if (process.argv.includes('--live')) {
@@ -85,9 +128,10 @@ if (process.argv.includes('--live')) {
   assert.equal(result.provenance.exitCode, 0);
   assert.equal(result.provenance.engineId, manifest.id);
   assert.equal(result.provenance.adapterVersion, manifest.adapterVersion);
-  for (const via of result.vias) assert.deepEqual(via.layers, ['F.Cu', 'B.Cu']);
   assert.deepEqual(result.unroutedNetIds, []);
   const repeat = await route(job);
+  assert.ok(check(repeat), JSON.stringify(check.errors));
+  assert.equal(repeat.provenance.exitCode, 0);
   for (const key of ['status', 'segments', 'arcs', 'vias', 'unroutedNetIds']) {
     assert.deepEqual(repeat[key], result[key]);
   }
@@ -95,12 +139,7 @@ if (process.argv.includes('--live')) {
     .map(name => join(workDir, name, 'board.ses')).filter(file => existsSync(file));
   assert.equal(sessions.length, 2);
   assert.deepEqual(readFileSync(sessions[0]), readFileSync(sessions[1]));
-  const routed = applyCandidate(text, design, { routing: result }).text;
-  const verified = verifyDesign({ design: designOf(routed) });
-  assert.equal(verified.metrics.unrouted_count, 0);
-  assert.equal(verified.metrics.shorts, 0);
-  assert.deepEqual(verified.diagnostics.filter(d => d.severity === 'error'), []);
-  assert.ok(verified.gates.routing.passed);
+  const routed = verifyCompletion(result);
   writeFileSync(join(workDir, 'board.kicad_pcb'), routed);
   writeFileSync(join(workDir, 'board.kicad_pro'), projectText);
   cli('pcb', 'drc', '--format', 'json', '-o', 'drc.json', 'board.kicad_pcb');

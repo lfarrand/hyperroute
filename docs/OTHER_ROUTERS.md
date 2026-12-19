@@ -268,6 +268,8 @@ It does not tune pairs or lengths. It needs no network connection.
 From the HyperRoute root, run `node tests/copperhead_engine.mjs`.
 This test uses the source engine directory directly. It checks discovery,
 the upstream manifest schema, eligibility and unsupported jobs.
+It also applies the [saved session](../bench/sweeps/2026-12-19_item111-engine/README.md)
+and checks the copper with Copperhead. This step does not run HyperRoute.
 For the live test, put KiCad 10.0.9 on `PATH` and add `--live`.
 The test routes the synthetic [completion board](../bench/corpus/copperhead/test/fixtures/microboards/completion/)
 twice. It compares the copper and net IDs, checks the result schema and applies
