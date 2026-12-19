@@ -455,3 +455,126 @@ TEST_CASE("via reduce: foreign pour guard keeps signal tracks off a retained cop
     CHECK(layer_len(r, "SIG") <= layer_len(r_no, "SIG") + 1.0);
     CHECK(layer_len(r, "WALL") <= layer_len(r_no, "WALL") + 1.0);
 }
+
+TEST_CASE("Detour retry measures the forced path and restores rejected copper", "[detour]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "A", 3000, 3000}, {"SMD1", "B", 13000, 3000}};
+    s.nets = {{"SIG", {"A-1", "B-1"}}};
+    auto b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(1);
+    auto& n = r.nets[0];
+    n.connections = n.connections_routed = 1;
+    n.wires = {{0, 250, {{3000, 3000}, {3000, 7000}}},
+               {1, 250, {{3000, 7000}, {13000, 7000}}},
+               {0, 250, {{13000, 7000}, {13000, 3000}}}};
+    n.vias = {{0, {3000, 7000}}, {0, {13000, 7000}}};
+    auto opt = opts();
+    const auto retry = [&] { return grid_router::retry_detour(b, r, 0, detail::with_margin(opt)); };
+    const auto session = [&] {
+        std::ostringstream out;
+        write_ses(out, b, r, "detour", "detour.dsn");
+        return out.str();
+    };
+    const auto original = session();
+    REQUIRE(copper_connected(b, r, 0));
+    REQUIRE(verify_routes(b, r, opt).empty());
+    opt.detour_ratio = 1.8;
+    const auto rows = connection_detours(b, r, 0, opt);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].airline_mm == 10);
+    CHECK(rows[0].routed_mm == 18);
+    CHECK(rows[0].ratio == 1.8);
+    CHECK(rows[0].vias == 2);
+    CHECK_FALSE(rows[0].flagged);
+    opt.detour_vias = 1;
+    CHECK(connection_detours(b, r, 0, opt)[0].flagged);
+    CHECK_FALSE(retry());
+    CHECK(session() == original);
+    opt.detour_retry = true;
+
+    SECTION("remove both vias only on a clean path") {
+        REQUIRE(retry());
+        CHECK(n.vias.empty());
+        CHECK(n.connections_routed == 1);
+        CHECK(copper_connected(b, r, 0));
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(connection_detours(b, r, 0, opt)[0].routed_mm == 10);
+        CHECK_FALSE(retry());
+    }
+    SECTION("a keepout forces the detour") {
+        Keepout block;
+        block.layer = 0;
+        block.shape = Shape::rect(7000, 2000, 9000, 4000);
+        b.keepouts.push_back(block);
+        REQUIRE(verify_routes(b, r, opt).empty());
+        CHECK_FALSE(retry());
+        CHECK(session() == original);
+        CHECK(copper_connected(b, r, 0));
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+    SECTION("a same-layer detour can improve without a via") {
+        n.vias.clear();
+        n.wires = {{0, 250, {{3000, 3000}, {3000, 7000}, {13000, 7000}, {13000, 3000}}}};
+        opt.detour_ratio = 0;
+        REQUIRE(retry());
+        CHECK(connection_detours(b, r, 0, opt)[0].ratio == 1);
+        CHECK(copper_connected(b, r, 0));
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK_FALSE(retry());
+    }
+    SECTION("the report counts only retained fixed copper") {
+        n.wires.clear();
+        n.vias.clear();
+        b.fixed_wires.push_back({0, 0, 250, {{3000, 3000}, {13000, 3000}}});
+        CHECK(connection_detours(b, r, 0, opt)[0].routed_mm == 10);
+        r.fixed_wire_removed = {1};
+        CHECK_FALSE(connection_detours(b, r, 0, opt)[0].routed_mm);
+        r.fixed_wire_kept_parts.emplace_back(0, b.fixed_wires[0]);
+        CHECK(connection_detours(b, r, 0, opt)[0].routed_mm == 10);
+    }
+    SECTION("an open path has no measurements") {
+        n.vias.pop_back();
+        const auto missing = connection_detours(b, r, 0, opt).at(0);
+        CHECK_FALSE(missing.routed_mm);
+        CHECK_FALSE(missing.ratio);
+        CHECK_FALSE(missing.vias);
+        CHECK_FALSE(missing.flagged);
+        CHECK_FALSE(retry());
+    }
+    SECTION("coincident pad centres have no ratio") {
+        b.pads[b.nets[0].pads[1]] = b.pads[b.nets[0].pads[0]];
+        auto zero = connection_detours(b, r, 0, opt).at(0);
+        CHECK(zero.routed_mm == 0);
+        CHECK(zero.airline_mm == 0);
+        CHECK(zero.vias == 0);
+        CHECK_FALSE(zero.ratio);
+        CHECK_FALSE(zero.flagged);
+    }
+}
+
+TEST_CASE("Detour retry cannot disconnect an interior tap", "[detour]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "A", 3000, 3000}, {"SMD1", "B", 13000, 3000}, {"SMD1", "C", 8000, 8500}};
+    s.nets = {{"SIG", {"A-1", "B-1", "C-1"}}};
+    const auto b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(1);
+    auto& n = r.nets[0];
+    n.connections = n.connections_routed = 2;
+    n.wires = {{0, 250, {{3000, 3000}, {3000, 7000}, {13000, 7000}, {13000, 3000}}},
+               {0, 250, {{8000, 7000}, {8000, 8500}}}};
+    auto opt = opts();
+    opt.detour_retry = true;
+    opt.detour_ratio = 1;
+    auto rows = connection_detours(b, r, 0, opt);
+    REQUIRE(rows.size() == 2);
+    for (const auto& row : rows) {
+        CHECK(row.routed_mm == 10.5);
+        CHECK(row.flagged);
+    }
+    CHECK_FALSE(grid_router::retry_detour(b, r, 0, detail::with_margin(opt)));
+    CHECK(n.wires[0].pts.size() == 4);
+    CHECK(copper_connected(b, r, 0));
+    CHECK(verify_routes(b, r, opt).empty());
+}

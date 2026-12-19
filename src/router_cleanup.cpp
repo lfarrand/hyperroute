@@ -4840,6 +4840,84 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
     }
 }
 
+// Retry with the two shortest octilinear paths. Never alter another net.
+// Check all tree edges before committing. Counts alone miss a broken branch.
+bool retry_detour(const Board& board, RouteResult& result, int net, const RouterOptions& opt) {
+    auto& route = result.nets.at(net);
+    const auto& spec = board.nets.at(net);
+    if (!opt.detour_retry || !opt.verify || !route.complete() || route.connections <= 0 ||
+        route.connections_existing || route.fanout || route.wires.empty() ||
+        std::find(opt.protected_nets.begin(), opt.protected_nets.end(), spec.name) != opt.protected_nets.end())
+        return false;
+    const auto same_net = [net](const auto& item) { return item.net == net; };
+    if (std::any_of(board.fixed_wires.begin(), board.fixed_wires.end(), same_net) ||
+        std::any_of(board.fixed_vias.begin(), board.fixed_vias.end(), same_net) ||
+        std::any_of(board.planes.begin(), board.planes.end(), same_net)) return false;
+    const auto before = connection_detours(board, result, net, opt);
+    if (std::none_of(before.begin(), before.end(), [](const auto& r) { return r.flagged; }) ||
+        std::any_of(before.begin(), before.end(), [](const auto& r) { return !r.routed_mm; }))
+        return false;
+
+    const auto accept = [&]() {
+        const auto after = connection_detours(board, result, net, opt);
+        bool better = false;
+        for (std::size_t k = 0; k < before.size(); ++k) {
+            const auto& a = before[k];
+            const auto& b = after[k];
+            if (!b.routed_mm || *b.routed_mm > *a.routed_mm || *b.vias > *a.vias) return false;
+            if (a.flagged && (*b.routed_mm < *a.routed_mm - kZeroGap / 1000 || *b.vias < *a.vias))
+                better = true;
+        }
+        return better && detail::verify_routes_raw(board, result, opt).empty();
+    };
+    const auto path = [](Vec2 a, Vec2 b, bool diagonal_first) {
+        const Vec2 delta = b - a;
+        const double d = std::min(std::abs(delta.x), std::abs(delta.y));
+        const Vec2 diagonal{std::copysign(d, delta.x), std::copysign(d, delta.y)};
+        const Vec2 bend = diagonal_first ? a + diagonal : b - diagonal;
+        std::vector<Vec2> pts{a};
+        if (norm(bend - a) > kZeroGap && norm(bend - b) > kZeroGap) pts.push_back(bend);
+        pts.push_back(b);
+        return pts;
+    };
+
+    // On an isolated two-pad net we can also remove the complete via chain.
+    // Keep an existing layer and width. Do not extend a neck-down.
+    const double width = route.wires.front().width;
+    if (spec.pads.size() == 2 && !route.vias.empty() &&
+        std::all_of(route.wires.begin(), route.wires.end(), [&](const auto& w) { return w.width == width; })) {
+        const auto& a = board.pads[spec.pads[0]];
+        const auto& b = board.pads[spec.pads[1]];
+        const int layer = route.wires.front().layer;
+        if (a.on_layer(layer) && b.on_layer(layer) && norm(a.pos - b.pos) > kZeroGap) {
+            auto wires = std::move(route.wires);
+            auto vias = std::move(route.vias);
+            route.vias.clear();
+            for (bool diagonal : {true, false}) {
+                route.wires = {{layer, width, path(a.pos, b.pos, diagonal)}};
+                if (accept()) return true;
+            }
+            route.wires = std::move(wires);
+            route.vias = std::move(vias);
+        }
+    }
+
+    // Keep the layer, width and both ends of each wire. A branch can use
+    // an interior point, so the connectivity test above is still necessary.
+    int tried = 0;
+    for (auto& wire : route.wires) {
+        if (wire.pts.size() < 3 || norm(wire.pts.front() - wire.pts.back()) <= kZeroGap) continue;
+        if (++tried > 8) break;  // bound repeat graph construction on large nets
+        auto saved = std::move(wire.pts);
+        for (bool diagonal : {true, false}) {
+            wire.pts = path(saved.front(), saved.back(), diagonal);
+            if (accept()) return true;
+        }
+        wire.pts = std::move(saved);
+    }
+    return false;
+}
+
 void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
     if (opt_.wide_batch) {
         const double saved_via_cost = via_cost_;

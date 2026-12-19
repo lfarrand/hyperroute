@@ -95,6 +95,9 @@ namespace kr::grid_router {
 struct LiveRayTiles;
 #endif
 
+// Use the verifier's options, which already include the safety margin.
+bool retry_detour(const Board& board, RouteResult& result, int net, const RouterOptions& opt);
+
 using detail::SpatialIndex;
 using detail::StaticItem;
 

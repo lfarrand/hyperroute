@@ -69,6 +69,10 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({}).code == kExitUsage);
     CHECK(cli({"--input"}).code == kExitUsage);
     CHECK(cli({"--bogus"}).code == kExitUsage);
+    CHECK(cli({"--detour-vias", "1.5"}).code == kExitUsage);
+    CHECK(cli({"--detour-vias", "-1"}).code == kExitUsage);
+    CHECK(cli({"--detour-ratio", "nan"}).code == kExitUsage);
+    CHECK(cli({"--detour-ratio", "-1"}).code == kExitUsage);
     CHECK(cli({"--grid-um", "abc"}).code == kExitUsage);
     CHECK(cli({"--grid-um"}).code == kExitUsage);
     for (const char* opt : {"--grid-um", "--edge-clearance-um", "--min-clearance-um", "--hole-clearance-um", "--hole-to-hole-um",
@@ -593,7 +597,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
                  "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um",
                  "200", "--max-iterations", "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60",
-                 "--threads", "2", "--no-cleanup", "--partial-negotiation"});
+                 "--threads", "2", "--no-cleanup", "--partial-negotiation", "--detour-ratio", "0", "--detour-vias", "0"});
     INFO(r.err);
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));
@@ -604,6 +608,9 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": []"));
+    CHECK_THAT(report, ContainsSubstring("\"detours\": {\"ratio_limit\": 0, \"via_limit\": 0"));
+    CHECK_THAT(report, ContainsSubstring("\"airline_mm\": 4.9"));
+    CHECK_THAT(report, ContainsSubstring("\"vias\": 0, \"flagged\": true"));
     CHECK_THAT(report, ContainsSubstring("\"expansions\": "));
     CHECK_THAT(report, ContainsSubstring("\"searches\": "));
     CHECK_THAT(report, !ContainsSubstring("  \"expansions\": 0,"));  // the total (indented); a phase may do none

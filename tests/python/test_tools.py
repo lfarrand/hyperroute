@@ -5516,6 +5516,7 @@ class CompareRoutes(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 code = cr.main([pa, pb, "--labels", "ours,theirs", "--paths", "--vias", "--planes-from", po,
+                                "--detours", "--detour-ratio", "0", "--detour-vias", "0",
                                 "--md", os.path.join(d, "o.md"), "--json", os.path.join(d, "o.json")])
             self.assertEqual(code, 0)
             with open(os.path.join(d, "o.md"), encoding="utf-8") as f:
@@ -5523,6 +5524,11 @@ class CompareRoutes(unittest.TestCase):
             with open(os.path.join(d, "o.json"), encoding="utf-8") as f:
                 data = json.load(f)
             self.assertEqual(data["labels"], ["ours", "theirs"])
+            self.assertIn("## Connection detours", out.getvalue())
+            self.assertEqual(data["detours"]["ratio_limit"], 0)
+            self.assertEqual(data["detours"]["via_limit"], 0)
+            self.assertTrue(all(row["flagged"] for row in data["detours"]["connections"][1]))
+            self.assertIsNone(data["detours"]["connections"][0][-1]["routed_mm"])
             self.assertEqual(data["vias"][1]["groups"], {"signal/escape": 2})
             self.assertEqual(len(data["missed"]), 2)
             with contextlib.redirect_stdout(io.StringIO()):
@@ -5537,6 +5543,9 @@ class CompareRoutes(unittest.TestCase):
                 self.assertEqual(cr.main([pa, pb]), 1)   # not the same board: said, and a failing exit
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 cr.main([pa, pb, "--labels", "one"])
+            for bad in (["--detour-ratio", "nan"], ["--detour-vias", "-1"], ["--detour-vias", "0.5"]):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    cr.main([pa, pb, "--detours", *bad])
 
     def test_main_explain(self):
         with tempfile.TemporaryDirectory() as d:

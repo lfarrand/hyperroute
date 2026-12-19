@@ -8757,7 +8757,13 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 **Status:** open
 
-**Why.** `kicad-pcb-workflow` (lessons 31 and 32, `skills/pcb-routing/SKILL.md`, `scripts/gnd_graph.mjs --tie` at `7d457ccd`) catches extreme legal detours (e.g. a `43.5 mm` 4-via leftover and an `81.2 mm` 8-via ground tie; the tie tool now rejects ties `> 10 mm`). HyperRoute reports total wire length and vias but has no per-connection detour-ratio outlier audit.
+**Offline work, 2026-12-19.** The report and `tools/compare_routes.py --detours` now
+measure pad pairs. The [29-board calibration](../bench/sweeps/2026-12-19_item120-detours/README.md)
+uses saved copper. It gives limits of 3 for the ratio and 2 for vias. Use `--detour-retry`
+to try clean alternatives on complete nets. The live comparison is open. Check that
+flagged paths improve with no lost connections and no new KiCad violations on each board.
+
+**Why.** `kicad-pcb-workflow` (lessons 31 and 32, `skills/pcb-routing/SKILL.md`, `scripts/gnd_graph.mjs --tie` at `7d457ccd`) catches extreme legal detours (e.g. a `43.5 mm` 4-via leftover and an `81.2 mm` 8-via ground tie; the tie tool now rejects ties `> 10 mm`). Total wire length and via counts can hide one long connection.
 
 **Do.**
 - Report per-connection routed length, airline length, detour ratio, and via count in `--report` (`src/router.cpp`) and `tools/compare_routes.py`, flagging connections exceeding two configurable limits calibrated from the 29-board spread (alongside designer-copper median, 95th percentile and maximum).

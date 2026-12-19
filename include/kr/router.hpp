@@ -198,6 +198,9 @@ struct RouterOptions {
     // graph (0 = default kCorridorMinCells). Lets synthetic unit tests exercise global routing
     // on small grids without slowing down coverage builds.
     std::size_t global_min_cells = 0;
+    bool detour_retry = false;  // retry flagged routes after verification
+    double detour_ratio = 3.0;
+    int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
@@ -1051,6 +1054,18 @@ struct RouteResult {
     std::string escalation_report_json;
     int kelvin_violations = 0;
 };
+
+// One edge of the pad-centre minimum spanning tree. Indices refer to Net::pads.
+struct ConnectionDetour {
+    int from = 0, to = 0;
+    double airline_mm = 0;
+    std::optional<double> routed_mm, ratio;
+    std::optional<int> vias;
+    bool flagged = false;
+};
+
+std::vector<ConnectionDetour> connection_detours(const Board& board, const RouteResult& result,
+                                               int net, const RouterOptions& opt);
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
 // via apply_initial_session() or use route_board_with_session() so the augmented Board is

@@ -112,7 +112,208 @@ void append_fixed_via_item(const Board& board, const FixedVia& fv, LiveSnapshot&
     snap.vias_list.push_back({fv.net, fv.pos.x, fv.pos.y, dia, vspan.from, vspan.to});
 }
 
+// A junction costs no track. Split each centreline at its contacts so a
+// branch pays only for the part of the track that it uses.
+struct DetourGraph {
+    struct Contact {
+        int node;
+        LayerSpan span;
+        Shape shape;
+        Vec2 pos;
+    };
+    struct Segment {
+        int layer;
+        Vec2 a, b;
+        double radius;
+        std::vector<std::pair<double, int>> cuts;
+
+        double project(Vec2 point) const {
+            return norm(closest_point_on_segment(point, a, b) - a);
+        }
+    };
+    std::vector<Contact> contacts;
+    std::vector<Segment> segments;
+    std::vector<std::vector<std::pair<int, double>>> edges;
+    std::vector<bool> via;
+
+    int vertex(bool is_via = false) {
+        edges.emplace_back();
+        via.push_back(is_via);
+        return static_cast<int>(edges.size()) - 1;
+    }
+
+    void join(int i, int j, double length = 0) {
+        edges[i].emplace_back(j, length);
+        edges[j].emplace_back(i, length);
+    }
+
+    void wire(int layer, double width, const std::vector<Vec2>& pts) {
+        for (std::size_t k = 1; k < pts.size(); ++k)
+            segments.push_back({layer, pts[k - 1], pts[k], width / 2, {}});
+    }
+
+    void junction(Segment& s, Segment& t) {
+        if (s.layer != t.layer) return;
+        const double reach = s.radius + t.radius + kZeroGap;
+        if (std::max(s.a.x, s.b.x) + reach < std::min(t.a.x, t.b.x) ||
+            std::max(t.a.x, t.b.x) + reach < std::min(s.a.x, s.b.x) ||
+            std::max(s.a.y, s.b.y) + reach < std::min(t.a.y, t.b.y) ||
+            std::max(t.a.y, t.b.y) + reach < std::min(s.a.y, s.b.y)) return;
+        if (dist_segment_segment(s.a, s.b, t.a, t.b) > reach) return;
+        const auto cut = [&](Vec2 a, Vec2 b) {
+            const int v = vertex();
+            s.cuts.emplace_back(s.project(a), v);
+            t.cuts.emplace_back(t.project(b), v);
+        };
+        const Vec2 u = s.b - s.a, v = t.b - t.a;
+        const double det = cross(u, v);
+        if (det != 0) {
+            const double a = cross(t.a - s.a, v) / det;
+            const double b = cross(t.a - s.a, u) / det;
+            if (a >= 0 && a <= 1 && b >= 0 && b <= 1) {
+                cut(s.a + u * a, t.a + v * b);
+                return;
+            }
+        }
+        // For parallel overlap keep both ends. Otherwise use the nearest contact.
+        double best = std::numeric_limits<double>::infinity();
+        Vec2 x, y;
+        const auto consider = [&](Vec2 a, Vec2 b) {
+            const double d = norm(a - b);
+            if (det == 0 && d <= reach) cut(a, b);
+            if (d < best) {
+                best = d;
+                x = a;
+                y = b;
+            }
+        };
+        for (auto a : {s.a, s.b}) consider(a, closest_point_on_segment(a, t.a, t.b));
+        for (auto b : {t.a, t.b}) consider(closest_point_on_segment(b, s.a, s.b), b);
+        if (det != 0) cut(x, y);
+    }
+
+    void connect() {
+        for (std::size_t i = 0; i < contacts.size(); ++i) {
+            const auto& c = contacts[i];
+            for (std::size_t j = 0; j < i; ++j) {
+                const auto& d = contacts[j];
+                if (c.node != d.node && c.span.from <= d.span.to && d.span.from <= c.span.to &&
+                    dist_shape_shape(c.shape, d.shape) <= kZeroGap)
+                    join(c.node, d.node);
+            }
+            for (auto& s : segments) {
+                if (c.span.contains(s.layer) && dist_segment_shape(s.a, s.b, c.shape) <= s.radius + kZeroGap) {
+                    const int at = vertex();
+                    join(c.node, at);
+                    s.cuts.emplace_back(s.project(c.pos), at);
+                }
+            }
+        }
+        for (std::size_t i = 0; i < segments.size(); ++i) {
+            for (std::size_t j = i + 1; j < segments.size(); ++j) junction(segments[i], segments[j]);
+            auto& cuts = segments[i].cuts;
+            std::sort(cuts.begin(), cuts.end());
+            for (std::size_t k = 1; k < cuts.size(); ++k)
+                join(cuts[k - 1].second, cuts[k].second, cuts[k].first - cuts[k - 1].first);
+        }
+    }
+
+    void measure(ConnectionDetour& row, const RouterOptions& opt) const {
+        using Cost = std::pair<double, int>;
+        using Entry = std::pair<Cost, int>;
+        std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
+        std::vector<Cost> best(edges.size(), {std::numeric_limits<double>::infinity(), 0});
+        best[row.from] = {0, 0};
+        queue.emplace(best[row.from], row.from);
+        while (!queue.empty()) {
+            auto [cost, u] = queue.top();
+            queue.pop();
+            if (cost != best[u]) continue;
+            if (u == row.to) {
+                row.routed_mm = cost.first / 1000;
+                row.vias = cost.second;
+                if (row.airline_mm > 0) row.ratio = *row.routed_mm / row.airline_mm;
+                row.flagged = (row.ratio && *row.ratio > opt.detour_ratio) || *row.vias > opt.detour_vias;
+                return;
+            }
+            for (auto [v, length] : edges[u]) {
+                Cost next{cost.first + length, cost.second + via[v]};
+                if (next < best[v]) {
+                    best[v] = next;
+                    queue.emplace(next, v);
+                }
+            }
+        }
+    }
+};
+
 }  // namespace
+
+std::vector<ConnectionDetour> connection_detours(const Board& board, const RouteResult& result,
+                                               int net, const RouterOptions& opt) {
+    const auto& pads = board.nets.at(net).pads;
+    const auto& route = result.nets.at(net);
+    if (pads.size() < 2 || route.fanout) return {};
+    DetourGraph graph;
+    std::set<int> rest;
+    const auto pad = [&](int i) -> const Pad& { return board.pads.at(pads[i]); };
+    for (std::size_t i = 0; i < pads.size(); ++i) {
+        const int node = graph.vertex();
+        const auto& pin = pad(node);
+        if (board.pad_place(pin) != PadPlace::OnBoard) continue;
+        rest.insert(node);
+        for (const auto& c : pin.copper) {
+            LayerSpan span = c.layer < 0 ? LayerSpan{0, static_cast<int>(board.layers.size()) - 1}
+                                         : LayerSpan{c.layer, c.layer};
+            graph.contacts.push_back({node, span, c.shape, pin.pos});
+        }
+    }
+    if (rest.size() < 2) return {};
+    const auto add_via = [&](int ps, Vec2 pos, LayerSpan span) {
+        if (!span.well_formed() || ps < 0 || static_cast<std::size_t>(ps) >= board.vias.size()) return;
+        graph.contacts.push_back({graph.vertex(true), span, Shape::circle(pos, board.vias[ps].diameter / 2), pos});
+    };
+    for (const auto& w : route.wires) graph.wire(w.layer, w.width, w.pts);
+    for (const auto& v : route.vias) add_via(v.padstack, v.pos, resolved_padstack_via_span(board, v.padstack));
+    for (std::size_t k = 0; k < board.fixed_wires.size(); ++k) {
+        const auto& w = board.fixed_wires[k];
+        if (w.net == net && !(k < result.fixed_wire_removed.size() && result.fixed_wire_removed[k]))
+            graph.wire(w.layer, w.width, w.pts);
+    }
+    for (const auto& part : result.fixed_wire_kept_parts) {
+        const auto& w = part.second;
+        if (w.net == net) graph.wire(w.layer, w.width, w.pts);
+    }
+    for (std::size_t k = 0; k < board.fixed_vias.size(); ++k) {
+        const auto& v = board.fixed_vias[k];
+        if (v.net == net && !(k < result.fixed_via_removed.size() && result.fixed_via_removed[k]))
+            add_via(v.padstack, v.pos, resolved_fixed_via_span(board, v));
+    }
+    graph.connect();
+
+    // Prim on pad centres. Copper and search order cannot change the chosen pairs.
+    std::vector<ConnectionDetour> rows;
+    using Edge = std::tuple<double, int, int>;
+    std::vector<Edge> best(pads.size());
+    int i = *rest.begin();
+    rest.erase(i);
+    while (!rest.empty()) {
+        for (int j : rest) {
+            Edge candidate{norm(pad(i).pos - pad(j).pos), i, j};
+            if (rows.empty() || candidate < best[j]) best[j] = candidate;
+        }
+        Edge edge = best[*rest.begin()];
+        for (int j : rest) edge = std::min(edge, best[j]);
+        auto& row = rows.emplace_back();
+        row.from = std::get<1>(edge);
+        row.to = std::get<2>(edge);
+        row.airline_mm = std::get<0>(edge) / 1000;
+        graph.measure(row, opt);
+        i = row.to;
+        rest.erase(i);
+    }
+    return rows;
+}
 }  // namespace kr
 
 namespace kr::grid_router {
@@ -445,6 +646,18 @@ RouteResult GridRouter::run(long long test_budget) {
             res.nets[worst].explain = {e};
         }
         res.nets_dropped_by_verifier++;
+    }
+    if (opt_.detour_retry && opt_.verify && !policy_.kelvin_active && !opt_.escape_lanes &&
+        !opt_.bus_corridors && !opt_.qfn_underpad_escape && !plane_plan_.enabled) {
+        for (std::size_t ni = 0; ni < res.nets.size(); ++ni) {
+            if (out_of_time() || live_stop_requested()) break;
+            if (ni < net_guide_.size() && net_guide_[ni]) continue;
+            if (std::any_of(escapes_.begin(), escapes_.end(), [ni](const auto& e) {
+                    return e.used && e.net == static_cast<int>(ni);
+                })) continue;
+            if (retry_detour(b_, res, static_cast<int>(ni), verify_opt))
+                note(res, "detour retry improved " + b_.nets[ni].name);
+        }
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);

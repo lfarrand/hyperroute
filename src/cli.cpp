@@ -284,6 +284,9 @@ Options:
   --place-report FILE    write the placement report or the layout reuse delta as JSON
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
+  --detour-retry         retry flagged routes after verification (default off)
+  --detour-ratio N       flag a routed length / airline length above N (default 3)
+  --detour-vias N        flag a path with more than N vias (default 2)
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
                          (2.5x via cost, falling back to 1.6x on non-improvement; default off)
@@ -1679,6 +1682,39 @@ std::string removed_json(const Board& board, const RouteResult& res) {
 
 // Plan item 36: the pads on a net that are off the board (x_mm, y_mm in the DSN frame, y up,
 // as in "explain").
+std::string detour_json(const Board& board, const RouteResult& res, const RouterOptions& opt) {
+    std::ostringstream o;
+    o << std::setprecision(17) << "{\"ratio_limit\": " << opt.detour_ratio
+      << ", \"via_limit\": " << opt.detour_vias << ", \"connections\": [";
+    const auto value = [&](const auto& v) {
+        if (v) o << *v;
+        else o << "null";
+    };
+    bool first = true;
+    for (std::size_t ni = 0; ni < board.nets.size() && ni < res.nets.size(); ++ni) {
+        const auto& net = board.nets[ni];
+        const auto name = [&](int i) {
+            const auto& pad = board.pads[net.pads[i]];
+            return json_str(pad.ref + "-" + pad.pin);
+        };
+        for (const auto& row : connection_detours(board, res, static_cast<int>(ni), opt)) {
+            o << (first ? "" : ",") << "\n    {\"net\": " << json_str(net.name)
+              << ", \"from\": " << name(row.from) << ", \"to\": " << name(row.to)
+              << ", \"from_index\": " << row.from << ", \"to_index\": " << row.to
+              << ", \"airline_mm\": " << row.airline_mm << ", \"routed_mm\": ";
+            value(row.routed_mm);
+            o << ", \"ratio\": ";
+            value(row.ratio);
+            o << ", \"vias\": ";
+            value(row.vias);
+            o << ", \"flagged\": " << (row.flagged ? "true" : "false") << "}";
+            first = false;
+        }
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string off_board_json(const Board& board, const RouteResult& res) {
     std::ostringstream o;
     o << "[";
@@ -2277,6 +2313,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.global_route = true;
         } else if (a == "--no-global-route") {
             opt.global_route = false;
+        } else if (a == "--detour-retry") {
+            opt.detour_retry = true;
+        } else if (a == "--detour-ratio") {
+            if (!need(opt.detour_ratio, 0, kMaxCount)) return kExitUsage;
+        } else if (a == "--detour-vias") {
+            if (!need(v, 0, kMaxCount)) return kExitUsage;
+            if (std::floor(v) != v) {
+                err << "error: --detour-vias must be an integer\n";
+                return kExitUsage;
+            }
+            opt.detour_vias = static_cast<int>(v);
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "--via-renegotiate") {
@@ -4413,6 +4460,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"nets_not_selected\": " << res.nets_not_selected
           << ",\n  \"connections_off_board\": " << res.connections_off_board
           << ",\n  \"off_board_pads\": " << off_board_json(board, res)
+          << ",\n  \"detours\": " << detour_json(board, res, route_opt)
           << ",\n  \"removed_copper\": " << removed_json(board, res)
           << ",\n  \"existing_violations\": " << violations_json(board, res.existing_violations)
           << ",\n  \"expansions\": " << res.expansions
