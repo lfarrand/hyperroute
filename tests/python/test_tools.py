@@ -2985,6 +2985,101 @@ class Determinism(unittest.TestCase):
             self.assertEqual(fake.calls[0][fake.calls[0].index("--threads") + 2:], [])
 
 
+class DeclarationOrder(unittest.TestCase):
+    components = ('(component "chip (net A)" (place "U 1" 2 3 front 0) (place U2 4 5 back 90))',
+                  '(component R (place R1 9 7 front 0))', '(component C (place C1 0 3 front 0))')
+    nets = ('(net "N (1)" (pins "U 1"-"A (1)" C1-1))',
+            '(net B (pins U2-"A (1)" R1-1))', '(net C (pins R1-2 C1-2))')
+
+    def board(self, nets=(0, 1, 2), components=(0, 1, 2)):
+        # Expected bytes are independent of the tokenizer. Include CRLF, quoted pins,
+        # repeated pads, a nested net, and fixed lists between movable declarations.
+        return ('(pcb "µ test" (parser (string_quote "))\r\n'
+                '(placement {} (unit um) {}\r\n  {})'
+                '(library (image "chip (net A)" (pin P "A (1)" 0 0) (pin P "A (1)" 1 2)))'
+                '(network {} (class all B C (rule (width 10))) {}  {})'
+                '(wiring (wire (path F.Cu 10 1 2 3 4) (net B))))\r\n').format(
+                    *(self.components[i] for i in components), *(self.nets[i] for i in nets)).encode()
+
+    def test_exact_permutations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "test.dsn"
+            board.write_bytes(self.board())
+            expected = [self.board((1, 2, 0), (2, 1, 0)), self.board((1, 0, 2), (1, 0, 2))]
+            for name in ("a", "b"):
+                out = Path(tmp) / name
+                args = ["--permutations", "2", "--emit-only", "--out-dir", str(out), str(board)]
+                self.assertEqual(determinism.main(args, runner=self.fail), 0)
+                row, = json.loads((out / "results.json").read_text())["rows"]
+                self.assertNotIn("ranges", row)
+                self.assertEqual(len(row["runs"]), 2)
+                for i, data in enumerate(expected):
+                    self.assertEqual((out / "test" / str(i) / board.name).read_bytes(), data)
+                    self.assertEqual(row["runs"][i], {"seed": i, "dsn_sha256": hashlib.sha256(data).hexdigest()})
+            self.assertEqual(board.read_bytes(), self.board())
+
+    def test_ranges_for_each_board(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+                determinism, "project_rules", side_effect=lambda path: ["--grid-um", Path(path).stem]) as rules:
+            paths = [Path(tmp) / f"{n}.dsn" for n in (25, 50)]
+            for path in paths:
+                path.write_bytes(self.board())
+            out = Path(tmp) / "run"
+            fake = FakeRouter()
+            samples = [(0, 5, 1.125), (9, 0, 4.25), (3, 2, 0), (1, 2, 3), (1, 2, 3), (1, 2, 3)]
+
+            def run(cmd, timeout):
+                routed, vias, length = samples[len(fake.calls)]
+                fake.reports[3] = {"connections_routed": routed, "copper_audit": {"vias": vias, "track_mm": length}}
+                return fake(cmd, timeout)
+
+            args = ["--router", "hr", "--threads", "3", "--permutations", "3", "--seed", "1",
+                    "--out-dir", str(out), "--project-rules", *map(str, paths), "--", "--via-cost", "4"]
+            self.assertEqual(determinism.main(args, runner=run), 0)
+            self.assertEqual(rules.call_args_list, [mock.call(str(path)) for path in paths])
+            a, b = json.loads((out / "results.json").read_text())["rows"]
+            self.assertEqual(a["ranges"], {"connections_routed": [0, 9], "vias": [0, 5], "track_mm": [0, 4.25]})
+            self.assertEqual(b["ranges"], {"connections_routed": [1, 1], "vias": [2, 2], "track_mm": [3, 3]})
+            self.assertEqual([r["seed"] for r in a["runs"]], [1, 2, 3])
+            self.assertEqual([tuple(r[k] for k in ("connections_routed", "vias", "track_mm"))
+                              for row in (a, b) for r in row["runs"]], samples)
+            self.assertEqual(len(fake.calls), 6)
+            for i, cmd in enumerate(fake.calls):
+                self.assertEqual(cmd[-4:], ["--grid-um", paths[i // 3].stem, "--via-cost", "4"])
+                dsn = Path(cmd[cmd.index("--input") + 1])
+                self.assertEqual(dsn, out / paths[i // 3].stem / str(1 + i % 3) / paths[i // 3].name)
+            self.assertEqual((out / "25/1/25.dsn").read_bytes(), self.board((1, 0, 2), (1, 0, 2)))
+
+    def test_incomplete_sweep_has_no_ranges(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "test.dsn"
+            board.write_bytes(self.board())
+            out = Path(tmp) / "run"
+            fake = FakeRouter(codes={1: None}, reports={2: {"copper_audit": {"vias": 0, "track_mm": 0}}})
+            args = ["--router", "hr", "--threads", "2", "--permutations", "2", "--out-dir", str(out), str(board)]
+            self.assertEqual(determinism.main(args, runner=fake), 1)
+            result = json.loads((out / "results.json").read_text())
+            self.assertEqual(result["failures"], ["test seed 1: timeout"])
+            self.assertNotIn("ranges", result["rows"][0])
+            with contextlib.redirect_stderr(io.StringIO()):
+                for bad in (args, args + [str(board)], ["--seed", "1", "--router", "hr", str(board)],
+                            ["--emit-only", "--permutations", "0", str(board)], ["--permutations", "1", str(board)]):
+                    with self.assertRaises(SystemExit):
+                        determinism.main(bad, runner=self.fail)
+
+    def test_bad_inputs_and_bad_reports(self):
+        for bad in ("", "(pcb", ")", "()", "((pcb x))", "(pcb x) x", '(pcb "x)', "(pcb x (parser (string_quote ')))",
+                    "(pcb (network) (network))"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                determinism.declaration_spans(bad)
+        report = {"connections_routed": 4, "expansions": 9, "searches": 1, "stopped_early": False}
+        for bad in (None, {}, report, dict(report, stopped_early=True),
+                    *(dict(report, copper_audit={"vias": v, "track_mm": t})
+                      for v, t in [(True, 0), (-1, 0), (0, False), (0, -1), (0, None), (0, math.inf), (0, math.nan)])):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                determinism.variance_metrics({"report": bad, "sha256": "unused"})
+
+
 class FakeGit:
     """Stands in for git/cargo: records commands, answers ls-remote and rev-parse."""
 
