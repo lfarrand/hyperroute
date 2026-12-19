@@ -460,7 +460,7 @@ struct NetRoute {
 
 struct ClearanceMeasurement {
     double actual_um;
-    Vec2 other_where;
+    std::optional<Vec2> other_where;  // some extra clearance shapes have no pin origin
     int layer;  // -1 if the pair spans several layers
 };
 

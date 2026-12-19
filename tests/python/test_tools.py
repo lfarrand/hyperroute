@@ -268,7 +268,13 @@ class CheckerComparison(unittest.TestCase):
         self.assertEqual((event["verifier_um"], event["kicad_um"], event["delta_um"]), (155, 150, 5))
         self.assertEqual(c["uncompared"], [])
         row = dict(bench_row("arc", 1, 1, 1), checker_comparison=c)
-        saved = bh.condense(json.loads(json.dumps(row)))
+        with tempfile.TemporaryDirectory() as d:
+            results = os.path.join(d, "results.json")
+            with open(results, "w", encoding="utf-8") as f:
+                json.dump([row], f)
+            history = os.path.join(d, "history")
+            bh.record(results, "fixture", "abc", machine="test", kicad="10.0.9", history=history)
+            saved = bh.load(history)[0]["routers"]["hyperroute"][0]
         self.assertEqual(saved["checker_comparison"], c)
         old = bh.condense(bench_row("old", 1, 1, 1))
         self.assertNotIn("checker_comparison", old)
@@ -287,6 +293,9 @@ class CheckerComparison(unittest.TestCase):
             c = self.compare([self.finding], [self.error])
             self.assertEqual(c["matched"], 1)
             self.assertEqual(c["disagreements"], [])
+        self.finding["net"] = "U{slash}A"
+        self.arc["description"] = "Track (arc) [U/A] on F.Cu"
+        self.assertEqual(self.compare([self.finding], [self.error])["matched"], 1)
         clean = self.compare([], [])
         self.assertIn("| arc | 0 | 0 | 0 | no |",
                       bh.checker_table([dict(board="arc", checker_comparison=clean)], ["arc"]))
@@ -316,6 +325,11 @@ class CheckerComparison(unittest.TestCase):
                  (self.compare([self.finding], [self.error, self.error]), "ambiguous_items"),
                  (self.compare([], [dict(self.error, items=[])]), "unknown_items"),
                  (self.compare([self.finding], [dict(self.error, description="No gap")]), "missing_distance")]
+        gap = dict(self.finding["clearance"])
+        del gap["other_x_mm"]
+        uncertain = self.compare([dict(self.finding, clearance=gap)], [self.error])
+        self.assertEqual(len(uncertain["uncompared"]), 2)
+        self.assertEqual(uncertain["disagreements"], [])
         for c, reason in cases:
             self.assertEqual(c["disagreements"], [])
             self.assertEqual(c["uncompared"][0]["reason"], reason)

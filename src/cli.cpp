@@ -1700,12 +1700,14 @@ std::string violations_json(const Board& board, const std::vector<Violation>& v)
     o << std::setprecision(15) << "[";
     for (std::size_t i = 0; i < v.size(); ++i) {
         o << (i ? ",\n    " : "\n    ") << "{\"what\": " << json_str(v[i].what) << ", \"net\": " << name(v[i].net_a)
-          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << v[i].where.x / 1000.0 << ", \"y_mm\": " << v[i].where.y / 1000.0;
+          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << v[i].where.x / 1000.0
+          << ", \"y_mm\": " << v[i].where.y / 1000.0;
         if (v[i].clearance) {
             const auto& c = *v[i].clearance;
-            o << ", \"clearance\": {\"actual_um\": " << c.actual_um
-              << ", \"other_x_mm\": " << c.other_where.x / 1000.0 << ", \"other_y_mm\": " << c.other_where.y / 1000.0
-              << ", \"layer\": " << (c.layer >= 0 ? json_str(board.layers.at(c.layer).name) : "null") << "}";
+            o << ", \"clearance\": {\"actual_um\": " << c.actual_um;
+            if (c.other_where)
+                o << ", \"other_x_mm\": " << c.other_where->x / 1000.0 << ", \"other_y_mm\": " << c.other_where->y / 1000.0;
+            o << ", \"layer\": " << (c.layer >= 0 ? json_str(board.layers.at(c.layer).name) : "null") << "}";
         }
         o << "}";
     }

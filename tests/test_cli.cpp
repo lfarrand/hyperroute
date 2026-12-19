@@ -1485,6 +1485,7 @@ TEST_CASE("cli: existing copper breaking a clearance rule is in the report", "[c
     CHECK_THAT(r.err, ContainsSubstring("existing copper: 1 pieces break a clearance rule"));
     CHECK_THAT(read_file(rep), ContainsSubstring("{\"what\": \"clearance "));  // (no newline: CRLF on Windows)
     CHECK_THAT(read_file(rep), ContainsSubstring("\"net\": \"A\", \"other\": \"B\""));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"actual_um\": 0, \"other_x_mm\": 9, \"other_y_mm\": 5, \"layer\": \"F.Cu\""));
 }
 
 TEST_CASE("cli: --wide-batch routes cleanly and is byte-identical across thread counts", "[cli][wide_batch]") {

@@ -1460,12 +1460,16 @@ def compare_clearances(report, routed, baseline):
     """Compare final copper findings only. Do not infer a distance from a rule or a pass."""
     if report.get("verifier_violations") is None or routed.get("clearances") is None:
         return None
-    capped = any(d.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP for d in (routed, baseline))
-    result = {"disagreements": [], "uncompared": [], "matched": 0, "truncated": capped}
+    routed_cap = routed.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP
+    baseline_cap = baseline.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP
+    result = {"disagreements": [], "uncompared": [], "matched": 0, "truncated": routed_cap or baseline_cap}
     pairs = {}
     for finding in report["verifier_violations"]:
         gap = finding.get("clearance")
         if gap is None:
+            continue
+        if gap.get("other_x_mm") is None or gap.get("other_y_mm") is None:
+            result["uncompared"].append({"reason": "unknown_items", "verifier": finding})
             continue
         # The DSN Y axis points up. KiCad reports Y down.
         key = _copper_key([(finding["net"], finding["x_mm"], -finding["y_mm"]),
@@ -1484,6 +1488,8 @@ def compare_clearances(report, routed, baseline):
             continue
         pairs.setdefault(key, ([], []))[1].append(error)
 
+    unknown_verify = any("verifier" in item for item in result["uncompared"])
+    unknown_kicad = any("kicad" in item for item in result["uncompared"])
     for verify, kicad in pairs.values():
         if verify and kicad and (len(verify) > 1 or len(kicad) > 1):
             # A junction can have several tracks with the same start. Do not guess which UUID applies.
@@ -1495,8 +1501,10 @@ def compare_clearances(report, routed, baseline):
             k = float(Decimal(actual[1]) * 1000) if actual else None
             entry = {"verifier": finding, "kicad": error, "verifier_um": v, "kicad_um": k}
             if finding is None or error is None:
-                if capped:
-                    result["uncompared"].append(dict(entry, reason="truncated"))
+                capped = baseline_cap if finding is None else routed_cap
+                unknown = unknown_verify if finding is None else unknown_kicad
+                if capped or unknown:
+                    result["uncompared"].append(dict(entry, reason="truncated" if capped else "unknown_items"))
                 else:
                     reason = "kicad_only" if finding is None else "verifier_only"
                     result["disagreements"].append(dict(entry, reason=reason))
@@ -1535,8 +1543,8 @@ def drc(board_path, report=None, refill=False, all_track_errors=False):
     return {
         "violations": len(data.get("violations", [])),
         "violation_types": by_type,
-        "clearances": [v for v in data.get("violations", []) if v["type"] == "clearance"]
-        if data.get("coordinate_units") == "mm" else None,
+        "clearances": ([v for v in data.get("violations", []) if v["type"] == "clearance"]
+                       if data.get("coordinate_units") == "mm" else None),
         "signatures": [violation_signature(v) for v in data.get("violations", [])],
         "unconnected": len(data.get("unconnected_items", [])),
         "unconnected_nets": open_nets(data.get("unconnected_items", [])),
