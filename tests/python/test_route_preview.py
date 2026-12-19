@@ -692,6 +692,17 @@ class DiscardStaleAndSingleUndoTest(unittest.TestCase):
         self.assertTrue(res5["stale"])
         self.assertIn("live board design rules", res5["message"])
 
+    def test_observed_edit_then_revert_requires_a_new_preview(self):
+        live = StatefulMockLive(self.board_path, editor_pro_rules=self.pro_data)
+        ctrl, _ = self._make_controller(live)
+        live.unsaved_edits.append("move")
+        self.assertTrue(ctrl.check_apply_readiness()["stale"])
+        live.unsaved_edits.pop()
+        self.assertFalse(ctrl.apply()["applied"])
+        self.assertEqual((live.copper, live.undo_stack, live.commits), ([], [], []))
+        fresh, _ = self._make_controller(live)
+        self.assertTrue(fresh.apply()["applied"])
+
     def test_clean_apply_is_one_undo_step_and_one_undo_restores_original_copper(self):
         orig_track = make_track("UNSAVED", "F.Cu", 1.0, 1.0, 2.0, 1.0)
         live = StatefulMockLive(self.board_path, copper=[orig_track], editor_pro_rules=copy.deepcopy(self.pro_data))

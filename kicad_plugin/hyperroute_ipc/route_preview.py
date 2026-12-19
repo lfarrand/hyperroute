@@ -1102,6 +1102,7 @@ class RoutePreviewController:
         self.highlighted_pads = []
         self.highlighted_drc = None
         self.apply_result = None
+        self._stale_reasons = []
         self.last_block_reasons = []
 
     def select_pad_group(self, index):
@@ -1263,9 +1264,13 @@ class RoutePreviewController:
         if recheck_live:
             is_fresh, stale_reasons, _ = self.recheck_live_state()
             if not is_fresh:
-                stale = True
-                for sr in stale_reasons:
-                    reasons.append("stale preview: %s" % sr)
+                # A revert must not restore approval for a revision we rejected.
+                self._stale_reasons = list(stale_reasons)
+        if self._stale_reasons:
+            stale = True
+            stale_reasons = list(self._stale_reasons)
+            for sr in stale_reasons:
+                reasons.append("stale preview: %s" % sr)
 
         return {
             "can_apply": len(reasons) == 0,
