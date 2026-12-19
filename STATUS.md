@@ -32,7 +32,8 @@ Item 81 stays in progress for the synthetic losses and speed target.
 matched all 29 standard sessions with automatic track costs off and on. The harness strips pours.
 With pours, the option reduced the share of inner-layer tracks on ColdFire and video.
 Both boards used more vias. Video lost one connection on `/X_IRQ` at U24-11.
-Item 98 stays in progress for this signal and the power counts after refill.
+The [19 December replay](bench/sweeps/2026-12-19_item98-refill/README.md) explains the power counts.
+A local change to the saved session connected U24-11. The router still misses this path.
 
 **18 December 2026.** The [item 99 checks](bench/sweeps/2026-12-18_item99-clearance/README.md)
 matched all 29 default sessions from item 97. KiCad 10.0.9 confirmed 6,745 of 7,523 connections
@@ -456,7 +457,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
-  - **98.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds an optional cost for inner layers with at least 80% pour cover. All 29 standard sessions match the reference. The separate tests with pours found a new open on `/X_IRQ` and different power net counts. The [records](bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md) are filed. Investigate both differences after refill.
+  - **98.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds an optional cost for inner layers with at least 80% pour cover. All 29 standard sessions match the reference. The separate tests with pours found a new open on `/X_IRQ` and different power net counts. The [records](bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md) are filed. The [replay](bench/sweeps/2026-12-19_item98-refill/README.md) accounts for the power groups. Check a local track adjustment at U24-11.
   - **105 (Copperhead microboards).** All three routing cases passed. The [verifier results](bench/sweeps/2026-12-17_item105-copperhead/README.md) show which checks still differ.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Use the ledger and item 127's pad-access tests to choose the next cause.
 - **Open (82 plan items, `20, 92, 93, 95, 102–104, 106–113, 115–171, 174–183`)**
