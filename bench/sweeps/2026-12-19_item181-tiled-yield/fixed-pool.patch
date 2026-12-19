@@ -1,0 +1,9 @@
+diff --git a/src/router.cpp b/src/router.cpp
+index 5f03e37c..ac768f47 100644
+--- a/src/router.cpp
++++ b/src/router.cpp
+@@ -1496,3 +1496,3 @@ RouteResult route_once(const Board& board, const RouterOptions& opt,
+     grid_router::GridRouter r(board, detail::with_margin(opt), opt, escalated_floors);
+-    return r.run();
++    return r.run(65'000'000LL);  // Item 181 only. Use the same repair pool in both arms.
+ }
