@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "kr/board.hpp"
+#include "kr/bus_guidance.hpp"
 
 namespace kr {
 
@@ -3198,6 +3199,35 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
 
 namespace {
 
+BusPlan placement_buses(const PlacerBoard& board, const CanonicalProblem& cp) {
+    std::vector<BusNetInput> inputs;
+    for (const auto& net : cp.nets) {
+        BusNetInput input;
+        input.net_id = static_cast<int>(inputs.size());
+        input.net_name = net.name;
+        for (const auto& pr : net.pins) {
+            const auto& part = board.parts[cp.canon_to_orig[pr.part_idx]];
+            const auto& pin = part.pins[pr.pin_idx];
+            input.pads.push_back({part.ref, pin.name, placer_part_pin_world(part, pin)});
+        }
+        inputs.push_back(std::move(input));
+    }
+    return cluster_buses(inputs);
+}
+
+std::vector<PlacerBusCrossings> crossing_report(const BusPlan& plan) {
+    std::vector<PlacerBusCrossings> rows;
+    for (const auto& cluster : plan.clusters) {
+        PlacerBusCrossings row;
+        row.name = cluster.name;
+        row.before = row.after = cluster.segment_crossings_before;
+        for (const auto& member : cluster.members) row.nets.push_back(member.net_name);
+        std::sort(row.nets.begin(), row.nets.end());
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
 PlacerRefineStats refine_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
                                         const PlacerOptions& options,
                                         const PlacerBoard* reference_board) {
@@ -3559,6 +3589,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     res.report.movable_parts = movable_cnt;
 
     if (options.mode == PlacerMode::Off || movable_cnt == 0) {
+        res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
         res.report.final_weighted_hpwl_um = res.report.initial_weighted_hpwl_um;
         res.report.final_objective = res.report.initial_objective;
         res.report.legality = verify_placement_legality(res.board, floorplan, options, &board);
@@ -3596,6 +3627,8 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
         res.report.nudges_improved = rstats.nudges_improved;
         res.report.swaps_improved = rstats.swaps_improved;
     }
+
+    res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
 
     // Compute final metrics, displacement, legality, and block diagnostics.
     res.report.final_weighted_hpwl_um = compute_weighted_hpwl_canon(res.board, cp);
@@ -3754,6 +3787,19 @@ std::string PlacerReport::to_json() const {
     os << "  \"blockers_relocated\": " << blockers_relocated << ",\n";
     os << "  \"proxy_disagreed_with_routed\": "
        << (proxy_disagreed_with_routed ? "true" : "false") << ",\n";
+
+    os << "  \"bus_airline_crossings\": [";
+    for (std::size_t i = 0; i < bus_airline_crossings.size(); ++i) {
+        const auto& row = bus_airline_crossings[i];
+        if (i) os << ", ";
+        os << "{\"name\": " << json_escape(row.name) << ", \"nets\": [";
+        for (std::size_t j = 0; j < row.nets.size(); ++j) {
+            if (j) os << ", ";
+            os << json_escape(row.nets[j]);
+        }
+        os << "], \"before\": " << row.before << ", \"after\": " << row.after << "}";
+    }
+    os << "],\n";
 
     os << "  \"feasibility\": {\n";
     os << "    \"ok\": " << (feasibility.ok ? "true" : "false") << ",\n";

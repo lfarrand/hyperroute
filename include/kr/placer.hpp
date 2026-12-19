@@ -327,6 +327,13 @@ struct PlacerCandidateSummary {
     PlacerRouteScore route_score;
 };
 
+struct PlacerBusCrossings {
+    std::string name;
+    std::vector<std::string> nets;
+    int before = 0;
+    int after = 0;
+};
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -359,6 +366,7 @@ struct PlacerReport {
     std::vector<PlacerBlockReport> blocks;
     std::vector<PlacerKeepAwayReport> keep_away;
     std::vector<PlacerCandidateSummary> candidates;
+    std::vector<PlacerBusCrossings> bus_airline_crossings;
 
     std::string to_json() const;
 };
