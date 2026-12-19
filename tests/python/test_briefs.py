@@ -645,10 +645,15 @@ class Briefs(unittest.TestCase):
     def test_current_work_counts_match_the_plan(self):
         # Older dated snapshots deliberately keep their original counts.
         heading = "## What is open, and what each waits for\n"
-        current = read("STATUS.md").partition(heading)[2].split("\n## ", 1)[0]
+        page = read("STATUS.md")
+        current = page.partition(heading)[2].split("\n## ", 1)[0]
+        order = page.partition("## Order of work\n")[2].lstrip().split("\n\n", 1)[0]
         states = list(table_items(read(os.path.join("docs", "PLAN.md"))).values())
+        remaining = sum(not state.startswith("done") for state in states)
+        self.assertRegex(order, rf"\b{remaining} items remain\b")
         for status in ("in progress", "open", "blocked"):
             with self.subTest(status=status):
+                self.assertIn(f"`{states.count(status)}` {status}", order)
                 match = re.search(r"^- \*\*%s \((\d+)\b" % status, current, re.I | re.M)
                 self.assertIsNotNone(match)
                 self.assertEqual(int(match[1]), states.count(status))
