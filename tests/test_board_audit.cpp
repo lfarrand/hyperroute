@@ -505,6 +505,38 @@ TEST_CASE("board_audit: analytical impedance solver matches published references
 // 2. Whole-Board Signal-Integrity Audit Tests
 // ===========================================================================
 
+TEST_CASE("board_audit: removal of the ground zone breaks the signal reference",
+          "[board_audit][degradation]") {
+    MiniPcbBuilder board;
+    board.add_smd_pad_fp("U1", 5, 10, 1, 1, "F.Cu", "CLK");
+    board.add_smd_pad_fp("U2", 35, 10, 1, 1, "F.Cu", "CLK");
+    board.add_seg(5, 10, 35, 10, 0.38, "F.Cu", "CLK");
+    board.add_rect_zone("In1.Cu", "GND", 0, 0, 40, 20);
+
+    SiAuditOptions options;
+    options.targets.push_back({"CLK", "", false, "", 50.0, 5.0, std::nullopt});
+    const auto audit = [&] {
+        return audit_board_signal_integrity(read_kicad_pcb(board.build()), nullptr, options);
+    };
+
+    const auto intact = audit();
+    REQUIRE(intact.audited_net_count == 1);
+    REQUIRE(intact.check_reference_planes == CheckStatus::Pass);
+    REQUIRE(intact.reference_splits.empty());
+
+    board.zones.clear();
+    const auto removed = audit();
+    CHECK(removed.audited_net_count == intact.audited_net_count);
+    CHECK(removed.check_reference_planes == CheckStatus::Fail);
+    REQUIRE(removed.reference_splits.size() == 1);
+    const auto& split = removed.reference_splits.front();
+    CHECK(split.kind == ReferenceSplitKind::NoReferenceCopper);
+    CHECK(split.net_name == "CLK");
+    CHECK(split.signal_layer == "F.Cu");
+    CHECK(split.reference_layer == "In1.Cu");
+    CHECK(split.gap_length_um == Approx(30000.0));
+}
+
 TEST_CASE("board_audit: whole-board SI audit flags impedance, reference splits, and missing return vias",
           "[board_audit][si]") {
     MiniPcbBuilder bb;
