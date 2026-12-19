@@ -1224,7 +1224,14 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
         return net >= 0 && static_cast<std::size_t>(net) < f.size() && f[static_cast<std::size_t>(net)];
     };
     auto inside = [region](Vec2 pt) {
-        return region->x0 < pt.x && pt.x < region->x1 && region->y0 < pt.y && pt.y < region->y1;
+        // A DSN coordinate converted to micrometres can round just inside an
+        // equal box limit. Allow for parsing and scaling at this magnitude.
+        auto before = [](double a, double b) {
+            const double scale = std::max(std::abs(a), std::abs(b));
+            return b - a > 2 * std::numeric_limits<double>::epsilon() * scale;
+        };
+        return before(region->x0, pt.x) && before(pt.x, region->x1) &&
+               before(region->y0, pt.y) && before(pt.y, region->y1);
     };
     for (std::size_t s = 0; s < S; ++s) {
         const auto& seg = ec.segs[s];

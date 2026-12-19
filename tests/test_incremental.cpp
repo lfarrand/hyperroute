@@ -742,3 +742,28 @@ TEST_CASE("box rip-up keeps boundary, crossing, protected and other-net copper",
     CHECK(guarded.seg_removed[1] == keep);
     CHECK(guarded.via_removed[0] == keep);
 }
+
+TEST_CASE("box edges keep millimetre DSN copper after conversion to micrometres", "[incremental][manual]") {
+    // In binary floating point, 2.007 * 1000 rounds up and 4.004 * 1000 rounds down.
+    const Board b = read_dsn(R"((pcb box.dsn (resolution mm 10000) (unit mm)
+        (structure (layer F.Cu (type signal)) (layer B.Cu (type signal))
+            (boundary (path pcb 0 0 0 20 0 20 -10 0 -10 0 0))
+            (via "Via[0-1]_600:300_um") (rule (width 0.25) (clearance 0.2)))
+        (library (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 0.6)) (shape (circle B.Cu 0.6))))
+        (network (net A (pins)) (net B (pins)))
+        (wiring
+            (wire (path F.Cu 0.25 2.007 -3 3 -3 4.004 -3) (net A))
+            (wire (path B.Cu 0.25 2.5 -3 3 -3) (net B))
+            (via "Via[0-1]_600:300_um" 3 -4.004 (net A))
+            (via "Via[0-1]_600:300_um" 3 -2.007 (net A))
+        )))");
+    const auto mask = flags(b, {"A"});
+    auto check = [&](Box box, Removal expected) {
+        const auto ec = detail::analyse_existing(b, mask, {}, {}, &box);
+        CHECK(ec.seg_removed == std::vector<Removal>{expected, expected, Removal::Kept});
+        CHECK(ec.via_removed == std::vector<Removal>{expected, expected});
+    };
+    check({2007, -4004, 4004, -2007}, Removal::Kept);
+    check({2006.9, -4004.1, 4004.1, -2006.9}, Removal::Rerouted);
+    check({2007.1, -4003.9, 4003.9, -2007.1}, Removal::Kept);
+}
