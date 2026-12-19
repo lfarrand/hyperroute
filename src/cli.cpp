@@ -193,12 +193,11 @@ Options:
                          off; byte-identical across any --threads count)
   --rnd-decompose        plan item 81: opt-in fixed-tree Region-Based Net Decomposition. A board
                          of 500 or more routable nets with 16 or more connections across a region
-                         seam is cut into up to 16 fixed regions (a smaller board is left whole);
-                         with --global-route the corridors of a net that crosses a seam pass
-                         through exact-clearance portals on it, and the endgame and the second
-                         chance run in waves as with --parallel-endgame, a wave taking one net
-                         from each region first (default off; the same routes at any --threads
-                         count; the report's "rnd_endgame" says what was done)
+                         seam is cut into up to 16 fixed regions. The endgame and second chance
+                         use --parallel-endgame waves. Each wave tries one net per region first.
+                         For open connections, workers route fragments to portals. The router
+                         checks each join. Global corridors stay unchanged. The "rnd_endgame"
+                         report gives the region, portal and wave counts. Default off.
   --parallel-endgame     plan item 81: opt-in deterministic parallel endgame and second chance:
                          their nets are tried in waves of up to 32, each net on its own sparse
                          overlay, and committed in a fixed order; a net whose result clashes with

@@ -7340,6 +7340,24 @@ no-go with exclusive M2 PC figures recorded.
 
 **Status:** in progress
 
+**19 December 2026, [draft #297](https://github.com/lfarrand/hyperroute/pull/297).**
+The [synthetic comparisons](../bench/sweeps/2026-12-17_mc9-wave-losses/split-v91.json)
+show that automatic portal waypoints changed the first global search on `video-4x`.
+[165 nets lost 189 connections and 157 gained 182](../bench/sweeps/2026-12-17_mc9-wave-losses/portal-nets.json).
+The draft keeps the global corridors unchanged. Workers route fragments of an open connection
+in parallel. The router checks the joined path before it keeps the new copper.
+
+On synthetic `video-8x`, the saved reports at `62696d29` show 1,227 endgame decisions
+and 545 clean seeds in both runs. The default second chance processed 1,116 net attempts.
+The parallel run processed 1,065. Neither report records a reverse clearance retry.
+The draft fixes a separate error. The workers could retry before the batch finished
+and before the router checked the remaining budget.
+
+Keep item 81 open. Trace the first different copper commit on `video-8x`.
+Check the joins on `video-4x`. Repeat the 29 boards and the synthetic checks below.
+The tests on the PC must still establish the connection counts, KiCad 10.0.9 DRC,
+identical sessions at 1, 8 and 16 threads and the 1.5× target.
+
 **18 December 2026, [integration results](../bench/sweeps/2026-12-18_item81-endgame/README.md).**
 All 29 default sessions matched item 98. KiCad 10.0.9 confirmed 6,745 of 7,523 connections
 in `pc/0032` and `krt-boards/0025`. With RND, all 29 boards kept the same counts and
@@ -7411,7 +7429,7 @@ RND sessions matched across 1, 8 and 16 requested threads on each synthetic boar
 The router used at most nine workers on the smaller board and eight on the larger one.
 KiCad 10.0.9 found zero new violations. The quality check still fails.
 The first different commit on synthetic `video-8x` and the cause of the portal losses need further investigation.
-The router does not yet route and join independent copper fragments.
+That build did not route and join independent copper fragments.
 
 **Check against item 97 at `617713f7`.**
 The [repeat at `51cc898c`](../bench/sweeps/2026-12-17_mc9-wave-losses/v97.json) kept all 29 RND sessions from `509c8294`.

@@ -809,6 +809,20 @@ It checks the clearance of each candidate against the copper that it has already
 A conflict with an earlier result can require another search.
 The router can keep a clean part of the route and retry the incomplete net.
 The budget limits the penalised batches and their retries.
+If a wider net rejects a path, the router records the cells to avoid.
+It finishes the batch and checks the budget before it starts the next round.
+Each retry uses all the cells barred in earlier rounds.
+
+**Portal joins (item 81).** The region tree does not change global corridors or their replans.
+After the last recovery pass, the router tries open connections in net order.
+It skips partial vias, fan-out, Kelvin nets, bus members and nets with user guides.
+The router checks the nearest grid node on the assigned layer. If clearance fails,
+it checks the two adjacent nodes along the seam in a fixed order.
+Workers route the fragments in their regions against the same copper.
+The router reads the paths in order from pad to pad. Adjacent paths must share a node.
+It rejects incomplete paths, loops and vias that are too close across a join.
+It adds the new path only if it connects the two pad groups and keeps the existing connections.
+It checks clearance in both directions. If either check fails, it restores the original copper.
 
 No-sharing reroutes check the new route's vertices against other nets' stamps; the clash
 check looks the other way, at other nets' vertices near the new route. Where a vertex's

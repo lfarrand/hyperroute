@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-// Plan item 81 / Step MC9 (PR 2 of 2): Fixed-tree RND portal integration into global_router
-// and deterministic parallel endgame (settle_conflicts + second_chance) wave tests.
+// Item 81. Portal joins and deterministic parallel endgame tests.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -716,7 +715,50 @@ TEST_CASE("rnd_decompose + parallel_endgame: replan, trimmed/removed endgame, se
 
 // Regression (PR #245 thread #1): displaced RND seam portals must be routed as true sequential
 // waypoints included in the reconstructed real-pad corridor (never pruned as optional spurs).
-TEST_CASE("rnd_decompose: displaced seam portal is traversed by reconstructed global corridor",
+namespace kr::grid_router {
+
+struct RndRepairTest {
+    // Reopen the spanning net on the routed fixture. Keep all other copper.
+    static RouteResult reopen_and_repair(GridRouter& gr, RouteResult result) {
+        auto& st = gr.states_[0];
+        gr.stamp_net(0, -1);
+        st.conns.clear();
+        st.junctions.clear();
+        st.routed = 0;
+        gr.hard_ = true;
+        const NetState open = st;
+        auto& portals = gr.rnd_decomp_.portals;
+        const auto saved = portals;
+        for (auto& p : portals)
+            if (p.net == 0) p.pos = {12000.0, 10000.0};  // inside the keepout on both layers
+        CHECK(gr.repair_rnd_fragments({0}) == 0);
+        CHECK(st == open);
+        gr.check_maps();
+
+        portals = saved;
+        REQUIRE(gr.repair_rnd_fragments({0}) == 1);
+        REQUIRE(st.conns.size() == 1);
+        for (const auto& p : portals) {
+            if (p.net != 0) continue;
+            // Rounding 16110 to 16100 leaves too little clearance. Use the
+            // next legal cell on the seam. Both fragments must end there.
+            REQUIRE(p.cut_axis == RndCutAxis::Vertical);
+            const int x = gr.to_cx(p.pos.x), y = gr.to_cy(p.pos.y);
+            const auto& nodes = st.conns.front().nodes;
+            CHECK(std::count(nodes.begin(), nodes.end(), static_cast<int>(gr.idx(p.layer, x, y))) == 0);
+            CHECK(std::count(nodes.begin(), nodes.end(), static_cast<int>(gr.idx(p.layer, x, y + 1))) == 1);
+        }
+        CHECK(gr.repair_rnd_fragments({0}) == 0);
+        gr.check_maps();
+        CHECK(gr.self_.failures() == 0);
+        gr.export_result(result);
+        return result;
+    }
+};
+
+}  // namespace kr::grid_router
+
+TEST_CASE("rnd_decompose: a displaced seam portal joins fragments without moving the global corridor",
           "[rnd_endgame][router]") {
     BoardSpec s;
     s.w = 24000;
@@ -777,31 +819,31 @@ TEST_CASE("rnd_decompose: displaced seam portal is traversed by reconstructed gl
     REQUIRE(span_route->pad_paths.size() == 2);
     REQUIRE_FALSE(span_route->pad_paths[1].empty());
 
-    // Every portal allocated to SPAN_DISPLACED (net 0) must appear on its reconstructed pad_paths[1].
-    const detail::GlobalGraph& gg = gr.test_global_graph();
-    const int cf = gr.test_coarse_factor();
-    int checked_portals = 0;
-    for (const auto& pt : decomp.portals) {
-        if (pt.net != 0) continue;
-        // Confirm the portal truly was displaced off the direct y=10000 line.
-        CHECK(std::abs(pt.pos.y - 10000.0) > 4000.0);
-        const int px = std::clamp(gr.test_to_cx(pt.pos.x) / cf, 0, gg.nx - 1);
-        const int py = std::clamp(gr.test_to_cy(pt.pos.y) / cf, 0, gg.ny - 1);
-        const int pl = std::clamp(pt.layer, 0, gg.nl - 1);
-        const int pnode = static_cast<int>(gg.nidx(pl, px, py));
-        const auto& ppath = span_route->pad_paths[1];
-        CHECK(std::find(ppath.begin(), ppath.end(), pnode) != ppath.end());
-        ++checked_portals;
-    }
-    CHECK(checked_portals >= 1);
+    auto control = o;
+    control.rnd_decompose = false;
+    grid_router::GridRouter baseline(b, detail::with_margin(control), control);
+    const auto plain = baseline.run();
+    check_clean_and_connected(b, plain);
+    const auto* direct = baseline.test_global_route_of(0);
+    REQUIRE(direct != nullptr);
+    CHECK(span_route->pad_paths == direct->pad_paths);
+    CHECK(std::any_of(decomp.portals.begin(), decomp.portals.end(), [](const RndPortal& pt) {
+        return pt.net == 0 && std::abs(pt.pos.y - 10000.0) > 4000.0;
+    }));
 
-    // Determinism across 1t == 4t == 8t.
-    for (int t : {4, 8}) {
+    const auto joined = grid_router::RndRepairTest::reopen_and_repair(gr, r1);
+    check_clean_and_connected(b, joined);
+    REQUIRE(krtest::copper_connected(b, joined, 0));
+    for (int t : {4, 8, 16}) {
         RouterOptions ot = o;
         ot.threads = t;
-        const RouteResult rt = route_board(b, ot);
+        grid_router::GridRouter parallel(b, detail::with_margin(ot), ot);
+        const auto rt = parallel.run();
         check_clean_and_connected(b, rt);
         check_bit_identical(b, r1, rt);
+        const auto again = grid_router::RndRepairTest::reopen_and_repair(parallel, rt);
+        check_clean_and_connected(b, again);
+        CHECK(to_ses(b, joined) == to_ses(b, again));
     }
 }
 
@@ -983,7 +1025,7 @@ TEST_CASE("rnd_decompose: build_rnd_tree and decompose_board_rnd honor stop pred
     CHECK(r.nets_dropped_by_verifier == 0);
 }
 
-// Builds a board that deterministically triggers ov_bar_reverse_conflicts() + run_forbid_rounds()
+// Builds a board that deterministically triggers bar_reverse_conflicts() + run_forbid_rounds()
 // inside penalised second_chance_parallel():
 //   - At grid_um=100, NARROW (default 200/200) is forced around WIDE's corner/via at (18000, 8200).
 //   - Inner pinch between W3=(18000,8200) (exact radius 639 um) and keepout corner K=(18750,8850)
@@ -991,7 +1033,7 @@ TEST_CASE("rnd_decompose: build_rnd_tree and decompose_board_rnd honor stop pred
 //     (> 639 um -> conflicts(NARROW) == 0), while its midpoint sits at 636.39 um (<= 639 um ->
 //     conflicts_in(WIDE) > 0).
 //   - Outer serpentine bypass is ~1,680 cells long (> kPenalisedPres = 1000) so round 0 picks the
-//     inner diagonal, triggers ov_bar_reverse_conflicts() (and h.via=true in the 2-layer case where
+//     inner diagonal, triggers bar_reverse_conflicts() (and h.via=true in the 2-layer case where
 //     WIDE's F.Cu via hit bars NARROW's B.Cu cells), bars those cells, and retries cleanly!
 Board make_diagonal_reverse_conflict_board(bool two_layer) {
     BoardSpec s;
@@ -1314,7 +1356,7 @@ TEST_CASE("GlobalRouter: waypoint_conns forward, pad_rep group, cut-bridge, and 
     REQUIRE(r2->pad_paths.size() == 2);
     CHECK_FALSE(r2->pad_paths[1].empty());
 
-    // Also exercise GridRouter global replan without rnd_decompose (RndGlobalRouter::replan !use_rnd_inputs).
+    // Also exercise GridRouter global replan without rnd_decompose.
     const Board b = make_multi_region_contested_board(/*layers=*/2, /*add_wide_class=*/false);
     RouterOptions o;
     o.edge_clearance_um = 300;
@@ -1329,8 +1371,8 @@ TEST_CASE("GlobalRouter: waypoint_conns forward, pad_rep group, cut-bridge, and 
 }
 
 // Regression (PR #245 thread #7): reverse_conflict_board (1-layer & 2-layer with via) exercises
-// ov_bar_reverse_conflicts() and forbid retry rounds inside penalised second_chance_parallel().
-TEST_CASE("parallel endgame: reverse_conflict_board exercises ov_bar_reverse_conflicts and forbid retries",
+// bar_reverse_conflicts() and forbid retry rounds inside penalised second_chance_parallel().
+TEST_CASE("parallel endgame: reverse_conflict_board exercises bar_reverse_conflicts and forbid retries",
           "[rnd_endgame][router]") {
     const Board b1 = read_dsn(make_dsn(krtest::reverse_conflict_board(6000.0)));
     RouterOptions o;
@@ -1365,7 +1407,7 @@ TEST_CASE("parallel endgame: reverse_conflict_board exercises ov_bar_reverse_con
     // via at (18000, 8200). NARROW routes strictly on B.Cu (no vias of its own) and round 0 picks
     // the inner 45-deg diagonal (18500,8600)-(18400,8700) past W's F.Cu via vertex (cheaper than
     // the ~1,540-cell serpentine). Because h.node is on F.Cu (l=0) while NARROW is on B.Cu
-    // (l=1, !via), bar_near_hits ONLY bars NARROW's cells when ov_bar_reverse_conflicts() sets
+    // (l=1, !via), bar_near_hits ONLY bars NARROW's cells when bar_reverse_conflicts() sets
     // h.via = true, retrying cleanly through the serpentine!
     {
         auto has_forbid_retry_note = [](const RouteResult& r) {
@@ -1384,7 +1426,7 @@ TEST_CASE("parallel endgame: reverse_conflict_board exercises ov_bar_reverse_con
         CHECK(r2a.connections_routed == r2a.connections);
         REQUIRE(r2a.nets.size() == 2);
         CHECK(r2a.nets[0].vias.empty());      // NARROW stays strictly on B.Cu
-        CHECK(r2a.nets[1].vias.size() >= 1);  // WIDE drops a through via hit by ov_bar_reverse_conflicts
+        CHECK(r2a.nets[1].vias.size() >= 1);  // WIDE drops a through via hit by bar_reverse_conflicts
         CHECK(has_forbid_retry_note(r2a));
         o2.threads = 4;
         const RouteResult r2b = route_board(b2, o2);
@@ -2186,7 +2228,7 @@ TEST_CASE("cli: --rnd-decompose cuts a board above the production gates, and --p
         CHECK(rnd_endgame_field(rd4.report, key) == rnd_endgame_field(rd1.report, key));
     }
 
-    // With --global-route the corridors take the portals: the global route phase reports the
+    // With --global-route, the global route phase reports the
     // same decomposition, and the session is the same at one thread and at four.
     const CliRouted gr1 = run("gr1", {"--rnd-decompose", "--global-route", "--threads", "1"});
     const CliRouted gr4 = run("gr4", {"--rnd-decompose", "--global-route", "--threads", "4"});
