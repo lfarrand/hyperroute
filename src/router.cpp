@@ -4,6 +4,7 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "existing.hpp"
+#include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
 #include "kr/live_view.hpp"
 #include "kr/ses_reader.hpp"
@@ -2142,6 +2143,7 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
 }  // namespace
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
+    require_routing_input(board);
     if (!opt.initial_session.empty()) {
         throw std::invalid_argument(
             "RouterOptions::initial_session cannot be used with const Board route_board(): apply it to Board via "
@@ -2172,6 +2174,7 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
 }
 
 RouteResult route_board_with_session(Board& board, const RouterOptions& opt, InitialSessionStats* stats_out) {
+    require_routing_input(board);
     RouterOptions next = opt;
     std::vector<std::string> session_warnings;
     if (!opt.initial_session.empty()) {

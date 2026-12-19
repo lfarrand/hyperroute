@@ -3,6 +3,7 @@
 // Clean-room Specctra DSN reader. Implements the observed file format written by
 // KiCad's Specctra exporter (see docs/research/specctra-notes); no KiCad code is used.
 #include "kr/dsn_reader.hpp"
+#include "kr/board_input.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -119,18 +120,45 @@ void parse_graphic_keepout_id(const std::string& id, Keepout::Kind& kind, std::s
 
 class DsnReader {
 public:
-    explicit DsnReader(const SNode& root) : root_(root) {}
+    explicit DsnReader(const SNode& root) : root_(root) {
+        auto& facts = board_.input.emplace();
+        for (auto fact : {InputFact::Layers, InputFact::Geometry, InputFact::Spans,
+                          InputFact::Locks, InputFact::Fills})
+            facts.states[fact] = InputState::Supplied;
+        facts.states[InputFact::Materials] = InputState::Absent;
+    }
 
-    Board read() {
+    Board read(bool inspect_unknown_units) {
         if (root_.head() != "pcb" && root_.head() != "PCB")
             throw ParseError("not a Specctra design: expected (pcb ...), found (" + root_.head() + " ...)", root_.line);
         if (root_.size() > 1 && !root_.items[1].is_list) board_.name = root_.items[1].atom;
+        // Inspection can keep the syntax tree without inventing a coordinate conversion.
+        if (inspect_unknown_units) {
+            for (const char* key : {"resolution", "unit"}) {
+                const auto* node = root_.find(key);
+                if (node && !unit_to_um(node->atom_at(1))) {
+                    board_.input->unit = node->atom_at(1);
+                    board_.input->states.clear();
+                    board_.input->states[InputFact::Units] = InputState::Unknown;
+                    return std::move(board_);
+                }
+            }
+        }
         read_units();
+        for (const char* key : {"unit", "resolution", "structure", "library", "placement", "network", "wiring"})
+            if (root_.find_all(key).size() > 1)
+                loss(InputFact::Geometry, key, "Duplicate input section");
         const SNode* structure = root_.find("structure");
         if (!structure) throw ParseError("missing (structure ...) section", root_.line);
         read_layers(*structure);
         if (board_.layers.empty()) throw ParseError("no copper layers in (structure ...)", structure->line);
         read_boundary(*structure);
+        auto& facts = *board_.input;
+        facts.states[InputFact::Outline] = board_.boundaries.empty() ? InputState::Absent : InputState::Supplied;
+        facts.states[InputFact::Nets] = root_.find("network") ? InputState::Supplied : InputState::Absent;
+        facts.states[InputFact::Rules] = structure->find("rule") ? InputState::Supplied : InputState::Defaulted;
+        if (structure->find_all("rule").size() > 1 || structure->find("layer_rule") || root_.find("rule"))
+            loss(InputFact::Rules, "structure", "Unsupported rule scope or precedence");
         read_rules(structure->find("rule"), board_.default_width, board_.default_clearance);
         if (const SNode* lib = root_.find("library")) read_library(*lib);
         read_structure_keepouts(*structure);
@@ -141,12 +169,19 @@ public:
         if (const SNode* wiring = root_.find("wiring")) read_wiring(*wiring);
         if (const SNode* parser = root_.find("parser")) read_pad_clearances(*parser);
         read_planes(*structure);  // needs the nets
+        if (!board_.planes.empty()) facts.states[InputFact::Fills] = InputState::Unknown;
         return std::move(board_);
     }
 
 private:
     const SNode& root_;
     Board board_;
+    InputBudget budget_;
+    void loss(InputFact fact, const std::string& object, const std::string& message,
+              InputState state = InputState::Unsupported) {
+        board_.input->issues.push_back({fact, state, object, message});
+    }
+
     double scale_ = 1.0;  // DSN coordinate unit -> um
     std::map<std::string, Padstack> padstacks_;
     std::map<std::string, Image> images_;
@@ -154,14 +189,20 @@ private:
     std::map<std::string, std::size_t> ref_first_pad_;  // ref -> first pad index
     std::vector<std::pair<std::size_t, std::string>> keepout_allowed_nets_;
 
-    double num(const SNode& n, std::size_t i) const { return n.number_at(i) * scale_; }
+    static Vec2 checked(Vec2 p, int line) {
+        if (!valid_length_um(std::abs(p.x)) || !valid_length_um(std::abs(p.y)))
+            throw ParseError("input.geometry: coordinate out of range", line);
+        return p;
+    }
+
+    double num(const SNode& n, std::size_t i) const { return checked({n.number_at(i) * scale_, 0}, n.line).x; }
 
     // KiCad stores each physical length in a signed 32-bit count of nanometres, so no real
     // board has a width, clearance or diameter beyond this. A larger one (the fuzz input
     // fuzz/regressions/huge-class-width.dsn has a width of 4e46 um) is rejected here: the
     // router turns these lengths into grid cells, and casting such a count to int is undefined.
     double length(const SNode& n, std::size_t i) const {
-        const double v = num(n, i);
+        const double v = n.number_at(i) * scale_;
         if (!valid_length_um(v))
             throw ParseError("'" + n.head() + "' length " + n.atom_at(i) + " is out of range", n.line);
         return v;
@@ -177,15 +218,26 @@ private:
         }
         std::string unit = board_.resolution_unit;
         if (const SNode* u = root_.find("unit")) unit = u->atom_at(1);
+        auto& facts = *board_.input;
+        facts.states[InputFact::Units] = root_.find("unit") || root_.find("resolution")
+            ? InputState::Supplied : InputState::Defaulted;
+        facts.unit = unit;
+        facts.precision_um = 1.0 / board_.units_per_um();
+        if (!(facts.precision_um > 0) || !std::isfinite(facts.precision_um))
+            throw ParseError("input.units: invalid precision", root_.line);
         scale_ = unit_to_um(unit);
         if (scale_ == 0) throw ParseError("unknown unit '" + unit + "'", root_.line);
     }
 
     void read_layers(const SNode& s) {
+        std::set<std::string> names;
         for (const SNode* l : s.find_all("layer")) {
             Layer layer;
             layer.name = l->atom_at(1);
             if (const SNode* t = l->find("type")) layer.power = t->atom_at(1) == "power";
+            if (layer.name.empty() || !names.insert(layer.name).second)
+                loss(InputFact::Layers, layer.name, "Ambiguous copper layer");
+            if (l->find("rule")) loss(InputFact::Rules, layer.name, "Unsupported layer rule");
             board_.layers.push_back(layer);
         }
     }
@@ -196,8 +248,10 @@ private:
         for (; i + 1 < n.size() && !n.items[i].is_list && !n.items[i + 1].is_list; i += 2) {
             double x = 0, y = 0;
             if (!parse_number(n.items[i].atom, x) || !parse_number(n.items[i + 1].atom, y)) break;
-            pts.push_back({x * scale_, y * scale_});
+            pts.push_back(checked({x * scale_, y * scale_}, n.line));
         }
+        if (i < n.size() && !n.items[i].is_list)
+            throw ParseError("input.geometry: incomplete coordinate pair", n.line);
         return pts;
     }
 
@@ -262,20 +316,37 @@ private:
                     auto pts = coords(item, 3);
                     if (pts.size() >= 2 && pts.front().x == pts.back().x && pts.front().y == pts.back().y) pts.pop_back();
                     if (pts.size() >= 3) board_.boundaries.push_back(std::move(pts));
+                    else loss(InputFact::Outline, item.head(), "Incomplete outline");
                 } else if (item.head() == "rect") {
                     Shape r = Shape::rect(num(item, 2), num(item, 3), num(item, 4), num(item, 5));
                     board_.boundaries.push_back(r.pts);
+                } else {
+                    loss(InputFact::Outline, item.head(), "Unsupported outline shape");
                 }
             }
         }
         if (board_.boundaries.empty()) board_.warnings.push_back("no board boundary; routing area is unbounded by outline");
     }
 
-    void read_rules(const SNode* rule, double& width, double& clearance) {
+    void read_rules(const SNode* rule, double& width, double& clearance, bool mask = false) {
         if (!rule) return;
+        for (const auto& item : rule->items)
+            if (item.is_list && item.head() != "width" && item.head() != "clearance")
+                loss(InputFact::Rules, item.head(), "Unsupported constraint");
+        if (rule->find_all("width").size() > 1)
+            loss(InputFact::Rules, "width", "Ambiguous width precedence");
         if (const SNode* w = rule->find("width")) width = length(*w, 1);
+        bool seen_clearance = false;
         for (const SNode* c : rule->find_all("clearance")) {
-            if (c->find("type")) continue;  // typed clearances (smd_smd, ...) apply between pads only
+            if (const auto* type = c->find("type")) {
+                const auto& name = type->atom_at(1);
+                if (name != "smd_smd" && name != "pad_pad" && name != "smd_pad" &&
+                    name != "pad_smd" && !(mask && name == "via_via"))
+                    loss(InputFact::Rules, name, "Unsupported typed clearance");
+                continue;
+            }
+            if (seen_clearance) loss(InputFact::Rules, "clearance", "Ambiguous clearance precedence");
+            seen_clearance = true;
             clearance = length(*c, 1);
         }
     }
@@ -370,12 +441,14 @@ private:
                     std::string layer;
                     std::vector<Shape> shapes;
                     if (!read_shape(item, layer, shapes)) {
+                        loss(InputFact::Geometry, p.name, "Unsupported padstack shape " + item.head());
                         board_.warnings.push_back("padstack " + p.name + ": unsupported shape '" + item.head() + "' ignored");
                         continue;
                     }
                     for (auto& s : shapes) p.shapes.push_back({layer, std::move(s)});
                 }
             }
+            if (padstacks_.contains(p.name)) loss(InputFact::Geometry, p.name, "Duplicate padstack");
             padstacks_[p.name] = std::move(p);
         }
         for (const SNode* im : lib.find_all("image")) {
@@ -397,7 +470,7 @@ private:
                 double x = 0, y = 0;
                 if (!parse_number(atoms[2], x) || !parse_number(atoms[3], y))
                     throw ParseError("pin " + ip.id + " has non-numeric position", pin->line);
-                ip.pos = {x * scale_, y * scale_};
+                ip.pos = checked({x * scale_, y * scale_}, pin->line);
                 img.pins.push_back(std::move(ip));
             }
             for (const char* k : {"keepout", "via_keepout", "wire_keepout"}) {
@@ -406,6 +479,7 @@ private:
                                                                          : Keepout::Kind::Wire;
                 for (const SNode* ko : im->find_all(k)) read_keepout_shapes(*ko, kind, img.keepouts);
             }
+            if (images_.contains(im->atom_at(1))) loss(InputFact::Geometry, im->atom_at(1), "Duplicate image");
             images_[im->atom_at(1)] = std::move(img);
         }
     }
@@ -422,7 +496,7 @@ private:
         double via_clearance = -1.0;
         if (const SNode* rule = ko.find("rule")) {
             double dummy_w = 0;
-            read_rules(rule, dummy_w, clearance);
+            read_rules(rule, dummy_w, clearance, kind == Keepout::Kind::Mask);
             if (kind == Keepout::Kind::Mask) {
                 for (const SNode* c : rule->find_all("clearance")) {
                     const SNode* type = c->find("type");
@@ -446,12 +520,14 @@ private:
                     std::string wlayer;
                     std::vector<Shape> wshapes;
                     if (!read_shape(w, wlayer, wshapes)) {
+                        loss(InputFact::Geometry, id, "Unsupported keepout window");
                         board_.warnings.push_back("keepout window: unsupported shape '" + w.head() + "' ignored");
                         continue;
                     }
                     bool known = false;
                     std::vector<int> wlayers = resolve_layer_set(wlayer, known);
                     if (!known) {
+                        loss(InputFact::Layers, wlayer, "Unknown keepout window layer");
                         board_.warnings.push_back("keepout window on unknown layer '" + wlayer + "' ignored");
                         continue;
                     }
@@ -461,7 +537,10 @@ private:
             }
             std::string layer;
             std::vector<Shape> shapes;
-            if (!read_shape(item, layer, shapes)) continue;
+            if (!read_shape(item, layer, shapes)) {
+                if (item.head() != "rule") loss(InputFact::Geometry, id, "Unsupported keepout shape " + item.head());
+                continue;
+            }
             for (auto& s : shapes) outers.emplace_back(layer, std::move(s));
         }
         if (!ko.find("window")) {
@@ -481,6 +560,8 @@ private:
                 continue;
             }
             if (olayers.empty()) continue;
+            budget_.expand(olayers.size(), 1 + s.pts.size() + windows.size());
+            for (const auto& window : windows) budget_.expand(olayers.size(), window.shape.pts.size());
             // Collect per-layer matching window indices.
             std::vector<std::vector<std::size_t>> per_layer(olayers.size());
             for (std::size_t k = 0; k < olayers.size(); ++k)
@@ -509,6 +590,7 @@ private:
     void add_keepout(const ImageKeepout& ko, const Shape& s, int layer_override = -2) {
         auto layers = layer_override == -2 ? resolve_layers(ko.layer) : std::vector<int>{layer_override};
         if (layers.empty()) {
+            loss(InputFact::Layers, ko.layer, "Unknown keepout layer");
             board_.warnings.push_back("keepout on unknown layer '" + ko.layer + "' ignored");
             return;
         }
@@ -558,9 +640,13 @@ private:
 
     void read_planes(const SNode& s) {
         for (const SNode* pl : s.find_all("plane")) {
-            if (pl->size() < 3 || pl->items[1].is_list) continue;
+            if (pl->size() < 3 || pl->items[1].is_list) {
+                loss(InputFact::Geometry, "plane", "Incomplete plane");
+                continue;
+            }
             int net = board_.net_index(pl->items[1].atom);
             if (net < 0) {
+                loss(InputFact::Nets, pl->items[1].atom, "Unknown plane net");
                 board_.warnings.push_back("plane for unknown net '" + pl->items[1].atom + "' ignored");
                 continue;
             }
@@ -574,6 +660,8 @@ private:
                     for (const auto& w : item.items)
                         if (w.is_list) {
                             auto hole = plane_polygon(w, wl);
+                            if (hole.empty() || (!layer.empty() && wl != layer))
+                                loss(InputFact::Geometry, pl->items[1].atom, "Invalid plane window");
                             if (!hole.empty()) plane.windows.push_back(std::move(hole));
                         }
                 } else if (plane.outline.empty()) {
@@ -581,11 +669,13 @@ private:
                 }
             }
             if (plane.outline.empty()) {
+                loss(InputFact::Geometry, pl->items[1].atom, "Missing plane outline");
                 board_.warnings.push_back("plane for net '" + pl->items[1].atom + "' has no polygon outline; ignored");
                 continue;
             }
             plane.layer = board_.layer_index(layer);
             if (plane.layer < 0) {
+                loss(InputFact::Layers, layer, "Unknown plane layer");
                 board_.warnings.push_back("plane on unknown layer '" + layer + "' ignored");
                 continue;
             }
@@ -612,7 +702,7 @@ private:
         int top = static_cast<int>(board_.layers.size()), bot = -1;
         bool ok = true;
         for (const auto& sh : it->second.shapes) {
-            if (sh.shape.kind != Shape::Kind::Circle) ok = false;
+            if (sh.shape.kind != Shape::Kind::Circle || resolve_layers(sh.layer).empty()) ok = false;
             out.diameter = std::max(out.diameter, sh.shape.r * 2);
             for (int l : resolve_layers(sh.layer)) {
                 if (l == -1) {
@@ -656,6 +746,7 @@ private:
             const std::string& image_name = comp->atom_at(1);
             auto it = images_.find(image_name);
             if (it == images_.end()) {
+                loss(InputFact::Geometry, image_name, "Missing component image");
                 board_.warnings.push_back("component image '" + image_name + "' not in library");
                 continue;
             }
@@ -667,6 +758,7 @@ private:
                 if (atoms.empty()) throw ParseError("(place ...) without a reference", place->line);
                 const std::string ref = atoms[0];
                 if (atoms.size() < 3) {
+                    loss(InputFact::Geometry, ref, "Missing component position");
                     board_.warnings.push_back("component " + ref + " is not placed; skipped");
                     continue;
                 }
@@ -674,7 +766,9 @@ private:
                 double x = 0, y = 0;
                 if (!parse_number(atoms[1], x) || !parse_number(atoms[2], y))
                     throw ParseError("component " + ref + " has non-numeric position", place->line);
-                xf.offset = {x * scale_, y * scale_};
+                xf.offset = checked({x * scale_, y * scale_}, place->line);
+                if (atoms.size() > 3 && atoms[3] != "back" && atoms[3] != "front")
+                    loss(InputFact::Geometry, ref, "Unknown component side");
                 bool back = atoms.size() > 3 && atoms[3] == "back";
                 xf.mirror_x = back;
                 if (atoms.size() > 4) {
@@ -682,12 +776,14 @@ private:
                     if (!parse_number(atoms[4], r)) throw ParseError("component " + ref + " has non-numeric rotation", place->line);
                     xf.rot_deg = r;
                 }
-                if (!ref_first_pad_.count(ref)) ref_first_pad_[ref] = board_.pads.size();
+                if (!ref_first_pad_.emplace(ref, board_.pads.size()).second)
+                    loss(InputFact::Nets, ref, "Duplicate component reference");
+                budget_.expand(img.pins.size() + img.keepouts.size(), 1);
                 for (const auto& pin : img.pins) {
                     Pad pad;
                     pad.ref = ref;
                     pad.pin = pin.id;
-                    pad.pos = xf.apply(pin.pos);
+                    pad.pos = checked(xf.apply(pin.pos), place->line);
                     auto ps = padstacks_.find(pin.padstack);
                     if (ps == padstacks_.end()) {
                         board_.warnings.push_back("padstack '" + pin.padstack + "' for " + ref + "-" + pin.id + " not found");
@@ -696,16 +792,26 @@ private:
                         pin_xf.rot_deg = pin.rot;
                         pin_xf.offset = pin.pos;
                         for (const auto& sh : ps->second.shapes) {
+                            budget_.expand(1, 1 + sh.shape.pts.size());
                             Shape s = xf.apply(pin_xf.apply(sh.shape));
+                            checked(s.a, place->line);
+                            checked(s.b, place->line);
+                            for (auto p : s.pts) checked(p, place->line);
+                            if (resolve_layers(sh.layer).empty())
+                                loss(InputFact::Geometry, sh.layer, "Unknown pad layer");
                             for (int l : resolve_layers(sh.layer)) {
                                 int ll = (back && l >= 0) ? nl - 1 - l : l;
                                 pad.copper.push_back({ll, s});
                             }
                         }
                     }
+                    if (pad.copper.empty()) loss(InputFact::Geometry, ref + "-" + pin.id, "Missing pad copper");
                     board_.pads.push_back(std::move(pad));
                 }
                 for (const auto& ko : img.keepouts) {
+                    budget_.expand(1, ko.shape.pts.size() + ko.shape.holes.size());
+                    for (const auto& hole : ko.shape.holes) budget_.expand(1, hole.pts.size());
+                    if (resolve_layers(ko.layer).empty()) loss(InputFact::Layers, ko.layer, "Unknown image keepout layer");
                     Shape s = xf.apply(ko.shape);
                     for (int l : resolve_layers(ko.layer)) {
                         int ll = (back && l >= 0) ? nl - 1 - l : l;
@@ -767,6 +873,10 @@ private:
         for (const SNode* n : nets) {
             Net net;
             net.name = n->atom_at(1);
+            if (net.name.empty() || board_.net_index(net.name) >= 0)
+                loss(InputFact::Nets, net.name, "Ambiguous net name");
+            if (n->find("rule") || n->find("layer_rule"))
+                loss(InputFact::Rules, net.name, "Unsupported net rule");
             net.width = board_.default_width;
             net.clearance = board_.default_clearance;
             int idx = static_cast<int>(board_.nets.size());
@@ -788,8 +898,10 @@ private:
                         // The alias resolves even if every matching copy is assigned explicitly.
                         if (!match.exact && explicitly_named[match.pad]) continue;
                         const int p = match.pad;
-                        if (board_.pads[p].net >= 0 && board_.pads[p].net != idx)
+                        if (board_.pads[p].net >= 0 && board_.pads[p].net != idx) {
+                            loss(InputFact::Nets, ref, "Conflicting net assignments");
                             board_.warnings.push_back("pin " + ref + " is listed in more than one net");
+                        }
                         board_.pads[p].net = idx;
                         net.pads.push_back(p);
                     }
@@ -813,6 +925,8 @@ private:
         for (auto& net : board_.nets) net.via = default_via;
         for (const SNode* c : nw.find_all("class")) {
             std::string cname = c->atom_at(1);
+            if (c->find_all("rule").size() > 1 || c->find("layer_rule"))
+                loss(InputFact::Rules, cname, "Unsupported class rule precedence");
             double width = board_.default_width, clearance = board_.default_clearance;
             read_rules(c->find("rule"), width, clearance);
             int via = default_via;
@@ -821,15 +935,20 @@ private:
                     int v = via_index(uv->atom_at(1));
                     if (is_through(v))
                         via = v;
-                    else if (v >= 0)
-                        board_.warnings.push_back("class " + cname + ": via " + uv->atom_at(1) +
-                                                  " is not a through via; using the default via");
+                    else {
+                        loss(InputFact::Rules, cname, "Cannot apply the specified class via");
+                        if (v >= 0)
+                            board_.warnings.push_back("class " + cname + ": via " + uv->atom_at(1) +
+                                                      " is not a through via; using the default via");
+                    }
                 }
             for (std::size_t i = 2; i < c->size(); ++i) {
                 if (c->items[i].is_list) continue;
                 int ni = board_.net_index(c->items[i].atom);
                 if (ni < 0) continue;
                 auto& net = board_.nets[ni];
+                if (!net.class_name.empty() && net.class_name != cname)
+                    loss(InputFact::Rules, net.name, "Ambiguous class precedence");
                 net.width = width;
                 net.clearance = clearance;
                 net.via = via;
@@ -841,17 +960,40 @@ private:
                 board_.warnings.push_back("net " + net.name + " has no usable through via; it can only use one layer per connection");
     }
 
+    int copper_net(const SNode& item) {
+        const auto* net = item.find("net");
+        int id = net ? board_.net_index(net->atom_at(1)) : -1;
+        if (id < 0 || item.find_all("net").size() != 1)
+            loss(InputFact::Nets, net ? net->atom_at(1) : item.head(), "Unresolved copper net");
+        const auto* type = item.find("type");
+        if (item.find("locked") || item.find("lock") || item.find_all("type").size() > 1 ||
+            (type && type->atom_at(1) != "protect" && type->atom_at(1) != "fix" && type->atom_at(1) != "route"))
+            loss(InputFact::Locks, item.head(), "Unknown copper lock");
+        return id;
+    }
+
     void read_wiring(const SNode& w) {
+        for (const auto& item : w.items)
+            if (item.is_list && item.head() != "wire" && item.head() != "via")
+                loss(InputFact::Geometry, item.head(), "Unsupported wiring record");
         for (const SNode* wire : w.find_all("wire")) {
-            int net = -1;
-            if (const SNode* n = wire->find("net")) net = board_.net_index(n->atom_at(1));
+            int net = copper_net(*wire);
+            if (!wire->find("path") && !wire->find("polyline_path"))
+                loss(InputFact::Geometry, "wire", "Missing wire path");
             for (const auto& item : wire->items) {
-                if (!item.is_list || (item.head() != "path" && item.head() != "polyline_path")) continue;
+                if (!item.is_list || item.head() == "net" || item.head() == "type" ||
+                    item.head() == "lock" || item.head() == "locked") continue;
+                if (item.head() != "path" && item.head() != "polyline_path") {
+                    loss(InputFact::Geometry, item.head(), "Unsupported wire shape");
+                    continue;
+                }
                 FixedWire fw;
                 fw.net = net;
                 fw.layer = board_.layer_index(item.atom_at(1));
                 fw.width = length(item, 2);
                 fw.pts = coords(item, 3);
+                if (fw.layer < 0 || fw.pts.empty() || !fw.width)
+                    loss(InputFact::Geometry, item.atom_at(1), "Invalid wire layer, path or width");
                 if (fw.layer < 0 || fw.pts.empty()) {
                     board_.warnings.push_back("existing wire on unknown layer ignored");
                     continue;
@@ -863,7 +1005,11 @@ private:
             FixedVia fv;
             fv.padstack = via_index(via->atom_at(1));
             fv.pos = {num(*via, 2), num(*via, 3)};
-            if (const SNode* n = via->find("net")) fv.net = board_.net_index(n->atom_at(1));
+            fv.net = copper_net(*via);
+            // Existing blind and buried vias use the library bounds, even if a class
+            // cannot use that padstack for a new through via.
+            if (fv.padstack < 0 || board_.vias[fv.padstack].top >= board_.vias[fv.padstack].bot)
+                loss(InputFact::Spans, via->atom_at(1), "Unresolved existing via span");
             if (fv.padstack >= 0) board_.fixed_vias.push_back(fv);
         }
     }
@@ -871,9 +1017,20 @@ private:
 
 }  // namespace
 
+static BoardInput import_dsn(std::string_view text, std::string source, bool inspect_unknown_units) {
+    InputBudget{}.member(text.size(), text.size());
+    auto root = parse_sexpr(text);
+    auto board = DsnReader(root).read(inspect_unknown_units);
+    board.input->source = {source.empty() ? board.name : std::move(source), input_sha256(text), "dsn"};
+    return {std::move(board), std::move(root)};
+}
+
+BoardInput read_dsn_input(std::string_view text, std::string source) {
+    return import_dsn(text, std::move(source), true);
+}
+
 Board read_dsn(std::string_view text) {
-    SNode root = parse_sexpr(text);
-    return DsnReader(root).read();
+    return import_dsn(text, {}, false).board;
 }
 
 double via_drill_from_name(const std::string& name) {
@@ -910,9 +1067,15 @@ double via_drill_from_name(const std::string& name) {
 std::string read_file(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) throw std::runtime_error("cannot open '" + path + "'");
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
+    std::string data;
+    char chunk[16384];
+    while (in.read(chunk, sizeof chunk) || in.gcount()) {
+        auto count = static_cast<std::size_t>(in.gcount());
+        if (count > InputBudget{}.bytes - data.size()) throw std::length_error("input.limit: file is too large");
+        data.append(chunk, count);
+    }
+    if (!in.eof() || in.bad()) throw std::runtime_error("cannot read '" + path + "'");
+    return data;
 }
 
 }  // namespace kr

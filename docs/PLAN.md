@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1182,7 +1182,7 @@ item's work can be done on a cloud machine.
 | 161 | CI guard against user-home paths in tracked files | CI | new check tool, CI workflow, bench sweeps | | open |
 | 162 | Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records | CI, PC | CI workflows, ci_regression, kicad_roundtrip, bench history, docs | 136 | open |
 | 163 | Read operating dissipation from footprint fields | CI, PC | placement_io, current_infer, place_route_loop, thermal_placement, CLI | 42, 43, 44, 45, 48, 49 | open |
-| 164 | A common board input contract and routing eligibility checks | CI | board, input model, rules, verifier, CLI | 56, 65, 66, 67 | open |
+| 164 | A common board input contract and routing eligibility checks | CI | board, input model, rules, verifier, CLI | 56, 65, 66, 67 | in progress |
 | 165 | Read native Altium Designer boards and project variants | CI | Altium reader, import fixtures | 164 | open |
 | 166 | Read native Cadence Allegro boards | CI | Allegro reader, import fixtures | 164 | open |
 | 167 | Read Gerber artwork, job files and drill data | CI | Gerber and drill readers, import fixtures | 164 | open |
@@ -9519,7 +9519,12 @@ KiCad I/O and all temperatures carry decision 39's simulation label.
 
 ### 164. A common board input contract and routing eligibility checks
 
-**Status:** open
+**Status:** in progress
+
+**19 December 2026.** [Draft #334](https://github.com/lfarrand/hyperroute/pull/334) adds the
+[version 1 checks](ARCHITECTURE.md#board-input-checks-item-164). The offline controls use DSN
+and native KiCad records. Before closure, run the live DSN/SES and native round trips with
+KiCad 10.0.9 in the serial router slot. Check DRC and determinism on the accepted inputs.
 
 **Why.** Items 56 and 65 preserve KiCad data. DSN cannot carry all the facts used by placement,
 plane, via and thermal checks. Requiring another editor to import a board first obscures losses.

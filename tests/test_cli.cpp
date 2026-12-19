@@ -675,7 +675,7 @@ TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]
     TempDir d;
     krtest::BoardSpec s;
     s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 5000}};
-    s.nets = {{"N\\x", {"A-1", "B-1"}}, {"M", {"C-1", "A-1"}}};
+    s.nets = {{"N\\x", {"A-1", "B-1"}}, {"M", {"C-1"}}};
     // A keepout on each layer by name: on the word "signal" it would be a cut-out of the board,
     // and the pad in it off the board and not counted (plan item 36).
     s.extra_structure = "    (keepout \"\" (circle F.Cu 2400 17000 5000))\n    (keepout \"\" (circle B.Cu 2400 17000 5000))\n";
