@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -1358,4 +1359,40 @@ TEST_CASE("The grid includes remote pads and footprint keepouts", "[placer][item
     REQUIRE_FALSE(verify_placement_legality(b).ok);
     REQUIRE(legalize_placement(b, {}, {}, ref));
     CHECK(verify_placement_legality(b).ok);
+}
+
+TEST_CASE("Connector intent overrides a block target and never moves a locked socket",
+          "[placer][connector]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 30000, 20000);
+    auto socket = make_two_pin_part("J1", 2000, 2000, "", "", {35000, 12000});
+    socket.local_courtyard_um.y0 = -4000;  // the mating face points down
+    auto fixed = socket;
+    fixed.ref = "J2";
+    fixed.locked = true;
+    fixed.pos_um = {8123.456789, 9765.432109};
+    fixed.angle_deg = -17.125;
+    fixed.side = PlacerSide::Back;
+    board.parts = {socket, fixed};
+
+    FloorplanSpec fp;
+    std::string error;
+    REQUIRE(parse_floorplan_json(R"({
+        "schema_version":1,
+        "blocks":[{"name":"io","refs":["J1"],
+                   "target_box_um":{"x0":0,"y0":5000,"x1":4000,"y1":15000}}],
+        "connectors":[{"ref":"J1","edge":"right"},{"ref":"J2","edge":"top"}]
+    })", fp, &error));
+    const auto placed = place_board(board, fp);
+    INFO(placed.report.to_json());
+    REQUIRE(placed.ok);
+    const auto& moved = placed.board.parts[0];
+    CHECK(moved.angle_deg == 90.0);
+    CHECK(placer_part_courtyard_world(moved).x1 > 30000);
+    const auto& kept = placed.board.parts[1];
+    const auto bits = [](double x) { return std::bit_cast<std::uint64_t>(x); };
+    CHECK(bits(kept.pos_um.x) == bits(fixed.pos_um.x));
+    CHECK(bits(kept.pos_um.y) == bits(fixed.pos_um.y));
+    CHECK(bits(kept.angle_deg) == bits(fixed.angle_deg));
+    CHECK(kept.side == fixed.side);
 }
