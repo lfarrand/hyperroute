@@ -703,6 +703,41 @@ TEST_CASE("profile: both corridor schedules keep all dependencies with a small c
     }
 }
 
+TEST_CASE("profile: zero-work searches do not displace cached corridor pairs", "[profile][corridors]") {
+    std::vector<detail::CorridorSearchRec> recs;
+    for (int i = 0; i < 7; ++i) {
+        auto& r = recs.emplace_back();
+        r.pass_order = i;
+        r.expansions = (i == 1 || i == 5) ? 0 : 1;
+        r.domain_fp = detail::make_full_footprint(1, 1);
+    }
+
+    // The schedules give the same result in both modes. Count footprint reads to
+    // detect when they check the pairs again instead of using the saved bits.
+    auto reads = [&](std::size_t budget) {
+        std::size_t count = 0;
+        const auto d = detail::analyse_corridor_domain(
+            1, 1, recs, 5, 1, 1,
+            [&](const auto& r) -> const auto& {
+                ++count;
+                return r.domain_fp;
+            },
+            [](const auto& r) { return r.domain_confined; }, budget);
+        CHECK(d.fixed_order_dag_span_8 == 5);
+        CHECK(d.fixed_order_batch_span_8 == 5);
+        return count;
+    };
+
+    // Five positive searches need ten bits. All seven would need 21 bits.
+    const auto uncached = reads(0);
+    const auto too_small = reads(1);
+    const auto cached = reads(2);
+    const auto spare = reads(3);
+    CHECK(cached < uncached);
+    CHECK(too_small == uncached);
+    CHECK(spare == cached);
+}
+
 TEST_CASE("profile: empty and large corridor pass counts", "[profile][corridors]") {
     std::vector<detail::CorridorSearchRec> recs;
     const auto empty = detail::analyse_corridor_pass(1, 1, recs);
