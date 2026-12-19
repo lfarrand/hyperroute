@@ -817,6 +817,52 @@ def _median(values):
 # Reading boards. Only load_board touches KiCad.
 # ---------------------------------------------------------------------------------------------
 
+def _survey_board(path):
+    """Measure tracks on all nets. Use the actual arc length and the canonical layer names."""
+    import kicad_noswig as ns
+
+    with open(path, encoding="utf-8") as f:
+        board = ns.parse_board(f.read())
+    widths = []
+    by_net = {}
+    total = wide = inner = 0.0
+    for t in board["tracks"]:
+        start, end = t["start_nm"], t["end_nm"]
+        if t["kind"] == "arc":
+            length = track_len({"x1": start[0], "y1": start[1], "mid": t["mid_nm"],
+                                "x2": end[0], "y2": end[1]})
+        else:
+            length = math.dist(start, end)
+        if not length:
+            continue
+        width = t["width_nm"]
+        widths.append(width)
+        if t["net"]:
+            by_net.setdefault(t["net"], []).append(width)
+        total += length
+        if width >= 400000:
+            wide += length
+        if t["layer"] not in ("F.Cu", "B.Cu"):
+            inner += length
+    stats = {
+        "width_mm": [v / 1e6 for v in (min(widths), _median(widths), max(widths))] if widths else None,
+        "wide_share": wide / total if total else None,
+        "inner_share": inner / total if total else None,
+        "vias": len(board["vias"]),
+    }
+    return stats, {net: _median(values) for net, values in by_net.items()}
+
+
+def designer_parity(original, routed):
+    """Compare two copies of one board. A net needs track on both copies to have a width change."""
+    designer, before = _survey_board(original)
+    result, after = _survey_board(routed)
+    common = before.keys() & after.keys()
+    return {"designer": designer, "routed": result, "common_nets": len(common),
+            "narrower_nets": sum(after[n] < before[n] for n in common) if common else None,
+            "via_ratio": result["vias"] / designer["vias"] if designer["vias"] else None}
+
+
 def load_board(path):
     """Read the copper graph, with one vertex per pad, via or track."""
     import kicad_noswig as ns

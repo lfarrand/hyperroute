@@ -5276,6 +5276,47 @@ def cr_pair():
     return a, b
 
 
+class DesignerParity(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def board(self, name, items):
+        path = self.folder / (name + ".kicad_pcb")
+        path.write_text(f"""(kicad_pcb (version 20240101)
+            (layers (0 "F.Cu" signal) (1 "In1.Cu" signal "Power") (31 "B.Cu" signal))
+            (net 0 "") (net 1 "GND") (net 2 "D") {items})""", encoding="utf-8")
+        return path
+
+    def test_width_medians_length_shares_and_ratios(self):
+        via = '(via (at 0 0) (size 1) (drill 0.5) (layers "F.Cu" "B.Cu") (net 1))'
+        original = self.board("a", """
+            (segment (start 0 0) (end 1 0) (width 0.2) (layer "F.Cu") (net 1))
+            (arc (start 1 0) (mid 2 1) (end 3 0) (width 0.4) (layer "In1.Cu") (net 1))
+            (segment (start 0 0) (end 0 0) (width 1) (layer "B.Cu") (net 2))""" + via * 2)
+        routed = self.board("b", """
+            (segment (start 0 0) (end 2 0) (width 0.25) (layer "B.Cu") (net 1))
+            (segment (start 0 0) (end 1 0) (width 0.8) (layer "F.Cu") (net 2))""" + via)
+        survey = cr.designer_parity(original, routed)
+        self.assertEqual(survey["designer"]["width_mm"], [0.2, 0.3, 0.4])
+        for key in ("inner_share", "wide_share"):
+            self.assertAlmostEqual(survey["designer"][key], math.pi / (1 + math.pi))
+        self.assertAlmostEqual(survey["routed"]["wide_share"], 1 / 3)
+        self.assertEqual(survey["routed"]["inner_share"], 0)
+        self.assertEqual((survey["narrower_nets"], survey["common_nets"]), (1, 1))
+        self.assertEqual(survey["via_ratio"], 0.5)
+        self.assertEqual(cr.designer_parity(routed, original)["narrower_nets"], 0)
+
+    def test_empty_reference_has_no_width_or_ratio(self):
+        empty = self.board("empty", "")
+        survey = cr.designer_parity(empty, empty)
+        self.assertEqual(survey["designer"], dict(width_mm=None, wide_share=None, inner_share=None, vias=0))
+        self.assertEqual(survey["common_nets"], 0)
+        self.assertIsNone(survey["narrower_nets"])
+        self.assertIsNone(survey["via_ratio"])
+
+
 class CompareRoutes(unittest.TestCase):
     def test_union_find_joins_and_keeps_apart(self):
         uf = cr.UnionFind()
