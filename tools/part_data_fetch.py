@@ -95,39 +95,30 @@ RATING_FIELD_SPECS: Dict[str, Tuple[str, bool, bool, bool]] = {
 }
 
 TERMS_SUMMARY_TEXT = """\
-Part Data Provider Terms, Rate Limits & Authentication Summary (Plan Item 43)
-=============================================================================
+Part data providers. Checked 19 December 2026.
 
-1. pcbparts.dev (https://pcbparts.dev/mcp)
-   - Protocol: Model Context Protocol (MCP) over HTTP JSON-RPC 2.0
-     (`initialize` + `tools/call`).
-   - Authentication: Public endpoint (no API key or login required); connecting
-     signifies agreement with pcbparts.dev terms.
-   - Rate limits & stewardship: Independent project run by one operator.
-     JLCPCB catalogue lookups support structured queries and batching; DigiKey
-     and Mouser lookups share a small daily quota across all users ("one part
-     per call, not whole BOMs"). HyperRoute enforces a strict configurable
-     per-run call cap (default <= 20 total, <= 5 DigiKey/Mouser) and persists
-     every result in the local cache so each board is queried at most once.
-   - Data qualification notes: JLCPCB listings may mix typical and maximum
-     values (e.g. MOSFET Rds_on). HyperRoute preserves typical-vs-max warnings
-     and never writes a typical figure into a maximum-bound field.
+pcbparts.dev
+  https://pcbparts.dev/terms.html
+  https://pcbparts.dev/llms.txt
+  Personal and commercial design use is free. No account is necessary.
+  Do not crawl the service or bypass limits. Third-party rights still apply.
+  Mouser and DigiKey share daily capacity across users. The usual limit per
+  address is 300 combined lookups per UTC day. The service limits Mouser to
+  25 requests per minute and DigiKey to 100. Stop on quota errors.
+  The local defaults are 20 lookups, including at most 5 DigiKey lookups.
+  These limits do not guarantee that a request is permitted.
 
-2. zenode.ai (https://zenode.ai)
-   - Protocol: Metered HTTPS JSON API returning structured part records and
-     cited datasheet Q&A responses with document page/section references.
-   - Authentication: Requires `ZENODE_API_KEY` provided via environment
-     variable ONLY (never hardcoded, committed, logged, or echoed in errors).
-     Without `ZENODE_API_KEY`, HyperRoute falls back cleanly to pcbparts.dev
-     and labelled defaults.
-   - Billing & terms confirmation required before live metered runs:
-     ACTION REQUIRED: Live metered `zenode.ai` runs require Lee's
-     `ZENODE_API_KEY` in the environment and explicit confirmation of
-     `zenode.ai`'s current programmatic-API terms and per-run spend policy
-     (optional `--max-zenode-cents` guard is supported; metered records and
-     AI spend in cents are reported on every run).
-   - Citation rule: Datasheet answers without a document/page citation are
-     rejected and never stored in the local cache.
+zenode.ai
+  https://zenode.ai/legal/terms
+  https://platform.zenode.ai/docs/rate-limits
+  https://platform.zenode.ai/docs/api/concepts/billing
+  The API needs a key (ZENODE_API_KEY). The default REST limit is 60 requests
+  per 60 seconds per key. A monthly cap also applies. Matching is free.
+  Full records and AI tokens use paid allowances.
+  Use is internal or limited to integrated applications. No bulk extraction
+  or standalone redistribution. Storage beyond 24 hours needs written
+  permission. This cache does not enforce expiry of positive records.
+  Do not use Zenode for a persistent cache without that permission.
 """
 
 

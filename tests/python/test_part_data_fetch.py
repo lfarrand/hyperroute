@@ -469,6 +469,9 @@ class TestPartDataFetch(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("pcbparts.dev", buf.getvalue())
         self.assertIn("ZENODE_API_KEY", buf.getvalue())
+        self.assertIn("24 hours", buf.getvalue())
+        self.assertIn("https://zenode.ai/legal/terms", buf.getvalue())
+        self.assertIn("https://pcbparts.dev/terms.html", buf.getvalue())
 
         # 2. Populate 25 parts (50 fields) and run --audit CLI (PASS <= 2/50, FAIL at 3/50 & typical-as-max).
         cache = pdf.PartDataCache()
