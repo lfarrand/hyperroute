@@ -61,6 +61,29 @@ std::string good_dsn() {
 }
 }  // namespace
 
+TEST_CASE("cli: doctor reports each capability once and writes no files", "[cli][doctor]") {
+    TempDir d;
+    struct RestoreDirectory {
+        fs::path saved = fs::current_path();
+        ~RestoreDirectory() { fs::current_path(saved); }
+    } restore;
+    fs::current_path(d.path);
+    const Run r = cli({"--doctor"});
+    REQUIRE(r.code == kExitOk);
+    CHECK(r.err.empty());
+    CHECK(cli({"--doctor"}).out == r.out);
+    std::istringstream report(r.out);
+    std::string line;
+    for (const char* name : {"ordinary-pages", "large-pages", "simd", "gpu", "kicad-cli", "kicad-ipc"}) {
+        REQUIRE(std::getline(report, line));
+        CHECK(std::regex_match(line, std::regex(std::string("(ok|info) ") + name + " [^ ]+.*")));
+    }
+    CHECK_FALSE(std::getline(report, line));
+    CHECK(cli({"--doctor", "--report", "report.json"}).code == kExitUsage);
+    CHECK(cli({"--output", "board.ses", "--doctor"}).code == kExitUsage);
+    CHECK(fs::is_empty(d.path));
+}
+
 TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--help"}).code == kExitOk);
     CHECK_THAT(cli({"-h"}).out, ContainsSubstring("Usage"));
