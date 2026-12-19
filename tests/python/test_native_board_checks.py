@@ -98,6 +98,66 @@ class NativeBoardChecks(unittest.TestCase):
                 self.assertEqual(results.crashes, int(code < 0))
                 self.assertFalse(results.passed())
 
+    def test_public_board_features(self):
+        original = (FIXTURES / BOARDS[0]).read_text(encoding="utf-8")
+        setup = """(setup (stackup
+            (layer "F.Mask" (type "Top Solder Mask") (thickness 0.01))
+            (layer "F.Cu" (type "copper") (thickness 0.035))
+            (layer "dielectric 1" (type "core") (material "FR4") (thickness 1.53))
+            (layer "B.Cu" (type "copper") (thickness 0.035))))"""
+        extra = """
+            (property "Project" "keep")
+            (property "Revision" "old")
+            (via (at 9 14) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "DP_P"))
+            (zone (net "DP_P") (layer "F.Cu")
+                (polygon (pts (xy 6 11) (xy 15 11) (xy 15 16)))
+                (filled_polygon (layer "F.Cu") (pts (xy 7 12) (xy 14 12) (xy 14 15))))
+        )"""
+        text = original.replace("(setup (pad_to_mask_clearance 0))", setup).rstrip()[:-1] + extra
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "source.kicad_pcb"
+            source.write_text(text, encoding="utf-8")
+            copies = Path(temp) / "copies"
+            args = [DRIVER, "--copies", source, copies]
+            result = subprocess.run(args, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), READBACKS)
+            for mode in range(3):
+                saved = (copies / f"{mode}.kicad_pcb").read_text(encoding="utf-8")
+                self.assertIn('(property "Project" "keep")', saved)
+                self.assertIn(f"(zone_connect {mode})", saved)
+            missing = subprocess.run(args[:-1], capture_output=True, text=True, timeout=30)
+            self.assertEqual(missing.returncode, 2)
+            self.assertIn("Usage:", missing.stderr)
+            again = subprocess.run(args, capture_output=True, text=True, timeout=30)
+            self.assertEqual(again.returncode, 1)
+            self.assertIn("already exists", again.stderr)
+            self.assertEqual(source.read_text(encoding="utf-8"), text)
+            for old, new, field in (
+                ("0.035", "0.045", "stackup"),
+                ("FR4", "FR5", "stackup"),
+                ("0.01", "0.02", "stackup"),
+                ("drill 0.4", "drill 0.5", "via"),
+                ("xy 6 11", "xy 8 11", "zone"),
+                ("xy 14 12", "xy 13 12", "zone"),
+            ):
+                with self.subTest(old=old):
+                    changed = Path(temp) / "changed.kicad_pcb"
+                    changed.write_text(text.replace(old, new), encoding="utf-8")
+                    result = subprocess.run([DRIVER, source, changed], capture_output=True,
+                                            text=True, timeout=30)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("readback mismatch: " + field, result.stderr)
+
+    def test_refused_copy_names_the_token(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "wrong.kicad_pcb"
+            source.write_text("(kicad_sch)", encoding="utf-8")
+            result = subprocess.run([DRIVER, "--copies", source, Path(temp) / "copies"],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 3)
+            self.assertIn("kicad_sch", result.stderr)
+
     def test_changed_models(self):
         source = FIXTURES / BOARDS[0]
         text = source.read_text(encoding="utf-8")

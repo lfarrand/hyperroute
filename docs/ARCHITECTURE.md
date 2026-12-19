@@ -69,14 +69,35 @@ The part data cache and the net bounds audit use the same private JSON reader in
 For each board, it checks the bytes of an unchanged write. Then it edits a board
 property and the first pad's zone connection three times. Each readback must
 match the expected model, including the pad positions, nets and copper geometry.
-The check excludes byte offsets because the edits can change them. These
-fixtures have no vias, zones or explicit stackup. The check rejects those
-features until it can compare them.
+The check excludes byte offsets and element indices because the edits can
+change them. It compares all model fields for vias, stackup layers, zone
+outlines and filled polygons.
+
+Use `--copies BOARD NEW_DIR` to save the three edited files. The directory
+must be new. Exit code 3 identifies an input parse refusal. A parse error
+after a write is a failure.
 
 `tests/python/test_native_board_checks.py` runs the driver from CTest and the
 `fuzz` job. It counts a board only if all four readbacks pass. The driver must
 also refuse a schematic and name its root token. A missing board, an incomplete
 report or a changed model fails the test.
+
+For the offline public replay, build the `fuzz_kicad_pcb` target. Use the
+KiCad 10.0.9 Python interpreter from the repository root. Supply the executable
+path and the installed demos directory. For example, on Windows use
+
+```powershell
+$kicad = 'C:\Program Files\KiCad\10.0'
+& "$kicad\bin\python.exe" tests/python/native_board_corpus.py D:\build\fuzz_kicad_pcb.exe "$kicad\share\kicad\demos"
+```
+
+The script uses the eight demo paths and the 21 KRT manifest entries. It
+checks the KRT hashes and works on temporary copies. KiCad reads the input
+and the three edits. The script compares pad positions and nets, tracks,
+arc midpoints, via spans, top diameters and drills. It also checks each
+property and pad connection override. The counts must show 29 accepted
+inputs, 116 native readbacks and 87 successful KiCad checks. Each group
+of three KiCad checks counts only after all three pass.
 
 ## Native copper arcs and differential pairs
 

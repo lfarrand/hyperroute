@@ -9184,10 +9184,21 @@ the originals. This check did not run the router or DRC.
 
 `tests/python/test_native_board_checks.py` checks the results in CTest and the
 existing CI job. The controls change a net, a segment assignment, a pad position
-and an arc midpoint. Missing inputs and incomplete reports fail the check.
-The full corpus, tree generation, token dictionary, resource checks and long
-run below remain open. The three fixtures do not cover vias, zones or explicit
-stackups.
+and an arc midpoint. Additional controls change a via drill, a zone outline,
+a filled polygon and the copper, dielectric and mask layers. Missing inputs
+and incomplete reports fail the check.
+
+**19 December 2026, public replay.** On native Windows with KiCad 10.0.9,
+the driver accepted all 8 demos and 21 KRT entries. All 116 native readbacks
+and 87 KiCad checks passed. There were no refusals, skipped inputs, crashes
+or mismatches. KiCad requires a layer for a via diameter. The replay uses
+the top layer of each via. See the [replay instructions](ARCHITECTURE.md#native-board-readback-checks)
+and [input hashes and counts](../fuzz/native-board-2026-12-19.txt).
+The two identical KRT files count as two entries.
+
+The held-out corpus, trimmed seeds, tree mutator, token dictionary, resource
+checks and long run remain open. The public replay is a separate offline
+check. CI runs the small fixtures.
 
 **Why.** The DSN harness in `fuzz/fuzz_dsn.cpp` does not check the native board reader and writer (items 56 and 65). [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md) recommends mutating the tree of the file and not its bytes, and asserting meaning and not only the absence of a crash.
 

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-// Functional checks for the three named-net fixtures. No router or KiCad process.
+// Functional checks for native board files. No router or KiCad process.
 #include "kr/kicad_pcb.hpp"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <tuple>
@@ -30,15 +32,54 @@ auto track_key(const KiCadSegment& s) {
                     s.net_id, s.net_name, s.uuid, s.locked);
 }
 
-// Compare the model of these fixtures. Byte offsets can change after a property edit.
+bool same_stackup(const KiCadStackup& a, const KiCadStackup& b) {
+    auto key = [](const KiCadStackup& s) {
+        return std::tie(s.has_stackup, s.board_thickness_um, s.copper_finish,
+                        s.dielectric_constraints, s.missing_fields);
+    };
+    return key(a) == key(b) &&
+           same(a.copper_layers, b.copper_layers, [](const StackupCopperLayer& l) {
+               return std::tie(l.layer_id, l.copper_order, l.stackup_index, l.canonical_name,
+                               l.type, l.thickness_um);
+           }) &&
+           same(a.dielectrics, b.dielectrics, [](const StackupDielectricLayer& l) {
+               return std::tie(l.stackup_index, l.sublayer_index, l.name, l.type, l.material,
+                               l.thickness_um, l.epsilon_r, l.loss_tangent,
+                               l.upper_copper_layer, l.lower_copper_layer);
+           }) &&
+           same(a.solder_masks, b.solder_masks, [](const StackupMaskLayer& l) {
+               return std::tie(l.stackup_index, l.name, l.type, l.material, l.thickness_um,
+                               l.epsilon_r, l.loss_tangent);
+           });
+}
+
+bool same_zone(const KiCadZone& a, const KiCadZone& b) {
+    auto key = [](const KiCadZone& z) {
+        return std::tie(z.name, z.net_name, z.net_id, z.uuid, z.layers, z.is_keepout, z.priority,
+                        z.clearance_um, z.min_thickness_um, z.thermal_gap_um, z.thermal_bridge_width_um,
+                        z.connect_pads_mode, z.hatch_pitch_um, z.island_removal_mode);
+    };
+    auto point = [](const Vec2& v) { return std::tie(v.x, v.y); };
+    auto polygon = [](const KiCadFilledPolygon& f) {
+        const auto& box = f.bbox_um;
+        return std::tie(f.layer, f.net_name, f.zone_uuid, f.is_island, box.x0, box.y0, box.x1, box.y1);
+    };
+    return key(a) == key(b) && same(a.outline_um, b.outline_um, point) &&
+           std::equal(a.filled_polygons.begin(), a.filled_polygons.end(),
+                      b.filled_polygons.begin(), b.filled_polygons.end(),
+                      [&](const auto& x, const auto& y) {
+                          return polygon(x) == polygon(y) && same(x.pts_um, y.pts_um, point);
+                      });
+}
+
+// Byte offsets can change after a property edit.
 std::string difference(const KiCadPcb& a, const KiCadPcb& b) {
     auto board = [](const KiCadPcb& p) {
         return std::tie(p.format_version, p.generator, p.generator_version, p.uses_named_nets,
-                        p.stackup.board_thickness_um, p.warnings);
+                        p.warnings);
     };
     if (board(a) != board(b)) return "board";
-    if (a.stackup.has_stackup || b.stackup.has_stackup || !a.vias.empty() || !b.vias.empty() ||
-        !a.zones.empty() || !b.zones.empty()) return "fixture outside the checked model";
+    if (!same_stackup(a.stackup, b.stackup)) return "stackup";
     if (!same(a.layers, b.layers, [](const KiCadLayer& l) {
             return std::tie(l.id, l.canonical_name, l.user_name, l.raw_type, l.kind,
                             l.is_copper, l.copper_order);
@@ -60,6 +101,15 @@ std::string difference(const KiCadPcb& a, const KiCadPcb& b) {
     if (!same(a.arcs, b.arcs, [](const KiCadArc& arc) {
             return std::tuple_cat(track_key(arc), std::tie(arc.mid_um.x, arc.mid_um.y));
         })) return "arc";
+    if (!same(a.vias, b.vias, [](const KiCadVia& v) {
+            return std::tie(v.position_um.x, v.position_um.y, v.size_um, v.drill_um, v.via_type,
+                            v.start_layer, v.end_layer, v.span_layers, v.net_name, v.net_id, v.uuid,
+                            v.locked, v.free, v.remove_unused_layers, v.keep_end_layers, v.filled,
+                            v.capped, v.backdrill_start_layer, v.backdrill_end_layer,
+                            v.backdrill_size_um, v.padstack_raw);
+        })) return "via";
+    if (!std::equal(a.zones.begin(), a.zones.end(), b.zones.begin(), b.zones.end(), same_zone))
+        return "zone";
     return {};
 }
 
@@ -68,10 +118,10 @@ void check(const KiCadPcb& expected, const KiCadPcb& actual) {
     if (!field.empty()) throw std::runtime_error("readback mismatch: " + field);
 }
 
-void roundtrip(const std::string& path) {
-    auto board = read_kicad_pcb_file(path);
-    if (board.nets.empty() || board.footprints.empty() || board.footprints.front().pads.empty() ||
-        !board.properties.empty()) throw std::runtime_error("unexpected fixture contents");
+void roundtrip(KiCadPcb board, const std::filesystem::path& copies = {}) {
+    if (board.nets.empty()) throw std::runtime_error("no nets to check");
+    if (!copies.empty() && !std::filesystem::create_directory(copies))
+        throw std::runtime_error("output directory already exists");
 
     const auto text = board.write_with_edits({});
     if (text != board.raw_text) throw std::runtime_error("unchanged write differs");
@@ -83,12 +133,24 @@ void roundtrip(const std::string& path) {
     for (const std::string value : {"A", "B (rev 2)", "Label \"C\" \\ test"}) {
         KiCadEditSet edits;
         edits.upsert_properties.push_back({"Revision", value});
-        auto& pad = board.footprints.front().pads.front();
+        auto fp = std::find_if(board.footprints.begin(), board.footprints.end(),
+                               [](const auto& f) { return !f.pads.empty(); });
+        if (fp == board.footprints.end()) throw std::runtime_error("no pad to edit");
+        auto& pad = fp->pads.front();
         edits.set_pad_zone_connect.push_back({pad.footprint_ref, pad.pad_number, mode, pad.position_um});
         auto actual = read_kicad_pcb(board.write_with_edits(edits));
-        board.properties = {{"Revision", value}};
+        auto property = std::find_if(board.properties.begin(), board.properties.end(),
+                                     [](const auto& p) { return p.key == "Revision"; });
+        if (property == board.properties.end()) board.properties.push_back({"Revision", value});
+        else property->value = value;
         pad.zone_connect = mode;
         check(board, actual);
+        if (!copies.empty()) {
+            std::ofstream stream(copies / (std::to_string(mode) + ".kicad_pcb"), std::ios::binary);
+            stream.exceptions(std::ios::failbit | std::ios::badbit);
+            stream << actual.raw_text;
+            stream.close();
+        }
         board = std::move(actual);
         std::cout << "readback edit " << mode << '\n';
         ++mode;
@@ -108,21 +170,32 @@ void refusal() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 2 && argc != 3) {
-        std::cerr << "Usage: fuzz_kicad_pcb BOARD [READBACK] | --refusal\n";
+    const bool save = argc > 1 && std::string_view(argv[1]) == "--copies";
+    if (save ? (argc != 4 || !*argv[3]) : (argc != 2 && argc != 3)) {
+        std::cerr << "Usage: fuzz_kicad_pcb BOARD [READBACK] | --copies BOARD NEW_DIR | --refusal\n";
         return 2;
     }
     try {
-        if (argc == 3) {
+        if (save) {
+            KiCadPcb input;
+            try {
+                input = read_kicad_pcb_file(argv[2]);
+            } catch (const ParseError& e) {
+                // Only an initial parse error is a refusal. A bad edit is a failure.
+                std::cerr << argv[2] << ": refused: " << e.what() << '\n';
+                return 3;
+            }
+            roundtrip(std::move(input), argv[3]);
+        } else if (argc == 3) {
             check(kr::read_kicad_pcb_file(argv[1]), kr::read_kicad_pcb_file(argv[2]));
         } else if (std::string_view(argv[1]) == "--refusal") {
             refusal();
         } else {
-            roundtrip(argv[1]);
+            roundtrip(read_kicad_pcb_file(argv[1]));
         }
         return 0;
     } catch (const std::exception& e) {
-        std::cerr << argv[1] << ": " << e.what() << '\n';
+        std::cerr << (save ? argv[2] : argv[1]) << ": " << e.what() << '\n';
         return 1;
     }
 }
