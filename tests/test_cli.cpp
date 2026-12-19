@@ -1940,6 +1940,88 @@ TEST_CASE("cli: item 49 --place, --floorplan, --place-rounds, --place-report", "
     CHECK(cli({"--pcb-in", d.at("missing.kicad_pcb"), "--place", "missing"}).code == kExitError);
 }
 
+TEST_CASE("cli: a saved native plan cannot fall through to a different operation", "[cli][plan_contract]") {
+    TempDir d;
+    const auto plan = d.file("plan.json", R"({"schema_version":1,"stages":[{"stage":"length_match"}]})");
+    const auto copy = d.file("copy.json", "original");
+    const auto missing = d.at("missing.json");
+    CHECK(cli({"--plan", missing, "--save-plan", copy}).code == kExitError);
+    CHECK(cli({"--plan", d.file("bad.json", "{"), "--save-plan", copy}).code == kExitUsage);
+    CHECK(cli({"--plan", plan}).code == kExitUsage);
+    CHECK(cli({"--plan", missing, "--plan", plan, "--save-plan", copy}).code == kExitUsage);
+    CHECK(read_file(copy) == "original");
+    for (const auto& args : std::vector<std::vector<std::string>>{
+             {"--plan", plan, "--match-lengths", d.at("absent.kicad_pcb")},
+             {"--inspect-diff-pair", "DATA", "--input", d.at("absent.kicad_pcb"), "--plan", plan},
+             {"--place", "missing", "--plan", plan},
+             {"--plan", plan, "--floorplan", d.at("absent.json")}}) {
+        const auto result = cli(args);
+        CHECK(result.code == kExitUsage);
+        CHECK_THAT(result.err, ContainsSubstring("--plan"));
+    }
+    REQUIRE(cli({"--plan", plan, "--save-plan", copy}).code == kExitOk);
+    CHECK_THAT(read_file(copy), ContainsSubstring("length_match"));
+}
+
+TEST_CASE("cli: a saved native plan checks both inputs before any stage", "[cli][plan_contract]") {
+    TempDir d;
+    const auto plan = d.file("plan.json", R"({
+        "schema_version":1, "fail_fast":true, "stages":[
+            {"stage":"verify","id":"start"},
+            {"stage":"length_match","id":"match","rollback_on_regression":false,
+             "params":{"groups":[{"name":"bus","net_patterns":["MISSING"]}]}},
+            {"stage":"verify","id":"finish"}]})");
+    const std::string prefix = R"((kicad_pcb (version 20260101) (generator "test")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal)) (net 1 "DATA"))";
+    krtest::BoardSpec spec;
+    spec.nets = {{"DATA", {}}};
+    std::string copper;
+    bool bare = false;
+    SECTION("PCB track") {
+        copper = R"((segment (start 1 1) (end 2 1) (width 0.25) (layer "F.Cu") (net 1)))";
+    }
+    SECTION("PCB via") {
+        copper = R"((via (at 1 1) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)))";
+    }
+    SECTION("PCB arc") {
+        copper = R"((arc (start 1 1) (mid 2 2) (end 3 1) (width 0.25) (layer "F.Cu") (net 1)))";
+    }
+    SECTION("DSN track") { spec.wiring = "(wire (path F.Cu 250 1000 1000 2000 1000) (net DATA))"; }
+    SECTION("DSN via") { spec.wiring = R"((via "Via[0-1]_600:300_um" 1000 1000 (net DATA)))"; }
+    SECTION("The middle stage fails on a bare board") { bare = true; }
+    const auto pcb = d.file("in.kicad_pcb", prefix + copper + ")");
+    const auto dsn = d.file("in.dsn", krtest::make_dsn(spec));
+    const auto ses = d.file("out.ses", "old session");
+    const auto board = d.file("out.kicad_pcb", "old board");
+    const auto report = d.file("report.json", "old report");
+    const auto copy = d.file("copy.json", "old plan");
+    const auto result = cli({"--input", dsn, "--output", ses, "--pcb-in", pcb, "--pcb-out", board,
+                             "--plan", plan, "--plan-report", report, "--save-plan", copy});
+    INFO(result.err);
+    CHECK(read_file(pcb) == prefix + copper + ")");
+    CHECK(read_file(dsn) == krtest::make_dsn(spec));
+    if (!bare) {
+        CHECK(result.code == kExitUsage);
+        CHECK_THAT(result.err, ContainsSubstring("without tracks, arcs or vias"));
+        CHECK(read_file(ses) == "old session");
+        CHECK(read_file(board) == "old board");
+        CHECK(read_file(report) == "old report");
+        CHECK(read_file(copy) == "old plan");
+    } else {
+        CHECK(result.code == kExitPartial);
+        CHECK_THAT(result.err, ContainsSubstring("No members in group bus"));
+        CHECK(read_file(board) == read_file(pcb));
+        CHECK_THAT(read_file(ses), StartsWith("(session "));
+        CHECK(read_file(ses).find("(wire ") == std::string::npos);
+        CHECK(read_file(ses).find("(via ") == std::string::npos);
+        const auto json = read_file(report);
+        CHECK_THAT(json, ContainsSubstring(R"("verdict": "incomplete")"));
+        CHECK_THAT(json, ContainsSubstring(R"("stages_rolled_back": 1)"));
+        CHECK_THAT(json, ContainsSubstring(R"("stages_skipped": 1)"));
+        CHECK_THAT(json, ContainsSubstring("No members in group bus"));
+    }
+}
+
 TEST_CASE("cli: item 72 --autoroute, --plan, --save-plan, --plan-report", "[cli][plan]") {
     TempDir d;
     const std::string dsn = d.file("board.dsn", good_dsn());

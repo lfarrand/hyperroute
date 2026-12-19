@@ -412,6 +412,8 @@ KiCad's DSN export rounds coordinates to about six significant digits, so tracks
 Use `hyperroute --save-plan plan.json` to write the default sequence. Pair routing and
 length matching are off. Enable only the stages that you need. To save a canonical copy
 without routing, use `hyperroute --plan plan.json --save-plan copy.json`.
+Specify `--plan` only once. Run pair inspection, standalone length matching and
+placement in separate commands.
 
 For pairs, length matching or teardrops, export the DSN from the same board before you add tracks.
 Use the same copper layer order, pad references, pad numbers and nets. Keep the project

@@ -2205,8 +2205,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--autoroute") {
             autoroute = true;
         } else if (a == "--plan") {
-            if (i + 1 >= args.size() || args[i + 1].empty()) {
-                err << "error: --plan needs a JSON file path\n";
+            if (!plan_file.empty() || i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --plan needs one JSON file path\n";
                 return kExitUsage;
             }
             plan_file = args[++i];
@@ -2634,6 +2634,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
         return run_native_action(native, input, output, report, out, err);
+    }
+    if (!plan_file.empty() && (!inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+                               place_mode != PlacementMode::Off || !floorplan_file.empty())) {
+        err << "error: Do not combine --plan with pair inspection, standalone length matching or placement.\n";
+        return kExitUsage;
     }
     if (!protection.protected_nets.empty() && (add_teardrops || repair_hygiene || !opt.initial_session.empty())) {
         err << "error: --protect-nets cannot protect copper during session replacement or board repair.\n";
