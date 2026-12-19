@@ -2198,6 +2198,14 @@ TEST_CASE("what-if: refuse board writes, other actions and invalid exclusions", 
     const auto list = d.file("parts.json", "R1\n");
     const auto session = d.at("a.ses");
     const auto report = d.at("out.json");
+    krtest::BoardSpec missing;
+    missing.comps = {{"SMD1", "R1", 2000, 2000}};
+    missing.nets = {{"incomplete", {"R1-1", "R2-1"}}};
+    const auto incomplete = d.file("missing.dsn", krtest::make_dsn(missing));
+    auto bad = cli({"--input", incomplete, "--without-parts", "R1", "--report", report});
+    CHECK(bad.code == kExitError);
+    CHECK_THAT(bad.err, ContainsSubstring("missing pins"));
+    CHECK(cli({"--input", input, "--pcb-in", pcb, "--without-parts", "R1"}).code == kExitUsage);
     CHECK(cli({"--input", input, "--without-dnp"}).code == kExitUsage);
     CHECK(cli({"--input", input, "--without-parts"}).code == kExitUsage);
     CHECK(cli({"--input", input, "--without-parts", "R1,unknown"}).code == kExitUsage);
