@@ -9196,7 +9196,15 @@ the top layer of each via. See the [replay instructions](ARCHITECTURE.md#native-
 and [input hashes and counts](../fuzz/native-board-2026-12-19.txt).
 The two identical KRT files count as two entries.
 
-The held-out corpus, trimmed seeds, tree mutator, token dictionary, resource
+**19 December 2026, part movement.** Two original examples use features from
+the public boards. Both readers checked the two parts, all nine pads across
+the two examples and the two fixed segments. All checks passed on the input,
+the native edit and the file that KiCad 10.0.9 saved on Windows. The controls
+detected a change to one of two pads with the same number, a different net
+on a fixed pad and a different segment width. These examples contain no
+copied board data. They do not replace the required trimmed seeds.
+
+The held-out corpus, trimmed seeds, general tree mutator, token dictionary, resource
 checks and long run remain open. The public replay is a separate offline
 check. CI runs the small fixtures.
 

@@ -4,8 +4,10 @@
 #include "kr/kicad_pcb.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <tuple>
@@ -157,6 +159,60 @@ void roundtrip(KiCadPcb board, const std::filesystem::path& copies = {}) {
     }
 }
 
+// The two placement fixtures use whole micrometres and quarter turns.
+// Report the physical pads separately, including pads with the same number.
+void geometry(const KiCadPcb& board) {
+    std::cout << std::setprecision(17);
+    for (const auto& fp : board.footprints) {
+        std::cout << "part " << fp.reference << ' ' << fp.layer << ' ' << fp.position_um.x
+                  << ' ' << fp.position_um.y << ' ' << fp.rotation_deg << '\n';
+        for (const auto& pad : fp.pads) {
+            std::cout << "pad " << fp.reference << ' ' << pad.pad_number << ' ' << pad.net_name
+                      << ' ' << pad.position_um.x << ' ' << pad.position_um.y << ' '
+                      << pad.size_um.x << ' ' << pad.size_um.y << ' '
+                      << std::fmod(pad.rotation_deg + 360, 360)
+                      << ' ' << pad.pad_shape << ' ' << pad.drill_um;
+            for (const auto& layer : pad.copper_layers) std::cout << ' ' << layer;
+            std::cout << '\n';
+        }
+    }
+    for (const auto& s : board.segments) {
+        std::cout << "segment " << s.net_name << ' ' << s.layer << ' ' << s.start_um.x << ' '
+                  << s.start_um.y << ' ' << s.end_um.x << ' ' << s.end_um.y << ' ' << s.width_um << '\n';
+    }
+}
+
+void move_sensor(KiCadPcb board, const std::filesystem::path& copies) {
+    auto fp = std::find_if(board.footprints.begin(), board.footprints.end(),
+                           [](const auto& f) { return f.reference == "U1"; });
+    if (fp == board.footprints.end()) throw std::runtime_error("missing U1");
+    const auto& node = board.root.items.at(fp->top_level_index);
+    const auto* at = node.find("at");
+    if (!at || at->size() < 3) throw std::runtime_error("missing U1 position");
+
+    // Change only the two coordinates of the footprint, not a child pad or label.
+    auto raw = board.raw_text.substr(node.byte_start, node.byte_end - node.byte_start);
+    raw.replace(at->items[1].byte_start - node.byte_start,
+                at->items[2].byte_end - at->items[1].byte_start, "14.25 12.5");
+    KiCadEditSet edits;
+    edits.replace_top_level_raw.emplace_back(fp->top_level_index, raw);
+    const auto text = board.write_with_edits(edits);
+    const auto actual = read_kicad_pcb(text);
+
+    const Vec2 target{14250, 12500};
+    const auto delta = target - fp->position_um;
+    fp->position_um = target;
+    for (auto& pad : fp->pads) pad.position_um = pad.position_um + delta;
+    check(board, actual);
+
+    if (!std::filesystem::create_directory(copies))
+        throw std::runtime_error("output directory already exists");
+    std::ofstream stream(copies / "moved.kicad_pcb", std::ios::binary);
+    stream.exceptions(std::ios::failbit | std::ios::badbit);
+    stream << text;
+    stream.close();
+}
+
 void refusal() {
     try {
         (void)read_kicad_pcb("(kicad_sch (version 20250114))");
@@ -170,13 +226,21 @@ void refusal() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    const bool save = argc > 1 && std::string_view(argv[1]) == "--copies";
-    if (save ? (argc != 4 || !*argv[3]) : (argc != 2 && argc != 3)) {
-        std::cerr << "Usage: fuzz_kicad_pcb BOARD [READBACK] | --copies BOARD NEW_DIR | --refusal\n";
+    const std::string_view command = argc > 1 ? argv[1] : "";
+    const bool copies = command == "--copies" || command == "--move";
+    const bool report = command == "--geometry";
+    if ((copies && (argc != 4 || !*argv[3])) || (report && argc != 3) ||
+        (!copies && !report && argc != 2 && argc != 3)) {
+        std::cerr << "Usage: fuzz_kicad_pcb BOARD [READBACK] | --copies BOARD NEW_DIR | --refusal\n"
+                     "       fuzz_kicad_pcb --move BOARD NEW_DIR | --geometry BOARD\n";
         return 2;
     }
     try {
-        if (save) {
+        if (command == "--move") {
+            move_sensor(read_kicad_pcb_file(argv[2]), argv[3]);
+        } else if (report) {
+            geometry(read_kicad_pcb_file(argv[2]));
+        } else if (copies) {
             KiCadPcb input;
             try {
                 input = read_kicad_pcb_file(argv[2]);
@@ -188,14 +252,14 @@ int main(int argc, char** argv) {
             roundtrip(std::move(input), argv[3]);
         } else if (argc == 3) {
             check(kr::read_kicad_pcb_file(argv[1]), kr::read_kicad_pcb_file(argv[2]));
-        } else if (std::string_view(argv[1]) == "--refusal") {
+        } else if (command == "--refusal") {
             refusal();
         } else {
             roundtrip(read_kicad_pcb_file(argv[1]));
         }
         return 0;
     } catch (const std::exception& e) {
-        std::cerr << (save ? argv[2] : argv[1]) << ": " << e.what() << '\n';
+        std::cerr << ((copies || report) ? argv[2] : argv[1]) << ": " << e.what() << '\n';
         return 1;
     }
 }

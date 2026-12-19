@@ -68,6 +68,30 @@ def run_suite(driver, directory):
 
 
 class NativeBoardChecks(unittest.TestCase):
+    def test_placement_edits(self):
+        from native_board_geometry import check_geometry
+        for side in ("front", "back"):
+            with self.subTest(side=side):
+                check_geometry(DRIVER, side)
+
+    def test_placement_controls(self):
+        from native_board_geometry import BEFORE, compare
+        original = (FIXTURES / "native-back.kicad_pcb").read_text(encoding="utf-8")
+        for old, new, item in (
+            ("(at 1 1.5 -90)", "(at 1 2 -90)", "pad U1 2"),
+            ('(net "RETURN")', '(net "SENSE")', "pad J1 2"),
+            ("(width 0.25)", "(width 0.3)", "segment SENSE"),
+        ):
+            with self.subTest(item=item), tempfile.TemporaryDirectory() as temp:
+                changed = Path(temp) / "changed.kicad_pcb"
+                self.assertIn(old, original)
+                changed.write_text(original.replace(old, new, 1), encoding="utf-8")
+                result = subprocess.run([DRIVER, "--geometry", changed], capture_output=True,
+                                        text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                with self.assertRaisesRegex(ValueError, item):
+                    compare("control", BEFORE["back"], result.stdout.splitlines())
+
     def test_readbacks(self):
         results = run_suite(DRIVER, FIXTURES)
         print(results, flush=True)

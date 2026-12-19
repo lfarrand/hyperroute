@@ -82,6 +82,38 @@ after a write is a failure.
 also refuse a schematic and name its root token. A missing board, an incomplete
 report or a changed model fails the test.
 
+The two movement fixtures in `tests/fixtures/` are original examples. They
+contain no copied board data. The feature counts come from the 29 public
+entries in `fuzz/native-board-2026-12-19.txt`. KiCad found a part with pads
+at a rotation of +90 or -90 degrees on 23 entries. It found a part with pads
+on the back on 15 entries and a repeated nonempty pad number in one part
+on 14 entries. The counts include both identical KRT files.
+
+Use `--move BOARD NEW_DIR` on `native-front.kicad_pcb` or `native-back.kicad_pcb`.
+The driver selects U1 in the parsed tree. It replaces only the X and Y
+coordinates in the footprint's own `at` list. U1 moves from (10, 8) to
+(14.25, 12.5) mm. Its rotation stays at +90 degrees on the front and
+-90 degrees on the back. The driver checks the translated model and writes
+`moved.kicad_pcb` to a new directory.
+
+The native tests use `--geometry BOARD` to compare each part, pad and segment
+with fixed values in micrometres and degrees. The two U1 pads with number 2
+on the back have different positions. Both must remain on RETURN. The J1
+through-hole pads and the SENSE segment must stay in place. The tests also
+compare all bytes outside the two coordinates.
+
+For a separate check with KiCad 10.0.9, run this command from the repository root.
+
+```powershell
+& 'C:\Program Files\KiCad\10.0\bin\python.exe' tests/python/native_board_geometry.py D:\build\fuzz_kicad_pcb.exe
+```
+
+KiCad loads temporary copies of the input and the edit. It checks the board
+outline as well as the parts, pads and segment. KiCad saves the edit to a
+third file. Both readers check the saved file. A pad angle of 270 degrees
+is equivalent to -90 degrees. The check verifies net assignments. It does
+not test electrical continuity or run DRC.
+
 For the offline public replay, build the `fuzz_kicad_pcb` target. Use the
 KiCad 10.0.9 Python interpreter from the repository root. Supply the executable
 path and the installed demos directory. For example, on Windows use
