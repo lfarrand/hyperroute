@@ -52,6 +52,8 @@ def source_codes(path):
 
     # These checks write codes directly instead of calling a name function.
     codes.update(re.findall(r'\.(?:rule_id|error_code|code)\s*=\s*"([^"]+)"', text))
+    # Some audit writers put a literal rule ID directly in the JSON string.
+    codes.update(re.findall(r'\\"rule_id\\"\s*:\s*\\"([^"\\]+)\\"', text))
     if path.name == "placer.cpp":
         codes.update(re.findall(r'\badd_diag\s*\(\s*"([^"]+)"', text))
     if path.name == "via_spans.cpp":

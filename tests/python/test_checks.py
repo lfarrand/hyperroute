@@ -231,6 +231,17 @@ class FindingCodes(unittest.TestCase):
                 self.source.write_text(text, encoding="utf-8")
                 self.assertEqual(self.check_tree()[0], 1)
 
+    def test_inline_json_rule_ids_require_rows(self):
+        self.source.write_text(r'''
+            o << "{\"rule_id\":\"fab-rules.max-drill-aspect\",";
+            o << ", \"rule_id\" : \"fab-rules.min-inside-radius\"}";
+            o << "\"rule_id\":" << json_escape(f.rule_id);
+            // o << "{\"rule_id\":\"removed\"}";
+            o << "{\"status\":\"partial\"}";
+        ''', encoding="utf-8")
+        self.assertEqual(cf.source_codes(self.source),
+                         {"fab-rules.max-drill-aspect", "fab-rules.min-inside-radius"})
+
     def test_direct_codes(self):
         for name, text, expected in [
             ("via_spans.cpp", 'code = "bad_span"; issues.push_back({"bad_pair", msg});', {"bad_span", "bad_pair"}),
