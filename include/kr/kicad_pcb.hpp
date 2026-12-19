@@ -165,10 +165,6 @@ struct KiCadPad {
     Shape copper_shape_world() const;
 };
 
-// Return the union of copper shapes for a simple pad in KiCad coordinates.
-// A rounded rectangle needs its source node. An empty set means unsupported geometry.
-std::vector<Shape> pad_copper_shapes(const KiCadPad& pad, const KiCadSExpr* node);
-
 struct KiCadFootprint {
     std::string library_id;
     std::string reference;
