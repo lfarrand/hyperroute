@@ -1231,7 +1231,7 @@ than a wave has items, take them in the order the wave lists them.
 4. **Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups, audited from PRs #1–#252):**
    **92** follows 7 and **93** follows 17. Continue **94** with the lane losses on OrangeCrab
    and Glasgow. **95** follows 81. Continue **96** with solver verification and platform tests.
-   Wait for independent labels from 175 before calibrating motor channels.
+   Verify the motor trial on a second independent labelled design.
 5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
    **98** (check the lost signal and power counts after refill), **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **106**, **107**, **108**,
    **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93
@@ -1298,7 +1298,7 @@ flowchart LR
     i93["93 Power-plane and closed-loop copper escalation hardening"]
     i94["94 Check lane losses, smoothing recovery and GND (in progress)"]
     i95["95 Large-board compute and memory scaling follow-ups"]
-    i96["96 Verify solver scaling and calibrate with item 175 labels (in progress)"]
+    i96["96 Verify solver scaling and motor separation on a second design (in progress)"]
   end
   subgraph copperhead [Lane: Copperhead parity]
     i98["98 Check the lost signal and power counts after refill (in progress)"]
@@ -8204,8 +8204,12 @@ An optional multigrid method groups cells by conductance. On a synthetic board w
 both multigrid methods agreed with Jacobi within 0.000001 °C at each cell.
 MSVC and Clang on Windows gave identical field hashes for each method.
 
-**Open.** Item 175 must supply independent motor channel labels before calibration.
-Keep the verification set separate. The `splitflap_driver` check verifies repeatability only.
+The [offline motor trial](../bench/sweeps/2026-12-19_item96-solver-accuracy/README.md#motor-channel-calibration)
+used the frozen item 175 calibration labels. All 24 paths matched on `splitflap_driver`.
+Treating the driver inputs as controls separated both power groups from the shift registers.
+The sensor and buffer remained in a mixed block. All 21 verification reports stayed unchanged.
+
+**Open.** Obtain a second labelled motor design. No verification file tests motor separation.
 No threshold changed. Separate phase profiles and speed checks need an exclusive PC.
 Check local refinement on complex boards. Review the field hashes on Linux and macOS.
 

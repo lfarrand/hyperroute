@@ -87,4 +87,101 @@ The same assertions run in the Windows, Linux and macOS build jobs.
 The two Windows compilers alone cannot qualify the other platforms.
 
 Keep Jacobi as the default. Check larger boards and separate phase profiles in an exclusive PC slot.
-Item 175 must supply independent labels before motor calibration. No threshold changed.
+
+## Motor channel calibration
+
+Use the [offline replay](motor-results.txt) to check the separation of the motor loads and logic.
+The inputs are item 96 at `251179cdb5a214cda0d2c86ec5dff4d58eb75fd5` and the
+[frozen labels](https://github.com/lfarrand/hyperroute/tree/e29e132d3647eb93af1d22b1fcce4eaa8bce951d/bench/region_labels)
+and scorer from item 175. The probe reads only the board and its companion rules.
+The Python script checks the two file hashes and scores the reports after inference.
+The eight calibration files include one motor design, `splitflap_driver`.
+The 21 verification files contain no independent motor example.
+
+### Calibration
+
+The baseline uses the token `PHASE` to identify a switching node on both sides of the driver.
+A switching node has a clustering weight factor of 4. A control has a factor of 0.35.
+Four mixed blocks each contain a shift register and a driver. A change to the final
+domain threshold alone cannot separate parts in the same block.
+
+The [test helper](../../../tests/motor_trial.hpp) starts at a five-pad Motor connector.
+Pin 5 must connect to +12 V. For each of pins 1 to 4, follow a two-pad net to a TPL7407L
+output. Check ground on pin 8 and the common supply on pin 9. Pair outputs 16 to 10
+with inputs 1 to 7. Each input must connect directly to a 74HC595 parallel output.
+Reject an incomplete channel or an extra endpoint. This is a test of one circuit topology.
+
+All 24 paths matched the connector, pin, driver, input and output labels.
+B uses U2 and U6. E uses U8 and U10. The loads form two groups, ABC and DEF.
+Keep each driver in one group even when it serves more than one connector.
+
+| Trial on splitflap_driver | Parts | Regions | Nets |
+|---|---:|---:|---:|
+| Baseline | 0/16 | 0/5 | 28/53 |
+| Control inputs only | 14/16 | 3/5 | 52/53 |
+| Load groups only | 11/16 | 3/5 | 28/53 |
+| Control inputs and load groups | 15/16 | 3/5 | 52/53 |
+
+For the control trial, append `/input_CTL` to each traced input on a copy of the board.
+This uses the existing control suffix. Restore the original names by net index for scoring.
+Check the net order and all other roles. All 24 outputs remain switching nodes.
+The load trial uses connected components of the connector and driver graph as floorplan
+blocks with no domain hint. It excludes the common supply and the logic sources.
+
+Select the control trial for the verification check. It recovers both power groups and
+the complete shift chain. With both changes, one more part matches but the chain splits.
+Across calibration, the control trial changes parts from 34/58 to 48/58, regions from
+8/24 to 11/24 and nets from 48/78 to 72/78. U3 and U4 still share a mixed block.
+The latch signal remains digital. Do not use these results to change a threshold.
+
+### Verification and limits
+
+The trial was fixed before verification. None of the 21 files activated it. The baseline
+and control reports were equal on each file. Both matched 49/66 parts, 20/35 regions
+and 46/54 nets. The part score of 74.2% is below the 90% target. These are selected
+anchors. A zero denominator in the replay means that there were no labels to score.
+The four fb_t2q files represent one design.
+
+The first standalone check omitted the inferred part powers and net currents.
+This gave 52/66 parts and 22/35 regions on verification. The differences were on
+coldfire and video. The replay below supplies these default preview inputs to all trials.
+The baseline then matched all three item 175 scores on each of the 29 files.
+The path test and classifier were unchanged.
+
+Obtain an independent labelled motor design before a production change. Include a
+different driver, drivers that serve two channels and controls with other names.
+Check for false matches on non-motor loads. No threshold or production rule changed.
+This is offline evidence. It does not verify placement, routing or physical operation.
+
+### Repeat the offline check
+
+Use a Visual Studio 2026 x64 developer shell with Python 3.13 and KiCad 10.0.9.
+Set `$root` to this revision and `$work` to an empty external directory.
+Make the item 175 commit available in the repository first.
+
+```powershell
+$trial = "$root/bench/sweeps/2026-12-19_item96-solver-accuracy"
+$labels = "e29e132d3647eb93af1d22b1fcce4eaa8bce951d"
+$demos = "C:/Program Files/KiCad/10.0/share/kicad/demos"
+Set-Location $work
+git -C $root archive --format=tar --output="$work/labels.tar" $labels bench/region_labels tools
+tar.exe -xf labels.tar
+$files = "region_infer","kicad_pcb","sexpr","geometry","dru_rules","board","dsn_reader","via_spans","current_infer"
+$sources = $files | ForEach-Object { "$root/src/$_.cpp" }
+cl /nologo /std:c++20 /EHsc /utf-8 /Gy /fp:strict /MD /I "$root/include" /I "$root/tests" "$trial/motor_probe.cpp" $sources /Fe:motor_probe.exe /link /OPT:REF /INCREMENTAL:NO
+python -B "$trial/motor_score.py" ./motor_probe.exe $work $demos calibration
+python -B "$trial/motor_score.py" ./motor_probe.exe $work $demos verification
+```
+
+Compare the two outputs in order with the replay. The standalone probe does not call
+a router. The Catch2 filter `[motor_trial]` checks the paths, shared groups, input order
+and rejection cases in [test_region_infer.cpp](../../../tests/test_region_infer.cpp).
+
+### Local checks
+
+On Windows, the CLI and Python module both reported KiCad 10.0.9.
+A separate Catch2 3.7.1 executable ran only the region tests. All 9 cases passed
+with 1,510 assertions. The motor case passed 333 assertions. Clang 23.1.7 measured
+106 of 106 lines in the helper and 42 of 42 in the probe. Coverage.py measured
+70 of 75 statements in the scoring script. The instrumented replay gave the same
+text as the MSVC replay. These checks exclude live routing and speed measurements.
