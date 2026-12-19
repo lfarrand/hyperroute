@@ -3,6 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -100,6 +102,112 @@ TEST_CASE("cli: a point query measures the track gap on the selected layer", "[c
         CHECK(clear.at("blockers").arr_val.empty());
     }
     CHECK(std::distance(fs::directory_iterator(t.path), fs::directory_iterator{}) == 1);
+}
+
+TEST_CASE("cli: the via disk matches direct geometry and every site passes the verifier", "[cli][coordinate-query]") {
+    TempDir t;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 2100, 5000}, {"TP1", "J1", 3200, 5600}};
+    s.nets = {{"A", {"J1-1"}}, {"B", {"U1-1"}}};
+    s.wiring = " (via \"Via[0-1]_600:300_um\" 850 4200 (net A))\n"
+               " (wire (path B.Cu 200 500 6200 5000 6200) (net B))\n";
+    s.extra_structure = " (via_keepout \"Test area\" (rect B.Cu 2100 3400 2300 3550))\n"
+                        " (wire_keepout \"Tracks only\" (rect F.Cu 750 4800 1200 5300))\n";
+    const auto dsn = krtest::make_dsn(s);
+    const auto input = t.file("sites.dsn", dsn);
+    const auto board = read_dsn(dsn);
+    const int net = board.net_index("A");
+    REQUIRE(net >= 0);
+    RouterOptions opt;
+    opt.hole_to_hole_um = 420;
+    opt.hole_clearance_um = 450;
+    const std::vector<std::string> args{"--query-via-sites", "A@1700,5000,1550", "--input", input,
+                                        "--grid-um", "100", "--hole-to-hole-um", "420", "--hole-clearance-um", "450"};
+    const auto run = cli(args);
+    const auto report = query_json(run).obj_val;
+    CHECK(cli(args).out == run.out);
+    CHECK(report.at("status").str_val == "blocked");
+    CHECK(report.at("drill_um").num_val == 300);
+    const auto& sites = report.at("sites").arr_val;
+    REQUIRE_FALSE(sites.empty());
+
+    // This oracle uses only the dimensions above. The drill-to-copper rule sets
+    // the 610 um reach (150 + 450 + 10). The via keepout checks copper only.
+    std::size_t next = 0;
+    for (int y = 3400; y <= 6600; y += 100) {
+        for (int x = 100; x <= 3300; x += 100) {
+            if (std::hypot(x - 1700, y - 5000) > 1550) continue;
+            const double pad = std::hypot(std::max(0, std::abs(x - 2100) - 400), std::max(0, std::abs(y - 5000) - 500));
+            const double zone = std::hypot(std::max(0, std::abs(x - 2200) - 100), std::max(0, y - 3550));
+            if (x < 810 || pad < 610 || zone < 510 || std::abs(y - 6200) < 710 ||
+                std::hypot(x - 850, y - 4200) < 730 || std::hypot(x - 3200, y - 5600) <= 1100)
+                continue;
+            CAPTURE(x, y);
+            REQUIRE(next < sites.size());
+            const auto& site = sites[next++].obj_val;
+            Vec2 pos{site.at("x_um").num_val, site.at("y_um").num_val};
+            REQUIRE(pos.x == x);
+            REQUIRE(pos.y == y);
+            RouteResult result;
+            result.nets.resize(board.nets.size());
+            result.nets[net].vias.push_back({board.nets[net].via, pos});
+            CHECK(verify_routes(board, result, opt).empty());
+        }
+    }
+    CHECK(next == sites.size());
+    CHECK(std::distance(fs::directory_iterator(t.path), fs::directory_iterator{}) == 1);
+}
+
+TEST_CASE("cli: coordinate queries distinguish holes, keepouts and mask owners", "[cli][coordinate-query]") {
+    TempDir t;
+    krtest::BoardSpec s;
+    s.nets = {{"N", {}}, {"P", {}}};
+    s.extra_structure = " (via_keepout \"Test area\" (rect B.Cu 7000 4000 7200 4400))\n"
+                        " (keepout \"kr_graphic|mask|U1|F.Mask|claim\" (rect F.Cu 11000 2000 16000 4000))\n";
+    s.wiring = " (via \"Via[0-1]_600:300_um\" 5000 5000 (net N))\n"
+               " (wire (path F.Cu 100 11000 2100 11200 2100) (net P))\n";
+    const auto input = t.file("query.dsn", krtest::make_dsn(s));
+    auto via = [&](std::string value) {
+        return query_json(cli({"--input", input, "--query-via-sites", value})).obj_val;
+    };
+    const auto at_hole = via("N@5100,5000,0");
+    CHECK(at_hole.at("sites").arr_val.empty());
+    const auto& hits = at_hole.at("blockers").arr_val;
+    REQUIRE(hits.size() == 2);
+    CHECK(std::any_of(hits.begin(), hits.end(), [](const auto& h) {
+        return h.obj_val.at("reason").str_val == "hole_to_hole" && h.obj_val.at("required_um").num_val == 260;
+    }));
+    const auto zone = via("N@7100,4200,0");
+    CHECK(zone.at("blockers").arr_val.at(0).obj_val.at("name").str_val == "Test area");
+    CHECK(query_json(cli({"--input", input, "--query-point", "N@7100,4200,B.Cu"})).obj_val.at("status").str_val == "legal");
+    CHECK(via("N@14000,3000,0").at("sites").arr_val.empty());
+    CHECK(via("P@14000,3000,0").at("sites").arr_val.size() == 1);
+    CHECK(via("P@-2000,3000,0").at("blockers").arr_val.at(0).obj_val.at("reason").str_val == "outside_outline");
+    CHECK(via("N@9000,5000,100").at("sites").arr_val.size() == 5);
+}
+
+TEST_CASE("cli: reject invalid coordinate queries before any writes", "[cli][coordinate-query]") {
+    TempDir t;
+    const auto input = t.file("board.dsn", good_dsn());
+    const auto out = t.at("forbidden.ses");
+    for (auto bad : {"", "A", "A@1,F.Cu", "@0,0,F.Cu", "A@nan,0,F.Cu", "A@1,2,X", "X@1,2,F.Cu"})
+        CHECK(cli({"--input", input, "--query-point", bad}).code == kExitUsage);
+    for (auto bad : {"A@1,2,-1", "A@1,2,inf", "A@1,2,3,4", "A@1,2,50001"})
+        CHECK(cli({"--query-via-sites", bad, "--input", input}).code == kExitUsage);
+    CHECK(cli({"--query-point", "A@0,0,F.Cu"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--query-via-sites", "A@1,2,0", "--grid-um", "1e-8"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--query-point", "A@0,0,F.Cu", "--query-via-sites", "A@0,0,0"}).code == kExitUsage);
+    for (auto flag : {"--output", "--report", "--save-plan", "--pcb-out"}) {
+        const auto rejected = cli({"--input", input, flag, out, "--query-point", "A@0,0,F.Cu"});
+        CHECK(rejected.code == kExitUsage);
+        CHECK(rejected.out.empty());
+        CHECK_FALSE(fs::exists(out));
+    }
+    krtest::BoardSpec s;
+    s.nets = {{"N", {}}};
+    s.with_via = false;
+    CHECK(cli({"--input", t.file("none.dsn", krtest::make_dsn(s)), "--query-via-sites", "N@1,1,1"}).code == kExitUsage);
+    CHECK(cli({"--input", t.at("missing.dsn"), "--query-point", "A@0,0,F.Cu"}).code == kExitError);
 }
 
 TEST_CASE("cli: help, version and usage errors", "[cli]") {

@@ -12,6 +12,20 @@
 
 namespace kr::detail {
 
+const char* obstacle_kind(const StaticItem& item) {
+    using Kind = StaticItem::Kind;
+    switch (item.kind) {
+        case Kind::Pad: return item.pad_hole ? "pad_hole" : "pad";
+        case Kind::Keepout: return "keepout";
+        case Kind::WireKeepout: return "wire_keepout";
+        case Kind::ViaKeepout: return "via_keepout";
+        case Kind::MaskKeepout: return "mask_keepout";
+        case Kind::Edge: return item.is_cutout ? "cutout" : "edge";
+        case Kind::FixedCopper: return item.drill > 0 ? "via_hole" : "fixed_copper";
+    }
+    return "unknown";
+}
+
 double net_clearance(const Board& b, int net, const RouterOptions& opt) {
     double c = (net >= 0 && net < static_cast<int>(b.nets.size())) ? b.nets[net].clearance : b.default_clearance;
     return std::max(c, opt.min_clearance_um) + opt.clearance_margin_um;
@@ -136,7 +150,8 @@ std::pair<Vec2, double> closest_on_edge_to_segment(Vec2 a, Vec2 b, Vec2 e0, Vec2
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks) {
     std::vector<StaticItem> items;
     int nl = static_cast<int>(b.layers.size());
-    for (const auto& pad : b.pads) {
+    for (std::size_t pi = 0; pi < b.pads.size(); ++pi) {
+        const auto& pad = b.pads[pi];
         std::vector<bool> on(nl, false);
         for (const auto& c : pad.copper) {
             if (c.layer == -1)
@@ -149,6 +164,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         for (const auto& c : pad.copper) {
             StaticItem it;
             it.kind = StaticItem::Kind::Pad;
+            it.pad_index = static_cast<int>(pi);
             it.layer = c.layer;
             it.net = pad.net;
             it.clearance = net_clearance(b, pad.net, opt);

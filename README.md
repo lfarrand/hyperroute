@@ -162,6 +162,18 @@ net names and rules. Use separate paths for each input, output and report.
 After importing a session or opening a new board, refill zones, run KiCad DRC
 with the original project rules and check the remaining connections.
 
+### Check a coordinate without routing
+
+```bash
+hyperroute --input board.dsn --query-point "GND@5700,5000,F.Cu"
+hyperroute --input board.dsn --query-via-sites "GND@5700,5000,1000" --grid-um 50
+```
+
+Use the net and layer names from the DSN. Give X, Y and the radius in micrometres
+in the DSN coordinate system. The command writes JSON to standard output.
+Use one query per command. Omit `--output` and `--report`. You can set the grid,
+the edge, hole and clearance rules, and the net or class width and clearance floors.
+
 ### Diagnose and resume a route
 
 ```bash
@@ -386,6 +398,8 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--repair-rounds N` | 3 | Rip-up repair after the endgame: each incomplete net takes its least-conflicting path and the nets in its way are rerouted around it; kept only if the board then routes more, conflict-free. 0 turns it off. |
 | `--conflict-repair` | off | After cleanup, the router tries joint repair in groups of 5 to 20 nets. Each new assignment must increase the connection count and pass exact clearance and copper connectivity checks. The `conflict_repair` report gives the work and the result. |
 | `--repair-bar-locked` | off | In repair, the copper of the nets already moved, and of the net that started the repair, is barred to the search of the next net moved: it goes round them instead of crossing them and being undone. |
+| `--query-point NET@X,Y,LAYER` | | Check a track of the net width at X,Y. List each obstacle, its clearance and the shortfall in µm. |
+| `--query-via-sites NET@X,Y,R` | | List legal through-via sites in a disk of radius R. The grid starts at X,Y. The pitch is `--grid-um` (100 µm if zero or omitted). Use a pitch of at least 0.001 µm and a radius up to 500 steps. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there and the stage that lost it, on stderr and in the `--report` JSON. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`), so a net whose wider class or via reaches a path that is clear of its copper is named too. |
 | `--escape-planner`, `--no-escape-planner` | on | Before routing, give each pin of a fine-pitch part (pins too close for a track to pass between them) a reserved stub and via, alternately outward and inward, kept only where a connection uses it. Default on (Step C9, plan item 15); `--no-escape-planner` turns it off. |
 | `--escape-lanes`, `--no-escape-lanes` | off | Plan directional escape lanes for regular BGA arrays and ordered fan-outs for connectors. For a BGA with a pitch of 0.5 mm or less on both axes, the first pass uses the lanes as guides. If the planner finds at least two such lanes on one BGA, all connector lanes on the board also become guides. Other BGA arrays keep fixed lanes. Add `--allow-partial-vias` to include permitted blind vias and microvias in the BGA guides. The `escape_lanes` report marks each region with guides as `negotiable`. |
