@@ -9802,9 +9802,10 @@ were fixed at `a9afbf87` before the comparison. [All disagreements](../bench/reg
 are listed by board. The verification set matched 49 of 66 labelled parts (74.2%).
 This is below 90%. Five package or connection tests have no independent part label.
 The six motor channels on `splitflap_driver` are for calibration only.
-The [Buildbotics labels](../bench/region_labels/buildbotics.json) reserve four channels
-on a second design for verification only. The pin check confirmed 16 outputs and 12
-control nets. No thresholds changed. The independent motor comparison is still due.
+The [separate Buildbotics check](../bench/region_labels/buildbotics-results.md) used
+the frozen labels at `d9fc1ed5`. Production and the item 96 control trial at `1a811032`
+both matched 33/33 parts, 4/5 groups and 4/28 nets. The trial found no paths.
+Motor qualification stays open. No threshold changed.
 
 The SVG and region JSON matched on repeat exports for 29 boards and a fixture with no
 electrical evidence. The offline test kept the same assignments, weights and placements.

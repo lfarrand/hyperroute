@@ -36,7 +36,7 @@ The two power groups share no driver. Use `splitflap_driver` for calibration onl
 
 [Buildbotics labels](buildbotics.json) cover four independent channels on one other design.
 Keep this board out of calibration. Do not add it to the frozen 29 boards or their scores.
-Freeze the thresholds before you check this board. We did not run the classifier on it.
+We froze the labels at `d9fc1ed5` before the [independent check](buildbotics-results.md).
 
 Item 133 identifies the [Koppar Zap25 manifest](https://github.com/Koppar-AI/autorouter-bench/blob/ac4b16dadfe6750e19af892acbb10242c1d2c8e9/boards/manifest-zap25.json).
 Use its `buildbotics-controller` entry (Buildbotics LLC, CERN-OHL-S-2.0).
@@ -54,8 +54,9 @@ Check each high-side gate directly and each low-side gate through its listed res
 The resistor identifies the path. It has no part label.
 
 The pin check confirmed all 16 outputs and 12 control nets. The four power regions
-contain 24 parts. The digital region contains U3 and eight buffers. This check
-establishes the expected connections only. Motor classification still needs verification.
+contain 24 parts. The digital region contains U3 and eight buffers. Production and the unchanged
+item 96 control trial both matched 33/33 parts, 4/5 groups and 4/28 nets. The trial
+found no paths. The motor qualification gate stays open.
 
 ## Switch nodes for item 102
 
