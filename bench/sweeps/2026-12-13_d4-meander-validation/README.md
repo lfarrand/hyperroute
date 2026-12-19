@@ -5,6 +5,8 @@
 
 ## Provenance
 
+The placeholder `<S4P_DIR>` replaces the common input folder in the saved report. The file names and SHA-256 values are unchanged.
+
 - Published study: `https://github.com/copperheadhq/copperhead-research` (`diffpair-meanders`), commit `956fb2cbc589290783b6477a0fe05e879a86cc61`.
 - Licence hygiene: upstream repository has no stated licence (`none_stated_not_vendored`). Raw `.s4p` files (30 files) were validated out-of-tree by `tools/meander_validation.py` with SHA-256 hashes recorded in `validation.json`; no third-party `.s4p` files or upstream scripts are vendored into HyperRoute.
 - Port convention verified against Touchstone metadata and low-frequency thru paths: `1-2/3-4` (`1=P_near, 2=N_near, 3=P_far, 4=N_far`, 50 Ω single-ended, 100 Ω differential, 25 Ω common).
