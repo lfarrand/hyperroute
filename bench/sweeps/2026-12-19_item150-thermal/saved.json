@@ -1,0 +1,91 @@
+{
+  "disclaimer": "simulation, not validated against a measurement",
+  "ok": true,
+  "converged": true,
+  "error": null,
+  "assumptions": {
+    "disclaimer": "simulation, not validated against a measurement",
+    "film_coeff_w_m2k": 10,
+    "film_coeff_top_w_m2k": 10,
+    "film_coeff_bot_w_m2k": 10,
+    "ambient_c": 25,
+    "via_plating_um": 25,
+    "cell_size_um": 250,
+    "dx_um": 250.25,
+    "dy_um": 249.776536,
+    "nx": 200,
+    "ny": 179,
+    "num_layers": 2,
+    "layer_names": ["F.Cu", "B.Cu"],
+    "layer_thickness_um": [35, 35],
+    "dielectric_um": [1510]
+  },
+  "solver": {
+    "max_pcg_iters": 20000,
+    "max_coupling_iters": 16,
+    "geometric_multigrid": true,
+    "project_diagonal_tracks": false,
+    "thermal_multigrid_levels": 8,
+    "dc": [{"net": "Net-(P4-P1)", "multigrid_levels": 6, "pcg_iters": 13, "pcg_rel_residual": 4.9237448410418362e-11}],
+    "coupling_iters": 2,
+    "final_coupling_delta_c": 1.23421273e-11,
+    "thermal_pcg_iters": 11,
+    "thermal_pcg_rel_residual": 2.741253872608399e-10
+  },
+  "energy_balance": {
+    "q_in_w": 7.31562355e-05,
+    "q_parts_w": 0,
+    "q_joule_w": 7.31562355e-05,
+    "q_out_w": 7.31562355e-05,
+    "q_conv_top_w": 3.59987093e-05,
+    "q_conv_bot_w": 3.71575262e-05,
+    "q_dirichlet_w": 0,
+    "rel_err": 3.43261903e-11
+  },
+  "temperature": {
+    "min_temp_c": 25.0007329,
+    "max_temp_c": 25.0100043,
+    "max_rise_c": 0.0100043325,
+    "hottest_layer": 1,
+    "hottest_x_um": 145693.375,
+    "hottest_y_um": 124275.391
+  },
+  "parts": [],
+  "nets": [
+    {
+      "net": "Net-(P4-P1)",
+      "current_a": 0.1,
+      "max_current_density_a_mm2": 4.57241133,
+      "max_j_layer": 1,
+      "max_j_x_um": 145693.375,
+      "max_j_y_um": 127772.263,
+      "voltage_drop_v": 0.000731562355,
+      "effective_resistance_ohm": 0.00731562355,
+      "total_joule_w": 7.31562355e-05,
+      "hottest_point_c": 25.0100043,
+      "hottest_layer": 1,
+      "hottest_x_um": 145693.375,
+      "hottest_y_um": 124275.391,
+      "min_cross_section_mm2": 0,
+      "equivalent_width_um": 0,
+      "required_width_um": 0,
+      "required_cross_section_mm2": 0,
+      "estimated_ampacity_a": 0,
+      "bottleneck_layer": 0,
+      "bottleneck_x_um": 0,
+      "bottleneck_y_um": 0,
+      "contributors": []
+    }
+  ],
+  "materials": [
+    {"name": "copper_electrical_conductivity_20c", "value": 58000000, "unit": "S/m", "source": "IEC 60028 (1925) International Annealed Copper Standard (100% IACS)", "note": "Equivalently rho_20 = 1.7241379e-8 ohm*m at 20 C"},
+    {"name": "copper_temp_coeff_resistivity", "value": 0.00393, "unit": "1/C", "source": "IEC 60028 / NIST Handbook 100", "note": "Linear resistivity model rho(T) = rho_20 * (1 + alpha * (T - 20))"},
+    {"name": "copper_thermal_conductivity", "value": 398, "unit": "W/(m*K)", "source": "CRC Handbook of Chemistry and Physics / Incropera & DeWitt", "note": "Pure Cu 401 W/(m*K) at 300 K; electrodeposited PCB copper 385-401 W/(m*K)"},
+    {"name": "fr4_thermal_conductivity_through_plane", "value": 0.29, "unit": "W/(m*K)", "source": "JEDEC JESD51-7 / IPC-2152 / Azar & Graebner", "note": "Through-plane epoxy-glass FR-4 typical range 0.25-0.30 W/(m*K)"},
+    {"name": "fr4_thermal_conductivity_in_plane", "value": 0.8, "unit": "W/(m*K)", "source": "JEDEC JESD51-7 / Azar & Graebner", "note": "Woven E-glass FR-4 lateral in-plane thermal conductivity (~0.8 W/(m*K))"},
+    {"name": "via_copper_plating_thickness", "value": 25, "unit": "um", "source": "IPC-6012 Class 2/3 plated-through-hole barrel specification", "note": "Cylindrical barrel cross-section pi * (d_drill - t_plate) * t_plate"},
+    {"name": "surface_convection_film_coeff_top", "value": 10, "unit": "W/(m^2*K)", "source": "Incropera & DeWitt / JEDEC JESD51-2 horizontal natural convection in still air", "note": "Pessimistic default 10.0 W/(m^2*K) per outer face; simulation assumption only"},
+    {"name": "surface_convection_film_coeff_bottom", "value": 10, "unit": "W/(m^2*K)", "source": "Incropera & DeWitt / JEDEC JESD51-2 horizontal natural convection in still air", "note": "Pessimistic default 10.0 W/(m^2*K) per outer face; simulation assumption only"},
+    {"name": "ambient_temperature", "value": 25, "unit": "C", "source": "JEDEC JESD51-2 / IPC-2152 nominal still-air room ambient", "note": "Reference sink temperature T_amb"}
+  ]
+}
