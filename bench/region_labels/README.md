@@ -30,8 +30,32 @@ Read each channels row as the motor connector followed by the four drivers in ph
 A, B, C, D. Check pins 1 through 4 against /OUT_<channel>_PHASE_<phase>. Pin 5 supplies
 12 V. The TPL7407L outputs switch the coils. The /MOTOR_ inputs are logic controls.
 B and E each use two drivers. Do not force each driver into a single motor channel.
-The two power groups share no driver. Only splitflap_driver supplies this evidence.
-Obtain another independent motor design before claiming motor verification.
+The two power groups share no driver. Use `splitflap_driver` for calibration only.
+
+### Separate motor verification
+
+[Buildbotics labels](buildbotics.json) cover four independent channels on one other design.
+Keep this board out of calibration. Do not add it to the frozen 29 boards or their scores.
+Freeze the thresholds before you check this board. We did not run the classifier on it.
+
+Item 133 identifies the [Koppar Zap25 manifest](https://github.com/Koppar-AI/autorouter-bench/blob/ac4b16dadfe6750e19af892acbb10242c1d2c8e9/boards/manifest-zap25.json).
+Use its `buildbotics-controller` entry (Buildbotics LLC, CERN-OHL-S-2.0).
+The SHA-256 of the board matched [the published checksum](https://github.com/Koppar-AI/autorouter-bench/blob/ac4b16dadfe6750e19af892acbb10242c1d2c8e9/boards/checksums.json).
+The labels give the exact board URL and hash. Keep the board outside this repository.
+
+Use the pad connections to check the labels. For each channel, read `controller_pins`
+in STEP, DIR and chip-select order. Trace STEP and DIR from U3 through the two
+SN74AHC1G125 buffers (input 2, output 4) to driver pins 10 and 11. Trace chip select
+directly to pin 16. The drivers share an enable signal. It cannot identify a channel.
+
+Read each output list in connector pin order 1 to 4 (AOUT1, AOUT2, BOUT1, BOUT2).
+Each output connects to a DRV8711 pin and to the midpoint of a dual MOSFET.
+Check each high-side gate directly and each low-side gate through its listed resistor.
+The resistor identifies the path. It has no part label.
+
+The pin check confirmed all 16 outputs and 12 control nets. The four power regions
+contain 24 parts. The digital region contains U3 and eight buffers. This check
+establishes the expected connections only. Motor classification still needs verification.
 
 ## Switch nodes for item 102
 

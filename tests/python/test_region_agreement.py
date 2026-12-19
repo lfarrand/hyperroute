@@ -31,6 +31,31 @@ class RegionAgreement(unittest.TestCase):
         self.assertEqual(motor["channels"]["B"][1:], ["U2", "U2", "U6", "U6"])
         self.assertEqual(motor["channels"]["E"][1:], ["U8", "U8", "U10", "U10"])
 
+    def test_separate_motor_verification(self):
+        case = json.loads((ra.LABELS / "buildbotics.json").read_text(encoding="utf-8"))
+        self.assertEqual(case["split"], "verification")
+        self.assertEqual(case["source"]["sha256"],
+                         "ebb04cd1dbe209d47549058fcfb60bf4d0a0e031e51e54984329804ec1b61733")
+        self.assertEqual(case["driver_pins"]["outputs"], [37, 30, 28, 21])
+        self.assertEqual(set(case["channels"]), set("0123"))
+        logic = [case["controller"]]
+        nets = {}
+        # Read the switch pairs in connector pin order, not reference order.
+        for key, row in enumerate(("U1 J1 Q1 Q2 Q3 Q4", "U9 J7 Q12 Q14 Q11 Q13",
+                                   "U11 J8 Q16 Q18 Q15 Q17", "U12 J9 Q20 Q22 Q19 Q21")):
+            channel = case["channels"][str(key)]
+            self.assertEqual([channel["driver"], channel["connector"], *channel["switches"]],
+                             row.split())
+            self.assertEqual(case["regions"][f"motor{key}"], ["power", row])
+            logic.extend(channel["buffers"])
+            for signal in ("step", "dir", "cs"):
+                nets[f"/Microprocessor/{signal}_{key}"] = "control_or_enable"
+            for switch, pin in zip(channel["switches"], ("S1", "D1", "S1", "D1")):
+                nets[f"Net-({switch}A-{pin})"] = "switching_node"
+        self.assertCountEqual(logic, ["U3", "U17", "U18", "U19", "U20", "U21", "U22", "U23", "U24"])
+        self.assertEqual(case["regions"]["logic"], ["digital", " ".join(logic)])
+        self.assertEqual(case["nets"], nets)
+
     def test_missing_evidence_merged_blocks_and_unlabelled_cases(self):
         case = dict(regions={"a": ["power", "U1 U2"], "b": ["power", "U3"], "c": ["digital", "U4"]},
                     nets={"CLK": "clock_or_high_speed", "A": "unknown", "B": "power_rail"},
