@@ -78,6 +78,7 @@
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
+#include "estimate.hpp"
 #include "global_router.hpp"
 #include "heuristic.hpp"
 #include "convergence.hpp"
@@ -484,6 +485,7 @@ public:
 
     // The internal override exercises real admission boundaries on small test boards.
     RouteResult run(long long test_budget = -1);
+    GridEstimate estimate();
     // Tests only: override the bounded starved-cleanup clear-path reserve (-1 = default).
     void set_test_starved_reserve(long long limit) { test_starved_reserve_ = limit; }
     // Tests only: override the post-route via-reduction expansion budget (-1 = default).
@@ -1500,7 +1502,7 @@ private:
     // into the pour. Such a net is routed as independent pad-to-plane stubs.
     void plan_fanout(int net, NetPlan& p) const;
 
-    void choose_grid(RouteResult& res);
+    void choose_grid(RouteResult& res, bool dimensions_only = false);
 
     // Offset (mod g) that puts the most routable pad centres on grid points.
     Vec2 best_offset(double g, int* score = nullptr) const;
