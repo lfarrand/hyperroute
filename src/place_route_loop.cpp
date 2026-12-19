@@ -834,6 +834,13 @@ PlacerBoard build_placer_board_from_placement(
         const auto& src = placement.parts[idx];
         PlacerPart dst;
         dst.ref = src.reference;
+        dst.footprint = src.footprint;
+        dst.value = src.value;
+        if (!src.local_body_um.empty()) {
+            const auto& b = src.local_body_um;
+            dst.local_body_um = src.side == PlacementSide::Back
+                ? Box{-b.x1, -b.y1, -b.x0, -b.y0} : flip_box_y(b);
+        }
         dst.sheet_name = src.sheetname;
         dst.group_names = src.group_names;
         dst.local_courtyard_um = compute_local_courtyard_yup(src);
@@ -852,6 +859,12 @@ PlacerBoard build_placer_board_from_placement(
             const double lx = (src.side == PlacementSide::Back) ? -pad.local_position_um.x
                                                                 : pad.local_position_um.x;
             pin.local_pos_um = {lx, -pad.local_position_um.y};
+            // Pad angles are absolute in the board file. Bound the pad in the local frame.
+            const Vec2 axis = kicad_unrotate_point({1, 0}, pad.rotation_deg - src.angle_deg);
+            const double hx = 0.5 * (std::abs(axis.x) * pad.size_um.x + std::abs(axis.y) * pad.size_um.y);
+            const double hy = 0.5 * (std::abs(axis.y) * pad.size_um.x + std::abs(axis.x) * pad.size_um.y);
+            dst.local_copper_um.add(pin.local_pos_um - Vec2{hx, hy});
+            dst.local_copper_um.add(pin.local_pos_um + Vec2{hx, hy});
             pin.pad_radius_um = std::max(50.0, 0.5 * std::max(pad.size_um.x, pad.size_um.y));
             pin.through_hole = (pad.pad_type == "thru_hole");
             if (!pin.net_name.empty()) net_names.insert(pin.net_name);

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "kr/place_route_loop.hpp"
 #include "kr/placer.hpp"
 
 using namespace kr;
@@ -837,6 +838,221 @@ TEST_CASE("PlacerMode::Off and PlacerMode::Missing preserve fixed and on-board p
         CHECK(r_miss.board.parts[i].pos_um.x == b.parts[i].pos_um.x);
         CHECK(r_miss.board.parts[i].pos_um.y == b.parts[i].pos_um.y);
     }
+}
+
+namespace {
+
+PlacerBoard reversed_headers() {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 40000, 25000);
+    PlacerPart mcu;
+    mcu.ref = "U1";
+    mcu.locked = true;
+    mcu.pos_um = {4000, 10000};
+    mcu.local_courtyard_um = {-1000, -5500, 1000, 5500};
+    for (int i = 0; i < 6; ++i) {
+        const auto index = std::to_string(i + 1);
+        const auto net = "PWM" + index;
+        mcu.pins.push_back({index, net, {0, i * 2000.0 - 5000}, 120, false});
+        PlacerPart header;
+        header.ref = "J" + index;
+        header.footprint = "Connector_PinHeader:1x02_Vertical";
+        header.value = "Servo";
+        header.pos_um = {34000, 15000 - i * 2000.0};
+        header.allowed_rotations_deg = {0};
+        header.pins.push_back({"1", net, {-250, 0}, 120, true});
+        header.pins.push_back({"2", "GND", {250, 0}, 120, true});
+        board.parts.push_back(header);
+    }
+    board.parts.push_back(mcu);
+    return board;
+}
+
+PlacerOptions header_swaps() {
+    PlacerOptions options;
+    options.bus_swap_pairs = {{"J6", "J1"}, {"J2", "J5"}, {"J4", "J3"}};
+    return options;
+}
+
+}  // namespace
+
+TEST_CASE("Six reversed bus headers need three explicit position swaps", "[placer][item125]") {
+    auto board = reversed_headers();
+    const auto original = board;
+    auto options = header_swaps();
+    REQUIRE(verify_placement_legality(board, {}, options).ok);
+    auto stats = refine_placement(board, {}, options);
+    REQUIRE(stats.bus_airline_crossings.size() == 1);
+    const auto& row = stats.bus_airline_crossings.front();
+    CHECK(row.nets.size() == 6);
+    CHECK(row.before == 15);
+    CHECK(row.after == 0);
+    REQUIRE(stats.bus_swap_eco.size() == 3);
+    CHECK(stats.swaps_improved == 3);
+    int expected[] = {15, 6, 1, 0};
+    for (int i = 0; i < 3; ++i) {
+        const auto& entry = stats.bus_swap_eco[i];
+        CHECK(entry.ref_a == original.parts[i].ref);
+        CHECK(entry.ref_b == original.parts[5 - i].ref);
+        CHECK(entry.from_a_um.y == original.parts[i].pos_um.y);
+        CHECK(entry.from_b_um.y == original.parts[5 - i].pos_um.y);
+        CHECK(entry.crossings_before == expected[i]);
+        CHECK(entry.crossings_after == expected[i + 1]);
+    }
+    for (int i = 0; i < 6; ++i) {
+        CHECK(board.parts[i].pos_um.y == 5000 + i * 2000);
+        CHECK(board.parts[i].pins.front().net_name == original.parts[i].pins.front().net_name);
+    }
+    CHECK(verify_placement_legality(board, {}, options, &original).ok);
+    CHECK(refine_placement(board, {}, options).bus_swap_eco.empty());
+
+    auto permuted = original;
+    std::reverse(permuted.parts.begin(), permuted.parts.end());
+    std::reverse(options.bus_swap_pairs->begin(), options.bus_swap_pairs->end());
+    options.bus_swap_pairs->push_back({"J1", "J6"});
+    const auto again = refine_placement(permuted, {}, options);
+    REQUIRE(again.bus_swap_eco.size() == 3);
+    for (int i = 0; i < 3; ++i) {
+        CHECK(again.bus_swap_eco[i].ref_a == stats.bus_swap_eco[i].ref_a);
+        CHECK(again.bus_swap_eco[i].ref_b == stats.bus_swap_eco[i].ref_b);
+        CHECK(again.bus_swap_eco[i].crossings_after == expected[i + 1]);
+    }
+}
+
+TEST_CASE("A swap cannot remove a bus by changing cluster membership", "[placer][item125]") {
+    auto board = reversed_headers();
+    board.outline_um = rect_outline(0, 0, 40000, 50000);
+    for (auto part : reversed_headers().parts) {
+        part.ref += "B";
+        part.pos_um.y += 25000;
+        for (auto& pin : part.pins) {
+            if (pin.net_name != "GND") pin.net_name = "DATA" + pin.net_name.substr(3);
+        }
+        board.parts.push_back(part);
+    }
+    auto options = header_swaps();
+    options.bus_swap_pairs->push_back({"J1", "J6B"});
+    const auto stats = refine_placement(board, {}, options);
+    REQUIRE(stats.bus_airline_crossings.size() == 2);
+    REQUIRE(stats.bus_swap_eco.size() == 3);
+    CHECK(stats.bus_swap_eco.front().crossings_before == 30);
+    CHECK(stats.bus_swap_eco.back().crossings_after == 15);
+    for (const auto& row : stats.bus_airline_crossings) {
+        CHECK(row.before == 15);
+        CHECK(row.after == (row.nets.front() == "DATA1" ? 15 : 0));
+    }
+    CHECK(board.parts[12].pos_um.y == 30000);
+}
+
+TEST_CASE("Bus swaps never infer permission from equal footprints", "[placer][item125]") {
+    auto board = reversed_headers();
+    PlacerOptions options;
+    CHECK(refine_placement(board, {}, options).bus_swap_eco.empty());
+    auto partial = reversed_headers();
+    options.bus_swap_pairs = {{"J1", "J6"}, {"unknown", "J1"}, {"J2", "J2"}};
+    const auto stats = refine_placement(partial, {}, options);
+    REQUIRE(stats.bus_swap_eco.size() == 1);
+    CHECK(stats.bus_airline_crossings.at(0).after == 6);
+    CHECK(partial.parts[1].pos_um.y == 13000);
+    CHECK(partial.parts[4].pos_um.y == 7000);
+    CHECK(refine_placement(partial, {}, options).bus_swap_eco.empty());
+    CHECK(partial.parts[0].pos_um.y == 5000);
+}
+
+TEST_CASE("The KiCad bridge keeps the part identity and local geometry", "[placer][item125]") {
+    const auto pcb = read_kicad_pcb(R"pcb((kicad_pcb
+        (version 20260101) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (49 "F.Fab" user))
+        (gr_rect (start 0 0) (end 40 25) (layer "Edge.Cuts"))
+        (footprint "Connector_PinHeader:1x02_Vertical" (layer "F.Cu") (at 10 10)
+            (property "Reference" "J1") (property "Value" "Servo")
+            (fp_rect (start -1 -2) (end 1 2) (layer "F.Fab"))
+            (fp_line (start -1 0) (end 1.5 0) (layer "F.Fab"))
+            (pad "1" smd rect (at 0 0) (size 1 2) (layers "F.Cu") (net "PWM1")))
+    ))pcb");
+    const auto board = build_placer_board_from_placement(extract_placement_board(pcb), pcb);
+    REQUIRE(board.parts.size() == 1);
+    const auto& part = board.parts.front();
+    CHECK(part.footprint == "Connector_PinHeader:1x02_Vertical");
+    CHECK(part.value == "Servo");
+    CHECK(part.local_body_um.x1 == Approx(1500));
+    CHECK(part.local_body_um.y0 == Approx(-2000));
+    CHECK(part.local_copper_um.x1 == Approx(500));
+    CHECK(part.local_copper_um.y0 == Approx(-1000));
+}
+
+TEST_CASE("Bus swaps respect the pair list, fixed parts and hard fences", "[placer][item125]") {
+    auto board = reversed_headers();
+    PlacerOptions options;
+    options.bus_swap_pairs = {{"J1", "J6"}, {"unknown", "J1"}, {"J2", "J2"}};
+    FloorplanSpec spec;
+    SECTION("empty list") { options.bus_swap_pairs.emplace(); }
+    SECTION("no passes") { options.max_swap_passes = 0; }
+    SECTION("mode off") { options.mode = PlacerMode::Off; }
+    SECTION("keep on-board parts") { options.mode = PlacerMode::Missing; }
+    SECTION("locked header") { board.parts[5].locked = true; }
+    SECTION("group member") { board.parts[5].group_names.push_back("fixed"); }
+    SECTION("no library identity") { board.parts[5].footprint = board.parts[0].footprint = ""; }
+    SECTION("different library") { board.parts[5].footprint = "Other:1x02"; }
+    SECTION("different value") { board.parts[5].value = "Power"; }
+    SECTION("different side") { board.parts[5].side = PlacerSide::Back; }
+    SECTION("different angle") { board.parts[5].angle_deg = 90; }
+    SECTION("edited pad") { board.parts[5].pins[1].local_pos_um.x += 10; }
+    SECTION("different body") { board.parts[5].local_body_um = {-300, -300, 300, 300}; }
+    SECTION("different copper") { board.parts[5].local_copper_um = {-300, -300, 300, 300}; }
+    SECTION("different keepout") { board.parts[5].local_keepouts_um.push_back({0, 0, 100, 100}); }
+    SECTION("hard fence") {
+        FloorplanBlock block;
+        block.name = "top";
+        block.refs = {"J1"};
+        block.hard_fence_um = FloorplanBox{32500, 14000, 35500, 16000};
+        spec.blocks.push_back(block);
+        REQUIRE(verify_placement_legality(board, spec, options).ok);
+    }
+    const auto stats = refine_placement(board, spec, options);
+    CHECK(stats.bus_swap_eco.empty());
+    CHECK(stats.swaps_improved == 0);
+    REQUIRE(stats.bus_airline_crossings.size() == 1);
+    CHECK(stats.bus_airline_crossings.front().after == 15);
+    for (int i = 0; i < 6; ++i) CHECK(board.parts[i].pos_um.y == 15000 - i * 2000);
+}
+
+TEST_CASE("Placement reports list bus nets and the accepted ECO in order", "[placer][item125]") {
+    auto board = reversed_headers();
+    PlacerOptions off;
+    off.mode = PlacerMode::Off;
+    auto measured = place_board(board, {}, off);
+    REQUIRE(measured.ok);
+    REQUIRE(measured.report.bus_airline_crossings.size() == 1);
+    CHECK(measured.report.bus_airline_crossings.front().before == 15);
+    CHECK_THAT(measured.report.to_json(), ContainsSubstring("\"bus_swap_eco\": []"));
+
+    // Hold the four middle headers fixed so the initial placement keeps one cluster.
+    for (int i = 1; i <= 4; ++i) board.parts[i].locked = true;
+    FloorplanSpec spec;
+    for (const auto& part : board.parts) {
+        if (part.locked) continue;
+        FloorplanBlock block;
+        block.name = part.ref;
+        block.refs = {part.ref};
+        const Vec2 p = part.pos_um;
+        block.target_box_um = FloorplanBox{p.x - 500, p.y - 500, p.x + 500, p.y + 500};
+        spec.blocks.push_back(block);
+    }
+    auto options = header_swaps();
+    options.max_global_iters = 0;
+    options.seed = 48;
+    const auto placed = place_board(board, spec, options);
+    REQUIRE(placed.ok);
+    const auto json = placed.report.to_json();
+    REQUIRE(placed.report.bus_swap_eco.size() == 1);
+    CHECK(placed.report.bus_swap_eco[0].crossings_before == 15);
+    CHECK(placed.report.bus_swap_eco[0].crossings_after == 6);
+    CHECK_THAT(json, ContainsSubstring("\"bus_airline_crossings\": [{"));
+    CHECK_THAT(json, ContainsSubstring("\"bus_swap_eco\": [{\"ref_a\": \"J1\", \"ref_b\": \"J6\""));
+    CHECK_THAT(json, ContainsSubstring("\"to_b_um\": ["));
+    CHECK_THAT(json, ContainsSubstring("\"crossings_after\": "));
+    CHECK(json == place_board(board, spec, options).report.to_json());
 }
 
 TEST_CASE("Post-legalization refiner improves quarter-turn rotations and pairwise swaps", "[placer]") {

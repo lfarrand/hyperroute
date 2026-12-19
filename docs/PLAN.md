@@ -8826,9 +8826,14 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 **Status:** open
 
-**Review note (2026-12-16, `main` = `d59a3ce9`).** `src/placer.cpp` already has swap passes (`max_swap_passes`): read what they swap before adding a move.
+**Progress (2026-12-19).** The C++ placer reports crossings per bus and records each
+approved position exchange in `bus_swap_eco`. The [bus pass](ARCHITECTURE.md#bus-crossings-in-the-c-placer)
+uses explicit reference pairs. The default wirelength pass has not changed.
+The six reversed headers in `tests/test_placer.cpp` give 15, 6, 1 and 0 crossings.
+An empty list keeps all six positions. Item 125 stays open until item 61 compares
+the routed via counts for the two placements. The serial router slot was unavailable.
 
-**Why.** `kicad-pcb-workflow` (`skills/pcb-placement/SKILL.md` rule 3, lesson 48, `README.md` at `7d457ccd`) reordered 12 identical servo headers to match MCU pin order, eliminating every PWM crossing and cutting PWM vias from `16` to `9` (while length rose `502 -> 681 mm`). HyperRoute's `bus_guidance` swaps pins from an allow-list, but `placer` neither reports bus airline crossings nor swaps identical-footprint parts.
+**Why.** `kicad-pcb-workflow` (`skills/pcb-placement/SKILL.md` rule 3, lesson 48, `README.md` at `7d457ccd`) reordered 12 identical servo headers to match MCU pin order, eliminating every PWM crossing and cutting PWM vias from `16` to `9` (while length rose `502 -> 681 mm`). The existing `bus_guidance` pass swaps pins. This item exchanges part positions and keeps all pin assignments.
 
 **Do.**
 - Report `bus_airline_crossings` per bus cluster in the placement report (`src/placer.cpp`, `src/bus_guidance.cpp`).
