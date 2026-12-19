@@ -25,8 +25,11 @@ and record made from it then says so. Leave it out for real boards.
 `show` prints the manifest as a table.
 """
 import argparse
+import hashlib
 import json
 import os
+from pathlib import Path
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -136,12 +139,69 @@ def scan_board(root, rel):
             "pours": {"zones": zones, "nets": nets}, "keep_pours": False}
 
 
+# Item 132. Admit only the licence texts checked at the pinned source revisions.
+# A new text, including another permitted licence, needs a separate review.
+_LARGE_LICENCES = {
+    "Apache-2.0": {
+        "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+}
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def check_large_sources(root, files):
+    """Check the public large boards before scanning them. Other suites keep their own policies."""
+    folder = Path(root).resolve()
+    path = folder / "large-sources.json"
+    if folder != Path(HERE).resolve().parent / "bench/corpus/large" and not path.exists():
+        return
+    with path.open(encoding="utf-8") as stream:
+        sources = json.load(stream)
+    if not isinstance(sources, dict) or sorted(sources) != files or not files:
+        raise ValueError("large-sources.json must list each large board exactly once")
+    for rel in files:
+        # Derive all paths from files on disk. Never open a path supplied by the source record.
+        board = folder / rel
+        project = board.parent
+        record = sources[rel]
+        if project.parent != folder or project.is_symlink() or not isinstance(record, dict):
+            raise ValueError(f"{rel}: expected one project folder and one source record")
+        if (record.get("source") != f"https://github.com/antmicro/{project.name}"
+                or not re.fullmatch("[0-9a-f]{40}", str(record.get("commit", "")))):
+            raise ValueError(f"{rel}: invalid source or commit")
+        allowed = _LARGE_LICENCES.get(str(record.get("licence")), set())
+        licence = project / "LICENSE"
+        if not allowed or licence.is_symlink() or not licence.is_file() or _sha256(licence) not in allowed:
+            raise ValueError(f"{rel}: missing or unapproved licence")
+        expected = record.get("sha256")
+        names = {board.name, board.with_suffix(".kicad_pro").name, licence.name}
+        rules = board.with_suffix(".kicad_dru")
+        if rules.exists():
+            names.add(rules.name)
+        if not isinstance(expected, dict) or set(expected) != names:
+            raise ValueError(f"{rel}: expected checksums for the board, project, rules and licence")
+        for name in sorted(names):
+            item = project / name
+            if item.is_symlink() or not item.is_file() or _sha256(item) != expected[name]:
+                raise ValueError(f"{item}: missing file or incorrect SHA-256")
+
+
 def build(root, synthetic=None, source=None, keep_pours=None, notes=None, old=None):
     """The manifest of the folder root. synthetic, source and keep_pours (board names) default
     to what `old` (an earlier manifest) had; notes is {board: text}."""
     old = old or {}
     old_boards = {b.get("board"): b for b in old.get("boards", [])}
-    boards = [scan_board(root, rel) for rel in find_boards(root)]
+    files = find_boards(root)
+    check_large_sources(root, files)
+    boards = [scan_board(root, rel) for rel in files]
     names = [b["board"] for b in boards]
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:
