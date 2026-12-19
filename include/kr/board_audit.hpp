@@ -293,6 +293,9 @@ struct SiAuditReport {
     std::vector<ReferenceTransition> reference_transitions;
 };
 
+const char* transition_status_name(CheckStatus status);
+std::string format_reference_transitions_json(const SiAuditReport& report);
+
 SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                                            const KiCadDesignRules* rules = nullptr,
                                            const SiAuditOptions& options = {});

@@ -79,7 +79,7 @@ Usage:
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
-             [--repair-hygiene] [--max-drill-mm N] [--audit-json out.json] [--report-html out.html]
+             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--audit-json out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--floorplan fp.json] [--place-rounds N]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
@@ -150,6 +150,7 @@ Options:
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
+  --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
@@ -1762,6 +1763,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool add_teardrops = false;
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
+    std::optional<double> transition_limit_um;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -2076,6 +2078,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             add_teardrops = true;
         } else if (a == "--repair-hygiene") {
             repair_hygiene = true;
+        } else if (a == "--return-via-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            if (v <= 0.0) {
+                err << "error: --return-via-mm must be > 0\n";
+                return kExitUsage;
+            }
+            transition_limit_um = v * 1000.0;
+            audit_board_flag = true;
         } else if (a == "--max-drill-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
@@ -3335,6 +3345,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
+        uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
 
@@ -4267,6 +4278,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
+                uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
                 BoardVerdictInput vi;
