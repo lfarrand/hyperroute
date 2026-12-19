@@ -2088,3 +2088,26 @@ TEST_CASE("cli: item 70 --bus-corridors, --guide-layer, --guide-mode, --qfn-esca
     CHECK(r_no_pcb.code == kExitUsage);
     CHECK_THAT(r_no_pcb.err, ContainsSubstring("--guide-layer requires --pcb-in"));
 }
+
+TEST_CASE("what-if: keep excluded pads as obstacles and count only newly skipped nets", "[cli][item121]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 18000, 2000}, {"SMD1", "C", 10000, 2000},
+               {"SMD2", "D", 5000, 6000}, {"SMD2", "E", 15000, 6000}, {"SMD1", "F", 10000, 8000}};
+    s.nets = {{"keep", {"A-1", "B-1", "C-1"}}, {"none", {"D-1", "E-1"}},
+              {"one", {"D-2", "F-1"}}, {"single", {"E-2"}}};
+    auto board = read_dsn(krtest::make_dsn(s));
+    REQUIRE(exclude_part_terminals(board, {"C", "D", "E"}) == 2);
+    REQUIRE(board.pads.size() == 8);
+    for (const auto& pad : board.pads)
+        if (pad.ref == "C" || pad.ref == "D" || pad.ref == "E") CHECK(pad.net == -1);
+    const int keep = board.net_index("keep");
+    REQUIRE(board.nets.at(keep).pads.size() == 2);
+    CHECK(board.nets.at(board.net_index("none")).pads.empty());
+    CHECK(board.nets.at(board.net_index("one")).pads.size() == 1);
+    const RouterOptions options;
+    const auto result = route_board(board, options);
+    CHECK(result.connections == 1);
+    CHECK(result.connections_routed == 1);
+    CHECK(krtest::copper_connected(board, result, keep));
+    CHECK(verify_routes(board, result, options).empty());
+}
