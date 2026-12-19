@@ -34,6 +34,25 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+## Check the installation
+
+Run `hyperroute --doctor` without other options. The command writes six lines to
+standard output. It makes no network requests and writes no files.
+
+- The CPU router must allocate 4096 bytes of ordinary memory. A failure gives
+  `fail` and exit code `1`. A pass gives exit code `0` even if optional features
+  are unavailable. Other options with `--doctor` give exit code `64`.
+- Check the large page settings and the active SIMD mode. The command does not
+  request large pages or change your privileges.
+- The GPU line identifies the backend in this executable. It does not test a GPU
+  or a separate experimental program.
+- The KiCad CLI check looks for an executable in the standard KiCad installation
+  directories on drive C, in the macOS application or in `/usr/bin` and
+  `/usr/local/bin` on Linux. It skips links and does not search `PATH`.
+  Use `kicad-cli version` separately to check the version.
+- The IPC check reads only the presence of `KICAD_API_SOCKET` and `KICAD_API_TOKEN`.
+  It does not show their values or test the server.
+
 ## Route from inside KiCad (plugins)
 
 There are two plugins, because KiCad is changing how plugins talk to it. Use the first on

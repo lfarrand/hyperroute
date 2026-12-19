@@ -9,6 +9,8 @@
 #include <regex>
 #include <sstream>
 
+#include "doctor.hpp"
+#include "exact_copper_simd.hpp"
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
 #include "kr/current_infer.hpp"
@@ -81,7 +83,59 @@ TEST_CASE("cli: doctor reports each capability once and writes no files", "[cli]
     CHECK_FALSE(std::getline(report, line));
     CHECK(cli({"--doctor", "--report", "report.json"}).code == kExitUsage);
     CHECK(cli({"--output", "board.ses", "--doctor"}).code == kExitUsage);
+    CHECK(cli({"--help", "--doctor"}).code == kExitUsage);
     CHECK(fs::is_empty(d.path));
+
+    std::ostringstream broken, err;
+    broken.setstate(std::ios::badbit);
+    CHECK(run_cli({"--doctor"}, broken, err) == kExitError);
+}
+
+TEST_CASE("cli: only a required doctor failure changes the exit code", "[cli][doctor]") {
+    using detail::LargePages;
+    detail::DoctorChecks checks{true, LargePages::Unknown, false, false, false};
+    std::ostringstream out;
+    REQUIRE(detail::report_doctor(checks, out) == kExitOk);
+    CHECK_THAT(out.str(), StartsWith("ok ordinary-pages "));
+    CHECK_THAT(out.str(), ContainsSubstring("info large-pages The system did not confirm"));
+    CHECK_THAT(out.str(), ContainsSubstring("info kicad-cli No executable"));
+    CHECK_THAT(out.str(), ContainsSubstring("info kicad-ipc KICAD_API_SOCKET is missing"));
+    CHECK_THAT(out.str(), ContainsSubstring("info gpu "));
+    CHECK(out.str().find("fail ") == std::string::npos);
+
+    checks = {false, LargePages::Supported, true, true, true};
+    out.str("");
+    REQUIRE(detail::report_doctor(checks, out) == kExitError);
+    CHECK_THAT(out.str(), StartsWith("fail ordinary-pages "));
+    CHECK_THAT(out.str(), ContainsSubstring("ok large-pages "));
+    CHECK_THAT(out.str(), ContainsSubstring("info kicad-cli Found"));
+    CHECK_THAT(out.str(), ContainsSubstring("The server was not contacted."));
+
+    checks = {true, LargePages::NoPrivilege, false, true, false};
+    out.str("");
+    CHECK(detail::report_doctor(checks, out) == kExitOk);
+    CHECK_THAT(out.str(), ContainsSubstring("Lock pages in memory"));
+    CHECK_THAT(out.str(), ContainsSubstring("KICAD_API_TOKEN is missing"));
+
+    checks.large_pages = LargePages::Disabled;
+    out.str("");
+    CHECK(detail::report_doctor(checks, out) == kExitOk);
+    CHECK_THAT(out.str(), ContainsSubstring("disabled transparent huge pages"));
+}
+
+TEST_CASE("cli: doctor uses the active copper dispatch and keeps it unchanged", "[cli][doctor]") {
+    using namespace grid_router::exact_simd;
+    const auto level = exact_copper_ops().level;
+    CHECK_THAT(cli({"--doctor"}).out, ContainsSubstring(std::string("uses ") + simd_level_name(level) + "."));
+    {
+        ScopedSimdOverride scalar(SimdLevel::Scalar);
+        REQUIRE(scalar.active());
+        const auto r = cli({"--doctor"});
+        CHECK(r.code == kExitOk);
+        CHECK_THAT(r.out, ContainsSubstring("info simd The copper check uses scalar."));
+        CHECK(exact_copper_ops().level == SimdLevel::Scalar);
+    }
+    CHECK(exact_copper_ops().level == level);
 }
 
 TEST_CASE("cli: help, version and usage errors", "[cli]") {

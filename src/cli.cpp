@@ -46,6 +46,7 @@
 #include "kr/sexpr.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
+#include "doctor.hpp"
 #include "existing.hpp"
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
@@ -71,6 +72,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 (CPU backend; reads a Specctra DSN, writes a Specctra session)
 
 Usage:
+  hyperroute --doctor
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
@@ -343,6 +345,7 @@ Options:
   -v, --verbose          progress messages on stderr
   -h, --help             this text
   --version              print version
+  --doctor               check the local environment and exit (use alone)
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
 
@@ -1735,6 +1738,16 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    // Handle this standalone command before any option can consume a path or start work.
+    for (const auto& a : args) {
+        if (a == "--doctor") {
+            if (args.size() != 1) {
+                err << "error: use --doctor alone\n";
+                return kExitUsage;
+            }
+            return detail::report_doctor(detail::check_host(), out);
+        }
+    }
     std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
     NativeAction native;

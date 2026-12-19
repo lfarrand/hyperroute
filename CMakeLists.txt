@@ -85,6 +85,7 @@ add_library(kr_core STATIC
   src/checkpoint.cpp
   src/live_view.cpp
   src/live_view_3d.cpp
+  src/doctor.cpp
   src/cli.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.

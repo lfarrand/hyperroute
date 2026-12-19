@@ -436,10 +436,16 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
 | `-h`, `--help` | | Print the options and exit. |
 | `--version` | | Print the version and exit. |
+| `--doctor` | | Use alone. Check the local environment without writing files or contacting a server. Only the ordinary memory check is required. |
+
+Each `--doctor` line gives a status, a capability and a reason.
+`ok` means the check passed. `info` gives details about an optional feature.
+`fail` means a required check failed (exit code `1`). The command does not
+start KiCad, test an IPC connection or load a GPU driver.
 
 | Exit code | Result |
 |---|---|
-| `0` | The route or audit passed. A fabrication tier requires an additional KiCad check. |
+| `0` | The route, audit or required environment check passed. A fabrication tier requires an additional KiCad check. |
 | `2` | The route or audit is incomplete. Possible causes include a missing pin or an incomplete KiCad check. |
 | `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
 | `1` | An error prevented completion. |
