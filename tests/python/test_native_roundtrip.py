@@ -350,6 +350,30 @@ class IpcPadTests(unittest.TestCase):
         mixed[-1] = next(self.samples([("USB1", "", 90000, 0)] + points[1:]))
         self.assertFalse(nrc.compare_ipc_pads(pads, mixed)["parity_ok"])
 
+    def test_duplicate_pins_cannot_mix_axes_between_exports(self):
+        actual = [("J1", "", 100, 1410), ("J1", "", 1200, 2510)]
+        # Swap Y positions. Both pads move 1,100 nm from the nearest true
+        # position, but the four unordered sets of IPC records stay the same.
+        swapped = [("J1", "", 100, 2510), ("J1", "", 1200, 1410)]
+        for original, wrong in zip(self.samples(actual), self.samples(swapped)):
+            self.assertCountEqual(original[3], wrong[3])
+        pads = [dict(ref=r, pad=i, x_um=x / 1000, y_um=y / 1000, copper_layers=["F.Cu"])
+                for r, i, x, y in swapped]
+        result = nrc.compare_ipc_pads(pads, self.samples(actual))
+        self.assertFalse(result["parity_ok"])
+        self.assertIn("J1-: ambiguous", result["first_mismatch"])
+        same = nrc.compare_ipc_pads([pads[0], pads[0]], self.samples([swapped[0]] * 2))
+        self.assertTrue(same["parity_ok"])
+        self.assertEqual(same["pads_checked"], 2)
+
+    def test_bound_includes_cpp_dump_rounding(self):
+        # The farthest corner is (0, 0). The dump rounds to whole nm.
+        # (635, 772) is within 1 um, but (635.49, 772.49) is outside.
+        pad = dict(ref="J1", pad="2", x_um=0.635, y_um=0.772, copper_layers=["F.Cu"])
+        result = nrc.compare_ipc_pads([pad], self.samples([("J1", "2", 1, 1)]))
+        self.assertFalse(result["parity_ok"])
+        self.assertIn("J1-2", result["first_mismatch"])
+
     def test_rotated_back_and_slotted_pad_coordinates(self):
         raw = (_make_kicad6_pcb().replace('(drill 0.6)', '(drill oval 0.6 0.9)')
                .replace('(layer "F.Cu") (at 30 20 180)', '(layer "B.Cu") (at 30 20 180)')

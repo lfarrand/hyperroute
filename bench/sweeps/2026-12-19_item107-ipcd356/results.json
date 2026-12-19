@@ -17,7 +17,7 @@
     "pads_checked": 165,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 820
+    "max_bound_nm": 821
   },
   {
     "board": "ecc83-pp",
@@ -57,7 +57,7 @@
     "pads_checked": 327,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 877
+    "max_bound_nm": 878
   },
   {
     "board": "pic_programmer",
@@ -77,7 +77,7 @@
     "pads_checked": 2118,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 891
+    "max_bound_nm": 892
   },
   {
     "board": "cap_chain",
@@ -87,7 +87,7 @@
     "pads_checked": 8,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 863
+    "max_bound_nm": 864
   },
   {
     "board": "esp_prog",
@@ -97,7 +97,7 @@
     "pads_checked": 77,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 860
+    "max_bound_nm": 861
   },
   {
     "board": "fb_t2q_fresh",
@@ -107,7 +107,7 @@
     "pads_checked": 479,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 877
+    "max_bound_nm": 878
   },
   {
     "board": "fb_t2q_human",
@@ -117,7 +117,7 @@
     "pads_checked": 479,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 877
+    "max_bound_nm": 878
   },
   {
     "board": "fb_t2q_pairs",
@@ -127,7 +127,7 @@
     "pads_checked": 479,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 877
+    "max_bound_nm": 878
   },
   {
     "board": "fb_t2q_pairs2",
@@ -137,7 +137,7 @@
     "pads_checked": 479,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 877
+    "max_bound_nm": 878
   },
   {
     "board": "flat_hierarchy",
@@ -157,7 +157,7 @@
     "pads_checked": 1149,
     "supplemental_pads": 8,
     "first_mismatch": null,
-    "max_bound_nm": 888
+    "max_bound_nm": 889
   },
   {
     "board": "haasoscope_pro_max_test",
@@ -167,7 +167,7 @@
     "pads_checked": 1079,
     "supplemental_pads": 9,
     "first_mismatch": null,
-    "max_bound_nm": 891
+    "max_bound_nm": 892
   },
   {
     "board": "lvds_converter_dualclk",
@@ -177,7 +177,7 @@
     "pads_checked": 76,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 805
+    "max_bound_nm": 806
   },
   {
     "board": "orangecrab_ext_pll",
@@ -207,7 +207,7 @@
     "pads_checked": 42,
     "supplemental_pads": 9,
     "first_mismatch": null,
-    "max_bound_nm": 792
+    "max_bound_nm": 793
   },
   {
     "board": "qfn_interior_pads",
@@ -217,7 +217,7 @@
     "pads_checked": 37,
     "supplemental_pads": 0,
     "first_mismatch": null,
-    "max_bound_nm": 762
+    "max_bound_nm": 763
   },
   {
     "board": "qfn_underpad_coupling",
@@ -227,7 +227,7 @@
     "pads_checked": 42,
     "supplemental_pads": 9,
     "first_mismatch": null,
-    "max_bound_nm": 792
+    "max_bound_nm": 793
   },
   {
     "board": "rp2350_fpga_eensy_prePlane",
@@ -267,7 +267,7 @@
     "pads_checked": 451,
     "supplemental_pads": 17,
     "first_mismatch": null,
-    "max_bound_nm": 877
+    "max_bound_nm": 878
   },
   {
     "board": "ulx3s",
@@ -287,6 +287,6 @@
     "pads_checked": 312,
     "supplemental_pads": 16,
     "first_mismatch": null,
-    "max_bound_nm": 877
+    "max_bound_nm": 878
   }
 ]

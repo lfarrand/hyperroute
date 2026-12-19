@@ -34,7 +34,7 @@ Emits a deterministic, path-free JSON report (`schema_version: 1`) and optional 
 
 Usage:
   python3 tools/native_roundtrip_check.py --pcb BOARD.kicad_pcb [--dsn BOARD.dsn] [--drc] [--json out.json]
-  python3 tools/native_roundtrip_check.py --all-29 [--drc] [--dsn-dir DIR | --export-dsn] [--ipcd356 --kr-tests PATH] [--json out.json]
+  python3 tools/native_roundtrip_check.py --all-29 [--drc] [--dsn-dir DIR | --export-dsn] [--kr-tests PATH [--ipcd356]] [--json out.json]
 """
 from __future__ import annotations
 
@@ -1769,36 +1769,52 @@ def compare_ipc_pads(pads: list[dict[str, Any]], samples) -> dict[str, Any]:
               "supplemental_pads": supplemental, "first_mismatch": None}
     half = IPC_STEP_NM // 2
     for ox, oy, technical, records in samples:
-        groups = defaultdict(list)
+        groups = defaultdict(Counter)
         for r in records:
-            groups[r.ref, r.pin].append((ox + r.x_nm, oy + r.y_nm))
+            groups[r.ref, r.pin][ox + r.x_nm, oy + r.y_nm] += 1
         for p, box in zip(pads, bounds):
             if technical != (not p["copper_layers"]):
                 continue
             # The export can truncate names. Consume each location once,
             # including coincident pads and repeated or blank pin numbers.
             choices = groups[p["ref"][:6], p["pad"][:4]]
-            if not choices:
+            if not any(choices.values()):
                 result["first_mismatch"] = f"{p['ref']}-{p['pad']}: missing IPC pad"
                 return result
-            x, y = p["x_um"] * 1000, p["y_um"] * 1000
-            a, b = min(choices, key=lambda q: (math.hypot(q[0] - x, q[1] - y), q))
-            choices.remove((a, b))
+            if box[0] == -math.inf:
+                x, y = p["x_um"] * 1000, p["y_um"] * 1000
+                a, b = min((q for q in choices if choices[q]),
+                           key=lambda q: (math.hypot(q[0] - x, q[1] - y), q))
+            else:
+                # The earlier cell must identify one distinct location in
+                # this export. Include consumed locations. Otherwise two
+                # nearby pins can exchange axes when the origin changes.
+                matches = [(a, b) for a, b in choices
+                           if box[0] - half <= a <= box[1] + half
+                           and box[2] - half <= b <= box[3] + half]
+                if len(matches) != 1 or not choices[matches[0]]:
+                    reason = "ambiguous" if len(matches) > 1 else "inconsistent"
+                    result["first_mismatch"] = f"{p['ref']}-{p['pad']}: {reason} IPC pad"
+                    return result
+                a, b = matches[0]
+            choices[a, b] -= 1
             box[0] = max(box[0], a - half)
             box[1] = min(box[1], a + half)
             box[2] = max(box[2], b - half)
             box[3] = min(box[3], b + half)
         for (ref, pin), unused in groups.items():
-            if unused:
+            if any(unused.values()):
                 result["first_mismatch"] = f"{ref}-{pin}: extra IPC pad"
                 return result
 
     worst = 0.0
     for p, (left, right, top, bottom) in zip(pads, bounds):
         x, y = p["x_um"] * 1000, p["y_um"] * 1000
-        distance = math.hypot(max(abs(x - left), abs(x - right)),
-                              max(abs(y - top), abs(y - bottom)))
-        if left > right or top > bottom or distance > 1000:
+        # The C++ dump writes three decimal places in micrometres.
+        # Allow half a nanometre on each axis for that rounding.
+        distance = math.hypot(max(abs(x - left), abs(x - right)) + 0.5,
+                              max(abs(y - top), abs(y - bottom)) + 0.5)
+        if not math.isfinite(distance) or distance > 1000:
             result["first_mismatch"] = (
                 f"{p['ref']}-{p['pad']}: native ({x:.0f}, {y:.0f}) nm, "
                 f"IPC X [{left}, {right}] Y [{top}, {bottom}] nm")
