@@ -788,8 +788,8 @@ Box connector_copper(const PlacerPart& part) {
 // Compare opposite extensions beyond the pad field. A long, centred header
 // has no mating direction. Ignore ties and sub-micrometre drawing noise.
 int mating_face(const Box& body, const Box& copper) {
-    const double dx = (body.x1 - copper.x1) - (copper.x0 - body.x0);
-    const double dy = (body.y1 - copper.y1) - (copper.y0 - body.y0);
+    const double dx = std::max(0.0, body.x1 - copper.x1) - std::max(0.0, copper.x0 - body.x0);
+    const double dy = std::max(0.0, body.y1 - copper.y1) - std::max(0.0, copper.y0 - body.y0);
     if (std::abs(std::abs(dx) - std::abs(dy)) < 1.0) return -1;
     if (std::abs(dx) > std::abs(dy)) return dx > 0 ? 0 : 2;
     return dy > 0 ? 1 : 3;
@@ -878,7 +878,8 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
         d.edge = kEdges[edge];
         d.gap_um = options.copper_to_edge_um + 250.0;
         const Box copper = connector_copper(part);
-        const Box body = part.local_body_um.empty() ? part.local_courtyard_um : part.local_body_um;
+        const Box& fab = part.local_body_um;
+        const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
         int face = mating_face(body, copper);
         if (face >= 0 && rule.side == PlacerSide::Back) face = (2 - face + 4) % 4;
         if (stated && intent->angle_deg) {
@@ -1060,7 +1061,9 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
         cp.board_span = std::max({1000.0, cp.outline_bbox.x1 - cp.outline_bbox.x0,
                                   cp.outline_bbox.y1 - cp.outline_bbox.y0});
     }
-    if (board.place_connectors) resolve_connectors(cp, board, floorplan, options, ref_parts);
+    if (board.place_connectors && options.mode != PlacerMode::Off) {
+        resolve_connectors(cp, board, floorplan, options, ref_parts);
+    }
     return cp;
 }
 
@@ -1257,8 +1260,6 @@ Box collision_bounds(const PlacerPart& part) {
     return box;
 }
 
-// Single-part exact hard-constraint check against outline, cutouts, keepouts, hard fences,
-// hard keep_away, placed parts' courtyards/keepouts, and inter-net pad clearances.
 // Use the same check for the slot search, later moves and final verification.
 // Only the selected edge can intersect the courtyard. Keep copper inside the
 // real outline, including where the bounding box spans a recess.
@@ -1284,6 +1285,8 @@ bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
                               board.outline_um, d.gap_um);
 }
 
+// Single-part exact hard-constraint check against outline, cutouts, keepouts, hard fences,
+// hard keep_away, placed parts' courtyards/keepouts, and inter-net pad clearances.
 bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan,
                         const PlacerOptions& options, const CanonicalProblem& cp, int ci,
                         const std::vector<std::uint8_t>& active_mask,
@@ -2095,6 +2098,12 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
     for (const auto& c : spec.connectors) {
         if (!ref_to_idx.contains(c.ref)) {
             add_diag("unresolved_ref", "", "unknown connector '" + c.ref + "'");
+        } else if (c.edge != "none") {
+            const auto& p = board.parts[static_cast<std::size_t>(ref_to_idx.at(c.ref))];
+            if (!p.locked && p.pins.empty() && (options.mode == PlacerMode::All ||
+                (options.mode == PlacerMode::Missing && !is_part_on_board(board, p)))) {
+                add_diag("missing_copper", "", "connector '" + c.ref + "' has no copper pads");
+            }
         }
     }
     std::vector<std::set<std::string>> block_member_sets(spec.blocks.size());
@@ -2361,6 +2370,9 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
         if (!is_finite_vec(part.pos_um) || !std::isfinite(part.angle_deg)) {
             return fail("part '" + part.ref + "' has non-finite pose");
         }
+        if (!is_finite_box(part.local_body_um) || !is_finite_box(part.local_copper_um)) {
+            return fail("part '" + part.ref + "' has non-finite body or copper bounds");
+        }
         if (!is_finite_box(part.local_courtyard_um) ||
             part.local_courtyard_um.x1 < part.local_courtyard_um.x0 ||
             part.local_courtyard_um.y1 < part.local_courtyard_um.y0) {
@@ -2473,6 +2485,7 @@ void withhold_movable_coordinates(PlacerBoard& board, PlacerMode mode) {
 double compute_weighted_hpwl(const PlacerBoard& board) {
     PlacerOptions dummy_opts;
     FloorplanSpec empty_fp;
+    dummy_opts.mode = PlacerMode::Off;  // HPWL does not use connector rules.
     const CanonicalProblem cp = build_canonical_problem(board, empty_fp, dummy_opts);
     return compute_weighted_hpwl_canon(board, cp);
 }
@@ -3284,7 +3297,7 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         }
     }
 
-    // Priority order: hard-fenced parts first, then largest courtyard area first, then refdes.
+    // Place hard-fenced parts first, then edge connectors, then use area and reference.
     auto is_hard_fenced = [&](int ci) {
         for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
             const auto& blk = floorplan.blocks[static_cast<std::size_t>(
@@ -3303,9 +3316,11 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         const bool fa = is_hard_fenced(a);
         const bool fb = is_hard_fenced(b);
         if (fa != fb) return fa;
-        const bool edge_a = cp.connectors.contains(static_cast<std::size_t>(a));
-        const bool edge_b = cp.connectors.contains(static_cast<std::size_t>(b));
-        if (edge_a != edge_b) return edge_a;
+        const auto edge_a = cp.connectors.find(static_cast<std::size_t>(a));
+        const auto edge_b = cp.connectors.find(static_cast<std::size_t>(b));
+        const bool fixed_a = edge_a != cp.connectors.end() && !edge_a->second.report.edge.empty();
+        const bool fixed_b = edge_b != cp.connectors.end() && !edge_b->second.report.edge.empty();
+        if (fixed_a != fixed_b) return fixed_a;
         const double aa = part_area(a);
         const double ab = part_area(b);
         if (std::abs(aa - ab) > 1e-6) return aa > ab;

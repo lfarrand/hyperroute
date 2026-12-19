@@ -258,6 +258,11 @@ hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb --reuse-variant k
 parts and `--floorplan` for constraints. Check legality and the simulated
 temperatures in the placement report. Verify thermal limits with a full solve.
 
+For a movable connector, the placer selects the nearest edge from the block
+region and turns an asymmetric mating face out. Use the optional `connectors`
+array in the floorplan to set the edge and angle or disable the rule.
+Check `rounds[].connectors` in the report. See `docs/USER_GUIDE.md` for an example.
+
 Reuse takes an unrouted target and a reference. `keep` preserves legal reference
 poses, `pull` moves parts toward them and `ignore` gives a reference-free control.
 Check `delta.json` for unmatched or unplaced parts. Route the result separately.

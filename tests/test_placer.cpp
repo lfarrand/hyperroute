@@ -1492,6 +1492,33 @@ TEST_CASE("Connector exceptions and conflicting constraints", "[placer][connecto
         CHECK(r.board.parts[0].angle_deg == 0);
         CHECK(r.board.parts[0].pos_um.y == Approx(900));
     }
+    SECTION("An offset body inside the copper field has no outward extension") {
+        p.local_body_um = {-500, -100, 350, 100};
+        const auto r = place_board(board);
+        REQUIRE(r.ok);
+        REQUIRE(r.report.connectors.size() == 1);
+        CHECK(r.report.connectors.front().rotation_reason == "no_unique_face");
+        CHECK(r.board.parts.front().angle_deg == 270);
+    }
+    SECTION("A part without copper cannot silently accept a stated edge") {
+        p.pins.clear();
+        fp.connectors.push_back({"J1", "right", std::nullopt});
+        const auto r = place_board(board, fp);
+        REQUIRE_FALSE(r.ok);
+        CHECK_THAT(r.report.error, ContainsSubstring("no copper pads"));
+    }
+    SECTION("A forbidden rotation cannot pass the verifier") {
+        p.allowed_rotations_deg = {0};
+        fp.connectors.push_back({"J1", "left", std::nullopt});
+        CHECK_FALSE(place_board(board, fp).ok);
+    }
+    SECTION("Invalid connector dimensions fail before placement") {
+        p.local_body_um.x1 = std::numeric_limits<double>::infinity();
+        CHECK_FALSE(validate_placer_board(board, opt));
+        p.local_body_um = {};
+        opt.copper_to_edge_um = -1;
+        CHECK_FALSE(validate_placer_board(board, opt));
+    }
     SECTION("A full edge keepout does not permit a silent fallback") {
         fp.connectors.push_back({"J1", "right", std::nullopt});
         board.keepouts.push_back(PlacerKeepout::from_box("wall", {27000, 0, 30000, 20000}));

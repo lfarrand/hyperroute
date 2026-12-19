@@ -326,6 +326,52 @@ It gives `null` for a share if the route has no new track length.
 If a time limit or a checkpoint prevents a second route, the report gives `null` for the reference shares.
 If a route stops early, the reference shares are also `null`.
 
+## Place connectors at the board edge
+
+Use `--place missing` for unlocked parts that are off the board. Use `--place all`
+to include unlocked parts on the board. Lock each part that must stay in position.
+The placer recognises J and P references followed by a digit, connector names,
+pin headers and pin sockets. It excludes push-buttons and switches. A vertical
+header keeps its angle and has no automatic edge.
+
+Use the optional `connectors` array in a version 1 floorplan to specify an edge.
+For example, save this file and give its path to `--floorplan`.
+
+```json
+{
+  "schema_version": 1,
+  "connectors": [
+    {"ref": "J1", "edge": "left"},
+    {"ref": "J2", "edge": "bottom", "angle_deg": 90},
+    {"ref": "J3", "edge": "none"}
+  ]
+}
+```
+
+Use one entry per reference. Use `right`, `top`, `left` or `bottom` for the board
+edge. Use `none` to disable the rule for that part. An explicit angle of 0, 90,
+180 or 270 degrees takes priority over the automatic turn. Do not use this array
+with `--reuse-layout`.
+
+Without an entry, the placer selects the edge nearest the center of the first
+matching region in block name order. It uses the hard fence before the target
+box in that block. Without a region it uses the center of the board bounds.
+Equal distances select right, top, left, then bottom. Check the selection on
+boards with recesses or curved edges. The search uses the four sides of the
+board bounds and checks the actual outline. An obstructed edge can prevent placement.
+
+The placer compares opposite extensions of the fabrication outline beyond the
+pad bounds. If the outline is missing, it uses the courtyard. The longer extension
+faces out. If there is no unique direction, the part keeps its angle. The body
+can extend past that edge. The pad bounds stay at the copper clearance plus
+250 µm. Hard fences and keepouts still apply.
+
+Check `rounds[].connectors` in the `--place-report` file. Each decision gives the
+reference, edge, reason, rotation reason, angle and required gap. A vertical
+header has an empty edge and the reason `vertical_header`. Check placement
+legality before you use the board. The decisions describe requested poses even
+when a part does not fit.
+
 ## Use a layout from an earlier revision
 
 Use an unrouted target board. Lock the connectors and other parts that must stay in position.
