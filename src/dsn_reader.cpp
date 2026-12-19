@@ -342,6 +342,7 @@ private:
         if (const SNode* w = rule->find("width")) width = length(*w, 1);
         bool seen_clearance = false;
         for (const SNode* c : rule->find_all("clearance")) {
+            const double value = length(*c, 1);
             if (const auto* type = c->find("type")) {
                 const auto& name = type->atom_at(1);
                 if (name != "smd_smd" && name != "pad_pad" && name != "smd_pad" &&
@@ -351,7 +352,7 @@ private:
             }
             if (seen_clearance) loss(InputFact::Rules, "clearance", "Ambiguous clearance precedence");
             seen_clearance = true;
-            clearance = length(*c, 1);
+            clearance = value;
         }
     }
 
@@ -501,6 +502,8 @@ private:
         else label = id;
         double clearance = -1.0;
         double via_clearance = -1.0;
+        if (ko.find_all("rule").size() > 1 || ko.find("layer_rule"))
+            loss(InputFact::Rules, id, "Unsupported keepout rule scope or precedence");
         if (const SNode* rule = ko.find("rule")) {
             double dummy_w = 0;
             read_rules(rule, dummy_w, clearance, kind == Keepout::Kind::Mask);
@@ -521,6 +524,7 @@ private:
         std::vector<WindowEntry> windows;
         for (const auto& item : ko.items) {
             if (!item.is_list) continue;
+            if (item.head() == "rule" || item.head() == "layer_rule") continue;
             if (item.head() == "window") {
                 for (const auto& w : item.items) {
                     if (!w.is_list) continue;
@@ -545,7 +549,7 @@ private:
             std::string layer;
             std::vector<Shape> shapes;
             if (!read_shape(item, layer, shapes)) {
-                if (item.head() != "rule") loss(InputFact::Geometry, id, "Unsupported keepout shape " + item.head());
+                loss(InputFact::Geometry, id, "Unsupported keepout shape " + item.head());
                 continue;
             }
             for (auto& s : shapes) outers.emplace_back(layer, std::move(s));
@@ -1042,7 +1046,13 @@ private:
 static BoardInput import_dsn(std::string_view text, std::string source, bool inspect_unknown_units) {
     InputBudget{}.member(text.size(), text.size());
     auto root = parse_sexpr(text);
-    auto board = DsnReader(root).read(inspect_unknown_units);
+    Board board;
+    try {
+        board = DsnReader(root).read(inspect_unknown_units);
+    } catch (const std::length_error& e) {
+        // The file was read. Its records exceed the expansion budget.
+        throw ParseError(e.what(), root.line);
+    }
     board.input->source = {source.empty() ? board.name : std::move(source), input_sha256(text), "dsn"};
     if (!board.pad_clearances.empty()) {
         const auto& file = board.input->source;

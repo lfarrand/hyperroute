@@ -250,6 +250,41 @@ TEST_CASE("input: explicit supplements keep their scope and do not cancel an unr
     CHECK_FALSE(allowed(board, Op::Route));
 }
 
+TEST_CASE("input: ambiguous keepout rules block routing but preserve connectivity", "[board_input]") {
+    for (const char* rules : {"(rule (clearance 10)) (rule (clearance 900))",
+                              "(layer_rule F.Cu (rule (clearance 900)))"}) {
+        CAPTURE(rules);
+        auto spec = two_pads();
+        spec.extra_structure = std::string("(keepout K (rect F.Cu 100 100 200 200) ") + rules + ")";
+        const auto board = read_dsn(krtest::make_dsn(spec));
+        CHECK(allowed(board, Op::Connectivity));
+        const auto check = eligibility(board.input.value(), Op::Route);
+        REQUIRE_FALSE(check.allowed());
+        CHECK(check.reasons.front().fact == F::Rules);
+        CHECK(check.reasons.front().object == "K");
+        CHECK_THROWS_WITH(require_routing_input(board), ContainsSubstring("preflight.rules"));
+    }
+}
+
+TEST_CASE("input: validate typed clearance values before checking support", "[board_input]") {
+    for (const char* type : {"smd_smd", "wire_via"}) {
+        CAPTURE(type);
+        auto spec = two_pads();
+        spec.classes = std::string("(class C SIG (rule (clearance BAD (type ") + type + "))))";
+        CHECK_THROWS_AS(read_dsn(krtest::make_dsn(spec)), ParseError);
+    }
+}
+
+TEST_CASE("input: an excessive DSN expansion is a parse error", "[board_input]") {
+    std::string text = "(pcb demo (unit um) (structure ";
+    for (int i = 0; i < 2000; ++i) text += "(layer L" + std::to_string(i) + ")";
+    text += "(keepout K (polygon pcb 0 ";
+    for (int i = 0; i < 2001; ++i) text += "1 2 ";
+    text += "3 4) (window (rect L0 1 1 2 2)))))";
+    CHECK_THROWS_AS(read_dsn(text), ParseError);
+    CHECK_THROWS_WITH(read_dsn(text), ContainsSubstring("input.limit"));
+}
+
 TEST_CASE("input: unsupported scopes and ambiguous declarations fail closed", "[board_input]") {
     auto spec = two_pads();
     for (const char* rule : {"(class_class C D (rule (clearance 500)))",
