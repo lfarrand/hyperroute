@@ -1234,6 +1234,33 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass, repair, and 
     }
 }
 
+TEST_CASE("live_view: order disconnected islands in setup and final snapshots", "[live_view][identity]") {
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 14000, 5000},
+               {"TP1", "C", 8000, 5000}, {"TP1", "D", 11000, 5000}};
+    s.nets = {{"N", {"A-1", "B-1", "C-1", "D-1"}}};
+    for (int x : {8000, 11000, 14000})
+        for (const char* layer : {"F.Cu", "B.Cu"})
+            s.extra_structure += std::string("    (keepout \"\" (circle ") + layer + " 2400 " +
+                                 std::to_string(x) + " 5000))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+    LiveViewServer server;
+    REQUIRE(server.start(b, 0));
+    RouterOptions opt;
+    opt.live_view = &server;
+    std::string setup;
+    opt.progress = [&](const Progress& p) {
+        if (setup.empty() && p.phase == "negotiate") setup = server.state_json();
+    };
+    auto res = route_board(b, opt);
+    CHECK(verify_routes(b, res, opt).empty());
+    CHECK_FALSE(krtest::copper_connected(b, res, 0));
+    const std::string expected = "\"airlines\":[[0,8000,5000,3000,5000],[0,11000,5000,3000,5000],"
+                                 "[0,14000,5000,3000,5000]]";
+    CHECK_THAT(setup, ContainsSubstring(expected));
+    CHECK_THAT(server.state_json(), ContainsSubstring(expected));
+}
+
 TEST_CASE("live_view: final and intermediate snapshots draw retained incremental copper and respect kTouchTol",
           "[live_view][incremental]") {
     // 3-pad incremental fixture matching tests/test_incremental.cpp:331:

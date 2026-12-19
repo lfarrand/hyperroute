@@ -9,6 +9,7 @@
 #include "kr/ses_reader.hpp"
 #include "kr/via_spans.hpp"
 
+#include <tuple>
 #include <unordered_set>
 #ifdef KR_NATIVE_GPU
 #include <iostream>
@@ -16,6 +17,15 @@
 
 namespace kr {
 namespace {
+
+// Component representatives come from hash tables. Publish the same order on every host.
+void order_airlines(LiveSnapshot& snap) {
+    const auto key = [](const LiveAirline& a) {
+        return std::tie(a.net, a.x0, a.y0, a.x1, a.y1);
+    };
+    std::sort(snap.airlines.begin(), snap.airlines.end(),
+              [&](const auto& a, const auto& b) { return key(a) < key(b); });
+}
 
 LayerSpan live_layer_span(int layer) {
     return layer < 0 ? LayerSpan{-1, -1} : LayerSpan{layer, layer};
@@ -785,6 +795,7 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
         }
         snap.vias = static_cast<int>(snap.vias_list.size());
     }
+    order_airlines(snap);
     opt_.live_view->publish(snap);
 }
 
@@ -2137,6 +2148,7 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
         }
     }
     snap.vias = static_cast<int>(snap.vias_list.size());
+    order_airlines(snap);
     server.publish(snap);
 }
 }  // namespace
