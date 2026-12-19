@@ -55,6 +55,7 @@ struct ThermalPartSpec {
     std::optional<double> package_area_mm2;
     // Optional package junction-to-ambient thermal resistance (C/W, >= 0).
     std::optional<double> theta_ja_c_per_w;
+    PackageThermalData package{};
 };
 
 struct ThermalPlacementCopperModel {
