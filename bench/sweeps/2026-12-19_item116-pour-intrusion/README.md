@@ -66,7 +66,80 @@ order. The program writes one JSON object per board in argument order.
 (`git hash-object --no-filters`) to each object. Compare the rows by file name.
 For one board, use `--pcb-in` and `--audit-json`. Read `hygiene.pours`.
 
-No board was stripped, routed, imported or refilled. No currents were supplied
-for the saved boards. The synthetic Catch2 cases check the DC comparison.
+For the counts above, the check did not strip, route, import or refill any board.
+It used no currents. The synthetic Catch2 cases check the DC comparison.
 This record gives no evidence about routing speed, DRC, default session equality
 or thread determinism.
+
+## Independent check with KiCad 10.0.9
+
+The [replay](replay.py) checks the Git blob ID of each board. It compares all
+29 reports with [counts.json](counts.json). It uses the KiCad outline and the
+effective copper shape of each track, arc and via on its layer. It splits each
+centre line at the outline and cutouts. KiCad tests the midpoint of each part.
+An interior part with both ends on a boundary sets the cut flag.
+
+The [results](replay.txt) agree on all 18 zone layers, 6,204 intrusions,
+offending nets and zero cuts. KiCad found five more contacts on StickHub with
+the local clearance applied. The audit correctly excluded all five.
+The length tolerance per layer is 0.000001 µm for straight tracks and 0.1 µm
+when there are arcs. KiCad gives arc centres in whole nanometres. The largest
+absolute difference was 0.073473 µm on StickHub F.Cu.
+
+### Copper sections
+
+For each example, the replay fills two copies with KiCad. It removes only the
+foreign items that enter the selected outline from the first copy. It keeps all
+items on the second copy. It sums the lengths of the filled intervals on a
+vertical line at the specified X coordinate. This gives the local copper width
+in that zone. It can include disconnected pieces.
+
+| Board, zone, layer | X (mm) | Items removed | Width without (mm) | Width with (mm) |
+|---|---:|---:|---:|---:|
+| ecc83-pp, 0, B.Cu | 135 | 59 | 39.781765 | 23.215475 |
+| StickHub, 4, B.Cu | 148.3 | 4 | 0.281428 | 0.281428 |
+| Synthetic cutout, 0, F.Cu | 3 | 2 | 4 | 0 |
+
+The DC simulation uses the outline, foreign copper masks and parallel paths.
+It excludes clearance gaps. The test uses an assumed 1 A and the pad pairs
+below. The result is the minimum section on the model path. Its location can
+differ from the vertical line above.
+
+| Board | Net | Pads | Without (mm²) | With (mm²) |
+|---|---|---|---:|---:|
+| ecc83-pp | GND | C1-2 to P3-2 | 0.297532360 | 0.297532360 |
+| StickHub | +1V8 | C13-1 to C4-1 | 0.026359794 | 0.022210432 |
+| Synthetic cutout | GND | J1-1 to J2-1 | 0.070000000 | 0 |
+
+On the [synthetic board](cutout.kicad_pcb), the two 0.4 mm tracks split the
+fill into three pieces. KiCad marks one as an island. Before and after the
+refill, the audit counts two tracks, 8 mm inside and a cut. After removal of
+the two tracks, one track stays inside the cutout and one touches only the
+clearance band. The count is zero and the cut flag is clear.
+
+At `5bae4e4c`, the 250 µm DC grid left a false path of 0.035538462 mm²
+across the two cuts. Both cells next to a cut could contain copper samples.
+The audit now requests at least three cells across the narrowest track or arc
+that sets the cut flag. It uses the same grid for both solves. The solver
+reports an error if the grid exceeds its limit. A separate 0.2 mm vertical
+cut failed the regression test before the change. Vertical and diagonal cuts
+and the grid limit now pass. This is a grid estimate. Neither the simulation
+nor a KiCad refill supplies physical test data.
+
+### Repeat the replay
+
+Use the standalone program above and the Python interpreter from KiCad 10.0.9.
+Run this command from the folder that contains this file. Supply the path to
+the program, the installed demos folder and the repository's KRT folder.
+
+```text
+python replay.py COUNTS_EXE KICAD_DEMOS KRT
+```
+
+The replay copies both demo project files before KiCad loads the boards so
+that it uses their rules. All changes stay in temporary copies.
+The offline Catch2 build used only the board audit, thermal DC and KiCad PCB
+test sources. The filter `[board_audit],[thermal_dc],[kicad_pcb]` passed
+50 cases with 31,718 assertions. This includes 79 assertions in eight
+`[pour_intrusion]` cases. Default route equality and thread determinism
+remain open.

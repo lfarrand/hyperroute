@@ -2658,3 +2658,38 @@ TEST_CASE("board_audit: a via can reduce the section without a centre line cut",
     CHECK(*section.with_foreign_mm2 > 0);
     CHECK(*section.with_foreign_mm2 < *section.without_foreign_mm2);
 }
+
+TEST_CASE("board_audit: a narrow cut between grid columns must not leave a DC path",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("F.Cu", "GND", 0, 0, 10, 4);
+    bb.add_smd_pad_fp("J1", 1, 2, 1, 2, "F.Cu", "GND");
+    bb.add_smd_pad_fp("J2", 9, 2, 1, 2, "F.Cu", "GND");
+    bool exceeds_limit = false;
+    SECTION("vertical") { bb.add_seg(5, -1, 5, 5, 0.2, "F.Cu", "SIG"); }
+    SECTION("diagonal") { bb.add_seg(2, -1, 8, 5, 0.2, "F.Cu", "SIG"); }
+    SECTION("too fine for the solver") {
+        exceeds_limit = true;
+        bb.add_seg(5, -1, 5, 5, 0.01, "F.Cu", "SIG");
+    }
+    HygieneAuditOptions options;
+    auto& current = options.net_currents.emplace_back();
+    current.net = "GND";
+    current.current_a = 1;
+    const auto pcb = read_kicad_pcb(bb.build());
+    const auto result = audit_pour_intrusions(pcb, options);
+    const auto& row = result.pours.at(0);
+    REQUIRE(row.cut);
+    const auto& section = row.cross_sections.at(0);
+    if (exceeds_limit) {
+        CHECK_THAT(section.error, ContainsSubstring("max_cells_per_layer"));
+        CHECK_FALSE(section.without_foreign_mm2.has_value());
+        CHECK_FALSE(section.with_foreign_mm2.has_value());
+        return;
+    }
+    REQUIRE(section.error.empty());
+    REQUIRE(section.with_foreign_mm2.has_value());
+    REQUIRE(section.without_foreign_mm2.has_value());
+    CHECK(*section.without_foreign_mm2 > 0);
+    CHECK(section.with_foreign_mm2 == 0);
+}

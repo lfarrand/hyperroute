@@ -3034,7 +3034,7 @@ std::optional<PourHit> clip_track(const KiCadSegment& seg, const KiCadArc* arc, 
 // already contain clearances around the foreign copper. Start both cases from
 // the same outline so the difference measures only the selected masks.
 void compare_pour_sections(const KiCadPcb& pcb, const Shape& zone, const std::vector<Shape>& masks,
-                           const HygieneAuditOptions& options, PourAudit& row) {
+                           const HygieneAuditOptions& options, const ThermalDcOptions& dc, PourAudit& row) {
     auto board = ThermalDcBoard::from_kicad_pcb(pcb);
     const auto& layers = board.stackup.layer_names;
     const auto layer = std::find(layers.begin(), layers.end(), row.layer);
@@ -3083,7 +3083,7 @@ void compare_pour_sections(const KiCadPcb& pcb, const Shape& zone, const std::ve
         }
         auto solve = [&](std::optional<double>& value) {
             const auto cut = find_current_bottleneck(board, row.net, {pins.at(result.from_pin)},
-                                                      {pins.at(result.to_pin)}, current.current_a);
+                                                      {pins.at(result.to_pin)}, current.current_a, dc);
             if (cut.ok) value = cut.min_cross_section_mm2;
             else result.error = cut.error;
         };
@@ -3141,6 +3141,7 @@ HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAudit
             row.layer = layer;
             std::set<std::string> nets;
             std::vector<Shape> masks;
+            ThermalDcOptions dc;
             auto add = [&](const std::string& net, const char* type, std::size_t i, const PourHit& hit) {
                 ++row.intrusions;
                 row.length_inside_um += hit.length;
@@ -3167,6 +3168,10 @@ HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAudit
                 if (!hit) return;
                 add(seg.net_name, arc ? "arc" : "track", i, *hit);
                 if (!current) return;
+                // A thin cut can leave copper samples in both adjacent cells.
+                // Use the same finer grid for both solves, also for diagonal cuts.
+                // Keep the solver's cell limit and report its error if exceeded.
+                if (hit->cut) dc.cell_size_um = std::min(dc.cell_size_um, seg.width_um / 3);
                 if (arc) {
                     for (const auto& c : arc->chords())
                         masks.push_back(Shape::capsule(c.start_um, c.end_um, r));
@@ -3185,7 +3190,7 @@ HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAudit
                 if (current) masks.push_back(Shape::circle(via.position_um, r));
             }
             row.offending_nets.assign(nets.begin(), nets.end());
-            if (current) compare_pour_sections(pcb, zone, masks, options, row);
+            if (current) compare_pour_sections(pcb, zone, masks, options, dc, row);
         }
     }
     return report;

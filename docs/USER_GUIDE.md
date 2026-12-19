@@ -659,6 +659,10 @@ The DC solver uses the same grid and the same zone outline for both cases. It ke
 the other fills and parallel paths. It subtracts foreign copper from that zone layer
 in the second case. The model uses arc chords for this step. It excludes clearance
 gaps and does not simulate a KiCad refill. Use these numbers as estimates.
+If a centre line cuts the pour, the audit requests a cell size at most one third
+of the narrowest crossing width. Both cases use that grid. A small width on a
+large board can exceed the solver's cell limit. In that case the audit reports
+an error for the path.
 Zero means the grid has no connected path. If a value is null, read `error`.
 An empty list means no current was specified for that net.
 
