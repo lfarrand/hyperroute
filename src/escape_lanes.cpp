@@ -2266,7 +2266,7 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
                 std::none_of(n.pads.begin(), n.pads.end(),
                              [&](int pi) { return parts.count(board.pads[static_cast<std::size_t>(pi)].ref) > 0; }))
                 continue;
-            if (named(opt_with_margin.skip_nets, n.name)) continue;
+            if (named(opt_with_margin.protected_nets, n.name) || named(opt_with_margin.skip_nets, n.name)) continue;
             net_ok[ni] = 1;
         }
     }

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "fixtures.hpp"
+#include "obstacles.hpp"
 #include "route_checks.hpp"
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
@@ -546,6 +547,13 @@ TEST_CASE("escape lanes: reject sparse BGA and connector plans together", "[esca
     spec.swap_bus_pairs = false;
     std::string connector = "J1";
     bool shared = true;
+    bool protect_link = false;
+    SECTION("A protected net cannot cancel guides") { protect_link = true; }
+    SECTION("A protected net cannot cancel connector lanes after BGA rollback") {
+        protect_link = true;
+        spec.pitch_um = 501;
+        connector = "Z1";
+    }
     SECTION("The connector comes before a sparse set of guides") { connector = "A1"; }
     SECTION("The connector and BGA have separate nets") { shared = false; }
     SECTION("The connector comes after a rejected fixed pattern") {
@@ -570,6 +578,28 @@ TEST_CASE("escape lanes: reject sparse BGA and connector plans together", "[esca
     opt.grid_um = 50;
     opt.threads = 1;
     opt.escape_lanes = true;
+    if (protect_link) {
+        // Keep N17 as the only common net. A protected net must not join the two regions.
+        const auto link = std::find_if(connector_nets.begin(), connector_nets.end(),
+                                       [&](int net) { return b.nets.at(net).name == "N17"; });
+        REQUIRE(link != connector_nets.end());
+        for (auto& pad : b.pads)
+            if (pad.ref == "U1" && connector_nets.count(pad.net) && pad.net != *link) pad.ref = "TP_" + pad.pin;
+        REQUIRE(plan_directional_escape_lanes(b, opt).lanes.empty());
+
+        opt.protected_nets.push_back("N17");
+        std::vector<uint8_t> mask(b.nets.size(), 1);
+        mask.at(*link) = 0;
+        const auto masked = detail::plan_directional_escape_lanes_raw(b, detail::with_margin(opt), {}, {}, &mask);
+        const auto standalone = plan_directional_escape_lanes(b, opt);
+        REQUIRE_FALSE(masked.lanes.empty());
+        REQUIRE(standalone.lanes.size() == masked.lanes.size());
+        for (std::size_t i = 0; i < standalone.lanes.size(); ++i) {
+            CHECK(standalone.lanes[i].net != *link);
+            CHECK(standalone.lanes[i].pad_index == masked.lanes[i].pad_index);
+        }
+        return;
+    }
     const auto plan = plan_directional_escape_lanes(b, opt);
     REQUIRE(plan.report.regions_bga == 1);
     REQUIRE(plan.report.regions_connector == 1);
