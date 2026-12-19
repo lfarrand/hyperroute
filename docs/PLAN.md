@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1193,7 +1193,7 @@ item's work can be done on a cloud machine.
 | 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | Router clean-up, SES, connectivity, tests | 50, 52, 86 | done 2026-12-17 |
 | 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | done 2026-12-17 |
 | 174 | Run native stages from a saved routing plan | CI, PC | routing_plan, CLI, pair routing, matching, audit | 57, 60, 69, 71, 72 | open |
-| 175 | Check inferred regions against labels and draw the floorplan | CI, PC | region_infer, placer, CLI, fixtures | 47 | open |
+| 175 | Check inferred regions against labels and draw the floorplan | CI, PC | region_infer, placer, CLI, fixtures | 47 | in progress |
 | 176 | Qualify the part-data cache in real runs | CI, PC | part_data, part_data_fetch, CLI, placement | 43, 91 | open |
 | 177 | Check inferred branch currents against independent loads | PC, Lee | current_infer, current reports, private corpus | 5, 44, 176 | open |
 | 178 | Score missing and full placement on all eight demos | PC | placement_eval, placer, KiCad round trip | 46, 61, 89, 175 | open |
@@ -1231,7 +1231,7 @@ than a wave has items, take them in the order the wave lists them.
 4. **Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups, audited from PRs #1–#252):**
    **92** follows 7 and **93** follows 17. Continue **94** with the lane losses on OrangeCrab
    and Glasgow. **95** follows 81. Continue **96** with solver verification and platform tests.
-   Wait for independent labels from 175 before calibrating motor channels.
+   Use only the calibration labels from 175 for motor channels. Independent motor verification is still due.
 5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
    **98** (check the lost signal and power counts after refill), **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **106**, **107**, **108**,
    **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93
@@ -1258,7 +1258,8 @@ than a wave has items, take them in the order the wave lists them.
    153. Item 170 follows 158 and 159. Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
     **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**.
-    Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176.
+    Start 174, 176, 180 and 181 independently. Continue 175 with the full placement loop check.
+    Item 177 needs 5 and 176.
     Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174.
     Item 183 uses the current pad ledger from 127.
 
@@ -1383,7 +1384,7 @@ flowchart LR
   end
   subgraph followups [Lane: PR follow-ups]
     i174["174 Native plan stages"]
-    i175["175 Region labels and SVG"]
+    i175["175 Region labels and SVG (in progress)"]
     i176["176 Part cache validation"]
     i177["177 Independent branch currents"]
     i178["178 Placement on eight demos"]
@@ -9794,11 +9795,22 @@ a missing refill backend and a replay at one and many threads. Check copper and 
 
 ### 175. Check inferred regions against labels and draw the floorplan
 
-**Status:** open
+**Status:** in progress
+
+**19 December 2026.** [Independent circuit labels](../bench/region_labels/README.md)
+were fixed at `a9afbf87` before the comparison. [All disagreements](../bench/region_labels/results.md)
+are listed by board. The verification set matched 49 of 66 labelled parts (74.2%).
+This is below 90%. Five package or connection tests have no independent part label.
+The six motor channels on `splitflap_driver` are for calibration only.
+No thresholds changed. Use another motor design to verify any calibration.
+
+The SVG and region JSON matched on repeat exports for 29 boards and a fixture with no
+electrical evidence. The offline test kept the same assignments, weights and placements.
+The full place-route loop comparison with the preview on and off still needs a routing slot.
 
 **Why.** [#236](https://github.com/lfarrand/hyperroute/pull/236) left the labelled comparison
 and SVG for a second PR. `src/place_route_loop.cpp` now calls `discover_functional_regions`.
-The region code supplies classification and rules, but the preview and comparison are still due.
+The preview must show the assignments that supply placement rules.
 
 **Do.** Freeze independent part, region and net labels before tuning. Include the demos and KRT
 boards, mixed motor channels and a board with no classification evidence. Report ambiguous and unclassified
