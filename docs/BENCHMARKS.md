@@ -427,6 +427,9 @@ Where the time goes is in [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Item 134, variant matrix and sealed evaluation
 
+Use [the matrix tool](../tools/variant_matrix.py). The [saved screen and commands](../bench/sweeps/2026-12-19_item134-variant-matrix/README.md)
+cover two alternatives. The full matrix remains open.
+
 Use only the eight KiCad demos and the 21 KRT boards for development. Count each
 board once. Keep all four `fb_t2q_*` cases in one group in every split. Do not
 inspect the 17 held-out boards, their features or their results during development.

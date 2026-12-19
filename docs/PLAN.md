@@ -8992,6 +8992,8 @@ Test a segment whose midpoint move creates a short but whose endpoint move clear
 
 **Status:** open
 
+**Development screen (2026-12-19).** The [saved comparison](../bench/sweeps/2026-12-19_item134-variant-matrix/README.md) covers 29 boards with the default, rollback and pruning. The oracle gives 6,755 clean connections, 20 above the control and eight above pruning. The control and options used different builds. Keep item 135 pending. Run all six options on one build, including parallel A* on all KRT boards, and file the full matrix. Use the [sealed evaluation protocol](BENCHMARKS.md#item-134-variant-matrix-and-sealed-evaluation). No held-out run took place.
+
 **PR review (2026-12-17).** Include `--parallel-astar` on all 21 KRT boards alongside the eight demos before considering promotion (#258). Treat the earlier four-board study as a screen. For soft keep-away, use targeted partner fixtures from #264 as well. None of the default 29 cases exercises the race.
 
 **Why.** Several opt-in variants have measured gains and losses that differ by board: `--portfolio N` (`+40` clean connections over 11 boards), `--pass-rollback` (`+7` on one board, `0/29` regressions), `--prune-unroutable` (`+12` net, `-8` on `orangecrab_ext_pll`), `--parallel-astar`, `--global-route`. No table says which variant is best on which board, nor what a choice of the best variant per board would gain, which is the most any selector could gain. [REPORT-09](research/parallel-deep-research-2026-12-16/REPORT-09-auto-configuration-learning.md) puts that table first and a sealed hold-out second, so that a choice is not fitted to the 29 boards. Item 54's 17-board held-out corpus (`bench/corpus/heldout/`) exists and no rule says when it may be run.
