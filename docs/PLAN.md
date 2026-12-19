@@ -7612,7 +7612,12 @@ the census/prototype is recorded cleanly as **NO-GO** with exclusive PC evidence
 The [synthetic Phase 2 screen](../bench/sweeps/2026-12-17_gpu2-synthetic/README.md) used the RX 9070 XT with `KR_GPU2_SCREEN=ON`.
 The CPU checked every HIP score. Copper and layer assignments matched at 1 and 16 threads with and without HIP.
 KiCad 10.0.9 found zero new errors and zero opens on each 300-net board.
-The 5,000-net carrier passed all 10,000 escape checks and all layer assignments. Its exits still need connections between arrays.
+The 5,000-net carrier passed all 10,000 escape checks and all layer assignments. That test stopped at the exits.
+
+**Progress (2026-12-19, Step `GPU2`).** The [CPU test](../bench/sweeps/2026-12-19_gpu2-connections/README.md) connected all 5,000 nets on the same synthetic carrier.
+The test sets the exit side and signal layer for each group of balls. The layer assignment check stays separate.
+The copper hashes matched at 1 and 16 threads. KiCad 10.0.9 found zero new errors and zero opens.
+The connected carrier still needs the HIP comparison on the RX 9070 XT.
 
 The production router does not call these kernels. The full routing comparison needs exclusive Step M2 tests.
 The real carriers still need item 5 (`W4`). The screen gives no speed result or go/no-go decision.
