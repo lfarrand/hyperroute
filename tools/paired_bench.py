@@ -583,15 +583,37 @@ def canonicalize_arm_result(arm_record):
 
 def compare_pair_arms(board_name, arm_names, canonical_arms):
     """Deterministic comparison across all arms of a completed board pair."""
-    failed = [a for a in arm_names if canonical_arms[a].get("status") != "ok"]
+    counts = dict(attempts=0, successes=0, valid_results=0, clean_refusals=0,
+                  crashes=0, skipped_checks=0, missing_exports=0, errors=0)
+    failed = []
+    for name in arm_names:
+        arm = canonical_arms[name]
+        status, rc = arm.get("status"), arm.get("returncode")
+        counts["attempts"] += status != "skipped"
+        counts["successes"] += rc == 0
+        if status == "skipped":
+            outcome = "skipped_checks"
+        elif status == "crash" or _is_signal_exit(rc):
+            outcome = "crashes"
+        elif status == "refused" and not arm.get("session_sha256"):
+            outcome = "clean_refusals"
+        elif status == "missing_export" or (rc in (0, 2) and not arm.get("session_sha256")):
+            outcome = "missing_exports"
+        elif status == "ok" and arm.get("session_sha256") and rc in (None, 0, 2):
+            outcome = "valid_results"
+        else:
+            outcome = "errors"
+        counts[outcome] += 1
+        if outcome != "valid_results":
+            failed.append(name)
     hashes = {canonical_arms[a].get("session_sha256") for a in arm_names if canonical_arms[a].get("session_sha256")}
     exps = {canonical_arms[a].get("expansions") for a in arm_names}
     routed = {canonical_arms[a].get("connections_routed") for a in arm_names}
     sessions_match = not failed and len(hashes) == 1 and all(
         canonical_arms[a].get("session_sha256") is not None for a in arm_names
     )
-    expansions_match = not failed and len(exps) <= 1
-    routed_match = not failed and len(routed) <= 1
+    expansions_match = not failed and len(exps) == 1 and None not in exps
+    routed_match = not failed and len(routed) == 1 and None not in routed
     differences = []
     if failed:
         differences.append(f"{board_name}: failed arms: {', '.join(failed)}")
@@ -603,7 +625,9 @@ def compare_pair_arms(board_name, arm_names, canonical_arms):
         if len(arm_names) >= 2 and not routed_match:
             differences.append(f"{board_name}: arm routed counts differ")
     return {
-        "all_ok": not failed,
+        "all_ok": bool(arm_names) and not failed,
+        "counts": counts,
+        "verified_match": len(arm_names) >= 2 and sessions_match and expansions_match and routed_match,
         "failed_arms": failed,
         "sessions_match": sessions_match,
         "expansions_match": expansions_match,
@@ -1044,9 +1068,11 @@ def _default_arm_runner(
     try:
         with open(rep_path, encoding="utf-8") as f:
             rep = json.load(f)
+        if not kr.session_usable(ses_path) or not isinstance(rep, dict):
+            raise ValueError("empty session or invalid report")
         ses_digest = ab_bench.session_hash(ses_path)
     except (OSError, ValueError) as e:
-        record["status"] = "error"
+        record["status"] = "error" if kr.session_usable(ses_path) and os.path.isfile(rep_path) else "missing_export"
         record["error"] = f"missing or invalid output: {e}"
         return record, artifacts
     record["router_seconds"] = rep.get("seconds")

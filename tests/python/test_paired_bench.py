@@ -420,6 +420,29 @@ class TestKeyInputsAndDiffs(unittest.TestCase):
         mystery["extra"] = 123
         self.assertEqual(pb.diff_key_specs(base_spec, mystery), ["pair_key_spec changed"])
 
+    def test_failed_or_missing_exports_never_verify_a_pair(self):
+        for status, rc, digest, key in [
+            ("ok", 0, None, "missing_exports"),
+            ("error", 1, None, "errors"),
+            ("crash", -11, None, "crashes"),
+            ("refused", 2, None, "clean_refusals"),
+            ("skipped", None, None, "skipped_checks"),
+        ]:
+            with self.subTest(status=status):
+                arms = {a: {"status": status, "returncode": rc, "session_sha256": digest}
+                        for a in ("base", "cand")}
+                result = pb.compare_pair_arms("b", list(arms), arms)
+                self.assertFalse(result["all_ok"])
+                self.assertFalse(result["verified_match"])
+                self.assertFalse(result["sessions_match"])
+                self.assertFalse(result["expansions_match"])
+                self.assertFalse(result["routed_match"])
+                counts = result["counts"]
+                self.assertEqual(counts["attempts"], 0 if status == "skipped" else 2)
+                self.assertEqual(counts["successes"], 2 if rc == 0 else 0)
+                self.assertEqual(counts["valid_results"], 0)
+                self.assertEqual(counts[key], 2)
+
     def test_compare_pair_arms_flags_none_vs_value(self):
         arms = {
             "base": {"status": "ok", "session_sha256": "aaa", "expansions": 100, "connections_routed": 5},
@@ -1119,7 +1142,10 @@ class TestDefaultRunnersCollectionAndCLI(unittest.TestCase):
 
         # Missing/invalid report JSON
         rec_bad, _ = pb._default_arm_runner(board_info, arm_cfg, work, vm, process_runner=lambda c, t: (0, 0.1, 0.0, ""))
-        self.assertEqual(rec_bad["status"], "error")
+        self.assertEqual(rec_bad["status"], "missing_export")
+        result = pb.compare_pair_arms("a", ["a", "b"], {"a": rec_bad, "b": rec_bad})
+        self.assertEqual(result["counts"]["missing_exports"], 2)
+        self.assertFalse(result["verified_match"])
         self.assertIn("missing or invalid output", rec_bad["error"])
 
         # DRC mode requires .kicad_pcb
