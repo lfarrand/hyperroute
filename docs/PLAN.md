@@ -8978,6 +8978,10 @@ Test a segment whose midpoint move creates a short but whose endpoint move clear
 
 **Status:** open
 
+**19 December 2026.** The [external adapters](OTHER_ROUTERS.md#external-suites-item-133) have offline scoring tests.
+The D3 test lists select 119 boards from the 679 source designs. The D3 time limit is local.
+The pinned runs, both results for each set and the item 127 causes remain open.
+
 **Why.** Every comparison so far is on our own 29 boards. Three public suites exist ([REPORT-03](research/parallel-deep-research-2026-12-16/REPORT-03-autorouter-landscape.md), [REPORT-06](research/parallel-deep-research-2026-12-16/REPORT-06-large-public-boards.md); existence checked, figures reported): [Koppar `autorouter-bench`](https://github.com/Koppar-AI/autorouter-bench) (eight pinned boards and a 25-board set, KiCad as referee, a 1,200 s cap), [`pcb-corpus`](https://github.com/punkfab/pcb-corpus) (235 boards of one to four layers) and [PCBWorld-Bench](https://github.com/LGAI-Research/PCBWorld) (679 boards; item 54's decision record already holds its scoring rule; its engine is GPL-3.0, so it runs out of process only).
 
 **Do.**

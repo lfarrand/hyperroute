@@ -26,20 +26,66 @@ The two result columns are empty until we run the pinned inputs. A dash means no
 | [Koppar](https://github.com/Koppar-AI/autorouter-bench/tree/ac4b16dadfe6750e19af892acbb10242c1d2c8e9) placement | 8 | 1,200 s | - | - |
 | Koppar zap25 placement | 25 | 1,200 s | - | - |
 | [pcb-corpus](https://github.com/punkfab/pcb-corpus/tree/1e999b4eefd5fdfcc90dc376d2882390245a8e0d) full manifest | 235 | 600 s | - | - |
-| [PCBWorld](https://github.com/LGAI-Research/PCBWorld/tree/30e94e84fbd2871489ec13ff98139726f68aa67b) D3 test, easy / medium / hard | 99 / 10 / 10 | local limit required | - | - |
+| [PCBWorld](https://github.com/LGAI-Research/PCBWorld/tree/b3d62f5c37e7528670d112e03d9a90029f23f4f3) D3 test, easy / medium / hard | 99 / 10 / 10 | local limit required | - | - |
 
 - Koppar removes pours. It counts the increase in each error type from the human board.
   A pass needs all connections and no increase in any type. The MIT licence covers the code only.
   Each manifest gives the source and licence for each board.
 - pcb-corpus keeps pours. Use the timeout from its baseline script. The 30 s TraceMaker example
   has a separate router budget. Each board keeps its source licence. See its SOURCE.json and licence file.
-- PCBWorld has 679 source boards. The split file lists 677 eligible boards and 119 test boards.
+- PCBWorld has 679 source boards. The split file lists 678 eligible boards and 119 test boards.
   Use the test lists as written. The public protocol does not set a common router time limit.
   The benchmark code uses BSD-3-Clause. The separate GPLv3 engine stays out of process.
   Check each PCBench design's terms before use. No permission to redistribute boards is implied.
 - For pcb-corpus and PCBWorld, a clean pass needs all connections and zero error-level violations.
   For HyperRoute, compare error identities with the stripped board. Count repeated identities separately.
   A new error can replace an old error of the same type. The identity check detects that change.
+
+### Run a set
+
+Use a new scratch directory outside the repository for each set. Check the source terms first.
+The adapter downloads source archives by commit. For Koppar and D3, it runs the pinned
+preparation scripts in that directory. Koppar checks its board downloads against its checksums.
+D3 uses [PCBench](https://github.com/PCBench/PCBench/tree/dec3be75cbdef74787625f9043c7391cd473bb64)
+and the two KiCad 10 patches from Koppar. The adapter selects all three D3 test lists.
+It puts the refill helper in the scratch tree. It does not load the GPL engine or a model.
+
+Use KiCad 10.0.9 on PATH. Set the paths for this example in PowerShell.
+Use one command at a time in the assigned router slot. Use a separate directory for each replay.
+
+```powershell
+$router = 'D:/build/Release/hyperroute.exe'
+$py = 'C:/Program Files/KiCad/10.0/bin/python.exe'
+python tools/external_bench.py koppar --scratch D:/ext/k8 --router $router --kicad-python $py
+python tools/external_bench.py zap25 --scratch D:/ext/k25 --router $router --kicad-python $py
+python tools/external_bench.py pcb-corpus --scratch D:/ext/corpus --router $router
+python tools/external_bench.py pcbworld --scratch D:/ext/d3 --router $router --kicad-python $py --cap 1200
+```
+
+The D3 example uses a local 1,200 s limit. Each limit covers the router process only.
+The pcb-corpus reference script limits its entire tool command. Do not compare times.
+The adapter uses the SWIG-free harness for DSN export and session import.
+It applies the project rules and leaves pour nets to the pours when it keeps them.
+Koppar and D3 use KiCad Python in separate processes for preparation and scoring.
+
+| Set | Connection score | DRC score |
+|---|---|---|
+| Koppar and zap25 | Percentage of the stripped ratsnest removed, all pads | Sum of positive error count changes by type after refill |
+| pcb-corpus | Fraction closed, with a lower bound of zero. Count the supplied unfilled input and the refilled output | Total errors. Use `clean_reference` to select the 77 clean designs |
+| PCBWorld D3 | On each net count connected groups that contain pads. Divide the total decrease by the initial number of groups minus the number of nets | Total errors for clean pass. Exclude the warnings used in the training reward |
+| HyperRoute | Connections between on-board pads only | New error identities, by type and item UUID or description |
+
+D3 uses one deterministic attempt. KiCad 10.0.9 differs from PCBWorld's KiCad 9.0.8.
+Treat the result as a local check of the clean-pass rule. It cannot reproduce the paper's
+checker or its potential reward. KiCad can truncate long DRC lists. Check saturated
+reports before you publish any counts.
+
+The adapter writes `results.json` in the scratch directory. Keep failures in the denominator.
+An exit code of 1 can indicate unscored boards. Check the errors and keep the numbered
+scratch folders for diagnosis. A partial file does not qualify as a run.
+Copy only the final JSON and a run note into a new directory under `bench/sweeps/`.
+Record the HyperRoute commit, replay command, limits, checker versions and item 127 causes.
+Keep the boards, licences and working files together outside the repository.
 
 ## The alternatives
 
