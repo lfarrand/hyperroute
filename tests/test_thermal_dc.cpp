@@ -1162,3 +1162,32 @@ TEST_CASE("The final coupled field must satisfy both temperature limits", "[ther
     REQUIRE(heat.ok);
     CHECK(heat.final_coupling_delta_c == 0);
 }
+
+namespace {
+ThermalDcBoard square_plate() {
+    ThermalDcBoard board;
+    board.domain_um = {0, 0, 100000, 100000};
+    board.stackup = ThermalDcStackup::make_uniform(1, 35.0, 1600.0);
+    board.heat_sources.push_back({"plate", 0, board.domain_um, 2.0});
+    return board;
+}
+}  // namespace
+
+TEST_CASE("The default plate loses 1 W from each face at a rise of 10 K", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    const auto baseline = solve_coupled_thermal_dc(board, opt);
+    REQUIRE(baseline.ok);
+    CHECK(baseline.max_rise_c == Approx(10.0));
+    CHECK(baseline.thermal_result.q_conv_top_w == Approx(1.0));
+    CHECK(baseline.thermal_result.q_conv_bot_w == Approx(1.0));
+    CHECK(baseline.to_json().find("surface_loss") == std::string::npos);
+
+    board.materials.film_coeff_top_w_m2k = 10;
+    board.materials.film_coeff_bot_w_m2k = 10;
+    const auto fixed = solve_coupled_thermal_dc(board, opt);
+    REQUIRE(fixed.ok);
+    CHECK(fixed.thermal_result.cell_temp_c == baseline.thermal_result.cell_temp_c);
+    CHECK(fixed.to_json() == baseline.to_json());
+}
