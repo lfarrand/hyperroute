@@ -9,7 +9,7 @@
 #include <regex>
 #include <sstream>
 
-#include "../src/strict_json.hpp"
+#include "strict_json.hpp"
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
 #include "kr/current_infer.hpp"
@@ -2184,4 +2184,73 @@ TEST_CASE("cli: a clean preflight leaves normal routing unchanged", "[cli][item1
     CHECK(read_file(input) == check_board);
     REQUIRE(cli(route_args).code == kExitOk);
     CHECK(read_file(output) == before);
+}
+
+TEST_CASE("cli: input errors identify the revision and leave no session", "[cli][item104]") {
+    TempDir d;
+    const auto report = d.file("error.json", "old report");
+    const auto session = d.at("new.ses");
+    const auto input = d.at("bad.dsn");
+    const std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+    REQUIRE(cli(args).code == kExitError);
+    const auto missing = check_json(read_file(report)).obj_val;
+    CHECK(missing.at("code").str_val == "input.read");
+    CHECK(missing.at("input_revision").kind == detail::JsonValue::Kind::Null);
+    d.file("bad.dsn", "(");
+    REQUIRE(cli(args).code == kExitError);
+    const auto bad = check_json(read_file(report)).obj_val;
+    CHECK(bad.at("code").str_val == "input.invalid");
+    CHECK(bad.at("object").str_val == input);
+    CHECK_FALSE(bad.at("input_revision").str_val.empty());
+    CHECK(bad.at("completed_outputs").arr_val.empty());
+    CHECK_FALSE(fs::exists(session));
+    d.file("bad.dsn", "(broken");
+    REQUIRE(cli(args).code == kExitError);
+    CHECK(check_json(read_file(report)).obj_val.at("input_revision").str_val != bad.at("input_revision").str_val);
+
+    const auto broken = d.file("broken.kicad_pcb", "(");
+    REQUIRE(cli({"--preflight", "--input", broken, "--report", report}).code == kExitError);
+    CHECK(check_json(read_file(report)).obj_val.at("code").str_val == "input.invalid");
+    CHECK(cli({"--preflight", "--input", broken, "--self-check"}).code == kExitUsage);
+    CHECK(cli({"--preflight", "--preflight", "--input", broken}).code == kExitUsage);
+}
+
+TEST_CASE("cli: report only the files that finished before a write failed", "[cli][item104]") {
+    TempDir d;
+    const auto input = d.file("a.dsn", good_dsn());
+    const auto board = d.file("a.kicad_pcb", check_board);
+    const auto report = d.at("error.json");
+    const auto output = d.at("a.ses");
+    const auto blocked = d.at("absent/out.kicad_pcb");
+    const auto r = cli({"--input", input, "--output", output, "--pcb-in", board,
+                        "--pcb-out", blocked, "--report", report});
+    INFO(r.err);
+    REQUIRE(r.code == kExitError);
+    const auto doc = check_json(read_file(report)).obj_val;
+    CHECK_FALSE(doc.at("ok").bool_val);
+    CHECK(doc.at("code").str_val == "output.write");
+    CHECK(doc.at("object").str_val == blocked);
+    REQUIRE(doc.at("completed_outputs").arr_val.size() == 1);
+    CHECK(doc.at("completed_outputs").arr_val.front().str_val == output);
+    CHECK_FALSE(read_file(output).empty());
+    CHECK_FALSE(fs::exists(blocked));
+    CHECK(read_file(board) == check_board);
+}
+
+TEST_CASE("cli: resolve the via ring and collect independent companion faults", "[cli][item104]") {
+    TempDir d;
+    const auto board = d.file("a.kicad_pcb", check_board.substr(0, check_board.size() - 1) +
+        R"((via (at 4 4) (size 0.6) (drill 0.4) (layers "F.Cu" "B.Cu") (net 1))))");
+    const std::vector<std::string> args{"--input", board, "--preflight"};
+    d.file("a.kicad_pro", R"({"board":{"design_settings":{"rules":{"min_via_annular_width":0.1}}}})");
+    REQUIRE(cli(args).code == kExitOk);
+    d.file("a.kicad_pro", R"({"board":{"design_settings":{"rules":{"min_via_annular_width":0.11}}}})");
+    const auto small = cli(args);
+    REQUIRE(small.code == kExitError);
+    CHECK(check_json(small.out).obj_val.at("code").str_val == "preflight.annular");
+    d.file("a.kicad_pro", "{");
+    d.file("a.kicad_dru", "(rule");
+    const auto bad = cli(args);
+    REQUIRE(bad.code == kExitError);
+    CHECK(check_json(bad.out).obj_val.at("faults").arr_val.size() == 2);
 }

@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1122,7 +1122,7 @@ item's work can be done on a cloud machine.
 | 101 | Layout reuse from a reference board | VM, PC | placement_reuse, placement_io, CLI | 46 | done 2026-12-17 |
 | 102 | Placement intent audit with measured values | CI, VM | region_infer, board_audit, audit_report, tests | 47, 71 | open |
 | 103 | Connector edge and mating-face placement rules | VM | placer, placement_io, floorplan schema, tests | 46 | open |
-| 104 | Input pre-flight check with stable refusal codes | CI | CLI, kicad_pcb, placement_io, dru_rules, tests | 65, 67 | open |
+| 104 | Input pre-flight check with stable refusal codes | CI | CLI, kicad_pcb, placement_io, dru_rules, tests | 65, 67 | in progress |
 | 105 | Copperhead golden microboards as a third test corpus | CI | bench corpus, C++ and Python tests | | in progress |
 | 106 | Metamorphic degradation tests for post-route audits | CI | test_board_audit, test_audit_report | 71 | open |
 | 107 | IPC-D-356 pad oracle for native `.kicad_pcb` reader | VM | native_roundtrip_check, Python tests | 65 | open |
@@ -8490,7 +8490,14 @@ See the [evidence](../bench/sweeps/2026-12-17_item101-layout-reuse/README.md).
 
 ### 104. Input pre-flight check with stable refusal codes
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-19.** Use `--preflight --input board.kicad_pcb` for a read-only check. The
+[refusal codes](../README.md#check-the-board-before-routing) are shared with item 164.
+The check compares pad nets with the numeric board net table when present. It has no
+schematic input. A missing courtyard or a footprint without pads can be intentional.
+Check the refusal before you change the design. The unit tests compare the session bytes
+before and after the check. The independent routing comparison is still open.
 
 **Added 2026-12-16 (Sculta trawl, [SCULTA.md](research/tool-trawl-2026-12-16/SCULTA.md)).** Sculta writes one JSON object even when it fails. Here a failure is text on standard error, and exit code `1` is documented as "error (nothing written)". Writing `ok: false` with a stable code and a message to `--report` on a run-time error would let a calling tool read the reason. It changes that documented contract, and Lee agreed to it on 2026-12-16: with `--report`, a run-time error writes the report with `ok: false`, a stable code and a message; the exit code stays `1`; and the exit-code line of the usage text and of `README.md` changes in the same pull request to say that only the report is written.
 
