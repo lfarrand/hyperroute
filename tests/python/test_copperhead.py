@@ -328,6 +328,31 @@ class Intent(unittest.TestCase):
 
 
 class Routes(unittest.TestCase):
+    def test_native_session_replay(self):
+        """Check known copper independently of the router and its DSN pad shapes."""
+        try:
+            import pcbnew
+        except ModuleNotFoundError as error:
+            if os.environ.get("KR_REQUIRE_LIVE") == "1" or error.name != "pcbnew":
+                raise
+            self.skipTest("This Python interpreter has no pcbnew module")
+        self.assertRegex(pcbnew.GetBuildVersion(), r"^10\.0\.9(?:\D|$)")
+        sessions = ROOT / "bench/sweeps/2026-12-17_item105-copperhead"
+        for case, layers in ROUTES.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                pcb = copy_board(case, Path(tmp) / case)
+                board = pcbnew.LoadBoard(str(pcb))
+                rt.apply_session(pcbnew, board, str(sessions / case / "board.ses"))
+                self.assertTrue(pcbnew.SaveBoard(str(pcb), board))
+                result = verify(pcb)
+                self.assertEqual(result["board"][0], layers)
+                self.assertGreater(result["board"][1], 0)
+                self.assertEqual(result["violation"], [])
+                self.assertEqual(result["profile"], [])
+                self.assertEqual(result["placement"], [])
+                self.assertEqual({name: row[0] for name, row in result["net"].items()},
+                                 dict.fromkeys(pad_connections(case), 0))
+
     def test_round_trips(self):
         try:
             import pcbnew

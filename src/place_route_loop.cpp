@@ -17,6 +17,8 @@
 #include <utility>
 #include <vector>
 
+#include <stdexcept>
+
 #include "kr/via_spans.hpp"
 
 namespace kr {
@@ -929,14 +931,15 @@ std::vector<PlacementMove> extract_placement_moves(
     return moves;
 }
 
-Board build_router_board_from_kicad_pcb(
+static Board build_native_board(
     const KiCadPcb& pcb,
     const PlacementBoard& placement,
     const KiCadDesignRules* rules,
     double default_width_um,
     double default_clearance_um,
     double default_via_diameter_um,
-    double default_via_drill_um) {
+    double default_via_drill_um,
+    bool verify_import) {
     const ResolvedBoardDesignRules br = resolve_board_design_rules(
         rules, default_width_um, default_clearance_um, default_via_diameter_um, default_via_drill_um);
 
@@ -1122,12 +1125,22 @@ Board build_router_board_from_kicad_pcb(
             const auto nit = net_idx_map.find(kpad.net_name);
             pad.net = (nit != net_idx_map.end()) ? nit->second : -1;
 
-            const Shape world_yup = flip_shape_y(kpad.copper_shape_world());
-            for (const auto& ln : kpad.copper_layers) {
-                const auto lit = layer_idx_map.find(ln);
-                if (lit != layer_idx_map.end()) {
-                    pad.copper.push_back({lit->second, world_yup});
+            const auto add_copper = [&](const Shape& shape) {
+                const Shape world_yup = flip_shape_y(shape);
+                for (const auto& ln : kpad.copper_layers) {
+                    const auto lit = layer_idx_map.find(ln);
+                    if (lit != layer_idx_map.end()) pad.copper.push_back({lit->second, world_yup});
                 }
+            };
+            if (verify_import && kpad.pad_shape == "roundrect") {
+                const auto node = parse_kicad_sexpr(std::string_view(pcb.raw_text).substr(
+                    kpad.byte_start, kpad.byte_end - kpad.byte_start));
+                const auto shapes = pad_copper_shapes(kpad, &node);
+                if (shapes.empty())
+                    throw std::invalid_argument("Unsupported rounded pad " + pad.ref + "." + pad.pin);
+                for (const auto& shape : shapes) add_copper(shape);
+            } else {
+                add_copper(kpad.copper_shape_world());
             }
             if (pad.copper.empty()) continue;
 
@@ -1140,6 +1153,17 @@ Board build_router_board_from_kicad_pcb(
     }
 
     return board;
+}
+
+Board build_router_board_from_kicad_pcb(
+    const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules,
+    double width, double clearance, double diameter, double drill) {
+    return build_native_board(pcb, placement, rules, width, clearance, diameter, drill, false);
+}
+
+Board build_verifier_board_from_kicad_pcb(
+    const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules) {
+    return build_native_board(pcb, placement, rules, 250.0, 200.0, 600.0, 300.0, true);
 }
 
 ThermalDcBoard build_thermal_dc_board_from_routed(

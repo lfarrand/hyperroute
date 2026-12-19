@@ -177,10 +177,9 @@ TEST_CASE("Check the copper and placement of a native microboard", "[.microboard
     REQUIRE(pcb.arcs.empty());
     REQUIRE(pcb.zones.empty());
     const auto placement = extract_placement_board(pcb);
-    // For a session use the original router input. The placement adapter encloses each
-    // roundrect in a rectangle. A routed track can pass close to its rounded corner.
+    // Check native copper and the original DSN geometry independently.
     const char* dsn = std::getenv("KR_MICROBOARD_DSN");
-    auto board = dsn && *dsn ? read_dsn(read_file(dsn)) : build_router_board_from_kicad_pcb(pcb, placement, &rules);
+    auto board = dsn && *dsn ? read_dsn(read_file(dsn)) : build_verifier_board_from_kicad_pcb(pcb, placement, &rules);
     REQUIRE_FALSE(board.boundaries.empty());
     REQUIRE(board.fixed_wires.empty());
     REQUIRE(board.fixed_vias.empty());

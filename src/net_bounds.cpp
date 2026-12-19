@@ -139,7 +139,9 @@ bool has_xy(const KiCadSExpr& node, std::string_view field) {
     return xy && xy->size() >= 3;
 }
 
-std::vector<Shape> pad_shapes(const KiCadPad& p, const KiCadSExpr* node) {
+}  // namespace
+
+std::vector<Shape> pad_copper_shapes(const KiCadPad& p, const KiCadSExpr* node) {
     if (!valid(p.position_um) || !valid(p.drill_offset_um) || !std::isfinite(p.rotation_deg) ||
         !positive(p.size_um.x) || !positive(p.size_um.y) ||
         (p.pad_shape == "circle" && p.size_um.x != p.size_um.y) ||
@@ -170,6 +172,8 @@ std::vector<Shape> pad_shapes(const KiCadPad& p, const KiCadSExpr* node) {
             shapes.push_back(Shape::circle(center + rotate({dx, dy}, -p.rotation_deg), r));
     return shapes;
 }
+
+namespace {
 
 // Keep the original millimetres if the track has not changed. The conversion
 // to micrometres can map two adjacent widths to the same double.
@@ -222,7 +226,7 @@ std::string measure(const KiCadPcb& pcb, const std::string& name, const NetBound
             const auto& pad = fp.pads[i];
             if (pad.net_name != name) continue;
             const auto* pn = i < nodes.size() ? nodes[i] : nullptr;
-            auto shapes = pad_shapes(pad, pn);
+            auto shapes = pad_copper_shapes(pad, pn);
             const bool plated = pad.pad_type == "thru_hole";
             if (shapes.empty() || pad.copper_layers.empty() || (node && !has_xy(*node, "at")) ||
                 (!plated && (pad.copper_layers.size() != 1 || pad.drill_um != 0 ||
