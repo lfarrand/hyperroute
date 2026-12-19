@@ -49,6 +49,24 @@ The KiCad and pad-only open counts differ on four of the skipped designs. The re
 KiCad 10.0.9 imported all 29 saved E1 sessions. Their pad groups and scores matched the
 [original record](../bench/sweeps/2026-12-13_e1-net-pad-scoring/scores_29boards.json). The 13 accepts and 16 false refusals were unchanged.
 
+### SWIG-free replay
+
+The [SWIG-free results](../bench/sweeps/2026-12-19_item113-harness/swig-free.json) cover the same
+29 boards on Windows with KiCad CLI 10.0.9. The first four demos used saved snapshots from the
+initial check. That check stripped the copper directly and copied the project rules. For the
+other 25 boards, the self-test used `KR_NO_SWIG=1` and saved each pair of snapshots separately.
+The empty check used the stripped snapshot from each pair. No router ran.
+
+All 29 empty boards scored zero new connections out of 7,523. The designer check passed eight
+boards and skipped 21. Both tools reproduced each full JSON report byte for byte with `--rescore`.
+The file above gives the report hashes and the results for each board. Use the full reports
+as inputs to `--rescore`.
+
+One open count differed from the KiCad Python module. The CLI limits the DRC list to 499 entries.
+At this limit the reader counts open connections from the copper geometry.
+On `haasoscope_pro_max_test`, this gave 544 opens. The module gave 548.
+Both checks skipped this incomplete design. A geometric count cannot confirm the full KiCad count.
+
 ## Item 94, escape lanes (19 December 2026)
 
 The [29-board comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
