@@ -8197,10 +8197,17 @@ The new spatial index preserved the small fixture and the order of the exact che
 The optional empirical model reduced probe errors on two synthetic boards.
 Its largest error was 25.58 °C. Use a full solve to check temperature limits.
 
+**Partial result (2026-12-19, [PR #290](https://github.com/lfarrand/hyperroute/pull/290)).**
+The [solver tests](../bench/sweeps/2026-12-19_item96-solver-accuracy/README.md) check a local fine grid against an analytical strip.
+The peak and probe errors were below 0.002 °C. The solver now distributes heat by overlap area.
+An optional multigrid method groups cells by conductance. On a synthetic board with a cutout,
+both multigrid methods agreed with Jacobi within 0.000001 °C at each cell.
+MSVC and Clang on Windows gave identical field hashes for each method.
+
 **Open.** Item 175 must supply independent motor channel labels before calibration.
 Keep the verification set separate. The `splitflap_driver` check verifies repeatability only.
 No threshold changed. Separate phase profiles and speed checks need an exclusive PC.
-Local mesh refinement, the aggregation comparison and platform qualification remain open.
+Check local refinement on complex boards. Review the field hashes on Linux and macOS.
 
 **Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 3 and 11).** Two more ways to the same goal, both FYTA's statements and to be measured here: refine near the heat sources only, where FYTA's mesh study moved the rise by 0.4–1.8% against 0.03–0.07% elsewhere, in place of coarsening the whole board; and weigh an aggregation multigrid against the geometric one, which FYTA says copes with conductivities a thousand to one apart, as copper and laminate are.
 

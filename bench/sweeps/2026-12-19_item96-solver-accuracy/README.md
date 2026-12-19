@@ -1,0 +1,90 @@
+# Item 96. Check heat input and solver accuracy on 19 December 2026
+
+These tests use synthetic boards. All temperatures come from calculations.
+There was no hardware test. The PC was in use. These results give no speed comparison.
+
+The base was `345e854065459c87177bf5655d20284677697cb6`.
+The code was `0a0ad4b3e97e3cb0e1c825e0c86cd605b8c318c9`.
+The Windows Release build used MSVC 19.52.37032, Ninja and Catch2 3.7.1.
+The KiCad CLI and the KiCad Python module both reported 10.0.9.
+The tests call the C++ solver directly. They do not require KiCad.
+
+## Repeat the checks
+
+Run these commands from the build directory.
+
+```text
+tests\kr_tests.exe "[accuracy][item96]" -s -r compact --rng-seed 96
+tests\kr_tests.exe "[thermal_dc],[placer],[region_infer],[thermal_placement],[place_route_loop]" -r compact --rng-seed 96
+```
+
+The four accuracy tests passed 72 assertions. The wider set passed 2670 assertions in 62 tests.
+The three field hashes also passed with Clang 23.1.7 on Windows.
+Clang compiled `src/thermal_dc.cpp` at `-O1` with contraction off and LLVM coverage on.
+The other objects came from the MSVC build.
+The thermal, placement and region tests in the coverage run passed 2495 assertions in 52 tests.
+All 57 executable lines that changed in the solver had at least one hit.
+This count uses the intersection of LLVM LCOV line records and the added lines in
+`git diff -U0 345e8540 0a0ad4b3 -- src include`.
+
+## Heat input at a cell edge
+
+A 60 mW source covered parts of four cells. The areas were in the ratio 3 to 1 to 6 to 2.
+The test calculates each input from the local convection and the heat flow to the adjacent cells.
+
+| Grid | Previous input per cell (mW) | Corrected input per cell (mW) |
+| --- | --- | --- |
+| All four cells | 15, 15, 15, 15 | 15, 5, 30, 10 |
+| Last cell in a cutout | 20, 20, 20 | 18, 6, 36 |
+
+The solver distributes all the specified power over the area on the active grid.
+It rejects a positive load with no overlap or an invalid footprint.
+Previously, it could move an external source to the nearest cell of a rectangular board.
+The board mask still uses cell centres to classify cutouts.
+
+## Local refinement at the heater
+
+A 40 mm by 2 mm strip has insulated ends and a 20 mW heater on the first 2 mm.
+The laminate has a thickness of 1.635 mm and a conductivity of 0.8 W/(m K).
+Each face has a film coefficient of 10 W/(m² K).
+The analytical solution matches the temperature and heat flux at the end of the heater.
+The probe is at 1.5 mm. The values in the table are rises above ambient.
+
+| Grid | Cells | Peak (°C) | Probe (°C) | PCG iterations | Relative residual | Relative heat imbalance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Analytical | | 54.78161 | 51.41386 | | | |
+| 1 mm | 80 | 54.75094 | 51.76548 | 19 | 5.27e-11 | 1.61e-14 |
+| 0.25 mm, full strip | 1280 | 54.77969 | 51.41217 | 38 | 7.79e-11 | 2.71e-13 |
+| 0.25 mm, first 12 mm | 384 | 54.78128 | 51.41380 | 18 | 8.67e-11 | 1.21e-10 |
+
+The local solve uses the coarse temperature at 11.875 mm to set the last column.
+Both fine grids gave errors below 0.002 °C at the peak and probe.
+The local test requires the 80 coarse cells and the 384 local cells.
+The local solution does not change the coarse field. This test checks a single patch.
+It does not establish a general method to select the patch or control the error on a complex board.
+
+## Compare the preconditioners
+
+The test uses 49 by 33 cells at 250 µm. A cutout interrupts the copper near a 20 mW source.
+Two copper areas have a 500 µm gap. The ratio of copper to laminate conductivity is 1000 to 1.
+The reference is Jacobi PCG on the same grid. Each method uses a relative tolerance of 1e-10.
+The relative residual uses the norm of `b - Ax` divided by the norm of `b`.
+
+| Method | Levels | PCG iterations | Relative residual | Relative heat imbalance | Maximum difference from Jacobi (°C) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Geometric | 5 | 41 | 6.55e-11 | 8.68e-13 | 9.76e-12 |
+| Aggregation | 8 | 36 | 3.68e-11 | 7.75e-13 | 8.86e-12 |
+
+Both peaks were 18.04161 °C above ambient. The probe across the gap gave 3.11668 °C.
+The DC case uses a 45 by 9 copper sheet with 1 A input at 20 °C.
+Aggregation gave 2.40832 mΩ and 2.40832 mW in 23 iterations with a relative residual of 2.17e-11.
+The test compares both values with the sheet formula and checks cancellation and the iteration limit.
+
+The tests hash the bits of each double in grid order.
+The geometric temperature hash is `e7a6ea062e30d8b9`.
+The aggregation temperature and voltage hashes are `3524adcc6ed042c2` and `1f450c988c267699`.
+The same assertions run in the Windows, Linux and macOS build jobs.
+The two Windows compilers alone cannot qualify the other platforms.
+
+Keep Jacobi as the default. Check larger boards and separate phase profiles in an exclusive PC slot.
+Item 175 must supply independent labels before motor calibration. No threshold changed.
