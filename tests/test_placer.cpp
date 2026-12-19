@@ -1396,3 +1396,145 @@ TEST_CASE("Connector intent overrides a block target and never moves a locked so
     CHECK(bits(kept.angle_deg) == bits(fixed.angle_deg));
     CHECK(kept.side == fixed.side);
 }
+
+TEST_CASE("Block regions select all four edges and preserve the copper gap", "[placer][connector]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 30000, 20000);
+    auto part = make_two_pin_part("J3", 2000, 2000, "", "", {35000, 12000});
+    part.local_body_um = {-1000, -1000, 4000, 1000};
+    part.angle_deg = 270;
+    PlacerOptions opt;
+    opt.copper_to_edge_um = 423;
+    opt.allow_side_flip = true;
+    opt.mode = PlacerMode::Missing;
+    struct Case {
+        FloorplanBox region;
+        std::string edge;
+        int angle;
+    };
+    for (const Case& c : std::vector<Case>{
+             {{26000, 4000, 30000, 16000}, "right", 0},
+             {{4000, 16000, 26000, 20000}, "top", 90},
+             {{0, 4000, 4000, 16000}, "left", 180},
+             {{4000, 0, 26000, 4000}, "bottom", 270}}) {
+        FloorplanBlock block;
+        block.ref_globs = {"J*"};
+        block.name = "ports";
+        block.target_box_um = c.region;
+        FloorplanSpec fp;
+        fp.blocks.push_back(block);
+        for (auto side : {PlacerSide::Front, PlacerSide::Back}) {
+            CAPTURE(c.edge, side);
+            part.side = side;
+            board.parts = {part};
+            const auto result = place_board(board, fp, opt);
+            INFO(result.report.to_json());
+            REQUIRE(result.ok);
+            REQUIRE(result.report.connectors.size() == 1);
+            const auto& decision = result.report.connectors.front();
+            CHECK(decision.edge == c.edge);
+            CHECK(decision.reason == "target_box:ports");
+            CHECK(decision.rotation_reason == "outward");
+            const auto& p = result.board.parts.front();
+            CHECK(p.side == side);
+            CHECK(p.angle_deg == (c.angle + (side == PlacerSide::Back ? 180 : 0)) % 360);
+            const Vec2 pad = placer_part_pin_world(p, p.pins.back());
+            const double gap = std::min({pad.x, 30000 - pad.x, pad.y, 20000 - pad.y}) - 150;
+            CHECK(gap == Approx(673));
+            auto wrong = result.board;
+            wrong.parts.front().angle_deg += 90;
+            CHECK_FALSE(verify_placement_legality(wrong, fp, opt, &board).ok);
+        }
+    }
+}
+
+TEST_CASE("Connector exceptions and conflicting constraints", "[placer][connector]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 30000, 20000);
+    board.parts = {make_two_pin_part("J1", 2000, 2000, "", "", {12000, 10000})};
+    auto& p = board.parts.front();
+    p.angle_deg = 270;
+    p.local_courtyard_um.x1 = 3500;
+    FloorplanSpec fp;
+    PlacerOptions opt;
+    SECTION("Missing and Off preserve the original pose even with a stated edge") {
+        fp.connectors.push_back({"J1", "left", 0});
+        for (auto mode : {PlacerMode::Missing, PlacerMode::Off}) {
+            opt.mode = mode;
+            const auto r = place_board(board, fp, opt);
+            REQUIRE(r.ok);
+            CHECK(r.board.parts[0].pos_um.x == p.pos_um.x);
+            CHECK(r.board.parts[0].pos_um.y == p.pos_um.y);
+            CHECK(r.board.parts[0].angle_deg == p.angle_deg);
+            CHECK(r.report.connectors.empty());
+        }
+    }
+    SECTION("Vertical headers keep the angle and skip edge placement") {
+        p.footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_Vertical";
+        const auto r = place_board(board);
+        REQUIRE(r.ok);
+        CHECK(r.board.parts[0].angle_deg == p.angle_deg);
+        REQUIRE(r.report.connectors.size() == 1);
+        CHECK(r.report.connectors.front().edge.empty());
+        CHECK_THAT(r.report.to_json(), ContainsSubstring("vertical_header"));
+    }
+    SECTION("A button with a connector reference has no edge constraint") {
+        p.footprint = "Button_Switch_THT:SW_PUSH";
+        const auto r = place_board(board);
+        REQUIRE(r.ok);
+        CHECK(r.report.connectors.empty());
+        CHECK(r.board.parts[0].pos_um.x > 5000);
+    }
+    SECTION("Explicit angle wins over a detected mating face") {
+        fp.connectors.push_back({"J1", "bottom", 0});
+        const auto r = place_board(board, fp);
+        REQUIRE(r.ok);
+        CHECK(r.board.parts[0].angle_deg == 0);
+        CHECK(r.board.parts[0].pos_um.y == Approx(900));
+    }
+    SECTION("A full edge keepout does not permit a silent fallback") {
+        fp.connectors.push_back({"J1", "right", std::nullopt});
+        board.keepouts.push_back(PlacerKeepout::from_box("wall", {27000, 0, 30000, 20000}));
+        const auto r = place_board(board, fp);
+        CHECK_FALSE(r.ok);
+        CHECK(r.report.unplaced_parts == std::vector<std::string>{"J1"});
+    }
+    SECTION("An opt-out permits a central hard fence") {
+        FloorplanBlock b;
+        b.name = "center";
+        b.refs = {"J1"};
+        b.hard_fence_um = FloorplanBox{5000, 5000, 25000, 15000};
+        fp.blocks.push_back(b);
+        CHECK_FALSE(place_board(board, fp).ok);
+        fp.connectors.push_back({"J1", "none", std::nullopt});
+        const auto r = place_board(board, fp);
+        CHECK(r.ok);
+        CHECK(r.report.connectors.empty());
+    }
+    SECTION("The board center gives a deterministic edge when there is no region") {
+        const auto r = place_board(board);
+        REQUIRE(r.ok);
+        REQUIRE(r.report.connectors.size() == 1);
+        CHECK(r.report.connectors[0].reason == "board_center");
+        CHECK(r.report.connectors[0].edge == "top");
+    }
+}
+
+TEST_CASE("Floorplan connector rules reject invalid input", "[placer][connector]") {
+    FloorplanSpec fp;
+    for (const auto* invalid : {R"({})", R"([1])", R"([{"ref":"J1"}])",
+             R"([{"ref":"","edge":"top"}])", R"([{"ref":"J1","edge":"north"}])",
+             R"([{"ref":"J1","edge":"left","typo":1}])",
+             R"([{"ref":"J1","edge":"left","angle_deg":45}])",
+             R"([{"ref":"J1","edge":"left","angle_deg":360}])",
+             R"([{"ref":"J1","edge":"none","angle_deg":0}])",
+             R"([{"ref":"J1","edge":"left"},{"ref":"J1","edge":"top"}])"}) {
+        CAPTURE(invalid);
+        CHECK_FALSE(parse_floorplan_json(std::string(R"({"schema_version":1,"connectors":)") +
+                                         invalid + "}", fp));
+    }
+    PlacerBoard empty;
+    empty.outline_um = rect_outline(0, 0, 30000, 20000);
+    fp.connectors = {{"J9", "left", std::nullopt}};
+    CHECK_FALSE(check_floorplan_feasibility(empty, fp).ok);
+}

@@ -1149,3 +1149,49 @@ TEST_CASE("PlaceRouteLoop: placed and routed board exports clean KiCad PCB for l
         REQUIRE(ofs.good());
     }
 }
+
+TEST_CASE("KiCad fabrication outlines select the socket face on either side", "[connector]") {
+    TestPartDecl socket;
+    socket.ref = "J4";
+    socket.value = "USB_C";
+    socket.footprint = "Connector_USB:USB_C_Receptacle";
+    socket.angle_deg = 90;
+    socket.x_mm = 52;
+    socket.pad_w_mm = 1.0;
+    socket.pad_h_mm = 1.4;
+    for (const bool back : {false, true}) {
+        socket.layer = back ? "B.Cu" : "F.Cu";
+        auto text = make_kicad_board(40, 24, {{1, "+5V_PWR"}, {2, "GND"}}, {socket});
+        const auto pos = text.find("(fp_rect");
+        REQUIRE(pos != std::string::npos);
+        text.insert(pos, std::string("(fp_rect (start -2 -1) (end 5 1) (layer \"") +
+                             (back ? "B.Fab" : "F.Fab") + "\"))\n");
+        const auto pcb = read_kicad_pcb(text);
+        const auto input = extract_placement_board(pcb);
+        const auto board = build_placer_board_from_placement(input, pcb);
+        REQUIRE(board.parts.size() == 1);
+        FloorplanSpec fp;
+        fp.connectors.push_back({"J4", "left", std::nullopt});
+        PlacerOptions options;
+        options.mode = PlacerMode::Missing;
+        const auto placed = place_board(board, fp, options);
+        INFO(placed.report.to_json());
+        REQUIRE(placed.ok);
+        CHECK(placed.board.parts.front().angle_deg == 180);
+        CHECK(placed.board.parts.front().pos_um.x == Approx(2850));
+        const auto moves = extract_placement_moves(input, placed.board);
+        REQUIRE(moves.size() == 1);
+        const auto written = apply_placement_moves_to_pcb_text(text, moves);
+        REQUIRE(written.ok);
+        const auto output = extract_placement_board_from_text(written.pcb_text);
+        REQUIRE(check_placement_legality(output).legal);
+        REQUIRE(output.parts.front().pads.size() == 2);
+        CHECK(output.parts.front().pads.back().position_um.x == Approx(1250));
+
+        PlaceRouteLoopResult report;
+        report.rounds.emplace_back().connectors = placed.report.connectors;
+        const auto json = format_place_route_loop_json(report);
+        CHECK(json.find(R"("connectors":[{"ref":"J4","edge":"left","reason":"explicit")") !=
+              std::string::npos);
+    }
+}

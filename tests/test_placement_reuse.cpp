@@ -59,6 +59,15 @@ TEST_CASE("Reuse rejects an unsupported floorplan version even with empty lists"
     }
 }
 
+TEST_CASE("Reuse does not apply the connector rules for --place", "[reuse][connector]") {
+    FloorplanSpec fp;
+    fp.connectors.push_back({"J1", "left", std::nullopt});
+    const auto result = reuse_layout(reference(), target(), ReuseVariant::Keep, fp);
+    CHECK_FALSE(result.ok());
+    CHECK_THAT(result.error, ContainsSubstring("--place"));
+    CHECK(result.pcb_text.empty());
+}
+
 TEST_CASE("Revision boards keep KiCad 10 net names on the pads", "[reuse]") {
     using Nets = std::map<std::string, std::string>;
     auto check = [](const KiCadPcb& pcb, const Nets& expected) {

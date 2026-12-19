@@ -98,6 +98,10 @@ struct PlacerPart {
     std::vector<int> allowed_rotations_deg;
 
     std::vector<PlacerPin> pins;
+    std::string footprint;
+    std::string value;
+    Box local_body_um;  // Use the courtyard if there is no fabrication outline.
+    Box local_copper_um;  // Use the pin disks if there are no pad dimensions.
 };
 
 struct PlacerNet {
@@ -125,6 +129,7 @@ struct PlacerBoard {
     std::vector<PlacerKeepout> keepouts;
     std::vector<PlacerPart> parts;
     std::vector<PlacerNet> nets;
+    bool place_connectors = true;  // Layout reuse has its own pose policy.
 
     Box outline_bbox() const;
     bool has_valid_outline() const;
@@ -150,6 +155,7 @@ struct PlacerOptions {
     bool require_courtyard_in_outline = true;
     bool try_blocker_relocation = true;
     int max_blocker_relocations = 16;
+    double copper_to_edge_um = 500.0;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---
@@ -198,13 +204,20 @@ struct FloorplanAdjacency {
     double max_distance_um = 0.0;
 };
 
+struct FloorplanConnector {
+    std::string ref;
+    std::string edge;  // right, top, left, bottom, or none to disable automatic placement
+    std::optional<int> angle_deg;
+};
+
 struct FloorplanSpec {
     int schema_version = kPlacerFloorplanSchemaVersion;
     std::vector<FloorplanBlock> blocks;
     std::vector<FloorplanKeepAway> keep_away;
     std::vector<FloorplanAdjacency> adjacency;
+    std::vector<FloorplanConnector> connectors;
 
-    bool empty() const { return blocks.empty() && keep_away.empty() && adjacency.empty(); }
+    bool empty() const { return blocks.empty() && keep_away.empty() && adjacency.empty() && connectors.empty(); }
 };
 
 struct FloorplanDiagnostic {
@@ -327,6 +340,17 @@ struct PlacerCandidateSummary {
     PlacerRouteScore route_score;
 };
 
+struct ConnectorPlacement {
+    std::string ref;
+    std::string edge;
+    std::string reason;
+    std::string rotation_reason;
+    double angle_deg = 0.0;
+    double gap_um = 0.0;
+};
+
+std::string connector_placements_json(const std::vector<ConnectorPlacement>& decisions);
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -358,6 +382,7 @@ struct PlacerReport {
     PlacerLegalityReport legality;
     std::vector<PlacerBlockReport> blocks;
     std::vector<PlacerKeepAwayReport> keep_away;
+    std::vector<ConnectorPlacement> connectors;
     std::vector<PlacerCandidateSummary> candidates;
 
     std::string to_json() const;

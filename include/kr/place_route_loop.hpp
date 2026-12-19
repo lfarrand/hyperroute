@@ -180,6 +180,7 @@ struct PlaceRouteLoopUnmetRequirement {
 struct LoopRoundRecord {
     int round = 0;  // 1-based
     bool placement_ran = false;
+    std::vector<ConnectorPlacement> connectors;
     bool placement_legal = true;
     int placement_violations = 0;
     double hpwl_mm = 0.0;

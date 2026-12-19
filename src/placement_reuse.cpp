@@ -282,6 +282,7 @@ void apply_group_locks(PlacementBoard& board) {
 PlacerBoard target_board(const PlacementBoard& placement, const KiCadPcb& pcb,
                          const KiCadDesignRules* rules) {
     auto board = build_placer_board_from_placement(placement, pcb, rules);
+    board.place_connectors = false;
     // The adapter sets the net class clearance. The project minimum also applies.
     if (rules && rules->board_rules.min_clearance_um) {
         for (auto& net : board.nets) {
@@ -299,6 +300,10 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
     LayoutReuseResult result;
     result.variant = variant;
     if (!validate_floorplan(floorplan, &result.error)) return result;
+    if (!floorplan.connectors.empty()) {
+        result.error = "Connector rules require --place missing or --place all.";
+        return result;
+    }
     const auto old = extract_placement_board(reference);
     auto current = extract_placement_board(target);
     apply_group_locks(current);
