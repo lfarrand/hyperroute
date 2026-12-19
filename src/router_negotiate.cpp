@@ -2368,7 +2368,7 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
         joined_any[root] = 1;
         rep_joined[group_rep(root)] = 1;
     } else {
-        std::unordered_map<int, uint8_t> copper_nodes;
+        RouteMap<int, uint8_t> copper_nodes;
         for (const auto& c : st.conns)
             for (int nd : c.nodes) copper_nodes[nd] = 1;
         std::vector<uint8_t> rep_checked(np, 0);
@@ -3050,7 +3050,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
         log(ss.str());
         progress("negotiate", iter + 1, static_cast<int>(next.size()));
-        live_publish("negotiate", iter + 1, static_cast<int>(next.size()));
+        live_publish(res, "negotiate", iter + 1, static_cast<int>(next.size()));
         last_conflicts = next.size();
         long long pass_routed = total_routed();
         // Retain the best completed pass whenever cooperative cancellation (SIGINT/SIGTERM/--cancel-file),
@@ -3282,7 +3282,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         (void)check_live_stop();
     }
     check_maps();
-    live_publish("endgame");
+    live_publish(res, "endgame");
 
     // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
     // its way, which are then rerouted around it. Kept only if the board routes more
@@ -3300,7 +3300,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
             std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
             " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
-        live_publish("repair", round + 1);
+        live_publish(res, "repair", round + 1);
         if (gained > 0) maybe_checkpoint("repair", round + 1);
         if (check_live_stop() || gained == 0) break;
     }
@@ -3369,7 +3369,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 }
             }
             (void)check_live_stop();
-            live_publish("cleanup");
+            live_publish(res, "cleanup");
         }
     }
     if (opt_.via_renegotiate && !check_live_stop()) {

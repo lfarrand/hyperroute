@@ -95,6 +95,25 @@ namespace kr::grid_router {
 struct LiveRayTiles;
 #endif
 
+// Exercise different bucket layouts without changing net IDs, costs or input order.
+#ifdef KR_TEST_HASH_SALT
+template <typename Key>
+struct RouteHash {
+    std::size_t operator()(const Key& key) const noexcept {
+        auto h = static_cast<std::uint64_t>(std::hash<Key>{}(key));
+        h ^= KR_TEST_HASH_SALT * 0x9e3779b97f4a7c15ULL;
+        h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        return static_cast<std::size_t>(h ^ (h >> 27));
+    }
+};
+#else
+template <typename Key>
+using RouteHash = std::hash<Key>;
+#endif
+
+template <typename Key, typename Value>
+using RouteMap = std::unordered_map<Key, Value, RouteHash<Key>>;
+
 using detail::SpatialIndex;
 using detail::StaticItem;
 
@@ -2828,8 +2847,8 @@ private:
     mutable std::atomic<bool> cancelled_{false};
     mutable std::atomic<long long> last_cancel_poll_{0};
 
-    void live_publish(const std::string& phase, int pass = 0, int conflicts = 0, const RouteResult* exported = nullptr,
-                      bool done = false) const;
+    void live_publish(RouteResult& result, const std::string& phase, int pass = 0, int conflicts = 0,
+                      const RouteResult* exported = nullptr) const;
     void live_log(const std::string& s) const;
     bool live_stop_requested() const;
 

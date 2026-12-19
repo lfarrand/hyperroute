@@ -9147,6 +9147,12 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 **Status:** open
 
+**2026-12-19.** The [matrix](BENCHMARKS.md#route-identity) uses the small gate export.
+The six optional builds run separately from the required jobs. The offline tests compare
+saved fields and synthetic traces. Linux, Windows and macOS are unverified for both salts.
+Keep this item open until a run on `main` shows all eight boards and all six results.
+Check each session, the stage hashes and the stable diagnostics.
+
 **Updated 2026-12-17.** The [ordering checks](research/tool-trawl-2026-12-17/README.md) found that `comp_rep` iteration reaches `snap.airlines` in both live-view paths. An isolated replay of the final path changed the JSON order when only the hash bucket layout changed. The same lines remained present. No change to routed copper or SES was shown. Sort these records by stable net and endpoint keys. Preserve the rule in `include/kr/dru_rules.hpp` at report boundaries too.
 
 **Why.** CI's determinism step compares repeated runs and thread counts on one runner (`tools/determinism.py`). Whether the Linux, Windows and macOS builds write the same session for the same board is checked nowhere. Search costs are floating-point and the standard libraries differ, so a tie may break differently: that is a hypothesis, and one comparison on the PC (PR `#126`) found identical sessions between two compilers. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), fourth recommendation.

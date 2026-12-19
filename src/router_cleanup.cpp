@@ -97,8 +97,8 @@ bool GridRouter::next_return_pair(int net, const std::vector<std::array<int, 3>>
     const auto& conns = state_of(cx, net).conns;
     // Build O(N) occurrence counts lazily only if a candidate pair is actually encountered.
     bool built_counts = false;
-    std::unordered_map<int, int> total_uses;
-    std::unordered_map<int, int> conn_owner;  // cix if unique to cix, -1 if seen in >=2 conns
+    RouteMap<int, int> total_uses;
+    RouteMap<int, int> conn_owner;  // cix if unique to cix, -1 if seen in >=2 conns
     auto ensure_counts = [&]() {
         if (built_counts) return;
         built_counts = true;
@@ -375,7 +375,7 @@ bool GridRouter::split_without_conn(int net, int skip_ci, std::vector<int>& comp
         for (std::size_t k = 0; k < np; ++k)
             if (p.group[k] >= 0) unite(static_cast<int>(k), p.rep[k]);
     }
-    std::unordered_map<int, int> owner;
+    RouteMap<int, int> owner;
     auto touch = [&](int node, int elem) {
         auto [it, fresh] = owner.emplace(node, elem);
         if (!fresh) unite(it->second, elem);
@@ -517,7 +517,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
             for (std::size_t k = 0; k < np; ++k)
                 if (p.group[k] >= 0) unite(static_cast<int>(k), p.rep[k]);
         }
-        std::unordered_map<int, int> owner;
+        RouteMap<int, int> owner;
         auto touch = [&](int node, int elem) {
             auto [it, fresh] = owner.emplace(node, elem);
             if (!fresh) unite(it->second, elem);
@@ -590,13 +590,13 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
             return out;
         }
         // Build O(N) sibling-node & pad tables to locate interior junction cuts without O(N^2) scans.
-        std::unordered_map<int, uint8_t> sibling;
+        RouteMap<int, uint8_t> sibling;
         for (int c = 0; c < static_cast<int>(st.conns.size()); ++c) {
             if (c == ci) continue;
             for (int nd : st.conns[static_cast<std::size_t>(c)].nodes) sibling[nd] = 1;
         }
         const NetPlan& p = plans_[net];
-        std::unordered_map<int, int> pad_at;
+        RouteMap<int, int> pad_at;
         for (std::size_t k = 0; k < p.terms.size(); ++k)
             for (int nd : p.terms[k]) pad_at.emplace(nd, static_cast<int>(k));
         std::vector<std::size_t> cuts{0};
@@ -1595,10 +1595,10 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                 }
                 if (states_[n].conns.empty() || conflicts(n) > 0 || via_len(n).first == 0) continue;
                 const NetPlan& plan = plans_[n];
-                std::unordered_map<int, int> pad_at;
+                RouteMap<int, int> pad_at;
                 for (std::size_t pk = 0; pk < plan.terms.size(); ++pk)
                     for (int nd : plan.terms[pk]) pad_at.emplace(nd, static_cast<int>(pk));
-                std::unordered_map<int, int> tail_owner;
+                RouteMap<int, int> tail_owner;
                 auto rebuild_tail_owner = [&]() {
                     tail_owner.clear();
                     const auto& cs = states_[n].conns;

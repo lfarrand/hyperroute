@@ -1248,6 +1248,7 @@ TEST_CASE("live_view: order disconnected islands in setup and final snapshots", 
     REQUIRE(server.start(b, 0));
     RouterOptions opt;
     opt.live_view = &server;
+    opt.stage_hashes = true;
     std::string setup;
     opt.progress = [&](const Progress& p) {
         if (setup.empty() && p.phase == "negotiate") setup = server.state_json();
@@ -1257,6 +1258,10 @@ TEST_CASE("live_view: order disconnected islands in setup and final snapshots", 
     CHECK_FALSE(krtest::copper_connected(b, res, 0));
     const std::string expected = "\"airlines\":[[0,8000,5000,3000,5000],[0,11000,5000,3000,5000],"
                                  "[0,14000,5000,3000,5000]]";
+    REQUIRE(res.stage_hashes.size() >= 2);
+    CHECK(res.stage_hashes.front().stage == "escape");
+    CHECK(res.stage_hashes.back().stage == "done");
+    CHECK(res.stage_hashes.front().airlines == res.stage_hashes.back().airlines);
     CHECK_THAT(setup, ContainsSubstring(expected));
     CHECK_THAT(server.state_json(), ContainsSubstring(expected));
 }
@@ -1667,8 +1672,21 @@ TEST_CASE("live_view: CLI --live and --live-port options and byte-identical outp
         s2.stop();
     }
 
-    auto [c0, o0, e0] = run({"--input", dsn, "--output", ses_base, "--edge-clearance-um", "300"});
+    const std::string report = (d.path / "route.json").string();
+    auto [c0, o0, e0] = run({"--input", dsn, "--output", ses_base, "--edge-clearance-um", "300",
+                            "--report", report});
     REQUIRE(c0 == kExitOk);
+    CHECK(read_file(report).find("\"stage_hashes\"") == std::string::npos);
+
+    auto [code, out, err] = run({"--input", dsn, "--output", ses_eq, "--edge-clearance-um", "300",
+                                 "--stage-hashes", "--report", report});
+    REQUIRE(code == kExitOk);
+    CHECK(read_file(ses_eq) == read_file(ses_base));
+    const auto hashes = read_file(report);
+    CHECK_THAT(hashes, ContainsSubstring("\"stage_hashes\": ["));
+    for (const char* stage : {"escape", "negotiate", "endgame", "cleanup", "verify", "done"})
+        CHECK_THAT(hashes, ContainsSubstring(std::string("\"stage\": \"") + stage + "\""));
+    CHECK_THAT(hashes, ContainsSubstring("\"airlines\": \""));
 
     // Bare --live (no --live-port) uses ephemeral port 0 and produces byte-identical .ses.
     auto [c1, o1, e1] = run({"--input", dsn, "--output", ses_live, "--edge-clearance-um", "300", "--live"});

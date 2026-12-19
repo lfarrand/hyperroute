@@ -306,6 +306,7 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --stage-hashes         record copper and live airline hashes at each stage in --report
   --profile-budget       record the shared expansion pool and per-net admissions in --report
   --profile-residual     record endgame, clean-up decisions and existing replica costs in --report
   --profile-endgame      record the serial seeded and whole-net endgame attempts in --report
@@ -2353,6 +2354,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             opt.portfolio = static_cast<int>(v);
+        } else if (a == "--stage-hashes") {
+            opt.stage_hashes = true;
         } else if (a == "--profile-budget") {
             opt.profile_budget = true;
         } else if (a == "--profile-residual") {
@@ -4423,6 +4426,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"large_pages\": " << pages
           << ",\n  \"scratch_tiles\": " << scratch_tiles_json(res.scratch_tiles)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit);
+        if (opt.stage_hashes) {
+#ifdef KR_TEST_HASH_SALT
+            r << ",\n  \"test_hash_salt\": " << KR_TEST_HASH_SALT;
+#endif
+            r << ",\n  \"stage_hashes\": [";
+            bool first_stage = true;
+            for (const auto& h : res.stage_hashes) {
+                r << (first_stage ? "" : ", ") << "{\"stage\": " << json_str(h.stage)
+                  << ", \"pass\": " << h.pass << ", \"copper\": \"" << h.copper
+                  << "\", \"airlines\": \"" << h.airlines << "\"}";
+                first_stage = false;
+            }
+            r << "]";
+        }
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
