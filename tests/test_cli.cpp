@@ -19,6 +19,7 @@
 #include "kr/sexpr.hpp"
 #include "kr/ses_reader.hpp"
 #include "route_checks.hpp"
+#include "strict_json.hpp"
 #include "kr/version.hpp"
 
 using namespace kr;
@@ -60,6 +61,46 @@ std::string good_dsn() {
     return krtest::make_dsn(s);
 }
 }  // namespace
+
+namespace {
+detail::JsonValue query_json(const Run& run) {
+    INFO(run.err);
+    REQUIRE(run.code == kExitOk);
+    detail::JsonValue result;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(run.out).parse(result, error));
+    return result;
+}
+}  // namespace
+
+TEST_CASE("cli: a point query measures the track gap on the selected layer", "[cli][coordinate-query]") {
+    TempDir t;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 9000, 5000}};
+    s.nets = {{"B", {"U1-1"}}, {"A@2", {"U2-1"}}};
+    const auto input = t.file("query.dsn", krtest::make_dsn(s));
+    auto point = [&](std::string spec) { return cli({"--input", input, "--query-point", spec}); };
+    // The pad ends at 5400. The near edge of the 250 um track is at 5575.
+    const auto hit = point("A@2@5700,5000,F.Cu");
+    const auto report = query_json(hit).obj_val;
+    CHECK(report.at("status").str_val == "blocked");
+    const auto& blockers = report.at("blockers").arr_val;
+    REQUIRE(blockers.size() == 1);
+    const auto& b = blockers.front().obj_val;
+    CHECK(b.at("kind").str_val == "pad");
+    CHECK(b.at("net").str_val == "B");
+    CHECK(b.at("pad").str_val == "U1-1");
+    CHECK(b.at("distance_um").num_val == 175);
+    CHECK(b.at("required_um").num_val == 210);
+    CHECK(b.at("shortfall_um").num_val == 35);
+    CHECK(point("A@2@5700,5000,F.Cu").out == hit.out);
+    for (auto spec : {"A@2@5700,5000,B.Cu", "A@2@5735,5000,F.Cu", "A@2@9000,5000,F.Cu"}) {
+        const auto clear = query_json(point(spec)).obj_val;
+        CHECK(clear.at("status").str_val == "legal");
+        CHECK(clear.at("blockers").arr_val.empty());
+    }
+    CHECK(std::distance(fs::directory_iterator(t.path), fs::directory_iterator{}) == 1);
+}
 
 TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--help"}).code == kExitOk);
