@@ -73,6 +73,73 @@ class LargeClassTest(unittest.TestCase):
                 corpus.dsn_classes(changed)
 
 
+class LargeRuleTest(unittest.TestCase):
+    def test_pinned_preferences_and_minima(self):
+        import kicad_roundtrip as rt
+        from collections import Counter
+
+        preferences = Counter()
+        minima = []
+        for board in corpus.load(LARGE)["boards"]:
+            path = (LARGE / board["file"]).with_suffix(".kicad_dru")
+            floors, notes = rt.custom_rule_floors(path)
+            self.assertEqual((floors, notes), (board["rule_floors"], board["rule_notes"]))
+            counts, _ = corpus.large_rule_summary(path, {})
+            self.assertEqual(sum(counts.values()), len(notes))
+            preferences.update(counts)
+            if not path.exists():
+                continue
+            index = 0
+            for rule in corpus._children(corpus.sexpr_parse(path.read_text(encoding="utf-8")), "rule"):
+                for con in corpus._children(rule, "constraint"):
+                    if corpus._children(con, "min"):
+                        [minimum] = corpus._children(con, "min")
+                        minima.append((path.parent.name, con[1], minimum[1]))
+                    else:
+                        self.assertEqual([v[0] for v in con[2:]], ["opt"])
+                        self.assertTrue(notes[index].startswith(f"rule '{rule[1]}': {con[1]} "))
+                        index += 1
+        self.assertEqual(preferences, {"track_width": 66, "clearance": 58, "diff_pair_gap": 47})
+        self.assertCountEqual(minima, [("jetson-agx-thor-baseboard", "clearance", "1mm")]
+                              + [("rdimm-ddr4-tester", "clearance", "0.1mm")] * 4)
+
+    def test_candidate_classes_and_courtyards(self):
+        cases = [
+            ("jetson-agx-thor-baseboard", ["85Ohm-diff_DP,Default", "90Ohm-diff_CSI,Default"],
+             {"layer only": 8}),
+            ("kintex-410t-devboard", ["100Ohm-diff", "85Ohm-diff_PCIe", "90Ohm-diff"],
+             {"inside": 9, "outside": 15, "layer only": 3, "no class match": 14}),
+            ("rdimm-ddr4-tester", ["Default"], {"no class match": 68}),
+            ("rdimm-ddr5-tester", ["50Ohm-se", "85Ohm-diff_PCIe", "100Ohm-diff",
+                                   "80Ohm-diff_DQS", "40Ohm-se_DQ"],
+             {"layer only": 23, "inside": 6, "no class match": 3}),
+        ]
+        for folder, classes, expected in cases:
+            with self.subTest(folder=folder):
+                path, = (LARGE / folder).glob("*.kicad_dru")
+                assignments = {i: (name, 100000) for i, name in enumerate(classes)}
+                self.assertEqual(corpus.large_rule_summary(path, assignments)[1], expected)
+
+    def test_polarfire_through_drill(self):
+        project, = (LARGE / "polarfire-som").glob("*.kicad_pro")
+        settings = json.loads(project.read_text(encoding="utf-8"))
+        text = ('(pcb example (unit um) (structure (via "Via[0-13]_450:100_um")) '
+                '(network (class kicad_default (circuit (use_via "Via[0-13]_450:100_um")))))')
+
+        def check(dsn):
+            return corpus.large_drill_check(corpus._dsn_board(dsn), 14, settings)
+
+        with self.assertRaisesRegex(ValueError, "100 um is below the project minimum 150 um"):
+            check(text)
+        self.assertIn("drill 150 um", check(text.replace(":100", ":150")))
+        with self.assertRaisesRegex(ValueError, "class kicad_default"):
+            check(text.replace(":100", ":150", 1))
+        for bad in (text.replace("0-13", "0-1"), text.replace(":100", ":?"),
+                    text.replace("use_via", "missing"), text.replace("class ", "not_class ")):
+            with self.assertRaises(ValueError):
+                check(bad)
+
+
 class LargeCorpusValidationTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

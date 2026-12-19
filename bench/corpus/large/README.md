@@ -92,8 +92,128 @@ export it with `kicad_roundtrip.prepare`. KiCad and the DSN then put only
 `HR_DQ0` in that class at 100 µm. The other 918 nets stay in `Default`.
 Keep this copy out of the benchmark.
 
-The class check does not verify all custom rules. Review the 171 rule notes
-across the six projects before you assess a route.
+## Custom rules and through drills
+
+**Stop before the six-board run.** The PolarFire DSN specifies a drill below
+the project minimum. The Jetson input also extends a zone rule to other copper.
+Do not use Jetson to measure completion under the original rule scope.
+
+Run `python tools/corpus.py check-large-rules` with KiCad 10.0.9 Python.
+This command includes the class check. It compares the rule notes with the
+manifest. It checks that each DSN class uses the same through via as the board.
+It compares the drill in the KiCad via name with the project minimum. It reports
+all six boards before it returns status 1 for the PolarFire drill.
+The check does not change a project, start a router or certify a board.
+
+### The 171 notes
+
+On 19 December 2026 the five custom rule files had 67 rules and 176 constraints.
+Each of the 171 notes identifies one `opt` value with no `min` or `max`.
+These values specify preferred geometry. They do not set mandatory limits.
+This includes all 47 pair gaps, even where the note mentions DRC.
+A clean DRC report cannot show that the layout meets these preferences.
+
+| Project | Width | Clearance | Pair gap | Total | Layer only | Inside courtyard | Outside courtyard | No class match |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Jetson | 4 | 0 | 4 | 8 | 8 | 0 | 0 | 0 |
+| Kintex | 15 | 15 | 11 | 41 | 17 | 9 | 15 | 0 |
+| LPDDR4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| PolarFire | 8 | 8 | 6 | 22 | 22 | 0 | 0 | 0 |
+| DDR4 | 27 | 23 | 18 | 68 | 0 | 0 | 0 | 68 |
+| DDR5 | 12 | 12 | 8 | 32 | 23 | 6 | 0 | 3 |
+| Total | 66 | 58 | 47 | 171 | 70 | 15 | 15 | 71 |
+
+The last four columns divide the same notes by condition. First test the
+class against the effective classes of named nets. Count each constraint once,
+including a condition with several alternatives. For a match, record the layer
+or courtyard condition. A match does not show that a track will enter the area
+or that a pair exists. KiCad still selects the applicable rule at each location.
+
+- Kintex uses U1 and J18. Two rules have the name `90OHM_diff_inner`.
+  One selects the inside of U1 and one selects the outside. Keep both.
+- LPDDR4 has no separate rules file. The project limits still apply.
+- PolarFire specifies `(opt 0.mm)` for inner-layer clearance in `50OHM_SE_inner`.
+  Keep the 90 µm board minimum.
+- DDR4 has only `Default` nets. This also excludes the selector
+  `40Ohm-diff_DQS`. Do not substitute `80Ohm-diff_DQS`.
+- DDR5 uses U34. Its only `90Ohm-diff` rule has three preferences.
+  The two project patterns use `/Debug FTDI/DBG_USB_N` and
+  `/Debug FTDI/DBG_USB_P`. The board uses `/Debug FTDI + VNA/` for both nets.
+  KiCad and the DSN give both nets the class `Default`. On temporary test pads,
+  KiCad assigned the two shorter names to `90Ohm-diff`. The intended class
+  for the actual USB nets is unknown. Do not change the source patterns.
+
+### The five clearance minima
+
+Four DDR4 constraints have a 100 µm minimum and a 400 µm preference.
+They select In2, In5, In7 and In9 outside U15. The 100 µm class option remains
+in the input. [No named net uses it](#net-classes).
+
+The Jetson rule `(hs_zone_clearance` specifies 1 mm between a member of
+`*diff*` and a zone on the same layer. It excludes net names that match
+`*USB*`. Of 432 differential class assignments, 293 names occur in the DSN.
+Group those names by class. The 200 names without `USB`
+comprise 84 DP, 64 PCIE, 12 SFI and 40 CSI nets. The 93 USB names
+comprise 75 USB SS and 18 USB 2.0 nets.
+
+The prepared board has no copper pours. Its 60 board zones and six footprint
+zones are rule areas. The option `--class-clearance-um "*diff*=1000.0"` still
+targets all 293 nets. The class matcher in `src/board.cpp` raises their
+100 µm clearance to 1 mm without the zone, layer or USB tests. This can
+restrict routes. The effect on completion is unknown. Both projects retain
+the numerical minima in the options. Neither option preserves the exact scope.
+Keep both floors. Resolve the Jetson scope or report it as a separate,
+more restrictive case before you interpret any result.
+
+### Separate drill check
+
+| Project | DSN via diameter / drill (µm) | Minimum through drill (µm) |
+|---|---:|---:|
+| Jetson | 450 / 100 | 100 |
+| Kintex | 450 / 200 | 200 |
+| LPDDR4 | 500 / 200 | 150 |
+| PolarFire | 450 / 100 | 150 |
+| DDR4 | 500 / 200 | 150 |
+| DDR5 | 450 / 100 | 100 |
+
+PolarFire has 1,565 original vias at 350 / 150 µm. Its project class settings
+give a 100 µm drill. After removal of the original copper, the DSN lists only
+`Via[0-13]_450:100_um`. All five exported classes select it. The DSN reader
+gets the drill from this name in `src/dsn_reader.cpp`. The project options carry no minimum through
+drill. The class and clearance checks alone cannot detect this conflict.
+Keep PolarFire out of the run until a verified input meets the 150 µm floor.
+Repeat the checks and the grid calculation after any input change.
+
+### KiCad controls
+
+Use native Windows and KiCad 10.0.9. Work on fresh temporary copies with the
+same file stem and project and rule files. Run `kicad-cli pcb drc --format json
+--output report.json copy.kicad_pcb` on each copy. Do not refill the zones.
+Check the stated violation type and item in each report. These are input tests.
+Use the command with the actual board file name.
+
+1. On the stripped PolarFire copy, add two isolated F.Cu to B.Cu vias.
+   Use 0.45 mm diameter at (100, 100) and (105, 100) mm. Set the drills to
+   0.10 and 0.15 mm respectively. KiCad reported one `drill_out_of_range`
+   error at (100, 100), with 0.15 mm required. The second via had no drill error.
+2. Use the Jetson project and rules with a test board. Put a 1 mm square F.Cu
+   pad on `/CSI/CAM0.CSI0_CLK+` at (10, 10) mm. Use a filled F.Cu GND rectangle
+   from (11, 8) to (15, 22) mm. KiCad reported `(hs_zone_clearance` at the
+   0.5 mm gap. Repeat each control separately. KiCad reported no clearance
+   error with `/M.2/USB3.D+`, with `+5V`, with the CSI pad at (9.4, 10) mm,
+   or with a 1 mm square GND pad at (11.5, 10) mm in place of the zone.
+3. For each other project with a rules file, put two 1 mm square F.Cu pads
+   on `+5V` and GND at (10, 10) and (11.5, 10) mm. Append
+   `(rule "read_to_end" (constraint clearance (min 1mm)))` to the temporary
+   rules file. KiCad reported `read_to_end` in all four cases, including
+   PolarFire and Kintex. This checks that the file loaded through the last
+   rule. It does not test each preferred value.
+4. For the DDR5 name control, omit the added rule. Replace `+5V` with each
+   USB name in turn. Read `GetNetClassName()` on the pad after `pcbnew.LoadBoard`.
+
+Compare future DRC results with the stripped board for each project. The source
+copies already have errors, including 13 hole clearance errors on Kintex and
+three edge clearance errors on DDR5. These counts do not measure new violations.
 
 See [the PC procedure](../../../docs/BENCHMARKS.md#public-large-boards-item-132) for the first run.
 No completion, DRC, time or peak memory result is available yet.

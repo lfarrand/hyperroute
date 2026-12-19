@@ -436,9 +436,13 @@ the classes, rule limits and unsupported rules. Some custom rules have no router
 Use KiCad to check the result against the original project rules.
 
 The first PC record is pending. Use KiCad 10.0.9 and default router settings.
-Run `python tools/corpus.py check-large-classes` with KiCad's Python before routing.
-Stop if the check fails. See [the class check](../bench/corpus/large/README.md#net-classes)
-for the unused DDR4 class floor and the control test.
+Run `python tools/corpus.py check-large-rules` with KiCad's Python. This includes
+the class check. **Stop before the first run.** The PolarFire DSN specifies a
+100 µm drill. The project requires at least 150 µm. The Jetson input extends
+a zone clearance to a general class floor for 293 nets. See [the rule checks](../bench/corpus/large/README.md#custom-rules-and-through-drills)
+for the controls and limits. Keep the original floors.
+
+After you resolve the input issues, use this procedure.
 Run `tools/bench.py` with `--boards bench/corpus/large --route-timeout 1200` and a JSON
 output file. The proposed cap is 1,200 seconds per board. Record peak process memory
 separately for each router process, including a process that reaches the cap.

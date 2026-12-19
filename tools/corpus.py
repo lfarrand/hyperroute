@@ -7,6 +7,7 @@ Usage:
   python3 tools/corpus.py manifest DIR [--synthetic] [--source TEXT] [--keep-pours BOARD ...]
   python3 tools/corpus.py show DIR
   python tools/corpus.py check-large-classes
+  python tools/corpus.py check-large-rules
 
 `manifest` finds every .kicad_pcb under DIR (KiCad's backup folders and autosave files aside),
 reads each board and the project next to it, and writes DIR/corpus.json: per board its copper
@@ -28,6 +29,7 @@ the SHA-256 of each input. The same checks apply to a copy that has large-source
 
 `show` prints the manifest as a table.
 `check-large-classes` uses KiCad 10.0.9 to check the six large boards on temporary copies.
+`check-large-rules` also groups the custom rule notes and checks the through drills.
 """
 import argparse
 import hashlib
@@ -200,13 +202,21 @@ def check_large_sources(root, files):
                 raise ValueError(f"{item}: missing file or incorrect SHA-256")
 
 
-def dsn_classes(text):
-    """Read each KiCad DSN net's effective class name and clearance in nm."""
+def _dsn_board(text):
     import session_copper
 
     [pcb] = session_copper.tree(text)
     if _children(pcb, "unit") != [["unit", "um"]]:
         raise ValueError("expected a KiCad DSN in micrometres")
+    return pcb
+
+
+def dsn_classes(text):
+    """Read each KiCad DSN net's effective class name and clearance in nm."""
+    return _dsn_classes(_dsn_board(text))
+
+
+def _dsn_classes(pcb):
     [network] = _children(pcb, "network")
     names = [net[1] for net in _children(network, "net")]
     classes = {}
@@ -230,7 +240,64 @@ def check_classes(board, expected, actual, stage):
             raise ValueError(f"{board}: {stage} changed {net!r} from {expected.get(net)} to {actual.get(net)}")
 
 
-def check_large_classes():
+def large_rule_summary(path, assignments):
+    """Count the pinned opt-only constraints. A class match does not prove a spatial match."""
+    from collections import Counter
+    from fnmatch import fnmatchcase
+
+    kinds = Counter()
+    scopes = Counter()
+    if not path.exists():
+        return kinds, scopes
+    for rule in _children(sexpr_parse(path.read_text(encoding="utf-8")), "rule"):
+        [condition] = _children(rule, "condition")
+        # These files select one class or an OR of classes, sometimes with a courtyard test.
+        patterns = re.findall(r"A\.NetClass == '([^']+)'", condition[1])
+        if not patterns:
+            raise ValueError(f"{path.name}: review the condition for {rule[1]}")
+        if not any(fnmatchcase(part.casefold(), pattern.casefold())
+                   for name, _ in assignments.values() for part in name.split(",") for pattern in patterns):
+            scope = "no class match"
+        elif "!A.insideCourtyard" in condition[1]:
+            scope = "outside"
+        elif "A.insideCourtyard" in condition[1]:
+            scope = "inside"
+        else:
+            scope = "layer only"
+        for constraint in _children(rule, "constraint"):
+            if _children(constraint, "min"):
+                continue  # The class floor check covers the five minima separately.
+            if (constraint[1] not in ("track_width", "clearance", "diff_pair_gap")
+                    or len(constraint) != 3 or not _children(constraint, "opt")):
+                raise ValueError(f"{path.name}: review the constraint for {rule[1]}")
+            kinds[constraint[1]] += 1
+            scopes[scope] += 1
+    return kinds, scopes
+
+
+def large_drill_check(pcb, layers, project):
+    """These exports use one through via for the board and for every class."""
+    [structure] = _children(pcb, "structure")
+    [via] = _children(structure, "via")
+    [network] = _children(pcb, "network")
+    if len(via) != 2 or not _children(network, "class"):
+        raise ValueError("expected one through via and at least one DSN class")
+    for group in _children(network, "class"):
+        [circuit] = _children(group, "circuit")
+        if _children(circuit, "use_via") != [["use_via", via[1]]]:
+            raise ValueError(f"check the via for DSN class {group[1]}")
+    match = re.fullmatch(rf"Via\[0-{layers - 1}\]_\d+:(\d+)_um", via[1])
+    if not match:
+        raise ValueError(f"check the DSN via {via[1]}")
+    rules = project["board"]["design_settings"]["rules"]
+    drill = int(match[1])
+    minimum = round(rules["min_through_hole_diameter"] * 1_000_000)
+    if drill * 1000 < minimum:
+        raise ValueError(f"{via[1]}: drill {drill} um is below the project minimum {minimum / 1000:g} um")
+    return f"{via[1]}: drill {drill} um, project minimum {minimum / 1000:g} um"
+
+
+def check_large_classes(check_rules=False):
     """Compare the pinned projects with the inputs that prepare() makes. Do not route."""
     import shutil
     import tempfile
@@ -255,6 +322,7 @@ def check_large_classes():
     manifest = load(root)
     if not manifest or sorted(b["file"] for b in manifest["boards"]) != files:
         raise ValueError("the large-board manifest must list all projects")
+    failures = []
     stored = {b["file"]: b for b in manifest["boards"]}
     for rel in files:
         with tempfile.TemporaryDirectory() as work:
@@ -270,14 +338,28 @@ def check_large_classes():
             if not rt.same_project_rules(source, copy, stripped):
                 raise ValueError(f"{rel}: project or custom rules changed")
             check_classes(rel, original, assignments(stripped), "stripped board")
-            check_classes(rel, original, dsn_classes(Path(dsn).read_text(encoding="utf-8")), "DSN")
-            args = rt.project_rules(str(copy))
+            pcb = _dsn_board(Path(dsn).read_text(encoding="utf-8"))
+            check_classes(rel, original, _dsn_classes(pcb), "DSN")
+            notes = []
+            args = rt.project_rules(str(copy), notes)
             floors = [arg for pair in zip(args[::2], args[1::2]) if pair[0].startswith("--class-")
                       for arg in pair]
             if floors != stored[rel]["rule_floors"]:
                 raise ValueError(f"{rel}: class floors changed")
             print(f"{rel}: {len(original)} nets, {len(set(original.values()))} classes, "
                   f"class floors {floors[1::2]}", flush=True)
+            if check_rules:
+                kinds, scopes = large_rule_summary(copy.with_suffix(".kicad_dru"), original)
+                if notes != stored[rel]["rule_notes"] or sum(kinds.values()) != len(notes):
+                    raise ValueError(f"{rel}: custom rule notes changed")
+                print(f"  {len(notes)} preferences: {dict(kinds)}, {dict(scopes)}")
+                project = json.loads(copy.with_suffix(".kicad_pro").read_text(encoding="utf-8"))
+                try:
+                    print(" ", large_drill_check(pcb, stored[rel]["layers"], project))
+                except ValueError as exc:
+                    failures.append(f"{rel}: {exc}")
+    if failures:
+        raise ValueError("\n".join(failures))
 
 
 def build(root, synthetic=None, source=None, keep_pours=None, notes=None, old=None):
@@ -453,10 +535,11 @@ def main(argv=None):
     show = sub.add_parser("show")
     show.add_argument("dir")
     sub.add_parser("check-large-classes")
+    sub.add_parser("check-large-rules")
     args = ap.parse_args(argv)
     try:
-        if args.cmd == "check-large-classes":
-            check_large_classes()
+        if args.cmd in ("check-large-classes", "check-large-rules"):
+            check_large_classes(check_rules=args.cmd == "check-large-rules")
             return 0
         if args.cmd == "manifest":
             manifest = build(args.dir, synthetic=args.synthetic, source=args.source, keep_pours=args.keep_pours,
