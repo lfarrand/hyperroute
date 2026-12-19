@@ -337,6 +337,12 @@ RouteResult GridRouter::run(long long test_budget) {
     negotiate(res, test_budget);
     phase("export");
     export_result(res);
+    if (opt_.conflict_repair && !out_of_time() && !live_stop_requested()) {
+        phase("conflict repair");
+        progress("conflict repair");
+        conflict_repair_pass(res);
+        check_maps();
+    }
     // Snapshot exported wire polylines only when --explain-unrouted needs to sync smoothed
     // copper after pull-tight (zero cost on default runs).
     std::vector<std::vector<std::vector<Vec2>>> pre_smooth;
@@ -985,35 +991,41 @@ void GridRouter::export_result(RouteResult& res) {
             if (out.connections_routed < out.connections) out.issues = unrouted_reasons(net, joined);
         }
         res.connections += out.connections;
-        std::set<int> keep(st.junctions.begin(), st.junctions.end());
-        for (const auto& c : st.conns) {
-            std::vector<int> run;
-            std::vector<uint8_t> nar;
-            auto flush = [&]() {
-                if (run.size() >= 2) {
-                    const int run_layer = node_l(run.front());
-                    const double lw = net_layer_width(static_cast<int>(ni), run_layer, false);
-                    const double nw = policy_.is_neckdown_forbidden(static_cast<int>(ni)) ? lw : w_def_;
-                    emit_wires(run, nar, lw, nw, keep, out.wires);
-                }
-                run.clear();
-                nar.clear();
-            };
-            for (std::size_t k = 0; k < c.nodes.size(); ++k) {
-                int n = c.nodes[k];
-                if (!run.empty() && node_l(run.back()) != node_l(n)) {
-                    const int l_from = node_l(run.back());
-                    flush();
-                    const int via_ps =
-                        partial_vias_active_ ? resolve_conn_via_padstack(static_cast<int>(ni), c, k - 1, l_from, node_l(n))
-                                             : p.via;
-                    out.vias.push_back({via_ps, center(node_x(n), node_y(n))});
-                }
-                run.push_back(n);
-                nar.push_back(c.narrow[k]);
+        export_copper(ni, st, out);
+    }
+}
+
+// Candidate routes and the final session must use the same neck-downs, via spans and junctions.
+void GridRouter::export_copper(std::size_t ni, const NetState& st, NetRoute& out) const {
+    const NetPlan& p = plans_[ni];
+    std::set<int> keep(st.junctions.begin(), st.junctions.end());
+    for (const auto& c : st.conns) {
+        std::vector<int> run;
+        std::vector<uint8_t> nar;
+        auto flush = [&]() {
+            if (run.size() >= 2) {
+                const int run_layer = node_l(run.front());
+                const double lw = net_layer_width(static_cast<int>(ni), run_layer, false);
+                const double nw = policy_.is_neckdown_forbidden(static_cast<int>(ni)) ? lw : w_def_;
+                emit_wires(run, nar, lw, nw, keep, out.wires);
             }
-            flush();
+            run.clear();
+            nar.clear();
+        };
+        for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+            int n = c.nodes[k];
+            if (!run.empty() && node_l(run.back()) != node_l(n)) {
+                const int l_from = node_l(run.back());
+                flush();
+                const int via_ps =
+                    partial_vias_active_ ? resolve_conn_via_padstack(static_cast<int>(ni), c, k - 1, l_from, node_l(n))
+                                         : p.via;
+                out.vias.push_back({via_ps, center(node_x(n), node_y(n))});
+            }
+            run.push_back(n);
+            nar.push_back(c.narrow[k]);
         }
+        flush();
     }
 }
 

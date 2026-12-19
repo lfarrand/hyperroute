@@ -1135,6 +1135,7 @@ private:
         double search_weight = 0.0;
         // Deterministic per-search A* expansion cap (>0 stops search_window and sets limit_hit).
         long long exp_limit = 0;
+        long long conflict_end = 0;  // Absolute fine A* limit for one conflict candidate, retries included.
         bool limit_hit = false;
         // Early-abort hints for route_net_work during via reduction (-1 / nullptr = off).
         int via_budget = -1;
@@ -3098,6 +3099,8 @@ private:
     bool try_witnessed_net(Ctx& cx, int net, long long budget_end);
     long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
+    void conflict_repair_pass(RouteResult& res);
+    friend struct ConflictRepairTest;
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts
@@ -3393,6 +3396,7 @@ private:
 
     // ------------------------------------------------------------- export
     void export_result(RouteResult& res);
+    void export_copper(std::size_t ni, const NetState& st, NetRoute& out) const;
 
     // Why a net is incomplete: one (pad index, reason) per pad the routing doesn't join.
     std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net, const std::vector<uint8_t>& joined) const;

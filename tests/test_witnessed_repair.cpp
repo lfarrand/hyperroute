@@ -10,21 +10,46 @@
 //   - Multi-tree outside reconnection of 2 foreign multi-pad blockers + 1t == 4t == 8t
 //     determinism across default and --wide-batch modes.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "fixtures.hpp"
 #include "kr/board.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/routing_plan.hpp"
 #include "kr/ses_writer.hpp"
 #include "region_oracle.hpp"
 #include "route_checks.hpp"
 #include "router_internal.hpp"
+
+namespace kr::grid_router {
+
+struct ConflictRepairTest {
+    // A via can join a pad on a third layer. The grid path counts only the two layers of the step.
+    static RouteResult omit_grid_contact(GridRouter& router, int net) {
+        bool changed = false;
+        router.opt_.progress = [&](const Progress& p) {
+            if (p.phase != "conflict repair") return;
+            REQUIRE(router.states_[net].routed == router.states_[net].connections);
+            --router.states_[net].routed;
+            changed = true;
+        };
+        auto result = router.run();
+        router.opt_.progress = {};
+        REQUIRE(changed);
+        return result;
+    }
+};
+
+}  // namespace kr::grid_router
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -508,6 +533,201 @@ TEST_CASE("Step C5 Tier 1 direct approach repair: recovers open net past 5 block
         CHECK(on.res.nets[static_cast<std::size_t>(ni)].complete());
         CHECK(copper_connected(b, on.res, ni, /*existing=*/true));
     }
+}
+
+TEST_CASE("MC10: the solver moves five blockers or restores the original session", "[conflict_repair]") {
+    const bool sealed = GENERATE(false, true);
+    CAPTURE(sealed);
+    auto spec = tier1_five_blocker_approach_spec();
+    if (sealed) spec.extra_structure += "    (keepout \"\" (rect B.Cu -10 9700 34010 10300))\n";
+    const Board b = read_dsn(make_dsn(spec));
+    RouterOptions o;
+    o.grid_um = 158.75;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.threads = 1;
+    const auto base = route_board(b, o);
+    check_all_sound(b, o, base);
+    REQUIRE(base.connections_routed == 15);
+    CHECK(base.conflict_repair == ConflictRepairStats{});
+
+    o.conflict_repair = true;
+    const auto one = route_board(b, o);
+    const auto& s = one.conflict_repair;
+    CAPTURE(s.probes, s.zones, s.candidates, s.cores, s.rejected, s.expansions);
+    check_all_sound(b, o, one);
+    REQUIRE(s.zones == 1);
+    CHECK(s.cores > 0);
+    CHECK(s.expansions <= 2'000'000);
+    if (sealed) {
+        CHECK(s.commits == 0);
+        CHECK(s.gained == 0);
+        CHECK(session_text(b, one) == session_text(b, base));
+    } else {
+        CHECK(s.candidates >= 11);
+        CHECK(s.commits == 1);
+        CHECK(s.gained == 1);
+        CHECK(one.connections_routed == 16);
+    }
+    o.threads = 4;
+    const auto many = route_board(b, o);
+    CHECK(session_text(b, many) == session_text(b, one));
+    CHECK(many.conflict_repair == s);
+    CHECK(many.expansions == one.expansions);
+    check_all_sound(b, o, many);
+    for (const auto* r : {&one, &many}) {
+        CHECK(verify_routes(b, *r, o).empty());
+        for (int n = 0; n < static_cast<int>(b.nets.size()); ++n)
+            if (r->nets[n].complete()) CHECK(copper_connected(b, *r, n));
+    }
+}
+
+TEST_CASE("MC10: a routing plan counts joint repair in each route stage", "[conflict_repair][routing_plan]") {
+    const bool sealed = GENERATE(false, true);
+    const bool enabled = GENERATE(false, true);
+    CAPTURE(sealed, enabled);
+    auto spec = tier1_five_blocker_approach_spec();
+    if (sealed) spec.extra_structure += "    (keepout \"\" (rect B.Cu -10 9700 34010 10300))\n";
+    spec.comps.push_back({"SMD1", "L1", 2000, 1400});
+    spec.comps.push_back({"SMD1", "L2", 7000, 1400});
+    spec.nets.push_back({"LOCK", {"L1-1", "L2-1"}});
+    const Board b = read_dsn(make_dsn(spec));
+    RoutingPlanRunnerOptions opts;
+    auto& o = opts.base_options;
+    o.grid_um = 158.75;
+    o.edge_clearance_um = 300;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.conflict_repair = enabled;
+    opts.threads_override = 1;
+    RoutingPlanRunner runner(opts);
+    auto stage = [](std::string id, std::vector<std::string> nets) {
+        PlanStage s;
+        s.id = std::move(id);
+        auto& p = std::get<RouteStageParams>(s.params);
+        p.max_iterations = 1;
+        p.wide_batch = true;
+        p.incremental = IncrementalMode::Off;
+        p.net_patterns = std::move(nets);
+        return s;
+    };
+    const auto lock = stage("lock", {"LOCK"});
+    const auto group = stage("group", {"BLK_*", "OPEN_NET"});
+    auto run = [&](std::vector<PlanStage> stages) {
+        RoutingPlan plan;
+        plan.stages = std::move(stages);
+        auto report = runner.run(b, plan);
+        REQUIRE(report.validation_errors.empty());
+        REQUIRE(report.stages_rolled_back == 0);
+        REQUIRE(report.stages.size() == plan.stages.size());
+        CHECK(report.result.expansions == report.total_expansions);
+        CHECK(report.result.searches == report.total_searches);
+        CHECK(verify_routes(b, report.result, o).empty());
+        return report;
+    };
+
+    const auto first = run({group});
+    const auto& s = first.result.conflict_repair;
+    CHECK(s.commits == (enabled && !sealed ? 1 : 0));
+    CHECK(s.gained == s.commits);
+    if (enabled) {
+        REQUIRE(s.cores > 0);
+        CHECK(s.expansions > 0);
+        CHECK(s.expansions <= 2'000'000);
+    } else {
+        CHECK(s == ConflictRepairStats{});
+    }
+    const auto last = run({lock, group});
+    const auto earlier = run({group, lock});
+    REQUIRE(last.result.connections_routed == 16 + s.gained);
+    CHECK(last.result.conflict_repair == s);
+    CHECK(earlier.result.conflict_repair == s);
+    CHECK(session_text(b, last.result) == session_text(b, earlier.result));
+    CHECK(copper_connected(b, last.result, net_idx(b, "LOCK")));
+    CHECK(last.stages[1].expansions == first.total_expansions);
+
+    // A second pass counts its work even when it finds the same routes or no solution.
+    const auto again = run({lock, group, stage("repeat", {"BLK_*", "OPEN_NET"})});
+    const ConflictRepairStats twice{2 * s.probes, 2 * s.zones, 2 * s.candidates, 2 * s.cores, 2 * s.rejected,
+                                    2 * s.commits, 2 * s.gained, 2 * s.decisions, 2 * s.expansions};
+    CHECK(again.result.conflict_repair == twice);
+    CHECK(again.total_expansions == last.total_expansions + last.stages[1].expansions);
+    CHECK(again.total_searches == last.total_searches + last.stages[1].searches);
+    CHECK(session_text(b, again.result) == session_text(b, last.result));
+    check_all_sound(b, o, again.result);
+}
+
+TEST_CASE("MC10: a complete neighbor keeps its exported count when the grid misses a via contact", "[conflict_repair]") {
+    const Board b = read_dsn(make_dsn(tier1_five_blocker_approach_spec()));
+    const int blocker = net_idx(b, "BLK_1");
+    RouterOptions o;
+    o.grid_um = 158.75;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.threads = 1;
+    o.conflict_repair = true;
+    const auto reference = route_board(b, o);
+    REQUIRE(reference.conflict_repair.commits == 1);
+
+    // Keep the real copper and the export intact. Change only the internal count after export.
+    grid_router::GridRouter router(b, detail::with_margin(o), o);
+    const auto result = grid_router::ConflictRepairTest::omit_grid_contact(router, blocker);
+    CHECK(result.conflict_repair.probes == 1);
+    CHECK(result.conflict_repair == reference.conflict_repair);
+    CHECK(session_text(b, result) == session_text(b, reference));
+    CHECK(copper_connected(b, result, blocker));
+    CHECK(verify_routes(b, result, o).empty());
+    check_all_sound(b, o, result);
+}
+
+TEST_CASE("MC10: a zone with fewer than five nets keeps the original routes", "[conflict_repair]") {
+    const Board b = read_dsn(make_dsn(stickhub_witnessed_spec(false, true)));
+    RouterOptions o;
+    o.grid_um = 71.4286;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.threads = 1;
+    const auto base = route_board(b, o);
+    REQUIRE(base.connections_routed < base.connections);
+    o.conflict_repair = true;
+    const auto small = route_board(b, o);
+    CHECK(small.conflict_repair.probes > 0);
+    CHECK(small.conflict_repair.zones == 0);
+    CHECK(small.conflict_repair.candidates == 0);
+    CHECK(small.conflict_repair.commits == 0);
+    CHECK(session_text(b, small) == session_text(b, base));
+    check_all_sound(b, o, small);
+}
+
+TEST_CASE("MC10: cancellation at the start of joint repair preserves all routes", "[conflict_repair]") {
+    const Board b = read_dsn(make_dsn(tier1_five_blocker_approach_spec()));
+    RouterOptions o;
+    o.grid_um = 158.75;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.threads = 1;
+    const auto base = route_board(b, o);
+    check_all_sound(b, o, base);
+    bool cancel = false;
+    o.conflict_repair = true;
+    o.cancel_poll_ms = 0;
+    o.progress = [&](const Progress& p) {
+        if (p.phase == "conflict repair") cancel = true;
+    };
+    o.cancel = [&] { return cancel; };
+    const auto stopped = route_board(b, o);
+    CHECK(cancel);
+    CHECK(stopped.stopped_early);
+    CHECK(stopped.conflict_repair == ConflictRepairStats{});
+    CHECK(session_text(b, stopped) == session_text(b, base));
+    check_all_sound(b, o, stopped);
 }
 
 // =============================================================================

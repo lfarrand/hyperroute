@@ -1773,6 +1773,20 @@ void merge_escape_lanes(EscapeLaneReport& dst, const EscapeLaneReport& step) {
     dst = std::move(merged);
 }
 
+// Each route stage adds its work even when the solver finds no solution.
+// A stage rollback restores these counters with the rest of the route result.
+void add_conflict_repair(ConflictRepairStats& total, const ConflictRepairStats& step) {
+    total.probes += step.probes;
+    total.zones += step.zones;
+    total.candidates += step.candidates;
+    total.cores += step.cores;
+    total.rejected += step.rejected;
+    total.commits += step.commits;
+    total.gained += step.gained;
+    total.decisions += step.decisions;
+    total.expansions += step.expansions;
+}
+
 void merge_power_planes(PowerPlanePlanReport& dst, const PowerPlanePlanReport& step,
                         const std::set<std::string>& protected_nets, const std::vector<uint8_t>& selected_mask) {
     if (!step.enabled && step.zones.empty() && step.notes.empty()) return;
@@ -2160,6 +2174,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 merge_working_removals(ctx.board, wmap, step, ctx.result);
                 ctx.result.expansions += step.expansions;
                 ctx.result.searches += step.searches;
+                add_conflict_repair(ctx.result.conflict_repair, step.conflict_repair);
                 ctx.result.stopped_early = ctx.result.stopped_early || step.stopped_early;
                 sync_result_connectivity_counts(ctx.board, ctx.result);
                 ctx.options = stage_opt;

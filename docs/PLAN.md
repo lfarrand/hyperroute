@@ -1213,7 +1213,7 @@ than a wave has items, take them in the order the wave lists them.
    **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
    **41** (check the 30 open demo connections in `C10` and set the final limits in `C11`),
    **81** (`MC9` check the revised endgame and portal guidance before any speed test), and
-   **82** (`MC10` Track B solver merged as a library, repair integration and Track A profiling remain).
+   **82** (`MC10` Track A IBS measurements).
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
 2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
    **83** (`GPU1` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel after 81),
@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0032`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0033`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -7466,6 +7466,42 @@ routed loss, `0` new DRC, and `1t == 8t == 16t` determinism (or closes with reco
 ### 82. uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair
 
 **Status:** in progress
+
+**18 December 2026, [repeat after item 81](../bench/sweeps/2026-12-18_item82-conflict-repair/README.md).**
+All 29 default sessions matched item 81 in `pc/0033` and `krt-boards/0026`.
+With joint repair, KiCad 10.0.9 counted 6,747 of 7,523 connections, up from 6,745.
+The gains were on `StickHub` and `fb_t2q_human`. No net lost a connection.
+Neither run added a DRC violation.
+
+**Work left on 18 December 2026.** Track B passed the repair checks. Keep
+`--conflict-repair` off by default. Track A still needs the following measurements.
+
+1. Reserve an exclusive PC session. Use AMD uProf IBS to measure L2, L3 and DRAM stalls
+   on `video` and the synthetic `video-4x` and `video-8x` boards.
+2. If DRAM stalls account for at most 25% of active search cycles, file the profile and
+   close Track A without an AMAC prototype.
+3. Above 25%, test an allocation-free AMAC prototype against sequential search at 16 threads
+   and SMT at 32 threads under the M2 protocol. Keep it only if it beats both and preserves
+   the session bytes on all 29 boards. File the measurements and decision in `bench/sweeps/`.
+
+**Progress (2026-12-17, PR #271).** The new `--conflict-repair` option calls the solver from
+`src/router_repair.cpp`. The router uses minimal UNSAT cores to select nets for new routes.
+It checks exact clearance and physical connectivity at SES resolution before each commit.
+A synthetic case with five blockers gains the last connection. A keepout prevents the gain in the second case.
+Both cases give the same session with one and four threads.
+Lee specified KiCad 10.0.9 for all new checks on 17 December 2026.
+The [29-board check](../bench/sweeps/2026-12-17_mc10-conflict-repair/README.md) found zero new DRC violations and no losses.
+The pass closed `/U7D-` on `StickHub` and `/DDR3 16x1/SDQ2` on `fb_t2q_human`.
+The total rose from 6,735 to 6,737 of 7,523 connections.
+The other 27 sessions match the ledger byte for byte.
+One and eight threads gave identical sessions and work counts on all 29 boards.
+The C10 repeat reached 6,745 of 7,523 connections, up from 6,743.
+After item 172, joint repair increased that total from 6,745 to 6,747.
+The 18 December 2026 repeat after item 97 matched all 29 sessions and work counts from item 172.
+The repeat after item 105 also matched.
+All five runs closed the same two connections with zero new KiCad 10.0.9 DRC violations.
+Track B meets its target. Joint repair stays optional.
+Track A needs an exclusive PC slot. Only an IBS result above 25% DRAM stalls permits an AMAC prototype.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Track B is a library that nothing calls: `conflict_sat` is used only by `src/conflict_sat.cpp`, its header and two test files, and `src/router_repair.cpp` does not include it. No Track B evidence is under `bench/sweeps/`. What remains: wire Track B into repair behind an option, with 29-board DRC and PC evidence, and all of Track A.
 

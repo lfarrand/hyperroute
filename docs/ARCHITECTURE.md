@@ -894,6 +894,36 @@ the area its attempt touched; on interf_u that cut the second round from 4 s to 
 
 Depth 2 or 3 and up to 6 blockers per repair were tried on interf_u: no gain, only time.
 
+**Joint repair (item 82, Track B).** The `--conflict-repair` option starts one serial pass
+after cleanup and before the router smooths the copper. The default is off.
+The pass tries up to 16 open nets, first by the number of open connections and then by net index.
+It skips plane fan-out, Kelvin nets, nets with guide polylines and nets outside the selection.
+
+The first candidate keeps the original trees and connects the open pads. It can cross other nets.
+The conflict zone contains the target, the complete blockers and nearby complete nets with copper in the window.
+The zone must contain 5 to 20 nets. The window can contain at most 1,500,000 layer cells.
+The solver starts with the target candidate and the original routes of the other nets.
+
+A minimal UNSAT core identifies a set of nets with no compatible combination of the available candidates.
+It does not prove that the board has no solution.
+For each net in the core, the router tries a local reconnection.
+It first uses the latest candidates of the other nets as obstacles.
+It can then temporarily remove other routes in the zone to find more alternatives.
+Each trial restores the occupancy maps before the next search.
+
+Each net can have four candidates. Each zone permits 24 solver calls with 4,096 decisions
+and 2,048 conflict edges per call. The pass permits 2,000,000 fine A* expansions.
+Each candidate can use up to 240,000 of these expansions. This limit includes retries.
+The solver checks the full assignment at SES resolution.
+It checks clearance on the whole board and physical connectivity on each net in the zone.
+Only a complete assignment that closes the target can change the result.
+
+Each route stage has its own repair budget.
+The `conflict_repair` report adds the counters of all route stages that the plan keeps.
+A stage contributes search work even if the solver finds no solution.
+The count `gained` includes each accepted repair, even if a later stage repeats that work.
+A stage rollback restores the previous counters.
+
 **Work budget.** The penalised second chance and repair together may spend at most
 max(65M, 10% of negotiation's) A* expansions (backward heuristic expansions included). Spending is
 counted live, so a repair chain stops placing nets as soon as the budget is gone (and is then

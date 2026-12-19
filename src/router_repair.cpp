@@ -3,6 +3,7 @@
 // Rip-up repair, its undo log, and parallel wave evaluation (plan item 64, Step S6).
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/conflict_sat.hpp"
 
 #include <cstring>
 #include <unordered_set>
@@ -2488,6 +2489,183 @@ int GridRouter::witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, in
     cx.occ_net = -1;
     witnessed_stats_.expansions_spent += total_expansions() - pass_start;
     return gained;
+}
+
+// MC10 Track B. The first complete route for the open net can cross other nets.
+// A minimal UNSAT core identifies the nets that need alternative routes.
+void GridRouter::conflict_repair_pass(RouteResult& res) {
+    constexpr int max_probes = 16;
+    constexpr int max_members = 20;
+    constexpr int max_trials = 24;
+    constexpr long long max_work = 2'000'000;
+    constexpr long long probe_work = 240'000;
+    Ctx& cx = ctx_[0];
+    const long long start = cx.expansions;
+    const long long end = start + max_work;
+    auto& stats = res.conflict_repair;
+    auto stop = [&] { return cx.expansions >= end || out_of_time() || live_stop_requested(); };
+    auto eligible = [&](int n) {
+        const auto& p = plans_[n];
+        return p.routable && !p.fanout && !p.not_selected && !policy_.is_kelvin_net(n) &&
+               (net_guide_.empty() || !net_guide_[n]);
+    };
+    // The export can count pad contacts along a via span that the grid path misses.
+    auto open = [&](int n) { return res.nets[n].connections - res.nets[n].connections_routed; };
+    std::vector<int> targets;
+    for (int n = 0; n < static_cast<int>(states_.size()); ++n)
+        if (eligible(n) && !res.nets[n].complete()) targets.push_back(n);
+    std::stable_sort(targets.begin(), targets.end(), [&](int a, int b) { return open(a) < open(b); });
+
+    // Remove only this net from the maps. Restore the maps before the caller uses the candidate.
+    auto generate = [&](int n, const int* box, bool share, NetState& candidate) {
+        if (stop()) return false;
+        NetState& st = states_[n];
+        const auto before = pad_components(n, st);
+        std::vector<Conn> kept;
+        if (box) local_rip_conns(n, st, box, kept);
+        else kept = st.conns;
+        stamp_net(n, -1);
+        NetState saved = st;
+        const float old_pres = pres_;
+        if (share) pres_ = kPenalisedPres;
+        int merges = 0;
+        const long long cap = std::min(probe_work, end - cx.expansions);
+        cx.conflict_end = cx.expansions + cap;
+        const bool ok = reconnect_multi_tree(cx, n, kept, before, saved.routed, true, cap, share, true, box, merges);
+        cx.conflict_end = 0;
+        pres_ = old_pres;
+        candidate = std::move(st);
+        st = std::move(saved);
+        stamp_net(n, +1);
+        return ok && candidate.routed == res.nets[n].connections && !stop();
+    };
+
+    for (int target : targets) {
+        if (stop() || stats.probes == max_probes) break;
+        ++stats.probes;
+        NetState witness;
+        if (!generate(target, nullptr, true, witness)) continue;
+
+        // The probe kept all old connections. Only the new paths can introduce conflicts.
+        std::vector<int> members{target};
+        int box[4];
+        empty_box(box);
+        stamp_net(target, -1);
+        for (std::size_t i = states_[target].conns.size(); i < witness.conns.size(); ++i) {
+            const auto& c = witness.conns[i];
+            int hit[4];
+            std::vector<int> blockers;
+            collect_path_blockers(target, c.nodes, c.narrow, blockers, hit);
+            if (blockers.empty()) continue;
+            box[0] = std::min(box[0], hit[0]);
+            box[1] = std::min(box[1], hit[1]);
+            box[2] = std::max(box[2], hit[2]);
+            box[3] = std::max(box[3], hit[3]);
+            for (int n : blockers)
+                if (std::find(members.begin(), members.end(), n) == members.end()) members.push_back(n);
+        }
+        stamp_net(target, +1);
+        auto movable = [&](int n) { return eligible(n) && res.nets[n].complete(); };
+        if (members.size() < 2 || members.size() > max_members ||
+            !std::all_of(members.begin() + 1, members.end(), movable)) continue;
+
+        // Nearby copper can block a detour. Include only nets with copper inside the local window.
+        // Keep the outside trees when only a short bridge crosses the new path.
+        int bridge_box[4];
+        std::copy_n(box, 4, bridge_box);
+        const int pad = reach_cells_ + 14;
+        box[0] = std::max(0, box[0] - pad);
+        box[1] = std::max(0, box[1] - pad);
+        box[2] = std::min(nx_ - 1, box[2] + pad);
+        box[3] = std::min(ny_ - 1, box[3] + pad);
+        if (1LL * (box[2] - box[0] + 1) * (box[3] - box[1] + 1) * nl_ > kRegionMaxLayerCells) continue;
+        for (int n = 0; n < static_cast<int>(states_.size()) && members.size() < max_members; ++n)
+            if (movable(n) && touches(cx, n, box) &&
+                std::find(members.begin(), members.end(), n) == members.end()) members.push_back(n);
+        if (members.size() < 5) continue;
+
+        ++stats.zones;
+        ConflictZone zone;
+        std::map<int, std::vector<NetState>> choices;
+        auto add = [&](ConflictZoneNet& zn, const NetState& st) {
+            auto& v = choices[zn.net_id];
+            if (v.size() >= 4 || std::any_of(v.begin(), v.end(), [&](const NetState& other) {
+                    return other.conns == st.conns;
+                })) return false;
+            NetRoute route;
+            export_copper(zn.net_id, st, route);
+            // Only the original copper can use the exported count. Each alternative must qualify on its own.
+            const int routed = v.empty() && zn.net_id != target ? res.nets[zn.net_id].connections_routed : st.routed;
+            zn.candidates.push_back({static_cast<int>(v.size()), std::move(route.wires), std::move(route.vias), routed});
+            v.push_back(st);
+            ++stats.candidates;
+            return true;
+        };
+        for (int n : members) {
+            zone.nets.push_back({n, {}, res.nets[n].connections});
+            add(zone.nets.back(), n == target ? witness : states_[n]);
+        }
+
+        ConflictSatOptions sat;
+        sat.max_decisions = 4096;
+        sat.max_conflict_edges = 2048;
+        for (int trial = 0; trial < max_trials && !stop(); ++trial) {
+            const auto solution = solve_conflict_zone(b_, raw_opt_, zone, sat);
+            stats.decisions += solution.report.decisions;
+            if (stop()) break;
+            if (solution.status == ConflictSatStatus::Sat) {
+                // The adapter checks all copper at SES resolution and all pads of each zone net.
+                // It changes the result only after both checks pass. Do not accept a partial model.
+                const auto cert = certify_and_apply_conflict_solution(b_, raw_opt_, zone, solution, res, false);
+                if (!cert.committed) {
+                    ++stats.rejected;
+                    break;
+                }
+                for (const auto& [n, id] : solution.assignment) {
+                    if (n != target && id == 0) continue;
+                    stamp_net(n, -1);
+                    states_[n] = std::move(choices.at(n).at(id));
+                    stamp_net(n, +1);
+                }
+                ++stats.commits;
+                stats.gained += cert.objective_delta.routed_connections_delta;
+                break;
+            }
+            if (solution.status != ConflictSatStatus::Unsat || !solution.report.minimal_unsat_core_proved) break;
+            ++stats.cores;
+            const auto& core = solution.minimal_unsat_core_net_ids;
+            bool grew = false;
+            for (auto& zn : zone.nets) {
+                const int n = zn.net_id;
+                if (stop() || zn.candidates.size() >= 4 || !std::binary_search(core.begin(), core.end(), n)) continue;
+                // Two blockers can choose the same detour. Each search sees the latest
+                // alternatives for the other nets. The solver keeps all earlier choices.
+                const std::size_t mark = undo_.size();
+                for (int other : members) {
+                    if (other == n || (other != target && choices.at(other).size() == 1)) continue;
+                    change_begin(cx, other);
+                    states_[other] = choices.at(other).back();
+                    stamp_net(other, +1);
+                }
+                NetState alt;
+                if ((generate(n, bridge_box, false, alt) && add(zn, alt)) ||
+                    (generate(n, box, false, alt) && add(zn, alt))) {
+                    grew = true;
+                } else {
+                    for (int other : members) {
+                        if (other == n || other == target) continue;
+                        if (n == target && std::binary_search(core.begin(), core.end(), other)) continue;
+                        change_begin(cx, other);
+                        states_[other].conns.clear();
+                    }
+                    if (generate(n, box, false, alt) && add(zn, alt)) grew = true;
+                }
+                undo_to(cx, mark);
+            }
+            if (!grew) break;
+        }
+    }
+    stats.expansions = cx.expansions - start;
 }
 
 }  // namespace kr::grid_router

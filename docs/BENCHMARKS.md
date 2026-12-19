@@ -9,6 +9,15 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 82, joint conflict repair (18 December 2026)
+
+The [29-board comparison](../bench/sweeps/2026-12-18_item82-conflict-repair/README.md)
+at `52d98c6d` matched all default sessions from item 81. KiCad 10.0.9 counted
+2,805 of 2,835 on the demos (`pc/0033`) and 3,940 of 4,688 on the KRT boards
+(`krt-boards/0026`). With `--conflict-repair`, each suite gained one connection.
+The two suites together used seven more vias. Neither run added a DRC violation.
+The PC was in use. These runs measure routing quality only.
+
 ## Item 81, parallel endgame (18 December 2026)
 
 The [comparison on 29 boards](../bench/sweeps/2026-12-18_item81-endgame/README.md)
