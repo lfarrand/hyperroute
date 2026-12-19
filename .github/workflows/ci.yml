@@ -183,7 +183,9 @@ jobs:
           cmake -S . -B build-fuzz -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_FUZZ=ON -DKR_BUILD_TESTS=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build-fuzz --target fuzz_dsn --parallel 4
+          cmake --build build-fuzz --target fuzz_dsn fuzz_kicad_pcb --parallel 4
+      - name: Check native board readbacks
+        run: python3 tests/python/test_native_board_checks.py build-fuzz/fuzz_kicad_pcb
       - name: Replay the regressions and the corpus
         run: |
           mkdir -p fuzz-work fuzz-failures

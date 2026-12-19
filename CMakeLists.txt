@@ -264,6 +264,11 @@ if(KR_MIMALLOC)
 endif()
 install(TARGETS hyperroute RUNTIME DESTINATION bin)
 
+if(KR_BUILD_TESTS OR KR_FUZZ)
+  add_executable(fuzz_kicad_pcb fuzz/fuzz_kicad_pcb.cpp)
+  target_link_libraries(fuzz_kicad_pcb PRIVATE kr_core)
+endif()
+
 if(KR_BUILD_TESTS)
   enable_testing()
   if(KR_GPU2_SCREEN)
@@ -299,5 +304,6 @@ if(KR_FUZZ)
   # it UBSan prints a report and the harness carries on and exits 0.
   target_compile_options(kr_core PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined)
   target_link_options(kr_core PUBLIC -fsanitize=address,undefined)
+  target_compile_options(fuzz_kicad_pcb PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=undefined)
   add_subdirectory(fuzz)
 endif()

@@ -9174,12 +9174,22 @@ Include a multi-island net, two equally severe findings and three values with ov
 
 **Status:** in progress
 
-**19 December 2026.** Item 88 is complete at `405fe26a`. The first check uses the native
-reader and writer on the arc pair and both placement fixtures. It must detect a changed
-net or pad position, a missing fixture and a run with no successful readback. The full
-corpus and the long run remain open.
+**19 December 2026.** Item 88 is complete at `405fe26a`. The functional check in
+`fuzz/fuzz_kicad_pcb.cpp` uses the arc pair and both placement fixtures. Each
+fixture has one unchanged write and three property and pad edits. The Windows
+run against `45cd6f56` gave 12 successful readbacks, one expected refusal and
+no failures, crashes or skipped boards. In a separate local check, KiCad 10.0.9
+loaded all nine edited copies. The pad positions and net assignments matched
+the originals. This check did not run the router or DRC.
 
-**Why.** `fuzz/` holds one harness, `fuzz_dsn.cpp`, for the DSN reader. The native board reader and writer (items 56 and 65) have none. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md) recommends mutating the tree of the file and not its bytes, and asserting meaning and not only the absence of a crash.
+`tests/python/test_native_board_checks.py` checks the results in CTest and the
+existing CI job. The controls change a net, a segment assignment, a pad position
+and an arc midpoint. Missing inputs and incomplete reports fail the check.
+The full corpus, tree generation, token dictionary, resource checks and long
+run below remain open. The three fixtures do not cover vias, zones or explicit
+stackups.
+
+**Why.** The DSN harness in `fuzz/fuzz_dsn.cpp` does not check the native board reader and writer (items 56 and 65). [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md) recommends mutating the tree of the file and not its bytes, and asserting meaning and not only the absence of a crash.
 
 **Do.**
 - Add `fuzz/fuzz_kicad_pcb.cpp` with a mutator over the s-expression tree, seeds trimmed from the 29 boards and the held-out corpus, and a dictionary of KiCad's tokens.

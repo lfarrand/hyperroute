@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Check the native board reader and the results of each readback (item 145)."""
+from contextlib import redirect_stderr
+from dataclasses import dataclass
+import io
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+BOARDS = ("arc-pair.kicad_pcb", "reuse-reference.kicad_pcb", "reuse-target.kicad_pcb")
+READBACKS = ["readback unchanged", "readback edit 0", "readback edit 1", "readback edit 2"]
+REFUSAL = "refused kicad_sch"
+
+
+@dataclass
+class Results:
+    attempted: int = 0
+    readbacks: int = 0
+    expected_refusals: int = 0
+    invariant_failures: int = 0
+    crashes: int = 0
+    skipped: int = 0
+
+    def record(self, name, returncode, events):
+        self.attempted += 1
+        expected = [REFUSAL] if name == "--refusal" else READBACKS
+        if returncode or events != expected:
+            if returncode < 0 or returncode >= 0x80000000:
+                self.crashes += 1
+            else:
+                self.invariant_failures += 1
+            return False
+        if name == "--refusal":
+            self.expected_refusals += 1
+        else:
+            self.readbacks += len(events)
+        return True
+
+    def passed(self):
+        return (self.readbacks > 0 and self.readbacks == len(BOARDS) * len(READBACKS)
+                and self.expected_refusals == 1
+                and self.invariant_failures == self.crashes == self.skipped == 0)
+
+
+def run_suite(driver, directory):
+    """Count a board only after all of its writes pass."""
+    results = Results()
+    for name in (*BOARDS, "--refusal"):
+        arg = name if name == "--refusal" else directory / name
+        if name != "--refusal" and not arg.is_file():
+            print(f"Missing board: {arg}", file=sys.stderr)
+            results.skipped += 1
+            continue
+        try:
+            result = subprocess.run([driver, arg], capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            print(f"{name}: timeout", file=sys.stderr)
+            results.record(name, 1, [])
+            continue
+        if not results.record(name, result.returncode, result.stdout.splitlines()):
+            print(f"{name}: exit {result.returncode}\n{result.stdout}{result.stderr}", file=sys.stderr)
+    return results
+
+
+class NativeBoardChecks(unittest.TestCase):
+    def test_readbacks(self):
+        results = run_suite(DRIVER, FIXTURES)
+        print(results, flush=True)
+        self.assertTrue(results.passed())
+
+    def test_missing_input(self):
+        with tempfile.TemporaryDirectory() as empty, redirect_stderr(io.StringIO()) as errors:
+            results = run_suite(DRIVER, Path(empty))
+        for name in BOARDS:
+            self.assertIn(name, errors.getvalue())
+        self.assertEqual(results.skipped, len(BOARDS))
+        self.assertFalse(results.passed())
+
+    def test_no_readbacks(self):
+        results = Results()
+        self.assertTrue(results.record("--refusal", 0, [REFUSAL]))
+        self.assertFalse(results.passed())
+        self.assertFalse(results.record(BOARDS[0], 0, []))
+        self.assertEqual(results.readbacks, 0)
+        self.assertEqual(results.invariant_failures, 1)
+
+    def test_incomplete_or_incorrect_report(self):
+        for code, events in ((0, READBACKS[:-1]), (0, READBACKS + ["mismatch"]),
+                             (0, [REFUSAL]), (1, READBACKS), (-1, READBACKS)):
+            with self.subTest(code=code, events=events):
+                results = Results()
+                self.assertFalse(results.record(BOARDS[0], code, events))
+                self.assertEqual(results.crashes, int(code < 0))
+                self.assertFalse(results.passed())
+
+    def test_changed_models(self):
+        source = FIXTURES / BOARDS[0]
+        text = source.read_text(encoding="utf-8")
+        # Test both a new net and a reassignment that keeps the net table intact.
+        for old, new, field in (
+            ('(net "DP_N")', '(net "ALT")', "net"),
+            ('(net "DP_N")', '(net "DP_P")', "segment"),
+            ('(at 0 0.6)', '(at 0 0.7)', "pad on U2"),
+            ('(mid 10 12)', '(mid 10 13)', "arc"),
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as temp:
+                before, found, after = text.rpartition(old)
+                self.assertTrue(found)
+                changed = Path(temp) / "changed.kicad_pcb"
+                changed.write_text(before + new + after, encoding="utf-8")
+                result = subprocess.run([DRIVER, source, changed], capture_output=True,
+                                        text=True, timeout=30)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("readback mismatch: " + field, result.stderr)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit("Supply the path to fuzz_kicad_pcb.")
+    DRIVER = sys.argv.pop(1)
+    unittest.main()

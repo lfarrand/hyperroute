@@ -63,6 +63,21 @@ The optional `net_bounds` audit reads the final native copper for each specified
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
+## Native board readback checks
+
+`fuzz/fuzz_kicad_pcb.cpp` checks the arc pair and both placement fixtures.
+For each board, it checks the bytes of an unchanged write. Then it edits a board
+property and the first pad's zone connection three times. Each readback must
+match the expected model, including the pad positions, nets and copper geometry.
+The check excludes byte offsets because the edits can change them. These
+fixtures have no vias, zones or explicit stackup. The check rejects those
+features until it can compare them.
+
+`tests/python/test_native_board_checks.py` runs the driver from CTest and the
+`fuzz` job. It counts a board only if all four readbacks pass. The driver must
+also refuse a schematic and name its root token. A missing board, an incomplete
+report or a changed model fails the test.
+
 ## Native copper arcs and differential pairs
 
 The native reader keeps the start, middle and end points of each copper arc in
