@@ -11,6 +11,7 @@
 #include "kr/bus_router.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "route_checks.hpp"
+#include "connections.hpp"
 #include "scores.hpp"
 
 namespace {
@@ -152,23 +153,6 @@ void check_exits(const Board& b, const BgaEscapeResult& escape, const RouteResul
     }
 }
 
-// Only the symmetric fixture permits a straight connection between the two exits.
-void join_pairs(const Board& b, const BgaEscapeResult& escape, RouteResult& route) {
-    std::vector<const BgaEscapeCandidate*> first(b.nets.size());
-    for (const auto& c : escape.chosen) {
-        auto& peer = first.at(c.net_index);
-        if (!peer) {
-            peer = &c;
-            continue;
-        }
-        require(peer->escape_layer == c.escape_layer && peer->exit_point.y == c.exit_point.y,
-                "The two exits do not align on net " + std::to_string(c.net_index));
-        route.nets[c.net_index].wires.push_back({c.escape_layer, c.track_width_um, {peer->exit_point, c.exit_point}});
-    }
-    for (int i = 0; i < static_cast<int>(b.nets.size()); ++i)
-        require(krtest::copper_connected(b, route, i), "Open net " + std::to_string(i));
-}
-
 void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem::path& dir) {
     const auto& b = carrier.board;
     const auto& problem = carrier.layer_problem;
@@ -213,7 +197,11 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
                         "Incomplete HIP dispatch.");
             }
             check_exits(b, e, route);
-            if (pairs) join_pairs(b, e, route);
+            if (pairs) {
+                gpu2::join_exits(b, e, route);
+                for (int i = 0; i < static_cast<int>(b.nets.size()); ++i)
+                    require(krtest::copper_connected(b, route, i), "Open net " + std::to_string(i));
+            }
             require(verify_routes(b, route, rules).empty(), "The CPU found a clearance violation.");
             const auto hash = hash_route_result_sha256(route);
             if (geometry.empty()) {

@@ -12,6 +12,7 @@
 #include <set>
 #include <vector>
 
+#include "../experiments/gpu_bga/connections.hpp"
 #include "kr/gpu_bga_escape.hpp"
 #include "route_checks.hpp"
 
@@ -580,4 +581,38 @@ TEST_CASE("GPU2: Modes (via-in-pad, cardinal dogbone, per-layer rules) and edge-
         CHECK_FALSE(r_inf.ok);
         CHECK(r_inf.assigned_layer[0] == -1);
     }
+}
+
+TEST_CASE("GPU2: reject incomplete or incompatible array exits", "[gpu_bga_escape]") {
+    Board board;
+    board.layers.resize(2);
+    board.nets.resize(1);
+    RouteResult route;
+    route.nets.resize(1);
+    BgaEscapeResult result;
+    result.chosen.resize(2);
+    auto& a = result.chosen[0];
+    auto& z = result.chosen[1];
+    a.exit_side = BgaExitSide::North;
+    z.exit_side = BgaExitSide::South;
+    z.pad_index = 1;
+    a.track_width_um = z.track_width_um = 100;
+    z.exit_point = {0, 1000};
+
+    SECTION("vertical connection in reverse order") {
+        std::reverse(result.chosen.begin(), result.chosen.end());
+        gpu2::join_exits(board, result, route);
+        REQUIRE(route.nets[0].wires.size() == 1);
+        return;
+    }
+    SECTION("missing exit") { result.chosen.pop_back(); }
+    SECTION("extra exit") { result.chosen.push_back(a); }
+    SECTION("duplicate pad") { z.pad_index = 0; }
+    SECTION("different layers") { z.escape_layer = 1; }
+    SECTION("plane") { board.layers[0].power = true; }
+    SECTION("different widths") { z.track_width_um = 200; }
+    SECTION("offset") { z.exit_point.x = 100; }
+    SECTION("same side") { z.exit_side = a.exit_side; }
+    REQUIRE_THROWS_AS(gpu2::join_exits(board, result, route), std::runtime_error);
+    REQUIRE(route.nets[0].wires.empty());
 }
