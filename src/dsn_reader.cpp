@@ -842,6 +842,10 @@ private:
     }
 
     void read_wiring(const SNode& w) {
+        auto locked = [](const SNode& item) {
+            const SNode* type = item.find("type");
+            return type && (type->atom_at(1) == "protect" || type->atom_at(1) == "fix");
+        };
         for (const SNode* wire : w.find_all("wire")) {
             int net = -1;
             if (const SNode* n = wire->find("net")) net = board_.net_index(n->atom_at(1));
@@ -849,6 +853,7 @@ private:
                 if (!item.is_list || (item.head() != "path" && item.head() != "polyline_path")) continue;
                 FixedWire fw;
                 fw.net = net;
+                fw.locked = locked(*wire);
                 fw.layer = board_.layer_index(item.atom_at(1));
                 fw.width = length(item, 2);
                 fw.pts = coords(item, 3);
@@ -861,6 +866,7 @@ private:
         }
         for (const SNode* via : w.find_all("via")) {
             FixedVia fv;
+            fv.locked = locked(*via);
             fv.padstack = via_index(via->atom_at(1));
             fv.pos = {num(*via, 2), num(*via, 3)};
             if (const SNode* n = via->find("net")) fv.net = board_.net_index(n->atom_at(1));

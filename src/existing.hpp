@@ -115,7 +115,7 @@ struct NetScopeFilter {
 // Copper of no net (net -1) is never removed or grouped.
 ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& reroute, const std::vector<uint8_t>& prune);
 ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& reroute, const std::vector<uint8_t>& prune,
-                                const NetScopeFilter& scope);
+                                const NetScopeFilter& scope, const Box* box = nullptr);
 
 // The board's wiring less the removed copper: wires losing only some pieces are split into
 // the runs that are left. Fills res's fixed_wire_removed, fixed_via_removed,
