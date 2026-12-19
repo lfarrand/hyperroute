@@ -249,6 +249,8 @@ struct ThermalDcOptions {
 
     // Whether solve_coupled_thermal_dc also runs find_current_bottleneck per active net.
     bool compute_bottlenecks = true;
+    // Collect the lateral map and require one common reference for all terminals.
+    bool named_dc_case = false;
 
     // These options leave the grid limit and the default Jacobi method intact.
     bool geometric_multigrid = false;
@@ -319,6 +321,9 @@ struct DcNetSolveResult {
     std::vector<std::uint8_t> cell_active;
     std::vector<double> cell_voltage_v;
     std::vector<double> cell_joule_w;
+    // Only for named DC cases. These exclude vertical barrel current.
+    std::vector<double> cell_linear_a_mm;
+    std::vector<double> cell_copper_mm2;
 };
 
 struct ThermalSolveResult {

@@ -1162,3 +1162,25 @@ TEST_CASE("The final coupled field must satisfy both temperature limits", "[ther
     REQUIRE(heat.ok);
     CHECK(heat.final_coupling_delta_c == 0);
 }
+
+TEST_CASE("DC map uses lateral strip density and checks even zero-current terminals", "[dc-cases]") {
+    auto board = make_uniform_strip_board(6000, 2000, 35, 250, 0);
+    board.pad_currents = {{"PWR", "J1", "1", -2, 0.0}, {"PWR", "J2", "1", 2, {}}};
+    ThermalDcOptions opt;
+    opt.named_dc_case = true;
+    const auto dc = solve_dc_net(board, "PWR", opt);
+    INFO(dc.error);
+    REQUIRE(dc.ok);
+    REQUIRE(dc.cell_linear_a_mm.size() == dc.cell_active.size());
+    REQUIRE(dc.cell_copper_mm2.size() == dc.cell_active.size());
+    for (std::size_t i = 0; i < dc.cell_active.size(); ++i) {
+        CHECK(dc.cell_linear_a_mm[i] == Approx(2.0 / 2.0).epsilon(0.02));
+        CHECK(dc.cell_copper_mm2[i] == Approx(0.25 * 0.25));
+    }
+    board.pours.clear();
+    board.pad_currents[1].current_a = 0;
+    const auto bad = solve_dc_net(board, "PWR", opt);
+    REQUIRE_FALSE(bad.ok);
+    CHECK_THAT(bad.error, ContainsSubstring("J2-1"));
+    CHECK_THAT(bad.error, ContainsSubstring("J1-1"));
+}
