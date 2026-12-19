@@ -47,6 +47,26 @@ TEST_CASE("Item 47 sample has three buck switches and two ADC filters", "[placem
     }
 }
 
+TEST_CASE("Item 47 sample separates non-switch nets from buck switches", "[placement_intent]") {
+    // Freeze one negative control on each of the other four boards. These are
+    // a DDR data line, a crystal load, a buffered logic clock and a crystal input.
+    const auto root = std::filesystem::path(KR_SOURCE_DIR) / "bench/corpus/krt";
+    const std::pair<const char*, const char*> labels[] = {
+        {"fb_t2q_human.kicad_pcb", "/DDR3 16x1/SDQ14"},
+        {"esp_prog.kicad_pcb", "Net-(C4-Pad1)"},
+        {"splitflap_driver.kicad_pcb", "/CLOCK_IN"},
+        {"glasgow_revC.kicad_pcb", "/XTALIN"},
+    };
+    for (const auto& [file, net] : labels) {
+        CAPTURE(file, net);
+        const auto pcb = read_kicad_pcb_file((root / file).string());
+        const auto report = discover_functional_regions(build_infer_board_from_kicad_pcb(pcb));
+        REQUIRE(report.find_net(net));
+        CHECK(report.find_net(net)->role != RegionNetRole::SwitchingNode);
+        CHECK(report.bootstrap.empty());
+    }
+}
+
 TEST_CASE("Bootstrap needs the same driver on both capacitor nets", "[placement_intent]") {
     InferBoard board;
     InferPart driver, cap, choke;
@@ -69,6 +89,12 @@ TEST_CASE("Bootstrap needs the same driver on both capacitor nets", "[placement_
     CHECK(relations[0].driver_ref == "U2");
     CHECK(relations[0].supply_net == "N1");
     CHECK(relations[0].switch_net == "N2");
+    board.parts[1].pins[1].pin_function = "VBOOT";
+    CHECK(discover_functional_regions(board).bootstrap.empty());
+    board.parts[1].pins[1].pin_function.clear();
+    board.parts[0].is_dnp = true;
+    CHECK(discover_functional_regions(board).bootstrap.empty());
+    board.parts[0].is_dnp = false;
     board.parts[0].pins[0].net_name = "GND";
     CHECK(discover_functional_regions(board).bootstrap.empty());
 
@@ -113,6 +139,7 @@ TEST_CASE("Loop area uses the minimum simple polygon through the specified pads"
         return p;
     };
     pcb.footprints[0].pads = {pad("VIN", 0, 0), pad("GND", 0, 4)};
+    pcb.footprints.reserve(3);
     auto& pads = pcb.footprints[1].pads;
     pads = {pad("VIN", 8, 0), pad("VIN", 3, 0), pad("GND", 3, 4), pad("NC", 1, 1)};
     PlacementIntent intent;
@@ -123,6 +150,9 @@ TEST_CASE("Loop area uses the minimum simple polygon through the specified pads"
     std::swap(pads[0], pads[1]);
     intent.hot_loops[0].max_area_mm2 = 12;
     check_row(measure(), "hot_loop_area", 12, 12, "pass");
+    pcb.footprints.push_back(part("U1", 9, 9));
+    check_skip(measure());  // A duplicate reference cannot identify a pad.
+    pcb.footprints.pop_back();
     pads = {pad("VIN", 3, 4), pad("GND", 3, 0)};
     check_skip(measure());  // A crossing is not a zero-area loop.
     pads.clear();
@@ -149,6 +179,10 @@ TEST_CASE("Backtracking and sideways detours have separate limits", "[placement_
     rows = audit_placement_intent(pcb, intent);
     check_row(rows[0], "chain_order", 0, 0, "pass");
     check_row(rows[1], "chain_detour", 2.6, 1.5);
+    ChainIntent missing_limit;
+    missing_limit.references = intent.chains[0].references;
+    intent.chains[0] = missing_limit;
+    check_skip(audit_placement_intent(pcb, intent).at(1));
     pcb.footprints[2] = part("C1", 0, 0);
     for (const auto& row : audit_placement_intent(pcb, intent)) check_skip(row);
     pcb.footprints.pop_back();
@@ -169,6 +203,11 @@ TEST_CASE("Crystal and radio distances use opposite limits on the outer edge", "
     CHECK(rows[0].comparison == ">=");
     check_row(rows[1], "radio_edge", 15, 2);
     CHECK(rows[1].comparison == "<=");
+    pcb.footprints[0] = part("Y1", 3, 8);
+    pcb.footprints[1] = part("RF1", 2, 15);
+    rows = audit_placement_intent(pcb, intent);
+    check_row(rows.at(0), "crystal_edge", 3, 3, "pass");
+    check_row(rows.at(1), "radio_edge", 2, 2, "pass");
     pcb.footprints[1] = part("RF1", 21.5, 15);
     check_skip(audit_placement_intent(pcb, intent).at(1));
     pcb.root = {};

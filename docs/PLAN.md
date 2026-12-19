@@ -8466,9 +8466,10 @@ See the [evidence](../bench/sweeps/2026-12-17_item101-layout-reuse/README.md).
 [read-only C++ audit](ARCHITECTURE.md#placement-intent-item-102) checks the six
 measurements against specified limits. Region inference identifies bootstrap
 capacitors and checks switch pin evidence on the same net. The fixtures include
-three buck switches and two ADC filters on `ulx3s` from the item 47 sample.
-These five labels do not establish agreement across the corpus. Keep this item
-open until item 175 supplies the independent labels for that comparison.
+three buck switches and two ADC filters on `ulx3s` and one negative control on
+each of the other four boards in the item 47 sample. These nine checks do not
+establish agreement across the corpus. Keep this item open until item 175
+supplies the independent labels for that comparison.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** A topological switching-node check is merged (`is_topological_switching_node` in `src/region_infer.cpp`). The audit with measured values is open.
 

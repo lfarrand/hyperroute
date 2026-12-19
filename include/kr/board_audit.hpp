@@ -511,13 +511,13 @@ struct LoopContact {
 struct HotLoopIntent {
     std::string name;
     std::vector<LoopContact> contacts;  // Pad centres in current path order.
-    double max_area_mm2;
+    double max_area_mm2 = -1;  // A missing limit skips the check.
 };
 
 struct ChainIntent {
     std::string name;
     std::vector<std::string> references;  // Source, intermediate parts, load.
-    double max_detour_ratio;
+    double max_detour_ratio = -1;
 };
 
 struct BlockIntent {
