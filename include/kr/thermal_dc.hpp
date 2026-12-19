@@ -152,6 +152,9 @@ struct CopperPour {
     std::string id;
 };
 
+// Match explicit KiCad pad numbers or pin functions. Never infer a pad from size.
+bool is_exposed_thermal_pad(const KiCadPad& pad);
+
 struct CopperPad {
     std::string net;
     std::string ref;
@@ -187,6 +190,8 @@ struct PackageThermalData {
     std::optional<double> theta_jc_c_per_w;
     std::optional<double> t_j_max_c;
     std::vector<std::string> exposed_pins;
+
+    bool valid() const;
 };
 
 struct PartHeatSource {
@@ -340,6 +345,8 @@ struct PackageThermalResult {
     double to_board_w = 0.0;
     double to_air_w = 0.0;
     bool exposed = false;
+
+    std::string to_json() const;
 };
 
 struct ThermalSolveResult {

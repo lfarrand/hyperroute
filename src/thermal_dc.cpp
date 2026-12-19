@@ -1537,7 +1537,18 @@ DcNetSolveResult solve_dc_net_impl(
     return res;
 }
 
+struct PackageNodes {
+    std::size_t source;
+    std::size_t junction;
+    std::size_t first_contact;
+    std::size_t end_contact;
+    double case_film;
+    bool exposed;
+};
+
 struct ThermalSystemCache {
+    std::vector<PackageNodes> packages;
+    std::vector<std::size_t> node_cells;
     std::vector<std::uint8_t> in_board;
     CsrMatrix A;
     std::vector<SymEdge> edges;
@@ -1548,6 +1559,77 @@ struct ThermalSystemCache {
     std::vector<double> part_power_w;
     double q_parts_w = 0.0;
 };
+
+// Use only the mounting face. A through pad must not count once per layer.
+// Divide the pad area equally over its raster cells. Combine shared cells.
+bool add_package(const ThermalDcBoard& board, const GridSpec& grid, const RasterizedCopper& rc,
+                 std::size_t source, ThermalSystemCache& out, std::vector<double>& shunt,
+                 std::string& error) {
+    const auto& hs = board.heat_sources[source];
+    const auto& data = hs.package;
+    if (!data.theta_jb_c_per_w) return false;
+    if (!data.valid()) {
+        error = "invalid package thermal data for " + hs.ref;
+        return false;
+    }
+    const auto plane = grid.total_cells() / grid.num_layers;
+    std::map<std::size_t, double> areas;
+    bool exposed = false;
+    for (std::size_t i = 0; i < board.pads.size(); ++i) {
+        const auto& pad = board.pads[i];
+        if (hs.ref.empty() || pad.ref != hs.ref) continue;
+        const bool ep = pad.exposed || std::find(data.exposed_pins.begin(), data.exposed_pins.end(),
+                                                 pad.pin) != data.exposed_pins.end();
+        if (exposed && !ep) continue;
+        const auto on_face = [&](std::size_t cell) {
+            return cell / plane == static_cast<std::size_t>(hs.layer) &&
+                   (out.in_board.empty() || out.in_board[cell % plane]);
+        };
+        const auto& cells = rc.pad_cells[i];
+        const auto count = std::count_if(cells.begin(), cells.end(), on_face);
+        if (!count) continue;
+        const double area = solid_union_area({pad.shape_um});
+        if (!(area > 0) || !std::isfinite(area)) continue;
+        if (ep && !exposed) {
+            areas.clear();
+            exposed = true;
+        }
+        for (auto cell : cells) {
+            if (on_face(cell)) areas[cell] += area / static_cast<double>(count);
+        }
+    }
+    if (areas.empty()) return false;
+    double total = 0;
+    for (const auto& entry : areas) total += entry.second;
+
+    // Append the extra rows after the board grid. Multigrid groups them with
+    // a contact cell. The fine matrix retains each separate resistance.
+    if (out.node_cells.empty()) {
+        out.node_cells.resize(grid.total_cells());
+        std::iota(out.node_cells.begin(), out.node_cells.end(), std::size_t{0});
+    }
+    const auto junction = shunt.size();
+    const auto first = out.edges.size();
+    for (const auto& [cell, area] : areas) {
+        out.edges.push_back({junction, cell, (area / total) / *data.theta_jb_c_per_w});
+    }
+    shunt.push_back(0);
+    out.part_power_w.push_back(hs.power_w);
+    out.node_cells.push_back(areas.begin()->first);
+    PackageNodes nodes{source, junction, first, out.edges.size(), 0, exposed};
+    if (data.theta_jc_c_per_w) {
+        const auto& box = hs.footprint_um;
+        const double film = hs.layer == 0 ? board.materials.effective_film_top()
+                                          : board.materials.effective_film_bot();
+        nodes.case_film = film * (box.x1 - box.x0) * (box.y1 - box.y0) * 1e-12;
+        out.edges.push_back({junction, junction + 1, 1.0 / *data.theta_jc_c_per_w});
+        shunt.push_back(nodes.case_film);
+        out.part_power_w.push_back(0);
+        out.node_cells.push_back(areas.begin()->first);
+    }
+    out.packages.push_back(nodes);
+    return true;
+}
 
 bool build_thermal_system(
     const ThermalDcBoard& board,
@@ -1746,15 +1828,16 @@ bool build_thermal_system(
         }
     }
 
-    // Distribute part power dissipation uniformly across intersecting cells (conserving total W).
+    // Use the original footprint flux for parts without a junction path.
     out.part_power_w.assign(n_cells, 0.0);
     out.q_parts_w = 0.0;
-    for (const auto& hs : board.heat_sources) {
+    for (std::size_t source = 0; source < board.heat_sources.size(); ++source) {
+        const auto& hs = board.heat_sources[source];
         if (!std::isfinite(hs.power_w) || hs.power_w < 0.0) {
             out_error = "part heat source power must be finite and non-negative";
             return false;
         }
-        if (hs.power_w == 0.0) continue;
+        if (hs.power_w == 0.0 && !hs.package.theta_jb_c_per_w) continue;
         if (hs.layer < 0 || hs.layer >= L) {
             out_error = "part heat source layer out of range";
             return false;
@@ -1763,6 +1846,12 @@ bool build_thermal_system(
             out_error = "part heat source has empty footprint";
             return false;
         }
+        if (add_package(board, grid, rc, source, out, diag_shunt, out_error)) {
+            out.q_parts_w += hs.power_w;
+            continue;
+        }
+        if (!out_error.empty()) return false;
+        if (hs.power_w == 0.0) continue;
         std::vector<std::size_t> cells;
         for (int iy = 0; iy < ny; ++iy) {
             for (int ix = 0; ix < nx; ++ix) {
@@ -1797,8 +1886,11 @@ bool build_thermal_system(
     }
 
     // Build CSR matrix once (RHS is built per solve).
-    std::vector<double> dummy_rhs(n_cells, 0.0);
-    out.A = build_spd_csr(n_cells, out.edges, diag_shunt, out.dir_mask, out.dir_theta, dummy_rhs);
+    const auto nodes = diag_shunt.size();
+    out.dir_mask.resize(nodes);
+    out.dir_theta.resize(nodes);
+    std::vector<double> dummy_rhs(nodes, 0.0);
+    out.A = build_spd_csr(nodes, out.edges, diag_shunt, out.dir_mask, out.dir_theta, dummy_rhs);
     return true;
 }
 
@@ -1820,12 +1912,13 @@ ThermalSolveResult solve_thermal_with_cache(
     }
 
     res.in_board = cache.in_board;
-    std::vector<double> q_total(n_cells, 0.0);
+    const auto nodes = cache.A.n;
+    std::vector<double> q_total(nodes, 0.0);
     double q_in = 0.0;
-    for (std::size_t i = 0; i < n_cells; ++i) {
+    for (std::size_t i = 0; i < nodes; ++i) {
         double qi = cache.part_power_w[i];
-        if (extra_cell_power_w != nullptr) qi += (*extra_cell_power_w)[i];
-        if (qi != 0 && !cache.in_board.empty() && !cache.in_board[i % cache.in_board.size()]) {
+        if (i < n_cells && extra_cell_power_w != nullptr) qi += (*extra_cell_power_w)[i];
+        if (i < n_cells && qi != 0 && !cache.in_board.empty() && !cache.in_board[i % cache.in_board.size()]) {
             res.error = "heat input outside the board";
             return res;
         }
@@ -1853,16 +1946,17 @@ ThermalSolveResult solve_thermal_with_cache(
     }
 
     std::vector<double> theta;
-    if (warm_theta != nullptr && warm_theta->size() == n_cells) {
+    if (warm_theta != nullptr && warm_theta->size() == nodes) {
         theta = *warm_theta;
     } else {
-        theta.assign(n_cells, 0.0);
+        theta.assign(nodes, 0.0);
     }
     for (std::size_t i = 0; i < n_cells; ++i) {
         if (cache.dir_mask[i] != 0u) theta[i] = cache.dir_theta[i];
     }
 
-    const PcgResult pcg = solve_pcg(cache.A, rhs, theta, opt, grid);
+    const PcgResult pcg = solve_pcg(cache.A, rhs, theta, opt, grid,
+                                    cache.node_cells.empty() ? nullptr : &cache.node_cells);
     res.pcg_iters = pcg.iters;
     res.pcg_rel_residual = pcg.rel_residual;
     res.multigrid_levels = pcg.levels;
@@ -1923,7 +2017,29 @@ ThermalSolveResult solve_thermal_with_cache(
         }
     }
 
-    const double q_out = q_conv_top + q_conv_bot + q_dir;
+    res.packages.resize(board.heat_sources.size());
+    for (std::size_t i = 0; i < res.packages.size(); ++i)
+        res.packages[i].to_board_w = board.heat_sources[i].power_w;
+    for (const auto& pkg : cache.packages) {
+        auto& part = res.packages[pkg.source];
+        const auto& data = board.heat_sources[pkg.source].package;
+        const double rise = theta[pkg.junction];
+        part.junction_rise_c = rise;
+        part.exposed = pkg.exposed;
+        part.to_board_w = 0;
+        for (auto k = pkg.first_contact; k < pkg.end_contact; ++k) {
+            const auto& e = cache.edges[k];
+            part.to_board_w += e.g * (rise - theta[e.v]);
+        }
+        if (data.theta_jc_c_per_w) {
+            part.case_rise_c = theta[pkg.junction + 1];
+            part.to_air_w = pkg.case_film * *part.case_rise_c;
+            res.q_case_w += part.to_air_w;
+        }
+        if (data.t_j_max_c && *data.t_j_max_c > t_amb)
+            part.margin_used = rise / (*data.t_j_max_c - t_amb);
+    }
+    const double q_out = q_conv_top + q_conv_bot + q_dir + res.q_case_w;
     res.min_temp_c = min_t;
     res.max_temp_c = max_t;
     res.max_rise_c = max_t - t_amb;
@@ -2122,6 +2238,25 @@ ThermalDcStackup ThermalDcStackup::from_kicad_stackup(
     return out;
 }
 
+bool PackageThermalData::valid() const {
+    auto resistance = [](double r) { return r > 0 && std::isfinite(r) && std::isfinite(1.0 / r); };
+    return !theta_jb_c_per_w || (resistance(*theta_jb_c_per_w) &&
+        (!theta_jc_c_per_w || resistance(*theta_jc_c_per_w)) &&
+        (!t_j_max_c || std::isfinite(*t_j_max_c)));
+}
+
+bool is_exposed_thermal_pad(const KiCadPad& pad) {
+    auto marked = [](std::string_view text) {
+        std::string name;
+        for (char c : text) {
+            if (c == '_' || c == '-' || c == ' ') continue;
+            name += (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+        }
+        return name == "EP" || name == "EPAD" || name == "EXPOSEDPAD" || name == "THERMALPAD";
+    };
+    return marked(pad.pad_number) || marked(pad.pin_function);
+}
+
 ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
     ThermalDcBoard b;
 
@@ -2187,6 +2322,7 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
             cp.net = pad.net_name;
             cp.ref = pad.footprint_ref.empty() ? fp.reference : pad.footprint_ref;
             cp.pin = pad.pad_number;
+            cp.exposed = is_exposed_thermal_pad(pad);
             cp.layer = min_l;
             if (max_l > min_l) {
                 cp.top_layer = min_l;
@@ -2931,6 +3067,7 @@ ThermalDcReport solve_coupled_thermal_dc(
         ps.ref = hs.ref;
         ps.layer = hs.layer;
         ps.power_w = hs.power_w;
+        ps.package = last_th.packages[rep.parts.size()];
         double t_sum = 0.0;
         double t_max = -std::numeric_limits<double>::infinity();
         int count = 0;
@@ -3046,6 +3183,19 @@ ThermalDcReport solve_coupled_thermal_dc(
 // Locale-independent JSON report serialization
 // ---------------------------------------------------------------------------
 
+std::string PackageThermalResult::to_json() const {
+    const auto number = [](std::optional<double> v) { return v ? json_num(*v) : "null"; };
+    std::ostringstream o;
+    o << "{\"model\": " << json_escape(junction_rise_c ? "junction_pads" : "footprint_flux")
+      << ", \"exposed\": " << (exposed ? "true" : "false")
+      << ", \"junction_rise_c\": " << number(junction_rise_c)
+      << ", \"case_rise_c\": " << number(case_rise_c)
+      << ", \"margin_used\": " << number(margin_used)
+      << ", \"to_board_w\": " << json_num(to_board_w)
+      << ", \"to_air_w\": " << json_num(to_air_w) << "}";
+    return o.str();
+}
+
 std::string ThermalDcReport::to_json() const {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -3119,6 +3269,7 @@ std::string ThermalDcReport::to_json() const {
     o << "    \"q_out_w\": " << json_num(q_out_w) << ",\n";
     o << "    \"q_conv_top_w\": " << json_num(thermal_result.q_conv_top_w) << ",\n";
     o << "    \"q_conv_bot_w\": " << json_num(thermal_result.q_conv_bot_w) << ",\n";
+    o << "    \"q_case_w\": " << json_num(thermal_result.q_case_w) << ",\n";
     o << "    \"q_dirichlet_w\": " << json_num(thermal_result.q_dirichlet_w) << ",\n";
     o << "    \"rel_err\": " << json_num(energy_balance_rel_err) << "\n";
     o << "  },\n";
@@ -3142,6 +3293,7 @@ std::string ThermalDcReport::to_json() const {
         o << "      \"ref\": " << json_escape(p.ref) << ",\n";
         o << "      \"layer\": " << p.layer << ",\n";
         o << "      \"power_w\": " << json_num(p.power_w) << ",\n";
+        o << "      \"package\": " << p.package.to_json() << ",\n";
         o << "      \"avg_temp_c\": " << json_num(p.avg_temp_c) << ",\n";
         o << "      \"max_temp_c\": " << json_num(p.max_temp_c) << ",\n";
         o << "      \"avg_rise_c\": " << json_num(p.avg_rise_c) << ",\n";

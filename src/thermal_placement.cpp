@@ -254,6 +254,10 @@ bool validate_part_specs(const std::vector<ThermalPartSpec>& specs, std::string&
             err = "part '" + s.ref + "' package_area_mm2 must be finite and positive";
             return false;
         }
+        if (!s.package.valid()) {
+            err = "invalid package thermal data for " + s.ref;
+            return false;
+        }
         if (s.theta_ja_c_per_w.has_value() && !is_finite_nonneg(*s.theta_ja_c_per_w)) {
             err = "part '" + s.ref + "' theta_ja_c_per_w must be finite and non-negative";
             return false;
@@ -1092,6 +1096,7 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
         double residual_c = 0.0;
         double full_rise_c = 0.0;
         bool has_full_rise = false;
+        const PackageThermalResult* package = nullptr;
     };
 
     std::map<std::string_view, std::size_t> corr_idx_by_ref;
@@ -1133,6 +1138,14 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
         if (cit != corr_idx_by_ref.end()) {
             const std::size_t ck = cit->second;
             pre[i].residual_c = correction->residual_c[ck];
+            if (ck < correction->packages.size()) {
+                pre[i].package = &correction->packages[ck];
+                if (pre[i].package->junction_rise_c) {
+                    // The correction already includes the package rise.
+                    pre[i].theta_ja.reset();
+                    if (sp && sp->package.t_j_max_c) pre[i].limit_c = sp->package.t_j_max_c;
+                }
+            }
             if (ck < correction->full_rise_c.size()) {
                 pre[i].full_rise_c = correction->full_rise_c[ck];
                 pre[i].has_full_rise = true;
@@ -1252,6 +1265,7 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
             ev.side = pi.side;
             ev.pos_um = pi.pos_um;
             ev.power_w = pi.power_w;
+            if (pi.package) ev.package = *pi.package;
             ev.ambient_temp_c = pi.ambient_c;
             ev.simulated = true;
             ev.self_rise_c = self_rise;
@@ -1371,13 +1385,41 @@ ThermalSolveResult solve_placement_thermal_full(
 
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
         const ThermalPartSpec* sp = matched[ci];
-        if (sp == nullptr || !(sp->power_w > 0.0)) continue;
+        if (!sp || (sp->power_w == 0 && !sp->package.theta_jb_c_per_w)) continue;
         const auto& part = board.parts[canon_to_orig[ci]];
         PartHeatSource hs;
         hs.ref = part.ref;
         hs.layer = side_to_layer(part.side, L);
         hs.footprint_um = part_thermal_footprint(part, sp, domain);
         hs.power_w = sp->power_w;
+        hs.package = sp->package;
+        if (hs.package.theta_jb_c_per_w) {
+            // Move supplied pad shapes to the current pins. For the first
+            // placement the placer has only a centre and radius per pin.
+            auto& pads = prep.board.pads;
+            const auto supplied = pads.size();
+            for (const auto& pin : part.pins) {
+                const auto pos = placer_part_pin_world(part, pin);
+                bool found = false;
+                for (std::size_t k = 0; k < supplied; ++k) {
+                    auto& pad = pads[k];
+                    if (pad.ref != part.ref || pad.pin != pin.name) continue;
+                    pad.shape_um = Transform{pos - pad.center_um}.apply(pad.shape_um);
+                    pad.center_um = pos;
+                    pad.layer = hs.layer;
+                    found = true;
+                }
+                if (!found && pin.pad_radius_um > 0) {
+                    CopperPad pad;
+                    pad.ref = part.ref;
+                    pad.pin = pin.name;
+                    pad.layer = hs.layer;
+                    pad.center_um = pos;
+                    pad.shape_um = Shape::circle(pos, pin.pad_radius_um);
+                    pads.push_back(std::move(pad));
+                }
+            }
+        }
         prep.board.heat_sources.push_back(std::move(hs));
     }
 
@@ -1416,6 +1458,8 @@ FullSolveCorrection compute_full_solver_correction(
     corr.canonical_refs.resize(n);
     corr.kernel_rise_c.resize(n, 0.0);
     corr.full_rise_c.resize(n, 0.0);
+    corr.packages.resize(n);
+    std::size_t source = 0;
     corr.residual_c.resize(n, 0.0);
 
     double max_err = 0.0;
@@ -1425,8 +1469,10 @@ FullSolveCorrection compute_full_solver_correction(
         const ThermalPartSpec* sp = matched[i];
         const Box fp = part_thermal_footprint(part, sp, kernel.domain_um);
         const int layer = side_to_layer(part.side, L);
-        const double full_rise =
-            sample_part_full_rise_c(full_res, layer, fp, options.ambient_temp_c);
+        if (sp && (sp->power_w > 0 || sp->package.theta_jb_c_per_w))
+            corr.packages[i] = full_res.packages.at(source++);
+        const double full_rise = corr.packages[i].junction_rise_c.value_or(
+            sample_part_full_rise_c(full_res, layer, fp, options.ambient_temp_c));
         const double kern_rise = bare.parts[i].kernel_rise_c;
         const double delta = full_rise - kern_rise;
 
@@ -2541,6 +2587,7 @@ std::string ThermalPlacementReport::to_json() const {
         write_json_double(os, p.predicted_rise_c);
         os << ", \"full_solver_rise_c\": ";
         write_json_double(os, p.full_solver_rise_c);
+        if (p.package) os << ", \"package\": " << p.package->to_json();
         os << ", \"limit_c\": ";
         if (p.limit_c.has_value()) {
             write_json_double(os, *p.limit_c);

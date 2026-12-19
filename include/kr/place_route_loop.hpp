@@ -159,6 +159,7 @@ struct PlaceRouteLoopPartThermalCheck {
     double predicted_temp_c = 0.0;
     double solved_rise_c = 0.0;
     double solved_temp_c = 0.0;
+    std::optional<PackageThermalResult> package;
     double residual_c = 0.0;  // solved_rise_c - predicted_rise_c
     std::optional<double> temp_limit_c;
     double overshoot_c = 0.0;  // max(0, solved_temp_c - *temp_limit_c)

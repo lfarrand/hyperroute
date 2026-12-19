@@ -173,6 +173,7 @@ struct FullSolveCorrection {
     std::vector<std::string> canonical_refs;
     std::vector<double> kernel_rise_c;
     std::vector<double> full_rise_c;
+    std::vector<PackageThermalResult> packages;
     std::vector<double> residual_c;  // full_rise_c[i] - kernel_rise_c[i]
 
     double max_abs_error_c = 0.0;
@@ -199,6 +200,7 @@ struct ThermalPartEval {
     double predicted_temp_c = 25.0;
     double full_solver_rise_c = 0.0;
     double full_solver_temp_c = 25.0;
+    std::optional<PackageThermalResult> package;
 
     std::optional<double> limit_c;
     double margin_c = 0.0;

@@ -788,7 +788,7 @@ TEST_CASE("thermal_dc: Test 7 determinism, JSON report, KiCadPcb builder & valid
     (layer "F.Cu")
     (at 2 2)
     (property "Reference" "R1")
-    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net 1 "VDD"))
+    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net 1 "VDD") (pinfunction "Exposed_Pad"))
   )
   (footprint "R_0805"
     (layer "B.Cu")
@@ -814,7 +814,9 @@ TEST_CASE("thermal_dc: Test 7 determinism, JSON report, KiCadPcb builder & valid
         CHECK(kb.tracks.size() == 2);
         CHECK(kb.vias.size() == 1);
         CHECK(kb.pours.size() == 1);
-        CHECK(kb.pads.size() == 2);
+        REQUIRE(kb.pads.size() == 2);
+        CHECK(kb.pads[0].exposed);
+        CHECK_FALSE(kb.pads[1].exposed);
 
         kb.pad_currents.push_back({"VDD", "R1", "1", +1.0, std::nullopt});
         kb.pad_currents.push_back({"VDD", "R2", "1", -1.0, std::nullopt});
@@ -1161,4 +1163,113 @@ TEST_CASE("The final coupled field must satisfy both temperature limits", "[ther
     const auto heat = solve_coupled_thermal_dc(passive, opt);
     REQUIRE(heat.ok);
     CHECK(heat.final_coupling_delta_c == 0);
+}
+
+TEST_CASE("Junction heat follows the pad areas and the case film", "[thermal_dc][item152]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 6000, 4000};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35, 1600);
+    b.materials.ambient_c = 25;
+    b.materials.film_coeff_w_m2k = 0;
+    b.pours.push_back({"GND", 0, make_rect_poly(0, 0, 6000, 4000), {}, "plane"});
+    b.pads.push_back({"GND", "U1", "1", 0, -1, -1, Shape::rect(1000, 1000, 2000, 2000),
+                      {1500, 1500}, 0, -1, "small"});
+    b.pads.push_back({"GND", "U1", "2", 0, -1, -1, Shape::rect(3000, 1000, 5000, 2000),
+                      {4000, 1500}, 0, -1, "large"});
+    b.heat_sources.push_back({"U1", 0, {1000, 1000, 5000, 3000}, 2.0});
+    auto& data = b.heat_sources.front().package;
+    data.theta_jb_c_per_w = 4;
+    data.t_j_max_c = 125;
+    b.fixed_temps.push_back({0, {0, 0, 1000, 4000}, 25});
+    ThermalDcOptions opt;
+    opt.cell_size_um = 1000;
+    opt.pcg_rtol = 1e-12;
+
+    SECTION("Only the board can remove heat") {
+        opt.geometric_multigrid = true;
+        const auto r = solve_thermal_steady(b, opt);
+        INFO(r.error);
+        REQUIRE(r.ok);
+        REQUIRE(r.packages.size() == 1);
+        CHECK(r.cell_temp_c.size() == 24);
+        CHECK(r.multigrid_levels > 1);
+        const auto& pkg = r.packages.front();
+        REQUIRE(pkg.junction_rise_c);
+        const double mean = (r.temp_at(0, 1, 1) + r.temp_at(0, 3, 1) + r.temp_at(0, 4, 1)) / 3;
+        CHECK(*pkg.junction_rise_c + 25 - mean == Approx(8).margin(1e-8));
+        CHECK_FALSE(pkg.case_rise_c);
+        CHECK(pkg.to_board_w == Approx(2));
+        CHECK(r.q_dirichlet_w == Approx(2));
+        CHECK(r.q_case_w == 0);
+        REQUIRE(pkg.margin_used);
+        CHECK(*pkg.margin_used == Approx(*pkg.junction_rise_c / 100));
+    }
+
+    SECTION("An exposed pad bypasses the other pins") {
+        b.fixed_temps = {{0, {0, 0, 2500, 4000}, 25}, {0, {2500, 0, 6000, 4000}, 55}};
+        const auto all = solve_thermal_steady(b, opt);
+        REQUIRE(all.ok);
+        REQUIRE(all.packages.at(0).junction_rise_c);
+        CHECK(*all.packages[0].junction_rise_c == Approx(28));
+        b.pads.front().exposed = true;
+        data.t_j_max_c = 25;
+        const auto ep = solve_thermal_steady(b, opt);
+        REQUIRE(ep.ok);
+        CHECK(ep.packages.at(0).exposed);
+        REQUIRE(ep.packages[0].junction_rise_c);
+        CHECK(*ep.packages[0].junction_rise_c == Approx(8));
+        CHECK_FALSE(ep.packages[0].margin_used);
+    }
+
+    SECTION("Independent case and board flows close the energy balance") {
+        b.fixed_temps = {{0, b.domain_um, 25}};
+        data.theta_jc_c_per_w = 6;
+        b.materials.film_coeff_top_w_m2k = 12500;  // 8 mm2 gives 0.1 W/K.
+        b.heat_sources.push_back({"U2", 0, {0, 0, 1000, 1000}, 0.25});
+        const auto r = solve_coupled_thermal_dc(b, opt);
+        INFO(r.error);
+        REQUIRE(r.ok);
+        REQUIRE(r.parts.size() == 2);
+        const auto& pkg = r.parts[0].package;
+        REQUIRE(pkg.junction_rise_c);
+        REQUIRE(pkg.case_rise_c);
+        CHECK(*pkg.junction_rise_c == Approx(6.4));
+        CHECK(*pkg.case_rise_c == Approx(4));
+        CHECK(pkg.to_air_w == Approx(0.4));
+        CHECK(pkg.to_board_w == Approx(2 - pkg.to_air_w));
+        CHECK(r.thermal_result.q_dirichlet_w == Approx(1.85));
+        CHECK(r.q_parts_w == Approx(2.25));
+        CHECK(r.q_out_w == Approx(2.25));
+        CHECK(r.energy_balance_rel_err < 1e-10);
+        CHECK_FALSE(r.parts[1].package.junction_rise_c);
+        const auto json = r.to_json();
+        CHECK(json.find("junction_pads") != std::string::npos);
+        CHECK(json.find("footprint_flux") != std::string::npos);
+        CHECK(json.find("\"margin_used\": 0.064") != std::string::npos);
+    }
+
+    SECTION("Missing data retains the exact footprint solution") {
+        data = {};
+        const auto flux = solve_thermal_steady(b, opt);
+        REQUIRE(flux.ok);
+        data.theta_jc_c_per_w = 2;
+        data.t_j_max_c = 100;
+        const auto no_jb = solve_thermal_steady(b, opt);
+        REQUIRE(no_jb.ok);
+        CHECK(no_jb.cell_temp_c == flux.cell_temp_c);
+        CHECK(no_jb.pcg_iters == flux.pcg_iters);
+        CHECK(no_jb.q_out_w == flux.q_out_w);
+        CHECK_FALSE(no_jb.packages.at(0).junction_rise_c);
+        b.heat_sources[0].ref = "U3";
+        data.theta_jb_c_per_w = 4;
+        const auto no_pads = solve_thermal_steady(b, opt);
+        REQUIRE(no_pads.ok);
+        CHECK(no_pads.cell_temp_c == flux.cell_temp_c);
+        CHECK_FALSE(no_pads.packages.at(0).junction_rise_c);
+        data.theta_jb_c_per_w = 0;
+        CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+        data.theta_jb_c_per_w = 4;
+        data.theta_jc_c_per_w = std::numeric_limits<double>::quiet_NaN();
+        CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    }
 }
