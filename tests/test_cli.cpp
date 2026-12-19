@@ -2122,6 +2122,9 @@ TEST_CASE("cli: board facts ignore item order and isolate copper changes", "[cli
     };
     const auto original = facts(first + via + second);
     REQUIRE(original.size() == 8);
+    auto literal = cli({"--board-facts", "--", path});
+    REQUIRE(literal.code == kExitOk);
+    CHECK(literal.out == cli({"--board-facts", path}).out);
     CHECK_THAT(original[0], StartsWith("outline "));
     CHECK_THAT(original[1], StartsWith("copper-layers "));
     CHECK_THAT(original[2], StartsWith("footprint \"U1\" "));
@@ -2171,6 +2174,10 @@ TEST_CASE("cli: board facts reject other operations and invalid input", "[cli][b
     auto output = dir.at("unused");
     CHECK(cli({"--board-facts"}).code == kExitUsage);
     CHECK(cli({"--board-facts", "--help"}).code == kExitUsage);
+    CHECK(cli({"--board-facts", "--"}).code == kExitUsage);
+    CHECK(cli({"--board-facts", "--", "-missing-board.kicad_pcb"}).code == kExitError);
+    CHECK(cli({"--board-facts", "--", ""}).code == kExitUsage);
+    CHECK(cli({"--board-facts", "--", input, "--output", output}).code == kExitUsage);
     CHECK(cli({"--board-facts", input, "--output", output}).code == kExitUsage);
     CHECK(cli({"--report", output, "--board-facts", input}).code == kExitUsage);
     CHECK_FALSE(fs::exists(output));
@@ -2180,4 +2187,30 @@ TEST_CASE("cli: board facts reject other operations and invalid input", "[cli][b
         CHECK(r.out.empty());
         CHECK_FALSE(r.err.empty());
     }
+}
+
+TEST_CASE("board facts include keepouts in footprints", "[cli][board-facts]") {
+    auto facts = [](const std::string& rules) {
+        const std::string board = R"((kicad_pcb
+            (footprint "Connector:Header" (layer "B.Cu") (at 4 5)
+                (property "Reference" "J2")
+                (zone (layer "B.Cu") (keepout )" + rules + R"()
+                    (polygon (pts (xy 3 4) (xy 5 4) (xy 4 6)))))
+            (zone (name "Plane") (layer "F.Cu"))))";
+        std::istringstream input(board_facts(read_kicad_pcb(board)));
+        std::vector<std::string> rows;
+        for (std::string line; std::getline(input, line);) rows.push_back(line);
+        return rows;
+    };
+    const auto before = facts("(tracks allowed) (vias not_allowed)");
+    REQUIRE(before.size() == 5);
+    CHECK_THAT(before[3], StartsWith("zone \"\" footprint=\"J2\" keepout sha1="));
+    CHECK_THAT(before[4], StartsWith("zone \"Plane\" net="));
+    CHECK(facts("(vias not_allowed) (tracks allowed)") == before);
+
+    auto after = facts("(tracks allowed) (vias allowed)");
+    REQUIRE(after.size() == before.size());
+    CHECK(after[3] != before[3]);
+    after[3] = before[3];
+    CHECK(after == before);
 }

@@ -8584,7 +8584,9 @@ The DSN pad shapes pass the same verifier with the imported copper.
 
 **Status:** done 2026-12-19
 
-**Result.** Use `hyperroute --board-facts FILE` for the Git text conversion.
+**Result.** Use `hyperroute --board-facts -- FILE` for Git text conversion.
+The separator lets Git pass a file name that starts with a hyphen.
+Zone lines include rule areas in footprints.
 The command reads a native board and prints one line per footprint, net and zone
 after the outline and copper layers. The Catch2 tests compare reordered boards.
 A 1 nm via move changed only its net line. The option check passed.

@@ -2188,6 +2188,15 @@ std::string board_facts(const KiCadPcb& pcb) {
             quote_kicad_string(fp.layer) + " at_mm=" + format_mm(fp.position_um.x) + "," +
             format_mm(fp.position_um.y) + " deg=" + format_clean_double(fp.rotation_deg) +
             (fp.locked ? " locked" : ""));
+        // Footprint rule areas are children of the footprint, outside pcb.zones.
+        for (const auto* zone : pcb.root.items.at(fp.top_level_index).find_all("zone")) {
+            const auto* name = zone->find("name");
+            const auto label = name && name->size() > 1 ? name->atom_at(1) : std::string{};
+            std::vector<std::string> shape{fact_geometry(*zone)};
+            zones.push_back("zone " + quote_kicad_string(label) + " footprint=" +
+                            quote_kicad_string(fp.reference) + (zone->find("keepout") ? " keepout" : "") +
+                            " sha1=" + fact_digest(shape));
+        }
     }
     std::map<std::string, std::vector<std::string>> copper;
     for (const auto& net : pcb.nets)

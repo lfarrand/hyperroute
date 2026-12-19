@@ -72,7 +72,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
-  hyperroute --board-facts FILE
+  hyperroute --board-facts [--] FILE
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
@@ -328,7 +328,7 @@ Options:
                          Use --output to save the board. The JSON report gives the pin changes.
   --infer-currents       Calculate currents and power from the board. Write a JSON report.
   --part-data CACHE      Read the local JSON cache. Report matches and missing parts.
-  --board-facts FILE     Print a stable summary of a KiCad board for Git. Use this option alone.
+  --board-facts [--] FILE  Print a stable summary of a KiCad board for Git. Use this option alone.
   --inspect-diff-pair NAME  read-only inspection of one declared differential pair on a
                          .kicad_pcb (--input): writes versioned JSON with lengths, signed
                          skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
@@ -1833,13 +1833,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitOk;
         }
         if (a == "--board-facts") {
-            // Git passes a temporary file. Its name need not end in .kicad_pcb.
-            if (args.size() != 2 || i != 0 || args[1].empty() || args[1].starts_with('-')) {
-                err << "error: Use --board-facts FILE alone.\n";
+            // Git can pass a temporary file or a working file whose name starts with '-'.
+            const bool plain_path = args.size() == 2 && !args[1].starts_with('-');
+            const bool literal_path = args.size() == 3 && args[1] == "--";
+            if (i != 0 || (!plain_path && !literal_path) || args.back().empty()) {
+                err << "error: Use --board-facts [--] FILE alone.\n";
                 return kExitUsage;
             }
             try {
-                out << board_facts(read_kicad_pcb_file(args[1]));
+                out << board_facts(read_kicad_pcb_file(args.back()));
                 return kExitOk;
             } catch (const std::exception& e) {
                 err << "error: " << e.what() << "\n";
