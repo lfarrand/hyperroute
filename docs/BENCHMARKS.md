@@ -437,10 +437,12 @@ Use KiCad to check the result against the original project rules.
 
 The first PC record is pending. Use KiCad 10.0.9 and default router settings.
 Run `python tools/corpus.py check-large-rules` with KiCad's Python. This includes
-the class check. **Stop before the first run.** The PolarFire DSN specifies a
-100 µm drill. The project requires at least 150 µm. The Jetson input extends
-a zone clearance to a general class floor for 293 nets. See [the rule checks](../bench/corpus/large/README.md#custom-rules-and-through-drills)
-for the controls and limits. Keep the original floors.
+the class check. **Stop before the first run.** The corpus loader blocks this
+series. The 150 µm PolarFire drill passed on a derived copy only. The original
+export still has a 100 µm drill. KiCad confirmed that the Jetson 1 mm clearance
+excludes 93 USB nets and applies only to zones on the same layer. The exported
+class floor cannot express these conditions. Keep the original floors.
+See [the input decisions and controls](../bench/corpus/large/README.md#custom-rules-and-through-drills).
 
 After you resolve the input issues, use this procedure.
 Run `tools/bench.py` with `--boards bench/corpus/large --route-timeout 1200` and a JSON

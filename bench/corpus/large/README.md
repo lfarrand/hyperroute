@@ -101,8 +101,11 @@ Do not use Jetson to measure completion under the original rule scope.
 Run `python tools/corpus.py check-large-rules` with KiCad 10.0.9 Python.
 This command includes the class check. It compares the rule notes with the
 manifest. It checks that each DSN class uses the same through via as the board.
-It compares the drill in the KiCad via name with the project minimum. It reports
-all six boards before it returns status 1 for the PolarFire drill.
+It checks the drill, the pad diameter on each copper layer and the annular
+ring against the project minima. It reports all six boards. It returns status 1
+for both the Jetson scope and the PolarFire drill. The corpus loader also
+stops `bench.py --boards bench/corpus/large` before it starts a router.
+Use `show` to inspect the inputs.
 The check does not change a project, start a router or certify a board.
 
 ### The 171 notes
@@ -167,41 +170,57 @@ more restrictive case before you interpret any result.
 
 ### Separate drill check
 
-| Project | DSN via diameter / drill (µm) | Minimum through drill (µm) |
-|---|---:|---:|
-| Jetson | 450 / 100 | 100 |
-| Kintex | 450 / 200 | 200 |
-| LPDDR4 | 500 / 200 | 150 |
-| PolarFire | 450 / 100 | 150 |
-| DDR4 | 500 / 200 | 150 |
-| DDR5 | 450 / 100 | 100 |
+All dimensions are in µm. Each minimum comes from the original project.
+The last column applies only to these input checks.
+
+| Project | DSN pad / drill / ring | Minimum pad / drill / ring | Decision |
+|---|---:|---:|---|
+| Jetson | 450 / 100 / 175 | 450 / 100 / 125 | Block. The class floor changes the scope. |
+| Kintex | 450 / 200 / 125 | 450 / 200 / 125 | Pass. The ring equals the minimum. |
+| LPDDR4 | 500 / 200 / 150 | 450 / 150 / 50 | Pass. No custom rules file. |
+| PolarFire | 450 / 100 / 175 | 350 / 150 / 100 | Block. The drill is too small. |
+| DDR4 | 500 / 200 / 150 | 450 / 150 / 50 | Pass. Keep the unused class floor. |
+| DDR5 | 450 / 100 / 175 | 450 / 100 / 125 | Pass. Keep the two USB nets in their KiCad class. |
 
 PolarFire has 1,565 original vias at 350 / 150 µm. Its project class settings
 give a 100 µm drill. After removal of the original copper, the DSN lists only
 `Via[0-13]_450:100_um`. All five exported classes select it. The DSN reader
 gets the drill from this name in `src/dsn_reader.cpp`. The project options carry no minimum through
 drill. The class and clearance checks alone cannot detect this conflict.
-Keep PolarFire out of the run until a verified input meets the 150 µm floor.
-Repeat the checks and the grid calculation after any input change.
+
+On a disposable copy, change only `via_drill` from 0.10 to 0.15 mm in all
+nine project classes. Keep the 0.45 mm pad. The control below writes this
+project with LF line endings. Its SHA-256 is
+`35d88b8845841ceddaa9cb45dc7aea78065a6733bc09d60b5863ba5d5dfd01b7`.
+KiCad exported `Via[0-13]_450:150_um`. The ring is 150 µm on all 14 layers.
+Only the path and the seven references to the via name changed in the
+parsed DSN. The board, the padstack and five classes use that name.
+
+This control changes the benchmark input. Keep it out of the original series.
+A separate case needs its own input record, grid calculation and DRC baseline.
+Do not replace the 450 µm pad with the 350 µm pad from the original copper.
 
 ### KiCad controls
 
-Use native Windows and KiCad 10.0.9. Work on fresh temporary copies with the
-same file stem and project and rule files. Run `kicad-cli pcb drc --format json
---output report.json copy.kicad_pcb` on each copy. Do not refill the zones.
-Check the stated violation type and item in each report. These are input tests.
-Use the command with the actual board file name.
+Use native Windows and KiCad 10.0.9. Put `kicad-cli` on PATH. Use KiCad Python
+to run `python tests/python/large_board_controls.py -v` for controls 1 and 2.
+The [tests](../../../tests/python/large_board_controls.py) check the source
+hashes and use temporary copies. They use KiCad DRC without a zone refill.
+The checks below use the original project rules unless a step specifies a change.
 
 1. On the stripped PolarFire copy, add two isolated F.Cu to B.Cu vias.
    Use 0.45 mm diameter at (100, 100) and (105, 100) mm. Set the drills to
    0.10 and 0.15 mm respectively. KiCad reported one `drill_out_of_range`
    error at (100, 100), with 0.15 mm required. The second via had no drill error.
-2. Use the Jetson project and rules with a test board. Put a 1 mm square F.Cu
-   pad on `/CSI/CAM0.CSI0_CLK+` at (10, 10) mm. Use a filled F.Cu GND rectangle
-   from (11, 8) to (15, 22) mm. KiCad reported `(hs_zone_clearance` at the
-   0.5 mm gap. Repeat each control separately. KiCad reported no clearance
-   error with `/M.2/USB3.D+`, with `+5V`, with the CSI pad at (9.4, 10) mm,
-   or with a 1 mm square GND pad at (11.5, 10) mm in place of the zone.
+2. Use the Jetson project and rules on a test board. Put one 1 mm square
+   F.Cu pad on each of the 293 actual differential nets. Use 3 mm pitch.
+   Check the class of each pad. Match each DRC error to its pad by UUID.
+   With a filled F.Cu GND zone at 0.5 mm, KiCad reported the 1 mm rule on
+   all 200 included nets and none of the 93 USB nets. At 0.08 mm, it also
+   reported the 0.1 mm floor on all 93 USB nets. At 1.1 mm there were no
+   clearance errors. At 0.5 mm there were no errors with a B.Cu zone or
+   with F.Cu GND pads in place of the zone. A net list alone cannot specify
+   these conditions. Keep the 1 mm floor and block the original series.
 3. For each other project with a rules file, put two 1 mm square F.Cu pads
    on `+5V` and GND at (10, 10) and (11.5, 10) mm. Append
    `(rule "read_to_end" (constraint clearance (min 1mm)))` to the temporary
