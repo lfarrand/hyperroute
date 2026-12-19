@@ -1104,6 +1104,31 @@ TEST_CASE("parallel endgame: second_chance_parallel retries reverse-clearance co
     check_bit_identical(b, r1, r4);
 }
 
+TEST_CASE("parallel endgame: a reverse-clearance retry needs budget after the first batch",
+          "[rnd_endgame][router]") {
+    const Board b = make_diagonal_reverse_conflict_board(false);
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 100;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.threads = 1;
+    // One expansion admits the initial batch. Its search spends the remaining budget.
+    const auto wide = run_with_budget(b, o, 1, 0);
+    check_clean_and_connected(b, wide);
+    REQUIRE(wide.connections_routed < wide.connections);
+    o.parallel_endgame = true;
+    for (int threads : {1, 8, 16}) {
+        o.threads = threads;
+        const auto limited = run_with_budget(b, o, 1, 0);
+        check_clean_and_connected(b, limited);
+        CHECK(to_ses(b, limited) == to_ses(b, wide));
+        for (const auto& note : limited.notes)
+            CHECK(note.find("re-searches after barring cells") == std::string::npos);
+    }
+}
+
 // Regression (PR #245 threads #5, #8, #9):
 // - Singleton disjoint wave stays singleton when all remaining incomplete nets overlap (#9).
 // - Higher-index 3-pad net captures full candidate detour box BEFORE keep_clean_part() (#8).
