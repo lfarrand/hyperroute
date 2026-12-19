@@ -313,6 +313,134 @@ class IpcPadTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 nrc.parse_ipcd356(bad)
 
+    @staticmethod
+    def samples(points, technical=False):
+        for origin in range(0, 2540, 635):
+            def tick(value):
+                return round((value - origin) / 2540) * 2540
+
+            yield origin, origin, technical, [
+                nrc.IpcPad(ref, pin, tick(x), tick(y)) for ref, pin, x, y in points
+            ]
+
+    def test_precision_and_first_difference(self):
+        # The nearest single 0.1 mil tick is over 1 um from this centre.
+        points = [("C1", "1", 1269, -1269), ("C2", "2", 0, 0)]
+        pads = [dict(ref=r, pad=i, x_um=x / 1000, y_um=y / 1000, copper_layers=["B.Cu"])
+                for r, i, x, y in points]
+        single = nrc.compare_ipc_pads(pads, list(self.samples(points))[:1])
+        self.assertFalse(single["parity_ok"])
+        result = nrc.compare_ipc_pads(pads, self.samples(points))
+        self.assertTrue(result["parity_ok"])
+        self.assertLessEqual(result["max_bound_nm"], 899)
+        pads[0]["x_um"] += 1.001
+        pads[1]["x_um"] += 5
+        bad = nrc.compare_ipc_pads(pads, self.samples(points))
+        self.assertFalse(bad["parity_ok"])
+        self.assertIn("C1-1", bad["first_mismatch"])
+
+    def test_duplicate_pins_reordered_missing_extra_and_inconsistent(self):
+        points = [("USB1", "", 0, 0), ("USB1", "", 500000, 0)]
+        pads = [dict(ref="USB1", pad="", x_um=x, y_um=0, copper_layers=["F.Cu"]) for x in (500, 0)]
+        self.assertEqual(nrc.compare_ipc_pads(pads, self.samples(points))["pads_checked"], 2)
+        for group, message in ((points[:1], "missing"), (points + points, "extra")):
+            result = nrc.compare_ipc_pads(pads, self.samples(group))
+            self.assertIn(message, result["first_mismatch"])
+        mixed = list(self.samples(points))
+        mixed[-1] = next(self.samples([("USB1", "", 90000, 0)] + points[1:]))
+        self.assertFalse(nrc.compare_ipc_pads(pads, mixed)["parity_ok"])
+
+    def test_rotated_back_and_slotted_pad_coordinates(self):
+        raw = (_make_kicad6_pcb().replace('(drill 0.6)', '(drill oval 0.6 0.9)')
+               .replace('(layer "F.Cu") (at 30 20 180)', '(layer "B.Cu") (at 30 20 180)')
+               .replace('(layers "F.Cu")', '(layers "B.Cu")'))
+        native = nrc.extract_native_board(raw, board_name="slot")
+        pads = [dict(ref=p["ref"], pad=p["pad_number"], x_um=p["x_um"], y_um=p["y_um"],
+                     copper_layers=p["copper_layers"]) for p in native["_pads"]]
+        self.assertEqual(pads[-1]["copper_layers"], ["B.Cu"])
+        points = [("U1", "1", 10000000, 19000000), ("U1", "2", 10000000, 21000000),
+                  ("U1", "", 12000000, 20000000), ("J1", "1", 30000000, 20000000),
+                  ("J1", "2", 28000000, 20000000)]
+        self.assertTrue(nrc.compare_ipc_pads(pads, self.samples(points))["parity_ok"])
+
+    def test_supplemental_export_preserves_original_and_origin(self):
+        raw = ('(kicad_pcb (setup (aux_axis_origin -1 2)) '
+               '(footprint "A" (pad "" smd rect (layers "B.Paste"))))')
+        original = nrc.IpcPad("U1", "1", 0, 0)
+        extra = nrc.IpcPad("U1", "", 2540, 2540)
+
+        def export(cli, path, directory):
+            if path == "board":
+                return [original]
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn('"B.Paste"', text)
+            return [extra, original] if '"F.Cu"' in text else [original]
+
+        with tempfile.TemporaryDirectory() as d:
+            root = nrc.parse_kicad_sexpr(raw)
+            with mock.patch.object(nrc, "_ipc_export", side_effect=export):
+                rows = [(x, y, flag, list(rs)) for x, y, flag, rs in
+                        nrc._ipc_samples("cli", "board", raw, root, d)]
+            self.assertEqual(len(rows), 8)
+            self.assertEqual(rows[0], (-1000000, 2000000, False, [original]))
+            self.assertEqual(rows[-1], (-998095, 2001905, True, [extra]))
+            with mock.patch.object(nrc, "_ipc_export", side_effect=[[original], [extra]]):
+                with self.assertRaisesRegex(ValueError, "U1-1"):
+                    list(nrc._ipc_samples("cli", "board", raw, root, d))
+            with mock.patch.object(nrc, "_ipc_export", return_value=[]):
+                empty = "(kicad_pcb (setup))"
+                self.assertEqual(len(list(nrc._ipc_samples(
+                    "cli", "board", empty, nrc.parse_kicad_sexpr(empty), d))), 4)
+
+    def test_cli_compares_cpp_dump_and_reports_bad_pad(self):
+        raw = _make_kicad6_pcb()
+        native = nrc.extract_native_board(raw, board_name="slot")
+        pads = [dict(ref=p["ref"], pad=p["pad_number"], x_um=p["x_um"], y_um=p["y_um"],
+                     net=p["net_name"], locked=p["locked"], copper_layers=p["copper_layers"])
+                for p in native["_pads"]]
+        points = [(p["ref"], p["pad"], p["x_um"] * 1000, p["y_um"] * 1000) for p in pads]
+        cpp = dict(format_version=native["format_version"], uses_named_nets=False,
+                   copper_layers=native["copper_layers"], zero_edit_byte_identical=True,
+                   add_remove_byte_identical=True, counts=dict(native["counts"], zones=0), pads=pads)
+
+        def dump(cmd, env, timeout):
+            with open(env["KR_DUMP_PCB_OUT"], "w", encoding="utf-8") as f:
+                json.dump(cpp, f)
+            return mock.Mock(returncode=0)
+
+        with tempfile.TemporaryDirectory() as d:
+            pcb = os.path.join(d, "slot.kicad_pcb")
+            report = os.path.join(d, "result.json")
+            with open(pcb, "w", encoding="utf-8") as f:
+                f.write(raw)
+            args = ["--pcb", pcb, "--ipcd356", "--kr-tests", sys.executable,
+                    "--kicad-cli", sys.executable, "--json", report, "--strict"]
+            for offset, expected in ((0, 0), (2, 1)):
+                pads[0]["x_um"] += offset
+                with mock.patch.object(nrc, "_run_cmd", side_effect=dump), \
+                        mock.patch.object(nrc, "_ipc_samples", return_value=self.samples(points)), \
+                        mock.patch("sys.stderr") as errors:
+                    self.assertEqual(nrc.main(args), expected)
+                with open(report, encoding="utf-8") as f:
+                    ipc = json.load(f)["boards"][0]["cpp_crosscheck"]["ipcd356"]
+                self.assertEqual(ipc["parity_ok"], expected == 0)
+                if expected:
+                    self.assertIn("slot: U1-1", str(errors.write.call_args_list))
+                    self.assertIn("U1-1", ipc["first_mismatch"])
+
+    def test_cli_requires_cpp_and_rejects_stale_export(self):
+        with tempfile.TemporaryDirectory() as d:
+            pcb = os.path.join(d, "board.kicad_pcb")
+            with open(pcb, "w", encoding="utf-8") as f:
+                f.write(_make_kicad6_pcb())
+            self.assertEqual(nrc.main(["--pcb", pcb, "--ipcd356"]), 2)
+            with open(os.path.join(d, "pads.d356"), "w", encoding="utf-8") as f:
+                f.write("P  UNITS CUST 0\n999\n")
+            with mock.patch.object(nrc, "_run_cmd", return_value=mock.Mock(returncode=0)):
+                with self.assertRaises(RuntimeError):
+                    nrc._ipc_export("cli", pcb, d)
+
 
 class ZeroSwigTests(unittest.TestCase):
     def test_tool_has_zero_pcbnew_imports(self):

@@ -34,7 +34,7 @@ Emits a deterministic, path-free JSON report (`schema_version: 1`) and optional 
 
 Usage:
   python3 tools/native_roundtrip_check.py --pcb BOARD.kicad_pcb [--dsn BOARD.dsn] [--drc] [--json out.json]
-  python3 tools/native_roundtrip_check.py --all-29 [--drc] [--dsn-dir DIR | --export-dsn] [--kr-tests PATH] [--json out.json]
+  python3 tools/native_roundtrip_check.py --all-29 [--drc] [--dsn-dir DIR | --export-dsn] [--ipcd356 --kr-tests PATH] [--json out.json]
 """
 from __future__ import annotations
 
@@ -1697,12 +1697,125 @@ def parse_ipcd356(text: str) -> list[IpcPad]:
     return pads
 
 
+def _ipc_export(cli: str, board: str, directory: str) -> list[IpcPad]:
+    output = os.path.join(directory, "pads.d356")
+    if os.path.exists(output):
+        os.remove(output)
+    proc = _run_cmd([cli, "pcb", "export", "ipcd356", "-o", output, board])
+    if proc.returncode or not os.path.isfile(output):
+        raise RuntimeError(f"IPC-D-356 export failed for {board}: {proc.stderr or proc.stdout}")
+    with open(output, encoding="utf-8") as f:
+        return parse_ipcd356(f.read())
+
+
+def _ipc_samples(cli: str, board: str, raw: str, root: SExprNode, directory: str):
+    setup = root.find("setup")
+    if setup is None:
+        raise ValueError("Missing KiCad setup for IPC-D-356")
+    origin = setup.find("aux_axis_origin")
+    if origin:
+        ox, oy = (round(float(origin.atom_at(i)) * 1_000_000) for i in (1, 2))
+        start, end = origin.byte_start, origin.byte_end
+    else:
+        ox = oy = 0
+        start = end = setup.byte_end - 1
+
+    # KiCad omits mask-only and paste-only pads. For the supplemental
+    # exports add copper to those pads only. Do not change any placement.
+    inserts = []
+    for fp in root.items:
+        if fp.head() in ("footprint", "module"):
+            for pad in fp.find_all("pad"):
+                layers = pad.find("layers")
+                if layers and not any(layer.atom.endswith(".Cu") for layer in layers.items):
+                    inserts.append(layers.byte_end - 1)
+
+    # Four origins split each 2540 nm rounding cell into 635 nm intervals.
+    # The first export uses the source file. All edits go to temporary files.
+    copy = os.path.join(directory, "probe.kicad_pcb")
+    for shift in range(0, IPC_STEP_NM, IPC_STEP_NM // 4):
+        x, y = ox + shift, oy + shift
+        field = f"(aux_axis_origin {x / 1e6:.6f} {y / 1e6:.6f})"
+
+        def export_copy(positions):
+            parts = []
+            last = 0
+            for left, right, value in sorted([(start, end, field)] + positions):
+                parts.extend((raw[last:left], value))
+                last = right
+            parts.append(raw[last:])
+            with open(copy, "w", encoding="utf-8", newline="") as f:
+                f.writelines(parts)
+            return _ipc_export(cli, copy, directory)
+
+        copper = export_copy([]) if shift else _ipc_export(cli, board, directory)
+        yield x, y, False, copper
+        if inserts:
+            # Subtract the normal export with multiplicity. This prevents
+            # the extra pads from hiding a missing original record.
+            extra = Counter(export_copy([(pos, pos, ' "F.Cu"') for pos in inserts]))
+            extra.subtract(copper)
+            for record, count in extra.items():
+                if count < 0:
+                    raise ValueError(f"{record.ref}-{record.pin}: lost IPC pad in supplemental export")
+            yield x, y, True, extra.elements()
+
+
+def compare_ipc_pads(pads: list[dict[str, Any]], samples) -> dict[str, Any]:
+    """Bound the distance to every point in the intersected rounding cells."""
+    bounds = [[-math.inf, math.inf, -math.inf, math.inf] for _ in pads]
+    supplemental = sum(not p["copper_layers"] for p in pads)
+    result = {"checked": True, "parity_ok": False, "pads_checked": 0,
+              "supplemental_pads": supplemental, "first_mismatch": None}
+    half = IPC_STEP_NM // 2
+    for ox, oy, technical, records in samples:
+        groups = defaultdict(list)
+        for r in records:
+            groups[r.ref, r.pin].append((ox + r.x_nm, oy + r.y_nm))
+        for p, box in zip(pads, bounds):
+            if technical != (not p["copper_layers"]):
+                continue
+            # The export can truncate names. Consume each location once,
+            # including coincident pads and repeated or blank pin numbers.
+            choices = groups[p["ref"][:6], p["pad"][:4]]
+            if not choices:
+                result["first_mismatch"] = f"{p['ref']}-{p['pad']}: missing IPC pad"
+                return result
+            x, y = p["x_um"] * 1000, p["y_um"] * 1000
+            a, b = min(choices, key=lambda q: (math.hypot(q[0] - x, q[1] - y), q))
+            choices.remove((a, b))
+            box[0] = max(box[0], a - half)
+            box[1] = min(box[1], a + half)
+            box[2] = max(box[2], b - half)
+            box[3] = min(box[3], b + half)
+        for (ref, pin), unused in groups.items():
+            if unused:
+                result["first_mismatch"] = f"{ref}-{pin}: extra IPC pad"
+                return result
+
+    worst = 0.0
+    for p, (left, right, top, bottom) in zip(pads, bounds):
+        x, y = p["x_um"] * 1000, p["y_um"] * 1000
+        distance = math.hypot(max(abs(x - left), abs(x - right)),
+                              max(abs(y - top), abs(y - bottom)))
+        if left > right or top > bottom or distance > 1000:
+            result["first_mismatch"] = (
+                f"{p['ref']}-{p['pad']}: native ({x:.0f}, {y:.0f}) nm, "
+                f"IPC X [{left}, {right}] Y [{top}, {bottom}] nm")
+            return result
+        worst = max(worst, distance)
+        result["pads_checked"] += 1
+    result.update(parity_ok=True, max_bound_nm=math.ceil(worst))
+    return result
+
+
 def cross_check_cpp_parser(
     kr_tests_exe: str,
     pcb_path: str,
     native: dict[str, Any],
     workdir: str,
     board_name: str,
+    ipc_samples=None,
 ) -> dict[str, Any]:
     out_json = os.path.join(workdir, board_name + ".cpp_native.json")
     if os.path.exists(out_json):
@@ -1797,7 +1910,14 @@ def cross_check_cpp_parser(
     if custom_prims_unchecked > 0:
         unchecked_features.append(f"custom_pad_primitives ({custom_prims_unchecked} native)")
 
+    ipc = {}
+    if ipc_samples is not None:
+        ipc = compare_ipc_pads(cpp_pads, ipc_samples)
+        if not ipc["parity_ok"]:
+            mismatches.append(ipc["first_mismatch"])
+
     return {
+        **({"ipcd356": ipc} if ipc else {}),
         "checked": True,
         "cpp_zero_edit_byte_identical": cpp["zero_edit_byte_identical"],
         "cpp_add_remove_byte_identical": cpp["add_remove_byte_identical"],
@@ -3035,6 +3155,7 @@ def check_board(
     export_dsn_python: Optional[str] = None,
     kicad_cli: Optional[str] = None,
     run_drc: bool = False,
+    ipcd356: bool = False,
     kr_tests_exe: Optional[str] = None,
     workdir: Optional[str] = None,
 ) -> dict[str, Any]:
@@ -3059,7 +3180,13 @@ def check_board(
 
     def _run_with_dir(wdir: str) -> None:
         nonlocal drc_result, dsn_result, cpp_result
-        if kr_tests_exe:
+        if ipcd356:
+            if not kr_tests_exe or not kicad_cli:
+                raise ValueError("IPC-D-356 requires kr_tests and kicad-cli")
+            with tempfile.TemporaryDirectory(dir=wdir) as scratch:
+                samples = _ipc_samples(kicad_cli, pcb_path, raw, native["_root"], scratch)
+                cpp_result = cross_check_cpp_parser(kr_tests_exe, pcb_path, native, wdir, board_name, samples)
+        elif kr_tests_exe:
             cpp_result = cross_check_cpp_parser(kr_tests_exe, pcb_path, native, wdir, board_name)
         if run_drc:
             if not kicad_cli:
@@ -3182,6 +3309,15 @@ def format_markdown_table(report: dict[str, Any]) -> str:
             f"| `{r['board']}` | {r['suite']} | `{r['format_version']}` | {len(r['copper_layers'])} | "
             f"{byte_id} | {silks} | {drc_cell} | {dsn_cell} | {delta_cell} |"
         )
+    ipc_rows = [(r["board"], r["cpp_crosscheck"]["ipcd356"]) for r in report["boards"]
+                if "ipcd356" in r["cpp_crosscheck"]]
+    if ipc_rows:
+        lines.extend(["", "## IPC-D-356 pad centres", "",
+                      "| Board | Pads checked | Of which mask or paste only | Upper bound (nm) | First difference |",
+                      "|---|---:|---:|---:|---|"])
+        for board, ipc in ipc_rows:
+            lines.append(f"| {board} | {ipc['pads_checked']} | {ipc['supplemental_pads']} | "
+                         f"{ipc.get('max_bound_nm', '-')} | {ipc['first_mismatch'] or 'none'} |")
     s = report["summary"]
     lines.append("")
     lines.append(
@@ -3205,6 +3341,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--krt", action="store_true", help="Include the 21 KRT corpus boards (requires all 21)")
     ap.add_argument("--krt-dir", help="Override KRT corpus directory")
     ap.add_argument("--all-29", action="store_true", help="Check all 29 benchmark boards (requires all 8 demos + 21 KRT)")
+    ap.add_argument("--ipcd356", action="store_true",
+                    help="Check C++ pad centres against KiCad IPC-D-356 exports (requires --kr-tests)")
     ap.add_argument("--drc", action="store_true", help="Run kicad-cli pcb drc parity on original vs round-tripped")
     ap.add_argument("--kicad-cli", help="Explicit path to kicad-cli executable")
     ap.add_argument("--export-dsn", action="store_true", help="Export DSN via external KiCad Python subprocess")
@@ -3260,9 +3398,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"native_roundtrip_check: --kr-tests executable not found: {args.kr_tests}", file=sys.stderr)
         return 2
 
-    kcli = find_kicad_cli(args.kicad_cli) if args.drc else None
-    if args.drc and not kcli:
-        print("native_roundtrip_check: --drc requested but kicad-cli was not found", file=sys.stderr)
+    if args.ipcd356 and not args.kr_tests:
+        print("native_roundtrip_check: --ipcd356 requires --kr-tests", file=sys.stderr)
+        return 2
+    kcli = find_kicad_cli(args.kicad_cli) if args.drc or args.ipcd356 else None
+    if (args.drc or args.ipcd356) and not kcli:
+        print("native_roundtrip_check: kicad-cli was not found", file=sys.stderr)
         return 2
     kpy = find_kicad_python(args.kicad_python) if args.export_dsn else None
     if args.export_dsn and not kpy:
@@ -3303,12 +3444,19 @@ def main(argv: Optional[list[str]] = None) -> int:
                 export_dsn_python=kpy if dsn_for_board is None else None,
                 kicad_cli=kcli,
                 run_drc=args.drc,
+                ipcd356=args.ipcd356,
                 kr_tests_exe=args.kr_tests,
                 workdir=args.out,
             )
         )
 
     report = build_report(rows)
+    if args.ipcd356:
+        for row in rows:
+            failure = row["cpp_crosscheck"]["ipcd356"]["first_mismatch"]
+            if failure:
+                print(f"{row['board']}: {failure}", file=sys.stderr)
+                break
     if args.json_out:
         out_dir = os.path.dirname(os.path.abspath(args.json_out))
         if out_dir:
