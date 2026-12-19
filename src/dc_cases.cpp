@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -78,38 +79,54 @@ void set_terminals(ThermalDcBoard& board, const Value& c) {
 }
 
 void set_power(ThermalDcBoard& board, const Value& c, std::ostream& json) {
-    std::set<std::string> overrides;
+    std::map<std::string, double> overrides;
     if (c.obj_val.contains("power_w")) {
         for (const auto& [ref, w] : get(c, "power_w", Kind::Object).obj_val) {
             identifier(ref);
             if (w.kind != Kind::Number || w.num_val < 0)
                 throw std::invalid_argument("invalid watts for " + ref);
-            overrides.insert(ref);
-            auto it = std::find_if(board.heat_sources.begin(), board.heat_sources.end(),
-                                   [&](const PartHeatSource& h) { return h.ref == ref; });
-            if (it != board.heat_sources.end()) {
-                it->power_w = w.num_val;
-                continue;
-            }
-            PartHeatSource source;
-            source.ref = ref;
-            source.power_w = w.num_val;
-            for (const auto& pad : board.pads) {
-                if (pad.ref != ref) continue;
-                if (source.footprint_um.empty()) source.layer = pad.layer;
-                source.footprint_um.add(pad.shape_um.bbox());
-            }
-            if (source.footprint_um.empty()) throw std::invalid_argument("no pads for " + ref);
-            board.heat_sources.push_back(source);
+            overrides.emplace(ref, w.num_val);
         }
     }
+
     json << "\"loads\":[";
     std::set<std::string> seen;
-    for (const auto& h : board.heat_sources) {
+    auto resolve = [&](const std::string& ref, std::optional<double> board_w) {
         if (!seen.empty()) json << ',';
-        if (!seen.insert(h.ref).second) throw std::invalid_argument("duplicate heat source " + h.ref);
-        json << "{\"ref\":" << std::quoted(identifier(h.ref)) << ",\"power_w\":" << h.power_w
-             << ",\"source\":\"" << (overrides.contains(h.ref) ? "case" : "board") << "\"}";
+        if (!seen.insert(ref).second) throw std::invalid_argument("duplicate heat source " + ref);
+        const auto it = overrides.find(ref);
+        const bool dnp = board.unfitted_refs.contains(ref);
+        const bool specified = it != overrides.end();
+        const double watts = dnp ? 0.0 : (specified ? it->second : board_w.value());
+        json << "{\"ref\":" << std::quoted(identifier(ref)) << ",\"power_w\":" << watts
+             << ",\"source\":\"" << (dnp ? "dnp" : (specified ? "case" : "board")) << "\""
+             << ",\"case_w\":";
+        if (specified) json << it->second;
+        else json << "null";
+        json << ",\"board_w\":";
+        if (board_w) json << *board_w;
+        else json << "null";
+        json << '}';
+        return watts;
+    };
+
+    for (auto& h : board.heat_sources) h.power_w = resolve(h.ref, h.power_w);
+    // An unfitted part still has pads. Never use those pads to create device heat.
+    for (const auto& ref : board.unfitted_refs)
+        if (!seen.contains(ref)) resolve(ref, std::nullopt);
+    for (const auto& entry : overrides) {
+        const auto& ref = entry.first;
+        if (seen.contains(ref)) continue;
+        PartHeatSource source;
+        source.ref = ref;
+        source.power_w = resolve(ref, std::nullopt);
+        for (const auto& pad : board.pads) {
+            if (pad.ref != ref) continue;
+            if (source.footprint_um.empty()) source.layer = pad.layer;
+            source.footprint_um.add(pad.shape_um.bbox());
+        }
+        if (source.footprint_um.empty()) throw std::invalid_argument("no pads for " + ref);
+        board.heat_sources.push_back(source);
     }
     json << "],";
 }

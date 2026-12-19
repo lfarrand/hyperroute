@@ -662,6 +662,10 @@ This map excludes vertical barrel current. The JSON gives each layer's thickness
 
 Use the optional `power_w` object for operating dissipation in watts. Zero cancels a load.
 An omitted reference keeps its input heat source. Each case starts from the original board.
+A part marked DNP is not fitted. A case cannot add heat from this part. Its pads still conduct
+current and contribute to copper loss. In the JSON, `source` is `dnp`, `case` or `board`.
+The `case_w` and `board_w` values show the two inputs. A missing input is `null`.
+The `power_w` value shows the watts used for the part. It is zero for a DNP part.
 For a new source, the solver uses the box around that part's copper pads on the first pad's layer.
 The CLI does not read footprint power fields yet. It uses only the specified watts and copper loss.
 The thermal model uses the rectangular copper domain and the solver's default cooling assumptions.

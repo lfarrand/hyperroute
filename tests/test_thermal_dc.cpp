@@ -986,10 +986,75 @@ TEST_CASE("DC cases restore board heat after a zero override and keep the source
     CHECK(on.at("parts_w").num_val == 0.001);
     CHECK(off.at("loads").arr_val.at(0).obj_val.at("source").str_val == "case");
     CHECK(on.at("loads").arr_val.at(0).obj_val.at("source").str_val == "board");
+    const auto& off_load = off.at("loads").arr_val.at(0).obj_val;
+    const auto& on_load = on.at("loads").arr_val.at(0).obj_val;
+    CHECK(off_load.at("case_w").kind == detail::JsonValue::Kind::Number);
+    CHECK(off_load.at("case_w").num_val == 0);
+    CHECK(off_load.at("board_w").num_val == 0.001);
+    CHECK(on_load.at("case_w").kind == detail::JsonValue::Kind::Null);
+    CHECK(on_load.at("board_w").num_val == 0.001);
     CHECK(off.at("peak_current").obj_val.at("a_mm").num_val == 0);
     CHECK(on.at("peak_temperature").obj_val.at("temp_c").num_val > board.materials.ambient_c);
     CHECK(board.heat_sources.front().power_w == 0.001);
     CHECK(board.pad_currents.front().current_a == 1);
+}
+
+TEST_CASE("A named load cannot heat an unfitted part or remove its copper", "[dc-cases]") {
+    const auto pcb = read_kicad_pcb(R"(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 1 "PWR")
+  (footprint "Pad" (layer "F.Cu") (at 1 1) (property "Reference" "J1")
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "PWR")))
+  (footprint "Pad" (layer "F.Cu") (at 6 1) (property "Reference" "J2") (attr dnp)
+    (property "PowerDissipation" "2 mW")
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "PWR")))
+  (segment (start 1 1) (end 6 1) (width 1) (layer "F.Cu") (net 1 "PWR")))
+)");
+    const auto board = ThermalDcBoard::from_kicad_pcb(pcb);
+    const auto cases = case_results(board, R"({"schema_version":1,"cases":[
+        {"name":"override","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "power_w":{"J2":0.001},"terminals":[{"ref":"J2","pin":"1","current_a":0.5}]},
+        {"name":"original","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"J2","pin":"1","current_a":0.5}]}]})");
+    const auto& first = cases.arr_val.at(0).obj_val;
+    const auto& next = cases.arr_val.at(1).obj_val;
+    CHECK(first.at("parts_w").num_val == 0);
+    CHECK(next.at("parts_w").num_val == 0);
+    CHECK(first.at("loss_w").num_val > 0);
+    CHECK(first.at("loss_w").num_val == next.at("loss_w").num_val);
+    const auto& load = first.at("loads").arr_val.at(0).obj_val;
+    CHECK(load.at("source").str_val == "dnp");
+    CHECK(load.at("power_w").num_val == 0);
+    CHECK(load.at("case_w").num_val == 0.001);
+    const auto& inherited = next.at("loads").arr_val.at(0).obj_val;
+    CHECK(inherited.at("source").str_val == "dnp");
+    CHECK(inherited.at("case_w").kind == detail::JsonValue::Kind::Null);
+    CHECK(board.heat_sources.empty());
+}
+
+TEST_CASE("A named zero differs from a missing load and does not carry over", "[dc-cases]") {
+    const auto board = make_uniform_strip_board(6000, 2000, 35, 250, 1);
+    const auto cases = case_results(board, R"({"schema_version":1,"cases":[
+        {"name":"warm","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "power_w":{"J2":0.001},"terminals":[{"ref":"J2","pin":"1","current_a":0}]},
+        {"name":"zero","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "power_w":{"J2":0},"terminals":[{"ref":"J2","pin":"1","current_a":0}]},
+        {"name":"absent","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"J2","pin":"1","current_a":0}]}]})");
+    const auto& warm = cases.arr_val.at(0).obj_val;
+    const auto& zero = cases.arr_val.at(1).obj_val;
+    const auto& absent = cases.arr_val.at(2).obj_val;
+    CHECK(warm.at("parts_w").num_val == 0.001);
+    CHECK(zero.at("parts_w").num_val == 0);
+    CHECK(absent.at("parts_w").num_val == 0);
+    const auto& load = zero.at("loads").arr_val.at(0).obj_val;
+    CHECK(load.at("source").str_val == "case");
+    CHECK(load.at("case_w").kind == detail::JsonValue::Kind::Number);
+    CHECK(load.at("case_w").num_val == 0);
+    CHECK(load.at("board_w").kind == detail::JsonValue::Kind::Null);
+    CHECK(absent.at("loads").arr_val.empty());
+    CHECK(board.heat_sources.empty());
 }
 
 TEST_CASE("DC cases reject invalid or ambiguous input", "[dc-cases]") {

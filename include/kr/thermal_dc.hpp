@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -218,6 +219,9 @@ struct ThermalDcBoard {
     // Optional thermal mask. No heat crosses the edges of the board or a cutout.
     std::vector<Vec2> thermal_outline_um;
     std::vector<std::vector<Vec2>> thermal_cutouts_um;
+
+    // Named loads cannot fit a part that is absent from the assembly.
+    std::set<std::string> unfitted_refs;
 
     // Build copper geometry and physical stackup directly from a parsed KiCadPcb.
     static ThermalDcBoard from_kicad_pcb(const KiCadPcb& pcb);

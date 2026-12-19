@@ -8713,7 +8713,9 @@ Use the [DC load command](USER_GUIDE.md#simulate-dc-loads) on saved board copper
 The native C++ report shows the outer layers and includes all layers in the peaks and areas.
 The strip, neck, disconnected pads and one-thread versus eight-thread checks passed on Windows.
 A zero override cancels the input heat source for one case. The next case keeps the original watts.
-Item 163 must connect and test the footprint fields. These results are simulations only.
+A named load cannot heat an unfitted part. The pads still conduct current. The report shows
+the requested and original watts. A missing input is distinct from zero.
+Item 163 must connect the footprint fields. These results are simulations only.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `--report-html` is written in C++ (`render_unified_audit_html` in `src/audit_report.cpp`), not by `tools/visual_report.py`, and `src/cli.cpp` has no entry to the DC solver.
 

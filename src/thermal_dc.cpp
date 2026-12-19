@@ -20,6 +20,8 @@
 #include <utility>
 #include <vector>
 
+#include "kr/region_infer.hpp"
+
 namespace kr {
 
 namespace {
@@ -2258,6 +2260,13 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
         cv.bot_layer = max_l;
         cv.id = v.uuid.empty() ? ("via_" + std::to_string(vi)) : v.uuid;
         b.vias.push_back(std::move(cv));
+    }
+
+    // Use the native adapter's population flags. Keep every copper pad in the DC model.
+    const auto assembly = build_infer_board_from_kicad_pcb(pcb);
+    for (std::size_t i = 0; i < pcb.footprints.size(); ++i) {
+        const auto& ref = pcb.footprints[i].reference;
+        if (!ref.empty() && assembly.parts.at(i).is_dnp) b.unfitted_refs.insert(ref);
     }
 
     b.domain_um = compute_board_domain(b);
