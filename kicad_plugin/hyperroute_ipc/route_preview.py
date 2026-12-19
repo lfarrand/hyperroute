@@ -83,23 +83,65 @@ def _pcbnew():
 # Live board & project rules fingerprinting (stale-preview detection)
 # ---------------------------------------------------------------------------
 
-def _sha256_file(path):
-    if not path or not os.path.isfile(path):
-        return None
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(65536)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
+def _sha256_file(path, *, optional=True):
+    try:
+        with open(path, "rb") as f:
+            h = hashlib.sha256()
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+            return h.hexdigest()
+    except FileNotFoundError:
+        if optional and not os.path.lexists(path):
+            return None
+        raise
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def preview_inputs(*, settings, variant=None, loads=None, sidecars=()):
+    """Read the current inputs. A named sidecar is mandatory, even on the first read."""
+    return _digest([settings, variant, loads, [(path, _sha256_file(path, optional=False)) for path in sidecars]])
+
+
+def routing_inputs(args, settings, settings_path=None):
+    """Include files that can change without a change to the command line."""
+    files = []
+    for flag, value in zip(args, args[1:]):
+        if flag in ("--plan", "--initial-session", "--currents-file", "--net-bounds", "--pcb-in"):
+            files.append(value)
+        elif flag in ("--only-nets", "--only-parts", "--reroute-nets", "--protect-nets",
+                      "--plane-solid-nets") and value.startswith("@"):
+            files.append(value[1:])
+    saved = _sha256_file(settings_path) if settings_path else None
+    return preview_inputs(settings=[settings, args, saved], sidecars=files)
+
+
+def begin_preview(live, *, inputs, **kwargs):
+    """Replace the previous request on this adapter before the worker starts.
+
+    Keep the reader on the adapter. Only the serial number and digests travel with the result.
+    """
+    generation = getattr(live, "_preview_generation", 0) + 1
+    live._preview_generation = generation
+    live._preview_inputs = inputs
+    state = capture_board_state(live, **kwargs)
+    state["generation"] = generation
+    state["inputs"] = inputs()
+    state["board_revision"] = _digest([state["combined_digest"], generation, state["inputs"]])
+    return state
+
+
+def cancel_preview(live, state):
+    """Retire only this request. A late cancellation must not cancel its replacement."""
+    if "generation" in state and getattr(live, "_preview_generation", None) == state["generation"]:
+        live._preview_generation += 1
+        live._preview_inputs = None
 
 
 def _pro_rules_digest(pro_path):
     """Canonical SHA-256 of the board design rules and net settings in a .kicad_pro file."""
-    if not pro_path or not os.path.isfile(pro_path):
-        return None
     try:
         with open(pro_path, encoding="utf-8") as f:
             data = json.load(f)
@@ -109,7 +151,11 @@ def _pro_rules_digest(pro_path):
         }
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
-    except (OSError, ValueError, TypeError, AttributeError):
+    except FileNotFoundError:
+        if os.path.lexists(pro_path):
+            raise
+        return None
+    except (ValueError, TypeError, AttributeError):
         return _sha256_file(pro_path)
 
 
@@ -130,6 +176,8 @@ def capture_rules_fingerprint(original_path, copy_path=None, live=None):
         live_rules_fp = str(live.rules_fingerprint())
 
     fields = {
+        "board_sha256": _sha256_file(original_path, optional=False) if original_path else None,
+        "project_sha256": _sha256_file(orig_stem + ".kicad_pro") if orig_stem else None,
         "dru_sha256": dru_sha,
         "saved_pro_rules_sha256": saved_pro_sha,
         "editor_pro_rules_sha256": editor_pro_sha,
@@ -163,6 +211,10 @@ def compare_board_states(expected_state, current_state):
         reasons.append("the live board was edited after the preview was created")
     exp_r = expected_state.get("rules") or {}
     cur_r = current_state.get("rules") or {}
+    if exp_r.get("board_sha256") != cur_r.get("board_sha256"):
+        reasons.append("the saved board changed")
+    if exp_r.get("project_sha256") != cur_r.get("project_sha256"):
+        reasons.append("the saved project (.kicad_pro) changed")
     if exp_r.get("dru_sha256") != cur_r.get("dru_sha256"):
         reasons.append("custom design rules (.kicad_dru) changed after the preview was created")
     if exp_r.get("saved_pro_rules_sha256") != cur_r.get("saved_pro_rules_sha256"):
@@ -806,6 +858,7 @@ def build_route_preview(
         "board": board_name,
         "action": action,
         "board_revision": board_revision,
+        "changes_digest": _digest(reviewed_changes),
         "comparison_copies": {
             "before_board_path": before_board_path,
             "after_board_path": after_board_path,
@@ -1090,19 +1143,20 @@ class RoutePreviewController:
         self.action = action
         self.action_label = action_label or action
         self.initial_state = copy.deepcopy(initial_state)
-        self.reviewed_changes = copy.deepcopy(reviewed_changes)
+        self.reviewed_changes = copy.deepcopy(reviewed_changes or {})
         self.original_path = original_path
         self.workdir = workdir
         self.report = report
         self.recheck_editor_rules = bool(recheck_editor_rules)
 
-        self.status = "open"  # "open", "applied", "discarded"
+        self.status = "open"  # Also "applied", "discarded" or "rollback uncertain".
         self.selected_group_index = None
         self.selected_net = None
         self.highlighted_pads = []
         self.highlighted_drc = None
         self.apply_result = None
         self._stale_reasons = []
+        self._changes_digest = preview.get("changes_digest")
         self.last_block_reasons = []
 
     def select_pad_group(self, index):
@@ -1214,9 +1268,27 @@ class RoutePreviewController:
 
     def recheck_live_state(self):
         """Re-read live board fingerprint and rules (including unsaved editor Board Setup rules)."""
+        try:
+            fresh, reasons, current = self._read_live_state()
+        except Exception as e:
+            reason = "could not recheck live board state: %s: %s" % (type(e).__name__, e)
+            fresh, reasons, current = False, [reason], None
+        if not fresh:
+            # A revert must not restore approval for a revision we rejected.
+            self._stale_reasons = list(reasons)
+            cancel_preview(self.live, self.initial_state)
+        return not self._stale_reasons, list(self._stale_reasons), current
+
+    def _read_live_state(self):
+        state = self.initial_state
+        if "generation" in state:
+            if state["generation"] != self.live._preview_generation:
+                return False, ["request cancelled or replaced"], None
+            if state["inputs"] != self.live._preview_inputs():
+                return False, ["preview inputs changed"], None
         recheck_copy = None
         exp_editor_pro = (self.initial_state.get("rules") or {}).get("editor_pro_rules_sha256")
-        if self.recheck_editor_rules and self.workdir and exp_editor_pro is not None:
+        if self.recheck_editor_rules and self.workdir and (exp_editor_pro is not None or "generation" in state):
             recheck_dir = os.path.join(self.workdir, "_apply_recheck")
             os.makedirs(recheck_dir, exist_ok=True)
             recheck_copy = os.path.join(recheck_dir, "recheck.kicad_pcb")
@@ -1224,14 +1296,10 @@ class RoutePreviewController:
                 old_file = os.path.join(recheck_dir, "recheck" + ext)
                 if os.path.exists(old_file):
                     os.remove(old_file)
-            try:
-                self.live.save_copy(recheck_copy)
-            except Exception as e:
-                return False, ["could not recheck live board rules: %s: %s" % (type(e).__name__, e)], None
-        try:
-            current = capture_board_state(self.live, original_path=self.original_path, copy_path=recheck_copy)
-        except Exception as e:
-            return False, ["could not recheck live board state: %s: %s" % (type(e).__name__, e)], None
+            self.live.save_copy(recheck_copy)
+        current = capture_board_state(self.live, original_path=self.original_path, copy_path=recheck_copy)
+        if "generation" in state and state["generation"] != self.live._preview_generation:
+            return False, ["request cancelled or replaced"], None
         is_fresh, stale_reasons = compare_board_states(self.initial_state, current)
         return is_fresh, stale_reasons, current
 
@@ -1246,6 +1314,14 @@ class RoutePreviewController:
 
         ver = self.preview["verification"]
         ver_errors = list(ver["errors"])
+        if not self.reviewed_changes.get("add") and not self.reviewed_changes.get("remove"):
+            ver_errors.append("no copper changes to apply")
+        if not ver["ok"] and not ver_errors:
+            ver_errors.append("verification did not pass")
+        if "generation" in self.initial_state and self.preview["board_revision"] != self.initial_state["board_revision"]:
+            ver_errors.append("result belongs to another request")
+        if self._changes_digest != _digest(self.reviewed_changes):
+            ver_errors.append("copper differs from the reviewed changes")
         for err in ver_errors:
             reasons.append("verification failed: %s" % err)
 
@@ -1261,11 +1337,8 @@ class RoutePreviewController:
             reasons.append("proposal introduces %d new DRC violation(s): %s%s"
                            % (len(new_drc), "; ".join(details), extra))
 
-        if recheck_live:
-            is_fresh, stale_reasons, _ = self.recheck_live_state()
-            if not is_fresh:
-                # A revert must not restore approval for a revision we rejected.
-                self._stale_reasons = list(stale_reasons)
+        if recheck_live and self.status == "open":
+            self.recheck_live_state()
         if self._stale_reasons:
             stale = True
             stale_reasons = list(self._stale_reasons)
@@ -1280,6 +1353,18 @@ class RoutePreviewController:
             "verification_errors": ver_errors,
             "new_drc_count": len(new_drc),
         }
+
+    def _commit_failure(self, detail, rollback_error=None):
+        if rollback_error is not None:
+            cancel_preview(self.live, self.initial_state)
+            self.status = "rollback uncertain"
+            msg = ("KiCad did not confirm rollback. Check the board and undo history.\n"
+                   "%s\n%s" % (detail, rollback_error))
+        else:
+            msg = "The reviewed route could not be applied. Check the board is unchanged.\n" + detail
+        self.last_block_reasons = [msg]
+        return {"applied": False, "stale": False, "reasons": [msg], "message": msg,
+                "rollback_error": rollback_error}
 
     def apply(self):
         """Recheck the live board and rules, then commit exact reviewed copper in one undo step."""
@@ -1307,29 +1392,32 @@ class RoutePreviewController:
                 "message": "Cannot apply route preview:\n  - " + reason,
             }
 
+        # Planning reads the editor. A callback can cancel or replace the
+        # request before the first write.
+        fresh, reasons, _ = self.recheck_live_state()
+        if not fresh or self.status != "open":
+            self.last_block_reasons = reasons or ["preview is already %s" % self.status]
+            return {"applied": False, "stale": True, "reasons": self.last_block_reasons,
+                    "message": "Cannot apply route preview. " + ". ".join(self.last_block_reasons)}
+
+        expected = (len(self.reviewed_changes.get("add", [])), len(self.reviewed_changes.get("remove", [])))
         try:
             created, removed = self.live.apply(create, remove, commit_msg)
         except Exception as e:
             undone = getattr(e, "rollback_error", None)
-            if undone is not None:
-                msg = (
-                    "The reviewed route could not be applied, and KiCad did not confirm rollback. "
-                    "Check the board (Edit > Undo may be needed).\n%s: %s\nWhile rolling back: %s: %s"
-                    % (type(e).__name__, e, type(undone).__name__, undone)
-                )
-            else:
-                msg = "The reviewed route could not be applied; the board is unchanged.\n%s: %s" % (
-                    type(e).__name__, e
-                )
-            self.last_block_reasons = [msg]
-            return {
-                "applied": False,
-                "stale": False,
-                "reasons": [msg],
-                "message": msg,
-                "rollback_error": undone,
-            }
+            if undone is None:
+                fresh, reasons, _ = self.recheck_live_state()
+                if not fresh:
+                    undone = RuntimeError("Possible partial write. " + ". ".join(reasons))
+            return self._commit_failure("%s: %s" % (type(e).__name__, e), undone)
 
+        if (created, removed) != expected:
+            return self._commit_failure(
+                "Partial write. Expected %s changes. KiCad reported %s." % (expected, (created, removed)),
+                RuntimeError("The commit returned without a rollback."),
+            )
+
+        cancel_preview(self.live, self.initial_state)
         self.status = "applied"
         self.last_block_reasons = []
         self.apply_result = {
@@ -1344,6 +1432,7 @@ class RoutePreviewController:
     def discard(self):
         """Close the preview without editing or saving the live board."""
         if self.status == "open":
+            cancel_preview(self.live, self.initial_state)
             self.status = "discarded"
         return {"discarded": True, "status": self.status}
 
@@ -1752,6 +1841,8 @@ def prepare_preview_via_bridge(
     os.makedirs(outdir, exist_ok=True)
     changes_json = os.path.join(outdir, "changes.json")
     artifacts_json = os.path.join(outdir, "artifacts.json")
+    if os.path.lexists(artifacts_json):
+        os.remove(artifacts_json)
     with open(changes_json, "w", encoding="utf-8") as f:
         json.dump(changes, f)
     cmd = [kicad_python, bridge, "preview", board_copy, changes_json, outdir, "--out-json", artifacts_json]

@@ -1303,6 +1303,12 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             self.assertEqual(live.commits, [])
 
             preview, changes = self._sample_preview(req, zones_refilled=True)
+            late = pt.create_preview_controller(req, preview, live=live, reviewed_changes=changes)
+            self.assertTrue(late.apply()["stale"])
+            req = req_refreshed
+            self.assertFalse(pt.create_preview_controller(
+                req, preview, live=live, reviewed_changes=changes).apply()["applied"])
+            preview, changes = self._sample_preview(req, zones_refilled=True)
 
             # Discard leaves live board untouched.
             ctrl_discard = pt.create_preview_controller(req, preview, live=live, reviewed_changes=changes)
@@ -1310,6 +1316,10 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             self.assertEqual(live.commits, [])
 
             # Clean Apply commits in one undo step and single Undo restores original copper.
+            self.assertFalse(pt.create_preview_controller(
+                req, preview, live=live, reviewed_changes=changes).apply()["applied"])
+            req = pt.build_preview_request(s, board_path, workdir=work_dir, live=live)
+            preview, changes = self._sample_preview(req, zones_refilled=True)
             ctrl_apply = pt.create_preview_controller(req, preview, live=live, reviewed_changes=changes)
             res = ctrl_apply.apply()
             self.assertTrue(res["applied"], res)
@@ -1319,11 +1329,40 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
             self.assertEqual(live.copper, [{"kind": "track", "net": "A"}])
 
             # Unsaved Board Setup change after preview creation invalidates Apply!
+            req = pt.build_preview_request(s, board_path, workdir=work_dir, live=live)
+            preview, changes = self._sample_preview(req, zones_refilled=True)
             live.editor_pro_rules = {"board": {"design_settings": {"rules": {"min_clearance": 0.35}}}}
             ctrl_stale = pt.create_preview_controller(req, preview, live=live, reviewed_changes=changes)
             stale_res = ctrl_stale.apply()
             self.assertFalse(stale_res["applied"])
             self.assertTrue(stale_res["stale"])
+
+    def test_settings_and_session_input_changes_require_a_new_request(self):
+        with tempfile.TemporaryDirectory() as d:
+            board = os.path.join(d, "board.kicad_pcb")
+            open(board, "w").close()
+            session = os.path.join(d, "resume.ses")
+            with open(session, "w") as f:
+                f.write("first")
+            live = MockLiveBoard(board)
+            tabs = pt.PluginTabsController(board_path=board)
+            tabs.update_field("route", "initial_session", session)
+            for field in ("session", "preset", "saved settings"):
+                with self.subTest(field=field):
+                    req = tabs.build_preview_request(live=live, workdir=os.path.join(d, "work"))
+                    preview, changes = self._sample_preview(req)
+                    ctrl = pt.create_preview_controller(req, preview, live=live, reviewed_changes=changes)
+                    self.assertTrue(ctrl.check_apply_readiness()["can_apply"])
+                    if field == "session":
+                        self.assertIn("--initial-session", req["cli_args"])
+                        with open(session, "w") as f:
+                            f.write("other")
+                    elif field == "preset":
+                        tabs.apply_preset("fast_wide_batch")
+                    else:
+                        tabs.save_settings()
+                    self.assertTrue(ctrl.apply()["stale"])
+                    self.assertEqual((live.copper, live.undo_stack), ([], []))
 
     def test_unique_default_staging_directories_never_collide(self):
         # Review finding: two projects named demo.kicad_pcb or two concurrent previews get unique dirs.

@@ -45,8 +45,8 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+**19 December 2026, after [#296](https://github.com/lfarrand/hyperroute/pull/296) (`45cd6f56`).**
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1189,7 +1189,7 @@ item's work can be done on a cloud machine.
 | 168 | Cross-format routing and verification without an installed editor | CI, PC | CLI, verifier, cross-format fixtures, CI | 163, 165, 166, 167 | open |
 | 169 | Rated heatsinks and explicit chassis contacts | CI, PC | thermal_dc, thermal_placement, tests | 152, 153 | open |
 | 170 | Locate each fabrication finding on the board | CI, PC | board_audit, audit_report, HTML, tests | 71, 158, 159 | open |
-| 171 | Replay preview, cancellation and undo sequences | CI, PC | IPC preview, plugin tests | 63, 86 | open |
+| 171 | Replay preview, cancellation and undo sequences | CI, PC | IPC preview, plugin tests | 63, 86 | in progress |
 | 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | Router clean-up, SES, connectivity, tests | 50, 52, 86 | done 2026-12-17 |
 | 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | done 2026-12-17 |
 | 174 | Run native stages from a saved routing plan | CI, PC | routing_plan, CLI, pair routing, matching, audit | 57, 60, 69, 71, 72 | open |
@@ -9673,7 +9673,21 @@ Stale or missing geometry cannot highlight the wrong object. No report action ch
 
 ### 171. Replay preview, cancellation and undo sequences
 
-**Status:** open
+**Status:** in progress
+
+**19 December 2026.** [PR #336](https://github.com/lfarrand/hyperroute/pull/336) adds
+[offline replay tests](../tests/python/test_route_preview.py). Run
+`python tests/python/test_route_preview.py PreviewReplayTest` from the repository root.
+Each of 16 seeds starts with a clean board. Each run checks 49 actions, including the first preview.
+The assertion message gives the actions up to the first failure. The short tests include the
+edit and revert that let a stale preview through. A separate test makes the controller accept a
+stale result and checks that the model detects the error.
+
+**Remaining work.** Check the legal sequences in the Windows editor on a test copy.
+Check Apply, a second Apply, Undo, Discard, Cancel and a change to Board Setup.
+A change and revert between two reads can escape detection. Request numbers apply to one
+live adapter. Check separate plugin processes when item 92 adds editor control and native zone
+commits. The mock tests do not verify the editor or its undo history.
 
 **Do.** Generate bounded, seeded action sequences against `RoutePreviewController` and
 `StatefulMockLive` with a separate model of the board, rules, preview revision, approved copper

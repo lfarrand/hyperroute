@@ -89,8 +89,11 @@ What to expect:
   plugin compares the board before routing and before adding the result (footprints, tracks,
   vias, zone outlines, graphics; a pour's fill is not compared). If anything changed, the
   result is not added and the board stays as you left it: run the action again.
-- **Cancel keeps what is routed.** The progress window shows the phase and, during negotiation,
-  the pass and the number of nets still in conflict.
+- **Cancel during routing** keeps the partial result for review. If you select **Cancel** during
+  preview preparation, the plugin discards the result when the check returns.
+- If the preview detects a change or cannot read an input, start a new preview. Reversing the
+  change does not restore approval. If KiCad cannot confirm a rollback, check the board and
+  the undo history before you continue.
 - **Pours are not refilled.** Nets with a copper pour are left to the pour, as with the older
   plugin, but a refill through KiCad's API is an undo step of its own, so it is left to you:
   press **B**.

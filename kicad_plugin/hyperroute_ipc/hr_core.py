@@ -236,10 +236,19 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
     try:
         step("Saving a copy of the board")
         before = live.fingerprint()
-        live.save_copy(copy)
         use_preview = action != "explain_unrouted" and should_preview(ui, env)
+        if use_preview:
+            # Do not mistake a previous copy's project file for live Board Setup.
+            preview_dir = tempfile.mkdtemp(prefix="preview-", dir=workdir)
+            copy = os.path.join(preview_dir, name + ".kicad_pcb")
+        live.save_copy(copy)
         initial_state = (
-            route_preview.capture_board_state(live, original_path=original, copy_path=copy, board_fingerprint=before)
+            route_preview.begin_preview(
+                live, original_path=original, copy_path=copy, board_fingerprint=before,
+                inputs=lambda: route_preview.routing_inputs(
+                    rt.split_command(env.get("HYPERROUTE_ARGS", "")), [action, sorted(nets), sorted(refs)],
+                ),
+            )
             if use_preview else None
         )
         bring_rules(original, copy)
@@ -282,8 +291,12 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             ses_text = f.read()
         changes = session_copper.changes(dsn_text, ses_text)
         if use_preview:
-            progress.update("Preparing route preview (refilling zones and running DRC)")
-            preview_dir = os.path.join(workdir, "preview")
+            # A router stop keeps its partial session for review. A new Cancel
+            # during preview preparation must not open a late result.
+            stopped = os.path.exists(cancel_file)
+            if not progress.update("Preparing route preview (refilling zones and running DRC)") and not stopped:
+                route_preview.cancel_preview(live, initial_state)
+                return 2
             try:
                 if preview_builder is not None:
                     artifacts = preview_builder(copy, changes, preview_dir, kicad_python, kicad_cli)
@@ -294,6 +307,9 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             except Exception as e:
                 raise Problem("Could not prepare route preview; the board is unchanged.\n%s: %s"
                               % (type(e).__name__, e))
+            if not stopped and not progress.pump():
+                route_preview.cancel_preview(live, initial_state)
+                return 2
             preview = route_preview.build_route_preview(
                 name,
                 action,
@@ -322,7 +338,7 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
                 initial_state=initial_state,
                 reviewed_changes=changes,
                 original_path=original,
-                workdir=workdir,
+                workdir=preview_dir,
                 report=report,
             )
             progress.close()

@@ -28,6 +28,7 @@ import hashlib
 import io
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -200,7 +201,8 @@ class StatefulMockLive:
 # ---------------------------------------------------------------------------
 
 class EqualTotalPadGroupSelectionTest(unittest.TestCase):
-    def _equal_total_preview(self):
+    @staticmethod
+    def _equal_total_preview(reverse=False, revision="rev-eq", errors=()):
         pads = [
             make_pad("u-close-1", "R1", "1", 10.0, 10.0, "NET_CLOSE", ("F.Cu",)),
             make_pad("u-close-2", "R2", "1", 25.0, 10.0, "NET_CLOSE", ("F.Cu",)),
@@ -229,6 +231,9 @@ class EqualTotalPadGroupSelectionTest(unittest.TestCase):
             "kicad_unconnected": 1,
             "copper_items": [t_close],
         }
+        if reverse:
+            before_snap, after_snap = after_snap, before_snap
+            t_close, t_open = t_open, t_close
         changes = {"add": [t_close], "remove": [t_open], "kept": 0, "skipped": []}
         preview = rp.build_route_preview(
             "equal_total",
@@ -238,7 +243,7 @@ class EqualTotalPadGroupSelectionTest(unittest.TestCase):
             before_drc={"violations": [], "unconnected_items": []},
             after_drc={"violations": [], "unconnected_items": []},
             reviewed_changes=changes,
-            board_revision="rev-eq",
+            board_revision=revision, verification_errors=errors,
         )
         return preview, changes
 
@@ -328,8 +333,237 @@ class EqualTotalPadGroupSelectionTest(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# 2. Per-net copper diff overlay (unchanged, added, moved, removed)
+# Replay preview requests and check the complete undo history.
 # ---------------------------------------------------------------------------
+
+class PreviewReplayTest(unittest.TestCase):
+    """Compare every prefix with a model that uses no controller state or digests."""
+
+    def replay(self, actions, *, inspect=True):
+        tracks = [make_track("NET_OPEN", "F.Cu", 10, 25, 25, 25),
+                  make_track("NET_CLOSE", "F.Cu", 10, 10, 25, 10)]
+        live = StatefulMockLive(copper=[copy.deepcopy(tracks[0])])
+        inputs = {"variant": "A", "loads": [1], "settings": {"threads": 1}}
+        copper, edits, rules, commits = 0, 0, 1, 0
+        history = []
+        revision = 0
+        approved = None
+        ctrl = pending = None
+
+        def start(fail=False):
+            state = rp.begin_preview(live, inputs=lambda: rp.preview_inputs(**inputs))
+            preview, changes = EqualTotalPadGroupSelectionTest._equal_total_preview(
+                reverse=bool(copper), revision=state["board_revision"],
+                errors=["second check failed"] if fail else ())
+            summary = preview["connectivity"]
+            self.assertEqual(summary["complete_nets_before"], summary["complete_nets_after"])
+            self.assertEqual((summary["joined_group_events"], summary["split_group_events"]), (1, 1))
+            return dict(preview=preview, live=live, action="route_unrouted",
+                        initial_state=state, reviewed_changes=changes)
+
+        for i, action in enumerate(actions):
+            prefix = " ".join(actions[:i + 1])
+            if action in ("preview", "replace", "fail"):
+                revision += 1
+                ctrl = rp.RoutePreviewController(**start(action == "fail"))
+                approved = None if action == "fail" else (revision, 1 - copper)
+            elif action == "start":
+                revision += 1
+                pending = start()
+                pending_revision = revision
+                approved = None
+            elif action == "late" and pending:
+                # The older worker finishes after cancellation or replacement.
+                if pending_revision != revision:
+                    late = rp.RoutePreviewController(**pending)
+                    self.assertFalse(late.apply()["applied"], prefix)
+                    pending = None
+            elif action == "cancel":
+                revision += 1
+                if pending:
+                    rp.cancel_preview(live, pending["initial_state"])
+                if ctrl:
+                    rp.cancel_preview(live, ctrl.initial_state)
+                approved = None
+            elif action == "discard" and ctrl:
+                ctrl.discard()
+                approved = None
+            elif action == "edit":
+                live.unsaved_edits.append("move")
+                edits += 1
+                approved = None
+            elif action == "revert" and edits:
+                live.unsaved_edits.pop()
+                edits -= 1
+                approved = None
+            elif action == "rules":
+                rules += 1
+                live._rules_rev = "rules-v%d" % rules
+                approved = None
+            elif action == "apply" and ctrl:
+                result = ctrl.apply()
+                self.assertEqual(result["applied"], approved is not None, prefix)
+                if approved is not None:
+                    self.assertEqual(approved[0], revision, prefix)
+                    history.append(copper)
+                    copper = approved[1]
+                    commits += 1
+                    approved = None
+            elif action == "undo" and history:
+                live.undo()
+                copper = history.pop()
+                approved = None
+            if ctrl and inspect:
+                self.assertEqual(ctrl.check_apply_readiness()["can_apply"], approved is not None, prefix)
+            self.assertEqual(live.copper, [tracks[copper]], prefix)
+            self.assertEqual(live.undo_stack, [[tracks[n]] for n in history], prefix)
+            self.assertEqual(len(live.commits), commits, prefix)
+            self.assertEqual(live.unsaved_edits, ["unsaved_initial_track"] + ["move"] * edits, prefix)
+            self.assertEqual(live.rules_fingerprint(), "rules-v%d" % rules, prefix)
+            self.assertEqual(live.saved_disk_writes, 0, prefix)
+
+    def test_changed_or_unreadable_inputs_retire_approval(self):
+        with tempfile.TemporaryDirectory() as work:
+            board = os.path.join(work, "test.kicad_pcb")
+            sidecar = os.path.join(work, "loads.json")
+            for field in ("board", "sidecar", "variant", "loads", "settings", "missing", "denied", "copper"):
+                with self.subTest(field=field):
+                    for path in (board, sidecar):
+                        with open(path, "wb") as f:
+                            f.write(b"1")
+                    inputs = dict(settings={"threads": 1}, variant="A", loads=[1], sidecars=[sidecar])
+                    live = StatefulMockLive(board)
+                    state = rp.begin_preview(live, original_path=board, inputs=lambda: rp.preview_inputs(**inputs))
+                    preview, changes = EqualTotalPadGroupSelectionTest._equal_total_preview(
+                        revision=state["board_revision"])
+                    ctrl = rp.RoutePreviewController(
+                        preview, live=live, action="route_unrouted", initial_state=state,
+                        original_path=board, reviewed_changes=changes)
+                    self.assertTrue(ctrl.check_apply_readiness()["can_apply"])
+                    if field in ("board", "sidecar"):
+                        with open(board if field == "board" else sidecar, "wb") as f:
+                            f.write(b"2")
+                    elif field == "missing":
+                        os.remove(sidecar)
+                    elif field == "denied":
+                        with mock.patch("builtins.open", side_effect=PermissionError("access denied")):
+                            self.assertIn("access denied", ctrl.apply()["message"])
+                    elif field == "copper":
+                        ctrl.reviewed_changes["add"].clear()
+                    else:
+                        inputs[field] = {"variant": "B", "loads": [2], "settings": {"threads": 2}}[field]
+                    self.assertFalse(ctrl.apply()["applied"])
+                    self.assertEqual((live.copper, live.undo_stack, live.commits), ([], [], []))
+
+    def test_empty_change_or_failed_check_without_diagnostics_blocks_apply(self):
+        for empty in (True, False):
+            with self.subTest(empty=empty):
+                live = StatefulMockLive()
+                changes = {"add": [] if empty else [make_track("A", "F.Cu", 0, 0, 1, 0)], "remove": []}
+                snap = {"pads": [], "pad_groups_by_net": {}, "copper_items": []}
+                preview = rp.build_route_preview("demo", "route_unrouted", snap, snap,
+                                                 before_drc={"violations": []}, after_drc={"violations": []},
+                                                 reviewed_changes=changes)
+                if not empty:
+                    preview["verification"] = {"ok": False, "errors": []}
+                ctrl = rp.RoutePreviewController(preview, live=live, action="route_unrouted",
+                                                 initial_state=rp.capture_board_state(live), reviewed_changes=changes)
+                result = ctrl.apply()
+                self.assertFalse(result["applied"])
+                self.assertIn("no copper changes" if empty else "verification did not pass", result["message"])
+                self.assertEqual((live.copper, live.undo_stack), ([], []))
+
+    def test_cancel_while_planning_stops_the_first_write(self):
+        live = StatefulMockLive()
+        state = rp.begin_preview(live, inputs=lambda: rp.preview_inputs(settings={}))
+        preview, changes = EqualTotalPadGroupSelectionTest._equal_total_preview(revision=state["board_revision"])
+        ctrl = rp.RoutePreviewController(preview, live=live, action="route_unrouted",
+                                         initial_state=state, reviewed_changes=changes)
+        plan = live.plan
+
+        def cancel(changes):
+            rp.cancel_preview(live, state)
+            return plan(changes)
+
+        with mock.patch.object(live, "plan", side_effect=cancel):
+            self.assertTrue(ctrl.apply()["stale"])
+        self.assertEqual((live.copper, live.undo_stack, live.commits), ([], [], []))
+
+    def test_selector_and_current_files_contribute_to_the_result_key(self):
+        with tempfile.TemporaryDirectory() as work:
+            name = os.path.join(work, "input")
+            for flag, prefix in (("--only-nets", "@"), ("--currents-file", "")):
+                with self.subTest(flag=flag):
+                    args = [flag, prefix + name]
+                    with open(name, "w") as f:
+                        f.write("1")
+                    before = rp.routing_inputs(args, {})
+                    with open(name, "w") as f:
+                        f.write("2")
+                    self.assertNotEqual(rp.routing_inputs(args, {}), before)
+
+    def test_failed_second_write_never_claims_a_clean_rollback(self):
+        for mode in ("exception", "short count", "drop failed"):
+            with self.subTest(mode=mode):
+                preview, changes = EqualTotalPadGroupSelectionTest._equal_total_preview()
+                live = StatefulMockLive(copper=changes["remove"])
+                ctrl = rp.RoutePreviewController(
+                    preview, live=live, action="route_unrouted", initial_state=rp.capture_board_state(live),
+                    reviewed_changes=changes)
+
+                def partial(create, remove, message):
+                    live.copper.remove(remove[0])
+                    if mode == "short count":
+                        return 0, 1
+                    error = RuntimeError("create failed")
+                    if mode == "drop failed":
+                        error.rollback_error = RuntimeError("drop failed")
+                    raise error
+
+                with mock.patch.object(live, "apply", side_effect=partial) as apply:
+                    result = ctrl.apply()
+                    self.assertFalse(result["applied"])
+                    self.assertIn("did not confirm rollback", result["message"])
+                    self.assertIn("drop failed" if mode == "drop failed" else "partial write",
+                                  result["message"].lower())
+                    self.assertIsNotNone(result["rollback_error"])
+                    self.assertFalse(ctrl.apply()["applied"])
+                    apply.assert_called_once()
+
+    def test_missing_second_output_cannot_reuse_previous_artifacts(self):
+        with tempfile.TemporaryDirectory() as work:
+            with open(os.path.join(work, "artifacts.json"), "w", encoding="utf-8") as f:
+                json.dump({"old": True}, f)
+            runner = mock.Mock(return_value=types.SimpleNamespace(returncode=0))
+            with self.assertRaisesRegex(RuntimeError, "did not write"):
+                rp.prepare_preview_via_bridge("copy.kicad_pcb", {}, work, "python", runner=runner)
+            self.assertTrue(os.path.isfile(os.path.join(work, "changes.json")))
+
+    def test_seeded_sequences(self):
+        actions = "preview replace start late edit revert rules cancel discard fail apply apply undo".split()
+        for seed in range(16):
+            rng = random.Random(seed)
+            with self.subTest(seed=seed):
+                self.replay(["preview"] + [rng.choice(actions) for _ in range(48)])
+
+    def test_short_replays(self):
+        for sequence in (
+            "preview edit revert apply",
+            "start replace late apply apply undo apply",
+            "start cancel late",
+            "preview cancel apply",
+            "preview discard apply",
+            "fail apply preview apply replace apply undo undo",
+            "preview rules apply",
+        ):
+            with self.subTest(sequence=sequence):
+                self.replay(sequence.split())
+
+    def test_model_detects_stale_acceptance(self):
+        with mock.patch.object(rp.RoutePreviewController, "recheck_live_state", return_value=(True, [], None)):
+            with self.assertRaisesRegex(AssertionError, "preview edit apply"):
+                self.replay(["preview", "edit", "apply"], inspect=False)
+
 
 class PerNetCopperDiffOverlayTest(unittest.TestCase):
     def test_distinguishes_added_moved_removed_and_unchanged_tracks_and_vias(self):
@@ -1019,6 +1253,7 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
                     controller.discard()
                 return controller.status
 
+        open(os.path.join(self.d, "b.kicad_pcb"), "w").close()
         real_rc = rt.router_command
 
         def cmd_patch(router, *a, **kw):
@@ -1088,6 +1323,24 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
             self.assertEqual(code_pro, 0)
             self.assertEqual(len(live_pro.commits), 1)
 
+            # A new Cancel before or after the builder closes the request.
+            for cancel_at in ("before", "after", "routing"):
+                with self.subTest(cancel_at=cancel_at):
+                    live = StatefulMockLive(orig_board)
+                    ui = PreviewTestUi("apply")
+                    ui.progress = lambda title: types.SimpleNamespace(
+                        update=lambda text: not (
+                            (cancel_at == "before" and text.startswith("Preparing")) or
+                            (cancel_at == "routing" and text == "Routing")),
+                        pump=lambda: cancel_at != "after" or not builder.called, close=lambda: None)
+                    builder = mock.Mock(side_effect=fake_artifacts)
+                    code = hr_core.run("route_unrouted", live, ui, {}, work_pro,
+                                       runner=export_runner, preview_builder=builder, poll_s=0)
+                    self.assertEqual(builder.call_count, int(cancel_at != "before"))
+                    self.assertEqual(code, 0 if cancel_at == "routing" else 2)
+                    self.assertEqual(len(ui.seen_actions), int(cancel_at == "routing"))
+                    self.assertEqual(len(live.undo_stack), int(cancel_at == "routing"))
+
     def test_review_regressions_item_nets_merge_and_stale_recheck_banner(self):
         # 1. Resolved DRC finding on a removed track resolves its net from before_snapshot["item_nets"].
         pads = [make_pad("p1", "R1", "1", 5.0, 5.0, "NET_A"), make_pad("p2", "R2", "1", 15.0, 5.0, "NET_A")]
@@ -1111,6 +1364,7 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
         copy_pcb = os.path.join(work, "board.kicad_pcb")
         live = StatefulMockLive(os.path.join(self.d, "board.kicad_pcb"), copper=[removed_t],
                                 editor_pro_rules={"board": {"design_settings": {"rules": {"min_clearance": 0.2}}}})
+        open(live.path(), "w").close()
         live.save_copy(copy_pcb)
         init_state = rp.capture_board_state(live, original_path=live.path(), copy_path=copy_pcb)
         ctrl = rp.RoutePreviewController(
