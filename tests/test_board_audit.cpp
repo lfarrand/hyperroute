@@ -2455,3 +2455,39 @@ TEST_CASE("board_audit: PR #216 round-4 review regressions cover all 19 findings
         CHECK(json.find("1,234") == std::string::npos);
     }
 }
+
+TEST_CASE("board_audit: a track crosses the pour but its clearance band does not count",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("F.Cu", "GND", 1, 1, 9, 9);
+    bb.add_seg(0, 5, 10, 5, 0.2, "F.Cu", "CLK");
+    bb.add_seg(0, 0.8, 10, 0.8, 0.2, "F.Cu", "NEAR");
+    bb.add_seg(0, 6, 10, 6, 0.2, "F.Cu", "GND");
+    bb.add_seg(0, 7, 10, 7, 0.2, "B.Cu", "OTHER");
+    const auto report = audit_board_hygiene(read_kicad_pcb(bb.build()));
+    REQUIRE(report.counts.pour_intrusions == 1);
+    REQUIRE(report.pours.size() == 1);
+    const auto& row = report.pours.front();
+    CHECK(row.cut);
+    CHECK(row.intrusions == 1);
+    CHECK(row.length_inside_um == Approx(8000));
+    CHECK(row.offending_nets == std::vector<std::string>{"CLK"});
+}
+
+TEST_CASE("board_audit: count foreign vias only on the zone layers they span",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("In1.Cu", "VCC", 1, 1, 9, 9);
+    bb.add_via(3, 3, 0.6, 0.3, "F.Cu", "B.Cu", "DATA");
+    bb.add_via(4, 4, 0.6, 0.3, "F.Cu", "In1.Cu", "CLK");
+    auto pcb = read_kicad_pcb(bb.build());
+    pcb.zones.front().layers.push_back("In2.Cu");
+    const auto report = audit_board_hygiene(pcb);
+    REQUIRE(report.pours.size() == 2);
+    CHECK(report.counts.pour_intrusions == 3);
+    CHECK(report.pours[0].intrusions == 2);
+    CHECK(report.pours[1].intrusions == 1);
+    CHECK(report.pours[1].offending_nets == std::vector<std::string>{"DATA"});
+    CHECK_FALSE(report.pours[0].cut);
+    CHECK(report.pours[0].length_inside_um == 0);
+}
