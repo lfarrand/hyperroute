@@ -233,3 +233,59 @@ TEST_CASE("input: native records keep identity, locks, stack and actual fill sep
     CHECK_FALSE(allowed(model.board, Op::Route));
     CHECK_THROWS_AS(route_board(model.board, {}), std::invalid_argument);
 }
+
+TEST_CASE("input: explicit supplements keep their scope and do not cancel an unrelated loss", "[board_input]") {
+    auto spec = two_pads();
+    spec.classes = "(class C SIG (rule (width 300) (clearance 270) (length 700)))";
+    auto text = krtest::make_dsn(spec);
+    text.insert(text.find("(host_cad"), R"DSN((constant HR_PAD_V1_uuid "(100 - (circle 0 50 60 70))"))DSN");
+    const auto board = read_dsn(text);
+    REQUIRE(board.input->supplements.size() == 1);
+    const auto& supplement = board.input->supplements.front();
+    CHECK(supplement.sha256 == input_sha256(text));
+    CHECK(supplement.scope == "HR_PAD_V1 local pad clearances");
+    CHECK(board.pad_clearances.at(0).uuid == "uuid");
+    CHECK(board.nets.at(0).width == 300);
+    CHECK(board.nets.at(0).clearance == 270);
+    CHECK_FALSE(allowed(board, Op::Route));
+}
+
+TEST_CASE("input: unsupported scopes and ambiguous declarations fail closed", "[board_input]") {
+    auto spec = two_pads();
+    for (const char* rule : {"(class_class C D (rule (clearance 500)))",
+                             "(class C SIG (rule (width 300) (width 400)))",
+                             "(class C SIG (circuit (use_layer F.Cu)))",
+                             "(class C SIG (rule (clearance 300 (region R))))",
+                             "(class C SIG (rule (clearance 100) (clearance 200)))",
+                             "(class C SIG) (class D SIG)"}) {
+        CAPTURE(rule);
+        spec.classes = rule;
+        auto b = read_dsn(krtest::make_dsn(spec));
+        CHECK_THROWS_WITH(require_routing_input(b), ContainsSubstring("preflight.rules"));
+        CHECK(allowed(b, Op::Connectivity));
+    }
+    auto facts = read_dsn(krtest::make_dsn(two_pads())).input.value();
+    facts.states[F::Locks] = S::Defaulted;
+    CHECK_FALSE(eligibility(facts, Op::Route).allowed());
+    facts.issues = {{F::Rules, S::Unsupported, "C", "unsupported"}, {F::Nets, S::Unknown, "U", "missing"}};
+    const auto first = eligibility(facts, Op::Route);
+    std::reverse(facts.issues.begin(), facts.issues.end());
+    CHECK(eligibility(facts, Op::Route).reasons == first.reasons);
+}
+
+TEST_CASE("input: native positions, spans and fills must be present", "[board_input]") {
+    auto check = [](const std::string& record, F fact) {
+        const auto input = read_kicad_input("(kicad_pcb (version 20260101) (layers (0 F.Cu signal)"
+                                            " (31 B.Cu signal)) (net 1 SIG) " + record + ")", "test");
+        REQUIRE(allowed(input.board, Op::Inspect));
+        auto reasons = eligibility(*input.board.input, Op::Connectivity).reasons;
+        CHECK(std::any_of(reasons.begin(), reasons.end(), [fact](const auto& r) { return r.fact == fact; }));
+    };
+    check("(segment (width 1) (layer F.Cu) (net 1))", F::Geometry);
+    check("(segment (start 0 0) (end 1 1) (width 1) (layer F.Cu))", F::Nets);
+    check("(via (at 0 0) (size 0.6) (drill 0.3) (net 1))", F::Spans);
+    check("(zone (net 1) (layer F.Cu) (polygon (pts (xy 0 0) (xy 1 0) (xy 1 1))))", F::Fills);
+    check("(footprint X (at 0 0) (pad 1 thru_hole circle (at 0 0) (size 1 1) (layers *.Cu)))", F::Spans);
+    check("(footprint X (at 0 0) (pad 1 smd rect (size 1 1) (layers F.Cu)))", F::Geometry);
+    check("(segment (start 0 0) (end 1 1) (width 1) (layer missing) (net 1))", F::Layers);
+}

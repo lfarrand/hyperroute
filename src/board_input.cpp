@@ -88,7 +88,8 @@ InputEligibility eligibility(const InputFacts& input, InputOperation operation) 
         if (!needs(fact)) continue;
         auto it = input.states.find(fact);
         auto state = it == input.states.end() ? InputState::Absent : it->second;
-        if (state != InputState::Supplied && state != InputState::Defaulted)
+        const bool has_default = state == InputState::Defaulted && (fact == F::Units || fact == F::Rules);
+        if (state != InputState::Supplied && !has_default)
             reasons.push_back({fact, state, input.source.name, "The reader did not establish this fact"});
     }
     for (const auto& issue : input.issues)
@@ -151,10 +152,11 @@ BoardInput read_kicad_input(std::string_view text, std::string source) {
     facts.states[F::Outline] = InputState::Unknown;
     facts.states[F::Locks] = InputState::Unsupported;
     facts.states[F::Rules] = InputState::Absent;
-    facts.states[F::Materials] = InputState::Absent;
+    // A stack material name alone does not establish thermal conductivity.
+    facts.states[F::Materials] = pcb.stackup.has_stackup ? InputState::Unknown : InputState::Absent;
     const auto layers = pcb.copper_layer_names();
     if (!layers.empty()) facts.states[F::Layers] = InputState::Supplied;
-    auto issue = [&](F fact, const std::string& id, const char* message) {
+    auto issue = [&](F fact, const std::string& id, const std::string& message) {
         facts.issues.push_back({fact, InputState::Unknown, id, message});
     };
     std::set<std::string> names;
@@ -202,6 +204,7 @@ BoardInput read_kicad_input(std::string_view text, std::string source) {
     }
     auto segment = [&](const KiCadSegment& track) {
         const auto& record = pcb.root.items.at(track.top_level_index);
+        if (track.net_name.empty()) issue(F::Nets, track.uuid, "Missing track net");
         if (!record.find("start") || !record.find("end"))
             issue(F::Geometry, track.uuid, "Incomplete track");
         point(track.start_um);
@@ -219,6 +222,7 @@ BoardInput read_kicad_input(std::string_view text, std::string source) {
     for (const auto& via : pcb.vias) {
         if (!pcb.root.items.at(via.top_level_index).find("at"))
             issue(F::Geometry, via.uuid, "Missing via position");
+        if (via.net_name.empty()) issue(F::Nets, via.uuid, "Missing via net");
         point(via.position_um);
         net(via);
         layer(via.start_layer, via.uuid);
@@ -230,15 +234,22 @@ BoardInput read_kicad_input(std::string_view text, std::string source) {
     for (const auto& zone : pcb.zones) {
         for (auto p : zone.outline_um) point(p);
         if (zone.is_keepout) continue;
+        if (zone.net_name.empty()) issue(F::Nets, zone.uuid, "Missing zone net");
         net(zone);
         if (zone.filled_polygons.empty()) issue(F::Fills, zone.uuid, "No actual copper fill");
+        for (const auto& name : zone.layers) {
+            layer(name, zone.uuid);
+            if (std::none_of(zone.filled_polygons.begin(), zone.filled_polygons.end(),
+                             [&](const auto& fill) { return fill.layer == name; }))
+                issue(F::Fills, zone.uuid, "Missing fill on " + name);
+        }
         for (const auto& fill : zone.filled_polygons) {
             if (fill.pts_um.size() < 3) issue(F::Fills, zone.uuid, "Incomplete copper fill");
             layer(fill.layer, zone.uuid);
             for (auto p : fill.pts_um) point(p);
         }
     }
-    for (const auto& warning : pcb.warnings) issue(F::Geometry, facts.source.name, warning.c_str());
+    for (const auto& warning : pcb.warnings) issue(F::Geometry, facts.source.name, warning);
     return {std::move(board), std::move(pcb)};
 }
 

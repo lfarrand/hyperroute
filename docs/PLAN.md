@@ -9522,9 +9522,11 @@ KiCad I/O and all temperatures carry decision 39's simulation label.
 **Status:** in progress
 
 **19 December 2026.** [Draft #334](https://github.com/lfarrand/hyperroute/pull/334) adds the
-[version 1 checks](ARCHITECTURE.md#board-input-checks-item-164). The offline controls use DSN
-and native KiCad records. Before closure, run the live DSN/SES and native round trips with
-KiCad 10.0.9 in the serial router slot. Check DRC and determinism on the accepted inputs.
+[version 1 checks](ARCHITECTURE.md#board-input-checks-item-164). On Windows, 199 offline cases
+passed. The native file test kept the original bytes on 21 KRT boards and eight demos. A synthetic
+DSN passed the router, connectivity and clearance checks. The CLI refused an unsupported typed
+clearance with `preflight.rules` and wrote no session. Before closure, run the live DSN/SES and
+native round trips with KiCad 10.0.9 in the serial router slot. Check DRC and determinism.
 
 **Why.** Items 56 and 65 preserve KiCad data. DSN cannot carry all the facts used by placement,
 plane, via and thermal checks. Requiring another editor to import a board first obscures losses.

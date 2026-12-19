@@ -12,7 +12,6 @@
 #include <fstream>
 #include <map>
 #include <set>
-#include <sstream>
 #include <stdexcept>
 
 #include "kr/sexpr.hpp"
@@ -330,9 +329,14 @@ private:
 
     void read_rules(const SNode* rule, double& width, double& clearance, bool mask = false) {
         if (!rule) return;
-        for (const auto& item : rule->items)
-            if (item.is_list && item.head() != "width" && item.head() != "clearance")
-                loss(InputFact::Rules, item.head(), "Unsupported constraint");
+        for (const auto& item : rule->items) {
+            if (!item.is_list) continue;
+            if (item.head() == "width" && item.size() == 2) continue;
+            if (item.head() == "clearance" &&
+                (item.size() == 2 || (item.size() == 3 && item.find("type") && item.find("type")->size() == 2)))
+                continue;
+            loss(InputFact::Rules, item.head(), "Unsupported constraint or qualifier");
+        }
         if (rule->find_all("width").size() > 1)
             loss(InputFact::Rules, "width", "Ambiguous width precedence");
         if (const SNode* w = rule->find("width")) width = length(*w, 1);
@@ -359,6 +363,7 @@ private:
             layer = n.atom_at(1);
             double d = length(n, 2);
             Vec2 c;
+            if (n.size() == 4) loss(InputFact::Geometry, layer, "Incomplete circle centre");
             if (n.size() >= 5) c = {num(n, 3), num(n, 4)};
             out.push_back(Shape::circle(c, d / 2));
             return true;
@@ -374,6 +379,7 @@ private:
             auto pts = coords(n, 3);
             if (pts.size() >= 2 && pts.front().x == pts.back().x && pts.front().y == pts.back().y) pts.pop_back();
             if (pts.size() < 3) return false;
+            if (aperture > 0) budget_.expand(pts.size(), 1);
             if (aperture > 0)
                 for (std::size_t i = 0; i < pts.size(); ++i)
                     out.push_back(Shape::capsule(pts[i], pts[(i + 1) % pts.size()], aperture / 2));
@@ -386,6 +392,7 @@ private:
             auto pts = coords(n, 3);
             if (pts.empty()) return false;
             if (pts.size() == 1) pts.push_back(pts[0]);
+            budget_.expand(pts.size() - 1, 1);
             for (std::size_t i = 0; i + 1 < pts.size(); ++i) out.push_back(Shape::capsule(pts[i], pts[i + 1], w / 2));
             return true;
         }
@@ -857,7 +864,10 @@ private:
     }
 
     void read_network(const SNode& nw) {
+        if (nw.find("class_class") || nw.find("rule") || nw.find("layer_rule"))
+            loss(InputFact::Rules, "network", "Unsupported network constraint");
         const auto nets = nw.find_all("net");
+        std::set<std::string> names;
         // An explicit reference to N@k owns that pad, even if it occurs after N or in
         // another net. Only unlisted copies inherit the base pin's membership.
         std::vector<bool> explicitly_named(board_.pads.size(), false);
@@ -873,7 +883,7 @@ private:
         for (const SNode* n : nets) {
             Net net;
             net.name = n->atom_at(1);
-            if (net.name.empty() || board_.net_index(net.name) >= 0)
+            if (net.name.empty() || !names.insert(net.name).second || n->find_all("pins").size() > 1)
                 loss(InputFact::Nets, net.name, "Ambiguous net name");
             if (n->find("rule") || n->find("layer_rule"))
                 loss(InputFact::Rules, net.name, "Unsupported net rule");
@@ -925,12 +935,17 @@ private:
         for (auto& net : board_.nets) net.via = default_via;
         for (const SNode* c : nw.find_all("class")) {
             std::string cname = c->atom_at(1);
-            if (c->find_all("rule").size() > 1 || c->find("layer_rule"))
+            if (c->find_all("rule").size() > 1 || c->find("layer_rule") || c->find_all("circuit").size() > 1)
                 loss(InputFact::Rules, cname, "Unsupported class rule precedence");
             double width = board_.default_width, clearance = board_.default_clearance;
             read_rules(c->find("rule"), width, clearance);
             int via = default_via;
-            if (const SNode* circuit = c->find("circuit"))
+            if (const SNode* circuit = c->find("circuit")) {
+                for (const auto& field : circuit->items)
+                    if (field.is_list && (field.head() != "use_via" || field.size() != 2))
+                        loss(InputFact::Rules, cname, "Unsupported circuit constraint");
+                if (circuit->find_all("use_via").size() > 1)
+                    loss(InputFact::Rules, cname, "Ambiguous class via");
                 if (const SNode* uv = circuit->find("use_via")) {
                     int v = via_index(uv->atom_at(1));
                     if (is_through(v))
@@ -942,6 +957,7 @@ private:
                                                       " is not a through via; using the default via");
                     }
                 }
+            }
             for (std::size_t i = 2; i < c->size(); ++i) {
                 if (c->items[i].is_list) continue;
                 int ni = board_.net_index(c->items[i].atom);
@@ -966,7 +982,9 @@ private:
         if (id < 0 || item.find_all("net").size() != 1)
             loss(InputFact::Nets, net ? net->atom_at(1) : item.head(), "Unresolved copper net");
         const auto* type = item.find("type");
-        if (item.find("locked") || item.find("lock") || item.find_all("type").size() > 1 ||
+        const auto* locked = item.find("locked");
+        if ((locked && (locked->size() != 2 || locked->atom_at(1) != "no")) || item.find("lock") ||
+            item.find_all("locked").size() > 1 || item.find_all("type").size() > 1 ||
             (type && type->atom_at(1) != "protect" && type->atom_at(1) != "fix" && type->atom_at(1) != "route"))
             loss(InputFact::Locks, item.head(), "Unknown copper lock");
         return id;
@@ -1006,6 +1024,10 @@ private:
             fv.padstack = via_index(via->atom_at(1));
             fv.pos = {num(*via, 2), num(*via, 3)};
             fv.net = copper_net(*via);
+            for (const auto& field : via->items)
+                if (field.is_list && field.head() != "net" && field.head() != "type" &&
+                    field.head() != "lock" && field.head() != "locked")
+                    loss(InputFact::Spans, via->atom_at(1), "Unsupported via attribute " + field.head());
             // Existing blind and buried vias use the library bounds, even if a class
             // cannot use that padstack for a new through via.
             if (fv.padstack < 0 || board_.vias[fv.padstack].top >= board_.vias[fv.padstack].bot)
@@ -1022,6 +1044,10 @@ static BoardInput import_dsn(std::string_view text, std::string source, bool ins
     auto root = parse_sexpr(text);
     auto board = DsnReader(root).read(inspect_unknown_units);
     board.input->source = {source.empty() ? board.name : std::move(source), input_sha256(text), "dsn"};
+    if (!board.pad_clearances.empty()) {
+        const auto& file = board.input->source;
+        board.input->supplements.push_back({file.name, file.sha256, "HR_PAD_V1 local pad clearances"});
+    }
     return {std::move(board), std::move(root)};
 }
 
