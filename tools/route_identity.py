@@ -52,7 +52,7 @@ def record(router, dsn, salt, work, route=route_once):
         raise ValueError(", ".join(problems))
     if report["stopped_early"]:
         raise ValueError("stopped early")
-    if report.get("test_hash_salt") != salt:
+    if type(report.get("test_hash_salt")) is not int or report["test_hash_salt"] != salt:
         raise ValueError(f"expected salt {salt}, got {report.get('test_hash_salt')}")
     return {"dsn": hashlib.sha256(dsn.read_bytes()).hexdigest(), "args": args,
             "session": result["sha256"], "stages": report["stage_hashes"],
@@ -60,8 +60,10 @@ def record(router, dsn, salt, work, route=route_once):
 
 
 def validate(row):
-    if not isinstance(row, dict) or "error" in row:
-        raise ValueError(str(row))
+    if not isinstance(row, dict):
+        raise ValueError("invalid board record")
+    if "error" in row:
+        raise ValueError(row["error"])
     for k in ("dsn", "session"):
         if not re.fullmatch("[0-9a-f]{64}", row[k]):
             raise ValueError("invalid " + k)
@@ -69,25 +71,35 @@ def validate(row):
             or row["args"][-2:] != ["--stage-hashes", "--explain-unrouted"]):
         raise ValueError("invalid arguments")
     diag = row["diagnostics"]
-    if not isinstance(diag, dict) or not {"existing_violations", "unrouted_details", "rule_checks",
-                                          "connections_routed", "expansions", "searches"} <= diag.keys():
+    # These fields are always written, even when no nets or findings are listed.
+    counts = ("connections", "connections_routed", "nets_dropped_by_verifier", "expansions", "searches")
+    lists = ("existing_violations", "unrouted_nets", "unrouted_details", "off_board_pads",
+             "removed_copper", "pins_not_found", "escalated_nets")
+    if not isinstance(diag, dict) or not isinstance(diag.get("rule_checks"), dict):
         raise ValueError("missing diagnostics")
-    if (not isinstance(diag["rule_checks"], dict) or not isinstance(diag["unrouted_details"], list)
-            or not isinstance(diag["existing_violations"], list)
-            or any(type(diag[k]) is not int or diag[k] < 0
-                   for k in ("connections_routed", "expansions", "searches"))):
+    rules = diag["rule_checks"]
+    if (any(type(diag.get(k)) is not int or diag[k] < 0 for k in counts)
+            or any(not isinstance(diag.get(k), list) for k in lists)
+            or any(not isinstance(rules.get(k), str) or not rules[k]
+                   for k in ("requested_tier", "routing_rules", "original_kicad_drc"))):
         raise ValueError("invalid diagnostics")
     stages = row["stages"]
     passes = diag["iterations"]
     if not isinstance(stages, list) or type(passes) is not int or passes < 1 or passes > len(stages):
         raise ValueError("invalid pass count")
-    repairs = len(stages) - passes - 5
+    repairs = sum(s["stage"] == "repair" for s in stages)
+    # Gate jobs use the default three repair rounds and stop after the first without a gain.
+    if not 1 <= repairs <= 3:
+        raise ValueError("invalid repair count")
     expected = ([("escape", 0)] + [("negotiate", i + 1) for i in range(passes)] +
                 [("endgame", 0)] + [("repair", i + 1) for i in range(repairs)] +
                 [("cleanup", 0), ("verify", passes), ("done", passes)])
-    if [(s["stage"], s["pass"]) for s in stages] != expected:
-        raise ValueError("incomplete stage trace")
-    for s in stages:
+    for s, label in itertools.zip_longest(stages, expected):
+        if label is None:
+            raise ValueError("extra stage after done")
+        name, number = label
+        if s is None or type(s["pass"]) is not int or (s["stage"], s["pass"]) != label:
+            raise ValueError(f"incomplete stage trace: expected {name}[{number}]")
         for key in ("copper", "airlines"):
             if not re.fullmatch("[0-9]{1,20}", s[key]) or int(s[key]) >= 2**64:
                 raise ValueError("invalid " + key + " hash")
@@ -120,14 +132,27 @@ def compare(a, b):
             f"diagnostics={','.join(keys) or 'agree'}")
 
 
+def unique_object(pairs):
+    """Reject ambiguous evidence before the JSON decoder discards the earlier value."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key: {key}")
+        result[key] = value
+    return result
+
+
 def matrix(folder, boards=BASELINES):
     """Report every board even if one runner or one board failed."""
     artifacts = {}
     for system, salt in itertools.product(SYSTEMS, SALTS):
         label = f"{system}-{salt}"
         try:
-            data = json.loads((folder / f"{label}.json").read_text(encoding="utf-8"))
-            if (data["system"], data["salt"]) != (system, salt) or set(data["boards"]) != set(boards):
+            data = json.loads((folder / f"{label}.json").read_text(encoding="utf-8"),
+                              object_pairs_hook=unique_object)
+            # Missing boards fail individually below. Keep the other comparisons.
+            if (data["system"] != system or type(data["salt"]) is not int or data["salt"] != salt
+                    or not isinstance(data["boards"], dict) or set(data["boards"]) - set(boards)):
                 raise ValueError("wrong system, salt or board set")
             artifacts[label] = data["boards"]
         except (OSError, ValueError, KeyError, TypeError) as e:
@@ -136,6 +161,8 @@ def matrix(folder, boards=BASELINES):
         valid = {}
         for label, rows in artifacts.items():
             try:
+                if board not in rows:
+                    raise ValueError("missing board")
                 validate(rows[board])
                 valid[label] = rows[board]
             except (ValueError, KeyError, TypeError) as e:

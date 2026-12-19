@@ -24,7 +24,11 @@ def trace():
 def report():
     return {"test_hash_salt": 1, "stage_hashes": trace(), "seconds": 4.5, "stopped_early": False,
             "connections_routed": 3, "expansions": 11, "searches": 5, "iterations": 2,
-            "existing_violations": [], "unrouted_details": [], "rule_checks": {}}
+            "connections": 3, "nets_dropped_by_verifier": 0, "existing_violations": [],
+            "unrouted_details": [], "unrouted_nets": [], "off_board_pads": [], "removed_copper": [],
+            "pins_not_found": [], "escalated_nets": [],
+            "rule_checks": {"requested_tier": "none", "routing_rules": "strict",
+                            "original_kicad_drc": "unchecked"}}
 
 
 def row():
@@ -45,9 +49,10 @@ class RouteIdentity(unittest.TestCase):
         b["stages"][-1]["airlines"] = "10"
         b["session"] = "c" * 64
         self.assertIn("airlines=done[2], session=different", identity.compare(a, b))
-        b["stages"].pop(4)
+        a["stages"].insert(5, {**a["stages"][4], "pass": 2})
+        identity.validate(a)
         identity.validate(b)
-        self.assertIn("repair[1] vs cleanup[0]", identity.compare(a, b))
+        self.assertIn("repair[2] vs cleanup[0]", identity.compare(a, b))
         b["args"].append("--no-cleanup")
         self.assertIn("unverified", identity.compare(a, b))
 
@@ -97,6 +102,57 @@ class RouteIdentity(unittest.TestCase):
         with self.assertRaises(ValueError):
             identity.validate(bad)
 
+    def test_reject_incomplete_gate_diagnostics_and_traces(self):
+        for key in sorted(report().keys() & identity.FIELDS):
+            bad = row()
+            del bad["diagnostics"][key]
+            with self.subTest(key=key), self.assertRaises((ValueError, KeyError)):
+                identity.validate(bad)
+        bad = row()
+        bad["diagnostics"]["rule_checks"] = {}
+        with self.assertRaises(ValueError):
+            identity.validate(bad)
+        stages = trace()
+        with self.assertRaisesRegex(ValueError, r"expected negotiate\[1\]"):
+            identity.validate(dict(row(), stages=stages[:1] + stages[2:]))
+        for invalid in (stages[:2] + stages[1:], stages + stages[-1:],
+                        stages[:1] + stages[1:3][::-1] + stages[3:], stages[:4] + stages[5:],
+                        stages[:5] + [{**stages[4], "pass": n} for n in (2, 3, 4)] + stages[5:],
+                        stages[:-1], [{**stages[0], "pass": False}] + stages[1:],
+                        [{**stages[0], "pass": 0.0}] + stages[1:]):
+            with self.subTest(stages=invalid), self.assertRaises(ValueError):
+                identity.validate(dict(row(), stages=invalid))
+
+    def test_duplicate_json_members_cannot_hide_a_difference(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            data = {"system": "Linux", "salt": 1, "boards": {"sample": row()}}
+            valid = json.dumps(data)
+            for key, value in (("sample", "{}"), ("copper", '"99"'), ("salt", "2")):
+                duplicate = valid.replace(f'"{key}":', f'"{key}": {value}, "{key}":', 1)
+                (path / "Linux-1.json").write_text(duplicate, encoding="utf-8")
+                with self.subTest(key=key):
+                    self.assertIn(f"Linux-1 unverified (duplicate key: {key})",
+                                  next(identity.matrix(path, ["sample"])))
+
+    def test_missing_board_keeps_first_differences_on_other_boards(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            for system, salt in itertools.product(identity.SYSTEMS, identity.SALTS):
+                boards = {"a": row(), "b": row()}
+                if (system, salt) == ("Linux", 1):
+                    del boards["a"]
+                    stages = boards["b"]["stages"]
+                    stages[1]["copper"] = stages[-1]["copper"] = "33"
+                    stages[2]["airlines"] = stages[-1]["airlines"] = "44"
+                data = {"system": system, "salt": salt, "boards": boards}
+                (path / f"{system}-{salt}.json").write_text(json.dumps(data), encoding="utf-8")
+            lines = list(identity.matrix(path, ["a", "b"]))
+            self.assertEqual(sum("unverified" in line for line in lines), 1)
+            self.assertEqual(lines[0], "a Linux-1 unverified (missing board)")
+            self.assertEqual(sum("copper=negotiate[1], airlines=negotiate[2]" in line for line in lines), 5)
+            self.assertEqual(sum(line.endswith(" agree") for line in lines), 20)
+
     def test_capture_build_identity_and_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             dsn = Path(temp) / "sample.dsn"
@@ -109,7 +165,8 @@ class RouteIdentity(unittest.TestCase):
                 return result
 
             identity.validate(identity.record("router", dsn, 1, temp, offline))
-            for change in ({"test_hash_salt": 2}, {"expansions": False}, {"stopped_early": True}):
+            for change in ({"test_hash_salt": True}, {"test_hash_salt": 2},
+                           {"expansions": False}, {"stopped_early": True}):
                 result["report"] = dict(report(), **change)
                 with self.assertRaises(ValueError):
                     identity.record("router", dsn, 1, temp, offline)
@@ -143,6 +200,9 @@ class RouteIdentity(unittest.TestCase):
             data["boards"]["sample"]["stages"][2]["copper"] = "123"
             target.write_text(json.dumps(data), encoding="utf-8")
             self.assertEqual(sum("negotiate[2]" in line for line in compare()), 5)
+            data["salt"] = 2.0
+            target.write_text(json.dumps(data), encoding="utf-8")
+            self.assertIn("wrong system", compare()[0])
             data["salt"] = 1
             target.write_text(json.dumps(data), encoding="utf-8")
             self.assertIn("wrong system", compare()[0])
