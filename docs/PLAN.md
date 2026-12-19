@@ -641,8 +641,10 @@ that closes the gap and passes them, with Opus 5.5 implementing in several sessi
 it was written he added three requirements, taken up below: use the cores, let an idle core take
 work from the others, and never repeat a search already done.
 
-**Demo gap at default settings (17 December 2026, item 41).**
-KiCad 10.0.9 counts 2,805 of 2,835 connections in `pc/0027`.
+**Demo gap at default settings (19 December 2026, item 41).**
+KiCad 10.0.9 counted 2,805 of 2,835 connections in `pc/0034`.
+The [counts by net](../bench/sweeps/2026-12-19_item94-escape-lanes/results.json) on the three incomplete demos agree with the C10 list.
+There are 27 nets. Each of `+1V8`, `/DQ1` and `/PTBE-1` has two open connections.
 The [pad list](../bench/sweeps/2026-12-17_c10-final-access/demo_pads.csv) gives all 30 open connections.
 
 | Board | Connections | Open |
