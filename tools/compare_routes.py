@@ -561,7 +561,7 @@ def _airlines(pads):
 
 
 def detours(board, ratio_limit, via_limit):
-    """Use the same airlines for both copies. A missing path has no cost."""
+    """Build the tree from this copy's pad positions. A missing path has no cost."""
     rows = []
     for name, net in sorted(board["nets"].items()):
         pads = net["pads"]
@@ -1035,7 +1035,8 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
         limits = result["detours"]
         out += ["", "## Connection detours", "",
                 f"Flag paths above ratio {limits['ratio_limit']:g} or {limits['via_limit']} vias.",
-                "A dash means no measurement. JSON includes all pairs.", ""]
+                "Numbers in parentheses are zero-based pad indices within each net.",
+                "Each board uses its own pad positions. A dash means no measurement. JSON includes all pairs.", ""]
         for label, rows in zip(labels, limits["connections"]):
             out += [f"### {label} ({sum(r['flagged'] for r in rows)} flagged)", "",
                     "| net | from | to | track mm | airline mm | ratio | vias | flagged |",
@@ -1043,7 +1044,8 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
             for row in sorted(rows, key=lambda r: not r["flagged"])[:top]:
                 values = ["-" if row[k] is None else f"{row[k]:.6g}"
                           for k in ("routed_mm", "airline_mm", "ratio", "vias")]
-                out.append(f"| {row['net']} | {row['from']} | {row['to']} | " + " | ".join(values)
+                out.append(f"| {row['net']} | {row['from']} ({row['from_index']}) | "
+                           f"{row['to']} ({row['to_index']}) | " + " | ".join(values)
                            + (" | yes |" if row["flagged"] else " | no |"))
             out.append("")
     return "\n".join(out) + "\n"

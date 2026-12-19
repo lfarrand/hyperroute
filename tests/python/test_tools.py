@@ -5293,6 +5293,16 @@ class CompareRoutes(unittest.TestCase):
         self.assertEqual([zero[k] for k in ("airline_mm", "routed_mm", "ratio", "vias", "flagged")],
                          [0, 0, None, 0, False])
 
+    def test_detour_table_distinguishes_repeated_pad_names(self):
+        pads = [cr_pad("U8", "29", x, 0) for x in (0, 1, 2)]
+        board = {"nets": {"GND": cr_net(pads, links=[("p0", "p1")])}}
+        rows = cr.detours(board, 3, 2)
+        result = cr.compare(board, board)
+        result["detours"] = {"ratio_limit": 3, "via_limit": 2, "connections": [rows, rows]}
+        text = cr.render(board, board, result, ["A", "B"])
+        self.assertIn("| GND | U8-29 (0) | U8-29 (1) | 0 | 1 | 0 | 0 | no |", text)
+        self.assertIn("| GND | U8-29 (1) | U8-29 (2) | - | 1 | - | - | no |", text)
+
     def test_union_find_joins_and_keeps_apart(self):
         uf = cr.UnionFind()
         uf.union("a", "b")
