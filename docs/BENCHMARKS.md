@@ -152,6 +152,10 @@ The benchmark keeps the session measurements in `quality` and the original board
 measurements in `designer_quality`. A supplied board can have partial routing or no
 tracks. Do not assume that a person routed it.
 
+The [offline comparison](../bench/sweeps/2026-12-19_item138-route-quality/README.md)
+uses the 29 saved results and original boards from item 112. Each result includes
+the direct pad links. Check these before you compare it with the KiCad gain.
+
 - **Connections.** The session counts new connections only. It excludes existing
   connections and fixed copper. On saved boards use pads minus connected pad groups
   on each net. The graph uses direct copper contacts and excludes zone fills.

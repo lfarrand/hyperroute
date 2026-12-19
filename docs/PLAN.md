@@ -9062,8 +9062,9 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 **19 December 2026.** The [quality measures](BENCHMARKS.md#route-quality) cover
 the final session and saved copper. Offline tests cover known routes and older
-records. The saved-board checks used `cap_chain`, `esp_prog`, `ecc83-pp`,
-`StickHub` and `interf_u` with KiCad 10.0.9.
+records. Both readers agreed on [29 saved board pairs](../bench/sweeps/2026-12-19_item138-route-quality/README.md)
+with KiCad 10.0.9. Five saved results include direct pad links that the
+historical KiCad score excludes. These checks use the old sessions.
 The next PC records must compare all 8 demos and 21 KRT boards with their
 originals. Check session bytes, counts, expansions and KiCad DRC against the
 same base. Item 139 still waits for these results.
