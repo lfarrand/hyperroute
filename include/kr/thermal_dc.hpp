@@ -182,6 +182,7 @@ struct CopperVia {
 struct PartHeatSource {
     std::string ref;
     int layer = 0;
+    // Distribute power by overlap area. The footprint must overlap at least one board cell.
     Box footprint_um;
     double power_w = 0.0;
 };
@@ -255,6 +256,8 @@ struct ThermalDcOptions {
     bool project_diagonal_tracks = false;
     // The solver checks this function before assembly and at each PCG iteration.
     std::function<bool()> cancelled = {};
+    // Group cells by conductance instead of position. Select only one multigrid method.
+    bool aggregation_multigrid = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -440,6 +443,7 @@ struct ThermalDcReport {
     int max_coupling_iters = 0;
     bool geometric_multigrid = false;
     bool project_diagonal_tracks = false;
+    bool aggregation_multigrid = false;
     int coupling_iters = 0;
     double final_coupling_delta_c = 0.0;
 

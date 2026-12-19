@@ -4,7 +4,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -1209,4 +1211,124 @@ TEST_CASE("A fine grid near a heater resolves the peak and the local probe", "[t
         CHECK(std::abs(probe - exact(0.0015)) <
               std::abs(coarse.sample_temp_c(0, {1500, 1000}) - exact(0.0015)));
     }
+}
+
+TEST_CASE("A heater supplies power in proportion to its area on each cell", "[thermal_dc][item96][accuracy]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 2000, 2000};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35);
+    b.materials.ambient_c = 0;
+    b.heat_sources.push_back({"U1", 0, {250, 500, 1250, 2000}, 0.06});
+    ThermalDcOptions opt;
+    opt.cell_size_um = 1000;
+    // The overlap areas have the ratio 3:1:6:2. Recover the load from each heat balance.
+    const auto t = solve_thermal_steady(b, opt);
+    REQUIRE(t.ok);
+    CHECK(t.q_in_w == Approx(0.06));
+    const double expected[] = {0.015, 0.005, 0.030, 0.010};
+    for (int i = 0; i < 4; ++i) {
+        const double v = t.cell_temp_c[i];
+        const double q = 20e-6 * v + 0.8 * 35e-6 * (2 * v - t.cell_temp_c[i ^ 1] - t.cell_temp_c[i ^ 2]);
+        CAPTURE(i, q);
+        CHECK(q == Approx(expected[i]).margin(1e-12));
+    }
+
+    // Exclude the last cell. The three remaining cells must receive all the power.
+    b.thermal_outline_um = make_rect_poly(0, 0, 2000, 2000);
+    b.thermal_cutouts_um.push_back(make_rect_poly(1000, 1000, 2000, 2000));
+    const auto masked = solve_thermal_steady(b, opt);
+    REQUIRE(masked.ok);
+    CHECK(masked.q_out_w == Approx(0.06));
+    const double v = masked.temp_at(0, 1, 0);
+    CHECK(20e-6 * v + 0.8 * 35e-6 * (v - masked.temp_at(0, 0, 0)) == Approx(0.006).margin(1e-12));
+
+    b.thermal_outline_um.clear();
+    b.thermal_cutouts_um.clear();
+    b.heat_sources.front().footprint_um = {2000, 0, 2500, 500};
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    b.heat_sources.front().footprint_um = {0, 0, std::numeric_limits<double>::infinity(), 500};
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+}
+
+// Hash the IEEE 754 bits in grid order. Byte order does not affect the result.
+static std::uint64_t field_hash(const std::vector<double>& field) {
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const double value : field) {
+        hash ^= std::bit_cast<std::uint64_t>(value);
+        hash *= 0x100000001b3ULL;
+    }
+    return hash;
+}
+
+TEST_CASE("Both multigrid methods resolve a copper to laminate transition", "[thermal_dc][item96][accuracy]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 12250, 8250};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35);
+    b.materials.fr4_k_inplane_w_mk = b.materials.copper_k_w_mk / 1000;
+    b.materials.ambient_c = 0;
+    b.thermal_outline_um = make_rect_poly(0, 0, 12250, 8250);
+    b.thermal_cutouts_um.push_back(make_rect_poly(4500, 2250, 5500, 5500));
+    b.pours.push_back({"A", 0, make_rect_poly(0, 0, 6000, 8250), {}, "left"});
+    b.pours.push_back({"B", 0, make_rect_poly(6500, 0, 12250, 8250), {}, "right"});
+    b.heat_sources.push_back({"U1", 0, {3100, 3200, 4300, 5100}, 0.02});
+    ThermalDcOptions opt;
+    opt.max_pcg_iters = 1000;
+    const auto reference = solve_thermal_steady(b, opt);
+    REQUIRE(reference.ok);
+    CHECK(reference.multigrid_levels == 0);
+    for (bool aggregate : {false, true}) {
+        opt.geometric_multigrid = !aggregate;
+        opt.aggregation_multigrid = aggregate;
+        const auto t = solve_thermal_steady(b, opt);
+        const double probe = t.sample_temp_c(0, {7500, 4000});
+        CAPTURE(aggregate, t.error, t.pcg_iters, t.pcg_rel_residual, t.multigrid_levels,
+                t.max_rise_c, probe, t.energy_balance_rel_err);
+        REQUIRE(t.ok);
+        CHECK(t.multigrid_levels > 1);
+        CHECK(t.pcg_rel_residual <= opt.pcg_rtol);
+        CHECK(t.energy_balance_rel_err < 1e-8);
+        CHECK(t.q_out_w == Approx(0.02));
+        CHECK(probe > 0);
+        CHECK(probe < t.max_rise_c / 2);
+        REQUIRE(t.cell_temp_c.size() == reference.cell_temp_c.size());
+        double max_error = 0;
+        for (std::size_t i = 0; i < t.cell_temp_c.size(); ++i)
+            max_error = std::max(max_error, std::abs(t.cell_temp_c[i] - reference.cell_temp_c[i]));
+        CAPTURE(max_error);
+        CHECK(max_error < 1e-6);
+        const bool identical = t.cell_temp_c == solve_thermal_steady(b, opt).cell_temp_c;
+        CHECK(identical);
+        const auto hash = field_hash(t.cell_temp_c);
+        CAPTURE(hash);
+        CHECK(hash == (aggregate ? 0x3524adcc6ed042c2ULL : 0xe7a6ea062e30d8b9ULL));
+    }
+    opt.geometric_multigrid = true;
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+}
+
+TEST_CASE("Aggregation preserves sheet resistance and the coupled report", "[thermal_dc][item96][accuracy]") {
+    const auto b = make_uniform_strip_board(11250, 2250, 35, 250, 1, 10, 20);
+    ThermalDcOptions opt;
+    opt.aggregation_multigrid = true;
+    const auto dc = solve_dc_net(b, "PWR", opt);
+    CAPTURE(dc.error, dc.pcg_iters, dc.pcg_rel_residual, dc.multigrid_levels, dc.effective_resistance_ohm);
+    REQUIRE(dc.ok);
+    CHECK(dc.multigrid_levels > 1);
+    CHECK(dc.pcg_rel_residual <= opt.pcg_rtol);
+    const double exact = 44.0 / (9 * 35e-6 * b.materials.copper_sigma_20c_s_m);
+    CHECK(dc.effective_resistance_ohm == Approx(exact).epsilon(1e-8));
+    CHECK(dc.total_joule_w == Approx(exact).epsilon(1e-8));
+    const auto voltage_hash = field_hash(dc.cell_voltage_v);
+    CAPTURE(voltage_hash);
+    CHECK(voltage_hash == 0x1f450c988c267699ULL);
+    const auto r = solve_coupled_thermal_dc(b, opt);
+    REQUIRE(r.ok);
+    CHECK(r.thermal_result.multigrid_levels > 1);
+    CHECK_THAT(r.to_json(), ContainsSubstring("\"aggregation_multigrid\": true"));
+    CHECK(solve_coupled_thermal_dc(b, opt).to_json() == r.to_json());
+    opt.max_pcg_iters = 1;
+    CHECK_FALSE(solve_dc_net(b, "PWR", opt).ok);
+    int calls = 0;
+    opt.cancelled = [&] { return ++calls == 3; };
+    CHECK(solve_dc_net(b, "PWR", opt).error == "solver canceled");
 }
