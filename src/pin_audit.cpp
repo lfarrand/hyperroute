@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <tuple>
 
 #include "kr/length_match.hpp"
 #include "kr/via_spans.hpp"
@@ -93,7 +94,7 @@ struct Distance {
 };
 
 using Node = std::size_t;
-using Graph = std::vector<std::map<Node, Distance>>;
+using Graph = std::vector<std::vector<std::pair<Node, Distance>>>;
 
 struct Segment {
     int layer;
@@ -135,7 +136,9 @@ Graph copper_graph(const Board& board, const RouteResult& result, std::size_t ni
     };
     auto connect = [&](Node a, Node b, double mm, double rate) {
         if (a == b) return;
-        graph[a][b] = graph[b][a] = Distance{mm, mm * rate};
+        const Distance edge{mm, mm * rate};
+        graph[a].emplace_back(b, edge);
+        graph[b].emplace_back(a, edge);
     };
     auto via = [&](Vec2 pos, LayerSpan span) {
         if (!span.valid(layers) || layers < 2) return;
@@ -180,14 +183,29 @@ Graph copper_graph(const Board& board, const RouteResult& result, std::size_t ni
             if (t > 0 && t < 1 && u > 0 && u < 1) points[s.layer].push_back(s.a + d * t);
         }
     }
+    // Deduplicate physical edges before collapsing pad contacts. Two tracks
+    // between the same pads can form a loop, even without any bends.
+    std::map<int, std::vector<Node>> ids;
+    for (auto& [layer, pts] : points) {
+        std::sort(pts.begin(), pts.end(), [](Vec2 a, Vec2 b) { return std::tie(a.x, a.y) < std::tie(b.x, b.y); });
+        pts.erase(std::unique(pts.begin(), pts.end(), [](Vec2 a, Vec2 b) { return a.x == b.x && a.y == b.y; }),
+                  pts.end());
+        for (Vec2 pt : pts) ids[layer].push_back(node(layer, pt));
+    }
+    std::set<std::tuple<int, std::size_t, std::size_t>> edges;
     for (const auto& s : segments) {
-        std::vector<std::pair<double, Node>> cuts;
-        for (Vec2 pt : points[s.layer])
-            if (dist_point_segment(pt, s.a, s.b) <= kZeroGap) cuts.emplace_back(norm(pt - s.a), node(s.layer, pt));
+        std::vector<std::pair<double, std::size_t>> cuts;
+        const auto& pts = points.at(s.layer);
+        for (std::size_t i = 0; i < pts.size(); ++i)
+            if (dist_point_segment(pts[i], s.a, s.b) <= kZeroGap) cuts.emplace_back(norm(pts[i] - s.a), i);
         std::sort(cuts.begin(), cuts.end());
         const double rate = estimated_fr4_ps_per_mm(s.layer == 0 || s.layer == layers - 1);
-        for (std::size_t i = 1; i < cuts.size(); ++i)
-            connect(cuts[i - 1].second, cuts[i].second, (cuts[i].first - cuts[i - 1].first) / 1000.0, rate);
+        const auto& nodes_on_layer = ids.at(s.layer);
+        for (std::size_t i = 1; i < cuts.size(); ++i) {
+            const auto [a, b] = std::minmax(cuts[i - 1].second, cuts[i].second);
+            if (edges.emplace(s.layer, a, b).second)
+                connect(nodes_on_layer[a], nodes_on_layer[b], (cuts[i].first - cuts[i - 1].first) / 1000.0, rate);
+        }
     }
     return graph;
 }

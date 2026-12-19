@@ -86,6 +86,14 @@ TEST_CASE("Pin constraints round trip and reject contradictions before search", 
     SECTION("reversed bounds") { c.delays[0].max_ps = 4; }
     SECTION("duplicate reversed pair") { c.delays.push_back({"C", "A", 10, 20}); }
     SECTION("unmatched class") { c.net.clear(); c.class_name = "MISSING"; }
+    SECTION("blank selector cannot hide a second selector") {
+        auto bad = json;
+        bad.insert(bad.find("\"net\""), "\"class\": \"\", ");
+        const auto result = parse_routing_plan_json(bad);
+        REQUIRE_FALSE(result.ok);
+        CHECK(result.errors.at(0).path == "pin_constraints[0].class");
+        return;
+    }
     SECTION("unknown JSON field") {
         auto bad = json;
         bad.replace(bad.find("min_ps"), 6, "min_ns");
@@ -149,6 +157,14 @@ TEST_CASE("Four load fly-by measures the requested subpath and each tap", "[pin_
     SECTION("delay") { c.delays.front().min_ps = 49; }
     SECTION("broken path") { copper.wires.clear(); }
     SECTION("ambiguous path") { copper.wires.push_back({0, 250, {{6000, 5000}, {8000, 7000}, {10000, 5000}}}); }
+    SECTION("two straight tracks join the same pads") {
+        copper.wires.push_back({0, 250, {{2000, 5400}, {6000, 5400}}});
+    }
+    SECTION("the same track appears in both directions") {
+        copper.wires.push_back({0, 250, {{6000, 5000}, {2000, 5000}}});
+        CHECK(inspect(board, plan, copper).ok);
+        return;
+    }
     SECTION("star with a shared arm") { c = {"CLK", "", "star", {}, "S", {}, {}}; }
     SECTION("unconstrained plans omit the new fields") {
         plan.pin_constraints.clear();

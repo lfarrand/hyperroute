@@ -9106,7 +9106,9 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 **2026-12-19, draft.** The pipeline plan accepts `pin_constraints`. The runner checks
 the final copper and reports `pin_audits`. See [USER_GUIDE.md](USER_GUIDE.md#pin-order-and-delay).
-The DSN delay estimate excludes package delay and assumes FR4. Run the `[pin_route]` cases in
+The DSN delay estimate excludes package delay and assumes FR4. On Windows with GCC 16.2.0,
+five `[pin_offline]` cases and two existing parser cases passed (342 assertions). They used
+supplied copper and did not run the router. Run the `[pin_route]` cases in
 `tests/test_pin_constraints.cpp` in the serial router slot. Verify zero new KiCad DRC violations
 on the fixtures and compare unconstrained session bytes on all 29 boards against `345e8540`.
 These checks and the benchmark records remain open.

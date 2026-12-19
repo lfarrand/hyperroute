@@ -718,6 +718,11 @@ void parse_pin_constraints(const JsonValue& array, RoutingPlan& plan, std::vecto
             const auto& key = obj.obj_keys[i];
             const auto& v = obj.obj_vals[i];
             const auto kp = join_path(path, key);
+            if ((key == "net" || key == "class" || key == "hub") && v.kind == Kind::String &&
+                v.str_val.find_first_not_of(" \t\r\n") == std::string::npos) {
+                push_err(errors, kp, "expected a non-empty name", &v);
+                continue;
+            }
             if (key == "net") read_string(v, kp, c.net, errors);
             else if (key == "class") read_string(v, kp, c.class_name, errors);
             else if (key == "topology") read_string(v, kp, c.topology, errors);
