@@ -2220,8 +2220,11 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                     failing_part_refs.push_back(sp->ref);
                 }
             }
-            ptc.residual_c =
-                std::isfinite(ptc.solved_rise_c) ? (ptc.solved_rise_c - ptc.predicted_rise_c) : 0.0;
+            // Compare a junction prediction with the junction. The existing
+            // board checks keep their separate footprint temperature.
+            const double rise = ptc.package && ptc.package->junction_rise_c
+                ? *ptc.package->junction_rise_c : ptc.solved_rise_c;
+            ptc.residual_c = std::isfinite(rise) ? (rise - ptc.predicted_rise_c) : 0.0;
 
             if (ptc.predicted_rise_c > rec.max_predicted_rise_c) {
                 rec.max_predicted_rise_c = ptc.predicted_rise_c;

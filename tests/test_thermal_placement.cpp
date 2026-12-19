@@ -973,7 +973,8 @@ TEST_CASE("Reject a non-finite part correction before the temperature clamp", "[
 TEST_CASE("Full placement correction uses the junction once across worker counts",
           "[thermal_placement][item152]") {
     auto board = make_rect_board("junction", 16, 16);
-    board.parts = {make_part("U2", 12, 12, 1, 1), make_part("U1", 4, 4, 1, 1)};
+    board.parts = {make_part("U2", 12, 12, 1, 1), make_part("U1", 4, 4, 1, 1),
+                   make_part("U3", 4, 12, 1, 1), make_part("U4", 12, 4, 1, 1)};
     ThermalPartSpec hot;
     hot.ref = "U2";
     hot.power_w = 0.1;
@@ -989,7 +990,7 @@ TEST_CASE("Full placement correction uses the junction once across worker counts
     REQUIRE(kernel.ok);
     const auto correction = compute_full_solver_correction(board, {hot}, kernel, {}, opt);
     REQUIRE(correction.valid);
-    REQUIRE(correction.packages.size() == 2);
+    REQUIRE(correction.packages.size() == 4);
     CHECK_FALSE(correction.packages[0].junction_rise_c);
     const auto& pkg = correction.packages[1];
     REQUIRE(pkg.junction_rise_c);
@@ -1018,6 +1019,16 @@ TEST_CASE("Full placement correction uses the junction once across worker counts
     const auto moved = solve_placement_thermal_full(board, {hot}, copper, opt);
     REQUIRE(moved.ok);
     CHECK(moved.packages.at(0).exposed);
+    // Both physical pads now share pin 2. A fixed boundary at each pin makes
+    // a collapsed pair give a different junction temperature.
+    board.parts[0].pins[0].name = "2";
+    copper.pads.push_back(copper.pads.front());
+    copper.fixed_temps = {{0, {0, 0, 12000, 16000}, 25}, {0, {12000, 0, 16000, 16000}, 45}};
+    hot.package.theta_jc_c_per_w.reset();
+    const auto split = solve_placement_thermal_full(board, {hot}, copper, opt);
+    REQUIRE(split.ok);
+    REQUIRE(split.packages.at(0).junction_rise_c);
+    CHECK(*split.packages[0].junction_rise_c == Catch::Approx(11.2));
     hot.package.theta_jb_c_per_w = -1;
     CHECK_FALSE(solve_placement_thermal_full(board, {hot}, copper, opt).ok);
 }

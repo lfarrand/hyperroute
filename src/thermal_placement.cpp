@@ -223,6 +223,10 @@ bool validate_copper_model(const ThermalPlacementCopperModel& copper, std::strin
     return true;
 }
 
+bool needs_heat_source(const ThermalPartSpec* spec) {
+    return spec && (spec->power_w > 0 || spec->package.theta_jb_c_per_w);
+}
+
 bool validate_part_specs(const std::vector<ThermalPartSpec>& specs, std::string& err) {
     std::map<std::string, int> seen;
     for (const auto& s : specs) {
@@ -1143,7 +1147,8 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
                 if (pre[i].package->junction_rise_c) {
                     // The correction already includes the package rise.
                     pre[i].theta_ja.reset();
-                    if (sp && sp->package.t_j_max_c) pre[i].limit_c = sp->package.t_j_max_c;
+                    if (sp && !sp->temp_limit_c && sp->package.t_j_max_c)
+                        pre[i].limit_c = sp->package.t_j_max_c;
                 }
             }
             if (ck < correction->full_rise_c.size()) {
@@ -1385,7 +1390,7 @@ ThermalSolveResult solve_placement_thermal_full(
 
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
         const ThermalPartSpec* sp = matched[ci];
-        if (!sp || (sp->power_w == 0 && !sp->package.theta_jb_c_per_w)) continue;
+        if (!needs_heat_source(sp)) continue;
         const auto& part = board.parts[canon_to_orig[ci]];
         PartHeatSource hs;
         hs.ref = part.ref;
@@ -1397,19 +1402,22 @@ ThermalSolveResult solve_placement_thermal_full(
             // Move supplied pad shapes to the current pins. For the first
             // placement the placer has only a centre and radius per pin.
             auto& pads = prep.board.pads;
-            const auto supplied = pads.size();
+            // Multiple physical pads can have the same pin number. Match each
+            // occurrence once in footprint order.
+            std::map<std::string, std::vector<std::size_t>> supplied;
+            for (std::size_t k = pads.size(); k > 0; --k) {
+                if (pads[k - 1].ref == part.ref) supplied[pads[k - 1].pin].push_back(k - 1);
+            }
             for (const auto& pin : part.pins) {
                 const auto pos = placer_part_pin_world(part, pin);
-                bool found = false;
-                for (std::size_t k = 0; k < supplied; ++k) {
-                    auto& pad = pads[k];
-                    if (pad.ref != part.ref || pad.pin != pin.name) continue;
+                auto& matches = supplied[pin.name];
+                if (!matches.empty()) {
+                    auto& pad = pads[matches.back()];
+                    matches.pop_back();
                     pad.shape_um = Transform{pos - pad.center_um}.apply(pad.shape_um);
                     pad.center_um = pos;
                     pad.layer = hs.layer;
-                    found = true;
-                }
-                if (!found && pin.pad_radius_um > 0) {
+                } else if (pin.pad_radius_um > 0) {
                     CopperPad pad;
                     pad.ref = part.ref;
                     pad.pin = pin.name;
@@ -1469,7 +1477,7 @@ FullSolveCorrection compute_full_solver_correction(
         const ThermalPartSpec* sp = matched[i];
         const Box fp = part_thermal_footprint(part, sp, kernel.domain_um);
         const int layer = side_to_layer(part.side, L);
-        if (sp && (sp->power_w > 0 || sp->package.theta_jb_c_per_w))
+        if (needs_heat_source(sp))
             corr.packages[i] = full_res.packages.at(source++);
         const double full_rise = corr.packages[i].junction_rise_c.value_or(
             sample_part_full_rise_c(full_res, layer, fp, options.ambient_temp_c));

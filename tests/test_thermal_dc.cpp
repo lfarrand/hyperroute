@@ -1248,6 +1248,28 @@ TEST_CASE("Junction heat follows the pad areas and the case film", "[thermal_dc]
         CHECK(json.find("\"margin_used\": 0.064") != std::string::npos);
     }
 
+    SECTION("Back-side case and an independent board load") {
+        b.stackup = ThermalDcStackup::make_uniform(2, 35, 1600);
+        b.heat_sources.front().layer = 1;
+        b.pads.front().top_layer = 0;
+        b.pads.front().bot_layer = 1;
+        b.materials.film_coeff_bot_w_m2k = 12500;
+        b.fixed_temps = {{-1, b.domain_um, 25}};
+        data.theta_jc_c_per_w = 6;
+        data.t_j_max_c = 30;
+        std::vector<double> load(48, 0.0);
+        load.front() = 0.75;
+        const auto r = solve_thermal_steady(b, opt, &load);
+        REQUIRE(r.ok);
+        REQUIRE(r.packages.size() == 1);
+        CHECK(r.cell_temp_c.size() == load.size());
+        CHECK(r.q_in_w == Approx(2.75));
+        CHECK(r.q_case_w == Approx(0.4));
+        CHECK(r.q_dirichlet_w == Approx(2.35));
+        REQUIRE(r.packages[0].margin_used);
+        CHECK(*r.packages[0].margin_used == Approx(1.28));
+    }
+
     SECTION("Missing data retains the exact footprint solution") {
         data = {};
         const auto flux = solve_thermal_steady(b, opt);
