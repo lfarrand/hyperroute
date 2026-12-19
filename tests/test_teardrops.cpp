@@ -365,6 +365,45 @@ TEST_CASE("Teardrops: exact-clearance guard skips unsafe junctions cleanly acros
     }
 }
 
+TEST_CASE("Drill depth uses the actual copper span", "[fab-drill][fab158]") {
+    auto pcb = kr::read_kicad_pcb(R"(
+        (kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal))
+          (setup (stackup
+            (layer "F.Cu" (type "copper") (thickness 0.035))
+            (layer "dielectric 1" (type "prepreg") (thickness 0.145))
+            (layer "In1.Cu" (type "copper") (thickness 0.02))
+            (layer "dielectric 2" (type "core") (thickness 1.16))
+            (layer "In2.Cu" (type "copper") (thickness 0.02))
+            (layer "dielectric 3" (type "prepreg") (thickness 0.145))
+            (layer "B.Cu" (type "copper") (thickness 0.035))))
+          (via (at 1 1) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu"))
+          (via blind (at 2 2) (size 0.4) (drill 0.1) (layers "In1.Cu" "F.Cu"))
+          (via blind (at 3 3) (size 0.4) (drill 0.2) (layers "In1.Cu" "In2.Cu")))
+    )");
+    kr::FabDrillAuditOptions opt;
+    opt.min_drill_um = 100;
+    opt.max_aspect_ratio = 1.5;
+    const auto report = kr::audit_fab_drills(pcb, opt);
+    CHECK(report.passed()); // Diameter gate only.
+    CHECK(report.options.max_aspect_ratio == 1.5);
+    REQUIRE(report.aspect_findings.size() == 3);
+    CHECK(report.aspect_findings[0].ratio == 8);
+    CHECK(report.aspect_findings[1].depth_um == 200);
+    CHECK(report.aspect_findings[1].ratio == 2);
+    CHECK(report.aspect_findings[2].ratio == 6);
+    CHECK(report.worst_aspect_ratio == 8);
+    CHECK(kr::audit_fab_drills(pcb).aspect_findings.empty());
+    pcb.stackup.dielectrics.front().thickness_um.reset();
+    CHECK(kr::audit_fab_drills(pcb).aspect_skipped == 1);
+    pcb.stackup.has_stackup = false;
+    const auto skipped = kr::audit_fab_drills(pcb);
+    CHECK(skipped.aspect_checked == 0);
+    CHECK(skipped.aspect_skipped == 3);
+    CHECK_FALSE(skipped.worst_aspect_ratio.has_value());
+}
+
 TEST_CASE("Copperhead fab-rules.max-drill & min-drill audit", "[teardrops][fab-drill]") {
     const std::string raw =
         "(kicad_pcb\n"
