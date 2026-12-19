@@ -8483,6 +8483,10 @@ the classifier matched 48/78 calibration nets and 49/54 verification nets.
 It missed four converter switches and called 24 motor control inputs switches.
 Keep this item open. The labels do not test bootstrap relations or placement
 limits. The two additional verification converter nets have switch names.
+The [bootstrap check](../bench/sweeps/2026-12-19_item102-bootstrap/README.md)
+passed 22 negative controls on eight boards. Only six of ten converter nets
+had the switch role. No confirmed positive pair was available. The other
+21 boards have no scored bootstrap control.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** A topological switching-node check is merged (`is_topological_switching_node` in `src/region_infer.cpp`). The audit with measured values is open.
 
