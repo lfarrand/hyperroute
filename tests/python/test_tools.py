@@ -5277,6 +5277,22 @@ def cr_pair():
 
 
 class CompareRoutes(unittest.TestCase):
+    def test_detours_measure_each_airline_and_keep_missing_values(self):
+        a, b = cr_pair()
+        rows = cr.detours(b, 1, 1)
+        self.assertEqual([(r["net"], r["routed_mm"], r["airline_mm"], r["ratio"],
+                           r["vias"], r["flagged"]) for r in rows],
+                         [("M", 10, 10, 1, 0, False), ("N", 10, 10, 1, 0, False),
+                          ("N", 10, 10, 1, 2, True), ("N", 10, 10, 1, 0, False)])
+        self.assertFalse(any(r["flagged"] for r in cr.detours(b, 1, 2)))
+        missing = cr.detours(a, 0, 0)[-1]
+        self.assertEqual([missing[k] for k in ("routed_mm", "ratio", "vias", "flagged")],
+                         [None, None, None, False])
+        pads = [cr_pad("J", "1", 0, 0), cr_pad("J", "2", 0, 0)]
+        zero, = cr.detours({"nets": {"Z": cr_net(pads, links=[("p0", "p1")])}}, 0, 0)
+        self.assertEqual([zero[k] for k in ("airline_mm", "routed_mm", "ratio", "vias", "flagged")],
+                         [0, 0, None, 0, False])
+
     def test_union_find_joins_and_keeps_apart(self):
         uf = cr.UnionFind()
         uf.union("a", "b")

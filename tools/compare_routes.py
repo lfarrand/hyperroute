@@ -535,11 +535,56 @@ def _poly_slice(pts, cum, s_a, s_b):
     return out
 
 
+DETOUR_RATIO = 3.0
+DETOUR_VIAS = 2
+
+
+def _airlines(pads):
+    """Prim tree. Resolve equal lengths by the source and destination indices."""
+    rest = set(range(1, len(pads)))
+    best = {}
+    i = 0
+    while rest:
+        for j in rest:
+            edge = (_dist(pads[i], pads[j]), i, j)
+            if j not in best or edge < best[j]:
+                best[j] = edge
+        edge = min(best.values())
+        yield edge
+        i = edge[2]
+        rest.remove(i)
+        del best[i]
+
+
+def detours(board, ratio_limit, via_limit):
+    """Use the same airlines for both copies. A missing path has no cost."""
+    rows = []
+    for name, net in sorted(board["nets"].items()):
+        pads = net["pads"]
+        if len(pads) < 2:
+            continue
+        adj = _contact_graph(net)
+        for airline, i, j in _airlines(pads):
+            path = _walk(adj, i, j)
+            length, vias = path if path is not None else (None, None)
+            ratio = length / airline if airline > 0 and length is not None else None
+            rows.append({"net": name, "from": pad_key(pads[i]), "to": pad_key(pads[j]),
+                         "from_index": i, "to_index": j, "airline_mm": airline,
+                         "routed_mm": length, "ratio": ratio, "vias": vias,
+                         "flagged": (ratio is not None and ratio > ratio_limit) or
+                                    (vias is not None and vias > via_limit)})
+    return rows
+
+
 def copper_path(net, i, j):
     """The items of the net's copper from pad i to pad j, shortest by traversed track length
     (tracks are split at connectivity contact points so unused tails are not charged): a list of
     item names starting "p<i>" and ending "p<j>", or None when they are not joined. Other pads
     may lie on it."""
+    return _walk(_contact_graph(net), i, j, items=True)
+
+
+def _contact_graph(net):
     links = net.get("links", [])
     polys, track_s, per_link = {}, {}, []
     for a, b in links:
@@ -598,6 +643,10 @@ def copper_path(net, i, j):
     for u in adj:
         adj[u].sort()
 
+    return adj
+
+
+def _walk(adj, i, j, items=False):
     start, goal = (f"p{i}", 0), (f"p{j}", 0)
     best = {start: (0.0, 0)}
     prev = {}
@@ -605,6 +654,8 @@ def copper_path(net, i, j):
     while heap:
         d, h, u = heapq.heappop(heap)
         if u == goal:
+            if not items:
+                return d, h
             nodes = [u]
             while nodes[-1] != start:
                 nodes.append(prev[nodes[-1]])
@@ -617,7 +668,7 @@ def copper_path(net, i, j):
         if (d, h) > best.get(u, (math.inf, 0)):
             continue
         for v, w, hop in adj.get(u, ()):
-            cand = (d + w, h + hop)
+            cand = (d + w, h + (hop if items else int(v[0].startswith("v"))))
             if cand < best.get(v, (math.inf, 0)):
                 best[v], prev[v] = cand, u
                 heapq.heappush(heap, (cand[0], cand[1], v))
@@ -821,7 +872,12 @@ def load_board(path):
     """Read the copper graph, with one vertex per pad, via or track."""
     import kicad_noswig as ns
     counts = ns.read_for_scoring(path)
-    board = counts["board"]
+    return copper_board(path, counts["board"], counts["unconnected_all"])
+
+
+def copper_board(path, board, unconnected=None):
+    """Read direct contacts from a parsed board. No zone refill or CLI call."""
+    import kicad_noswig as ns
     names = board["canonical_to_dsn"]
     mm = 1e-6
     nets, ids = {}, {}
@@ -864,7 +920,7 @@ def load_board(path):
     zones = sorted({z["net"] for z in board["zones"] if not z["is_rule_area"] and z["net"]})
     return {"board": os.path.splitext(os.path.basename(path))[0],
             "layers": [names[layer] for layer in board["copper_canonical"]], "zone_nets": zones,
-            "kicad_unconnected": counts["unconnected_all"], "nets": nets}
+            "kicad_unconnected": unconnected, "nets": nets}
 
 
 def read_board(path):
