@@ -1064,17 +1064,18 @@ def resolve_parts(
 
         # 2. pcbparts.dev (free structured catalogue).
         if pcbparts is not None:
+            before = pcbparts.calls_made
             try:
-                before = pcbparts.calls_made
                 rec = pcbparts.lookup(query, now_utc=ts, allow_digikey=allow_digikey)
-                delta = pcbparts.calls_made - before
-                report.provider_calls += delta
-                cache.stats.provider_calls += delta
                 if rec is not None:
                     merged = rec
             except ProviderError as exc:
                 provider_failed = True
                 report.errors.append(f"{ckey}: {exc}")
+            finally:
+                delta = pcbparts.calls_made - before
+                report.provider_calls += delta
+                cache.stats.provider_calls += delta
 
         # 3. zenode.ai for remaining missing thermal/datasheet attributes.
         missing_thermal = [
@@ -1082,17 +1083,18 @@ def resolve_parts(
             if merged is None or f not in merged.get("ratings", {})
         ]
         if zenode is not None and zenode.configured and missing_thermal:
+            before = zenode.usage.calls
             try:
-                before = zenode.usage.calls
                 zrec = zenode.lookup(query, missing_thermal, now_utc=ts)
-                delta = zenode.usage.calls - before
-                report.provider_calls += delta
-                cache.stats.provider_calls += delta
                 if zrec is not None:
                     merged = zrec if merged is None else _merge_records(merged, zrec)
             except ProviderError as exc:
                 provider_failed = True
                 report.errors.append(f"{ckey}: {exc}")
+            finally:
+                delta = zenode.usage.calls - before
+                report.provider_calls += delta
+                cache.stats.provider_calls += delta
 
         if merged is not None:
             if cache.put(merged):
@@ -1156,7 +1158,7 @@ def audit_cache_against_reference(
         exp_qual = str(item.get("expected_qualification", "exact_max"))
         rel_tol = float(item.get("rel_tol", 0.02))
         abs_tol = float(item.get("abs_tol", 1e-12))
-        is_max = bool(item.get("is_max_bound_field", exp_qual == "exact_max"))
+        is_max = exp_qual == "exact_max" or bool(item.get("is_max_bound_field"))
 
         rec = cache.peek(key)
         if rec is None or rec.get("not_found"):
@@ -1183,6 +1185,29 @@ def audit_cache_against_reference(
                 "reason": "typical_used_as_max",
                 "expected_value": expected,
                 "actual_value": actual_val,
+            })
+            continue
+
+        if actual_qual != exp_qual or (is_max and actual_qual != "exact_max"):
+            mismatches += 1
+            details.append({
+                "canonical_key": ckey,
+                "field_name": fname,
+                "reason": "qualification_mismatch",
+                "expected_qualification": exp_qual,
+                "actual_qualification": actual_qual,
+            })
+            continue
+
+        unit = RATING_FIELD_SPECS[fname][0]
+        if qv.get("unit") != unit:
+            mismatches += 1
+            details.append({
+                "canonical_key": ckey,
+                "field_name": fname,
+                "reason": "unit_mismatch",
+                "expected_unit": unit,
+                "actual_unit": qv.get("unit"),
             })
             continue
 

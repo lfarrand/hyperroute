@@ -429,6 +429,12 @@ class TestPartDataFetch(unittest.TestCase):
         with self.assertRaises(pdf.ProviderError) as ctx:
             z_uncited.lookup({"mpn": "U1"}, ["t_j_max_c"], "2026-12-15T00:00:00Z")
         self.assertIn("uncited", str(ctx.exception))
+        cache = pdf.PartDataCache()
+        report = pdf.resolve_parts([{"mpn": "U1"}], cache, zenode=z_uncited)
+        self.assertEqual(report.provider_calls, 1)
+        self.assertEqual(cache.stats.provider_calls, 1)
+        self.assertIn("uncited", report.errors[0])
+        self.assertIsNone(cache.peek({"mpn": "U1"}))
         self.state.return_uncited_zenode = False
 
         # Header-only metered tracking + spend cap enforcement.
@@ -460,6 +466,87 @@ class TestPartDataFetch(unittest.TestCase):
         with self.assertRaises(pdf.ProviderError):
             c2.lookup({"mpn": "X"}, "2026-12-15T00:00:00Z")
         self.state.return_rpc_error = False
+
+    def test_public_cache_replays_offline_with_50_distinct_cited_fields(self) -> None:
+        # Check the saved evidence. Only a separate comparison with the sheets checks accuracy.
+        cache = pdf.PartDataCache()
+        evidence = ROOT / "bench/part-data/2026-12-19"
+        cache.load_from_file(evidence / "checked.json")
+        fields = {}
+        for record in cache.entries.values():
+            source = record["provenance"]
+            self.assertTrue(source["source_url"].startswith("https://"))
+            self.assertTrue(source["datasheet_ref"])
+            for name, rating in record["ratings"].items():
+                key = (record["key"]["mpn"], name)
+                self.assertEqual(rating["unit"], pdf.RATING_FIELD_SPECS[name][0])
+                self.assertTrue(rating["conditions"])
+                self.assertEqual(fields.setdefault(key, rating), rating)
+        reference = pdf.strict_json_loads((evidence / "audit.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(reference), 50)
+        self.assertEqual(set(fields), {(r["key"]["mpn"], r["field_name"]) for r in reference})
+        self.assertEqual(len(fields), 50)
+        audit = pdf.audit_cache_against_reference(cache, reference)
+        self.assertEqual(audit["exact_matches"], 50, audit["details"])
+        self.assertEqual(len(cache.entries), 18)
+        with mock.patch.object(pdf.urllib.request, "urlopen", side_effect=AssertionError):
+            queries = [r["key"] for r in cache.entries.values()]
+            replay = pdf.resolve_parts(queries, cache, pcbparts=pdf.PcbPartsClient())
+        self.assertEqual(replay.provider_calls, 0)
+        self.assertEqual(replay.cache_hits, len(cache.entries))
+        self.assertEqual(replay.resolved, cache.entries)
+
+    def test_qualification_must_match_even_if_numbers_are_equal(self) -> None:
+        key = {"mpn": "SYNTH"}
+        cache = pdf.PartDataCache()
+        record = {
+            "key": key,
+            "provenance": {"provider": "synthetic", "read_method": "structured_field"},
+            "ratings": {"dc_resistance_ohm": {"value": 1.0, "qualification": "nominal"}},
+        }
+        self.assertTrue(cache.put(record))
+        ref = {"key": key, "field_name": "dc_resistance_ohm", "expected_value": 1.0,
+               "expected_qualification": "exact_max", "is_max_bound_field": False}
+        result = pdf.audit_cache_against_reference(cache, [ref], max_allowed_mismatches=0)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["details"][0]["reason"], "qualification_mismatch")
+        record["ratings"]["dc_resistance_ohm"].update(qualification="exact_max", unit="mohm")
+        self.assertTrue(cache.put(record))
+        result = pdf.audit_cache_against_reference(cache, [ref], max_allowed_mismatches=0)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["details"][0]["reason"], "unit_mismatch")
+        record["ratings"]["dc_resistance_ohm"]["qualification"] = "typical_only"
+        self.assertTrue(cache.put(record))
+        result = pdf.audit_cache_against_reference(cache, [ref])
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["typical_as_max_violations"], 1)
+
+    def test_unreachable_provider_counts_attempt_without_caching_a_miss(self) -> None:
+        key = {"mpn": "SYNTH"}
+        cache = pdf.PartDataCache()
+        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0)
+        client.initialize()
+        with mock.patch.object(pdf.urllib.request, "urlopen",
+                               side_effect=pdf.urllib.error.URLError("offline")):
+            report = pdf.resolve_parts([key, key], cache, pcbparts=client)
+        self.assertEqual(report.provider_calls, 1)
+        self.assertEqual(cache.stats.provider_calls, 1)
+        self.assertEqual(report.unresolved, [pdf.canonical_part_key(key)])
+        self.assertIn("offline", report.errors[0])
+        self.assertIsNone(cache.peek(key))
+
+        self.state.jlcpcb_parts["SYNTH"] = {
+            "ratings": {"t_j_max_c": {"value": 90, "qualification": "exact_max"}},
+        }
+        found = pdf.resolve_parts([key, key], cache, pcbparts=client)
+        self.assertEqual(found.provider_calls, 1)
+        self.assertEqual(len(found.resolved), 1)
+        saved = pdf.PartDataCache()
+        saved.load_from_string(cache.serialize_canonical_json())
+        with mock.patch.object(pdf.urllib.request, "urlopen", side_effect=AssertionError):
+            replay = pdf.resolve_parts([key, key], saved, pcbparts=client)
+        self.assertEqual(replay.provider_calls, 0)
+        self.assertEqual(replay.resolved, found.resolved)
 
     def test_cli_offline_refresh_audit_and_terms_summary(self) -> None:
         # 1. --terms-summary

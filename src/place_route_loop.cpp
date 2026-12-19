@@ -485,14 +485,12 @@ std::vector<NetCurrentSpec> merge_net_currents(
     return out;
 }
 
-// Merge part thermal specs from PartDataCache, CurrentInferReport, and explicit caller overrides.
-std::vector<ThermalPartSpec> merge_part_thermal_specs(
-    const KiCadPcb& pcb,
-    const PartDataCache* cache,
-    const CurrentInferReport* infer_report,
-    const std::vector<ThermalPartSpec>& explicit_specs,
-    double ambient_c,
-    std::string& provenance_summary) {
+}  // namespace
+
+std::vector<ThermalPartSpec> placement_part_thermal_specs(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+    const CurrentInferReport* infer_report, std::string& provenance_summary) {
+    const auto* cache = options.part_data_cache;
     std::map<std::string, ThermalPartSpec> by_ref;
     std::set<std::string> prov_sources;
 
@@ -537,7 +535,7 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     }
 
     // 3. Explicit caller overrides.
-    for (const auto& ex : explicit_specs) {
+    for (const auto& ex : options.part_thermal_specs) {
         if (ex.ref.empty()) continue;
         ThermalPartSpec& sp = by_ref[ex.ref];
         sp.ref = ex.ref;
@@ -554,7 +552,7 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     std::vector<ThermalPartSpec> out;
     out.reserve(by_ref.size());
     for (auto& [ref, sp] : by_ref) {
-        if (!sp.ambient_temp_c) sp.ambient_temp_c = ambient_c;
+        if (!sp.ambient_temp_c) sp.ambient_temp_c = options.thermal_materials.ambient_c;
         out.push_back(std::move(sp));
     }
 
@@ -569,6 +567,8 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     }
     return out;
 }
+
+namespace {
 
 std::string summarize_copper_thickness_source(const std::vector<PlaceRouteLoopLayerCopper>& layers) {
     if (layers.empty()) return "default_fallback_1oz_outer_0.5oz_inner";
@@ -1856,13 +1856,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         options.current_sizing_config.delta_t_c,
         options.thermal_materials.ambient_c);
 
-    std::vector<ThermalPartSpec> base_part_specs = merge_part_thermal_specs(
-        pcb,
-        options.part_data_cache,
-        infer_report ? &(*infer_report) : nullptr,
-        options.part_thermal_specs,
-        options.thermal_materials.ambient_c,
-        res.assumptions.part_data_provenance);
+    std::vector<ThermalPartSpec> base_part_specs = placement_part_thermal_specs(
+        pcb, options, infer_report ? &(*infer_report) : nullptr, res.assumptions.part_data_provenance);
 
     // 3. Functional region inference (Item 47) when placement is active.
     std::optional<RegionInferReport> region_report;

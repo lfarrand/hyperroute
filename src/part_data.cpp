@@ -1926,7 +1926,8 @@ AuditSummary compare_against_reference(
                                        ref.expected_qualification, PartValueQualification::Unknown});
             continue;
         }
-        const PartQualifiedValue* actual = find_part_rating_field(*rec, ref.field_name);
+        const auto* spec = find_rating_spec(ref.field_name);
+        const PartQualifiedValue* actual = spec ? &(rec->*(spec->member)) : nullptr;
         if (!actual || !actual->has_value()) {
             ++summary.mismatches;
             ++summary.missing_fields;
@@ -1942,6 +1943,23 @@ AuditSummary compare_against_reference(
             ++summary.mismatches;
             ++summary.typical_as_max_violations;
             summary.details.push_back({ckey, ref.field_name, "typical_used_as_max",
+                                       ref.expected_value, actual->value,
+                                       ref.expected_qualification, actual->qualification});
+            continue;
+        }
+
+        if (actual->qualification != ref.expected_qualification ||
+            (expect_max && !actual->is_usable_as_max_bound())) {
+            ++summary.mismatches;
+            summary.details.push_back({ckey, ref.field_name, "qualification_mismatch",
+                                       ref.expected_value, actual->value,
+                                       ref.expected_qualification, actual->qualification});
+            continue;
+        }
+
+        if (!actual->unit.empty() && actual->unit != spec->default_unit) {
+            ++summary.mismatches;
+            summary.details.push_back({ckey, ref.field_name, "unit_mismatch",
                                        ref.expected_value, actual->value,
                                        ref.expected_qualification, actual->qualification});
             continue;

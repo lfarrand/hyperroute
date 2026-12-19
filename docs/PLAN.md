@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1194,7 +1194,7 @@ item's work can be done on a cloud machine.
 | 173 | Check disclosed fab tiers against the original board rules | CI, PC | router, DRU rules, audit and benchmark reports | 67, 71 | done 2026-12-17 |
 | 174 | Run native stages from a saved routing plan | CI, PC | routing_plan, CLI, pair routing, matching, audit | 57, 60, 69, 71, 72 | open |
 | 175 | Check inferred regions against labels and draw the floorplan | CI, PC | region_infer, placer, CLI, fixtures | 47 | open |
-| 176 | Qualify the part-data cache in real runs | CI, PC | part_data, part_data_fetch, CLI, placement | 43, 91 | open |
+| 176 | Qualify the part-data cache in real runs | CI, PC | part_data, part_data_fetch, CLI, placement | 43, 91 | in progress |
 | 177 | Check inferred branch currents against independent loads | PC, Lee | current_infer, current reports, private corpus | 5, 44, 176 | open |
 | 178 | Score missing and full placement on all eight demos | PC | placement_eval, placer, KiCad round trip | 46, 61, 89, 175 | open |
 | 179 | Validate thermal placement and the closed loop on routed copper | PC, Lee | thermal_placement, place_route_loop, current and placement evidence | 17, 48, 49, 150, 177, 178 | open |
@@ -9821,7 +9821,16 @@ exports must match byte for byte. Turning the preview on must leave weights and 
 
 ### 176. Qualify the part-data cache in real runs
 
-**Status:** open
+**Status:** in progress
+
+**19 December 2026.** The [public census and cache](../bench/part-data/2026-12-19/README.md)
+cover all 29 boards. Of 707 board-specific keys, 591 lacked a manufacturer
+number. The cache matched 18 keys. All 29 reports matched on offline replay.
+The manual check of 50 distinct ratings found no discrepancies or typical
+values used as maxima. The values came from manufacturer documents.
+The Python adapter still needs a live test with the current PCB Parts API
+and 50 independent checks of its output. Zenode requires written permission
+for storage beyond 24 hours. Item 177 still waits for this work.
 
 **Why.** [#241](https://github.com/lfarrand/hyperroute/pull/241) delivered the library, fetcher
 and recorded-response tests. It deferred the live census, cache population and manual audit.

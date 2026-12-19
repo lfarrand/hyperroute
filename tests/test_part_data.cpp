@@ -25,6 +25,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
 #include "kr/part_data.hpp"
+#include "kr/place_route_loop.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -695,6 +696,71 @@ TEST_CASE("part_data: CompositeCacheProvider layering, deduplication, zero-call 
     CompositeCacheProvider capped(cache, {&pcbparts}, cap_opt);
     const auto cap_res = capped.lookup(uncached_r);
     CHECK(cap_res.status == PartLookupStatus::BudgetExceeded);
+}
+
+TEST_CASE("part_data: replay corrected placement inputs without contacting a provider", "[part_data]") {
+    const auto pcb = read_kicad_pcb(R"pcb(
+(kicad_pcb (version 20240108) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (footprint "Test:SOT-23" (layer "F.Cu") (at 10 10)
+    (property "Reference" "U2") (property "Value" "Test") (property "MPN" "SYNTH"))
+  (footprint "Test:SOT-23" (layer "F.Cu") (at 15 10)
+    (property "Reference" "U1") (property "Value" "Test") (property "MPN" "SYNTH")))
+)pcb");
+    const auto keys = extract_board_part_queries(pcb);
+    REQUIRE(keys.size() == 1);
+    PartThermalElectricalRecord rec;
+    rec.key = keys.front();
+    rec.provenance.provider = "synthetic";
+    rec.provenance.read_method = "datasheet_answer";
+    rec.t_j_max_c = {90, PartValueQualification::ExactMax, "synthetic limit", "C"};
+    PartDataCache cache;
+    CHECK_FALSE(cache.put(rec));  // No citation.
+    rec.provenance.datasheet_ref = "Synthetic table 1";
+    rec.t_j_max_c.qualification = PartValueQualification::TypicalOnly;
+    CHECK_FALSE(cache.put(rec));
+    rec.t_j_max_c.qualification = PartValueQualification::ExactMax;
+    REQUIRE(cache.put(rec));
+    rec.t_j_max_c.value = 85;
+    rec.provenance.user_corrected = true;
+    REQUIRE(cache.put(rec));
+
+    PartDataCache replay;
+    REQUIRE(replay.load_from_string(cache.serialize_canonical_json()));
+    MockProvider provider("synthetic");
+    CompositeLookupOptions refresh;
+    refresh.refresh = true;
+    CompositeCacheProvider resolver(replay, {&provider}, refresh);
+    CHECK(resolver.lookup(keys.front()).from_cache);
+    CHECK(provider.calls == 0);
+    PlaceRouteLoopOptions options;
+    options.part_data_cache = &replay;
+    std::string source;
+    for (const auto mode : {PlacementMode::All, PlacementMode::All, PlacementMode::Off}) {
+        options.placement_mode = mode;
+        const auto specs = placement_part_thermal_specs(pcb, options, nullptr, source);
+        REQUIRE(specs.size() == 2);
+        CHECK(specs[0].ref == "U1");
+        CHECK(specs[1].ref == "U2");
+        CHECK(specs[0].temp_limit_c == 85);
+        CHECK(specs[1].temp_limit_c == 85);
+        CHECK(source == "cache:synthetic");
+        CHECK(replay.stats().provider_calls == 0);
+    }
+    CHECK(replay.serialize_canonical_json() == cache.serialize_canonical_json());
+
+    const auto bad = compare_against_reference(
+        replay, {{keys.front(), "t_j_max_c", 85, PartValueQualification::Nominal}}, 0);
+    CHECK_FALSE(bad.passed);
+    REQUIRE(bad.details.size() == 1);
+    CHECK(bad.details.front().reason == "qualification_mismatch");
+    rec.t_j_max_c.unit = "F";
+    REQUIRE(replay.put(rec, true));
+    const auto wrong_unit = compare_against_reference(
+        replay, {{keys.front(), "t_j_max_c", 85, PartValueQualification::ExactMax}}, 0);
+    CHECK_FALSE(wrong_unit.passed);
+    REQUIRE(wrong_unit.details.size() == 1);
+    CHECK(wrong_unit.details.front().reason == "unit_mismatch");
 }
 
 TEST_CASE("part_data: AuditSummary enforces <= 2 / 50 error gate and zero typical-as-max",
