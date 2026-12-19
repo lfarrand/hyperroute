@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -9899,12 +9899,39 @@ round limit. Verify final copper capacity after refill, connectivity, hard const
 
 **Status:** in progress
 
-**Work started 2026-12-19.** Limit the space for saved dependencies. If the cache is too
-small, check the overlaps again. Keep both fixed-order schedules exact.
+**Offline check, 2026-12-19.** The fixed-order schedules share one bit per pair of
+positive-work searches. The cache limit is 1 MiB. At 4,097 searches or more, the
+profiler saves no pairs. Each schedule checks the same net order and footprint overlap
+again when a search finishes. This keeps the result exact. The profiler does not
+select routes. The two predecessor counts per search use another `2 × sizeof(size_t)`
+bytes. Other schedule arrays use space linear in the number of searches.
+
+On native Windows, the four test cases, 2,000 generated passes (MT19937 seed 180)
+and two dense passes (4,096 and 4,097 searches) matched all counts from `45cd6f56`.
+The same domain counts matched with limits of 0, 1, 2, 10 and 256 bytes.
+
+**Storage check.** For each of the 515 negotiation passes in the
+[synthetic tiled video record](../bench/sweeps/2026-12-15_s14-tiled-video-two-level/results.json),
+use `runs[].negotiate_passes[].searches` as the number of positive-work searches.
+Allocate the cache and both count arrays as in the profiler. Take the maximum of
+their combined capacities in bytes for each board size (Windows x64, GCC 16.2.0).
+The saved totals do not identify searches with zero work.
+
+| Size | Passes | Most searches | Peak cache bytes | Peak bytes for cache and counts | Passes without cache |
+|---|---:|---:|---:|---:|---:|
+| 1× | 105 | 2,346 | 343,836 | 381,372 | 0 |
+| 2× | 182 | 4,766 | 1,044,740 | 1,110,164 | 37 |
+| 4× | 68 | 9,571 | 0 | 153,136 | 68 |
+| 8× | 80 | 18,126 | 0 | 290,016 | 80 |
+| 16× | 80 | 32,785 | 0 | 524,560 | 80 |
+
+**Still to check.** This replay excludes footprints, grid storage, queues and allocator
+overhead. Measure peak memory during live profiles through 16×. Compare ordinary
+sessions with profiling off and on across thread counts. Run the KiCad 10.0.9 gates.
 
 **Why.** [#111](https://github.com/lfarrand/hyperroute/pull/111) identified a quadratic
-memory cost. In `src/corridor_profile.hpp` the fixed-order simulation appends a successor
-for every overlapping search pair. A pass with P mutually overlapping searches needs P(P−1)/2 entries.
+memory cost. The old fixed-order simulation in `src/corridor_profile.hpp` saved a successor
+for each overlapping pair. A pass with P mutually overlapping searches used P(P−1)/2 entries.
 
 **Do.** Bound storage for the opt-in profile. Compare a compact or recomputed dependency
 schedule with the existing calculation. If an exact result cannot be produced within the
