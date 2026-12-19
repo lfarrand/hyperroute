@@ -1,7 +1,9 @@
 // Use the Copperhead build at the revision in docs/OTHER_ROUTERS.md.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -31,3 +33,71 @@ for (const key of ['blindBuriedVias', 'partialRouting', 'preserveExistingRoutes'
   assert.ok(!accepts(2, { [key]: true }));
 }
 console.log('Copperhead discovery, schema and eligibility passed.');
+
+const { importBoard } = await load('ir/kicad/import');
+const { makeSnapshot } = await load('ir/snapshot');
+const { applyCandidate } = await load('ir/kicad/export');
+const { verifyDesign } = await load('verify/index');
+const fixture = join(tools, '../bench/corpus/copperhead/test/fixtures/microboards/completion/board');
+const boardPath = fixture + '.kicad_pcb';
+const text = readFileSync(boardPath, 'utf8');
+const projectText = readFileSync(fixture + '.kicad_pro', 'utf8');
+const designOf = boardText => importBoard({ boardPath, boardText, projectText }).design;
+const design = designOf(text);
+const scope = { netIds: null, region: null, preserveExistingRoutes: false };
+const job = {
+  runId: 'completion', snapshot: makeSnapshot(design, { kind: 'routing', ...scope }),
+  scope, strategy: {}, hardConstraints: [], objectives: [], seed: 1,
+  limits: { wallSeconds: 120, engineSeconds: 120, memoryMb: 1024 },
+};
+
+assert.equal(verifyDesign({ design }).metrics.unrouted_count, 14);
+const workDir = mkdtempSync(join(tmpdir(), 'hr completion '));
+const ctx = { workDir, boardPath, log: console.log };
+const route = input => engine.plugin.route(input, ctx);
+const installed = process.env.COPPERHEAD_HYPERROUTE;
+process.env.COPPERHEAD_HYPERROUTE = join(workDir, 'missing-engine');
+await assert.rejects(route({ ...job, scope: { ...scope, netIds: [] } }), /full board/);
+await assert.rejects(route({ ...job, strategy: { layers: {} } }), /default board rules/);
+const blind = structuredClone(job);
+blind.snapshot.design.routing.vias.push({ layers: ['F.Cu', 'In1.Cu'] });
+await assert.rejects(route(blind), /through vias only/);
+const one = structuredClone(job);
+one.snapshot.design.board.layers = design.board.layers.filter(l => l.id !== 'B.Cu');
+await assert.rejects(route(one), /standard copper stack/);
+const zone = structuredClone(job);
+zone.snapshot.design.routing.zones.push({});
+await assert.rejects(route(zone), /zones/);
+await assert.rejects(route(job), /ENOENT/);
+console.log('ExternalPlugin rejected unsupported jobs and a missing executable.');
+
+const check = new Ajv().compile(JSON.parse(readFileSync(join(root, 'schemas/pcb/RoutingResult.schema.json'))));
+if (process.argv.includes('--live')) {
+  assert.ok(installed, 'Set COPPERHEAD_HYPERROUTE for the live test.');
+  process.env.COPPERHEAD_HYPERROUTE = installed;
+  const cli = (...args) => execFileSync('kicad-cli', args, { cwd: workDir, windowsHide: true, encoding: 'utf8' });
+  assert.equal(cli('version').trim(), '10.0.9');
+  console.log('Completion artifacts', workDir);
+  const result = await route(job);
+  assert.ok(check(result), JSON.stringify(check.errors));
+  assert.equal(result.status, 'complete');
+  assert.equal(result.provenance.exitCode, 0);
+  assert.deepEqual(result.unroutedNetIds, []);
+  const repeat = await route(job);
+  for (const key of ['status', 'segments', 'arcs', 'vias', 'unroutedNetIds']) {
+    assert.deepEqual(repeat[key], result[key]);
+  }
+  const routed = applyCandidate(text, design, { routing: result }).text;
+  const verified = verifyDesign({ design: designOf(routed) });
+  assert.equal(verified.metrics.unrouted_count, 0);
+  assert.equal(verified.metrics.shorts, 0);
+  assert.deepEqual(verified.diagnostics.filter(d => d.severity === 'error'), []);
+  assert.ok(verified.gates.routing.passed);
+  writeFileSync(join(workDir, 'board.kicad_pcb'), routed);
+  writeFileSync(join(workDir, 'board.kicad_pro'), projectText);
+  cli('pcb', 'drc', '--format', 'json', '--severity-error', '-o', 'drc.json', 'board.kicad_pcb');
+  const drc = JSON.parse(readFileSync(join(workDir, 'drc.json')));
+  assert.deepEqual(drc.unconnected_items, []);
+  assert.deepEqual(drc.violations, []);
+  console.log('Two equal routes. Copperhead and KiCad passed.', workDir);
+}

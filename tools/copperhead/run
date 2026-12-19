@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// Copperhead ExternalPlugin. Use the host's own converters for both file formats.
+async function main() {
+  const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
+  const { join, isAbsolute } = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  const { parseArgs } = await import('node:util');
+  const { spawnSync } = await import('node:child_process');
+  const { values } = parseArgs({ options: { job: { type: 'string' }, out: { type: 'string' } } });
+  const job = JSON.parse(readFileSync(values.job, 'utf8'));
+  const binary = process.env.COPPERHEAD_HYPERROUTE;
+  const root = process.env.COPPERHEAD_ROOT;
+  if (!isAbsolute(root || '') || !isAbsolute(binary || '')) {
+    throw Error('Set COPPERHEAD_ROOT and COPPERHEAD_HYPERROUTE to absolute paths.');
+  }
+  const load = name => import(pathToFileURL(join(root, 'dist/pcb', name + '.js')));
+  const { copperStack, stackProblems } = await load('ir/layers');
+  const { emitDsn } = await load('engines/routers/freerouting/dsn');
+  const { parseSes } = await load('engines/routers/freerouting/ses');
+  const { design } = job.snapshot;
+  const { rules } = design.board;
+  const copperLayers = copperStack(design);
+  if (copperLayers.length < 2 || copperLayers.length > 6 || stackProblems(design).length) {
+    throw Error('Use a standard copper stack with 2 to 6 layers.');
+  }
+  const restricted = scope => scope.netIds !== null || scope.region !== null || scope.preserveExistingRoutes !== false;
+  if (restricted(job.scope) || restricted(job.snapshot.scope) || job.snapshot.preserved.netIds.length) {
+    throw Error('Select the full board and replace all routes.');
+  }
+  if (job.hardConstraints.length || job.snapshot.hardConstraints.length ||
+      Object.keys(job.strategy).length || Object.keys(rules.netClasses).length) {
+    throw Error('Use the default board rules without strategy overrides or hard constraints.');
+  }
+  if (design.routing.zones.length || design.board.keepouts.length || design.board.cutouts.length) {
+    throw Error('The DSN writer cannot represent zones, keepouts or cutouts.');
+  }
+  if (design.routing.vias.some(v => v.layers[0] !== 'F.Cu' || v.layers[1] !== 'B.Cu')) {
+    throw Error('Use through vias only.');
+  }
+
+  // Do not accept files from an earlier invocation in the same work directory.
+  const cwd = mkdtempSync(join(process.cwd(), 'hyperroute-'));
+  const dsn = emitDsn(design, { boardName: 'board', edgeClearanceNm: rules.copperEdgeClearanceNm });
+  writeFileSync(join(cwd, 'board.dsn'), dsn);
+  const args = ['--input', 'board.dsn', '--output', 'board.ses', '--report', 'route.json', '--threads', '1'];
+  const started = new Date();
+  const seconds = Math.min(job.limits.wallSeconds, job.limits.engineSeconds);
+  if (!Number.isFinite(seconds) || seconds <= 0) throw Error('Supply positive time limits.');
+  function invoke(argv, allowed = [0]) {
+    const child = spawnSync(binary, argv, {
+      cwd, windowsHide: true, encoding: 'utf8', timeout: Math.ceil(seconds * 1000),
+    });
+    if (child.error) throw child.error;
+    if (!allowed.includes(child.status)) {
+      throw Error('HyperRoute failed (' + (child.signal || child.status) + '): ' + child.stderr);
+    }
+    return child;
+  }
+  const version = invoke(['--version']).stdout.trim().match(/^hyperroute (\S+)$/);
+  if (!version) throw Error('Invalid HyperRoute version.');
+  const child = invoke(args, [0, 2]);
+  const finished = new Date();
+  const report = JSON.parse(readFileSync(join(cwd, 'route.json'), 'utf8'));
+  const ses = readFileSync(join(cwd, 'board.ses'), 'utf8');
+  const netIdByName = new Map(design.nets.map(n => [n.name, n.id]));
+  const { segments, vias } = parseSes(ses, {
+    copperLayers, netIdByName, rules, namespace: design.designId + '/' + job.runId,
+  });
+
+  // An incomplete multi-pin net can have wires in the session.
+  if (!Number.isInteger(report.connections) || !Number.isInteger(report.connections_routed) ||
+      !Array.isArray(report.unrouted_nets)) throw Error('Invalid HyperRoute report.');
+  const missing = new Set(report.unrouted_nets);
+  for (const pin of [...report.pins_not_found, ...report.off_board_pads]) missing.add(pin.net);
+  const routed = new Set([...segments, ...vias].map(item => item.netId));
+  const unroutedNetIds = design.nets.filter(n => n.padIds.length >= 2 &&
+    (missing.has(n.name) || !routed.has(n.id))).map(n => n.id);
+  const complete = child.status === 0 && report.connections === report.connections_routed &&
+    !missing.size && !unroutedNetIds.length;
+  const result = {
+    status: complete ? 'complete' : 'partial',
+    segments, arcs: [], vias, unroutedNetIds, diagnostics: [],
+    runtime: { wallSeconds: (finished - started) / 1000 },
+    provenance: {
+      engineId: 'router-hyperroute', engineVersion: version[1], adapterVersion: '1',
+      invocation: { binary, args, envKeys: Object.keys(process.env) },
+      seed: job.seed, exitCode: child.status,
+      startedAt: started.toISOString(), finishedAt: finished.toISOString(),
+    },
+  };
+  writeFileSync(values.out, JSON.stringify(result));
+}
+
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

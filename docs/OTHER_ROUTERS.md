@@ -217,3 +217,58 @@ How routers are given:
   corresponding capabilities without borrowing any GPL-3.0 code.
 - Times on a 2-core VM understate tools that scale with cores. All routers were given all
   cores.
+
+## Run HyperRoute from Copperhead
+
+Use the [Copperhead PCB engine revision](https://github.com/copperheadhq/copperhead/tree/313cc2a6a6d76b498f5a2d6fcef3828b75375aca).
+These steps use its `EngineRegistry` and `ExternalPlugin` interfaces.
+They do not apply to a Copperhead release without `src/pcb/engines`.
+
+1. Build the HyperRoute CLI as shown in the [README](../README.md).
+   Keep the AGPL-3.0-or-later executable separate from Copperhead.
+2. In the Copperhead source directory, install its locked packages with
+   `npm ci --ignore-scripts`. Compile with `node node_modules/typescript/bin/tsc -p tsconfig.json`.
+   Set `COPPERHEAD_ROOT` to the absolute path of this directory.
+   Set `COPPERHEAD_HYPERROUTE` to the absolute path of the HyperRoute executable.
+   Keep Node.js on `PATH`.
+3. Copy [the engine directory](../tools/copperhead/) to
+   `.copperhead/engines/hyperroute/` in the board project. Keep the file names
+   `manifest.json` and `run`. On Unix, give `run` execute permission.
+4. In the Copperhead host, use the following code with absolute paths for
+   `repoRoot`, `boardPath` and a new `runDir`. The default router list does
+   not discover external engines. Pass the registry to `routeBoard`.
+
+```js
+import { defaultRegistry, routeBoard } from './dist/pcb/engines/route.js';
+import { join } from 'node:path';
+
+const registry = defaultRegistry(repoRoot);
+const { rejected } = await registry.discover([join(repoRoot, '.copperhead', 'engines')]);
+if (rejected.length) throw Error(JSON.stringify(rejected));
+if (!registry.get('router-hyperroute')) throw Error('HyperRoute is missing');
+const run = await routeBoard({
+  repoRoot, boardPath, runDir, registry, routers: ['router-hyperroute'], mode: 'single',
+});
+```
+
+The host writes a routing job and calls `run --job job.json --out result.json`.
+The adapter uses Copperhead's DSN writer and SES reader. It starts HyperRoute
+with one thread in a new directory under the work directory. The result gives
+the installed engine version. Exit code 2 means a partial route. Check the
+unrouted net IDs and the verifier results before you accept a board.
+
+Use a full board with 2 to 6 copper layers and through vias. This layer limit
+comes from Copperhead. Use the default board rules. The adapter replaces the
+routes. It refuses net or region selection, preserved routes, zones, cutouts,
+keepouts, net class overrides, hard constraints and strategy settings.
+It does not tune pairs or lengths. It needs no network connection.
+
+### Check the adapter
+
+From the HyperRoute root, run `node tests/copperhead_engine.mjs`.
+This test uses the source engine directory directly. It checks discovery,
+the upstream manifest schema, eligibility and unsupported jobs.
+For the live test, put KiCad 10.0.9 on `PATH` and add `--live`.
+The test routes the synthetic [completion board](../bench/corpus/copperhead/test/fixtures/microboards/completion/)
+twice. It compares the copper and net IDs, checks the result schema and applies
+the route to a copy. Copperhead and KiCad check that copy.
