@@ -13,6 +13,7 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 #include "existing.hpp"
@@ -20,6 +21,7 @@
 #include "kr/power_planes.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
+#include "pin_audit.hpp"
 
 namespace kr {
 
@@ -3441,6 +3443,8 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
 }
 
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
+    if (!plan.pin_constraints.empty())
+        throw std::invalid_argument("the plugin plan cannot represent pin_constraints");
     AutoPlanesStageParams ap;
     ap.auto_detect = false;
     bool planes_enabled = false;
@@ -3831,6 +3835,9 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     report.plan_name = plan.name;
     report.validation_errors = validate_routing_plan(plan);
     RouterOptions active_options = options_.base_options;
+    const auto bound = detail::bind_pins(board, plan, active_options, report.validation_errors);
+    // Stage handlers can replace the options. Audit against the original requirement.
+    const auto pin_trees = active_options.pin_trees;
     if (plan.fab_tier) {
         auto& policy = active_options.escalation;
         if (policy.mode == EscalationMode::Disclosed && policy.fab_tier != *plan.fab_tier)
@@ -4110,10 +4117,20 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             ? (static_cast<double>(current_metrics.connections_routed) / current_metrics.connections)
             : 1.0;
 
+    bool pin_failure = false;
+    if (!bound.empty()) {
+        const auto written = detail::board_as_written(board, report.result);
+        for (const auto& pins : bound) {
+            auto audit = detail::audit_pins(written, report.result, plan.pin_constraints[pins.constraint],
+                                            pin_trees[pins.net], pins);
+            if (!audit.violations.empty()) pin_failure = true;
+            report.pin_audits.push_back(std::move(audit));
+        }
+    }
     report.rule_checks = check_fab_rules(board, report.result, active_options);
     if (current_metrics.drc_violations > 0 || report.rule_checks.failed()) {
         report.verdict = PlanVerdict::DrcFailed;
-    } else if (report.rule_checks.pending()) {
+    } else if (pin_failure || report.rule_checks.pending()) {
         report.verdict = PlanVerdict::Incomplete;
     } else if (current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 ||
                any_verify_failed || any_stage_failed_unrecovered || aborted_early || report.stopped_early ||
@@ -4173,6 +4190,30 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     write_metrics_json(os, report.final_metrics, 1);
     os << ",\n";
 
+    if (!report.pin_audits.empty()) {
+        os << "  \"pin_audits\": [\n";
+        for (std::size_t i = 0; i < report.pin_audits.size(); ++i) {
+            const auto& a = report.pin_audits[i];
+            if (i) os << ",\n";
+            os << "    {\"net\": " << json_escape(a.net) << ", \"delay_model\": \"estimated_fr4\", \"violations\": ";
+            write_string_array(os, a.violations);
+            os << ", \"stubs\": [";
+            for (std::size_t j = 0; j < a.stubs_mm.size(); ++j) {
+                if (j) os << ", ";
+                const auto& [pin, mm] = a.stubs_mm[j];
+                os << "{\"pin\": " << json_escape(pin) << ", \"mm\": " << json_double(mm) << "}";
+            }
+            os << "], \"delays\": [";
+            for (std::size_t j = 0; j < a.delays.size(); ++j) {
+                if (j) os << ", ";
+                const auto& d = a.delays[j];
+                os << "{\"from\": " << json_escape(d.from) << ", \"to\": " << json_escape(d.to)
+                   << ", \"ps\": " << json_double(d.ps) << "}";
+            }
+            os << "]}";
+        }
+        os << "\n  ],\n";
+    }
     os << "  \"validation_errors\": [";
     if (!report.validation_errors.empty()) os << "\n";
     for (std::size_t i = 0; i < report.validation_errors.size(); ++i) {

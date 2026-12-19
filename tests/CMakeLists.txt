@@ -60,6 +60,7 @@ add_executable(kr_tests
   test_via_spans.cpp
   test_existing_normalize.cpp
   test_routing_plan.cpp
+  test_pin_constraints.cpp
   test_placer.cpp
   test_rnd_tree.cpp
   test_teardrops.cpp

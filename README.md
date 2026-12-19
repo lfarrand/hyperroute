@@ -229,6 +229,9 @@ hyperroute --input board.dsn --output profile.ses --threads 4 --profile-searches
 Use `--autoroute` for the built-in sequence or edit the saved plan. For example,
 set `clearance_scale` to `1.5` in a route stage's `params` to try more space.
 Review skipped stages, rollbacks and the final verdict in `stages.json`.
+For a chain, star or tee, add `pin_constraints` to the pipeline plan.
+Check `pin_audits` in the plan report for stub lengths, estimated delays and violations.
+See the pin order example in docs/USER_GUIDE.md.
 An internal clean verdict can still show `original_kicad_drc` as `unchecked`.
 
 | Goal | What to try and what to check |
