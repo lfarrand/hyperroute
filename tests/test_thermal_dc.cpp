@@ -1162,3 +1162,51 @@ TEST_CASE("The final coupled field must satisfy both temperature limits", "[ther
     REQUIRE(heat.ok);
     CHECK(heat.final_coupling_delta_c == 0);
 }
+
+TEST_CASE("A fine grid near a heater resolves the peak and the local probe", "[thermal_dc][item96][accuracy]") {
+    // Insulated ends. The first 2 mm of a 40 mm strip dissipate 20 mW.
+    // Match temperature and heat flux at x = 2 mm. All lengths in the formula are in metres.
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 40000, 2000};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35);
+    b.stackup.single_layer_substrate_um = 1600;
+    b.materials.ambient_c = 0;
+    b.heat_sources.push_back({"U1", 0, {0, 0, 2000, 2000}, 0.02});
+    const double m = std::sqrt(20.0 / (0.8 * 0.001635));
+    const double scale = 0.02 / (20.0 * 0.002 * 0.002);
+    const auto exact = [&](double x) {
+        return scale * (1 - std::sinh(m * 0.038) * std::cosh(m * x) / std::sinh(m * 0.040));
+    };
+
+    ThermalDcOptions opt;
+    opt.geometric_multigrid = true;
+    opt.cell_size_um = 1000;
+    const auto coarse = solve_thermal_steady(b, opt);
+    REQUIRE(coarse.ok);
+    opt.cell_size_um = 250;
+    const auto fine = solve_thermal_steady(b, opt);
+    REQUIRE(fine.ok);
+
+    // Use the coarse field to set the last column of the local grid.
+    b.domain_um.x1 = 12000;
+    const double edge = coarse.sample_temp_c(0, {11875, 1000});
+    b.fixed_temps.push_back({0, {11750, 0, 12000, 2000}, edge});
+    const auto local = solve_thermal_steady(b, opt);
+    REQUIRE(local.ok);
+    CHECK(local.cell_temp_c.size() + coarse.cell_temp_c.size() < fine.cell_temp_c.size());
+    for (const auto* t : {&coarse, &fine, &local}) {
+        const double peak = t->max_rise_c;
+        const double probe = t->sample_temp_c(0, {1500, 1000});
+        CAPTURE(t->assumptions.nx, peak, probe, t->pcg_iters, t->pcg_rel_residual, t->energy_balance_rel_err);
+        CHECK(t->multigrid_levels > 1);
+        CHECK(t->pcg_rel_residual <= opt.pcg_rtol);
+        CHECK(t->q_in_w == Approx(0.02));
+        CHECK(t->energy_balance_rel_err < 1e-6);
+        if (t == &coarse) continue;
+        CHECK(peak == Approx(exact(0)).margin(0.002));
+        CHECK(probe == Approx(exact(0.0015)).margin(0.002));
+        CHECK(std::abs(peak - exact(0)) < std::abs(coarse.max_rise_c - exact(0)));
+        CHECK(std::abs(probe - exact(0.0015)) <
+              std::abs(coarse.sample_temp_c(0, {1500, 1000}) - exact(0.0015)));
+    }
+}
