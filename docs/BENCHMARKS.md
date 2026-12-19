@@ -9,6 +9,46 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 113, connectivity checks (19 December 2026)
+
+Use either tool to check connectivity without a router. Run these commands from the repository root.
+Use the KiCad 10.0.9 Python interpreter for the first two commands.
+
+```text
+python tools/connectivity_score.py --mode noop --demos --boards bench/corpus/krt --json empty.json
+python tools/paired_bench.py --mode gold --demos --boards bench/corpus/krt --json designer.json
+python tools/paired_bench.py --rescore empty.json --json empty-replay.json
+python tools/connectivity_score.py --rescore designer.json --json designer-replay.json
+python tools/connectivity_score.py --rescore bench/sweeps/2026-12-13_e1-net-pad-scoring/scores_29boards.json --json session-replay.json
+```
+
+You can also give one or more board paths. Each report contains the inputs and the verdicts.
+The controls use the KiCad 10 connection graph when the adapter is available.
+With `KR_NO_SWIG=1`, they use the Python reader and KiCad CLI.
+
+- `noop` removes tracks, vias and pours from a copy. Pads that already touch earn no credit.
+  The score must be zero for new connections and newly completed nets.
+- `gold` checks the original copper. When KiCad finds no open connections, all routable nets and
+  independent connections must be complete. An open design has status `incomplete_design`.
+  The report counts it as a skipped check. A zero denominator gives no evidence of a new connection.
+- `--rescore` repeats the checks offline. For the E1 report, it repeats the complete-net assertions
+  using the stored pad groups and DRC data. The paired tool can also verify the comparisons in
+  a paired or correctness ledger from this version. No new DRC check occurs.
+
+Exit 0 means the checks passed. For E1 replay it means the verdicts agree, including failed cases.
+Exit 1 indicates a failed control, no applicable check or a failed pair.
+Exit 2 indicates an input error or a change in the stored verdicts.
+For a pair, `successes` counts zero exits. A valid partial session can also have exit code 2.
+Only matching sessions with matching expansion and routed counts give `verified_match`.
+An explicit refusal, a crash, a skipped arm and a missing export each have a separate count.
+
+The [29-board results](../bench/sweeps/2026-12-19_item113-harness/results.json) give the control verdicts and
+the SHA-256 of each saved session. All 29 empty boards scored zero. Seven complete designs
+had work to do. One complete design had no routable net. The other 21 designs had open connections.
+The KiCad and pad-only open counts differ on four of the skipped designs. The report keeps both counts.
+KiCad 10.0.9 imported all 29 saved E1 sessions. Their pad groups and scores matched the
+[original record](../bench/sweeps/2026-12-13_e1-net-pad-scoring/scores_29boards.json). The 13 accepts and 16 false refusals were unchanged.
+
 ## Item 94, escape lanes (19 December 2026)
 
 The [29-board comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)

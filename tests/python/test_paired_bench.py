@@ -443,10 +443,20 @@ class TestKeyInputsAndDiffs(unittest.TestCase):
                 self.assertEqual(counts["valid_results"], 0)
                 self.assertEqual(counts[key], 2)
 
+    def test_equal_but_absent_metrics_and_board_only_exports_do_not_verify(self):
+        for record in (dict(session_sha256="same"), dict(board_export=True)):
+            arms = {name: dict(record, status="ok", returncode=0) for name in ("a", "b")}
+            comparison = pb.compare_pair_arms("demo", list(arms), arms)
+            self.assertTrue(comparison["all_ok"])
+            self.assertFalse(comparison["verified_match"])
+            self.assertFalse(comparison["routed_match"])
+            self.assertFalse(comparison["expansions_match"])
+            self.assertEqual(comparison["counts"]["valid_results"], 2)
+
     def test_compare_pair_arms_flags_none_vs_value(self):
         arms = {
-            "base": {"status": "ok", "session_sha256": "aaa", "expansions": 100, "connections_routed": 5},
-            "cand": {"status": "ok", "session_sha256": "aaa", "expansions": None, "connections_routed": None},
+            "base": {"status": "ok", "returncode": 0, "session_sha256": "aaa", "expansions": 100, "connections_routed": 5},
+            "cand": {"status": "ok", "returncode": 0, "session_sha256": "aaa", "expansions": None, "connections_routed": None},
         }
         comp = pb.compare_pair_arms("b1", ["base", "cand"], arms)
         self.assertTrue(comp["all_ok"])
@@ -1158,6 +1168,14 @@ class TestDefaultRunnersCollectionAndCLI(unittest.TestCase):
         board_info_pcb = dict(board_info, pcb_path=pcb)
         work_drc = os.path.join(self.root, "work_drc")
 
+        rec_crash, _ = pb._default_arm_runner(board_info, arm_cfg, work, vm,
+                                               process_runner=lambda c, t: (-11, 0.1, 0.0, ""))
+        self.assertEqual(rec_crash["status"], "crash")
+        rec_missing, _ = pb._default_arm_runner(
+            board_info_pcb, arm_cfg, work_drc, vm_drc, roundtrip_runner=lambda *a, **kw: {"router_exit": 0}
+        )
+        self.assertEqual(rec_missing["status"], "missing_export")
+
         def fake_rt(src_pcb, outdir, exe, rargs, keep_pours=False, route_timeout=None, refill=None):
             self.assertTrue(keep_pours)
             self.assertIs(refill, False)
@@ -1295,6 +1313,14 @@ class TestDefaultRunnersCollectionAndCLI(unittest.TestCase):
         self.assertIn("| same |", buf.getvalue())
         self.assertTrue(os.path.isfile(ledger_file))
 
+        replay = os.path.join(self.root, "replay.json")
+        with mock.patch.object(pb, "run_paired_benchmark", side_effect=AssertionError("router call")):
+            self.assertEqual(pb.main(["--rescore", ledger_file, "--json", replay]), 0)
+        again, error = pb.load_json_safe(replay)
+        self.assertIsNone(error)
+        self.assertEqual(again, pb.load_json_safe(ledger_file)[0])
+        self.assertTrue(again["canonical"]["boards"][0]["comparison"]["verified_match"])
+
         # Differing arms with --require-identical -> exit 1 and DIFF in summary
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -1331,6 +1357,27 @@ class TestDefaultRunnersCollectionAndCLI(unittest.TestCase):
         self.assertEqual(rc_fail, 1)
         self.assertIn("ERR(error)", buf.getvalue())
         self.assertIn("| FAIL |", buf.getvalue())
+
+        # A reproducible failure is still a failure, even if both arms failed alike.
+        failed = os.path.join(self.root, "both_failed")
+        with contextlib.redirect_stdout(io.StringIO()) as summary:
+            code = pb.main(
+                ["--arm", f"base={self.exe_a}", "--arm", f"cand={self.exe_b}", "--out", failed,
+                 "--kicad-build", "10.0.9", "--quiet", self.dsn_a],
+                arm_runner=_make_fake_arm_runner([], fail_on={("board_a", a): "no session" for a in ("base", "cand")}),
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("| FAIL |", summary.getvalue())
+        failed_file = os.path.join(failed, "ledger.json")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pb.main(["--rescore", failed_file]), 1)
+        failed_ledger = pb.load_json_safe(failed_file)[0]
+        comparison = failed_ledger["canonical"]["boards"][0]["comparison"]
+        self.assertEqual(comparison["counts"]["errors"], 2)
+        self.assertFalse(comparison["verified_match"])
+        comparison["verified_match"] = True
+        with self.assertRaisesRegex(ValueError, "intact"):
+            pb._replay_pairs(failed_ledger)
 
         # Interrupted run -> exit 130
         err_buf = io.StringIO()

@@ -27,6 +27,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -1597,8 +1598,207 @@ def score_bench_run(bench_rows, artifacts_dir, *, include_pads=False, compact_ne
 # CLI
 # ---------------------------------------------------------------------------
 
+def _control_snapshot(board, api):
+    """Use the KiCad 10 graph as a test oracle. Change only the loaded copy."""
+    off = rt.off_board_pads(api, board)
+    excluded = {int(p.this) for p, _ in off}
+    layers = list(board.GetEnabledLayers().CuStack())
+    raw, live = [], {}
+    for pad in board.GetPads():
+        if pad.GetNetCode() <= 0 or int(pad.this) in excluded:
+            continue
+        copper = [board.GetLayerName(layer) for layer in layers if pad.IsOnLayer(layer)]
+        if not copper:
+            continue
+        pos = pad.GetPosition()
+        live[int(pad.this)] = (len(raw), pad)
+        raw.append(dict(uuid=pad.m_Uuid.AsString(), ref=pad.GetParentFootprint().GetReference(),
+                        pad_number=pad.GetNumber(), x_nm=pos.x, y_nm=pos.y, layers=copper,
+                        net=pad.GetNetname()))
+    pads, ids, _ = assign_physical_pad_ids(raw)
+    counts = rt.count_without_off_board(board, off)
+    graph = board.GetConnectivity()
+    groups = defaultdict(list)
+    visited = set()
+    for ptr, (i, pad) in live.items():
+        if ptr in visited:
+            continue
+        group = {ptr}
+        for peer in graph.GetConnectedItems(pad):
+            key = int(peer.this)
+            if key in live and peer.GetNetCode() == pad.GetNetCode():
+                group.add(key)
+        visited.update(group)
+        groups[_norm_net(raw[i]["net"])].append(sorted(ids[live[key][0]] for key in group))
+    return dict(pads=pads, pad_groups_by_net=dict(groups), kicad_unconnected=counts["unconnected"])
+
+
+def _control_inputs(path, mode):
+    if rt.use_no_swig():
+        with tempfile.TemporaryDirectory() as tmp:
+            stripped, _ = rt.prepare(path, tmp)
+            base = extract_kicad_board_snapshot(stripped)
+            if base["copper"]["tracks"] or base["copper"]["vias"]:
+                raise ValueError(f"{path}: stripped board has copper")
+            designer = extract_kicad_board_snapshot(path) if mode == "gold" else None
+    else:
+        api = rt._pcbnew()
+        board = api.LoadBoard(path)
+        rt.strip_for_routing(api, board)
+        if board.GetTracks() or any(not zone.GetIsRuleArea() for zone in board.Zones()):
+            raise ValueError(f"{path}: stripped board has copper")
+        base = _control_snapshot(board, api)
+        designer = _control_snapshot(api.LoadBoard(path), api) if mode == "gold" else None
+    record = {"board": os.path.splitext(os.path.basename(path))[0], "baseline": base}
+    if designer is not None:
+        record["designer"] = designer
+    return record
+
+
+CONTROL_MODES = ("noop", "gold")
+
+
+def control_verdict(mode, record):
+    """Test connectivity only. A complete design can have unrelated DRC errors."""
+    base = record["baseline"]
+    candidate = base if mode == "noop" else record["designer"]
+    if not base["pads"] or not candidate["pads"]:
+        raise ValueError(f"{record['board']}: missing pads")
+    score = score_board_snapshot(record["board"], base, candidate, include_pads=False)
+    nets = score["whole_nets"]
+    conns = score["independent_connections"]
+    rec = score["reconciliation"]
+    opens = candidate["kicad_unconnected"]
+    if type(opens) is not int or opens < 0:
+        raise ValueError(f"{record['board']}: invalid KiCad count")
+    if not rec["pad_identities_preserved"] or not rec["baseline_matches_kicad"]:
+        status = "failed"
+    elif mode == "gold" and opens:
+        # KiCad can count isolated tracks that have no pad in the pad graph.
+        status = "incomplete_design"
+    elif not rec["routed_matches_kicad"] or conns["split_from_baseline"]:
+        status = "failed"
+    elif mode == "noop":
+        status = "failed" if any((nets["raw_complete"], nets["clean_complete"],
+                                  conns["raw_connected"], conns["clean_connected"])) else "passed"
+    else:
+        status = ("passed" if nets["clean_complete"] == nets["routable"]
+                  and conns["clean_connected"] == conns["total"] else "failed")
+    return dict(board=record["board"], status=status, kicad_open=opens, pad_open=conns["open"],
+                total=conns["total"], connected=conns["clean_connected"],
+                routable=nets["routable"], complete=nets["clean_complete"])
+
+
+def control_report(mode, records):
+    if mode not in CONTROL_MODES or not records:
+        raise ValueError("need a control mode and at least one board")
+    verdicts = [control_verdict(mode, row) for row in records]
+    if len({v["board"].casefold() for v in verdicts}) != len(records):
+        raise ValueError("duplicate board name")
+    counts = Counter(v["status"] for v in verdicts)
+    return dict(mode=mode, records=records, verdicts=verdicts, attempts=len(records),
+                passed=counts["passed"], failed=counts["failed"], skipped_checks=counts["incomplete_design"])
+
+
+def _control_paths(paths, boards, demos):
+    import bench
+    inputs = []
+    if demos:
+        inputs = bench.demo_boards()
+        if len(inputs) != len(bench.DEMOS):
+            raise ValueError("missing KiCad demo boards")
+    if boards:
+        _, entries = bench.corpus_boards(boards)
+        if not entries:
+            raise ValueError("empty board corpus")
+        inputs.extend(p for p, _ in entries)
+    inputs.extend(paths)
+    for path in inputs:
+        if not path.lower().endswith(".kicad_pcb") or not os.path.isfile(path):
+            raise ValueError(f"expected a KiCad board: {path}")
+    return inputs
+
+
+def _replay_assertions(saved):
+    """Repeat the E1 requirement that each routable net is complete and clean."""
+    if not saved["boards"]:
+        raise ValueError("empty score report")
+    results = []
+    for board in saved["boards"]:
+        required = []
+        for name, net in sorted(board["nets"].items()):
+            before, after = net["baseline_pad_groups"], net["pad_groups"]
+            splits = diff_pad_groups(before, after)["split_groups"]
+            routable = len(before) > 1
+            complete = routable and len(after) == 1 and not splits
+            if (net["routable"] != routable or net["component_count"] != len(after)
+                    or net["raw_complete"] != complete or net["split_groups"] != splits):
+                raise ValueError(f"{board['board']}: inconsistent pad groups on {name}")
+            if routable:
+                required.append(name)
+        spec = {"intended_edit": {"required_complete_nets": required}}
+        results.append(evaluate_assertions(spec, board))
+    return dict(saved, assertion_results=results, assertions=summarize_assertions(results))
+
+
+def run_control(mode, rescore, paths, boards, demos, output, *, replay_pairs=None):
+    """Both tools use this path before they look for an executable or a live KiCad."""
+    try:
+        if rescore:
+            if mode or paths or boards or demos:
+                raise ValueError("--rescore takes only the saved report")
+            if output and rt.same_file(output, rescore):
+                raise ValueError("use a different file for the replay")
+            with open(rescore, encoding="utf-8") as f:
+                saved = json.load(f)
+            if not isinstance(saved, dict):
+                raise ValueError("expected a JSON report")
+            if replay_pairs and "canonical" in saved:
+                report = replay_pairs(saved)
+            elif "assertion_results" in saved:
+                report = _replay_assertions(saved)
+            else:
+                report = control_report(saved["mode"], saved["records"])
+            if json.dumps(report, sort_keys=True) != json.dumps(saved, sort_keys=True):
+                raise ValueError("the saved verdicts differ from the new scores")
+        else:
+            inputs = _control_paths(paths, boards, demos)
+            if output and any(rt.same_file(output, path) for path in inputs):
+                raise ValueError("the output would overwrite an input board")
+            report = control_report(mode, [_control_inputs(p, mode) for p in inputs])
+        text = json.dumps(report, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        if output:
+            with open(output, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text + "\n")
+        else:
+            print(text)
+        if "canonical" in report:
+            return int(any(row["status"] != "complete" for row in report["canonical"]["boards"]))
+        if "assertion_results" in report:
+            return 0
+        return int(bool(report["failed"]) or not report["passed"])
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, AttributeError, IndexError) as exc:
+        print(f"self-test: {exc}", file=sys.stderr)
+        return 2
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0].startswith("-") and argv[0] not in ("-h", "--help"):
+        parser = argparse.ArgumentParser(description="Check connectivity without a router.")
+        group = parser.add_mutually_exclusive_group(required=True)
+        group.add_argument("--mode", choices=CONTROL_MODES)
+        group.add_argument("--rescore", metavar="REPORT")
+        parser.add_argument("--boards", help="Board corpus directory")
+        parser.add_argument("--demos", action="store_true")
+        parser.add_argument("--json", help="Write the inputs and verdicts to this file")
+        parser.add_argument("paths", nargs="*")
+        args = parser.parse_args(argv)
+        return run_control(args.mode, args.rescore, args.paths, args.boards, args.demos, args.json)
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0],
+                                     epilog="Self-test: --mode {noop,gold} [--demos] [--boards DIR] "
+                                            "[BOARD ...] [--json FILE] or --rescore FILE")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_board = sub.add_parser("score-board", help="Score a stripped/routed KiCad board pair (or standalone board)")

@@ -779,6 +779,70 @@ class CopperBenchAssertionsTest(unittest.TestCase):
         self.assertIn("Assertions: 0/2 passed", md)
 
 
+class HarnessControlTest(unittest.TestCase):
+    def test_incomplete_designer_cannot_pass_and_wrong_score_fails(self):
+        pads = [make_pad("a", "J1", "1", 0, 0, "N"), make_pad("b", "J2", "1", 10, 0, "N")]
+        base = dict(pads=pads, kicad_unconnected=1)
+        record = dict(board="b", baseline=base, designer=dict(base))
+        result = cs.control_report("gold", [record])
+        self.assertEqual((result["skipped_checks"], result["passed"]), (1, 0))
+        record["designer"]["kicad_unconnected"] = 0
+        self.assertEqual(cs.control_report("gold", [record])["failed"], 1)
+        record["designer"]["pad_groups_by_net"] = {"N": [["a", "b"]]}
+        self.assertEqual(cs.control_report("gold", [record])["passed"], 1)
+        record["designer"]["pads"] = pads[:1]
+        self.assertEqual(cs.control_report("gold", [record])["failed"], 1)
+        with self.assertRaisesRegex(ValueError, "duplicate board"):
+            cs.control_report("noop", [record, record])
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            cs.control_report("gold", [])
+
+    def test_replay_the_recorded_session_verdicts_without_kicad(self):
+        path = os.path.join(ROOT, "bench/sweeps/2026-12-13_e1-net-pad-scoring/scores_29boards.json")
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        with mock.patch.object(rt, "use_no_swig", side_effect=AssertionError("live call")):
+            replay = cs._replay_assertions(saved)
+        self.assertEqual(len(replay["assertion_results"]), 29)
+        self.assertEqual(replay["assertions"]["passed"], 13)
+        self.assertEqual(replay, saved)
+        first = next(iter(saved["boards"][0]["nets"].values()))
+        first["component_count"] += 1
+        with self.assertRaisesRegex(ValueError, "inconsistent pad groups"):
+            cs._replay_assertions(saved)
+
+    def test_both_tools_replay_and_reject_an_altered_verdict(self):
+        import paired_bench as pb
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "report.json")
+            replay = os.path.join(tmp, "replay.json")
+            board = os.path.join(ROOT, "bench", "corpus", "krt", "cap_chain.kicad_pcb")
+            with mock.patch.object(rt, "use_no_swig", return_value=True), \
+                    mock.patch.object(rt, "prepare", return_value=(board, None)), \
+                    mock.patch.object(cs, "extract_kicad_board_snapshot", return_value={
+                        "pads": [make_pad("a", "U1", "1", 0, 0, "N"), make_pad("b", "U2", "1", 1, 0, "N")],
+                        "kicad_unconnected": 1, "copper": {"tracks": 0, "vias": 0},
+                    }):
+                self.assertEqual(pb.main(["--mode", "noop", board, "--json", out]), 0)
+            with mock.patch.object(rt, "use_no_swig", side_effect=AssertionError("live call")):
+                self.assertEqual(cs.main(["--rescore", out, "--json", replay]), 0)
+                with open(out, "rb") as a, open(replay, "rb") as b:
+                    self.assertEqual(a.read(), b.read())
+                with open(out, encoding="utf-8") as f:
+                    saved = json.load(f)
+                saved["verdicts"][0]["connected"] = 1
+                with open(out, "w", encoding="utf-8") as f:
+                    json.dump(saved, f)
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(pb.main(["--rescore", out]), 2)
+                self.assertIn("verdicts differ", err.getvalue())
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(cs.main(["--rescore", out, "--json", out]), 2)
+                    self.assertEqual(cs.main(["--mode", "noop", board, "--json", board]), 2)
+                self.assertIn("different file", err.getvalue())
+                self.assertIn("overwrite", err.getvalue())
+
+
 class CliAndBenchReplayTest(unittest.TestCase):
     def test_cli_score_snapshot_and_check_assertions(self):
         pads = [make_pad("p1", "R1", "1", 0, 0, "N1"), make_pad("p2", "R2", "1", 1_000_000, 0, "N1")]
@@ -942,6 +1006,29 @@ class LiveKiCadConnectivityScoreTest(unittest.TestCase):
     def setUp(self):
         if not HAVE_PCBNEW:
             self.fail("KR_REQUIRE_LIVE=1 but pcbnew could not be imported")
+
+    def test_empty_and_designer_controls_across_both_suites(self):
+        import bench
+        if not bench.demo_boards() and not REQUIRE_LIVE:
+            self.skipTest("KiCad demos not installed")
+        corpus = os.path.join(ROOT, "bench", "corpus", "krt")
+        paths = cs._control_paths([], corpus, True)
+        self.assertEqual(len(paths), 29)
+        records = [cs._control_inputs(p, "gold") for p in paths]
+        empty = cs.control_report("noop", records)
+        self.assertEqual(empty["passed"], 29)
+        self.assertEqual(sum(v["total"] for v in empty["verdicts"]), 7523)
+        self.assertTrue(all(v["connected"] == v["complete"] == 0 for v in empty["verdicts"]))
+        gold = cs.control_report("gold", records)
+        self.assertEqual((gold["passed"], gold["skipped_checks"], gold["failed"]), (8, 21, 0))
+        for row in gold["verdicts"]:
+            with self.subTest(board=row["board"]):
+                if row["kicad_open"]:
+                    self.assertEqual(row["status"], "incomplete_design")
+                else:
+                    self.assertEqual(row["connected"], row["total"])
+                    self.assertEqual(row["complete"], row["routable"])
+        self.assertEqual(cs.control_report("gold", json.loads(json.dumps(records))), gold)
 
     def test_cap_chain_duplicate_uuids_reconcile_exactly_with_kicad(self):
         board_path = os.path.join(ROOT, "bench", "corpus", "krt", "cap_chain.kicad_pcb")
