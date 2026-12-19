@@ -939,6 +939,38 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | ulx3s | 0.33 | 26.15 | 0.12 | 2.37 | 10% |
 | watchy | 0.27 | 0.99 | 0.05 | 1.89 | 69% |
 
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+This offline survey uses the saved boards from this run.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| cap_chain | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 0 | - |
+| esp_prog | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 14 | - |
+| fb_t2q_fresh | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 35 / 36 | 9 / 124 | 13.778 |
+| fb_t2q_human | 0.1016 / 0.1143 / 0.3048 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 1 / 40 | 119 / 115 | 0.966 |
+| fb_t2q_pairs | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 35 / 36 | 9 / 124 | 13.778 |
+| fb_t2q_pairs2 | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 33 / 34 | 11 / 103 | 9.364 |
+| flat_hierarchy | - | 0.2 / 0.2 / 0.5 | - / 29.83% | - / 0.00% | - / 0 | 0 / 2 | - |
+| glasgow_revC | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 34.16% | - / 0 | 0 / 279 | - |
+| haasoscope_pro_max_test | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 68.04% | - / 0 | 4 / 173 | 43.250 |
+| lvds_converter_dualclk | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 17 | - |
+| orangecrab_ext_pll | 0.1 / 0.1 / 0.1 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 65.79% / 45.35% | 0 / 61 | 136 / 146 | 1.074 |
+| qfn_csi_underpad_diff | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 64.37% | - / 0 | 0 / 3 | - |
+| qfn_diffpair_escape | 0.127 / 0.127 / 0.127 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 0.00% / 0.00% | 0 / 1 | 0 / 0 | - |
+| qfn_interior_pads | 0.127 / 0.127 / 0.127 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 0.00% / 0.00% | 0 / 1 | 0 / 0 | - |
+| qfn_underpad_coupling | 0.2 / 0.2 / 0.2 | - | 0.00% / - | 0.00% / - | - / 0 | 0 / 0 | - |
+| rp2350_fpga_eensy_prePlane | 0.0762 / 0.09 / 0.1 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 43.02% / 56.09% | 0 / 45 | 70 / 78 | 1.114 |
+| sonde_u | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 3 | - |
+| splitflap_driver | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 96 | - |
+| tigard | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 40.57% | - / 0 | 0 / 110 | - |
+| ulx3s | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 39.23% | - / 0 | 0 / 264 | - |
+| watchy | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 28.93% | - / 0 | 0 / 73 | - |
+
 ### PR 271 Default routing on KRT boards: 2026-12-18, `52d98c6`
 
 Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); MSVC 19.52.37032 (/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MD /W4 /permissive- /utf-8 /WX, Release); KiCad 10.0.9. Settings: all threads (32), 3600 s process cap, pours stripped, ordinary pages. Item 82. The base is main at 4ff74d3e after PR 267. Default routing with joint conflict repair off. KiCad CLI and pcbnew 10.0.9, ordinary pages, High performance power plan. The PC was in use. No speed claim. All seven other router versions were unchanged. Reuse the previous comparison. The comparison on main runs separately.
@@ -4343,6 +4375,25 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | interf_u | 0.33 | 4.00 | 0.05 | 2.05 | 38% |
 | coldfire | 0.56 | 34.26 | 0.14 | 2.20 | 8% |
 | video | 1.21 | 92.57 | 0.28 | 2.00 | 4% |
+
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+This offline survey uses the saved boards from this run.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.8 / 0.8 / 0.8 | 0.8 / 0.8 / 0.8 | 100.00% / 100.00% | 0.00% / 0.00% | 0 / 8 | 0 / 0 | - |
+| interf_u | 0.3 / 0.4318 / 0.5588 | 0.4 / 0.4 / 0.5 | 98.94% / 100.00% | 0.00% / 0.00% | 108 / 109 | 84 / 86 | 1.024 |
+| pic_programmer | 0.35 / 0.5 / 0.8 | 0.5 / 0.5 / 0.8 | 99.41% / 100.00% | 0.00% / 0.00% | 0 / 33 | 6 / 4 | 0.667 |
+| StickHub | 0.15 / 0.15 / 0.6 | 0.15 / 0.15 / 0.15 | 25.74% / 0.00% | 0.00% / 0.00% | 8 / 45 | 87 / 50 | 0.575 |
+| multichannel | 0.5 / 0.5 / 1.5 | 0.2 / 0.2 / 0.2 | 100.00% / 0.00% | 0.00% / 0.00% | 21 / 21 | 19 / 38 | 2.000 |
+| complex_hierarchy | 0.4 / 0.4318 / 0.6096 | 0.4 / 0.4 / 0.6 | 100.00% / 100.00% | 0.00% / 0.00% | 36 / 49 | 0 / 1 | - |
+| coldfire | 0.2 / 0.254 / 1.524 | 0.2 / 0.2 / 0.4 | 11.65% / 16.38% | 34.26% / 44.04% | 194 / 209 | 253 / 359 | 1.419 |
+| video | 0.2 / 0.2 / 0.23 | 0.2 / 0.2 / 0.25 | 0.00% / 0.00% | 9.47% / 48.27% | 0 / 365 | 808 / 927 | 1.147 |
 
 ### PR 271 Default routing on Windows: 2026-12-18, `52d98c6`
 

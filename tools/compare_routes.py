@@ -6,6 +6,7 @@
 Usage:
   python3 tools/compare_routes.py A.kicad_pcb B.kicad_pcb [--labels ours,theirs] [--md FILE] [--json FILE]
       [--paths] [--gap-mm 0.2] [--vias] [--escape-mm 2.0] [--planes-from ORIGINAL.kicad_pcb]
+  python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb
   python3 tools/compare_routes.py dump BOARD.kicad_pcb BOARD.routes.json
   python3 tools/compare_routes.py explain REPORT.json [--md FILE]
 
@@ -27,6 +28,7 @@ A and B are the same board routed by two routers (for example the `*.routed.kica
   zone (--planes-from, a plane net) or a signal net. A net whose pads are all through-hole needs
   no via to reach a pad, so its vias are listed apart.
 
+`survey` prints the designer comparison as JSON. Supply two copies of the same board.
 `dump` writes what was read from a board as JSON, and a `.json` path is accepted wherever a
 board is: the comparison itself never needs KiCad. `explain` groups the unrouted connections of
 a hyperroute `--report` written with `--explain-unrouted` by cause.
@@ -1036,6 +1038,12 @@ def _write(path, text):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "survey":
+        if len(argv) != 3:
+            print(__doc__)
+            return 2
+        print(json.dumps(designer_parity(argv[1], argv[2])))
+        return 0
     if argv and argv[0] == "dump":
         if len(argv) != 3:
             print(__doc__)

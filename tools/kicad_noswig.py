@@ -1739,6 +1739,15 @@ def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
     seen_pours = set()
 
     if not keep_tracks:
+        # A drawing on a named net can carry current after we remove the tracks.
+        # Keep footprint graphics, netless obstacles and drawings on other layers.
+        for node in board["root"].items[1:]:
+            if node.head not in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly", "gr_curve"):
+                continue
+            layer = node.find("layer")
+            if (layer and layer.atom(1) in board["copper_canonical"]
+                    and _extract_net_from_node(node, board["nets_by_id"], board["inline_nets"])):
+                edits.append((*_node_removal_span(text, node), ""))
         for tr in board["tracks"]:
             s, e = _node_removal_span(text, tr["node"])
             edits.append((s, e, ""))
@@ -1747,14 +1756,20 @@ def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
             edits.append((s, e, ""))
 
     for z in board["zones"]:
-        if z["is_temp_keepout"]:
-            s, e = _node_removal_span(text, z["node"])
+        node = z["node"]
+        attr = node.find("attr")
+        teardrop = node.find("teardrop") or (attr and attr.find("teardrop"))
+        if z["is_temp_keepout"] or (teardrop and not keep_tracks):
+            s, e = _node_removal_span(text, node)
             edits.append((s, e, ""))
         elif z["is_rule_area"]:
             if not (z["no_tracks"] or z["no_vias"]):
                 s, e = _node_removal_span(text, z["node"])
                 edits.append((s, e, ""))
         elif keep_pours and z["net"]:
+            if not keep_tracks:
+                for fill in node.find_all("filled_polygon") + node.find_all("fill_segments"):
+                    edits.append((*_node_removal_span(text, fill), ""))
             if z["net"] not in seen_pours:
                 seen_pours.add(z["net"])
                 pour_nets.append(z["net"])

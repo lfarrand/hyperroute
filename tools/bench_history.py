@@ -142,6 +142,8 @@ def condense(row):
     for k in ("vias", "tracks", "track_mm"):
         if k in row.get("copper", {}):
             out[k] = row["copper"][k]
+    if "designer_parity" in row:
+        out["designer_parity"] = row["designer_parity"]
     if row.get("original"):  # the routing the board came with (plan item 5); not rendered on the page
         out["original"] = {k: row["original"][k] for k in ("vias", "tracks", "track_mm", "unconnected")
                            if k in row["original"]}
@@ -266,6 +268,45 @@ def quality_table(rows, boards, synthetic=False):
                    f"{a.get('right_angle_corners', 0)} | {a.get('acute_corners', 0)} | "
                    f"{a.get('stubs', 0)} | {a.get('vias_in_smd_pads', 0)} | "
                    f"{w_neck}/{w_other} | {cr:.2f} |")
+    return out
+
+
+def parity_table(rows, shown, supplement=None):
+    """Start a table only for runs that measured designer copper."""
+    if not supplement and not any("designer_parity" in row for row in rows):
+        return []
+    out = ["Designer parity (item 112). Each pair gives the original first and the result second.",
+           "Widths are the minimum, median and maximum across segments and arcs in mm.",
+           "Wide and inner are shares of track length. Wide means at least 0.4 mm.",
+           "Narrower counts nets with a lower median width among named nets with track on both boards.",
+           "The via ratio divides result vias by original vias. Connection counts can differ.",
+           "A dash means the measurement or its denominator is absent."]
+    if supplement:
+        out.append("This offline survey uses the saved boards from this run.")
+    out += ["", "| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |",
+            "|---|---|---|---|---|---|---|---|"]
+
+    def widths(side):
+        values = side["width_mm"]
+        return " / ".join(str(w) for w in values) if values else "-"
+
+    def share(value):
+        return f"{value:.2%}" if value is not None else "-"
+
+    for row in rows:
+        name = row["board"]
+        data = supplement[name]["designer_parity"] if supplement else row.get("designer_parity")
+        if data is None:
+            out.append(f"| {shown(name)} | - | - | - | - | - | - | - |")
+            continue
+        a, b = data["designer"], data["routed"]
+        count = data["narrower_nets"]
+        narrower = f"{count} / {data['common_nets']}" if count is not None else "- / 0"
+        ratio = f"{data['via_ratio']:.3f}" if data["via_ratio"] is not None else "-"
+        out.append(f"| {shown(name)} | {widths(a)} | {widths(b)} | "
+                   f"{share(a['wide_share'])} / {share(b['wide_share'])} | "
+                   f"{share(a['inner_share'])} / {share(b['inner_share'])} | "
+                   f"{narrower} | {a['vias']} / {b['vias']} | {ratio} |")
     return out
 
 
@@ -402,6 +443,16 @@ def load(history=HISTORY):
                 with open(os.path.join(history, name), encoding="utf-8") as f:
                     e = json.load(f)
                 e["_file"] = name
+                # Offline measurements supplement a specific run. Never rewrite the record.
+                path = os.path.join(history, "designer-parity", name)
+                if os.path.isfile(path):
+                    with open(path, encoding="utf-8") as f:
+                        survey = json.load(f)
+                    rows = e["routers"][OURS]
+                    if (survey["commit"] != e["commit"] or set(survey["boards"]) != {r["board"] for r in rows}
+                            or any("designer_parity" in r for r in rows)):
+                        raise ValueError(f"Designer survey does not match {name}")
+                    e["_designer_survey"] = survey["boards"]
                 entries.append(e)
     entries.sort(key=lambda e: e["_file"])  # files are numbered in the order they were recorded
     return entries
@@ -615,6 +666,9 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
                       stage_table(rows, boards, synthetic)):
             if extra:
                 block += [""] + extra
+        survey = parity_table(rows, shown, e.get("_designer_survey") if label == OURS else None)
+        if survey:
+            block += [""] + survey
         previous[label] = (e["label"], rows)
     block.append("")
     return block

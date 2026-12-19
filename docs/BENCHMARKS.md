@@ -9,6 +9,30 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 112, designer comparison (19 December 2026)
+
+The [history](BENCHMARK_HISTORY.md) shows all 29 saved results from `pc/0034` and
+`krt-boards/0027`. The two JSON supplements use the record names in each series'
+`designer-parity` folder. They include SHA-256 hashes of the original board, session
+and routed board. The old records have not changed. The new benchmark writes
+`designer_parity` directly into each HyperRoute result that has a routed board.
+
+To compare one pair, run `python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb`.
+Use two copies of the same board. The tool measures each segment and arc of positive
+length once for the minimum, median and maximum widths. It uses track length for the
+shares on inner layers and at widths of 0.4 mm or more. It compares median widths
+only for named nets with track on both boards. The via ratio is the result count
+divided by the original count. An empty set or a zero denominator gives `null`.
+A measured zero stays zero. Check the connection counts before you compare routes.
+Some original boards have only part of the routing.
+
+To repeat the offline check, use KiCad 10.0.9 Python and the two saved output folders
+from the default run at `80b3995a`. Run the [survey script](../bench/sweeps/2026-12-19_item112-designer-parity/survey.py)
+with the demo folder first and the KRT folder second. It checks each session against
+the item 94 hash, imports it into the saved stripped board and compares the copper
+with the saved result. It also checks the track counts, lengths and via counts against
+the records. Run `python3 tools/bench_history.py report` to update the page.
+
 ## Item 94, escape lanes (19 December 2026)
 
 The [29-board comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
