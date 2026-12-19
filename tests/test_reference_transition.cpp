@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <sstream>
 #include <string>
 
@@ -110,10 +111,86 @@ TEST_CASE("Reference transitions use the local islands and an independent limit"
         REQUIRE(unknown.reference_transitions.size() == 1);
         CHECK(unknown.reference_transitions[0].status == CheckStatus::Unavailable);
         CHECK_FALSE(unknown.reference_transitions[0].nearest_return_um);
+        const bool complete = pcb.stackup.has_stackup && pcb.stackup.copper_layers.size() == 4;
+        CHECK_THAT(unknown.reference_transitions[0].reason, ContainsSubstring(complete ? "probe" : "stackup"));
         CHECK(unknown.check_return_vias != CheckStatus::Pass);
         const auto json = format_reference_transitions_json(unknown);
         CHECK_THAT(json, ContainsSubstring("\"status\":\"unknown\""));
         CHECK_THAT(json, ContainsSubstring("\"to_ref_net\":null"));
+    }
+}
+
+TEST_CASE("Advisory probes stay on the signal and require one reference island", "[reference_transition]") {
+    auto pcb = transition_board(stitch);
+    auto& fill = pcb.zones.back().filled_polygons.front();
+    // A short diagonal reaches a horizontal track inside the via contact radius.
+    // The old horizontal probe started at the via centre, 0.2 mm off the track.
+    pcb.segments.back().end_um = {10200, 10200};
+    auto departure = pcb.segments.back();
+    departure.start_um = {10200, 10200};
+    departure.end_um = {12000, 10200};
+    pcb.segments.push_back(departure);
+
+    SECTION("Copper beside the track cannot establish the reference") {
+        fill.pts_um = {{10500, 9950}, {12000, 9950}, {12000, 10050}, {10500, 10050}};
+        const auto row = inspect(pcb).reference_transitions.at(0);
+        CHECK(row.status == CheckStatus::Unavailable);
+        CHECK_FALSE(row.nearest_return_um);
+        CHECK(row.to_ref_net.empty());
+        CHECK_THAT(row.reason, ContainsSubstring("missing"));
+    }
+    SECTION("Copper under an offset track counts in either direction") {
+        fill.pts_um = {{10500, 10150}, {12000, 10150}, {12000, 10250}, {10500, 10250}};
+        for (int i = 0; i < 2; ++i) {
+            const auto row = inspect(pcb).reference_transitions.at(0);
+            CHECK(row.to_ref_net == "GND");
+            CHECK(row.status == CheckStatus::Fail);
+            std::swap(pcb.segments.back().start_um, pcb.segments.back().end_um);
+        }
+    }
+    SECTION("A through track crosses two isolated fills on one layer") {
+        pcb.segments.pop_back();
+        pcb.segments.back().start_um = {8000, 10000};
+        pcb.segments.back().end_um = {12000, 10000};
+        fill.pts_um = {{8000, 9900}, {9700, 9900}, {9700, 10100}, {8000, 10100}};
+        auto other = fill;
+        for (auto& p : other.pts_um) p.x += 2300;
+        pcb.zones.back().filled_polygons.push_back(other);
+        const auto row = inspect(pcb).reference_transitions.at(0);
+        CHECK(row.status == CheckStatus::Unavailable);
+        CHECK_THAT(row.reason, ContainsSubstring("ambiguous"));
+        CHECK(row.to_ref_net.empty());
+        CHECK_FALSE(row.nearest_return_um);
+    }
+    SECTION("Two tracks reach different nets on the same layer") {
+        fill.pts_um = {{10500, 10150}, {12000, 10150}, {12000, 10250}, {10500, 10250}};
+        auto other = fill;
+        other.net_name = "VCC";
+        for (auto& p : other.pts_um) p.x -= 2500;
+        pcb.zones.back().filled_polygons.push_back(other);
+        auto branch = departure;
+        branch.start_um = {10000, 10000};
+        branch.end_um = {9000, 10300};
+        pcb.segments.push_back(branch);
+        for (int i = 0; i < 2; ++i) {
+            const auto row = inspect(pcb).reference_transitions.at(0);
+            CHECK(row.status == CheckStatus::Unavailable);
+            CHECK_THAT(row.reason, ContainsSubstring("ambiguous"));
+            CHECK_FALSE(row.nearest_return_um);
+            std::reverse(pcb.segments.begin(), pcb.segments.end());
+        }
+    }
+    SECTION("A shared plane cannot hide a second possible reference layer") {
+        for (auto& seg : pcb.segments)
+            if (seg.layer == "B.Cu") seg.layer = "In2.Cu";
+        auto extra = pcb.zones.front();
+        extra.filled_polygons.front().layer = "B.Cu";
+        pcb.zones.push_back(extra);
+        const auto row = inspect(pcb).reference_transitions.at(0);
+        CHECK(row.status == CheckStatus::Unavailable);
+        CHECK_THAT(row.reason, ContainsSubstring("ambiguous"));
+        CHECK(row.from_ref_net == "GND");
+        CHECK(row.to_ref_layer.empty());
     }
 }
 

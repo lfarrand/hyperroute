@@ -640,8 +640,15 @@ The two reference fields give the layer and net on each side.
 - `pass` means the nearest connected return is at or below the limit (default 2.5 mm).
 - `fail` means the return is too far away or the audit found no connected return.
   A missing distance is `null`. It does not mean zero.
-- `unknown` means the stackup or local fill does not identify the reference on each side.
-  Check the stackup, fill the zones and save the board before you repeat the audit.
+- `unknown` means the stackup is incomplete, a probe found no reference fill on
+  one side, or the probes found more than one possible reference. Read the reason.
+  Check the layer order and saved fills. If there are several possible planes or
+  islands, examine each return path.
+
+The advisory checks the via centre and each track segment that touches the barrel.
+It starts at the nearest point on the segment. It checks both directions up to
+the segment ends or the via diameter plus 0.25 mm, with a minimum probe range
+of 0.5 mm. A nearby fill beside the track does not establish the reference.
 
 For one reference net, the distance is to the nearest via or plated pin that connects
 both islands. For different nets, it is to the midpoint of the two pads of a capacitor.

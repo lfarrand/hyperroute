@@ -1678,21 +1678,33 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
     struct RefCopperHit {
         std::string net_name;
         int comp_id = -1;
+        bool ambiguous = false;
     };
 
     auto resolve_ref_at = [&](const std::string& ref_layer, Vec2 pos, double via_size_um,
                               const std::vector<const KiCadSegment*>* sig_segs,
-                              const std::string& sig_layer, bool allow_nearest = true) -> RefCopperHit {
+                              const std::string& sig_layer, bool advisory = false) -> RefCopperHit {
         auto it = ref_polys_by_layer.find(ref_layer);
         if (it == ref_polys_by_layer.end() || it->second.empty()) return {};
         auto hit_for_poly = [&](const KiCadFilledPolygon* poly) -> RefCopperHit {
             auto& g = get_ref_graph(ref_layer, poly->net_name);
             return {poly->net_name, g.poly_comp(poly)};
         };
-        // 1. Direct containment at transition coordinate.
-        for (const KiCadFilledPolygon* poly : it->second) {
-            if (point_in_filled_poly(pos, *poly)) return hit_for_poly(poly);
-        }
+        // The legacy score uses the first hit. The advisory needs agreement
+        // across all probes, including separate islands of the same net.
+        RefCopperHit local;
+        auto sample = [&](Vec2 point) {
+            for (const auto* poly : it->second) {
+                if (!point_in_filled_poly(point, *poly)) continue;
+                const auto hit = hit_for_poly(poly);
+                if (local.comp_id < 0) local = hit;
+                if (!advisory) break;
+                if (local.net_name != hit.net_name || local.comp_id != hit.comp_id)
+                    local.ambiguous = true;
+            }
+        };
+        sample(pos);
+        if (!advisory && local.comp_id >= 0) return local;
         // 2. Probe slightly outside the signal via's antipad along departing signal segments.
         if (sig_segs) {
             const double probe_dist = std::max(500.0, via_size_um + 250.0);
@@ -1704,16 +1716,26 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                     0.5 * (via_size_um + seg->width_um) + 5.0) {
                     continue;
                 }
+                if (advisory) {
+                    // A segment can touch the barrel away from its centre. Start
+                    // on the segment and follow both directions up to its ends.
+                    const Vec2 unit = (seg->end_um - seg->start_um) * (1.0 / slen);
+                    const double at = std::clamp(dot(pos - seg->start_um, unit), 0.0, slen);
+                    if (at > kEpsUm)
+                        sample(seg->start_um + unit * std::max(0.0, at - probe_dist));
+                    if (slen - at > kEpsUm)
+                        sample(seg->start_um + unit * std::min(slen, at + probe_dist));
+                    continue;
+                }
                 const bool from_start = (norm(pos - seg->start_um) <= norm(pos - seg->end_um));
                 const Vec2 away = from_start ? (seg->end_um - seg->start_um) : (seg->start_um - seg->end_um);
                 const double step = std::min(slen, probe_dist);
                 const Vec2 probe = pos + away * (step / slen);
-                for (const KiCadFilledPolygon* poly : it->second) {
-                    if (point_in_filled_poly(probe, *poly)) return hit_for_poly(poly);
-                }
+                sample(probe);
+                if (local.comp_id >= 0) return local;
             }
         }
-        if (!allow_nearest) return {};
+        if (advisory) return local;
         // 3. Nearest filled reference polygon within return-via neighborhood (handles antipads cleanly).
         const double search_limit = std::max(1000.0, options.return_via_max_distance_um);
         double best_d = search_limit;
@@ -1924,41 +1946,32 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         } else if (!known_stackup) {
             row.reason = "The copper stackup is missing or incomplete.";
         } else {
-            auto resolve = [&](const auto& refs, const auto& signal) {
-                std::vector<RefCopperHit> hits;
-                for (const auto& layer : refs)
-                    hits.push_back(resolve_ref_at(layer, pos, size, segs, signal, false));
-                return hits;
-            };
-            const auto before = resolve(from_refs, from);
-            const auto after = resolve(to_refs, to);
-            for (std::size_t i = 0; i < before.size(); ++i) {
-                for (std::size_t j = 0; j < after.size(); ++j) {
-                    if (from_refs[i] == to_refs[j] && before[i].comp_id >= 0 &&
-                        before[i].net_name == after[j].net_name && before[i].comp_id == after[j].comp_id)
-                        return;  // Same continuous plane.
-                }
-            }
-            auto select = [](const auto& refs, const auto& hits, std::string& layer, std::string& name) {
+            auto select = [&](const auto& refs, const auto& signal, std::string& layer, std::string& name) {
                 RefCopperHit selected;
                 if (refs.size() == 1) layer = refs.front();
-                for (std::size_t i = 0; i < hits.size(); ++i) {
-                    if (hits[i].comp_id < 0 || hits[i].net_name.empty()) continue;
-                    if (selected.comp_id >= 0) {
+                for (const auto& ref : refs) {
+                    const auto hit = resolve_ref_at(ref, pos, size, segs, signal, true);
+                    if (hit.ambiguous || (hit.comp_id >= 0 && selected.comp_id >= 0)) {
                         layer.clear();
                         name.clear();
-                        return RefCopperHit{};  // Multiple possible planes.
+                        return RefCopperHit{"", -1, true};
                     }
-                    layer = refs[i];
-                    name = hits[i].net_name;
-                    selected = hits[i];
+                    if (hit.comp_id < 0 || hit.net_name.empty()) continue;
+                    layer = ref;
+                    name = hit.net_name;
+                    selected = hit;
                 }
                 return selected;
             };
-            const auto a = select(from_refs, before, row.from_ref_layer, row.from_ref_net);
-            const auto b = select(to_refs, after, row.to_ref_layer, row.to_ref_net);
-            if (a.comp_id < 0 || b.comp_id < 0) {
-                row.reason = "Reference copper is missing or ambiguous.";
+            const auto a = select(from_refs, from, row.from_ref_layer, row.from_ref_net);
+            const auto b = select(to_refs, to, row.to_ref_layer, row.to_ref_net);
+            if (a.ambiguous || b.ambiguous) {
+                row.reason = "The local reference is ambiguous.";
+            } else if (a.comp_id < 0 || b.comp_id < 0) {
+                row.reason = "Reference copper is missing at the probe points.";
+            } else if (row.from_ref_layer == row.to_ref_layer && a.net_name == b.net_name &&
+                       a.comp_id == b.comp_id) {
+                return;  // Both sides use one continuous plane.
             } else {
                 const bool same_net = a.net_name == b.net_name;
                 if (same_net)

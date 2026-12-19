@@ -2,55 +2,115 @@
 
 ## Saved copper, 19 December 2026
 
-The audit read the eight KiCad 10.0.9 demos and 21 KRT boards at commit
-`154c28aa381d3dbdddc5c6eec5ed0110bb2949ea` on Windows (MinGW GCC 16.2.0).
-It used the saved tracks, vias, pads and fills. It did not change the boards, fill zones
-or run the router. These counts do not verify the output of a new routing run.
+The audit read copies of the eight KiCad demos and 21 KRT boards on Windows.
+It used KiCad 10.0.9 and MinGW GCC 16.2.0. It did not route a board or fill a zone.
 
-The audit reported 1,314 transitions. The nearest connected return was within 2.5 mm
-for 14 transitions and beyond 2.5 mm for 416. For 752 transitions the local reference
-copper was missing or ambiguous. For 132 transitions the stackup was missing or incomplete.
+The audit reported 1,310 transitions. The nearest return was within 2.5 mm for 14
+and beyond 2.5 mm for 438. The other 858 have status `unknown`.
 
-To repeat the check, use the demo paths in `tools/bench.py` and the native board files
-in `bench/corpus/krt`. Read each file with `read_kicad_pcb_file`. Set
-`SiAuditOptions::audit_all_signal_nets_for_ref_and_return` to true and keep the other
-defaults. Call `audit_board_signal_integrity` with no project rules. Count each status
-in `reference_transitions`. The JSON status for unavailable evidence is `unknown`.
+- **Stack** means that the board has no complete copper stackup (132).
+- **Missing** means that at least one side has no reference fill at the probe points
+  (723). Copper can exist elsewhere on this layer.
+- **Ambiguous** means that the probes found more than one possible reference (3).
+  This takes priority over missing fill on the other side.
 
-The via column counts all via objects, including those on reference nets. The other
-columns count transitions between consecutive signal contacts on a via stack or plated
-pin. A shared continuous reference gives no row. A board with no rows has no reported
-transition. This is not a pass for the board. See the [user guide](USER_GUIDE.md#check-the-return-path-at-a-signal-via)
-for the capacitor identification and connection rules.
+The via count includes reference nets. The other columns count changes between
+consecutive signal contacts on a via stack or a plated pin. The audit omits a shared
+continuous reference. Zero rows do not give a board a pass. See the
+[user guide](USER_GUIDE.md#check-the-return-path-at-a-signal-via).
 
-| Suite | Board | Stackup present | Vias | Pass | Fail | Unknown |
-| --- | --- | --- | ---: | ---: | ---: | ---: |
-| demo | ecc83-pp | yes | 0 | 0 | 0 | 0 |
-| demo | interf_u | yes | 84 | 0 | 0 | 81 |
-| demo | pic_programmer | yes | 6 | 0 | 0 | 11 |
-| demo | StickHub | yes | 87 | 8 | 1 | 18 |
-| demo | multichannel_mixer-unrouted | no | 19 | 0 | 0 | 0 |
-| demo | complex_hierarchy | yes | 0 | 0 | 0 | 0 |
-| demo | kit-dev-coldfire-xilinx_5213 | yes | 253 | 2 | 38 | 130 |
-| demo | video | yes | 808 | 4 | 377 | 319 |
-| KRT | cap_chain | no | 0 | 0 | 0 | 0 |
-| KRT | esp_prog | no | 0 | 0 | 0 | 0 |
-| KRT | fb_t2q_fresh | yes | 9 | 0 | 0 | 9 |
-| KRT | fb_t2q_human | yes | 119 | 0 | 0 | 97 |
-| KRT | fb_t2q_pairs | yes | 9 | 0 | 0 | 9 |
-| KRT | fb_t2q_pairs2 | yes | 11 | 0 | 0 | 11 |
-| KRT | flat_hierarchy | yes | 0 | 0 | 0 | 0 |
-| KRT | glasgow_revC | yes | 0 | 0 | 0 | 0 |
-| KRT | haasoscope_pro_max_test | yes | 4 | 0 | 0 | 0 |
-| KRT | lvds_converter_dualclk | yes | 0 | 0 | 0 | 0 |
-| KRT | orangecrab_ext_pll | no | 136 | 0 | 0 | 132 |
-| KRT | qfn_csi_underpad_diff | no | 0 | 0 | 0 | 0 |
-| KRT | qfn_diffpair_escape | no | 0 | 0 | 0 | 0 |
-| KRT | qfn_interior_pads | no | 0 | 0 | 0 | 0 |
-| KRT | qfn_underpad_coupling | no | 0 | 0 | 0 | 0 |
-| KRT | rp2350_fpga_eensy_prePlane | yes | 70 | 0 | 0 | 67 |
-| KRT | sonde_u | yes | 0 | 0 | 0 | 0 |
-| KRT | splitflap_driver | no | 0 | 0 | 0 | 0 |
-| KRT | tigard | no | 0 | 0 | 0 | 0 |
-| KRT | ulx3s | yes | 0 | 0 | 0 | 0 |
-| KRT | watchy | yes | 0 | 0 | 0 | 0 |
+| Suite | Board | Stackup present | Vias | Pass | Fail | Stack | Missing | Ambiguous |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| demo | ecc83-pp | yes | 0 | 0 | 0 | 0 | 0 | 0 |
+| demo | interf_u | yes | 84 | 0 | 0 | 0 | 81 | 0 |
+| demo | pic_programmer | yes | 6 | 0 | 0 | 0 | 11 | 0 |
+| demo | StickHub | yes | 87 | 8 | 1 | 0 | 18 | 0 |
+| demo | multichannel_mixer-unrouted | no | 19 | 0 | 0 | 0 | 0 | 0 |
+| demo | complex_hierarchy | yes | 0 | 0 | 0 | 0 | 0 | 0 |
+| demo | kit-dev-coldfire-xilinx_5213 | yes | 253 | 2 | 45 | 0 | 119 | 3 |
+| demo | video | yes | 808 | 4 | 392 | 0 | 301 | 0 |
+| KRT | cap_chain | no | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | esp_prog | no | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | fb_t2q_fresh | yes | 9 | 0 | 0 | 0 | 9 | 0 |
+| KRT | fb_t2q_human | yes | 119 | 0 | 0 | 0 | 97 | 0 |
+| KRT | fb_t2q_pairs | yes | 9 | 0 | 0 | 0 | 9 | 0 |
+| KRT | fb_t2q_pairs2 | yes | 11 | 0 | 0 | 0 | 11 | 0 |
+| KRT | flat_hierarchy | yes | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | glasgow_revC | yes | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | haasoscope_pro_max_test | yes | 4 | 0 | 0 | 0 | 0 | 0 |
+| KRT | lvds_converter_dualclk | yes | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | orangecrab_ext_pll | no | 136 | 0 | 0 | 132 | 0 | 0 |
+| KRT | qfn_csi_underpad_diff | no | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | qfn_diffpair_escape | no | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | qfn_interior_pads | no | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | qfn_underpad_coupling | no | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | rp2350_fpga_eensy_prePlane | yes | 70 | 0 | 0 | 0 | 67 | 0 |
+| KRT | sonde_u | yes | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | splitflap_driver | no | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | tigard | no | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | ulx3s | yes | 0 | 0 | 0 | 0 | 0 | 0 |
+| KRT | watchy | yes | 0 | 0 | 0 | 0 | 0 | 0 |
+
+## Check against KiCad
+
+The [replay](return_via_check/check.py) reads the saved copper with `pcbnew`.
+It gets the layer order from KiCad and checks the stackup flag. It uses KiCad
+contact tests, the nearest point on each straight segment and the saved filled
+polygon outlines. It does not infer a plane from the nearest patch of copper.
+
+Of 1,256 signal via transitions, the check covered 1,245. It found 404 with
+distinct references, 653 with missing fill, 132 without a stackup and 3 with
+ambiguous references. Both sides of the other 53 used the same filled outline.
+The corrected audit agreed in all 1,245 cases.
+
+The check also compared the local fill on 106 reported plated pins. It did not
+verify the pin contact layers. It excluded 11 transitions with arcs on StickHub
+from the via comparison. The audit converts arcs to chords. One row on
+`rp2350_fpga_eensy_prePlane` is at the midpoint of two U8 pins on
+`/T8F49I2X/PIN.11`. The check could not match it to one barrel.
+
+For the 443 capacitor distances, the check used the reported part, the two pad
+nets and the midpoint of the pads. For the 9 StickHub distances, it used the
+closest barrel on the same net. All distances agreed within 0.000001 mm.
+This checks the coordinates and the limit. It does not independently establish
+all copper connections or exclude a closer connected capacitor.
+
+### Differences from the handoff
+
+At `b17330f2` the audit reported 14 passes, 416 failures and 884 unknowns.
+A probe could start at the via centre and run parallel to a track that touched
+the side of the via. It could also accept the first island or omit a transition
+before it checked all possible references.
+
+- On `video`, the audit reported failures at `/DQ18` (153.797, 121.666) mm and
+  `/TVI1` (190.119, 97.155) mm. At `/DQ18` the old probe hit `+5V` at
+  (152.658, 121.666) mm. The B.Cu track is at Y = 121.285 mm. KiCad shows no
+  In2.Cu fill at the new probe (152.277, 121.285) mm. Both rows are now unknown.
+- On `coldfire`, `/DTIN0` at (130.048, 95.25) mm now has GND on In1.Cu and
+  +3.3V on In2.Cu. The audit reports C112 at 3.812116 mm. In total, 22 vias
+  and two pins changed from unknown to beyond the limit.
+- Six previous unknowns used one shared outline. The audit now omits them.
+  Two omitted changes on `coldfire`, `/xilinx/XIL_D11` and `/xilinx/XIL_D30`,
+  now show ambiguous references. The third ambiguous row is `/xilinx/XIL_D32`.
+
+### Repeat the check
+
+Use PowerShell at the repository root with MinGW GCC and Ninja on the path.
+Set `$out` to an empty folder outside the repository. The
+[reader](return_via_check/saved.cpp) calls the SI audit for all signal nets
+with no project rules. The replay makes temporary copies and checks their
+hashes after use. Compare its output with the [record](return_via_check/results.jsonl).
+Each line gives the board name, input SHA-256, counts and differences.
+
+```powershell
+$bin = "C:/Program Files/KiCad/10.0/bin"
+& "$bin/kicad-cli.exe" version
+& "$bin/python.exe" -c "import pcbnew; print(pcbnew.GetBuildVersion())"
+cmake -S . -B $out -G Ninja -DKR_BUILD_TESTS=OFF -DKR_WERROR=ON
+cmake --build $out --target kr_core --parallel 2
+c++ -std=c++20 -ffp-contract=off -Iinclude "-I$out/generated" docs/return_via_check/saved.cpp "$out/libkr_core.a" -lws2_32 -o "$out/saved.exe"
+& "$bin/python.exe" docs/return_via_check/check.py "$out/saved.exe" "$bin/../share/kicad/demos"
+```
+
+This is a geometry check. It does not validate return current on hardware.
+The comparison of default routes on all 29 boards remains open.
