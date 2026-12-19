@@ -1541,6 +1541,7 @@ struct ThermalSystemCache {
     std::vector<std::uint8_t> in_board;
     CsrMatrix A;
     std::vector<SymEdge> edges;
+    std::vector<double> conduction_diag;
     std::vector<double> g_conv_top;
     std::vector<double> g_conv_bot;
     std::vector<std::uint8_t> dir_mask;
@@ -1552,6 +1553,7 @@ struct ThermalSystemCache {
 bool build_thermal_system(
     const ThermalDcBoard& board,
     const GridSpec& grid,
+    const ThermalDcOptions& opt,
     ThermalSystemCache& out,
     std::string& out_error) {
     const std::size_t n_cells = grid.total_cells();
@@ -1559,9 +1561,21 @@ bool build_thermal_system(
     const int nx = grid.nx;
     const int ny = grid.ny;
 
-    const double h_top = board.materials.effective_film_top();
-    const double h_bot = board.materials.effective_film_bot();
-    if (h_top <= 0.0 && h_bot <= 0.0 && board.fixed_temps.empty()) {
+    if (opt.surface_loss) {
+        const auto& model = *opt.surface_loss;
+        if ((model.orientation != BoardOrientation::Vertical &&
+             model.orientation != BoardOrientation::TopUp &&
+             model.orientation != BoardOrientation::TopDown) ||
+            !is_finite_nonneg(model.emissivity) || model.emissivity > 1.0 ||
+            !is_finite_pos(board.materials.ambient_c + 273.15) ||
+            !is_finite_pos(board.materials.ambient_c + model.initial_rise_c + 273.15)) {
+            out_error = "invalid surface orientation, emissivity or temperature";
+            return false;
+        }
+    }
+    const double h_top = opt.surface_loss ? 0.0 : board.materials.effective_film_top();
+    const double h_bot = opt.surface_loss ? 0.0 : board.materials.effective_film_bot();
+    if (!opt.surface_loss && h_top <= 0.0 && h_bot <= 0.0 && board.fixed_temps.empty()) {
         out_error = "thermal solve requires positive outer-face film coefficient or fixed-temperature boundary";
         return false;
     }
@@ -1698,7 +1712,7 @@ bool build_thermal_system(
         });
     }
 
-    // Outer-face convective film conductance to ambient.
+    // The optional model adds the surface conductance before each linear solve.
     out.g_conv_top.assign(n_cells, 0.0);
     out.g_conv_bot.assign(n_cells, 0.0);
     std::vector<double> diag_shunt(n_cells, 0.0);
@@ -1796,16 +1810,155 @@ bool build_thermal_system(
         out.q_parts_w += hs.power_w;
     }
 
-    // Build CSR matrix once (RHS is built per solve).
+    // Keep the sparsity pattern and the original conduction terms for all rounds.
     std::vector<double> dummy_rhs(n_cells, 0.0);
     out.A = build_spd_csr(n_cells, out.edges, diag_shunt, out.dir_mask, out.dir_theta, dummy_rhs);
+    if (opt.surface_loss) out.conduction_diag = out.A.diag;
     return true;
+}
+
+// Use air properties near 300 K. Evaluate the expansion coefficient at the film
+// temperature. The vertical height is the Y span. Horizontal plates use A/P.
+SurfaceFilm surface_film(const NaturalSurfaceLoss& model, bool top, double length_m,
+                         double ambient_c, double face_c) {
+    constexpr double k = 0.02624;  // W/(m K)
+    constexpr double nu = 15.89e-6;  // m^2/s
+    constexpr double pr = 0.707;
+    constexpr double sigma = 5.670374419e-8;  // W/(m^2 K^4)
+    const double ta = ambient_c + 273.15;
+    const double ts = face_c + 273.15;
+    const double ra = 9.80665 * std::abs(face_c - ambient_c) * length_m * length_m * length_m *
+                      pr / (0.5 * (ts + ta) * nu * nu);
+    double nusselt;
+    if (model.orientation == BoardOrientation::Vertical) {
+        // Churchill and Chu, vertical isothermal plate, full range.
+        const double term = 0.825 + 0.387 * std::pow(ra, 1.0 / 6.0) /
+            std::pow(1.0 + std::pow(0.492 / pr, 9.0 / 16.0), 8.0 / 27.0);
+        nusselt = term * term;
+    } else {
+        // A cold face reverses the stable and unstable positions. Join the
+        // two hot-up branches at their intersection. Use conduction at low Ra.
+        const bool up = top == (model.orientation == BoardOrientation::TopUp);
+        const double fourth_root = std::sqrt(std::sqrt(ra));
+        nusselt = up == (face_c >= ambient_c)
+            ? std::max(0.54 * fourth_root, 0.15 * std::cbrt(ra))
+            : 0.27 * fourth_root;
+        nusselt = std::max(1.0, nusselt);
+    }
+    // Factor T^4 - Ta^4. This also gives the limit at zero rise.
+    return {face_c, k * nusselt / length_m,
+            model.emissivity * sigma * (ts + ta) * (ts * ts + ta * ta)};
+}
+
+bool solve_temperature(const GridSpec& grid, const ThermalSystemCache& cache, const ThermalDcOptions& opt,
+                       const std::vector<double>& rhs, std::vector<double>& theta,
+                       ThermalSolveResult& res) {
+    const PcgResult pcg = solve_pcg(cache.A, rhs, theta, opt, grid);
+    res.pcg_iters = pcg.iters;
+    res.pcg_rel_residual = pcg.rel_residual;
+    res.multigrid_levels = pcg.levels;
+    if (!pcg.converged) {
+        res.error = pcg.cancelled ? "solver canceled" : "thermal PCG solver failed to converge";
+        return false;
+    }
+    return true;
+}
+
+// Update the two boundary diagonals from the original conduction matrix.
+// A single-layer board has both terms on the same row.
+void set_surface_films(ThermalSystemCache& cache, const GridSpec& grid,
+                       const SurfaceLossReport& loss) {
+    const double area = grid.dx_m * grid.dy_m;
+    const auto plane = static_cast<std::size_t>(grid.nx) * grid.ny;
+    const auto last = grid.total_cells() - plane;
+    const auto set_row = [&](std::size_t i) {
+        if (cache.dir_mask[i]) return;
+        const double diag = cache.conduction_diag[i] + cache.g_conv_top[i] + cache.g_conv_bot[i];
+        auto& a = cache.A;
+        a.diag[i] = diag;
+        for (auto j = a.row_ptr[i]; j < a.row_ptr[i + 1]; ++j) {
+            if (a.col_idx[j] == i) {
+                a.values[j] = diag;
+                break;
+            }
+        }
+    };
+    for (std::size_t i = 0; i < plane; ++i) {
+        cache.g_conv_top[i] = area * loss.top.total_w_m2k();
+        cache.g_conv_bot[last + i] = area * loss.bottom.total_w_m2k();
+        set_row(i);
+        if (last != 0) set_row(last + i);
+    }
+}
+
+// Fixed-temperature cells exchange heat with their own reservoir. Exclude
+// them and the exterior cells from both the mean and the surface heat flow.
+double mean_rise(const std::vector<double>& theta, const ThermalSystemCache& cache,
+                 std::size_t first, std::size_t plane) {
+    double sum = 0;
+    std::size_t count = 0;
+    for (auto i = first; i < first + plane; ++i) {
+        if (cache.dir_mask[i]) continue;
+        sum += theta[i];
+        ++count;
+    }
+    return count == 0 ? 0.0 : sum / static_cast<double>(count);
+}
+
+constexpr int kSurfaceRoundLimit = 64;
+constexpr double kSurfaceToleranceC = 1e-6;
+
+bool solve_surface(const GridSpec& grid, ThermalSystemCache& cache, const ThermalDcOptions& opt,
+                   const std::vector<double>& rhs, std::vector<double>& theta,
+                   ThermalSolveResult& res) {
+    const auto& model = *opt.surface_loss;
+    const double ambient = res.assumptions.ambient_c;
+    const double width = grid.dx_m * grid.nx;
+    const double height = grid.dy_m * grid.ny;
+    const auto plane = static_cast<std::size_t>(grid.nx) * grid.ny;
+    auto& loss = res.assumptions.surface_loss.emplace();
+    loss.model = model;
+    loss.length_m = model.orientation == BoardOrientation::Vertical
+        ? height : width * height / (2 * (width + height));
+    double top = model.initial_rise_c;
+    double bottom = top;
+    for (int round = 1; round <= kSurfaceRoundLimit; ++round) {
+        if (opt.cancelled && opt.cancelled()) {
+            res.error = "solver canceled";
+            return false;
+        }
+        loss.rounds = round;
+        loss.top = surface_film(model, true, loss.length_m, ambient, ambient + top);
+        loss.bottom = surface_film(model, false, loss.length_m, ambient, ambient + bottom);
+        if (!is_finite_pos(loss.top.total_w_m2k()) || !is_finite_pos(loss.bottom.total_w_m2k())) {
+            res.error = "invalid surface coefficient";
+            return false;
+        }
+        res.assumptions.film_coeff_top_w_m2k = loss.top.total_w_m2k();
+        res.assumptions.film_coeff_bot_w_m2k = loss.bottom.total_w_m2k();
+        set_surface_films(cache, grid, loss);
+        if (!solve_temperature(grid, cache, opt, rhs, theta, res)) return false;
+        const double next_top = mean_rise(theta, cache, 0, plane);
+        const double next_bottom = mean_rise(theta, cache, theta.size() - plane, plane);
+        if (!is_finite_pos(ambient + next_top + 273.15) ||
+            !is_finite_pos(ambient + next_bottom + 273.15)) {
+            res.error = "invalid absolute surface temperature";
+            return false;
+        }
+        loss.residual_c = std::max(std::abs(next_top - top), std::abs(next_bottom - bottom));
+        if (loss.residual_c <= kSurfaceToleranceC) return true;
+        // Relax the update to keep radiation from causing oscillation.
+        top = 0.5 * (top + next_top);
+        bottom = 0.5 * (bottom + next_bottom);
+    }
+    res.error = "surface loss did not converge in 64 rounds";
+    return false;
 }
 
 ThermalSolveResult solve_thermal_with_cache(
     const ThermalDcBoard& board,
     const GridSpec& grid,
-    const ThermalSystemCache& cache,
+    ThermalSystemCache& cache,
     const ThermalDcOptions& opt,
     const std::vector<double>* extra_cell_power_w,
     std::vector<double>* warm_theta) {
@@ -1862,12 +2015,9 @@ ThermalSolveResult solve_thermal_with_cache(
         if (cache.dir_mask[i] != 0u) theta[i] = cache.dir_theta[i];
     }
 
-    const PcgResult pcg = solve_pcg(cache.A, rhs, theta, opt, grid);
-    res.pcg_iters = pcg.iters;
-    res.pcg_rel_residual = pcg.rel_residual;
-    res.multigrid_levels = pcg.levels;
-    if (!pcg.converged) {
-        res.error = pcg.cancelled ? "solver canceled" : "thermal PCG solver failed to converge";
+    if (opt.surface_loss) {
+        if (!solve_surface(grid, cache, opt, rhs, theta, res)) return res;
+    } else if (!solve_temperature(grid, cache, opt, rhs, theta, res)) {
         return res;
     }
     if (warm_theta != nullptr) {
@@ -1891,6 +2041,10 @@ ThermalSolveResult solve_thermal_with_cache(
                 const std::size_t idx = grid.cell_index(l, ix, iy);
                 const double th = theta[idx];
                 const double tc = t_amb + th;
+                if (opt.surface_loss && tc <= -273.15) {
+                    res.error = "invalid absolute cell temperature";
+                    return res;
+                }
                 if (!std::isfinite(tc)) {
                     res.error = "non-finite cell temperature";
                     return res;
@@ -1933,6 +2087,12 @@ ThermalSolveResult solve_thermal_with_cache(
     res.q_out_w = q_out;
     res.q_conv_top_w = q_conv_top;
     res.q_conv_bot_w = q_conv_bot;
+    if (const auto& loss = res.assumptions.surface_loss) {
+        res.q_rad_top_w = q_conv_top * (loss->top.radiation_w_m2k / loss->top.total_w_m2k());
+        res.q_rad_bot_w = q_conv_bot * (loss->bottom.radiation_w_m2k / loss->bottom.total_w_m2k());
+        res.q_conv_top_w -= res.q_rad_top_w;
+        res.q_conv_bot_w -= res.q_rad_bot_w;
+    }
     res.q_dirichlet_w = q_dir;
     res.energy_balance_rel_err = std::abs(q_in - q_out) / std::max(std::abs(q_in), 1e-12);
     if (!std::isfinite(res.energy_balance_rel_err)) {
@@ -2334,7 +2494,7 @@ ThermalSolveResult solve_thermal_steady(
         return res;
     }
     ThermalSystemCache cache;
-    if (!build_thermal_system(board, grid, cache, err)) {
+    if (!build_thermal_system(board, grid, opt, cache, err)) {
         ThermalSolveResult res;
         res.disclaimer = kThermalDcDisclaimer;
         res.assumptions = make_assumptions(board, grid);
@@ -2834,7 +2994,7 @@ ThermalDcReport solve_coupled_thermal_dc(
     rep.assumptions = make_assumptions(board, grid);
 
     ThermalSystemCache thermal_cache;
-    if (!build_thermal_system(board, grid, thermal_cache, err)) {
+    if (!build_thermal_system(board, grid, opt, thermal_cache, err)) {
         rep.error = err;
         return rep;
     }
@@ -2909,6 +3069,13 @@ ThermalDcReport solve_coupled_thermal_dc(
     }
     if (rep.error.empty() && rep.final_coupling_delta_c > opt.coupling_tol_c)
         rep.error = "coupled solver reached the iteration limit";
+    if (last_th.assumptions.surface_loss) {
+        rep.assumptions = last_th.assumptions;
+        std::erase_if(rep.materials, [](const MaterialConstantRef& m) {
+            return m.name == "surface_convection_film_coeff_top" ||
+                   m.name == "surface_convection_film_coeff_bottom";
+        });
+    }
     rep.q_parts_w = thermal_cache.q_parts_w;
     rep.q_joule_w = q_joule;
     rep.q_in_w = last_th.q_in_w;
@@ -3046,6 +3213,25 @@ ThermalDcReport solve_coupled_thermal_dc(
 // Locale-independent JSON report serialization
 // ---------------------------------------------------------------------------
 
+std::string SurfaceLossReport::to_json() const {
+    const char* orientation = model.orientation == BoardOrientation::Vertical ? "vertical" :
+                              model.orientation == BoardOrientation::TopUp ? "top_up" : "top_down";
+    const auto face = [](const SurfaceFilm& film) {
+        return "{\"temperature_c\":" + json_num(film.temperature_c) +
+               ",\"convection_w_m2k\":" + json_num(film.convection_w_m2k) +
+               ",\"radiation_w_m2k\":" + json_num(film.radiation_w_m2k) + "}";
+    };
+    return "{\"model\":\"natural_convection_and_radiation\",\"orientation\":" + json_escape(orientation) +
+           ",\"emissivity\":" + json_num(model.emissivity) +
+           ",\"initial_rise_c\":" + json_num(model.initial_rise_c) +
+           ",\"length_m\":" + json_num(length_m) +
+           ",\"rounds\":" + std::to_string(rounds) +
+           ",\"round_limit\":" + std::to_string(kSurfaceRoundLimit) +
+           ",\"tolerance_c\":" + json_num(kSurfaceToleranceC) +
+           ",\"residual_c\":" + json_num(residual_c) +
+           ",\"top\":" + face(top) + ",\"bottom\":" + face(bottom) + "}";
+}
+
 std::string ThermalDcReport::to_json() const {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -3058,7 +3244,11 @@ std::string ThermalDcReport::to_json() const {
     // Assumptions
     o << "  \"assumptions\": {\n";
     o << "    \"disclaimer\": " << json_escape(assumptions.disclaimer.empty() ? kThermalDcDisclaimer : assumptions.disclaimer) << ",\n";
-    o << "    \"film_coeff_w_m2k\": " << json_num(assumptions.film_coeff_w_m2k) << ",\n";
+    if (assumptions.surface_loss) {
+        o << "    \"surface_loss\": " << assumptions.surface_loss->to_json() << ",\n";
+    } else {
+        o << "    \"film_coeff_w_m2k\": " << json_num(assumptions.film_coeff_w_m2k) << ",\n";
+    }
     o << "    \"film_coeff_top_w_m2k\": " << json_num(assumptions.film_coeff_top_w_m2k) << ",\n";
     o << "    \"film_coeff_bot_w_m2k\": " << json_num(assumptions.film_coeff_bot_w_m2k) << ",\n";
     o << "    \"ambient_c\": " << json_num(assumptions.ambient_c) << ",\n";
@@ -3119,6 +3309,10 @@ std::string ThermalDcReport::to_json() const {
     o << "    \"q_out_w\": " << json_num(q_out_w) << ",\n";
     o << "    \"q_conv_top_w\": " << json_num(thermal_result.q_conv_top_w) << ",\n";
     o << "    \"q_conv_bot_w\": " << json_num(thermal_result.q_conv_bot_w) << ",\n";
+    if (assumptions.surface_loss) {
+        o << "    \"q_rad_top_w\": " << json_num(thermal_result.q_rad_top_w) << ",\n";
+        o << "    \"q_rad_bot_w\": " << json_num(thermal_result.q_rad_bot_w) << ",\n";
+    }
     o << "    \"q_dirichlet_w\": " << json_num(thermal_result.q_dirichlet_w) << ",\n";
     o << "    \"rel_err\": " << json_num(energy_balance_rel_err) << "\n";
     o << "  },\n";

@@ -2536,7 +2536,11 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
        << (result.assumptions.temperatures_are_simulated ? "true" : "false") << ",";
     os << "\"copper_thickness_source\":\"" << json_escape(result.assumptions.copper_thickness_source) << "\",";
     os << "\"ambient_c\":" << fmt_num(result.assumptions.ambient_c, 2) << ",";
-    os << "\"film_coeff_w_m2k\":" << fmt_num(result.assumptions.film_coeff_w_m2k, 2) << ",";
+    if (const auto& loss = result.final_thermal_dc.assumptions.surface_loss) {
+        os << "\"surface_loss\":" << loss->to_json() << ",";
+    } else {
+        os << "\"film_coeff_w_m2k\":" << fmt_num(result.assumptions.film_coeff_w_m2k, 2) << ",";
+    }
     os << "\"placement_film_coeff_w_m2k\":"
        << fmt_num(result.assumptions.placement_film_coeff_w_m2k, 2) << ",";
     os << "\"airflow\":\"" << json_escape(result.assumptions.airflow) << "\",";

@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1171,7 +1171,7 @@ item's work can be done on a cloud machine.
 | 150 | Thermal verification cases, independent trace comparison and routed-demo resources | CI, VM, PC | tests, thermal_dc, bench, docs | 45 | open |
 | 151 | Sub-layers through thick dielectric in the thermal solver | CI, VM | thermal_dc, tests | 45, 150 | open |
 | 152 | Junction and case nodes from θJC and θJB, with heat entering through the pads | CI, VM | thermal_dc, thermal_placement, place_route_loop, part_data, tests | 43, 45, 48 | open |
-| 153 | Surface loss that depends on temperature: natural convection by orientation, and radiation | CI, VM | thermal_dc, place_route_loop, tests | 45 | open |
+| 153 | Surface loss that depends on temperature: natural convection by orientation, and radiation | CI, VM | thermal_dc, place_route_loop, tests | 45 | in progress |
 | 154 | Forced air: flow speed and direction, and air warmed by the parts upstream | CI, VM | thermal_dc, thermal_placement, placer, tests | 48, 153 | open |
 | 155 | Thermal validation against published measured boards and JEDEC package boards | CI, VM | tests, new fixtures, thermal_dc report, docs | 45, 152, 153 | open |
 | 156 | Where each part's heat goes, and thermal what-if edits | CI, VM | thermal_dc, place_route_loop, report, tests | 45, 49 | open |
@@ -1360,7 +1360,7 @@ flowchart LR
     i150["150 Thermal verification cases"]
     i151["151 Sub-layers through thick dielectric"]
     i152["152 Junction and case nodes from the stored part data"]
-    i153["153 Surface loss that depends on temperature"]
+    i153["153 Surface loss that depends on temperature (in progress)"]
     i154["154 Forced air"]
     i155["155 Validation against published measured boards"]
     i156["156 Heat paths per part and thermal what-ifs"]
@@ -9311,7 +9311,17 @@ no result is stated as a pass against a part's rated limit.
 
 ### 153. Surface loss that depends on temperature: natural convection by orientation, and radiation
 
-**Status:** open
+**Status:** in progress
+
+**19 December 2026.** The [optional surface model](ARCHITECTURE.md#heat-loss-from-the-two-outer-faces)
+uses a separate mean temperature for each face. The offline 100 mm square plate gives a
+10.07 K rise at 2 W when vertical. The default fixed film gives 10.00 K. The calculated
+radiation coefficient at 60 °C into 25 °C is 6.44 W/(m²·K) at an emissivity of 0.9.
+The tests check the equations, convergence and heat balance. All temperatures are simulated.
+
+**Still open.** Compare the two models on the same copper and loads from item 49.
+Use multichannel_mixer in `missing` mode and a power board with independently known currents.
+The repository has no matching pair of saved inputs for this check. Keep the fixed default.
 
 **Why.** The solver takes one fixed film coefficient per face, 10 W/(m²·K) by default (`include/kr/thermal_dc.hpp:79-81`). The loss from a real board grows with its temperature and depends on which way the board faces, and radiation alone is 6.44 W/(m²·K) at 60 °C into 25 °C for an emissivity of 0.9. So one number cannot tell a vertical board from a horizontal one or a hot board from a cool one, and how pessimistic 10 is depends on the rise. FYTA evaluates the published correlations at each face's temperature, adds linearised radiation, and repeats until the temperatures stop moving ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 6).
 
