@@ -13,7 +13,10 @@
 #include <string>
 #include <vector>
 
+#include "kr/board.hpp"
 #include "kr/board_audit.hpp"
+#include "kr/routing_plan.hpp"
+#include "kr/teardrops.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -2453,5 +2456,149 @@ TEST_CASE("board_audit: PR #216 round-4 review regressions cover all 19 findings
         CHECK_THAT(json, ContainsSubstring("\"orphan_stubs\":1234"));
         CHECK(json.find("12,345") == std::string::npos);
         CHECK(json.find("1,234") == std::string::npos);
+    }
+}
+
+// Item 142 records what the checks can distinguish. When a check gains the
+// missing measurement, replace the equality with the expected finding.
+TEST_CASE("board_audit: limits of the electrical and manufacturing checks", "[board_audit][item142]") {
+    SECTION("A routing plan accepts a preset tier but cannot carry a service revision in that field") {
+        const auto preset = parse_routing_plan_json(R"({
+            "schema_version": 1, "fab_tier": "advanced",
+            "stages": [{"id": "check", "stage": "verify"}]})");
+        REQUIRE(preset.ok);
+        CHECK(preset.plan.fab_tier == FabTier::Advanced);
+        const auto service = parse_routing_plan_json(R"({
+            "schema_version": 1, "fab_tier": {"name": "advanced", "revision": 2},
+            "stages": [{"id": "check", "stage": "verify"}]})");
+        REQUIRE_FALSE(service.ok);
+        REQUIRE(service.errors.size() == 1);
+        CHECK(service.errors.front().path == "fab_tier");
+    }
+
+    SECTION("A physical stub limit needs a layer thickness") {
+        Board b;
+        b.layers = {{"F.Cu", false}, {"In1.Cu", false}, {"In2.Cu", false}, {"B.Cu", false}};
+        b.nets.resize(1);
+        b.nets[0].name = "CLK";
+        b.vias.push_back({"TH", 600, 300, 0, 3});
+        b.fixed_vias.push_back({0, 0, {5000, 5000}});
+        b.fixed_wires = {{0, 0, 200, {{1000, 5000}, {5000, 5000}}},
+                         {0, 1, 200, {{5000, 5000}, {9000, 5000}}}};
+        b.via_span_rules.max_stub_um = 350;
+        // Two unused steps. Without a thickness the check gives no warning.
+        CHECK(validate_via_span_rules(b).empty());
+        b.via_span_rules.dielectric_thickness_um = 200;
+        const auto issues = validate_via_span_rules(b);
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().code == "stub_length");
+        b.via_span_rules.dielectric_thickness_um = 175;
+        CHECK(validate_via_span_rules(b).empty());
+    }
+
+    SECTION("The drill check does not distinguish two ring widths") {
+        for (double ring_mm : {0.05, 0.15}) {
+            MiniPcbBuilder bb;
+            bb.add_via(5, 5, 0.3 + 2 * ring_mm, 0.3, "F.Cu", "B.Cu", "GND");
+            const auto pcb = read_kicad_pcb(bb.build());
+            REQUIRE(pcb.vias.size() == 1);
+            const auto& via = pcb.vias.front();
+            REQUIRE((via.size_um - via.drill_um) / 2 == Approx(1000 * ring_mm));
+            const auto drills = audit_fab_drills(pcb);
+            REQUIRE(drills.via_drills_checked == 1);
+            CHECK(drills.passed());
+            FabDrillAuditOptions limits;
+            limits.min_drill_um = 350;
+            CHECK_FALSE(audit_fab_drills(pcb, limits).passed());
+        }
+    }
+
+    SECTION("The board report does not distinguish single-ended parallel runs or surface gaps") {
+        const auto report = [](double gap_mm, double overlap_mm) {
+            MiniPcbBuilder bb;
+            bb.add_rect_zone("In1.Cu", "GND", 0, 0, 50, 30);
+            const auto trace = [&](const std::string& net, double x, double y) {
+                bb.add_smd_pad_fp(net + "1", x, y, 0.2, 0.2, "F.Cu", net);
+                bb.add_smd_pad_fp(net + "2", x + 20, y, 0.2, 0.2, "F.Cu", net);
+                bb.add_seg(x, y, x + 20, y, 0.2, "F.Cu", net);
+            };
+            trace("CLK", 5, 10);
+            trace("HV", 25 - overlap_mm, 10.2 + gap_mm);
+            const auto pcb = read_kicad_pcb(bb.build());
+            REQUIRE(pcb.segments.size() == 2);
+            const auto& a = pcb.segments[0];
+            const auto& b = pcb.segments[1];
+            REQUIRE(b.start_um.y - a.start_um.y - (a.width_um + b.width_um) / 2 == Approx(1000 * gap_mm));
+            REQUIRE(a.end_um.x - b.start_um.x == Approx(1000 * overlap_mm));
+            BoardAuditOptions opt;
+            opt.si.audit_all_signal_nets_for_ref_and_return = true;
+            const auto audit = audit_board(pcb, nullptr, opt);
+            REQUIRE(audit.si.audited_net_count == 2);
+            REQUIRE(audit.si.check_reference_planes == CheckStatus::Pass);
+            return format_board_audit_json(audit);
+        };
+        const auto close = report(0.3, 20);
+        CHECK(close == report(3, 20));
+        CHECK(close == report(0.3, 2));
+    }
+
+    SECTION("The supply distance does not include the return path") {
+        for (double return_y : {8.0, 18.0}) {
+            MiniPcbBuilder bb;
+            bb.num_layers = 2;
+            bb.footprints.push_back(R"(
+                (footprint "Test:IC" (layer "F.Cu") (at 5 5) (property "Reference" "U1")
+                    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "+3V3"))
+                    (pad "2" smd rect (at 0 2) (size 1 1) (layers "F.Cu") (net "GND")))
+                (footprint "Test:Cap" (layer "F.Cu") (at 11 5) (property "Reference" "C1")
+                    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "+3V3"))
+                    (pad "2" smd rect (at 0 2) (size 1 1) (layers "F.Cu") (net "GND")))
+            )");
+            bb.add_seg(5, 5, 11, 5, 0.2, "F.Cu", "+3V3");
+            bb.add_seg(5, 7, 5, return_y, 0.2, "F.Cu", "GND");
+            bb.add_seg(5, return_y, 11, return_y, 0.2, "F.Cu", "GND");
+            bb.add_seg(11, return_y, 11, 7, 0.2, "F.Cu", "GND");
+            const auto pcb = read_kicad_pcb(bb.build());
+            double ground_um = 0;
+            for (const auto* seg : pcb.segments_on_net("GND")) ground_um += seg->length_um();
+            REQUIRE(ground_um == Approx(return_y == 8 ? 8000 : 28000));
+            DecouplingAuditOptions opt;
+            opt.min_ic_pins = 2;
+            opt.max_routed_distance_mm = 5;
+            const auto audit = audit_decoupling_proximity(pcb, opt);
+            REQUIRE(audit.findings.size() == 1);
+            const auto& finding = audit.findings.front();
+            REQUIRE(finding.distance_basis == "routed_copper");
+            REQUIRE(finding.routed_distance_um.has_value());
+            CHECK(*finding.routed_distance_um == Approx(6000));
+            opt.max_routed_distance_mm = 7;
+            CHECK(audit_decoupling_proximity(pcb, opt).coupled_ic_supply_pins == 1);
+        }
+    }
+
+    SECTION("The board report does not distinguish copper imbalance or a gap in a via fence") {
+        const auto report = [](double bottom_width, double middle_x) {
+            MiniPcbBuilder bb;
+            bb.num_layers = 2;
+            bb.graphics.push_back("(gr_rect (start 0 0) (end 24 14) (layer \"Edge.Cuts\"))\n");
+            bb.add_rect_zone("F.Cu", "GND", 2, 2, 22, 12);
+            bb.add_rect_zone("B.Cu", "GND", 2, 2, 2 + bottom_width, 12);
+            for (double x : {3.0, middle_x, 11.0})
+                bb.add_via(x, 3, 0.6, 0.3, "F.Cu", "B.Cu", "GND");
+            const auto pcb = read_kicad_pcb(bb.build());
+            REQUIRE(pcb.zones.size() == 2);
+            REQUIRE(pcb.zones[1].filled_polygons.size() == 1);
+            const auto& points = pcb.zones[1].filled_polygons[0].pts_um;
+            REQUIRE(points.size() >= 4);
+            REQUIRE(points[1].x - points[0].x == Approx(bottom_width * 1000));
+            REQUIRE(pcb.vias.size() == 3);
+            REQUIRE(pcb.vias[2].position_um.x - pcb.vias[1].position_um.x == Approx((11 - middle_x) * 1000));
+            const auto audit = audit_board(pcb);
+            REQUIRE(audit.hygiene.counts.dangling_vias == 0);
+            return format_board_audit_json(audit);
+        };
+        const auto balanced = report(20, 7);
+        CHECK(balanced == report(10, 7));
+        CHECK(balanced == report(20, 4));
     }
 }
