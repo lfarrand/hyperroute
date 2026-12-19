@@ -19,6 +19,7 @@
 #include "kr/sexpr.hpp"
 #include "kr/ses_reader.hpp"
 #include "route_checks.hpp"
+#include "strict_json.hpp"
 #include "kr/version.hpp"
 
 using namespace kr;
@@ -2110,4 +2111,120 @@ TEST_CASE("what-if: keep excluded pads as obstacles and count only newly skipped
     CHECK(result.connections_routed == 1);
     CHECK(krtest::copper_connected(board, result, keep));
     CHECK(verify_routes(board, result, options).empty());
+
+    // This direct line would cross the excluded pad C on its former net.
+    auto invalid = result;
+    invalid.nets.at(keep).wires.push_back({0, 250, {{2000, 2000}, {18000, 2000}}});
+    CHECK_FALSE(verify_routes(board, invalid, options).empty());
+}
+
+TEST_CASE("what-if: compare a blocked optional net and a layer change", "[cli][item121]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 7000, 2000},
+               {"SMD1", "C", 2000, 5000}, {"SMD1", "D", 15000, 5000},
+               {"SMD1", "E", 2000, 8000}, {"SMD1", "F", 7000, 8000, "back"}};
+    s.nets = {{"keep", {"A-1", "B-1"}}, {"blocked", {"C-1", "D-1"}}, {"change", {"E-1", "F-1"}}};
+    for (const auto* layer : {"F.Cu", "B.Cu"})
+        s.extra_structure += std::string("    (keepout \"\" (polygon ") + layer +
+                             " 0 9000 -100 11000 -100 11000 10100 9000 10100))\n";
+    const auto original = krtest::make_dsn(s);
+    const auto input = d.file("test.dsn", original);
+    const std::string native = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Test:A" (layer "F.Cu") (at 2 2) (property "Reference" "A") (property "DNP" "no"))
+      (footprint "Test:D" (layer "F.Cu") (at 15 5) (property "Reference" "D") (attr smd dnp))
+      (footprint "Test:F" (layer "B.Cu") (at 7 8) (property "Reference" "F") (property "DNP" "yes"))))pcb";
+    const auto pcb = d.file("test.kicad_pcb", native);
+    const auto report = d.at("compare.json");
+    std::string text;
+    SECTION("explicit references to stdout") {
+        auto run = cli({"--input", input, "--without-parts", "F,D,D"});
+        INFO(run.err);
+        REQUIRE(run.code == kExitOk);
+        text = run.out;
+        CHECK_FALSE(fs::exists(report));
+    }
+    SECTION("DNP attribute and property to a file") {
+        auto run = cli({"--without-dnp", "--pcb-in", pcb, "--input", input, "--report", report});
+        INFO(run.err);
+        REQUIRE(run.code == kExitOk);
+        CHECK(run.out.empty());
+        text = read_file(report);
+    }
+    SECTION("the union counts each part once") {
+        auto run = cli({"--input", input, "--without-parts", "D", "--pcb-in", pcb, "--without-dnp"});
+        INFO(run.err);
+        REQUIRE(run.code == kExitOk);
+        text = run.out;
+    }
+    detail::JsonValue doc;
+    std::string why;
+    INFO(text);
+    REQUIRE(detail::StrictJsonParser(text).parse(doc, why));
+    const auto& obj = doc.obj_val;
+    CHECK(obj.at("mode").str_val == "what-if");
+    const auto& refs = obj.at("excluded_parts").arr_val;
+    REQUIRE(refs.size() == 2);
+    CHECK(refs[0].str_val == "D");
+    CHECK(refs[1].str_val == "F");
+    CHECK(obj.at("nets_skipped_single_pad").num_val == 2);
+    const auto number = [&](const char* run, const char* key) {
+        const auto& value = obj.at(run).obj_val.at(key);
+        REQUIRE(value.kind == detail::JsonValue::Kind::Number);
+        return value.num_val;
+    };
+    CHECK(number("before", "connections") == 3);
+    CHECK(number("before", "opens") == 1);
+    CHECK(number("after", "connections") == 1);
+    CHECK(number("after", "opens") == 0);
+    CHECK(number("delta", "vias") == -1);
+    CHECK(number("delta", "length_mm") < 0);
+    for (const auto* key : {"connections", "connections_routed", "opens", "vias", "length_mm", "seconds"})
+        CHECK(number("delta", key) == number("after", key) - number("before", key));
+
+    CHECK(read_file(input) == original);
+    CHECK(read_file(pcb) == native);
+    for (const auto& entry : fs::directory_iterator(d.path)) {
+        const auto path = entry.path().string();
+        CHECK((path == input || path == pcb || path == report));
+    }
+}
+
+TEST_CASE("what-if: refuse board writes, other actions and invalid exclusions", "[cli][item121]") {
+    TempDir d;
+    const auto input = d.file("a.dsn", good_dsn());
+    const auto pcb = d.file("a.kicad_pcb", native_board);
+    const auto list = d.file("parts.json", "R1\n");
+    const auto session = d.at("a.ses");
+    const auto report = d.at("out.json");
+    CHECK(cli({"--input", input, "--without-dnp"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts", "R1,unknown"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts", "R1", "--report", pcb}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts", "@" + list, "--report", list}).code == kExitUsage);
+    CHECK(cli({"--output", session, "--input", input, "--without-parts", "R1"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts", "R1", "--pcb-out", pcb}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--audit-board", "--without-dnp", "--report", report}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--input", input, "--without-parts", "R1"}).code == kExitUsage);
+    CHECK_FALSE(fs::exists(session));
+    CHECK_FALSE(fs::exists(report));
+    CHECK(read_file(pcb) == native_board);
+    CHECK(read_file(list) == "R1\n");
+    CHECK(read_file(input) == good_dsn());
+}
+
+TEST_CASE("what-if: an excluded pair leaves no route and an off-board pin does not count", "[cli][item121]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 7000, 2000},
+               {"SMD1", "C", 2000, 5000}, {"SMD1", "D", 25000, 5000}};
+    s.nets = {{"pair", {"A-1", "B-1"}}, {"edge", {"C-1", "D-1"}}};
+    const auto input = d.file("edge.dsn", krtest::make_dsn(s));
+    const auto list = d.file("refs.txt", "A\nB\nC\n");
+    auto run = cli({"--without-parts", "@" + list, "--input", input, "--threads", "1"});
+    INFO(run.err);
+    REQUIRE(run.code == kExitOk);
+    CHECK_THAT(run.out, ContainsSubstring(R"("nets_skipped_single_pad": 1)"));
+    CHECK_THAT(run.out, ContainsSubstring(R"("after": {"connections": 0, "connections_routed": 0, "opens": 0)"));
 }

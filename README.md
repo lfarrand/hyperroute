@@ -148,7 +148,14 @@ After moving J1, export the updated board with its existing wiring and run
 tracks are kept and the connections they make count as routed; see the options `--incremental`,
 `--only-nets`, `--only-parts`, `--reroute-nets` and `--drop-dangling` below.
 
-For DSN routing, `--output` must be a `.ses` file. Neither it nor `--report` may
+To compare two routes without a session, use
+`hyperroute --input board.dsn --without-parts U3,R7 --report compare.json`.
+For DNP parts, use `--without-dnp --pcb-in board.kicad_pcb`. You can combine the two lists.
+The first run uses all terminals. The second keeps the excluded pads as obstacles.
+The report gives the second result minus the first. A decrease in opens can include
+connections that you removed. See the connection totals in both runs.
+
+For a DSN route that writes a session, `--output` must be a `.ses` file. Neither it nor `--report` may
 name the input (symlinks and other path aliases included). The session is written to a freshly
 created, uniquely named temporary file and renamed into place only when complete; if that
 rename fails, any existing output is left untouched. Numeric options must be finite and in range.
@@ -411,6 +418,8 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--pass-rollback` | off | Plan item 87. Opt-in mid-negotiation bad-pass explosion rollback: tracks the best negotiation pass snapshot and cleanly rolls back `states` and occupancy maps if a pass triggers a severe conflict or unrouted explosion after pass 2, while retaining accumulated history penalties so the next pass diverges around the bottleneck. |
 | `--incremental`, `--no-incremental` | on when the DSN has wiring | Incremental routing. Existing copper (the DSN's `wiring`: the tracks and vias already on the board) joins the pads it touches, by exact geometry: those connections count as routed (`connections_existing` in the report), only the missing ones are routed, and a new connection may end anywhere on existing copper of its net. Existing copper is never moved. `--no-incremental` routes every connection again, with existing copper only as an obstacle (the behaviour of 0.1). Existing copper that breaks a clearance rule is kept and listed in the report (`existing_violations`). |
 | `--only-nets LIST` | all nets | Route only these nets: comma-separated, repeatable, or `@FILE` with one name per line. The other nets keep their copper and are not touched (`nets_not_selected` in the report). |
+| `--without-parts REFS` | | Compare routes with and without these terminals. Use exact references separated by commas or `@FILE` with one reference per line. Repeat as necessary. Write only JSON to stdout or `--report FILE.json`. |
+| `--without-dnp` | | Exclude the parts marked DNP in `--pcb-in FILE.kicad_pcb` from the second run. Use the DSN from that board. Do not specify `--output` or `--pcb-out`. |
 | `--only-parts REFS` | | Route only the nets with a pad on these parts (comma-separated, repeatable, or `@FILE`), e.g. the part just moved. Combines with `--only-nets`. |
 | `--reroute-nets LIST` | | Remove these nets' existing copper and route them afresh (comma-separated, repeatable, or `@FILE`). They are routed even when `--only-nets` or `--only-parts` leave them out. |
 | `--drop-dangling` | | Remove existing copper of the nets being routed that no longer reaches a pad, such as the tracks a moved part leaves behind: back from each loose end to the first junction (a pad, a pour of the net, or copper joining two or more others), and copper islands. The session leaves it out; the report lists it per net (`removed_copper`). |
