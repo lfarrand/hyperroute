@@ -1662,6 +1662,41 @@ def verify_lossless_roundtrip(raw: str, native: dict[str, Any]) -> tuple[dict[st
 # Production C++ `src/kicad_pcb.cpp` cross-check via `kr_tests "[.kicad_pcb_dump]"`
 # ---------------------------------------------------------------------------
 
+# KiCad exports CUST 0 (0.0001 inch). Keep signed coordinates in integer
+# nanometres until the comparison. The IPC Y axis points up.
+IPC_STEP_NM = 2540
+
+
+@dataclass(frozen=True)
+class IpcPad:
+    ref: str
+    pin: str
+    x_nm: int
+    y_nm: int
+
+
+def parse_ipcd356(text: str) -> list[IpcPad]:
+    """Read KiCad's fixed columns. Keep unnamed and repeated pads."""
+    records = text.splitlines()
+    if [r.split() for r in records if r.startswith("P  UNITS")] != [["P", "UNITS", "CUST", "0"]]:
+        raise ValueError("Expected one IPC-D-356 CUST 0 units record")
+    if not records or records[-1].strip() != "999":
+        raise ValueError("Missing IPC-D-356 end record")
+    pads = []
+    for number, line in enumerate(records[:-1], 1):
+        if line.startswith(("P ", "C ")):
+            continue
+        if (line[:3] not in ("317", "327", "367")
+                or not re.fullmatch(r"A[0-9]{2}X[+-][0-9]{6}Y[+-][0-9]{6}", line[38:57])):
+            raise ValueError(f"Invalid IPC-D-356 record at line {number}")
+        ref = line[20:26].rstrip()
+        if ref == "VIA" and line[26:32] == "     M" and line.startswith("317"):
+            continue
+        pads.append(IpcPad(ref, line[27:31].rstrip(), int(line[42:49]) * IPC_STEP_NM,
+                           -int(line[50:57]) * IPC_STEP_NM))
+    return pads
+
+
 def cross_check_cpp_parser(
     kr_tests_exe: str,
     pcb_path: str,

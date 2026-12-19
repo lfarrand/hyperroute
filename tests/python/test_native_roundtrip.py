@@ -293,6 +293,27 @@ def _make_kicad10_dsn():
     )
 
 
+class IpcPadTests(unittest.TestCase):
+    def test_fixed_columns_signed_axes_and_holes(self):
+        # A back pad, a plated slot, an unnumbered hole and a via.
+        text = (
+            "P  UNITS CUST 0\n"
+            "327GND              C2    -1          A02X+006898Y-006693X0220Y0244R090 S1\n"
+            "317GND              J1    -2    D0394PA00X-003937Y+006906X0669Y1300R270 S0\n"
+            "367N/C              USB1       MD0236UA00X+002126Y+001378X0236Y0000R090 S0\n"
+            "317GND              VIA        MD0059PA00X+049109Y-026706X0098Y0000R000 S3\n"
+            "999\n"
+        )
+        self.assertEqual(nrc.parse_ipcd356(text), [
+            nrc.IpcPad("C2", "1", 6898 * 2540, 6693 * 2540),
+            nrc.IpcPad("J1", "2", -3937 * 2540, -6906 * 2540),
+            nrc.IpcPad("USB1", "", 2126 * 2540, -1378 * 2540),
+        ])
+        for bad in (text.replace("CUST 0", "CUST 1"), text[:-4], text.replace("X+", "X ")):
+            with self.assertRaises(ValueError):
+                nrc.parse_ipcd356(bad)
+
+
 class ZeroSwigTests(unittest.TestCase):
     def test_tool_has_zero_pcbnew_imports(self):
         src_path = os.path.join(TOOLS, "native_roundtrip_check.py")
