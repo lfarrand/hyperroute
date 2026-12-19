@@ -82,10 +82,18 @@ in KiCad. Use the editor or an incremental DSN for a board whose tracks you want
 
 **The IPC plugin** supports KiCad 9 and 10. Copy `hyperroute_ipc` from the plugin
 archive to the version's `plugins` directory, for example
-`Documents\KiCad\10.0\plugins` on Windows. For a source build, copy
-`kicad_plugin/hyperroute_ipc`, put the binary in its `bin/` folder and copy
-`kicad_roundtrip.py`, `kicad_noswig.py`, `session_copper.py`, `connectivity_score.py`,
-`connectivity_diff.py` and `board_fact_verify.py` from `tools/` into the plugin folder.
+`Documents\KiCad\10.0\plugins` on Windows.
+
+For a source build, copy `kicad_plugin/hyperroute_ipc` to the plugins directory.
+Put the `hyperroute` binary in the `bin/` folder of the copy.
+Copy these six files into the `hyperroute_ipc` folder.
+
+- `tools/kicad_roundtrip.py`
+- `tools/kicad_noswig.py`
+- `tools/session_copper.py`
+- `tools/connectivity_score.py`
+- `tools/connectivity_diff.py`
+- `tools/board_fact_verify.py`
 
 Enable **Preferences > Plugins > Enable KiCad API** and restart KiCad.
 The first launch installs Python dependencies. In the PCB editor, use
