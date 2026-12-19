@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -66,11 +67,14 @@ class Provenance(unittest.TestCase):
 def verify(pcb, dsn=None, rule=""):
     """Read only the checks from kr_tests. An empty report or a failed check must fail the test."""
     report = pcb.with_suffix(".tsv")
+    report.unlink(missing_ok=True)
     env = dict(os.environ, KR_MICROBOARD=str(pcb), KR_MICROBOARD_REPORT=str(report),
                KR_MICROBOARD_DSN=str(dsn) if dsn else "", KR_MICROBOARD_RULE=rule)
     proc = rt.run_hidden([env["KR_TESTS"], "[.microboard]"], env=env, capture_output=True, text=True)
     if proc.returncode:
         raise AssertionError(proc.stdout + proc.stderr)
+    if not report.is_file():
+        raise AssertionError(f"Missing native report in {report}")
     rows = {"net": {}, "violation": [], "profile": [], "placement": [], "width": [],
             "distant": [], "checked": [], "west_gap": [], "diagnostic": [], "capacity": [], "gap": []}
     for line in report.read_text(encoding="utf-8").splitlines():
@@ -96,6 +100,17 @@ def copy_board(case, folder):
 
 
 class Verification(unittest.TestCase):
+    def test_missing_second_report(self):
+        # A second check on the same board must produce its own report.
+        with tempfile.TemporaryDirectory() as tmp:
+            pcb = copy_board("four-layer", Path(tmp) / "four-layer")
+            saved = ROOT / "bench/sweeps/2026-12-17_item105-copperhead/four-layer/dsn-replay.tsv"
+            shutil.copyfile(saved, pcb.with_suffix(".tsv"))
+            with mock.patch.object(rt, "run_hidden") as probe:
+                probe.return_value.returncode = 0
+                with self.assertRaisesRegex(AssertionError, "Missing native report"):
+                    verify(pcb)
+
     def test_inputs(self):
         for path in sorted(BOARDS.glob("*/expected.json")):
             case = path.parent.name

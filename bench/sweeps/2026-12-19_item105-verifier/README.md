@@ -64,8 +64,28 @@ This rule applies to these fixtures only. It does not establish the cause of con
 
 ## Local checks
 
-All 14 tests in the command above passed with no skips.
+At the handoff (`78dc83c0`), all 14 tests in the command above passed with no skips.
 The adapter and net audit passed 11 C++ cases with 798 assertions.
 The 46 brief checks and 22 KRT checks passed.
 Of the 49 tool checks, 48 passed. One needs a shell script as an executable and skipped on Windows.
-The fresh routing test remains in the KiCad CI job.
+The [KiCad CI job](https://github.com/lfarrand/hyperroute/actions/runs/50542095743/job/155952053539)
+also ran the fresh routing test. All 15 tests passed there.
+
+## Integration check
+
+The two checks on the same board used the same report path.
+A successful process that wrote no report could leave the previous result in use.
+The new test reproduced this error with a saved report.
+The test helper now removes the old report and requires a new file.
+
+KiCad 10.0.9 checked separate copies of all 18 inputs.
+The open counts and primary error types matched the reference files.
+The short also caused a solder mask bridge error.
+The two dangling vias were warnings.
+KiCad found no open connections or DRC errors after import of the three saved sessions.
+
+An independent check measured 3,052 gaps between rounded pads and the tracks or vias of other nets.
+The minimum gaps were 210 µm on completion, 225 µm on four-layer and 210.5 µm on six-layer.
+Square corners gave the same six extra reports.
+On the two-layer board, 16 cells were at the limit. They did not count as overloaded.
+Of the nets that crossed overloaded cells, 18 connected to J2 and 17 connected to U2.
