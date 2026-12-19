@@ -29,7 +29,7 @@ the SHA-256 of each input. The same checks apply to a copy that has large-source
 
 `show` prints the manifest as a table.
 `check-large-classes` uses KiCad 10.0.9 to check the six large boards on temporary copies.
-`check-large-rules` also groups the custom rule notes and checks the through drills.
+`check-large-rules` also checks the rule scope, through drills, pads and rings.
 """
 import argparse
 import hashlib
@@ -286,15 +286,35 @@ def large_drill_check(pcb, layers, project):
         [circuit] = _children(group, "circuit")
         if _children(circuit, "use_via") != [["use_via", via[1]]]:
             raise ValueError(f"check the via for DSN class {group[1]}")
-    match = re.fullmatch(rf"Via\[0-{layers - 1}\]_\d+:(\d+)_um", via[1])
+    match = re.fullmatch(rf"Via\[0-{layers - 1}\]_(\d+):(\d+)_um", via[1])
     if not match:
         raise ValueError(f"check the DSN via {via[1]}")
     rules = project["board"]["design_settings"]["rules"]
-    drill = int(match[1])
+    diameter, drill = int(match[1]), int(match[2])
+    names = [layer[1] for layer in _children(structure, "layer")]
+    [library] = _children(pcb, "library")
+    [stack] = [s for s in _children(library, "padstack") if s[1] == via[1]]
+    # These exports have one centred circle per layer. Check the actual pads.
+    expected = [["shape", ["circle", name, str(diameter)]] for name in names]
+    if len(names) != layers or len(set(names)) != layers or _children(stack, "shape") != expected:
+        raise ValueError(f"{via[1]}: check the via pads on all {layers} copper layers")
     minimum = round(rules["min_through_hole_diameter"] * 1_000_000)
     if drill * 1000 < minimum:
         raise ValueError(f"{via[1]}: drill {drill} um is below the project minimum {minimum / 1000:g} um")
-    return f"{via[1]}: drill {drill} um, project minimum {minimum / 1000:g} um"
+    if diameter * 1000 < round(rules["min_via_diameter"] * 1_000_000):
+        raise ValueError(f"{via[1]}: via pad diameter is below the project minimum")
+    ring = (diameter - drill) * 500  # nm
+    if ring < round(rules["min_via_annular_width"] * 1_000_000):
+        raise ValueError(f"{via[1]}: annular ring is below the project minimum")
+    return (f"{via[1]}: drill {drill} um, project minimum {minimum / 1000:g} um, "
+            f"pad {diameter} um, ring {ring / 1000:g} um")
+
+
+def jetson_scope(assignments):
+    """Split the pinned Jetson rule's candidates by net name, including compound classes."""
+    candidates = {net for net, (name, _) in assignments.items() if "diff" in name.casefold()}
+    excluded = {net for net in candidates if "usb" in net.casefold()}
+    return candidates - excluded, excluded
 
 
 def check_large_classes(check_rules=False):
@@ -354,6 +374,10 @@ def check_large_classes(check_rules=False):
                     raise ValueError(f"{rel}: custom rule notes changed")
                 print(f"  {len(notes)} preferences: {dict(kinds)}, {dict(scopes)}")
                 project = json.loads(copy.with_suffix(".kicad_pro").read_text(encoding="utf-8"))
+                if source.parent.name == "jetson-agx-thor-baseboard":
+                    included, excluded = jetson_scope(original)
+                    failures.append(f"{rel}: the 1 mm class floor covers {len(included)} non-USB nets "
+                                    f"and {len(excluded)} excluded USB nets without the same-layer zone test")
                 try:
                     print(" ", large_drill_check(pcb, stored[rel]["layers"], project))
                 except ValueError as exc:
@@ -437,6 +461,17 @@ def write(root, manifest):
 
 
 def for_bench(root):
+    """Stop the pinned large series before a router can start. Keep inspection available."""
+    if (Path(root) / "large-sources.json").is_file():
+        files = find_boards(root)
+        check_large_sources(root, files)
+        if any(Path(rel).parent.name in ("polarfire-som", "jetson-agx-thor-baseboard") for rel in files):
+            raise ValueError("large-board run blocked: check the PolarFire drill and Jetson zone scope. "
+                             "Run tools/corpus.py check-large-rules with KiCad 10.0.9.")
+    return _current_manifest(root)
+
+
+def _current_manifest(root):
     """The manifest `bench.py --boards` works from: the boards the folder holds, read now, with
     the stored manifest's settings (synthetic, source, kept pours, notes). A stored manifest must
     list exactly those boards. Its board facts (layers, classes, rule floors, pours) are not
@@ -546,7 +581,7 @@ def main(argv=None):
                              old=load(args.dir))
             print(write(args.dir, manifest))
         else:
-            manifest = for_bench(args.dir)
+            manifest = _current_manifest(args.dir)
         print("\n".join(table(manifest)))
     except (OSError, ValueError) as e:
         print("corpus: %s" % e, file=sys.stderr)

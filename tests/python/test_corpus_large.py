@@ -120,10 +120,23 @@ class LargeRuleTest(unittest.TestCase):
                 assignments = {i: (name, 100000) for i, name in enumerate(classes)}
                 self.assertEqual(corpus.large_rule_summary(path, assignments)[1], expected)
 
+    def test_large_series_cannot_run(self):
+        with self.assertRaisesRegex(ValueError, "PolarFire drill and Jetson zone scope"):
+            corpus.for_bench(LARGE)
+
+    def test_jetson_uses_the_net_name_for_the_usb_exception(self):
+        assignments = {"/CAM": ("85Ohm-diff_USB_SS,Default", 100000),
+                       "/usb/CLK": ("90Ohm-diff_CSI,Default", 100000),
+                       "/OTHER": ("Default", 100000)}
+        self.assertEqual(corpus.jetson_scope(assignments), ({"/CAM"}, {"/usb/CLK"}))
+
     def test_polarfire_through_drill(self):
         project, = (LARGE / "polarfire-som").glob("*.kicad_pro")
         settings = json.loads(project.read_text(encoding="utf-8"))
-        text = ('(pcb example (unit um) (structure (via "Via[0-13]_450:100_um")) '
+        layers = " ".join(f"(layer L{i})" for i in range(14))
+        pads = " ".join(f"(shape (circle L{i} 450))" for i in range(14))
+        text = (f'(pcb example (unit um) (structure {layers} (via "Via[0-13]_450:100_um")) '
+                f'(library (padstack "Via[0-13]_450:100_um" {pads})) '
                 '(network (class kicad_default (circuit (use_via "Via[0-13]_450:100_um")))))')
 
         def check(dsn):
@@ -131,7 +144,18 @@ class LargeRuleTest(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "100 um is below the project minimum 150 um"):
             check(text)
-        self.assertIn("drill 150 um", check(text.replace(":100", ":150")))
+        valid = text.replace(":100", ":150")
+        self.assertIn("pad 450 um, ring 150 um", check(valid))
+        self.assertIn("ring 100 um", check(valid.replace("450", "350")))
+        with self.assertRaisesRegex(ValueError, "pad diameter"):
+            check(valid.replace("450", "349"))
+        with self.assertRaisesRegex(ValueError, "annular ring"):
+            check(valid.replace(":150", ":251"))
+        for bad in (valid.replace("L7 450", "L7 349"), valid.replace("L7 450", "L8 450"),
+                    valid.replace("(shape (circle L7 450))", ""), valid.replace("L7 450", "L7 450 1 0"),
+                    valid.replace("circle L7", "rect L7"), valid.replace("layer L7", "layer L8")):
+            with self.assertRaisesRegex(ValueError, "via pads"):
+                check(bad)
         with self.assertRaisesRegex(ValueError, "class kicad_default"):
             check(text.replace(":100", ":150", 1))
         for bad in (text.replace("0-13", "0-1"), text.replace(":100", ":?"),
