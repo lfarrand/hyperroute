@@ -92,3 +92,22 @@ searches and all phases. Use KiCad to judge final connectivity.
 
 Use the results for functional checks only. The PC was in use. A proposed
 change still needs qualification on the 29 real boards.
+
+The parent reported a possible overlap during the 2× current run. Item 136
+ran three synthetic tests outside the reservation. One power-plane case and
+two via-span cases called `route_board`. The command finished. Item 136 then
+excluded both source files. Keep functional counts only. Exclude all timings.
+
+## Functional pairs on the PC
+
+The experiment used `45cd6f56` with the archive patch above, MinGW GCC 16.2.0
+Release, Windows 11 and KiCad 10.0.9. The Ryzen 9 9950X3D2 has 16 cores and
+32 logical processors. Both arms used ordinary pages. The installed demo matched
+the hashes that the generator pins for KiCad 10.0.8. All pairs in this section
+use sequential negotiation without global guidance. Each JSON file has the
+pass counters, DSN and session hashes, rule flags and both KiCad scores.
+Use `python "$study/replay.py" "$study/video-2x.json"` to repeat the calculation.
+
+| Synthetic video | Stop pass / disabled passes | Best before / at stop / final disabled | Fine expansions in window | Price per conflict | KiCad current / disabled | Total expansions saved | New errors current / disabled |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [2×](video-2x.json) | 18 / 40 | 383 / 380 / 349 | 253,897,299 | 84,632,433 | 2,795 / 2,790 | 1,288,615,175 | 0 / 0 |
