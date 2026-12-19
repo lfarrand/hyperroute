@@ -2282,6 +2282,8 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
     const detail::StaticChecker checker(board, opt_with_margin);
     LaneLedger ledger(board, opt_with_margin, checker);
 
+    bool covered_bga = false;
+    std::set<int> sparse_bga_nets, connector_nets;
     std::set<int> global_layers;
     for (const auto& [ref, pad_ids] : by_part) {
         if (cancel.stopped()) break;
@@ -2307,10 +2309,10 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
             continue;
         }
 
-        const bool fine_bga = reg.kind == EscapeRegionKind::BgaArray && reg.pitch_x > 0 && reg.pitch_x <= 500.0 &&
-                              reg.pitch_y > 0 && reg.pitch_y <= 500.0;
+        const bool bga = reg.kind == EscapeRegionKind::BgaArray;
+        const bool fine_bga = bga && reg.pitch_x > 0 && reg.pitch_x <= 500.0 && reg.pitch_y > 0 && reg.pitch_y <= 500.0;
         const std::size_t before = ledger.size();
-        if (reg.kind == EscapeRegionKind::BgaArray) {
+        if (bga) {
             plan_bga_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel,
                             fine_bga && opt_with_margin.allow_partial_vias);
         } else {
@@ -2321,14 +2323,24 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
             ledger.rollback(before);
             break;
         }
-        if (reg.kind == EscapeRegionKind::BgaArray) ++plan.report.regions_bga;
+        if (bga) ++plan.report.regions_bga;
         else ++plan.report.regions_connector;
 
         const int region_escaped = static_cast<int>(ledger.lanes().size() - before);
+        const bool half_covered = 2 * region_escaped >= reg.pads_routable;
+        // Use the proposed count before a fixed pattern can roll back.
+        // Count only pads that can take part in this route stage.
+        if (bga && half_covered) {
+            covered_bga = true;
+        } else if (bga ? region_escaped > 0 : half_covered) {
+            auto& nets = bga ? sparse_bga_nets : connector_nets;
+            for (const auto& pad : reg.pads)
+                if (pad.routable) nets.insert(pad.net);
+        }
         // A pair of guides can preserve exit order even if most balls have no exit.
         // Keep the half-array limit for fixed lanes and discard isolated proposals.
         rrep.negotiable = fine_bga && region_escaped >= 2;
-        if (!rrep.negotiable && region_escaped > 0 && 2 * region_escaped < reg.pads_routable) {
+        if (!rrep.negotiable && region_escaped > 0 && !half_covered) {
             ledger.rollback(before);
             rrep.skip_reason = "partial_escape_rollback";
             rrep.bus_inversions_after = rrep.bus_inversions_before;
@@ -2349,6 +2361,26 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
         plan.report.bus_inversions_before += rrep.bus_inversions_before;
         plan.report.bus_inversions_after += rrep.bus_inversions_after;
         plan.report.regions.push_back(std::move(rrep));
+    }
+
+    // Do not constrain one end of a shared net when every BGA pattern
+    // falls below the fixed-lane threshold. A guide can also change the
+    // route of a net outside these regions. Reject the plan as a unit.
+    if (!covered_bga && std::any_of(connector_nets.begin(), connector_nets.end(),
+                                    [&](int net) { return sparse_bga_nets.count(net) != 0; })) {
+        for (auto& region : plan.report.regions) {
+            if (region.pads_escaped == 0) continue;
+            region.skip_reason = "mixed_escape_rollback";
+            region.negotiable = false;
+            region.pads_escaped = 0;
+            region.escape_vias = 0;
+            region.layers_used.clear();
+            region.bus_inversions_after = region.bus_inversions_before;
+        }
+        plan.report.pads_escaped = 0;
+        plan.report.escape_vias = 0;
+        plan.report.bus_inversions_after = plan.report.bus_inversions_before;
+        return plan;
     }
 
     // A fixed connector lane can block a BGA route at its other end.

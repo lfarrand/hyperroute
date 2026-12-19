@@ -534,6 +534,93 @@ TEST_CASE("escape lanes: an incomplete BGA pattern can guide the outer ring", "[
     CHECK(coarse.lanes.empty());
 }
 
+TEST_CASE("escape lanes: reject sparse BGA and connector plans together", "[escape_lanes][mixed_rollback]") {
+    BgaFixtureSpec spec;
+    spec.n = 8;
+    spec.pitch_um = 500;
+    spec.pad_dia_um = 300;
+    spec.width_um = 80;
+    spec.clearance_um = 70;
+    spec.via_dia_um = 600;
+    spec.via_drill_um = 300;
+    spec.swap_bus_pairs = false;
+    std::string connector = "J1";
+    bool shared = true;
+    SECTION("The connector comes before a sparse set of guides") { connector = "A1"; }
+    SECTION("The connector and BGA have separate nets") { shared = false; }
+    SECTION("The connector comes after a rejected fixed pattern") {
+        spec.pitch_um = 501;
+        connector = "Z1";
+    }
+
+    Board b = read_dsn(make_bga_dsn(spec));
+    std::set<int> connector_nets;
+    for (auto& pad : b.pads) {
+        if (pad.pos.x <= spec.board_w - 3000) continue;
+        pad.pin = pad.ref;
+        pad.ref = connector;
+        connector_nets.insert(pad.net);
+    }
+    if (!shared) {
+        for (auto& pad : b.pads)
+            if (pad.ref == "U1" && connector_nets.count(pad.net)) pad.ref = "TP_" + pad.pin;
+    }
+    RouterOptions opt;
+    CHECK_FALSE(opt.escape_lanes);
+    opt.grid_um = 50;
+    opt.threads = 1;
+    opt.escape_lanes = true;
+    const auto plan = plan_directional_escape_lanes(b, opt);
+    REQUIRE(plan.report.regions_bga == 1);
+    REQUIRE(plan.report.regions_connector == 1);
+    if (!shared) {
+        REQUIRE(plan.report.regions.size() == 2);
+        for (const auto& region : plan.report.regions) {
+            CHECK(region.pads_escaped > 0);
+            CHECK(region.negotiable);
+            if (region.kind == EscapeRegionKind::BgaArray) CHECK(2 * region.pads_escaped < region.pads_routable);
+        }
+        return;
+    }
+    REQUIRE(plan.lanes.empty());
+    CHECK(plan.report.pads_escaped == 0);
+    CHECK(plan.report.escape_vias == 0);
+    CHECK(plan.report.layers_used.empty());
+    CHECK(plan.report.bus_inversions_after == plan.report.bus_inversions_before);
+    for (const auto& region : plan.report.regions) {
+        const bool fixed = region.kind == EscapeRegionKind::BgaArray && spec.pitch_um > 500;
+        CHECK(region.skip_reason == (fixed ? "partial_escape_rollback" : "mixed_escape_rollback"));
+        CHECK_FALSE(region.negotiable);
+        CHECK(region.pads_escaped == 0);
+        CHECK(region.escape_vias == 0);
+        CHECK(region.layers_used.empty());
+        CHECK(region.bus_inversions_after == region.bus_inversions_before);
+    }
+
+    // Compare the actual search with a lane-free control. One pass exercises
+    // both the fixed terminals and the first-pass guide costs.
+    opt.grid_um = 100;
+    opt.max_iterations = 1;
+    opt.repair_rounds = 0;
+    opt.cleanup = false;
+    opt.escape_lanes = false;
+    const auto control = route_board(b, opt);
+    REQUIRE(control.connections_routed > 0);
+    opt.escape_lanes = true;
+    opt.threads = 2;
+    const auto routed = route_board(b, opt);
+    REQUIRE(routed.escape_lanes.enabled);
+    CHECK(std::any_of(routed.escape_lanes.regions.begin(), routed.escape_lanes.regions.end(),
+                      [](const auto& region) { return region.skip_reason == "mixed_escape_rollback"; }));
+    CHECK(routed.escape_lanes.pads_escaped == 0);
+    CHECK(routed.escape_lanes.pads_used == 0);
+    CHECK(routed.expansions == control.expansions);
+    CHECK(routed.connections_routed == control.connections_routed);
+    CHECK(render_ses(b, routed) == render_ses(b, control));
+    CHECK(verify_routes(b, routed, opt).empty());
+    check_all_routed_connected(b, routed);
+}
+
 TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted partial via", "[escape_lanes][via_spans]") {
     BgaFixtureSpec spec;
     spec.n = 4;

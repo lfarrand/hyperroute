@@ -1056,6 +1056,21 @@ even if fewer than half the pads have an exit. When one such BGA has guides,
 all connector lanes on the board also become guides. A fixed connector exit
 can block a route at the other end of a BGA net.
 
+Before the router adds fixed copper or guide costs, it checks the full plan.
+It rejects the plan when both conditions apply.
+
+- A connector with accepted lanes shares a routable net with a BGA that
+  proposed at least one exit. Count the BGA exits before the local rollback.
+- No BGA has exits for at least half of its routable pads.
+
+The check includes all routable pads in these regions. A pad does not need
+its own lane. The check uses only the nets in the current route stage.
+The [net comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#losses-by-net-after-pr-278)
+shows losses outside the shared nets. Thus the planner drops all lanes for
+the stage. It marks the discarded regions with `mixed_escape_rollback`,
+keeps earlier skip reasons and restores the original inversion counts.
+It does not run a second search.
+
 With `--allow-partial-vias`, the planner
 also checks the permitted blind vias and microvias. Each guide includes only the
 cells on its pad layer and its exit layer.

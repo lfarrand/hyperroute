@@ -8073,11 +8073,17 @@ Neither run added a DRC violation. The PC was in use.
 Keep `--escape-lanes` off by default. The separate escape planner already connects
 534 of 534 on `coldfire` with KiCad 10.0.9. The lane option connected 533 of 534 on C10 and again after item 82.
 
-1. Check losses by net with fixed and negotiable lanes. Start with OrangeCrab and Glasgow.
-   With lanes, OrangeCrab connected 540 of 735 against 548 by default. Glasgow
-   connected 732 of 811 against 745. Only OrangeCrab used negotiable guides.
-   Isolate the effect of fixed lanes on Glasgow. OrangeCrab has only through vias.
-   The blind via and microvia results below are from synthetic boards.
+1. [Losses by net](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#losses-by-net-after-pr-278)
+   on 19 December 2026. Glasgow lost 13 connections with fixed connector lanes.
+   OrangeCrab lost eight with guides and through vias. Both lost connections
+   on nets outside the set common to the connector and BGA regions.
+   [PR #288](https://github.com/lfarrand/hyperroute/pull/288) tests rejection
+   of the full plan when the regions share a routable net, the connector has
+   lanes and the BGA proposed exits, but no BGA reached half coverage.
+   The [planner check](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#planner-check-for-pr-288)
+   rejected both plans on saved inputs. Compare routed sessions with the
+   default on both boards. Check the other 27 boards. The blind via and
+   microvia results below are from synthetic boards.
 2. Test recovery of clear paths after smoothing. Separate its effect from the recovery
    after via removal in item 41. Test bounded `B.Cu` GND co-negotiation on `StickHub`
    and `interf_u` separately from the joint repair in item 82.
