@@ -170,6 +170,42 @@ class FindingCodes(unittest.TestCase):
                               encoding="utf-8")
         self.assertEqual(self.check_tree()[0], 0)
 
+    def test_preflight_and_file_errors_require_separate_rows(self):
+        (self.root / "src" / "preflight.cpp").write_text("""
+            faults.push_back({
+                "preflight.pad-count", ref, "The footprint has no pads."});
+            // faults.push_back({"preflight.removed", ref, message});
+        """, encoding="utf-8")
+        (self.root / "src" / "cli.cpp").write_text("""
+            const char* board_error = "input.read";
+            const auto bytes = read_primary(path);
+            board_error = "input.invalid";
+            return fail(board_error, input, e.what());
+        """, encoding="utf-8")
+        rows = self.HEADER + self.ROW
+        for name in ("preflight.pad-count", "input.read", "input.invalid"):
+            code, out = self.check_tree()
+            self.assertEqual(code, 1)
+            self.assertIn(f"{name} is missing", out)
+            rows += self.ROW.replace("plane_void", name)
+            self.guide.write_text(rows, encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 0, out)
+
+    def test_cli_failure_sites_ignore_objects_and_messages(self):
+        path = self.root / "src" / "cli.cpp"
+        for text, expected in [
+            ('return fail("preflight.rules", "board.kicad_dru", "input.read");', {"preflight.rules"}),
+            ('return status.fail(report, err, "output.write", output, "Cannot write the board.");',
+             {"output.write"}),
+            ('const std::string code = parsed ? "operation.failed" :\n'
+             '    status.revision.empty() ? "input.read" : "input.invalid";',
+             {"operation.failed", "input.read", "input.invalid"}),
+        ]:
+            with self.subTest(source=text):
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(cf.source_codes(path), expected)
+
     def test_extra_row_and_mentions_outside_table(self):
         self.guide.write_text(self.HEADER + self.ROW.replace("plane_void", "stale") + "\n" + self.ROW,
                               encoding="utf-8")

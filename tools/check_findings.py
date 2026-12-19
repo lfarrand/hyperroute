@@ -56,6 +56,16 @@ def source_codes(path):
         codes.update(re.findall(r'\badd_diag\s*\(\s*"([^"]+)"', text))
     if path.name == "via_spans.cpp":
         codes.update(re.findall(r'\b(?:code\s*=|issues\.push_back\s*\(\s*\{)\s*"([^"]+)"', text))
+    if path.name == "preflight.cpp":
+        codes.update(re.findall(r'\bfaults\s*\.\s*push_back\s*\(\s*\{\s*"([^"]+)"', text))
+    if path.name == "cli.cpp":
+        # fail takes the code first. InputReport::fail takes it after the report and stream.
+        codes.update(re.findall(r'\bfail\s*\(\s*"([^"]+)"', text))
+        codes.update(re.findall(r'\bstatus\s*\.\s*fail\s*\(\s*\w+\s*,\s*\w+\s*,\s*"([^"]+)"', text))
+        # The board reader sets board_error in stages. The native command selects
+        # its code with a nested conditional expression.
+        for value in re.findall(r'\b(?:board_error|std::string\s+code)\s*=\s*([^;]+);', text):
+            codes.update(re.findall(r'(?:^|[?:])\s*"([^"]+)"', value))
     return codes
 
 
