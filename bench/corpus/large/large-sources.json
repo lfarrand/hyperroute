@@ -10,7 +10,9 @@
       "jetson-agx-thor-baseboard.kicad_pcb": "bc0426ccf33c2063cfd0c5d9de8a852d408ca7881a2e4f1860b4a097002c347f",
       "jetson-agx-thor-baseboard.kicad_pro": "3a9efcc37ae6f7aecef16c51e7f40336acd54546a8a684dc3f6701183697ee4e"
     },
-    "connections": 3462
+    "connections": 3462,
+    "grid_columns": 3252,
+    "grid_rows": 1809
   },
   "kintex-410t-devboard/k410t-devboard.kicad_pcb": {
     "source": "https://github.com/antmicro/kintex-410t-devboard",
@@ -23,7 +25,9 @@
       "k410t-devboard.kicad_pcb": "2620197c8bebd6f08bdabf2cf84247c08666ff3cde0e906f5b05a1d71b9ca30f",
       "k410t-devboard.kicad_pro": "3afa30d9cc24c42b19d9d7ab887afc170f5feef9dc3ee13828c910a5780ced83"
     },
-    "connections": 3231
+    "connections": 3231,
+    "grid_columns": 2405,
+    "grid_rows": 2405
   },
   "lpddr4-test-board/lpddr4-test-board.kicad_pcb": {
     "source": "https://github.com/antmicro/lpddr4-test-board",
@@ -35,7 +39,9 @@
       "lpddr4-test-board.kicad_pcb": "515e85cf971d7634c3f30aedb631fc00b3b42dc00fb58c6e323b42431c08f99e",
       "lpddr4-test-board.kicad_pro": "28981ed5e868191f6441eb0b328ab6b4eff8dc5534c6d1da6a093aeff27b0288"
     },
-    "connections": 1331
+    "connections": 1331,
+    "grid_columns": 1985,
+    "grid_rows": 1625
   },
   "polarfire-som/polarfire-som.kicad_pcb": {
     "source": "https://github.com/antmicro/polarfire-som",
@@ -48,7 +54,9 @@
       "polarfire-som.kicad_pcb": "ba12c07f07fcef5edaebf38de96a527f1c64b95ac799a11e033e0a5fcbc9c71d",
       "polarfire-som.kicad_pro": "7fe981005e41954872f7c3d75d091374ccc3207ab2cda9c1ebc170c775721215"
     },
-    "connections": 1667
+    "connections": 1667,
+    "grid_columns": 1215,
+    "grid_rows": 885
   },
   "rdimm-ddr4-tester/data-center-rdimm-ddr4-tester.kicad_pcb": {
     "source": "https://github.com/antmicro/rdimm-ddr4-tester",
@@ -61,7 +69,9 @@
       "data-center-rdimm-ddr4-tester.kicad_pcb": "de397b73b29dec7a4f3e44868bc6abfed0f3be6622e27395ab272d0d0eae6b79",
       "data-center-rdimm-ddr4-tester.kicad_pro": "59464410ccf42b2238a0869bc79eda7b23f15a5c373749ae51c65c5b5fac7a50"
     },
-    "connections": 2209
+    "connections": 2209,
+    "grid_columns": 2785,
+    "grid_rows": 1642
   },
   "rdimm-ddr5-tester/data-center-rdimm-ddr5-tester.kicad_pcb": {
     "source": "https://github.com/antmicro/rdimm-ddr5-tester",
@@ -74,6 +84,8 @@
       "data-center-rdimm-ddr5-tester.kicad_pcb": "2d5e5a547689ca3fd14682c21f077e658007f5245c473c6598c4785c8adaa6dc",
       "data-center-rdimm-ddr5-tester.kicad_pro": "bf66809ee42667212c29c0d4f2e704eaa3a93d0c2e9ac9584a86dddd1d173615"
     },
-    "connections": 2544
+    "connections": 2544,
+    "grid_columns": 2805,
+    "grid_rows": 1748
   }
 }

@@ -1150,7 +1150,7 @@ item's work can be done on a cloud machine.
 | 129 | Transactional bounded shove as a repair move | VM, PC | router_repair, router_cleanup, verify, CLI, tests | | open |
 | 130 | Scoped unroutability explanations from bounded window models | CI, VM | conflict_sat, router_repair, router report, CLI, tests | 82 | open |
 | 131 | Bus lane-order alternatives on the 2-layer `fb_t2q` boards | VM, PC | bus_guidance, escape_lanes, bus_router, bench sweeps, tests | 127 | open |
-| 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | open |
+| 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | in progress |
 | 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | open |
 | 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | open |
 | 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | open |
@@ -8959,7 +8959,9 @@ Test a segment whose midpoint move creates a short but whose endpoint move clear
 
 ### 132. Public large-board corpus from permissively licensed designs
 
-**Status:** open
+**Status:** in progress
+
+**19 December 2026.** The [six Antmicro projects](../bench/corpus/large/README.md) have 8 to 14 copper layers. KiCad 10.0.9 counted 1,331 to 3,462 on-board connections before routing. Four boards have more than 2,000. The [series](BENCHMARKS.md#public-large-boards-item-132) still needs the first capped PC run. File completion, new DRC violations, time and peak memory for each board in `large-boards/0001`. Keep item 5 open.
 
 **PR review (2026-12-17).** Check #160’s candidates for a permissively licensed six-layer or larger design. If adding a separate held-out case, deduplicate it against all development suites with `tools/heldout_corpus.py` and record its licence and hash in the held-out manifest. Keep any board used for development out of the sealed evaluation.
 

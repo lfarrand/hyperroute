@@ -34,9 +34,15 @@ class LargeCorpusTest(unittest.TestCase):
             self.assertGreaterEqual(b["layers"], 6)
             self.assertFalse(b["keep_pours"])
             self.assertGreater(row["connections"], 0)
+            cols, rows = row["grid_columns"], row["grid_rows"]
+            self.assertGreater(min(cols, rows), 0)
+            self.assertIn(f"| {Path(rel).parent.name} | {row['connections']:,} | {b['layers']} | "
+                          f"{cols:,} | {rows:,} | {cols * rows * b['layers']:,} |", readme)
             expected.update((Path(rel).parent / name).as_posix() for name in row["sha256"])
         self.assertEqual(expected, {f.relative_to(LARGE).as_posix() for f in LARGE.rglob("*") if f.is_file()})
 
+
+class LargeCorpusValidationTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -100,4 +106,16 @@ class LargeCorpusTest(unittest.TestCase):
         self.record["commit"] = "main"
         self.save_record()
         with self.assertRaisesRegex(ValueError, "commit"):
+            corpus.build(self.root)
+
+    def test_source_must_match_project(self):
+        self.record["source"] = "https://github.com/antmicro/another-project"
+        self.save_record()
+        with self.assertRaisesRegex(ValueError, "source"):
+            corpus.build(self.root)
+
+    def test_reject_malformed_record(self):
+        self.record = []
+        self.save_record()
+        with self.assertRaisesRegex(ValueError, "source record"):
             corpus.build(self.root)

@@ -17,3 +17,51 @@ The licence covers the design files. HyperRoute does not change their licence.
 | [rdimm-ddr5-tester](https://github.com/antmicro/rdimm-ddr5-tester/tree/85de45ca7921ddf26fcff6d561ce1719204d6ddd) | Copyright (c) 2021-2026 Antmicro | [Apache-2.0](rdimm-ddr5-tester/LICENSE) |
 | [polarfire-som](https://github.com/antmicro/polarfire-som/tree/1c787f6b8bb91cfc65c87a11866b2d13cb3f11a0) | Copyright (c) 2023-2025 Antmicro | [Apache-2.0](polarfire-som/LICENSE) |
 | [lpddr4-test-board](https://github.com/antmicro/lpddr4-test-board/tree/5c8b5d3c27d6f3e802dc2d9022a1b1e87b725e5b) | Copyright (c) 2021-2025 Antmicro | [Apache-2.0](lpddr4-test-board/LICENSE) |
+
+## Input checks
+
+[large-sources.json](large-sources.json) gives the full commit, credit and SHA-256
+for each file. Each project folder has the name of its source repository. The files
+come from the root of that repository. The board, project, rules and licence files
+retain the original bytes. LPDDR4 has no separate rules file.
+
+Run `python tools/corpus.py show bench/corpus/large` from the repository root.
+The tool checks the source records, licence texts and hashes before it reads the
+boards. It accepts only the two Apache-2.0 texts reviewed for this set. Review
+each new design and its licence before you add it. The [manifest](corpus.json)
+lists the project classes and the custom rules that the tool cannot apply.
+
+PR #160 found no qualifying six-layer PCBench design for the sealed set.
+The six projects here come from Antmicro, as listed in report 06. The offline check
+with `tools/heldout_corpus.py dedupe` accepted all six against each other,
+the eight demos, 21 KRT boards, 18 Copperhead boards and 17 sealed boards.
+Include `large=bench/corpus/large` in the references for future sealed candidates.
+
+## Before routing
+
+On 19 December 2026, KiCad 10.0.9 read copies of these boards on Windows.
+At HyperRoute commit `345e8540`, `kicad_roundtrip.prepare` removed the tracks,
+vias and copper pours. It kept rule areas and exported each DSN.
+`connection_counts` counted on-board ratsnest edges without a zone refill.
+The counts were the same with all pads included.
+
+An offline C++ probe read each DSN with the default options and the limits from
+`project_rules`. It applied the rule floors and safety margin. It called
+`plan_nets`, `plan_existing`, `report_existing` and `choose_grid` in that order.
+It stopped before the search. The cell count includes all copper layers.
+
+| Project | Connections | Layers | Columns | Rows | Cells |
+|---|---:|---:|---:|---:|---:|
+| jetson-agx-thor-baseboard | 3,462 | 10 | 3,252 | 1,809 | 58,828,680 |
+| kintex-410t-devboard | 3,231 | 10 | 2,405 | 2,405 | 57,840,250 |
+| lpddr4-test-board | 1,331 | 8 | 1,985 | 1,625 | 25,805,000 |
+| polarfire-som | 1,667 | 14 | 1,215 | 885 | 15,053,850 |
+| rdimm-ddr4-tester | 2,209 | 12 | 2,785 | 1,642 | 54,875,640 |
+| rdimm-ddr5-tester | 2,544 | 12 | 2,805 | 1,748 | 58,837,680 |
+
+The DDR4 tester produced one warning. The `40Ohm-se_DQ` class matched no net
+in the DSN. HyperRoute did not apply that class floor. Check this mapping and
+the 171 custom-rule notes across the six projects before you assess a route.
+
+See [the PC procedure](../../../docs/BENCHMARKS.md#public-large-boards-item-132) for the first run.
+No completion, DRC, time or peak memory result is available yet.

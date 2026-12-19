@@ -425,6 +425,25 @@ results, and `--threads 1,2,4,8,16` sweeps one board over thread counts (hyperro
 column per count, then a sweep table of time, speed-up and expansions, which must not change).
 Where the time goes is in [PERFORMANCE.md](PERFORMANCE.md).
 
+## Public large boards (item 132)
+
+The [six Antmicro projects](../bench/corpus/large/README.md) form the `large-boards`
+development series. The series has no regression gate. Keep it separate from the demos,
+KRT and the sealed evaluation. Lee's boards remain the requirement for Step W5.
+
+Use `python tools/corpus.py show bench/corpus/large` to check the source files and read
+the classes, rule limits and unsupported rules. Some custom rules have no router equivalent.
+Use KiCad to check the result against the original project rules.
+
+The first PC record is pending. Use KiCad 10.0.9 and default router settings.
+Run `tools/bench.py` with `--boards bench/corpus/large --route-timeout 1200` and a JSON
+output file. The proposed cap is 1,200 seconds per board. Record peak process memory
+separately for each router process, including a process that reaches the cap.
+Use `tools/bench_history.py record` with `--series large-boards` and the PC details above.
+Include the cap, memory metric and per-board peaks in the record notes. Report completion,
+new DRC violations and elapsed time for each board. Mark missing results as unavailable.
+A timeout without a session gives no evidence of how many connections the router could make.
+
 ## A corpus of your own boards
 
 Plan item 25. A corpus is a folder of KiCad projects; `tools/bench.py --boards DIR` routes every

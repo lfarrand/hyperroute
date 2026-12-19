@@ -22,6 +22,9 @@ source, kept pours, notes) unless the option is given again.
 --synthetic marks a corpus of generated boards (tools/rule_corpus.py --stand-in): every table
 and record made from it then says so. Leave it out for real boards.
 
+For bench/corpus/large, both commands also check large-sources.json, the licences and
+the SHA-256 of each input. The same checks apply to a copy that has large-sources.json.
+
 `show` prints the manifest as a table.
 """
 import argparse
@@ -174,8 +177,9 @@ def check_large_sources(root, files):
         record = sources[rel]
         if project.parent != folder or project.is_symlink() or not isinstance(record, dict):
             raise ValueError(f"{rel}: expected one project folder and one source record")
+        commit = record.get("commit")
         if (record.get("source") != f"https://github.com/antmicro/{project.name}"
-                or not re.fullmatch("[0-9a-f]{40}", str(record.get("commit", "")))):
+                or not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit)):
             raise ValueError(f"{rel}: invalid source or commit")
         allowed = _LARGE_LICENCES.get(str(record.get("licence")), set())
         licence = project / "LICENSE"
