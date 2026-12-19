@@ -1,7 +1,7 @@
 // Use the Copperhead build at the revision in docs/OTHER_ROUTERS.md.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = process.env.COPPERHEAD_ROOT;
 const load = name => import(pathToFileURL(join(root, 'dist/pcb', name + '.js')));
 const Ajv = createRequire(join(root, 'package.json'))('ajv');
-const { EngineRegistry, eligible } = await load('engines/registry');
+const { EngineRegistry, eligible, available } = await load('engines/registry');
 const registry = new EngineRegistry();
 const tools = fileURLToPath(new URL('../tools/', import.meta.url));
 const { rejected } = await registry.discover([tools]);
@@ -75,6 +75,7 @@ const check = new Ajv().compile(JSON.parse(readFileSync(join(root, 'schemas/pcb/
 if (process.argv.includes('--live')) {
   assert.ok(installed, 'Set COPPERHEAD_HYPERROUTE for the live test.');
   process.env.COPPERHEAD_HYPERROUTE = installed;
+  assert.deepEqual(await available(engine), { ok: true, missing: [] });
   const cli = (...args) => execFileSync('kicad-cli', args, { cwd: workDir, windowsHide: true, encoding: 'utf8' });
   assert.equal(cli('version').trim(), '10.0.9');
   console.log('Completion artifacts', workDir);
@@ -82,11 +83,18 @@ if (process.argv.includes('--live')) {
   assert.ok(check(result), JSON.stringify(check.errors));
   assert.equal(result.status, 'complete');
   assert.equal(result.provenance.exitCode, 0);
+  assert.equal(result.provenance.engineId, manifest.id);
+  assert.equal(result.provenance.adapterVersion, manifest.adapterVersion);
+  for (const via of result.vias) assert.deepEqual(via.layers, ['F.Cu', 'B.Cu']);
   assert.deepEqual(result.unroutedNetIds, []);
   const repeat = await route(job);
   for (const key of ['status', 'segments', 'arcs', 'vias', 'unroutedNetIds']) {
     assert.deepEqual(repeat[key], result[key]);
   }
+  const sessions = readdirSync(workDir).filter(name => name.startsWith('hyperroute-'))
+    .map(name => join(workDir, name, 'board.ses')).filter(file => existsSync(file));
+  assert.equal(sessions.length, 2);
+  assert.deepEqual(readFileSync(sessions[0]), readFileSync(sessions[1]));
   const routed = applyCandidate(text, design, { routing: result }).text;
   const verified = verifyDesign({ design: designOf(routed) });
   assert.equal(verified.metrics.unrouted_count, 0);
@@ -95,7 +103,7 @@ if (process.argv.includes('--live')) {
   assert.ok(verified.gates.routing.passed);
   writeFileSync(join(workDir, 'board.kicad_pcb'), routed);
   writeFileSync(join(workDir, 'board.kicad_pro'), projectText);
-  cli('pcb', 'drc', '--format', 'json', '--severity-error', '-o', 'drc.json', 'board.kicad_pcb');
+  cli('pcb', 'drc', '--format', 'json', '-o', 'drc.json', 'board.kicad_pcb');
   const drc = JSON.parse(readFileSync(join(workDir, 'drc.json')));
   assert.deepEqual(drc.unconnected_items, []);
   assert.deepEqual(drc.violations, []);
