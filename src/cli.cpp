@@ -47,6 +47,7 @@
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
+#include "native_plan.hpp"
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
 #include "pour_cost.hpp"
@@ -3210,6 +3211,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!apply_plan_rules(*parsed_plan)) return kExitUsage;
     }
 
+    const bool native_plan = parsed_plan && needs_native_board(*parsed_plan);
+    if (native_plan && (input.empty() || output.empty() || pcb_in.empty() || pcb_out.empty())) {
+        err << "error: Native plan stages require --input, --output, --pcb-in and --pcb-out.\n";
+        return kExitUsage;
+    }
+    if (native_plan && (opt.checkpoint || !opt.initial_session.empty() || opt.auto_planes ||
+                        !opt.plane_specs.empty() || add_teardrops || repair_hygiene || normalize ||
+                        opt.escalation.mode == EscalationMode::Disclosed)) {
+        err << "error: Native stages cannot use checkpoints, a starting session, generated planes, "
+               "separate board edits, normalization or fab escalation.\n";
+        return kExitUsage;
+    }
     std::map<std::string, double> decoupling_limits;
     // These edits precede the first route stage. Preserve all protected copper here
     // without changing the order in which the route stages select their nets.
@@ -3793,6 +3806,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (use_plan_runner) {
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
+            runner_opt.use_route_via_reduction = parsed_plan.has_value();
+            std::optional<NativePlanInputs> native;
+            if (native_plan) {
+                auto rules = load_kicad_design_rules(pcb_in);
+                UnifiedAuditOptions audit;
+                apply_cli_rule_floors_to_audit(true, rules, audit);
+                const auto project = fs::path(pcb_in).replace_extension(".kicad_pro");
+                native.emplace(NativePlanInputs{*pcb_in_doc, std::move(rules), audit.teardrops,
+                                                fs::exists(project) ? read_file(project.string()) : std::string{}});
+                runner_opt.native = &*native;
+            }
             if (opt.threads > 0) runner_opt.threads_override = opt.threads;
             RoutingPlanRunner runner(std::move(runner_opt));
             PlanExecutionReport prep = runner.run(board, *active_plan_to_run);
@@ -3801,6 +3825,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     err << "error: plan validation: " << ve.format() << "\n";
                 }
                 return kExitUsage;
+            }
+            if (native_plan) {
+                for (const auto& stage : prep.stages) {
+                    if (stage.rolled_back) err << "plan stage " << stage.id << ": " << stage.rollback_reason << "\n";
+                }
+                prep.result.audit = detail::audit_copper(board, prep.result, route_opt);
             }
             res = prep.result;
             plan_exec_report = std::move(prep);
@@ -4240,7 +4270,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         std::string pcb_bytes;
         try {
-            pcb_bytes = pcb_in_doc->write_with_edits(edits);
+            pcb_bytes = native_plan ? std::move(plan_exec_report->native_pcb_text)
+                                    : pcb_in_doc->write_with_edits(edits);
         } catch (const std::exception& e) {
             err << "error: cannot format native .kicad_pcb '" << pcb_out << "': " << e.what() << "\n";
             return kExitError;
@@ -4515,6 +4546,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // When an audit flag was active in post-route mode, return the unified verdict exit code
     // so CLI exit status matches the emitted JSON/HTML verdict. Legacy runs without audit flags
     // preserve kExitPartial (2) / kExitOk (0).
+    if (native_plan && !plan_exec_report->ok && post_route_audit && post_route_audit->verdict.exit_code == kExitOk)
+        return plan_exec_report->verdict == PlanVerdict::DrcFailed ? kExitDrcFailed : kExitPartial;
     if (post_route_audit && (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty())) {
         return post_route_audit->verdict.exit_code;
     }

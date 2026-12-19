@@ -9784,6 +9784,13 @@ incomplete check. Compare the verdict, exit status and per-net disclosure with n
 
 **Status:** open
 
+**2026-12-19, draft #338.** The Windows CLI can load the native plan and save a
+canonical copy. The offline checks cover stage validation, length and delay matching
+on supplied segments, rollback and the missing refill backend. See the
+[native stage limits](USER_GUIDE.md#native-stages-in-a-saved-plan). Keep this item open
+until a live run exercises pair routing, skew tuning, route cleanup and teardrops.
+Compare the copper at one and many threads. Import the session and check KiCad DRC.
+
 **Why.** [#220](https://github.com/lfarrand/hyperroute/pull/220) deferred the native stage
 handlers. [#251](https://github.com/lfarrand/hyperroute/pull/251) added the CLI. At `c9c3e97d`
 `src/cli.cpp` disables pairs and length matching in the generated plan and calls `runner.run`
