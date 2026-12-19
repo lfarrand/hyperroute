@@ -447,6 +447,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
     RND sessions matched at 1, 8 and 16 requested threads on each synthetic board.
     The 19 December draft keeps global corridors unchanged. It tries portal joins for open connections.
     Reverse clearance retries now wait for the previous batch to finish.
+    On [synthetic `video-4x`](bench/sweeps/2026-12-19_mc9-fragment-joins/README.md), KiCad 10.0.9 confirmed 5,525 of 5,832 connections and zero new violations.
+    No portal join added a connection. The same build still needs a global control run.
     Both switches stay off by default until the quality and speed checks pass.
   - **82 (`MC10`).** [PR #271](https://github.com/lfarrand/hyperroute/pull/271) connects the solver from #229 to `--conflict-repair`. The default stays off. The [29-board check](bench/sweeps/2026-12-18_item82-conflict-repair/README.md) gained two connections. One and eight threads gave identical sessions. KiCad 10.0.9 found zero new DRC violations. Track A needs AMD uProf IBS measurements on the PC in an exclusive slot.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.

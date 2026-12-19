@@ -27,6 +27,34 @@ Both reported 121 gains from whole-board detours. Neither reported a reverse cle
 Both options gave the same session. The changed blocks cover seven of eight tiles.
 The final sessions cannot identify the first commit that changed copper.
 
+## Synthetic video-4x on Windows
+
+I ran [one functional check](video-4x.json) at `ac735338` with ordinary pages.
+The PC was in use. I set `--global-route --rnd-decompose --threads 16`.
+The router used nine workers. The record gives the project rules and SHA-256
+values for the executable, DSN, [session](video-4x.ses.gz) and [report](video-4x.route.json.gz).
+Check the hashes after decompression. Ignore the elapsed times in the report.
+
+The router wrote the session and report. Exit code 2 indicates a partial route.
+KiCad 10.0.9 imported the session and confirmed 5,525 of 5,832 connections.
+The session had 4,657 vias. The verifier removed no nets.
+KiCad found 183 violations before import and 183 after import. None were new.
+
+The router made four regions and placed 492 portals. The final join phase
+used 580 searches and 28,106,710 expansions. Of those searches, 362 failed.
+No join added a connection. The router reports each positive gain in the notes.
+
+The saved global control at `62696d29` used the same DSN.
+The first 25 phases through negotiation pass 20 had the same search counts,
+expansions, coarse expansions and numbers of nets in batches.
+The first count difference was in the endgame.
+The new run routed 12 more connections than the saved global run with RND.
+It routed five more than the saved global control. These comparisons span different builds.
+
+Another router ran during the second chance phase while this run held the route lock.
+The launcher then refused the new global control because it detected an active router.
+The check gives no timing result. Repeat the control and the RND run on the same build.
+
 ## Windows unit tests
 
 I built `ac735338` from `345e8540` with MinGW GCC 16.2.0, CMake 4.5.1 and Ninja 1.13.2.
