@@ -322,7 +322,8 @@ TEST_CASE("cli: native operations use separate inputs and atomic outputs", "[cli
         CHECK_THAT(replay.out, ContainsSubstring(canonical_part_key(keys[0])));
         CHECK(cli({"--input", input, "--part-data", cache, "--report", cache}).code == kExitUsage);
         CHECK(cli({"--input", input, "--part-data", output, "--report", report}).code == kExitError);
-        CHECK(read_file(report) == "old report");
+        CHECK_THAT(read_file(report), ContainsSubstring("\"code\": \"operation.failed\""));
+        CHECK_THAT(read_file(report), ContainsSubstring("\"completed_outputs\": []"));
     }
     SECTION("Reject aliases and incompatible options before any write") {
         for (const auto* option : {"--pin-swap", "--tune-diff-pair", "--part-data"})
@@ -2168,10 +2169,17 @@ TEST_CASE("cli: preflight reports all faults and protects its inputs", "[cli][it
 
 TEST_CASE("cli: a clean preflight leaves normal routing unchanged", "[cli][item104]") {
     TempDir d;
-    const auto input = d.file("a.kicad_pcb", check_board);
+    const auto pad = change(check_board, "(size 1 1)", "(size 1.6 1.6)");
+    const auto part = pad.substr(pad.find("(footprint"), pad.size() - pad.find("(footprint") - 1);
+    const auto pair = change(change(pad, "(end 20 20)", "(end 20 10)"), part,
+                             part + "\n  " + change(change(part, "R1", "R2"), "(at 5 5)", "(at 15 5)"));
+    const auto input = d.file("a.kicad_pcb", pair);
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "R1", 5000, 5000}, {"TP1", "R2", 15000, 5000}};
+    spec.nets = {{"GND", {"R1-1", "R2-1"}}};
     const auto output = d.at("a.ses");
-    const std::vector<std::string> route_args{"--input", d.file("a.dsn", good_dsn()), "--output", output,
-                                               "--pcb-in", input};
+    const std::vector<std::string> route_args{"--input", d.file("a.dsn", krtest::make_dsn(spec)),
+                                               "--output", output, "--pcb-in", input};
     REQUIRE(cli(route_args).code == kExitOk);
     const auto before = read_file(output);
     REQUIRE_FALSE(before.empty());
@@ -2181,7 +2189,7 @@ TEST_CASE("cli: a clean preflight leaves normal routing unchanged", "[cli][item1
     const auto doc = check_json(r.out).obj_val;
     CHECK(doc.at("ok").bool_val);
     CHECK(doc.at("faults").arr_val.empty());
-    CHECK(read_file(input) == check_board);
+    CHECK(read_file(input) == pair);
     REQUIRE(cli(route_args).code == kExitOk);
     CHECK(read_file(output) == before);
 }
@@ -2253,4 +2261,32 @@ TEST_CASE("cli: resolve the via ring and collect independent companion faults", 
     const auto bad = cli(args);
     REQUIRE(bad.code == kExitError);
     CHECK(check_json(bad.out).obj_val.at("faults").arr_val.size() == 2);
+}
+
+TEST_CASE("cli: an early failure report cannot replace an input or another output", "[cli][item104]") {
+    TempDir d;
+    const auto dsn = d.file("a.dsn", good_dsn());
+    const auto board = d.file("a.kicad_pcb", check_board);
+    const auto project = d.file("a.kicad_pro", "{}");
+    const auto session = d.file("a.ses", "existing");
+    for (const auto& path : {dsn, board, project, session}) {
+        const auto before = read_file(path);
+        CHECK(cli({"--input", dsn, "--output", session, "--pcb-in", board,
+                   "--plan", d.at("missing.json"), "--report", path}).code == kExitUsage);
+        CHECK(read_file(path) == before);
+    }
+}
+
+TEST_CASE("cli: preflight accepts named nets and checks explicit stack order", "[cli][item104]") {
+    TempDir d;
+    const auto named = change(change(check_board, "(net 1 \"GND\")", ""), "(net 1 \"GND\")", "(net \"GND\")");
+    const auto pcb = d.file("a.kicad_pcb", named);
+    const std::vector<std::string> args{"--input", pcb, "--preflight"};
+    REQUIRE(cli(args).code == kExitOk);
+    const std::string setup = R"((setup (stackup (layer "B.Cu" (type "copper") (thickness 0.035))
+                                                 (layer "F.Cu" (type "copper") (thickness 0.035)))))";
+    d.file("a.kicad_pcb", change(named, "(gr_rect", setup + " (gr_rect"));
+    const auto bad = cli(args);
+    REQUIRE(bad.code == kExitError);
+    CHECK(check_json(bad.out).obj_val.at("code").str_val == "preflight.stack");
 }
