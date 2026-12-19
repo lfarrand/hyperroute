@@ -49,6 +49,7 @@ add_library(kr_core STATIC
   src/audit_report.cpp
   src/conflict_sat.cpp
   src/region_infer.cpp
+  src/floorplan_svg.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
   src/obstacles.cpp

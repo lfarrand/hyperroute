@@ -567,6 +567,7 @@ TEST_CASE("PlaceRouteLoop: 1t == 4t bit-identical output across placement, routi
 
     PlaceRouteLoopOptions opt4 = opt1;
     opt4.threads = 4;
+    opt4.capture_floorplan_svg = true;
 
     const PlaceRouteLoopResult res1 = run_place_route_verify_loop_from_text(pcb_text, opt1);
     const PlaceRouteLoopResult res4 = run_place_route_verify_loop_from_text(pcb_text, opt4);
@@ -575,6 +576,9 @@ TEST_CASE("PlaceRouteLoop: 1t == 4t bit-identical output across placement, routi
     REQUIRE(res1.verdict == LoopVerdict::Converged);
     REQUIRE(res4.verdict == LoopVerdict::Converged);
     CHECK(format_place_route_loop_json(res1) == format_place_route_loop_json(res4));
+    CHECK(res1.floorplan_svg.empty());
+    CHECK_FALSE(res4.floorplan_svg.empty());
+    CHECK(res4.floorplan_svg == preview_floorplan(read_kicad_pcb(pcb_text), opt4).svg);
     CHECK(res1.final_pcb_text == res4.final_pcb_text);
     REQUIRE(res1.final_placement.parts.size() == res4.final_placement.parts.size());
     for (std::size_t i = 0; i < res1.final_placement.parts.size(); ++i) {
