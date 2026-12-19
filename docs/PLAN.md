@@ -7347,7 +7347,7 @@ show that automatic portal waypoints changed the first global search on `video-4
 The draft keeps the global corridors unchanged. Workers route fragments of an open connection
 in parallel. The router checks the joined path before it keeps the new copper.
 
-On synthetic `video-8x`, the saved reports at `62696d29` show 1,227 endgame decisions
+On synthetic `video-8x`, the [saved reports](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md) at `62696d29` show 1,227 endgame decisions
 and 545 clean seeds in both runs. The default second chance processed 1,116 net attempts.
 The parallel run processed 1,065. Neither report records a reverse clearance retry.
 The draft fixes a separate error. The workers could retry before the batch finished
