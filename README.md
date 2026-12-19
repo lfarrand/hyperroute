@@ -335,7 +335,8 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
 | `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
-| `--report-html FILE` | | Write a self-contained single-file HTML5 audit report (dark/light styling, zero external fetches or JS, strictly escaped) to `FILE` (implies `--audit-board`; never aliases another input or output file). |
+| `--report-html FILE` | | Write a self-contained HTML audit report (implies `--audit-board`) or the current and temperature maps for `--dc-cases`. Use a separate output file. |
+| `--dc-cases FILE` | off | Simulate named DC loads on `--pcb-in` without routing. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for the input format, assumptions and exit codes. |
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--repair-hygiene` | off | Apply safe deterministic hygiene repairs (orphan stub and dangling via pruning) gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
@@ -444,6 +445,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
 | `1` | An error prevented completion. |
 | `64` | The command line is incorrect. |
+| `4` | The DC simulation failed. Check the board, case file and solver message. |
 
 With `--reuse-layout`, a placement error writes a delta and leaves the output board unchanged.
 

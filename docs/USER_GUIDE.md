@@ -616,6 +616,61 @@ such a rule to the nets that need it.
 - **Results differ from Freerouting?** [OTHER_ROUTERS.md](OTHER_ROUTERS.md) shows how to compare
   both on your own boards, scored by KiCad's DRC.
 
+## Simulate DC loads
+
+Use a board with routed copper and saved zone fills. This command does not route or refill the board.
+
+```text
+hyperroute --pcb-in board.kicad_pcb --dc-cases cases.json --report loads.json --report-html loads.html
+```
+
+Use this format for `cases.json`. Replace the net, reference designators and pins with those on your board.
+
+```json
+{
+  "schema_version": 1,
+  "grid_pitch_um": 250,
+  "thresholds_a_mm": [3.7, 7],
+  "cases": [
+    {
+      "name": "Transmit",
+      "net": "VCC",
+      "reference": {"ref": "J1", "pin": "1"},
+      "terminals": [
+        {"ref": "U1", "pin": "2", "current_a": -0.25},
+        {"ref": "U2", "pin": "3", "current_a": -0.1}
+      ],
+      "power_w": {"U1": 0.05, "U2": 0}
+    }
+  ]
+}
+```
+
+Give each case a unique name. Use one net and one reference pad per case.
+Use strings for the pin numbers. Positive current enters the copper. Negative current leaves it.
+The reference pad is at 0 V and supplies the balance. Omit it from the terminal list.
+Each pad must occur once and have a path to the reference on the solver grid.
+This includes pads with zero current. A grid can hide a small gap or miss a thin track.
+Check connectivity in KiCad and repeat with a finer grid.
+
+The example shows the defaults for the two optional settings `grid_pitch_um` and `thresholds_a_mm`.
+Use a positive pitch. The solver rounds the cell counts and reports the actual X and Y pitch.
+It refuses grids above 250,000 cells per layer. Use two increasing, non-negative thresholds.
+The area for each threshold includes the copper fraction of each cell above that limit, on all layers.
+The solver multiplies the lateral current density in A/mm² by the local layer thickness in mm.
+This map excludes vertical barrel current. The JSON gives each layer's thickness and its source.
+
+Use the optional `power_w` object for operating dissipation in watts. Zero cancels a load.
+An omitted reference keeps its input heat source. Each case starts from the original board.
+For a new source, the solver uses the box around that part's copper pads on the first pad's layer.
+The CLI does not read footprint power fields yet. It uses only the specified watts and copper loss.
+The thermal model uses the rectangular copper domain and the solver's default cooling assumptions.
+
+Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
+The peaks and areas include inner layers. The maps show simulations without measurement validation.
+Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
+Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
+
 ## Checking a result yourself
 
 ```bash
