@@ -94,6 +94,12 @@ reason and no measured value.
 Region inference lists a bootstrap capacitor when its two pins connect the same
 driver's bootstrap supply and switch node. The supply needs a BOOT, BST, VBST
 or VBOOT pin function or net name. The switch can come from converter topology.
+The driver and capacitor must be fitted. A GPIO pin cannot identify either
+driver terminal, even if its net name matches. The check excludes GPIO and GPIO
+followed by digits, regardless of letter case. It applies to each pin
+separately. The net keeps its switch classification. An inductor marked
+do not populate (DNP) still has pads that can supply evidence for that role.
+The relation does not verify that the converter can operate.
 
 ## Native copper arcs and differential pairs
 

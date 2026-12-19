@@ -8498,6 +8498,12 @@ resistor separates the capacitor from the supply net. A DNP driver or
 capacitor prevents a relation, but a DNP inductor still supplies switch
 evidence. The reader gave one false positive on a processor start pin.
 
+The [synthetic regression tests](../tests/test_placement_intent.cpp) now
+exclude GPIO pins at either end of a bootstrap connection. The processor
+start pin no longer gives a relation with the GPIO on MOTOR_PHASE.
+A fitted driver on the same nets still gives one relation for each fitted
+capacitor. The switch classification and the earlier reports are unchanged.
+
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** A topological switching-node check is merged (`is_topological_switching_node` in `src/region_infer.cpp`). The audit with measured values is open.
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `src/pcb/intent/critical.ts`, `src/pcb/verify/checkers/placement-intent.ts`; `copperbench` `scripts/lib/layout.ts` `loopArea`) classifies 14 electrical placement relations (including decoupling, bootstrap, crystal, hot loop and output chain), identifies unnamed switch nodes from topology, and audits measured vs permitted values for hot-loop area through loop pads, chain order and detour, crystal-to-edge distance, radio-module edge placement, and foreign-block hull intrusion. HyperRoute's `region_infer` provides weights and decoupling distance but lacks bootstrap classification and these measured placement-intent checks.

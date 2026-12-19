@@ -104,6 +104,68 @@ TEST_CASE("Bootstrap needs the same driver on both capacitor nets", "[placement_
     CHECK(classify_infer_net(board, 0).role != RegionNetRole::SwitchingNode);
 }
 
+TEST_CASE("A GPIO on a switch net does not make a processor a bootstrap driver", "[placement_intent]") {
+    InferBoard board;
+    InferPart cpu, driver, cap, spare;
+    cpu.refdes = "U1";
+    cpu.value = "Processor";
+    cpu.pins = {{"1", "MODE", "BOOT", ""}, {"2", "MOTOR_PHASE", "GPIO", ""}};
+    driver.refdes = "U2";
+    driver.value = "Buck";
+    driver.pins = {{"1", "MODE", "BST", ""}, {"2", "MOTOR_PHASE", "PHASE", ""}};
+    cap.refdes = "C1";
+    cap.pins = {{"1", "MODE", "", ""}, {"2", "MOTOR_PHASE", "", ""}};
+    spare = cap;
+    spare.refdes = "C2";
+    spare.is_dnp = true;
+    InferNet net;
+    net.name = "MOTOR_PHASE";
+    board.nets.push_back(net);
+    board.parts = {cpu, cap};
+    const auto strap = discover_functional_regions(board);
+    REQUIRE(strap.find_net("MOTOR_PHASE"));
+    CHECK(strap.find_net("MOTOR_PHASE")->role == RegionNetRole::SwitchingNode);
+    CHECK(strap.bootstrap.empty());
+
+    // The same nets can also connect a fitted driver and parallel capacitors.
+    board.parts = {cpu, cap, driver, spare};
+    board.parts[0].pins[1].pin_function = "gpio17";
+    const auto fitted = discover_functional_regions(board).bootstrap;
+    REQUIRE(fitted.size() == 1);
+    CHECK(fitted[0].driver_ref == "U2");
+    CHECK(fitted[0].cap_ref == "C1");
+    CHECK(fitted[0].supply_net == "MODE");
+    CHECK(fitted[0].switch_net == "MOTOR_PHASE");
+
+    board.parts[3].is_dnp = false;
+    const auto both = discover_functional_regions(board).bootstrap;
+    REQUIRE(both.size() == 2);
+    CHECK(both[0].cap_ref == "C1");
+    CHECK(both[1].cap_ref == "C2");
+    CHECK(both[0].driver_ref == "U2");
+    CHECK(both[1].driver_ref == "U2");
+    board.parts[2].is_dnp = true;
+    CHECK(discover_functional_regions(board).bootstrap.empty());
+}
+
+TEST_CASE("A BOOT net name cannot turn a GPIO into a bootstrap supply", "[placement_intent]") {
+    InferBoard board;
+    InferPart chip, cap;
+    chip.refdes = "IC1";
+    chip.pins = {{"1", "/A/BOOT", "GPIO0", ""}, {"2", "/A/SW", "SW", ""}};
+    cap.refdes = "C1";
+    cap.pins = {{"1", "/A/SW", "", ""}, {"2", "/A/BOOT", "", ""}};
+    InferNet net;
+    net.name = "/A/SW";
+    board.nets.push_back(net);
+    board.parts = {chip, cap};
+    CHECK(discover_functional_regions(board).bootstrap.empty());
+
+    // An unlabelled supply can still use the net name. Other GPIOs do not veto it.
+    board.parts[0].pins.push_back({"3", "/A/BOOT", "", ""});
+    CHECK(discover_functional_regions(board).bootstrap.size() == 1);
+}
+
 namespace {
 KiCadFootprint part(std::string ref, double x, double y) {
     KiCadFootprint fp;

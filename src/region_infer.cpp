@@ -1254,6 +1254,11 @@ static std::vector<BootstrapRelation> infer_bootstrap_relations(
     const auto boot = [](const std::string& s) {
         return s == "BOOT" || s == "BST" || s == "VBST" || s == "VBOOT";
     };
+    // A switch or BOOT net can also reach a processor. Exclude only the
+    // individual GPIO pin, so a parallel driver can still use the same nets.
+    const auto gpio = [](const std::string& fn) {
+        return starts_with_sv(fn, "GPIO") && fn.find_first_not_of("0123456789", 4) == std::string::npos;
+    };
     std::map<std::pair<std::string, std::string>, std::set<std::string>> drivers;
     for (const auto& part : board.parts) {
         const auto prefix = refdes_prefix(part.refdes);
@@ -1262,11 +1267,11 @@ static std::vector<BootstrapRelation> infer_bootstrap_relations(
             if (supply.net_name.empty()) continue;
             const auto fn = to_upper_ascii(supply.pin_function);
             const auto leaf = to_upper_ascii(strip_net_leaf(supply.net_name));
-            if (!boot(fn) && !boot(leaf)) continue;
+            if (gpio(fn) || (!boot(fn) && !boot(leaf))) continue;
             for (const auto& sw : part.pins) {
-                if (sw.net_name.empty() || sw.net_name == supply.net_name ||
-                    !switches.count(sw.net_name) || boot(to_upper_ascii(sw.pin_function)) ||
-                    boot(to_upper_ascii(strip_net_leaf(sw.net_name)))) continue;
+                if (sw.net_name.empty() || sw.net_name == supply.net_name || !switches.count(sw.net_name)) continue;
+                const auto sw_fn = to_upper_ascii(sw.pin_function);
+                if (gpio(sw_fn) || boot(sw_fn) || boot(to_upper_ascii(strip_net_leaf(sw.net_name)))) continue;
                 drivers[{supply.net_name, sw.net_name}].insert(part.refdes);
             }
         }
