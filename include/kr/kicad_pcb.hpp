@@ -376,6 +376,8 @@ struct KiCadPcb {
 // Parse a .kicad_pcb document losslessly from memory or file.
 KiCadPcb read_kicad_pcb(std::string_view text);
 KiCadPcb read_kicad_pcb_file(const std::string& path);
+// Return stable lines for Git textconv. Use a board from the native reader.
+std::string board_facts(const KiCadPcb& pcb);
 void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb,
                           const KiCadEditSet& edits = {});
 

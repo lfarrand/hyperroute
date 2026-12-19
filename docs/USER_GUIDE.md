@@ -326,6 +326,13 @@ It gives `null` for a share if the route has no new track length.
 If a time limit or a checkpoint prevents a second route, the report gives `null` for the reference shares.
 If a route stops early, the reference shares are also `null`.
 
+### Compare two board revisions
+
+Use `hyperroute --board-facts board.kicad_pcb` to read a board without changing it.
+The command prints the outline, copper layers, footprints, nets and zones.
+See [Compare KiCad boards with Git](../README.md#compare-kicad-boards-with-git) to set up Git.
+Use the full board diff to check pad geometry and other details that the summary omits.
+
 ## Use a layout from an earlier revision
 
 Use an unrouted target board. Lock the connectors and other parts that must stay in position.

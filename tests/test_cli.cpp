@@ -2131,6 +2131,29 @@ TEST_CASE("cli: board facts ignore item order and isolate copper changes", "[cli
     CHECK_THAT(original[6], StartsWith("zone "));
     CHECK_THAT(original[7], StartsWith("zone "));
     CHECK(facts(second + via + first) == original);
+    const std::string reordered = R"((via (net "A") (layers "F.Cu" "B.Cu") (drill 0.3)
+        (uuid "22222222-2222-4222-8222-222222222222") (size 0.6) (at 2 2)))";
+    CHECK(facts(second + reordered + first) == original);
+
+    auto footprint = first;
+    footprint.replace(footprint.find("4 5 90"), 6, "5 5 90");
+    auto placed = facts(footprint + via + second);
+    REQUIRE(placed.size() == original.size());
+    CHECK_THAT(placed[3], ContainsSubstring("at_mm=5,5 deg=90"));
+    CHECK(placed[3] != original[3]);
+    placed[3] = original[3];
+    CHECK(placed == original);
+
+    auto polygon = first;
+    const std::string path_order = "(xy 2 2) (xy 0 2)";
+    polygon.replace(polygon.find(path_order), path_order.size(), "(xy 0 2) (xy 2 2)");
+    auto reshaped = facts(polygon + via + second);
+    REQUIRE(reshaped.size() == original.size());
+    CHECK_THAT(reshaped[7], StartsWith("zone \"Plane\" "));
+    CHECK(reshaped[7] != original[7]);
+    reshaped[7] = original[7];
+    CHECK(reshaped == original);
+
 
     auto moved = via;
     moved.replace(moved.find("2 2"), 3, "2 2.000001");

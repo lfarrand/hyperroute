@@ -303,6 +303,34 @@ Net checks have their own results and leave the overall verdict and exit code
 unchanged. Use `--audit-board` alone with `--pcb-in` for a read-only review.
 Inspect the last command's proposed stub removal and teardrops on the new board.
 
+## Compare KiCad boards with Git
+
+Run `hyperroute --board-facts board.kicad_pcb` to print a summary. Use this
+command alone. It reads the file and writes the result to standard output.
+
+Git can use this summary for each revision. Put `hyperroute` on your PATH.
+Add this line to the repository's `.gitattributes` file.
+
+```gitattributes
+*.kicad_pcb diff=hyperroute
+```
+
+Run this command once in each clone.
+
+```sh
+git config --local diff.hyperroute.textconv "hyperroute --board-facts"
+```
+
+Use `git diff -- board.kicad_pcb` to see the changes. Git supplies the file
+name. The first two lines identify the board outline (board graphics on
+`Edge.Cuts`) and the copper layers. Then each footprint, net and zone has
+one line. Footprint positions are in millimetres. Each net has a count and
+a digest of its segments, arcs and vias. A via move changes only that net's
+line. Zone lines exclude cached fills.
+
+This summary omits details such as pad geometry, UUIDs and project settings.
+Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
+
 ## Command-line reference
 
 | Option | Default | Meaning |
@@ -427,6 +455,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--pin-swap REF:PAD,PAD` | | Permit swaps only within the specified group on a native board. Repeat for each group. Use `--output` to save the board. The JSON report gives the pin changes. |
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
 | `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |
+| `--board-facts FILE` | | Print a stable summary of a KiCad board for Git. Use this option alone. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
 | `--match-lengths FILE` | | Opt-in single-ended length matching and bus/group delay matching on a native `.kicad_pcb` (plan item 69). Generates exact-clearance-verified multi-run 45° trombone meanders, marks tuned segments `(locked yes)` with lossless protection metadata, writes the tuned board to `--output FILE` (when provided; never overwrites the input), and emits a structured versioned JSON report to `--length-report FILE` (or stdout). Default routing is unchanged unless requested. |
 | `--time-matching` | off | With `--match-lengths`: match end-to-end propagation delay in picoseconds instead of physical length, distinguishing outer microstrip vs inner stripline from the board stackup, plus via-barrel delay and per-pad `die_length`/`die_delay`. |
