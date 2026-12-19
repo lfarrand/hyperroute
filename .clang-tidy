@@ -1,0 +1,8 @@
+# Keep the first pass small. Report likely errors in project code.
+Checks: >
+  -*,
+  bugprone-branch-clone,
+  bugprone-integer-division,
+  bugprone-sizeof-expression,
+  performance-for-range-copy
+HeaderFilterRegex: '(^|/)(include/kr|src|tests)/'
