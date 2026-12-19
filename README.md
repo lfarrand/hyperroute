@@ -1,27 +1,48 @@
 # HyperRoute
 
-**Hyper-accelerated heterogeneous routing for KiCad.**
+HyperRoute routes printed circuit boards in KiCad. Run it in the PCB editor, exchange
+Specctra design and session files, or work directly with a native `.kicad_pcb` for
+placement, tuning and inspection. Version 0.1 uses the CPU for production routing.
+The GPU kernels are experimental.
 
-An ultrafast, multi-backend CPU+GPU autorouter for KiCad. The binary is `hyperroute`. It reads
-the Specctra **DSN** file that KiCad exports and writes a Specctra **session (.ses)** that KiCad
-imports, the same round trip Freerouting uses. A KiCad action plugin does the round trip in
-one click.
+[Try a board](#route-a-sample-board) · [Use the plugins](#from-the-pcb-editor-two-plugins) ·
+[Routing examples](#routing-examples) · [Placement and signal checks](#placement-and-signal-checks) ·
+[All options](#command-line-reference) · [Run the benchmarks](#benchmarks)
 
-**Status: v0.1, the CPU backend.** Every route it emits has passed KiCad's own DRC with no new
-violations on the KiCad demo boards it has been tested on (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
-On dense boards it can leave some connections unrouted; it reports which ones rather than
-emitting copper that breaks the rules. GPU backends come next, once the CPU baseline is fast
-and complete enough to measure them against ([docs/ROADMAP.md](docs/ROADMAP.md)).
+## Autorouter comparison
 
-New here? Start with the [user guide](docs/USER_GUIDE.md).
+[![KiCad demos and KRT boards. HyperRoute is highlighted against seven other routers. The linked table gives connections, clean boards, new design rule errors, timeouts and elapsed seconds.](https://github.com/lfarrand/hyperroute/blob/benchmark-results/summary.svg?raw=true)](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)
 
-Working on the code, or an agent picking the work up? Read `AGENTS.md` at the root of the
-repository first (the standing rules), then `STATUS.md` (what is merged and what is open, dated) and
-`docs/PLAN.md` (the numbered plan and its status).
+**[Read the results as a table](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)**
+for versions, track and via counts, and the source run. Every merge to `main` queues
+a [benchmark](https://github.com/lfarrand/hyperroute/actions/workflows/benchmark.yml) on KiCad 10.0.9.
+The chart and table show the last published revision until the next comparison succeeds.
+
+- **Connections** count electrical connections confirmed by KiCad. A single connection
+  can use many track segments. When every board scored, subtract connected from total
+  to get the number still open. Off-board pads are excluded.
+- **Clean** counts boards with every connection made and no new design rule check
+  (DRC) errors relative to the stripped input. Check **Scored** first. A missing,
+  unsupported or failed result earns no connections and contributes no DRC count.
+- **Time** sums router seconds on separate shared Ubuntu runners, including startup,
+  failed attempts and timeouts, excluding KiCad export, import and DRC. A router can
+  score saved copper at the 1,200-second cap. A dash means incomplete timing.
+  A short run with few scored boards tells you little about speed.
+
+For example, in [run 304 at `4ff74d3e`](https://github.com/lfarrand/hyperroute/actions/runs/50317265179)
+HyperRoute connected **2,805 of 2,835** on the eight KiCad demos and **3,940 of 4,688**
+on the 21 KiCad Routing Tools boards. That left 30 and 748 open respectively. It had
+the highest connected count on both suites, completed 15 boards and added no DRC errors.
+The run summary lists individual board results, timeouts and failures.
+
+See the [user guide](docs/USER_GUIDE.md) for installation and project rules.
+The CLI archive includes this README and the binary. The examples that use `tools/`
+or `bench/` need the source checkout. For development, read `AGENTS.md`, `STATUS.md`
+and `docs/PLAN.md`.
 
 ## Build
 
-Needs CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,
+Needs Python 3, CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,
 fetched automatically if it isn't installed. On Windows, MinGW-w64 GCC also works (checked with
 GCC 16.2: add `-DCMAKE_EXE_LINKER_FLAGS=-static` so the program needs no MinGW DLL).
 
@@ -38,24 +59,62 @@ the C++ router and the vendor modules available on that host. AMD GPUs use HIP t
 (TheRock on Windows), Apple GPUs use Metal, NVIDIA GPUs use CUDA, and Intel GPUs use Level Zero.
 Build commands, SDK selection and hardware checks are in experiments/native_gpu/README.md.
 
+## Route a sample board
+
+From the repository root, use Python 3 with KiCad 10.0.9's `pcbnew` module and
+`kicad-cli` on your path. The harness can also use its Python reader with
+`--no-swig` before `run`. Use a fresh output directory.
+
+```bash
+python3 tools/kicad_roundtrip.py run bench/corpus/krt/cap_chain.kicad_pcb out build/hyperroute
+python3 tools/visual_report.py --pcb out/cap_chain.routed.kicad_pcb --before out/cap_chain.kicad_pcb --drc-json out/cap_chain.routed.drc.json --out out/review.html
+```
+
+The harness removes tracks, vias and zones from a **copy**, routes it, imports
+the session, then compares KiCad's checks before and after. On this sample, expect
+`score.routed` and `score.connections` to be 4 and `new_violations` to be empty.
+Open `out/review.html` to compare copper or open `out/cap_chain.routed.kicad_pcb`
+in KiCad. Use the editor or an incremental DSN for a board whose tracks you want to keep.
+
 ## Use with KiCad
 
 ### From the PCB editor: two plugins
 
-**The IPC plugin** (`kicad_plugin/hyperroute_ipc`, for KiCad 9 and 10) uses KiCad's new API.
-It has four actions: **Route unrouted**, **Route selected nets**, **Re-route selected parts**
-(after moving parts: drops the tracks left dangling and routes their nets again) and **Explain
-unrouted** (a table of what would stay unrouted and which nets are in the way; choosing a row
-selects the pad). The result arrives as one undo step, Cancel keeps what is routed, and your
-file is not saved. As of 2026-11-19 it has been run against a real KiCad 10.0.8 PCB editor
-through the API with no screen, in CI, and not yet in KiCad's window, nor on Windows or
-macOS. To install it, copy the folder into KiCad's IPC plugin folder (`plugins` under KiCad's
-documents folder for your version, not the scripting plugins folder), put
-`tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/session_copper.py`, `tools/connectivity_score.py`,
-`tools/connectivity_diff.py`, `tools/board_fact_verify.py` and the `hyperroute` binary (in `bin/`)
-into the copy, and switch on **Enable KiCad API** in KiCad's preferences. The user guide
-(docs/USER_GUIDE.md, "The IPC plugin") has the steps, what to expect and how the board reaches
-the router on KiCad 10, whose API cannot export it.
+**The IPC plugin** supports KiCad 9 and 10. Copy `hyperroute_ipc` from the plugin
+archive to the version's `plugins` directory, for example
+`Documents\KiCad\10.0\plugins` on Windows.
+
+For a source build, copy `kicad_plugin/hyperroute_ipc` to the plugins directory.
+Put the `hyperroute` binary in the `bin/` folder of the copy.
+Copy these six files into the `hyperroute_ipc` folder.
+
+- `tools/kicad_roundtrip.py`
+- `tools/kicad_noswig.py`
+- `tools/session_copper.py`
+- `tools/connectivity_score.py`
+- `tools/connectivity_diff.py`
+- `tools/board_fact_verify.py`
+
+Enable **Preferences > Plugins > Enable KiCad API** and restart KiCad.
+The first launch installs Python dependencies. In the PCB editor, use
+**Preferences > PCB Editor > Plugins > Show Button** to expose all four actions.
+
+| Action | Example |
+|---|---|
+| Route unrouted | Start with a partly wired board and fill the remaining gaps. |
+| Route selected nets | Select a pad, track, via or zone to restrict routing to its net. |
+| Re-route selected parts | Move J1, select it and replace the dangling connections. |
+| Explain unrouted | Choose a row to select the pad and inspect its blockers without adding copper. |
+
+The interactive preview compares proposed copper and DRC findings. New DRC errors
+block **Apply**. Choose **Discard** to leave the board alone. Applied changes
+form one undo step. Save the board yourself. The Windows editor still needs a
+live check of the move, reroute and undo sequence.
+
+Set `HYPERROUTE` to select a binary or `HYPERROUTE_ARGS` to pass extra options
+such as `--time-limit-s 600` (plugin default 300 seconds). If no window appears,
+check `hyperroute-ipc.log` in the temporary directory. Without a graphical UI,
+routing normally applies directly. See the [plugin setup guide](docs/USER_GUIDE.md#route-from-inside-kicad-plugins).
 
 **The older action plugin** (`kicad_plugin/hyperroute`) uses KiCad's SWIG bindings, which KiCad
 plans to remove in version 11. It routes the whole board in one click and stays until KiCad 10
@@ -84,20 +143,172 @@ The saved file keeps the unrouted version until you save again.
 2. `hyperroute --input board.dsn --output board.ses`
 3. **File > Import > Specctra Session...** → `board.ses`, then run DRC.
 
-After a change (a part moved, say), export again and re-route only what changed:
-`hyperroute --input board.dsn --output board.ses --only-parts R7 --drop-dangling`. Existing
+After moving J1, export the updated board with its existing wiring and run
+`hyperroute --input board.dsn --output moved.ses --only-parts J1 --drop-dangling`. Existing
 tracks are kept and the connections they make count as routed; see the options `--incremental`,
 `--only-nets`, `--only-parts`, `--reroute-nets` and `--drop-dangling` below.
 
-The input is never modified: `--output` must be a `.ses` file, and neither it nor `--report` may
+For DSN routing, `--output` must be a `.ses` file. Neither it nor `--report` may
 name the input (symlinks and other path aliases included). The session is written to a freshly
 created, uniquely named temporary file and renamed into place only when complete; if that
 rename fails, any existing output is left untouched. Numeric options must be finite and in range.
 
+## Routing examples
+
+These examples assume `hyperroute` is on your path. To follow the DSN examples
+with the sample above, use `out/cap_chain.dsn` and `out/cap_chain.kicad_pcb`
+for `board.dsn` and `board.kicad_pcb`. Otherwise substitute your own filenames,
+net names and rules. Use separate paths for each input, output and report.
+After importing a session or opening a new board, refill zones, run KiCad DRC
+with the original project rules and check the remaining connections.
+
+### Diagnose and resume a route
+
+```bash
+hyperroute --input board.dsn --output board.ses --report route.json --explain-unrouted
+hyperroute --input board.dsn --output best.ses --checkpoint --live --progress --cancel-file stop.flag
+hyperroute --input board.dsn --initial-session best.ses --output resumed.ses --report resumed.json
+```
+
+1. Compare `connections_routed` with `connections` in `route.json`. Look up a missing
+   pad in `unrouted_details` to find the failing stage and blocking nets.
+2. For a long run, start with no `stop.flag`. Open the loopback URL printed on
+   stderr to inspect layers and highlight a net. **Stop** or create the file to
+   keep the best result so far. Remove the flag before another run that uses it.
+3. Resume from a checkpoint made for the same design. The session **replaces**
+   the DSN's net-owned wiring. Copper absent from a partial session can disappear.
+   Keep a copy of the original.
+
+For incremental edits, select nets with `--only-nets DPA_P,DPA_N` or components
+with `--only-parts J1 --drop-dangling`. Use `--reroute-nets DPA_P` to rip up that
+net first. Use `--protect-nets "DPA*"` to keep the DPA nets unchanged. The
+protection pattern must match at least one net.
+
+### Apply design rules and power constraints
+
+```bash
+hyperroute --input board.dsn --output rules.ses --net-layers "DPA*:F.Cu,B.Cu" --net-width-um DPA_P=200 --keep-away "net:DPA_P:net:DPB_P:0.25" --report rules.json
+hyperroute --input board.dsn --pcb-in board.kicad_pcb --output power.ses --pcb-out power.kicad_pcb --auto-planes --report power.json
+```
+
+The first command restricts `DPA*` to the outer layers, sets a 200 µm minimum
+width on `DPA_P` and keeps it 0.25 mm from `DPB_P`. Use class floors for groups,
+`--no-neckdown-classes` for tracks that must stay wide and `--edge-pad-windows`
+for access to edge pads. See [what a DSN omits](#things-kicad-leaves-out-of-the-dsn).
+
+For the second command, export the DSN from the same board revision. Open
+`power.kicad_pcb` to see the new zones. A session alone cannot carry them.
+For a known stackup, assign a rail with `--plane GND:In1.Cu`. For a 3 A supply
+on `+5V`, pass `--net-current +5V:3.0A` and inspect `current_sizing`.
+Check copper weights, thermal reliefs, stitching and connectivity after refill.
+`--pour-layer-cost` discourages tracks on heavily poured inner layers. Trials with
+pours used more vias and lost a signal connection on `video`. Check each net.
+
+To check a power run against the same design, compare the two copies and inspect
+the refill report for isolated pads and starved thermal reliefs. For example, after
+the sample run and the power command above, use the following commands.
+
+```bash
+python3 tools/compare_routes.py out/cap_chain.routed.kicad_pcb power.kicad_pcb --vias --md routes.md
+python3 tools/verify_power_refill.py power.kicad_pcb --report refill.json
+```
+
+The sample has no plane nets. Expect an empty `nets` list in `refill.json`.
+Use a board with power pours to check the effect of a plane policy.
+
+### Plan stages and try alternative routes
+
+```bash
+hyperroute --save-plan plan.json
+hyperroute --input board.dsn --output staged.ses --plan plan.json --plan-report stages.json
+hyperroute --input bga.dsn --output lanes.ses --escape-lanes --bus-corridors --report lanes.json
+hyperroute --input board.dsn --output repair.ses --conflict-repair --report repair.json
+hyperroute --input board.dsn --output profile.ses --threads 4 --profile-searches 5 --profile-budget --report profile.json
+```
+
+Use `--autoroute` for the built-in sequence or edit the saved plan. For example,
+set `clearance_scale` to `1.5` in a route stage's `params` to try more space.
+Review skipped stages, rollbacks and the final verdict in `stages.json`.
+An internal clean verdict can still show `original_kicad_drc` as `unchecked`.
+
+| Goal | What to try and what to check |
+|---|---|
+| Escape dense parts | The fine-pitch planner is on by default. Try `--qfn-escape` for QFN pads. For BGAs, inspect `escape_lanes.regions` to see which guides can move. Confirm blind, buried and microvia spans with the fabricator before using `--via-span`. |
+| Steer a bus | Use `--bus-corridors` for automatic grouping. For drawn guides, supply the matching native board, `--guide-layer User.Drawings` and `--guide-mode soft`. Hard mode can exclude otherwise legal paths. |
+| Recover connections | Compare joint repair with a default route. Inspect `conflict_repair` and the open nets. Try `--pass-rollback`, `--prune-unroutable` or `--via-renegotiate` separately to isolate changes. |
+| Investigate cost | Read the largest searches and expansion budget in `profile.json`. Use `--threads` and `--max-scratch-mb` for resource limits. Compare `--global-route`, `--parallel-astar` or `--portfolio 2` one at a time. Avoid time limits when checking reproducibility. |
+
+**Experimental results.** In separate 29-board tests, defaults connected 6,745
+of 7,523. [Joint repair](https://github.com/lfarrand/hyperroute/pull/271) connected 6,747
+and [escape lanes](https://github.com/lfarrand/hyperroute/pull/278) connected 6,720. None
+added DRC errors. Region decomposition and the parallel endgame still lose
+connections on synthetic boards. These modes remain optional. The PC was in
+use, so these are quality checks only.
+
+## Placement and signal checks
+
+### Start a layout or reuse a revision
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --place missing --pcb-out placed.kicad_pcb --place-report placement.json
+hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb --reuse-variant keep --pcb-out reused.kicad_pcb --place-report delta.json
+```
+
+`missing` places unlocked off-board parts. Use `all` to reconsider all unlocked
+parts and `--floorplan` for constraints. Check legality and the simulated
+temperatures in the placement report. Verify thermal limits with a full solve.
+
+Reuse takes an unrouted target and a reference. `keep` preserves legal reference
+poses, `pull` moves parts toward them and `ignore` gives a reference-free control.
+Check `delta.json` for unmatched or unplaced parts. Route the result separately.
+
+### Inspect pairs, match lengths and swap pins
+
+For a board with a `DP_P` / `DP_N` pair and interchangeable, unrouted pads
+3 and 4 on U1, run each example independently.
+
+```bash
+hyperroute --input bank.kicad_pcb --inspect-diff-pair DP --report pair.json
+hyperroute --input bank.kicad_pcb --tune-diff-pair DP --output tuned.kicad_pcb --report skew.json
+hyperroute --match-lengths bank.kicad_pcb --length-group "data:DP_P,DP_N;tol=0.1mm" --output matched.kicad_pcb --length-report lengths.json
+hyperroute --input bank.kicad_pcb --pin-swap U1:3,4 --output swapped.kicad_pcb --report pins.json
+```
+
+Inspect leg lengths, local mismatch, impedance estimates and reference gaps before
+tuning. For bus delays, use `--time-matching` with a tolerance in ps. Check the
+report for unmatched groups. Preview tuning or swaps by omitting `--output`.
+Reconcile accepted pin changes with the schematic before updating the PCB.
+
+### Check power, net limits and copper
+
+```bash
+hyperroute --input bank.kicad_pcb --infer-currents --report estimates.json
+hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
+hyperroute --pcb-in bank.kicad_pcb --net-bounds limits.json --audit-json audit.json --report-html audit.html
+hyperroute --pcb-in routed.kicad_pcb --repair-hygiene --add-teardrops --pcb-out cleaned.kicad_pcb --audit-json cleaned.json
+```
+
+Treat inferred currents as estimates. `--part-data` reads a local cache produced by
+`tools/part_data_fetch.py`. Use the fetcher's `--offline` mode for cached data only
+and review missing matches. For the third command, save this example as `limits.json`
+and replace the numbers with the limits for your design.
+
+```json
+{"schema_version":1,"nets":{"DP_N":{"max_length_mm":25,"min_width_mm":0.15}}}
+```
+
+Read **Net bounds** in `audit.html` or each entry of `net_bounds` in `audit.json`.
+A 20 mm track 0.2 mm wide meets both limits. The board can still be incomplete.
+Net checks have their own results and leave the overall verdict and exit code
+unchanged. Use `--audit-board` alone with `--pcb-in` for a read-only review.
+Inspect the last command's proposed stub removal and teardrops on the new board.
+
+## Command-line reference
+
 | Option | Default | Meaning |
 |---|---|---|
-| `--input FILE` | | The Specctra DSN to route (required). It is never modified. |
-| `--output FILE` | | The Specctra session to write (required): a `.ses` file, not the input. |
+| `--input FILE` | | The Specctra DSN to route, or a native board for pair inspection, tuning, pin swaps, current estimates or part lookup. |
+| `--output FILE` | | For DSN routing, the required `.ses` output. For tuning, pin swaps or length matching, an optional new `.kicad_pcb` file. |
 | `--grid-um N` | auto | Routing grid pitch. Auto picks about a quarter of track+clearance, aligned to inch/mm placement grids. |
 | `--edge-clearance-um N` | 500 | Copper to board edge (KiCad keeps this in the project, not the DSN). |
 | `--min-clearance-um N` | 0 | Board-wide minimum clearance floor. |
@@ -119,7 +330,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--temp-rise-c N` | 10 | Default allowed copper temperature rise in °C for IPC-2152 current sizing (range `1..100`). |
 | `--stitch-spacing-mm N` | 0 | Deterministic plane stitching via grid spacing in mm (`0` = off, or `0.5..1000`). Places clearance-verified stitching vias bridging same-net plane layers plus ground return vias beside foreign signal vias. |
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
-| `--pcb-in FILE` | | Optional native `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used standalone with `--audit-board` / `--add-teardrops` / `--repair-hygiene`. |
+| `--pcb-in FILE` | | Optional native `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
 | `--pcb-out FILE` | | Write a lossless native `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and existing copper verbatim. |
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
@@ -277,8 +488,11 @@ A tier request requires a separate KiCad check, even if the router kept the stri
 The CLI writes the session for inspection. It returns 3 for a rule failure or 2 for an
 incomplete check. The CLI cannot certify native KiCad DRC.
 
-Run `tools/bench.py` with the original board and `-- --fab-tier standard` to check the session.
-Read `fab_check` in the benchmark JSON.
+Run a tier trial against the original project rules and read `fab_check` in the JSON.
+
+```bash
+python3 tools/bench.py bench/corpus/krt/cap_chain.kicad_pcb --router build/hyperroute --json tier.json -- --fab-tier standard
+```
 
 A new KiCad error or a class width error always fails the check.
 A complete route with a legal size change has the verdict `complete-escalated`.
@@ -313,27 +527,35 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 
 The command writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC reports.
 It keeps the original board intact. The harness needs `kicad-cli`.
-It uses the Python reader if the KiCad editor API is unavailable.
+It uses the Python reader if it cannot import `pcbnew`.
 Use `--no-swig` before `run` to select the Python reader.
 
 ## Benchmarks
 
 ```bash
-python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
+python3 tools/bench.py --router build/hyperroute --demos --route-timeout 1200 --out demos-out --json demos.json
+python3 tools/bench.py --router build/hyperroute --boards bench/corpus/krt --route-timeout 1200 --out krt-out --json krt.json
 ```
 
-Routes KiCad's bundled demo boards and scores each with KiCad itself (connectivity and
-`kicad-cli pcb drc`), relative to the unrouted board. To compare with other autorouters on the
-same boards and scoring, fetch and build their latest versions and pass the manifest:
+Run the suites one at a time with KiCad 10.0.9. Each board is scored against
+its own unrouted copy. The PC records track HyperRoute over time. The
+[comparison above](#autorouter-comparison) uses separate GitHub Actions runners.
+
+For local comparisons, see [the build prerequisites](docs/OTHER_ROUTERS.md)
+for Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing,
+tscircuit and TraceMaker. Fetch their latest versions outside the repository,
+then pass the generated manifest to the benchmark.
 
 ```bash
-python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, tscircuit
+python3 tools/other_routers.py update ~/routers
 python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others ~/routers/routers.json
+python3 tools/bench.py --boards bench/corpus/krt --route-timeout 1200 --router build/hyperroute --others ~/routers/routers.json --out krt-comparison
 ```
 
-To see why KiCad still counts connections open, give the benchmark `--explain-unrouted` before
-the router's `--`. It writes a cause table and one `BOARD.gaps.json` per board. Run
-`python3 tools/gap_report.py bench-out --json gaps.json` to inspect the saved outputs again.
+To investigate missing connections, add `--explain-unrouted` to the benchmark
+options before the router's `--`. It writes a cause table and a `BOARD.gaps.json`
+file for each board. Run `python3 tools/gap_report.py demos-out --json gaps.json`
+to inspect the saved demo results again.
 
 Your own boards, as a corpus: put the KiCad projects in a folder and route them all, each with
 its own project's rules, scored the same way:
@@ -345,15 +567,15 @@ python3 tools/bench_history.py record run.json --series my-boards --label "first
 ```
 
 A corpus is recorded in a series of its own, apart from the demos; see
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The two series recorded so
-far, `synthetic-hv` and `rule-corpus`, are synthetic boards generated from KiCad's demos: they
-are not evidence about any real board.
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The `synthetic-hv` and
+`rule-corpus` series use synthetic boards derived from KiCad's demos. Keep
+their results separate from real designs.
 
-Every push and PR runs the **regression gate** in CI: a real KiCad 10 round trip of five demo
-boards and two copies carrying POWER-width and high-voltage custom rules, which fails on any new
-DRC violation, fewer connections routed, more than 5% extra A*
-expansions (the speed measure, the same on any machine), a loose wall-time guard, or any
-difference between repeated runs and thread counts. See
+CI runs the **regression gate** on pull requests and pushes to `main`. It takes five demo
+boards and two copies carrying POWER-width and high-voltage custom rules through KiCad.
+The gate checks for new DRC violations and lost connections, limits extra A*
+expansions to 5%, applies a loose wall-time guard and compares repeated runs
+across thread counts. See
 [docs/BENCHMARKS.md](docs/BENCHMARKS.md#the-regression-gate).
 
 See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how each is run,
@@ -391,6 +613,7 @@ the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
 Under the AGPL, anyone who distributes the router, or modifies it and lets others use it over a
 network (for example as a web service), must make their source available under the same licence.
 
-`docs/research/` is the exception: it is third-party material kept for reference, and its
-reconstructed KiCad source snippets remain under KiCad's licence (GPL-3.0). See
-[docs/research/README.md](docs/research/README.md).
+Third-party material under `docs/research/` and `bench/corpus/` retains its own
+licensing terms. The reconstructed KiCad snippets remain under GPL-3.0.
+See the [research notices](docs/research/README.md) and each corpus's notices
+before redistributing those files.
