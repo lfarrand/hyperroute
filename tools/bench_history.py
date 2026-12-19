@@ -81,6 +81,10 @@ def condense_phase(p):
     batches), and plan item 23's repeat counts as a nested object when any is not zero."""
     out = dict([("phase", p.get("phase", "?")), ("seconds", round(p.get("seconds", 0.0), 3))] +
                [(k, p[k]) for k in PHASE_KEYS if p.get(k)])
+    # Keep measured zeros and empty worker lists. Older reports omit these fields.
+    for key in ("pool_tasks", "pool_stolen", "worker_busy_seconds", "conflict_nets"):
+        if key in p:
+            out[key] = p[key]
     rep = {k: v for k, v in (p.get("repeats") or {}).items() if v}
     if rep:
         out["repeats"] = rep

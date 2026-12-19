@@ -3375,6 +3375,13 @@ class History(unittest.TestCase):
         self.assertIn("| x | 9/9 | unknown | 100.0 |", pours[3])
         self.assertEqual([cells(line) for line in pours], [10] * 5)
 
+    def test_phase_measurements_distinguish_zero_from_absence(self):
+        for fields in (dict(pool_tasks=0, pool_stolen=0, worker_busy_seconds=[], conflict_nets=0),
+                       dict(pool_tasks=7, pool_stolen=2, worker_busy_seconds=[0.0, 0.125], conflict_nets=-1),
+                       {}):
+            phase = dict(phase="negotiate 1", seconds=0.0, **fields)
+            self.assertEqual(bh.condense_phase(phase), phase)
+
     def test_condense_keeps_the_repeat_counts(self):
         # Plan item 23: the nested repeats object is kept, without its zero counts, and left out
         # when every count is zero or the report predates it.
