@@ -343,6 +343,12 @@ RouteResult GridRouter::run(long long test_budget) {
         conflict_repair_pass(res);
         check_maps();
     }
+    if (opt_.shove && !out_of_time() && !live_stop_requested()) {
+        phase("shove");
+        progress("shove");
+        shove_pass(res);
+        check_maps();
+    }
     // Snapshot exported wire polylines only when --explain-unrouted needs to sync smoothed
     // copper after pull-tight (zero cost on default runs).
     std::vector<std::vector<std::vector<Vec2>>> pre_smooth;
@@ -845,7 +851,8 @@ void GridRouter::phase(const std::string& next) {
     phase_open_.name = next;
     if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->watchdog && !next.empty())
         g_active_monitor->watchdog->enter_stage(next, parse_negotiate_pass(next));
-    if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
+    if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" ||
+                                                 next == "shove" || next == "cleanup second chance")) {
         phase_open_.budget_limit = extra_budget_;
         phase_open_.budget_used_before = extra_used_;
     }

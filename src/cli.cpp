@@ -250,6 +250,7 @@ Options:
                          their way aside (default 3, 0 = off)
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
+  --shove                move up to two blocking tracks with the remaining repair budget (default off)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
   --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
                          congestion there and the stage that lost it (stderr and --report)
@@ -2158,6 +2159,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.repair_rounds = static_cast<int>(v);
         } else if (a == "--repair-bar-locked") {
             opt.repair_bar_locked = true;
+        } else if (a == "--shove") {
+            opt.shove = true;
         } else if (a == "--conflict-repair") {
             opt.conflict_repair = true;
         } else if (a == "--explain-unrouted") {
@@ -4443,6 +4446,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
+        if (opt.shove) {
+            const auto& s = res.shove;
+            r << ",\n  \"shove\": {\"attempts\": " << s.attempts << ", \"verified_recoveries\": " << s.verified_recoveries
+              << ", \"rollbacks\": " << s.rollbacks << ", \"expansions\": " << s.expansions << "}";
+        }
         if (opt.conflict_repair) {
             const auto& s = res.conflict_repair;
             r << ",\n  \"conflict_repair\": {\"probes\": " << s.probes << ", \"zones\": " << s.zones

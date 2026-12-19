@@ -579,6 +579,12 @@ such a rule to the nets that need it.
   aside (`--repair-rounds`, 3 by default, 0 = off); a repair is kept only if the board then
   routes more connections and stays conflict-free. It has a work budget, so on big boards
   it stops early (a note says so) rather than doubling the routing time.
+- **Bounded shove.** Use `--shove` to try to close the last open connection on a net.
+  The router can move one or two new tracks by up to four grid cells. Existing copper stays in place.
+  This option is off by default. It uses only the remaining repair budget.
+  In `--report`, `shove.attempts` counts the combinations tried. Each combination adds one to
+  `verified_recoveries` or `rollbacks`. The `expansions` count includes failed searches.
+  These counts include each route stage that the plan keeps. Check the final connections in KiCad.
 - **Joint repair.** The optional `--conflict-repair` pass tries routes for 5 to 20 nearby nets together.
   It runs after ordinary repair and cleanup. The default is off.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)
