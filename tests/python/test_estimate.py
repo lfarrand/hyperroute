@@ -28,6 +28,46 @@ def synthetic_dsn(nx, ny, layers, connections):
       (network (net N (pins {pins}))))"""
 
 
+class OfflineEstimate(unittest.TestCase):
+    def test_archived_ranges(self):
+        training, later = model.samples()
+        self.assertEqual(model.FIT[:2], ("0033", "0026"))
+        self.assertEqual(model.REPLAY[:2], ("0034", "0027"))
+        fixed = model.fit(training.values())
+        self.assertEqual(fixed, (1.43704845, 0.51784416, -3.11081891, 0.24619795))
+        self.assertEqual(training["tigard"][3], 311)  # KiCad counts 290.
+        self.assertEqual(model.misses(later, lambda _: fixed), [
+            ("multichannel_mixer-unrouted", 1.11, 31.96, 1.01),
+            ("tigard", 1.86, 53.39, 1.79),
+        ])
+
+    def test_family_exclusion(self):
+        training, later = model.samples()
+        folds = model.family_fits(training)
+        self.assertEqual(len(folds), 26)
+        bus = {"fb_t2q_fresh", "fb_t2q_human", "fb_t2q_pairs", "fb_t2q_pairs2"}
+        self.assertEqual(folds["fb_t2q"], model.fit([v for k, v in training.items() if k not in bus]))
+
+        def held_out(name):
+            return folds[model.family(name)]
+
+        expected = bus | {"multichannel_mixer-unrouted", "tigard"}
+        for rows in (training, later):
+            outside = model.misses(rows, held_out)
+            self.assertEqual({row[0] for row in outside}, expected)
+            for name, lo, hi, _ in outside:
+                if name in bus:
+                    self.assertEqual((lo, hi), (0.71, 9.28))
+
+    def test_reject_incompatible_sources(self):
+        with self.assertRaisesRegex(ValueError, "commit"):
+            model.records((model.REPLAY[0], *model.FIT[1:]))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            model.by_board([{"board": "a"}, {"board": "a"}])
+        with self.assertRaisesRegex(ValueError, "shared DSN"):
+            model.check_families({"fb_t2q_fresh": "same", "tigard": "same"})
+
+
 class Estimate(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

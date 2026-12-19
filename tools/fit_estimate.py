@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Fit --estimate to recorded PC process seconds. Never run a router."""
 import csv
+import gzip
 import json
 import math
 from pathlib import Path
@@ -13,23 +14,76 @@ FIT = ("0033", "0026", "2026-12-18_item82-conflict-repair")
 REPLAY = ("0034", "0027", "2026-12-19_item94-escape-lanes")
 
 
-def records(ids):
-    """The router counts on-board tree edges. KiCad can count fewer."""
-    ledger = json.loads((BENCH / "sweeps" / ids[2] / "results.json").read_text(encoding="utf-8"))
-    counts = {r["board"]: r["router_connections"] for r in ledger}
-    times = {}
-    for suite, number in zip(("pc", "krt-boards"), ids):
-        path, = (BENCH / "history" / suite).glob(number + "_*.json")
-        for row in json.loads(path.read_text(encoding="utf-8"))["routers"]["hyperroute"]:
-            times[row["board"]] = row["seconds"]
-    if len(times) != 29 or times.keys() != counts.keys():
-        raise ValueError("Expected the same 29 boards in the records and the router ledger")
+def by_board(rows):
+    result = {}
+    for row in rows:
+        name = row["board"]
+        if name in result:
+            raise ValueError(f"Duplicate board: {name}")
+        result[name] = row
+    return result
+
+
+def checked_records(ids):
+    """Check the history against the original reports before using its process seconds."""
+    sweep = BENCH / "sweeps" / ids[2]
+    run = json.loads((sweep / "run.json").read_text(encoding="utf-8"))
+    if (run["threads"] != 32 or run["pages"] != "ordinary" or run["extra_router_flags"]
+            or run["kicad_cli"] != "10.0.9" or run["pcbnew"] != "10.0.9"):
+        raise ValueError(f"Incompatible run settings in {sweep}")
+    ledger = by_board(json.loads((sweep / "results.json").read_text(encoding="utf-8")))
     with GRIDS.open(encoding="utf-8", newline="") as stream:
-        grids = {name: (int(nx), int(ny), int(layers))
-                 for name, nx, ny, layers in list(csv.reader(stream))[1:]}
-    if grids.keys() != times.keys():
-        raise ValueError("Grid data and PC boards differ")
-    return {name: (*grids[name], counts[name], times[name]) for name in times}
+        grids = by_board(csv.DictReader(stream))
+    rows = {}
+    for suite, number, archive, size in (("pc", ids[0], "demos", 8), ("krt-boards", ids[1], "krt", 21)):
+        path, = (BENCH / "history" / suite).glob(number + "_*.json")
+        history = json.loads(path.read_text(encoding="utf-8"))
+        if history["commit"] != run["commit"] or history["series"] != suite:
+            raise ValueError(f"Wrong commit or series in {path}")
+        times = by_board(history["routers"]["hyperroute"])
+        with gzip.open(sweep / (archive + ".json.gz"), "rt", encoding="utf-8") as stream:
+            reports = by_board(json.load(stream))
+        if len(times) != size or times.keys() != reports.keys() or rows.keys() & times.keys():
+            raise ValueError(f"Unexpected board set in {path}")
+        for name, row in times.items():
+            raw = reports[name]
+            router = raw["router"]
+            tiles = router["scratch_tiles"]
+            nx, ny, layers = (int(grids[name][key]) for key in ("nx", "ny", "layers"))
+            # The router counts on-board tree edges. KiCad can count fewer.
+            count = ledger[name]["router_connections"]
+            # Exit 2 also records a completed run with unconnected nets.
+            if (raw["timed_out"] or router["stopped_early"] or raw["router_exit"] not in (0, 2)
+                    or row["seconds"] != round(raw["route_seconds"], 2)
+                    or count != router["connections"] or (nx, ny) != (router["grid_nx"], router["grid_ny"])
+                    or not tiles["tiles_2d_total"]
+                    or tiles["tiles_3d_total"] != layers * tiles["tiles_2d_total"]):
+                raise ValueError(f"Incompatible report for {name} in {path}")
+            rows[name] = (nx, ny, layers, count, row["seconds"])
+    if rows.keys() != ledger.keys() or rows.keys() != grids.keys():
+        raise ValueError("Grid data, router ledger and PC boards differ")
+    return rows, {name: row["dsn_body_sha256"] for name, row in ledger.items()}
+
+
+def records(ids):
+    """Return the five numeric fields for each board in a single run."""
+    return checked_records(ids)[0]
+
+
+def samples():
+    training, hashes = checked_records(FIT)
+    later, replay_hashes = checked_records(REPLAY)
+    if hashes != replay_hashes or any(row[:-1] != later[name][:-1] for name, row in training.items()):
+        raise ValueError("The two runs have different inputs")
+    check_families(hashes)
+    return training, later
+
+
+def check_families(hashes):
+    families = {}
+    for name, digest in hashes.items():
+        if not digest or families.setdefault(digest, family(name)) != family(name):
+            raise ValueError(f"Missing or shared DSN hash across families: {name}")
 
 
 def factors(row):
@@ -67,22 +121,35 @@ def family(name):
     return "fb_t2q" if name.startswith("fb_t2q_") else name
 
 
+def family_fits(training):
+    """Remove all variants of the test board before fitting slopes and residual limits."""
+    return {group: fit([row for name, row in training.items() if family(name) != group])
+            for group in sorted({family(name) for name in training})}
+
+
+def misses(rows, model_for):
+    outside = []
+    for name, row in rows.items():
+        lo, hi = interval(model_for(name), row)
+        if not lo <= row[-1] <= hi:
+            outside.append((name, lo, hi, row[-1]))
+    return outside
+
+
 def report():
-    training = records(FIT)
+    training, later = samples()
     model = fit(training.values())
+    folds = family_fits(training)
+    print(f"Fit: pc/{FIT[0]}, krt-boards/{FIT[1]}. Later: pc/{REPLAY[0]}, krt-boards/{REPLAY[1]}.")
     print("Connection slope, cell slope, low and high intercepts:", *model)
-    for label, rows, holdout in (("Fit", training, False),
-                                 ("Later records, same boards", records(REPLAY), False),
-                                 ("Leave one family out", training, True)):
-        misses = []
-        for name, row in rows.items():
-            current = model
-            if holdout:
-                current = fit([v for k, v in training.items() if family(k) != family(name)])
-            lo, hi = interval(current, row)
-            if not lo <= row[-1] <= hi:
-                misses.append(name)
-        print(f"{label}: {len(rows) - len(misses)}/{len(rows)}. Outside: {', '.join(misses)}")
+    for label, model_for in (("Fixed fit", lambda _: model),
+                             ("Leave one family out", lambda name: folds[family(name)])):
+        for source, rows in (("original", training), ("later", later)):
+            outside = misses(rows, model_for)
+            print(f"{label}, {source}: {len(rows) - len(outside)}/{len(rows)}")
+            for name, lo, hi, actual in outside:
+                gap = actual - (lo if actual < lo else hi)
+                print(f"  {name}: {lo:.2f} to {hi:.2f} s, recorded {actual:.2f} s ({gap:+.2f} s)")
 
 
 if __name__ == "__main__":

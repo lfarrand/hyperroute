@@ -91,10 +91,41 @@ and the upper limit `exp(s + 0.24619795)` up to hundredths of a second.
 | Later records, pc/0034 and krt-boards/0027, same boards | 27/29 | multichannel_mixer-unrouted, tigard |
 | Refit with each test family removed from the original sample | 23/29 | multichannel_mixer-unrouted, tigard, all four fb_t2q boards |
 
-The family check keeps the four `fb_t2q` variants together. Each other board forms one group.
-The limits span a factor of about 29. Congestion, other machines and other settings can put a run
-outside them. A run above the upper limit can still make progress. The one-second target for
-the estimate command itself needs a separate PC check.
+The fixed fit uses only item 82 (commit `52d98c6d`). Item 94 (commit `80b3995a`) supplies
+the later observations. Both runs used the default options and stripped pours. The tool checks
+each history record against the run commit and the saved process time, rounded to 0.01 s.
+It checks the grid dimensions, the layer count from the ratio of 3D to 2D tiles, and the router
+connection count. For example, tigard has 311 tree connections. KiCad counts 290.
+All 29 DSN body hashes match between runs. The two runs also have the same expansion counts
+and session hashes for each board. These comparisons do not test the item 123 binary.
+
+For each of the 26 families, fit both slopes and both limits again on item 82 without that
+family. Apply that fit to the excluded boards in both records. The four `fb_t2q` boards form
+one family. Each other board forms one family. No DSN body hash crosses a family boundary.
+The later family check also covers 23/29. The six misses represent three families.
+
+| Check | Board | Range (s) | Recorded (s) | Difference from nearest limit (s) |
+|---|---|---:|---:|---:|
+| Fixed fit, later | multichannel_mixer-unrouted | 1.11 to 31.96 | 1.01 | -0.10 |
+| Fixed fit, later | tigard | 1.86 to 53.39 | 1.79 | -0.07 |
+| Family excluded, original | multichannel_mixer-unrouted | 1.33 to 34.03 | 0.98 | -0.35 |
+| Family excluded, original | tigard | 2.18 to 56.25 | 1.86 | -0.32 |
+| Family excluded, original | fb_t2q_fresh | 0.71 to 9.28 | 22.06 | +12.78 |
+| Family excluded, original | fb_t2q_human | 0.71 to 9.28 | 16.44 | +7.16 |
+| Family excluded, original | fb_t2q_pairs | 0.71 to 9.28 | 19.78 | +10.50 |
+| Family excluded, original | fb_t2q_pairs2 | 0.71 to 9.28 | 12.28 | +3.00 |
+
+The later mixer and tigard times before rounding were 1.009 s and 1.789 s. Both are below
+the limits. Tigard was at the rounded lower limit in the fit. The mixer was below it in both
+runs. The records cannot isolate the effect of other work on the PC.
+
+All four bus boards have 139 connections and the same 869 by 513 grid on two layers.
+The model gives them one range. They needed 117,590,150 to 155,665,937 expansions.
+The mixer needed 4,342,918 for 160 connections. Grid size and connection count do not
+describe this search work. The expansion count is available only after routing.
+Keep the original limits. They already span a factor of about 29. A run above the upper
+limit can still make progress. The one-second target for the estimate command itself
+needs a separate PC check.
 
 ### Estimated peak RAM
 
