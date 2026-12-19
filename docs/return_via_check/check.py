@@ -67,6 +67,52 @@ def check_distances(board, rows):
             raise ValueError(f"Wrong return distance or verdict at {row_key(row)}")
 
 
+def arc_probes(track, pos, reach):
+    """Move from the closest centreline point along the signed KiCad sweep."""
+    a, b, c = track.GetStart(), track.GetEnd(), track.GetCenter()
+    sweep, radius = track.GetAngle().AsRadians(), track.GetRadius()
+    if not sweep or radius <= 0:
+        raise ValueError(f"Invalid arc at {a}")
+    start = math.atan2(a.y - c.y, a.x - c.x)
+    direction = math.copysign(1, sweep)
+    at = (direction * (math.atan2(pos.y - c.y, pos.x - c.x) - start)) % math.tau
+    if at > abs(sweep):
+        at = 0 if (pos - a).EuclideanNorm() <= (pos - b).EuclideanNorm() else abs(sweep)
+
+    def point(angle):
+        if angle <= 0:
+            return a
+        if angle >= abs(sweep):
+            return b
+        theta = start + direction * angle
+        return k.VECTOR2I(round(c.x + radius * math.cos(theta)), round(c.y + radius * math.sin(theta)))
+
+    if at > 0:
+        yield point(at - reach / radius)
+    if at < abs(sweep):
+        yield point(at + reach / radius)
+
+
+def pin_groups(pads, layers):
+    """Join plated pads only where their copper shapes touch on a shared layer."""
+    remaining = [p for p in pads if p.GetAttribute() == k.PAD_ATTRIB_PTH]
+    while remaining:
+        group = [remaining.pop()]
+        for pad in group:
+            for i in reversed(range(len(remaining))):
+                other = remaining[i]
+                if any(pad.IsOnLayer(l) and other.IsOnLayer(l) and
+                       pad.GetEffectiveShape(l).Collide(other.GetEffectiveShape(l), 0) for l in layers):
+                    group.append(remaining.pop(i))
+        yield group
+
+
+def pin_centre(group):
+    positions = [p.GetPosition() for p in group]
+    return (round(sum(p.x for p in positions) / len(group)),
+            round(sum(p.y for p in positions) / len(group)))
+
+
 def check_board(board, rows):
     layers = list(board.GetEnabledLayers().CuStack())
     stack = board.GetDesignSettings().m_HasStackup
@@ -102,14 +148,15 @@ def check_board(board, rows):
 
     def sample(layer, pos, width, contacts):
         points = [pos]
+        reach = max(500000, width + 250000)
         for track in contacts:
             if isinstance(track, k.PCB_ARC):
-                return None  # The audit approximates arcs with chords.
+                points.extend(arc_probes(track, pos, reach))
+                continue
             a, b = track.GetStart(), track.GetEnd()
             if a == b:
                 continue
             origin = k.SEG(a, b).NearestPoint(pos)
-            reach = max(500000, width + 250000)
             for end in (a, b):
                 delta = end - origin
                 if delta.EuclideanNorm() > reach:
@@ -138,23 +185,32 @@ def check_board(board, rows):
         radius = width // 2 + 5000
         contacts = defaultdict(list)
         for t in tracks[net]:
-            if via.IsOnLayer(t.GetLayer()) and t.HitTest(pos, radius):
-                contacts[t.GetLayer()].append(t)
+            layer = t.GetLayer()
+            if not via.IsOnLayer(layer):
+                continue
+            if isinstance(t, k.PCB_ARC):
+                if via.GetEffectiveShape(layer).Collide(t.GetEffectiveShape(layer), 0):
+                    contacts[layer].append(t)
+            elif t.HitTest(pos, radius):
+                contacts[layer].append(t)
         touched = [l for l in layers if via.IsOnLayer(l) and
                    (l in contacts or any(p.IsOnLayer(l) and p.HitTest(pos, radius, l)
                                          for p in pads[net]))]
         for a, b in zip(touched, touched[1:]):
             key = (net, pos.x, pos.y, k.LayerName(a), k.LayerName(b))
             row = by_key.pop(key, None)
+            if any(isinstance(t, k.PCB_ARC) for l in (a, b) for t in contacts[l]):
+                stats["arc_transitions"] += 1
             if not stack:
                 expected = "stack"
             else:
-                sides = [sample(l, pos, width, contacts[l]) for l in (a, b)]
-                if None in sides:
-                    stats["arc"] += 1
-                    continue
-                outlines = sides
+                outlines = [sample(l, pos, width, contacts[l]) for l in (a, b)]
                 sides = [{hit[:2] for hit in side} for side in outlines]
+                if row and not all(sides):
+                    for prefix, side in zip(("from", "to"), sides):
+                        actual = (row[prefix + "_ref_layer"], row[prefix + "_ref_net"])
+                        if (len(side) == 1 and actual not in side) or (not side and actual[1]):
+                            differences.append([key, prefix, "reference mismatch", sorted(side), actual])
                 if any(len(side) > 1 for side in sides):
                     expected = "ambiguous"
                 elif not all(sides):
@@ -185,25 +241,34 @@ def check_board(board, rows):
         if any(v.GetNetname() == net and v.GetPosition() == pos for v in vias):
             differences.append([key, "no via transition", "reported"])
             continue
-        pins = [p for p in pads[net] if p.GetAttribute() == k.PAD_ATTRIB_PTH and p.GetPosition() == pos]
-        if len(pins) != 1:
-            stats["unmatched"] += 1
+        groups = [g for g in pin_groups(pads[net], layers) if pin_centre(g) == (x, y)]
+        if len(groups) != 1:
+            differences.append([key, "expected one pin group", len(groups)])
             continue
-        # Check the local fill on reported pins. Do not infer the contact
-        # layers of a non-circular pin from its bounding circle.
-        width = max(pins[0].GetSizeX(), pins[0].GetSizeY())
+        group = groups[0]
+        contacts = defaultdict(list)
+        for t in tracks[net]:
+            layer = t.GetLayer()
+            if any(p.IsOnLayer(layer) and p.GetEffectiveShape(layer).Collide(t.GetEffectiveShape(layer), 0)
+                   for p in group):
+                contacts[layer].append(t)
+        touched = [l for l in layers if contacts[l]]
+        if (first, last) not in [(k.LayerName(a), k.LayerName(b)) for a, b in zip(touched, touched[1:])]:
+            differences.append([key, "pin contacts", [k.LayerName(l) for l in touched]])
+            continue
+        width = max(max(p.GetSizeX(), p.GetSizeY()) for p in group)
+        missing = False
         for side, name in (("from", first), ("to", last)):
             layer = next(l for l in layers if k.LayerName(l) == name)
-            nearby = [t for t in tracks[net] if t.GetLayer() == layer and t.HitTest(pos, width // 2 + 5000)]
-            hits = sample(layer, pos, width, nearby)
-            if hits is None:
-                stats["pin_arc"] += 1
-                break
+            hits = sample(layer, pos, width, contacts[layer])
+            missing |= not hits
             actual = {(row[side + "_ref_layer"], row[side + "_ref_net"])} if row[side + "_ref_net"] else set()
             if actual != {hit[:2] for hit in hits}:
                 differences.append([key, side, "pin fill mismatch"])
-        else:
-            stats["pin_rows"] += 1
+        if missing and (row["status"] != "unknown" or "missing" not in row["reason"]
+                        or row["nearest_return_mm"] is not None):
+            differences.append([key, "missing pin reference", row["status"]])
+        stats["grouped_pins" if len(group) > 1 else "pin_rows"] += 1
     return dict(stats), differences
 
 
@@ -231,7 +296,7 @@ def main():
                                   via_checks=stats, differences=diffs), sort_keys=True), flush=True)
             errors += len(diffs)
     if errors:
-        raise SystemExit(f"{errors} via differences")
+        raise SystemExit(f"{errors} transition differences")
 
 
 if __name__ == "__main__":

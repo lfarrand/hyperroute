@@ -1,7 +1,7 @@
 {"board": "ecc83-pp", "counts": {}, "differences": [], "sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb", "via_checks": {}}
 {"board": "interf_u", "counts": {"Reference copper is missing at the probe points.": 81}, "differences": [], "sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8", "via_checks": {"missing": 76, "pin_rows": 5}}
 {"board": "pic_programmer", "counts": {"Reference copper is missing at the probe points.": 11}, "differences": [], "sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5", "via_checks": {"missing": 6, "pin_rows": 5}}
-{"board": "StickHub", "counts": {"Reference copper is missing at the probe points.": 18, "fail": 1, "pass": 8}, "differences": [], "sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86", "via_checks": {"arc": 11, "identified": 8, "missing": 8}}
+{"board": "StickHub", "counts": {"Reference copper is missing at the probe points.": 15, "fail": 1, "pass": 11}, "differences": [], "sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86", "via_checks": {"arc_transitions": 11, "identified": 12, "missing": 15}}
 {"board": "multichannel_mixer-unrouted", "counts": {}, "differences": [], "sha256": "c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d", "via_checks": {}}
 {"board": "complex_hierarchy", "counts": {}, "differences": [], "sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34", "via_checks": {}}
 {"board": "kit-dev-coldfire-xilinx_5213", "counts": {"Reference copper is missing at the probe points.": 119, "The local reference is ambiguous.": 3, "fail": 45, "pass": 2}, "differences": [], "sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd", "via_checks": {"ambiguous": 3, "identified": 43, "missing": 109, "pin_rows": 14, "shared_outline": 20}}
@@ -21,7 +21,7 @@
 {"board": "qfn_diffpair_escape", "counts": {}, "differences": [], "sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747", "via_checks": {}}
 {"board": "qfn_interior_pads", "counts": {}, "differences": [], "sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b", "via_checks": {}}
 {"board": "qfn_underpad_coupling", "counts": {}, "differences": [], "sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9", "via_checks": {}}
-{"board": "rp2350_fpga_eensy_prePlane", "counts": {"Reference copper is missing at the probe points.": 67}, "differences": [], "sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8", "via_checks": {"missing": 66, "unmatched": 1}}
+{"board": "rp2350_fpga_eensy_prePlane", "counts": {"Reference copper is missing at the probe points.": 67}, "differences": [], "sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8", "via_checks": {"grouped_pins": 1, "missing": 66}}
 {"board": "sonde_u", "counts": {}, "differences": [], "sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14", "via_checks": {}}
 {"board": "splitflap_driver", "counts": {}, "differences": [], "sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9", "via_checks": {}}
 {"board": "tigard", "counts": {}, "differences": [], "sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c", "via_checks": {}}

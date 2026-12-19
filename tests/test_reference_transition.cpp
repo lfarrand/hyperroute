@@ -194,6 +194,67 @@ TEST_CASE("Advisory probes stay on the signal and require one reference island",
     }
 }
 
+TEST_CASE("Reference probes follow the original arc past its short chords", "[reference_transition]") {
+    auto pcb = transition_board(stitch + R"(
+      (arc (start 10 10) (mid 11 11) (end 10 12) (width 0.2) (layer "B.Cu") (net "S<1")))");
+    pcb.segments.pop_back();
+    auto& fill = pcb.zones.back().filled_polygons.front();
+    auto& arc = pcb.arcs.at(0);
+    SECTION("The probe follows 0.65 mm of the arc in either orientation") {
+        // At angle 0.65 rad the probe is at (10.605, 10.204) mm.
+        fill.pts_um = {{10590, 10190}, {10620, 10190}, {10620, 10220}, {10590, 10220}};
+        for (int i = 0; i < 2; ++i) {
+            const auto row = inspect(pcb).reference_transitions.at(0);
+            CHECK(row.to_ref_net == "GND");
+            CHECK(row.status == CheckStatus::Fail);
+            std::swap(arc.start_um, arc.end_um);
+        }
+    }
+    SECTION("The end of an intermediate chord is not a probe") {
+        fill.pts_um = {{10100, 9950}, {10200, 9950}, {10200, 10050}, {10100, 10050}};
+        const auto row = inspect(pcb).reference_transitions.at(0);
+        CHECK(row.status == CheckStatus::Unavailable);
+        CHECK(row.to_ref_net.empty());
+    }
+    SECTION("A contact in the middle probes both sides up to the ends") {
+        arc.start_um = {9800, 10200};
+        arc.mid_um = {10000, 10000};
+        arc.end_um = {10200, 10200};
+        fill.pts_um = {{9770, 10170}, {9830, 10170}, {9830, 10230}, {9770, 10230}};
+        auto other = fill;
+        for (auto& point : other.pts_um) point.x += 400;
+        pcb.zones.back().filled_polygons.push_back(other);
+        const auto row = inspect(pcb).reference_transitions.at(0);
+        CHECK(row.status == CheckStatus::Unavailable);
+        CHECK_THAT(row.reason, ContainsSubstring("ambiguous"));
+    }
+}
+
+TEST_CASE("Overlapping plated pads give one transition at the group centre", "[reference_transition]") {
+    auto pcb = transition_board(R"(
+      (footprint "Test:Pin" (layer "F.Cu") (at 10 10)
+        (pad "13" thru_hole rect (at -0.635 0) (size 2.07 1.6) (drill 0.6)
+          (layers "*.Cu") (net "S<1"))
+        (pad "13" thru_hole circle (at 0.635 0) (size 1.6 1.6) (drill 0.6)
+          (layers "*.Cu") (net "S<1"))))");
+    pcb.vias.clear();
+    pcb.zones.clear();
+    pcb.segments.front().layer = "In1.Cu";
+    pcb.segments.front().end_um = {9365, 10000};
+    pcb.segments.back().layer = "In2.Cu";
+    pcb.segments.back().start_um = {10635, 10000};
+    const auto report = inspect(pcb);
+    REQUIRE(report.reference_transitions.size() == 1);
+    const auto& row = report.reference_transitions.front();
+    CHECK(row.from_layer == "In1.Cu");
+    CHECK(row.to_layer == "In2.Cu");
+    CHECK(row.via_pos_um.x == Approx(10000));
+    CHECK(row.via_pos_um.y == Approx(10000));
+    CHECK(row.status == CheckStatus::Unavailable);
+    CHECK_THAT(row.reason, ContainsSubstring("missing"));
+    CHECK_FALSE(row.nearest_return_um);
+}
+
 TEST_CASE("A stitching capacitor needs a connection to each reference net", "[reference_transition]") {
     const std::string cap = R"((footprint "Test:C" (layer "F.Cu") (at 10 10.5)
         (property "Reference" "C7")

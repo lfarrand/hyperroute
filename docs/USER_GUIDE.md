@@ -645,10 +645,12 @@ The two reference fields give the layer and net on each side.
   Check the layer order and saved fills. If there are several possible planes or
   islands, examine each return path.
 
-The advisory checks the via centre and each track segment that touches the barrel.
-It starts at the nearest point on the segment. It checks both directions up to
-the segment ends or the via diameter plus 0.25 mm, with a minimum probe range
-of 0.5 mm. A nearby fill beside the track does not establish the reference.
+The advisory checks the barrel group centre and the tracks at the transition.
+It starts at the nearest point on a straight segment or arc. It follows the track
+in both directions to the end or the probe limit, whichever comes first.
+The limit is the barrel diameter plus 0.25 mm, with a minimum of 0.5 mm.
+On an arc, the distance follows the curve. A nearby fill beside the track does
+not establish the reference.
 
 For one reference net, the distance is to the nearest via or plated pin that connects
 both islands. For different nets, it is to the midpoint of the two pads of a capacitor.

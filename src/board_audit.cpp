@@ -1683,7 +1683,9 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
 
     auto resolve_ref_at = [&](const std::string& ref_layer, Vec2 pos, double via_size_um,
                               const std::vector<const KiCadSegment*>* sig_segs,
-                              const std::string& sig_layer, bool advisory = false) -> RefCopperHit {
+                              const std::string& sig_layer,
+                              const std::vector<const KiCadArc*>* advisory_arcs = nullptr) -> RefCopperHit {
+        const bool advisory = advisory_arcs != nullptr;
         auto it = ref_polys_by_layer.find(ref_layer);
         if (it == ref_polys_by_layer.end() || it->second.empty()) return {};
         auto hit_for_poly = [&](const KiCadFilledPolygon* poly) -> RefCopperHit {
@@ -1706,8 +1708,8 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         sample(pos);
         if (!advisory && local.comp_id >= 0) return local;
         // 2. Probe slightly outside the signal via's antipad along departing signal segments.
+        const double probe_dist = std::max(500.0, via_size_um + 250.0);
         if (sig_segs) {
-            const double probe_dist = std::max(500.0, via_size_um + 250.0);
             for (const KiCadSegment* seg : *sig_segs) {
                 if (seg->layer != sig_layer) continue;
                 const double slen = seg->length_um();
@@ -1735,7 +1737,15 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 if (local.comp_id >= 0) return local;
             }
         }
-        if (advisory) return local;
+        if (advisory) {
+            // Chord ends are tessellation points, not the ends of a routed track.
+            for (const auto* arc : *advisory_arcs) {
+                if (arc->layer != sig_layer ||
+                    arc->distance_um(pos) > 0.5 * (via_size_um + arc->width_um) + 5.0) continue;
+                for (Vec2 point : arc->probe_points_um(pos, probe_dist)) sample(point);
+            }
+            return local;
+        }
         // 3. Nearest filled reference polygon within return-via neighborhood (handles antipads cleanly).
         const double search_limit = std::max(1000.0, options.return_via_max_distance_um);
         double best_d = search_limit;
@@ -1932,7 +1942,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
     // Keep this advisory independent of the legacy via-only score. In particular,
     // a nearby polygon outside both track probes does not establish a reference.
     auto audit_transition = [&](const std::string& net, Vec2 pos, double size, const auto* segs,
-                                const std::string& from, const std::string& to,
+                                const auto& arcs, const std::string& from, const std::string& to,
                                 const auto& from_refs, const auto& to_refs) {
         ReferenceTransition row;
         row.net_name = net;
@@ -1950,7 +1960,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 RefCopperHit selected;
                 if (refs.size() == 1) layer = refs.front();
                 for (const auto& ref : refs) {
-                    const auto hit = resolve_ref_at(ref, pos, size, segs, signal, true);
+                    const auto hit = resolve_ref_at(ref, pos, size, segs, signal, &arcs);
                     if (hit.ambiguous || (hit.comp_id >= 0 && selected.comp_id >= 0)) {
                         layer.clear();
                         name.clear();
@@ -2533,6 +2543,10 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             barrel_groups[barrel_dsu.find(static_cast<int>(bi))].push_back(bi);
         }
 
+        // Keep the chord representation for the existing score and layer contact checks.
+        const auto arcs = pcb.arcs_on_net(net_name);
+        const auto straight = arcs.empty() ? std::vector<const KiCadSegment*>{} : pcb.segments_on_net(net_name);
+        const auto* advisory_segs = arcs.empty() ? net_segs_ptr : &straight;
         for (const auto& [group_root, group_idxs] : barrel_groups) {
             (void)group_root;
             std::vector<std::string> touched_layers;
@@ -2582,7 +2596,8 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 const std::string& to_l = touched_layers[ti + 1];
                 const auto from_refs = active_reference_layers_for(from_l);
                 const auto to_refs = active_reference_layers_for(to_l);
-                audit_transition(net_name, group_pos, group_size, net_segs_ptr, from_l, to_l, from_refs, to_refs);
+                audit_transition(net_name, group_pos, group_size, advisory_segs, arcs,
+                                 from_l, to_l, from_refs, to_refs);
                 if (only_transitions || from_refs.empty() || to_refs.empty()) continue;
 
                 // If the two signal layers share a resolved, valid continuous reference plane (e.g.

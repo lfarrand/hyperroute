@@ -9094,8 +9094,8 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 on each side of a signal transition. Use `--return-via-mm` to set its distance limit.
 The [saved copper counts](RETURN_VIA_AUDIT.md) cover all 29 boards. The offline tests
 cover shared planes, return distance, connected capacitors, offset tracks and
-ambiguous islands. The KiCad check agreed on 1,245 via transitions. It excluded
-11 transitions with arcs.
+ambiguous islands and arc probes. The KiCad check covers 1,256 via transitions,
+including 11 with arcs, and the 107 reported pin rows.
 The default route comparison on all 29 boards remains open.
 
 **Why.** The reference-plane audit has three findings (`ReferenceSplitKind` in `include/kr/board_audit.hpp`: a plane void, a plane net split, no reference copper), all about a track over one layer. None looks at a via that moves a signal between layers whose reference planes differ, with no stitching via or capacitor nearby for the return current ([REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md), second recommendation).
