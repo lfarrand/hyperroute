@@ -8492,6 +8492,11 @@ matched all 15 direct bootstrap connections on five Antmicro boards.
 Two DDR5 switch nets used topology. The other 13 used net names.
 The reader reported no relation for six PHASE returns on a sixth board
 or for two series circuits, one marked do not populate.
+The [20 synthetic controls](../bench/sweeps/2026-12-19_item102-phase/README.md)
+isolated the supply name and direct connection checks. A fitted series
+resistor separates the capacitor from the supply net. A DNP driver or
+capacitor prevents a relation, but a DNP inductor still supplies switch
+evidence. The reader gave one false positive on a processor start pin.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** A topological switching-node check is merged (`is_topological_switching_node` in `src/region_infer.cpp`). The audit with measured values is open.
 
