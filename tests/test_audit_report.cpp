@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -221,6 +222,115 @@ std::string make_matching_dsn_and_pcb(std::string& out_pcb,
 }
 
 }  // namespace
+
+TEST_CASE("audit_report: moving or removing parts makes a clean board worse",
+          "[audit_report][degradation]") {
+    // The capacitor can move along both rails without a change to the copper.
+    // The test points are on opposite sides. An exchange of positions opens
+    // both signals without a short circuit.
+    const auto make_board = [](std::optional<int> cap_x, bool exchange = false) {
+        std::ostringstream pcb;
+        pcb << R"pcb((kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (net 1 "+3V3") (net 2 "GND") (net 3 "A") (net 4 "B")
+          (footprint "Test:IC" (layer "F.Cu") (at 5 10) (property "Reference" "U1")
+            (pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.5) (layers "*.Cu") (net 1 "+3V3"))
+            (pad "2" thru_hole circle (at 0 2) (size 1 1) (drill 0.5) (layers "*.Cu") (net 2 "GND"))
+            (pad "3" thru_hole circle (at 0 4) (size 1 1) (drill 0.5) (layers "*.Cu") (net 3 "A"))
+            (pad "4" thru_hole circle (at 0 6) (size 1 1) (drill 0.5) (layers "*.Cu") (net 4 "B")))
+          (footprint "Test:Power" (layer "F.Cu") (at 30 10) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+3V3"))
+            (pad "2" smd rect (at 0 2) (size 1 1) (layers "F.Cu") (net 2 "GND")))
+          (footprint "Test:Point" (layer "F.Cu") (at 30 )pcb" << (exchange ? 16 : 14) << R"pcb()
+            (property "Reference" "TP1")
+            (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net 3 "A")))
+          (footprint "Test:Point" (layer "B.Cu") (at 30 )pcb" << (exchange ? 14 : 16) << R"pcb()
+            (property "Reference" "TP2")
+            (pad "1" smd circle (at 0 0) (size 1 1) (layers "B.Cu") (net 4 "B")))
+          (segment (start 5 10) (end 30 10) (width 0.4) (layer "F.Cu") (net 1))
+          (segment (start 5 12) (end 30 12) (width 0.4) (layer "F.Cu") (net 2))
+          (segment (start 5 14) (end 30 14) (width 0.3) (layer "F.Cu") (net 3))
+          (segment (start 5 16) (end 30 16) (width 0.3) (layer "B.Cu") (net 4))
+        )pcb";
+        if (cap_x) {
+            pcb << R"pcb((footprint "Test:Cap" (layer "F.Cu") (at )pcb" << *cap_x << R"pcb( 10)
+              (property "Reference" "C1") (property "Value" "100nF")
+              (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+3V3"))
+              (pad "2" smd rect (at 0 2) (size 1 1) (layers "F.Cu") (net 2 "GND")))
+            )pcb";
+        }
+        return read_kicad_pcb(pcb.str() + ")");
+    };
+
+    UnifiedAuditOptions options;
+    options.strict_decoupling = true;
+    const auto intact = make_board(9);
+    const auto baseline = run_unified_board_audit(intact, nullptr, options);
+    REQUIRE(baseline.verdict.verdict == BoardVerdict::CompleteClean);
+    REQUIRE(baseline.decoupling.passed());
+    REQUIRE(baseline.decoupling.decoupling_caps_found == 1);
+    REQUIRE(baseline.decoupling.coupled_ic_supply_pins == 1);
+
+    SECTION("exchange the positions of the test points") {
+        const auto before = grade_kicad_pcb(intact, nullptr, options);
+        REQUIRE(before.total_connections == 6);
+        REQUIRE(before.unrouted_connections == 0);
+        const auto shuffled = make_board(9, true);
+        const auto after = grade_kicad_pcb(shuffled, nullptr, options);
+        CHECK(after.total_connections == before.total_connections);
+        CHECK(after.unrouted_connections == 2);
+        CHECK(after.drc_violations == 0);
+        const auto partition = extract_connectivity_partition(shuffled);
+        for (const auto* signal : {"A", "B"}) {
+            const auto& ids = partition.at(signal).component_ids;
+            REQUIRE(ids.size() == 2);
+            CHECK(ids[0] != ids[1]);
+        }
+        const auto result = run_unified_board_audit(shuffled, nullptr, options);
+        CHECK(result.verdict.verdict == BoardVerdict::Incomplete);
+        CHECK(result.decoupling.passed());
+    }
+
+    SECTION("move C1 by 15 mm, then remove it") {
+        // Without strict checks, both boards must still have complete routes.
+        const auto audit = [&](std::optional<int> x) {
+            const auto pcb = make_board(x);
+            const auto normal = run_unified_board_audit(pcb, nullptr, {});
+            REQUIRE(normal.verdict.verdict == BoardVerdict::CompleteClean);
+            return run_unified_board_audit(pcb, nullptr, options);
+        };
+        const auto moved = audit(9 + 15);
+        REQUIRE(moved.decoupling.findings.size() == 1);
+        const auto& far = moved.decoupling.findings.front();
+        CHECK(moved.decoupling.coupled_ic_supply_pins == 0);
+        CHECK(far.kind == DecouplingIssueKind::DecouplingTooFar);
+        CHECK(far.severity == "major");
+        CHECK(far.ic_ref == "U1");
+        CHECK(far.pin_number == "1");
+        CHECK(far.net_name == "+3V3");
+        CHECK(far.nearest_cap_ref == "C1");
+        CHECK(far.distance_basis == "euclidean");
+        CHECK(far.euclidean_distance_um == 19000.0);
+        CHECK(far.threshold_um == 10000.0);
+        REQUIRE(moved.verdict.verdict == BoardVerdict::DrcFailed);
+        REQUIRE(moved.verdict.exit_code == 3);
+
+        const auto removed = audit(std::nullopt);
+        CHECK(removed.decoupling.decoupling_caps_found == 0);
+        REQUIRE(removed.decoupling.total_ic_supply_pins_checked == 1);
+        REQUIRE(removed.decoupling.findings.size() == 1);
+        const auto& missing = removed.decoupling.findings.front();
+        CHECK(missing.kind == DecouplingIssueKind::NetUncoupled);
+        CHECK(missing.ic_ref == far.ic_ref);
+        CHECK(missing.pin_number == far.pin_number);
+        CHECK(missing.net_name == far.net_name);
+        CHECK(missing.severity == far.severity);
+        CHECK(missing.nearest_cap_ref.empty());
+        CHECK_FALSE(missing.euclidean_distance_um.has_value());
+        CHECK(removed.verdict.verdict == moved.verdict.verdict);
+        CHECK(removed.verdict.exit_code == moved.verdict.exit_code);
+    }
+}
 
 TEST_CASE("audit_report: read-only unified audit, strict escalations, and real connectivity verdicts",
           "[audit_report]") {

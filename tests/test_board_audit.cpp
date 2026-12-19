@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "kr/board_audit.hpp"
+#include "kr/net_bounds.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -504,6 +505,38 @@ TEST_CASE("board_audit: analytical impedance solver matches published references
 // ===========================================================================
 // 2. Whole-Board Signal-Integrity Audit Tests
 // ===========================================================================
+
+TEST_CASE("board_audit: a narrow power track fails the minimum path width",
+          "[board_audit][degradation]") {
+    MiniPcbBuilder board;
+    board.add_smd_pad_fp("J1", 5, 10, 2, 2, "F.Cu", "+3V3");
+    board.add_smd_pad_fp("U1", 35, 10, 2, 2, "F.Cu", "+3V3");
+    NetBoundsMap limits;
+    limits["+3V3"].min_width_mm = 0.5;
+    const auto check_width = [&](double width_mm) {
+        auto copy = board;
+        copy.add_seg(5, 10, 35, 10, width_mm, "F.Cu", "+3V3");
+        const auto report = audit_net_bounds(read_kicad_pcb(copy.build()), limits);
+        REQUIRE(report.size() == 1);
+        const auto& rail = report.front();
+        REQUIRE(rail.net == "+3V3");
+        REQUIRE(rail.reason.empty());
+        REQUIRE(rail.checks.size() == 1);
+        const auto& check = rail.checks.front();
+        REQUIRE(check.bound == "min_width_mm");
+        REQUIRE(check.measured.has_value());
+        CHECK(*check.measured == Approx(width_mm));
+        CHECK(check.permitted == Approx(0.5));
+        CHECK(rail.passed == check.passed);
+        return check;
+    };
+
+    const auto intact = check_width(0.8);
+    REQUIRE(intact.passed);
+    const auto narrow = check_width(0.2);
+    CHECK_FALSE(narrow.passed);
+    CHECK(*narrow.measured < *intact.measured);
+}
 
 TEST_CASE("board_audit: removal of the ground zone breaks the signal reference",
           "[board_audit][degradation]") {
