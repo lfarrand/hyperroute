@@ -2489,6 +2489,9 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     const float pres = cur_pres(cx);
     const bool um = use_margin(cx);
     const bool post_neg = hard || is_penalised(cx);
+    const std::vector<int>* fringe = nullptr;
+    if (!post_neg && pass_index_ == 0 && !escape_fringe_.empty() && !escape_fringe_[net].empty())
+        fringe = &escape_fringe_[net];
     cx.limit_hit = false;
     NodeRec* const nodes_flat = Paged ? nullptr : cx.nodes.flat_data();
     const SiteRec* const sites_flat = Paged ? nullptr : cx.sites.flat_data();
@@ -2810,7 +2813,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             lazy_trigger = false;
             if (!trigger_rekey(false)) return false;
         }
-        if (opt_.parallel_astar && !partial_vias_active_ && !policy_.active && !spec_master_ &&
+        if (opt_.parallel_astar && !partial_vias_active_ && !policy_.active && !spec_master_ && !fringe &&
             !cx.concurrent && !cx.ov && !cx.spec_record && !prof_corr && !count_dom && !self_check &&
             cx.exp_limit == 0 && single && !p.has_neck && !via_weighted && hist_nonneg &&
             opt_.astar_weight <= 1.0 + 1e-9 &&
@@ -2966,7 +2969,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             return false;
         };
         if (tracks_here) {
-            if (single && !p.has_neck && !count_dom && !policy_.active) {
+            if (single && !p.has_neck && !count_dom && !policy_.active && !fringe) {
                 // Fast specialized track loop for default-class nets (the dominant case).
                 // When !Paged, indexes flat_data() directly with zero tile overhead;
                 // when Paged, 87.9% of cells (tile_interior) share `tptr` with all 8 planar neighbors.
@@ -3285,6 +3288,9 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                     }
                     float step = dir_row[static_cast<std::size_t>(d)];
                     float cost = step * node_cost(cx, nb, occ);
+                    // One extra step beside a proposed corridor. Leave all moves
+                    // legal and keep the normal lower bound on the cost.
+                    if (fringe && std::binary_search(fringe->begin(), fringe->end(), nb)) cost += step;
                     if (policy_.net_has_soft_keep_away(net)) {
                         cost += step * soft_keep_away_penalty(net, l, xx, yy, cx);
                     }

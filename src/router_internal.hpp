@@ -1639,6 +1639,8 @@ private:
         std::string lane_part;
     };
     std::vector<Escape> escapes_;
+    // Sorted nodes beside each net's proposed BGA lanes. Empty without soft lanes.
+    std::vector<std::vector<int>> escape_fringe_;
     std::size_t base_wires_ = 0, base_vias_ = 0;
     static constexpr std::size_t kEscapeMinPads = 8;  // parts with fewer pins are left alone
     static constexpr int kEscapeTries = 6;            // extra grid steps tried per side

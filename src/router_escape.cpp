@@ -171,7 +171,33 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
         b_, opt_, grid_spec, cfg, &routable_nets, [this]() { return out_of_time(); });
     res.escape_lanes = std::move(plan.report);
 
+    // A fixed lane can close the only exit of an adjacent ball. Give the first
+    // pass a preferred path instead. Only the search can add copper or vias.
+    std::set<std::string> soft_parts;
+    for (const auto& region : res.escape_lanes.regions)
+        if (region.negotiable) soft_parts.insert(region.ref);
+    std::map<int, std::set<int>> paths;
     for (auto& pl : plan.lanes) {
+        if (soft_parts.count(pl.part_ref)) {
+            const int px = to_cx(pl.pad_anchor.x), py = to_cy(pl.pad_anchor.y);
+            if (px < 0 || px >= nx_ || py < 0 || py >= ny_) continue;
+            auto& path = paths[pl.net];
+            path.insert(static_cast<int>(idx(pl.pad_layer, px, py)));
+            if (pl.has_via) {
+                // The pad stub has only the via cell. Add the steps to that cell.
+                const auto [vx, vy] = pl.stub_cells.back();
+                int x = px, y = py;
+                while (x != vx || y != vy) {
+                    x += (vx > x) - (vx < x);
+                    y += (vy > y) - (vy < y);
+                    path.insert(static_cast<int>(idx(pl.pad_layer, x, y)));
+                }
+                for (const auto& [xx, yy] : pl.lane_cells) path.insert(static_cast<int>(idx(pl.escape_layer, xx, yy)));
+            } else {
+                for (const auto& [x, y] : pl.stub_cells) path.insert(static_cast<int>(idx(pl.pad_layer, x, y)));
+            }
+            continue;
+        }
         Escape e;
         e.net = pl.net;
         e.k = pl.net_pad_k;
@@ -201,6 +227,24 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
         escapes_.push_back(std::move(e));
     }
 
+    // Merge all paths of a net before the cost calculation. A second lane of
+    // the same net must not put a penalty on the first lane.
+    if (!paths.empty()) escape_fringe_.resize(plans_.size());
+    for (const auto& [net, path] : paths) {
+        auto& fringe = escape_fringe_[static_cast<std::size_t>(net)];
+        for (int node : path) {
+            int layer, x, y;
+            decode(node, layer, x, y);
+            for (int d = 0; d < 8; ++d) {
+                const int xx = x + kDx[d], yy = y + kDy[d];
+                if (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_) continue;
+                const int next = static_cast<int>(idx(layer, xx, yy));
+                if (!path.count(next)) fringe.push_back(next);
+            }
+        }
+        std::sort(fringe.begin(), fringe.end());
+        fringe.erase(std::unique(fringe.begin(), fringe.end()), fringe.end());
+    }
     const EscapeLaneReport& rep = res.escape_lanes;
     if (rep.regions_bga + rep.regions_connector + rep.regions_irregular_skipped > 0) {
         note(res, "escape lanes: " + std::to_string(rep.pads_escaped) + " pads escaped (" +

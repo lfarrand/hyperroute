@@ -1049,7 +1049,33 @@ counts report-only quality metrics on the surviving routed copper (vias, segment
 90° and acute corners, stubs, vias inside single-layer SMD pads, neck-down vs other width changes,
 and parallel close-run length) for `--report` JSON and `tools/bench_history.py`.
 
-**Escape planner** (`--escape-planner`, off by default). Before routing, every severely
+**Escape lanes** (`--escape-lanes`, off by default). The planner checks the proposed
+lanes against the board and each other. On BGA arrays with a pitch of 500 µm or
+less on both axes, the lanes are guides. A pair of exits can guide the search
+even if fewer than half the pads have an exit. When one such BGA has guides,
+all connector lanes on the board also become guides. A fixed connector exit
+can block a route at the other end of a BGA net.
+
+With `--allow-partial-vias`, the planner
+also checks the permitted blind vias and microvias. Each guide includes only the
+cells on its pad layer and its exit layer.
+
+In the first negotiation pass, A* adds one step of cost to a track move next
+to a guide of that net. A move on the guide has its usual cost. The guides
+add no terminals or fixed copper. The search selects the actual via and checks
+its span. Later passes use the usual costs.
+
+The report marks each such region as `negotiable`.
+The proposed lanes contribute to `pads_escaped` and `escape_vias`.
+Only fixed lanes contribute to `pads_used` and `escape_vias_used`.
+
+For sequential route stages, the report keeps one row per component.
+The last accepted stage that proposed lanes for a component supplies its row.
+A later inspection with no lanes cannot replace those proposals.
+The totals and the set of layers come from the retained rows.
+An empty selection or a stage that the runner rolls back leaves the report unchanged.
+
+**Escape planner** (`--escape-planner`, on by default). Before routing, every severely
 fine-pitch SMD pin of a 4-sided hollow perimeter package (eight pins or more, no pad copper inside
 the central 50% core, at least three pins in the middle 70% of each of the four sides — targeting
 QFPs while skipping BGAs, QFNs with a central exposed thermal pad, 2-row SOP/TSSOPs and 1-row

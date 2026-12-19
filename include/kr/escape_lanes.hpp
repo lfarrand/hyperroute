@@ -50,6 +50,7 @@ struct EscapeLaneRegionReport {
     int bus_inversions_before = 0;
     int bus_inversions_after = 0;
     std::vector<int> layers_used;
+    bool negotiable = false;  // The search can move the proposed lanes.
 };
 
 // Aggregate summary emitted in RouteResult::escape_lanes and --report JSON when

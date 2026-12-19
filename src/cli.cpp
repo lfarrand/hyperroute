@@ -1542,6 +1542,7 @@ std::string escape_lanes_json(const Board& board, const EscapeLaneReport& rep) {
         const EscapeLaneRegionReport& r = rep.regions[i];
         o << (i ? ",\n    " : "\n    ") << "{\"ref\": " << json_str(r.ref)
           << ", \"kind\": " << json_str(escape_region_kind_name(r.kind))
+          << ", \"negotiable\": " << (r.negotiable ? "true" : "false")
           << ", \"skip_reason\": " << json_str(r.skip_reason)
           << ", \"rows\": " << r.rows << ", \"cols\": " << r.cols
           << ", \"pitch_x_um\": " << r.pitch_x_um << ", \"pitch_y_um\": " << r.pitch_y_um

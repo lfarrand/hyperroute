@@ -1256,7 +1256,7 @@ than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
 40 and 53 are done. Item 41 remains open. KiCad 10.0.9 found 2,805 of 2,835 connections
-and no new DRC violations in `pc/0033`. Five demos are complete. One is `coldfire` (534/534).
+and no new DRC violations in `pc/0034`. Five demos are complete. One is `coldfire` (534/534).
 Item 41 still needs a route or physical evidence for each of the 30 open connections.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -8050,6 +8050,47 @@ and single-via ampacity test cases.
 ### 94. Post-smoothing clear-path recovery, regional GND co-negotiation, KiCad 10.0.9 escape parity and negotiable escape lanes
 
 **Status:** open
+
+**19 December 2026, [repeat after item 82](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md).**
+All 29 default sessions matched item 82. KiCad 10.0.9 counted 6,745 of 7,523
+connections in `pc/0034` and `krt-boards/0027`. With `--escape-lanes`, the same
+boards gained 151 connections and lost 176 by net, for a total of 6,720.
+Neither run added a DRC violation. The PC was in use.
+
+**Work left on 19 December 2026 after [PR #278](https://github.com/lfarrand/hyperroute/pull/278).**
+Keep `--escape-lanes` off by default. The separate escape planner already connects
+534 of 534 on `coldfire` with KiCad 10.0.9. The lane option connected 533 of 534 on C10 and again after item 82.
+
+1. Check losses by net with fixed and negotiable lanes. Start with OrangeCrab and Glasgow.
+   With lanes, OrangeCrab connected 540 of 735 against 548 by default. Glasgow
+   connected 732 of 811 against 745. Only OrangeCrab used negotiable guides.
+   Isolate the effect of fixed lanes on Glasgow. OrangeCrab has only through vias.
+   The blind via and microvia results below are from synthetic boards.
+2. Test recovery of clear paths after smoothing. Separate its effect from the recovery
+   after via removal in item 41. Test bounded `B.Cu` GND co-negotiation on `StickHub`
+   and `interf_u` separately from the joint repair in item 82.
+3. Review the limit on whole-net rip-up on OrangeCrab before changing pruning.
+   Decide whether to remove `--via-renegotiate` and whether to enable `--pass-rollback`
+   by default. Keep the current defaults until the tests support a change.
+4. Qualify each candidate on all 29 boards in an exclusive M2 session. Compare completion
+   and expansions, check for zero new DRC violations and compare one thread with multiple
+   threads. Record both suites and the decision for each candidate.
+
+**Escape checks (2026-12-17, [evidence](../bench/sweeps/2026-12-17_item94-escape-lanes/README.md)).**
+Against the 16 December ledger, the optional guides raised OrangeCrab from 494 to 540 of 735 connections.
+The default gave 547. Only OrangeCrab used guides.
+With `--escape-lanes`, KiCad 10.0.9 counted 6,712 of 7,523 connections. The default ledger gave 6,735.
+
+After C10, the repeat at `d4949d78` gave 6,719 of 7,523 connections on 29 boards with zero new violations.
+The C10 default gave 6,743. By net, the lane option gained 151 connections and lost 175.
+OrangeCrab kept 540 against 548. Glasgow kept 731 against 743. Keep the option off by default.
+
+The synthetic blind via and microvia cases each reached 16 of 16.
+The separate prune check traced the OrangeCrab loss to the limit on whole-net rip-up.
+
+The PC was in use. Exclusive qualification and benchmark records remain open.
+Item 41 covers recovery after via removal. Item 82 covers repair.
+This check does not qualify a change to GND negotiation or to the C12 options.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** `coldfire 534/534` on KiCad `10.0.9` holds since `#255` (`664f6df4`; `pc/0024` to `pc/0026`), so that bullet is done. The commit `eb6850dd` cited here is not an ancestor of `main`. On `pc/0026` `StickHub` is at `222/226` and `interf_u` at `198/200`. The other bullets are open.
 

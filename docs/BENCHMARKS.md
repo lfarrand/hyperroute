@@ -9,6 +9,15 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 94, escape lanes (19 December 2026)
+
+The [29-board comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
+at `80b3995a` matched all 29 default sessions from item 82. KiCad 10.0.9 counted
+2,805 of 2,835 on the demos (`pc/0034`) and 3,940 of 4,688 on the KRT boards
+(`krt-boards/0027`). With `--escape-lanes`, the demos lost 12 connections overall
+and the KRT boards lost 13. Neither run added a DRC violation. The option stays
+off by default. The PC was in use. These runs measure routing quality only.
+
 ## Item 82, joint conflict repair (18 December 2026)
 
 The [29-board comparison](../bench/sweeps/2026-12-18_item82-conflict-repair/README.md)
