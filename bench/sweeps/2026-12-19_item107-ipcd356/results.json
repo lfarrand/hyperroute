@@ -1,0 +1,292 @@
+[
+  {
+    "board": "StickHub",
+    "suite": "demos",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 278,
+    "supplemental_pads": 4,
+    "first_mismatch": null,
+    "max_bound_nm": 877
+  },
+  {
+    "board": "complex_hierarchy",
+    "suite": "demos",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 165,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 820
+  },
+  {
+    "board": "ecc83-pp",
+    "suite": "demos",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 33,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "interf_u",
+    "suite": "demos",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 379,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "suite": "demos",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 825,
+    "supplemental_pads": 4,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "multichannel_mixer-unrouted",
+    "suite": "demos",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 327,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 877
+  },
+  {
+    "board": "pic_programmer",
+    "suite": "demos",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 247,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "video",
+    "suite": "demos",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 2118,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 891
+  },
+  {
+    "board": "cap_chain",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 8,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 863
+  },
+  {
+    "board": "esp_prog",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 77,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 860
+  },
+  {
+    "board": "fb_t2q_fresh",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 479,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 877
+  },
+  {
+    "board": "fb_t2q_human",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 479,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 877
+  },
+  {
+    "board": "fb_t2q_pairs",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 479,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 877
+  },
+  {
+    "board": "fb_t2q_pairs2",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 479,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 877
+  },
+  {
+    "board": "flat_hierarchy",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 247,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "glasgow_revC",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 1149,
+    "supplemental_pads": 8,
+    "first_mismatch": null,
+    "max_bound_nm": 888
+  },
+  {
+    "board": "haasoscope_pro_max_test",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 1079,
+    "supplemental_pads": 9,
+    "first_mismatch": null,
+    "max_bound_nm": 891
+  },
+  {
+    "board": "lvds_converter_dualclk",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 76,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 805
+  },
+  {
+    "board": "orangecrab_ext_pll",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 1114,
+    "supplemental_pads": 190,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "qfn_csi_underpad_diff",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 62,
+    "supplemental_pads": 9,
+    "first_mismatch": null,
+    "max_bound_nm": 867
+  },
+  {
+    "board": "qfn_diffpair_escape",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 42,
+    "supplemental_pads": 9,
+    "first_mismatch": null,
+    "max_bound_nm": 792
+  },
+  {
+    "board": "qfn_interior_pads",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 37,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 762
+  },
+  {
+    "board": "qfn_underpad_coupling",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 42,
+    "supplemental_pads": 9,
+    "first_mismatch": null,
+    "max_bound_nm": 792
+  },
+  {
+    "board": "rp2350_fpga_eensy_prePlane",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 475,
+    "supplemental_pads": 94,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "sonde_u",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 108,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "splitflap_driver",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 297,
+    "supplemental_pads": 0,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "tigard",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 451,
+    "supplemental_pads": 17,
+    "first_mismatch": null,
+    "max_bound_nm": 877
+  },
+  {
+    "board": "ulx3s",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 1177,
+    "supplemental_pads": 4,
+    "first_mismatch": null,
+    "max_bound_nm": 899
+  },
+  {
+    "board": "watchy",
+    "suite": "krt",
+    "checked": true,
+    "parity_ok": true,
+    "pads_checked": 312,
+    "supplemental_pads": 16,
+    "first_mismatch": null,
+    "max_bound_nm": 877
+  }
+]

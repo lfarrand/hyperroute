@@ -441,6 +441,29 @@ class IpcPadTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     nrc._ipc_export("cli", pcb, d)
 
+            def export(cmd):
+                with open(cmd[cmd.index("-o") + 1], "w", encoding="utf-8") as f:
+                    f.write("P  UNITS CUST 0\n999\n")
+                return mock.Mock(returncode=0)
+
+            with mock.patch.object(nrc, "_run_cmd", side_effect=export):
+                self.assertEqual(nrc._ipc_export("cli", pcb, d), [])
+            with self.assertRaisesRegex(ValueError, "requires kr_tests"):
+                nrc.check_board(pcb, ipcd356=True)
+            with self.assertRaisesRegex(ValueError, "Missing KiCad setup"):
+                list(nrc._ipc_samples("cli", pcb, "", nrc.parse_kicad_sexpr("(kicad_pcb)"), d))
+
+    def test_supplemental_record_cannot_replace_original(self):
+        pads = [dict(ref="U1", pad="", x_um=0, y_um=0, copper_layers=layers)
+                for layers in ([], ["F.Cu"])]
+        points = [("U1", "", 0, 0)]
+        samples = list(self.samples(points)) + list(self.samples(points, technical=True))
+        result = nrc.compare_ipc_pads(pads, samples)
+        self.assertTrue(result["parity_ok"])
+        self.assertEqual(result["supplemental_pads"], 1)
+        self.assertEqual(result["pads_checked"], 2)
+        self.assertFalse(nrc.compare_ipc_pads(pads, self.samples(points * 2))["parity_ok"])
+
 
 class ZeroSwigTests(unittest.TestCase):
     def test_tool_has_zero_pcbnew_imports(self):
