@@ -155,6 +155,25 @@ def start_mock_server(state: MockProviderState) -> tuple[ThreadingHTTPServer, st
     return server, f"http://127.0.0.1:{port}"
 
 
+class TestThermalTables(unittest.TestCase):
+    def test_select_package_and_pin_count(self) -> None:
+        text = "Metric QFN-16 QFN-32 Unit\nRθJA 42.5 31 °C/W\nTJmax 125 150 °C"
+        rows = list(pdf._thermal_rows(text, "QFN-32"))
+        self.assertEqual([row[:3] for row in rows], [
+            ("theta_ja_c_per_w", 31, "nominal"), ("t_j_max_c", 150, "exact_max")])
+        self.assertEqual(rows[0][3], "Metric QFN-16 QFN-32 Unit\nRθJA 42.5 31 °C/W")
+        for package in ("", "QFN", "QFN-3", "QFN-24"):
+            self.assertEqual(list(pdf._thermal_rows(text, package)), [])
+        self.assertEqual(list(pdf._thermal_rows(text.replace("QFN-16", "QFN-32"), "QFN-32")), [])
+
+    def test_only_explicit_limits(self) -> None:
+        text = ("Parameter Typ Unit\nTheta_JB 12 C/W\nTJmax 95 C\n"
+                "Symbol Min Typ Max Unit\nTJ -40 85 135 C\nTJ 75 110 C\n"
+                "Parameter Value Unit\nTJ 80 C\nRthJC -2 C/W\nThetaJA 50 K/W\nTJmax 180 C")
+        self.assertEqual([row[:3] for row in pdf._thermal_rows(text, "")], [
+            ("theta_jb_c_per_w", 12, "typical_only"), ("t_j_max_c", 135, "exact_max")])
+
+
 class TestPartDataFetch(unittest.TestCase):
     def setUp(self) -> None:
         self.state = MockProviderState()

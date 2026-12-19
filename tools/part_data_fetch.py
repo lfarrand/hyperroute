@@ -24,6 +24,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -945,6 +946,58 @@ class ZenodeClient:
 # ---------------------------------------------------------------------------
 # Layered resolver & reference auditor
 # ---------------------------------------------------------------------------
+
+
+# Local thermal tables. Require an explicit header and a unit on each row.
+# Never infer a missing column from the position of a number in prose.
+def _thermal_column(columns: List[str], package: str) -> Optional[Tuple[int, str]]:
+    if columns == ["VALUE"]:
+        return 0, "nominal"
+    if columns == ["TYP"]:
+        return 0, "typical_only"
+    if columns in (["MAX"], ["TYP", "MAX"], ["MIN", "TYP", "MAX"]):
+        return len(columns) - 1, "exact_max"
+    # A package column must include the pin count, e.g. SOIC-8 or QFN-16.
+    if (package in columns and len(set(columns)) == len(columns)
+            and all(re.fullmatch(r"[A-Z][A-Z0-9]*(?:-\d+)+", col) for col in columns)):
+        return columns.index(package), "nominal"
+    return None
+
+
+def _thermal_rows(text: str, package: str) -> Iterable[Tuple[str, float, str, str]]:
+    column = None
+    for line in text.splitlines():
+        fields = line.upper().split()
+        if not fields:
+            continue
+        if fields[0] in ("PARAMETER", "SYMBOL", "METRIC"):
+            header = line.strip()
+            column = _thermal_column(fields[1:-1], package) if fields[-1] in ("UNIT", "UNITS") else None
+            width = len(fields)
+            continue
+        if column is None:
+            continue
+        index, qualification = column
+        symbol = fields[0].replace("Θ", "THETA").replace("_", "")
+        unit = fields[-1].replace("°", "")
+        resistance = re.fullmatch(r"(?:R?THETA|RTH)J([ACB])", symbol)
+        if resistance and unit == "C/W":
+            name = f"theta_j{resistance[1].lower()}_c_per_w"
+        elif symbol in ("TJ", "TJMAX", "TJ(MAX)") and unit == "C":
+            if qualification == "typical_only" or (symbol == "TJ" and qualification != "exact_max"):
+                continue
+            name, qualification = "t_j_max_c", "exact_max"
+        else:
+            column = None
+            continue
+        if len(fields) != width:
+            continue
+        cell = fields[index + 1]
+        if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", cell):
+            continue
+        value = float(cell)
+        if math.isfinite(value) and (not resistance or value >= 0):
+            yield name, value, qualification, header + "\n" + line.strip()
 
 
 def _merge_records(base: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
