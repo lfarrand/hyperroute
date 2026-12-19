@@ -1838,11 +1838,13 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
       << "\"mounting_hole_hazards\":" << hc.mounting_hole_hazards << ","
       << "\"orphan_stubs\":" << hc.orphan_stubs << ","
       << "\"redundant_loops\":" << hc.redundant_loops << ","
+      << "\"pour_intrusions\":" << hc.pour_intrusions << ","
       << "\"silkscreen_hazards\":" << hc.silkscreen_hazards << ","
       << "\"soft_sliver_joints\":" << hc.soft_sliver_joints << ","
       << "\"solder_mask_hazards\":" << hc.solder_mask_hazards << ","
       << "\"total\":" << hc.total()
       << "},\n";
+    o << "    \"pours\": " << format_pour_audit_json(res.board_audit.hygiene.pours) << ",\n";
     o << "    \"findings\": [";
     for (std::size_t i = 0; i < hy_findings.size(); ++i) {
         const auto& f = hy_findings[i];
@@ -2391,6 +2393,29 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
                             std::to_string(hr.removed_dangling_vias) + " dangling via(s), skipped " +
                             std::to_string(hr.skipped_locked_elements) + " locked"))
           << "</p>\n";
+    }
+    if (!res.board_audit.hygiene.pours.empty()) {
+        o << "<h3>Power pours</h3><table><thead><tr><th>Zone</th><th>Net</th><th>Layer</th>"
+          << "<th>Intrusions</th><th>Length inside (mm)</th><th>Cut</th><th>Foreign nets</th>"
+          << "<th>Minimum section without / with foreign copper (mm&sup2;)</th></tr></thead><tbody>\n";
+        for (const auto& row : res.board_audit.hygiene.pours) {
+            o << "<tr><td>" << row.zone_index << "</td><td>" << html_escape(row.net)
+              << "</td><td>" << html_escape(row.layer) << "</td><td>" << row.intrusions
+              << "</td><td>" << json_num(row.length_inside_um / 1000, 6)
+              << "</td><td>" << (row.cut ? "yes" : "no") << "</td><td>";
+            for (const auto& net : row.offending_nets) o << html_escape(net) << "<br>";
+            o << "</td><td>";
+            for (const auto& c : row.cross_sections) {
+                o << html_escape(c.from_pin) << " to " << html_escape(c.to_pin) << " ("
+                  << json_num(c.current_a, 6) << " A) ";
+                if (!c.error.empty()) o << html_escape(c.error);
+                else o << json_opt_num(c.without_foreign_mm2, 1, 9) << " / "
+                       << json_opt_num(c.with_foreign_mm2, 1, 9);
+                o << "<br>";
+            }
+            o << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
     }
     if (hy_findings.empty()) {
         o << "<p class=\"empty\">No hygiene hazards detected.</p>\n";

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "kr/board_audit.hpp"
+#include "kr/audit_report.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -646,7 +647,7 @@ TEST_CASE("board_audit: whole-board SI audit flags impedance, reference splits, 
 // 3. Manufacturing & Hygiene Audit (all 10 classes) + Safe Repairs
 // ===========================================================================
 
-TEST_CASE("board_audit: hygiene audit detects all 10 hazard classes with exact coordinates",
+TEST_CASE("board_audit: hygiene audit detects the original 10 hazard classes with exact coordinates",
           "[board_audit][hygiene]") {
     MiniPcbBuilder bb;
     bb.num_layers = 4;
@@ -2490,4 +2491,109 @@ TEST_CASE("board_audit: count foreign vias only on the zone layers they span",
     CHECK(report.pours[1].offending_nets == std::vector<std::string>{"DATA"});
     CHECK_FALSE(report.pours[0].cut);
     CHECK(report.pours[0].length_inside_um == 0);
+}
+
+TEST_CASE("board_audit: clip concave pours, cutouts, tangencies and edge overlap",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("F.Cu", "GND", 0, 0, 10, 10);
+    bb.add_seg(-2, 6, 12, 6, 0.1, "F.Cu", "SIG");
+    auto pcb = read_kicad_pcb(bb.build());
+    auto& z = pcb.zones.front();
+    z.outline_um = {{0, 0}, {10000, 0}, {10000, 10000}, {7000, 10000},
+                    {7000, 3000}, {3000, 3000}, {3000, 10000}, {0, 10000}};
+    const auto report = audit_pour_intrusions(pcb);
+    REQUIRE(report.findings.size() == 1);
+    CHECK(report.findings.front().kind == HygieneKind::PourIntrusion);
+    CHECK(report.pours.at(0).length_inside_um == Approx(6000));
+    CHECK(report.pours.at(0).cut);
+    std::swap(pcb.segments.front().start_um, pcb.segments.front().end_um);
+    CHECK(audit_pour_intrusions(pcb).pours.at(0).length_inside_um == Approx(6000));
+
+    bb.zones.front().insert(bb.zones.front().find("(filled_polygon"),
+        "(polygon (pts (xy 2 2) (xy 8 2) (xy 8 8) (xy 2 8))) ");
+    bb.add_via(5, 5, 0.6, 0.3, "F.Cu", "B.Cu", "IN_HOLE");
+    bb.add_seg(3, 5, 6, 5, 0.1, "F.Cu", "IN_HOLE");
+    bb.add_seg(-1, -0.1, 11, -0.1, 0.2, "F.Cu", "TANGENT");
+    bb.add_seg(-1, -0.09, 11, -0.09, 0.2, "F.Cu", "EDGE");
+    const auto cutout = audit_pour_intrusions(read_kicad_pcb(bb.build()));
+    REQUIRE(cutout.pours.size() == 1);
+    CHECK(cutout.pours[0].length_inside_um == Approx(4000));
+    CHECK(cutout.pours[0].offending_nets == std::vector<std::string>{"EDGE", "SIG"});
+    CHECK(cutout.pours[0].intrusions == 2);
+}
+
+TEST_CASE("board_audit: one arc has one finding and its circular length",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("F.Cu", "GND", -1, -3, 1, 0);
+    bb.add_rect_zone("B.Cu", "GND", -1, -3, 1, 0);
+    bb.add_rect_zone("F.Cu", "SIG", -1, -3, 1, 0);
+    bb.add_rect_zone("F.Cu", "GND", -1, -3, 1, 0);
+    auto pcb = read_kicad_pcb(bb.build());
+    pcb.zones.back().is_keepout = true;
+    KiCadArc arc;
+    arc.layer = "F.Cu";
+    arc.net_name = "CLK";
+    arc.width_um = 100;
+    arc.start_um = {-2000, 0};
+    arc.mid_um = {0, -2000};
+    arc.end_um = {2000, 0};
+    pcb.arcs.push_back(arc);
+    const auto r = audit_pour_intrusions(pcb);
+    REQUIRE(r.pours.size() == 2);
+    REQUIRE(r.findings.size() == 1);
+    CHECK(r.pours[0].length_inside_um == Approx(2000 * std::acos(-1.0) / 3));
+    CHECK(r.pours[0].cut);
+    CHECK(r.pours[1].intrusions == 0);
+}
+
+TEST_CASE("board_audit: compare min-cut on the same outline with and without foreign copper",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("F.Cu", "BUS", 0, 0, 10, 4);
+    bb.add_smd_pad_fp("J1", 1, 2, 1, 2, "F.Cu", "BUS");
+    bb.add_smd_pad_fp("J2", 9, 2, 1, 2, "F.Cu", "BUS");
+    bb.add_seg(5, -1, 5, 5, 1, "F.Cu", "A&B");
+    const auto pcb = read_kicad_pcb(bb.build());
+    HygieneAuditOptions options;
+    auto& c = options.net_currents.emplace_back();
+    c.net = "BUS";
+    c.current_a = 2;
+    const auto r = audit_pour_intrusions(pcb, options);
+    REQUIRE(r.pours.size() == 1);
+    REQUIRE(r.pours[0].cross_sections.size() == 1);
+    const auto& section = r.pours[0].cross_sections[0];
+    INFO(section.error);
+    REQUIRE(section.error.empty());
+    REQUIRE(section.without_foreign_mm2.has_value());
+    CHECK(*section.without_foreign_mm2 > 0);
+    CHECK(section.with_foreign_mm2 == 0);
+    CHECK(section.from_pin == "J1-1");
+    CHECK(section.to_pin == "J2-1");
+    auto clean = pcb;
+    clean.segments.clear();
+    const auto before = audit_pour_intrusions(clean, options);
+    const auto& uncut = before.pours.at(0).cross_sections.at(0);
+    CHECK(uncut.with_foreign_mm2 == uncut.without_foreign_mm2);
+    UnifiedAuditResult result;
+    result.board_audit.hygiene = r;
+    const auto json = format_unified_audit_json(result);
+    CHECK_THAT(json, ContainsSubstring("\"pour_intrusions\":1"));
+    CHECK_THAT(json, ContainsSubstring("\"with_foreign_mm2\":0"));
+    CHECK_THAT(json, ContainsSubstring("\"cut\":true"));
+    CHECK_THAT(format_board_audit_json(result.board_audit), ContainsSubstring("\"pours\":[{"));
+    CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("A&amp;B"));
+    CHECK(json == format_unified_audit_json(result));
+
+    bb.add_smd_pad_fp("J3", 9, 3.5, 1, 0.5, "F.Cu", "BUS");
+    const auto multi = read_kicad_pcb(bb.build());
+    const auto unknown = audit_pour_intrusions(multi, options);
+    const auto& error = unknown.pours.at(0).cross_sections.at(0);
+    CHECK_FALSE(error.error.empty());
+    CHECK_FALSE(error.with_foreign_mm2);
+    c.from_pin = "J1-1";
+    c.to_pin = "J2-1";
+    const auto specified = audit_pour_intrusions(multi, options);
+    CHECK(specified.pours.at(0).cross_sections.at(0).with_foreign_mm2 == 0);
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board_audit.hpp"
+#include "kr/thermal_dc.hpp"
 
 #include <algorithm>
 #include <array>
@@ -51,6 +52,7 @@ const char* hygiene_kind_name(HygieneKind kind) {
         case HygieneKind::AwkwardPadEntry: return "awkward_pad_entry";
         case HygieneKind::MountingHoleClearance: return "mounting_hole_clearance";
         case HygieneKind::SolderMaskHazard: return "solder_mask_hazard";
+        case HygieneKind::PourIntrusion: return "pour_intrusion";
         case HygieneKind::SilkscreenHazard: return "silkscreen_hazard";
     }
     return "orphan_stub";
@@ -2947,17 +2949,219 @@ void record_finding(HygieneAuditReport& report, HygieneFinding f) {
         case HygieneKind::AwkwardPadEntry: ++report.counts.awkward_pad_entries; break;
         case HygieneKind::MountingHoleClearance: ++report.counts.mounting_hole_hazards; break;
         case HygieneKind::SolderMaskHazard: ++report.counts.solder_mask_hazards; break;
+        case HygieneKind::PourIntrusion: ++report.counts.pour_intrusions; break;
         case HygieneKind::SilkscreenHazard: ++report.counts.silkscreen_hazards; break;
     }
     report.findings.push_back(std::move(f));
 }
 
+// Split at every edge, including the ends of collinear overlaps. Each open interval
+// is entirely inside, outside or on the boundary, even for a concave zone.
+struct PourHit {
+    Vec2 pos;
+    double length = 0;
+    bool cut = false;
+};
+
+std::optional<PourHit> clip_track(const KiCadSegment& seg, const KiCadArc* arc, const Shape& zone) {
+    const Vec2 a = seg.start_um, b = seg.end_um, d = b - a;
+    const double length = arc ? arc->length_um() : norm(d);
+    const auto point = [&](double t) { return arc ? arc->point_at(t) : a + d * t; };
+    std::vector<double> ts{0, 1};
+    double gap = std::numeric_limits<double>::infinity();
+    auto edges = [&](const std::vector<Vec2>& ring) {
+        Vec2 u = ring.back();
+        for (Vec2 v : ring) {
+            if (arc) {
+                gap = std::min(gap, arc->edge_intersections(u, v, ts));
+            } else {
+                gap = std::min(gap, dist_segment_segment(a, b, u, v));
+                const double det = cross(d, v - u);
+                if (det != 0) {
+                    const double t = cross(u - a, v - u) / det;
+                    const double s = cross(u - a, d) / det;
+                    if (t > 0 && t < 1 && s >= 0 && s <= 1) ts.push_back(t);
+                } else if (length > 0 && dist_point_segment(u, a, b) <= kZeroGap) {
+                    ts.push_back(std::clamp(dot(u - a, d) / dot(d, d), 0.0, 1.0));
+                }
+            }
+            u = v;
+        }
+    };
+    edges(zone.pts);
+    for (const auto& hole : zone.holes) edges(hole.pts);
+    std::sort(ts.begin(), ts.end());
+    auto on_edge = [&](Vec2 pt) {
+        if (dist_point_polyline_closed(pt, zone.pts) <= kZeroGap) return true;
+        for (const auto& hole : zone.holes)
+            if (dist_point_polyline_closed(pt, hole.pts) <= kZeroGap) return true;
+        return false;
+    };
+    PourHit hit{a};
+    for (std::size_t i = 1; i < ts.size(); ++i) {
+        const double lo = ts[i - 1], hi = ts[i];
+        if ((hi - lo) * length <= kZeroGap) continue;
+        const Vec2 mid = point((lo + hi) / 2);
+        if (on_edge(mid) || !point_in_shape(mid, zone)) continue;
+        if (hit.length == 0) hit.pos = mid;
+        hit.length += (hi - lo) * length;
+        if (on_edge(point(lo)) && on_edge(point(hi))) hit.cut = true;
+    }
+    // A track edge can enter the zone while its centre line stays outside.
+    if (hit.length > 0 || gap + kZeroGap < seg.width_um / 2 || (length == 0 && point_in_shape(a, zone)))
+        return hit;
+    return std::nullopt;
+}
+
+// Keep all parallel paths and replace only this zone layer. A saved fill can
+// already contain clearances around the foreign copper. Start both cases from
+// the same outline so the difference measures only the selected masks.
+void compare_pour_sections(const KiCadPcb& pcb, const Shape& zone, const std::vector<Shape>& masks,
+                           const HygieneAuditOptions& options, PourAudit& row) {
+    auto board = ThermalDcBoard::from_kicad_pcb(pcb);
+    const auto& layers = board.stackup.layer_names;
+    const auto layer = std::find(layers.begin(), layers.end(), row.layer);
+    const int index = static_cast<int>(layer - layers.begin());
+    const auto& z = pcb.zones[row.zone_index];
+    const std::string prefix = (z.uuid.empty() ? "zone_" + std::to_string(row.zone_index) : z.uuid) + "_";
+    std::erase_if(board.pours, [&](const CopperPour& p) {
+        return p.layer == index && p.net == row.net && p.id.starts_with(prefix);
+    });
+    CopperPour pour;
+    pour.net = row.net;
+    pour.layer = index;
+    pour.outline_um = zone.pts;
+    for (const auto& hole : zone.holes) pour.holes_um.push_back(hole.pts);
+    board.pours.push_back(std::move(pour));
+    board.domain_um.add(zone.bbox());
+    std::map<std::string, PadRef> pins;
+    for (const auto& pad : board.pads) {
+        if (pad.net == row.net) pins[pad.ref + "-" + pad.pin] = {pad.ref, pad.pin};
+    }
+    for (const auto& current : options.net_currents) {
+        if (current.net != row.net || !(current.current_a > 0)) continue;
+        auto& result = row.cross_sections.emplace_back();
+        result.current_a = current.current_a;
+        result.from_pin = current.from_pin;
+        result.to_pin = current.to_pin;
+        if (pins.size() == 2 && result.from_pin.empty() && result.to_pin.empty()) {
+            result.from_pin = pins.begin()->first;
+            result.to_pin = pins.rbegin()->first;
+        }
+        if (!pins.contains(result.from_pin) || !pins.contains(result.to_pin) ||
+            result.from_pin == result.to_pin) {
+            result.error = "Specify two different pads on the pour net.";
+            continue;
+        }
+        auto solve = [&](std::optional<double>& value) {
+            const auto cut = find_current_bottleneck(board, row.net, {pins.at(result.from_pin)},
+                                                      {pins.at(result.to_pin)}, current.current_a);
+            if (cut.ok) value = cut.min_cross_section_mm2;
+            else result.error = cut.error;
+        };
+        board.pours.back().exclusions.clear();
+        solve(result.without_foreign_mm2);
+        if (!result.error.empty()) continue;
+        if (masks.empty()) {
+            result.with_foreign_mm2 = result.without_foreign_mm2;
+        } else {
+            board.pours.back().exclusions = masks;
+            solve(result.with_foreign_mm2);
+        }
+    }
+}
+
 }  // namespace
+
+HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAuditOptions& options) {
+    HygieneAuditReport report;
+    const auto refs = detect_reference_nets(pcb, {});
+    const auto layers = pcb.copper_layer_names();
+    for (std::size_t zi = 0; zi < pcb.zones.size(); ++zi) {
+        const auto& z = pcb.zones[zi];
+        if (z.is_keepout || z.net_name.empty() || z.outline_um.size() < 3 || z.name == "$teardrop_padvia$")
+            continue;
+        const bool current = std::any_of(options.net_currents.begin(), options.net_currents.end(),
+            [&](const auto& c) { return c.net == z.net_name && c.current_a > 0; });
+        if (!current && !refs.contains(z.net_name)) continue;
+        Shape zone = Shape::polygon(z.outline_um);
+        if (z.top_level_index > 0 && z.top_level_index < pcb.root.size()) {
+            const auto& node = pcb.root.items[z.top_level_index];
+            if (const auto* attr = node.find("attr"); attr && attr->find("teardrop")) continue;
+            // KiCad stores the outer boundary first, then one polygon per cutout.
+            const auto rings = node.find_all("polygon");
+            for (std::size_t i = 1; i < rings.size(); ++i) {
+                const auto* pts = rings[i]->find("pts");
+                if (!pts) continue;
+                std::vector<Vec2> hole;
+                for (const auto* pt : pts->find_all("xy"))
+                    hole.push_back({1000 * pt->number_at(1), 1000 * pt->number_at(2)});
+                if (hole.size() >= 3) zone.holes.push_back(Shape::polygon(std::move(hole)));
+            }
+        }
+        const Box box = zone.bbox();
+        for (const auto& layer : layers) {
+            if (std::find(z.layers.begin(), z.layers.end(), layer) == z.layers.end()) continue;
+            auto& row = report.pours.emplace_back();
+            row.zone_index = zi;
+            row.net = z.net_name;
+            row.layer = layer;
+            std::set<std::string> nets;
+            std::vector<Shape> masks;
+            auto add = [&](const std::string& net, const char* type, std::size_t i, const PourHit& hit) {
+                ++row.intrusions;
+                row.length_inside_um += hit.length;
+                row.cut |= hit.cut;
+                nets.insert(net);
+                HygieneFinding f;
+                f.kind = HygieneKind::PourIntrusion;
+                f.net_name = net;
+                f.layer = layer;
+                f.pos_um = hit.pos;
+                f.element_index = i;
+                f.measured_value = hit.length;
+                f.reference = "zone " + std::to_string(zi) + " (" + row.net + ")";
+                f.reason = std::string("Foreign ") + type + (hit.cut ? " crosses the pour." : " enters the pour.");
+                record_finding(report, std::move(f));
+            };
+            auto track = [&](const KiCadSegment& seg, const KiCadArc* arc, std::size_t i) {
+                if (seg.layer != layer || seg.net_name == row.net) return;
+                const double r = seg.width_um / 2;
+                const Vec2 a = seg.start_um, b = seg.end_um;
+                if (!arc && (std::max(a.x, b.x) + r < box.x0 || std::min(a.x, b.x) - r > box.x1 ||
+                             std::max(a.y, b.y) + r < box.y0 || std::min(a.y, b.y) - r > box.y1)) return;
+                const auto hit = clip_track(seg, arc, zone);
+                if (!hit) return;
+                add(seg.net_name, arc ? "arc" : "track", i, *hit);
+                if (!current) return;
+                if (arc) {
+                    for (const auto& c : arc->chords())
+                        masks.push_back(Shape::capsule(c.start_um, c.end_um, r));
+                } else {
+                    masks.push_back(Shape::capsule(a, b, r));
+                }
+            };
+            for (std::size_t i = 0; i < pcb.segments.size(); ++i) track(pcb.segments[i], nullptr, i);
+            for (std::size_t i = 0; i < pcb.arcs.size(); ++i) track(pcb.arcs[i], &pcb.arcs[i], i);
+            for (std::size_t i = 0; i < pcb.vias.size(); ++i) {
+                const auto& via = pcb.vias[i];
+                if (via.net_name == row.net || !via.spans_layer(layer)) continue;
+                const double r = via.size_um / 2;
+                if (dist_point_shape(via.position_um, zone) + kZeroGap >= r) continue;
+                add(via.net_name, "via", i, PourHit{via.position_um});
+                if (current) masks.push_back(Shape::circle(via.position_um, r));
+            }
+            row.offending_nets.assign(nets.begin(), nets.end());
+            if (current) compare_pour_sections(pcb, zone, masks, options, row);
+        }
+    }
+    return report;
+}
 
 HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                                        const KiCadDesignRules* rules,
                                        const HygieneAuditOptions& options) {
-    HygieneAuditReport report;
+    HygieneAuditReport report = audit_pour_intrusions(pcb, options);
 
     // Index copper elements by net (including top-level routed copper `(arc ...)` chords).
     const std::vector<KiCadSegment> arc_segs = extract_routed_copper_arc_segments(pcb);
@@ -4757,6 +4961,35 @@ std::string format_net_bounds_json(const NetBoundsReport& report) {
     return o.str();
 }
 
+std::string format_pour_audit_json(const std::vector<PourAudit>& pours) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "[";
+    for (std::size_t i = 0; i < pours.size(); ++i) {
+        const auto& p = pours[i];
+        if (i) o << ",";
+        o << "{\"zone_index\":" << p.zone_index << ",\"net\":" << json_escape(p.net)
+          << ",\"layer\":" << json_escape(p.layer) << ",\"intrusions\":" << p.intrusions
+          << ",\"length_inside_um\":" << json_num(p.length_inside_um, 6)
+          << ",\"cut\":" << (p.cut ? "true" : "false") << ",\"offending_nets\":[";
+        for (std::size_t j = 0; j < p.offending_nets.size(); ++j)
+            o << (j ? "," : "") << json_escape(p.offending_nets[j]);
+        o << "],\"cross_sections\":[";
+        for (std::size_t j = 0; j < p.cross_sections.size(); ++j) {
+            const auto& c = p.cross_sections[j];
+            if (j) o << ",";
+            o << "{\"from_pin\":" << json_escape(c.from_pin) << ",\"to_pin\":" << json_escape(c.to_pin)
+              << ",\"current_a\":" << json_num(c.current_a, 6)
+              << ",\"without_foreign_mm2\":" << json_opt_num(c.without_foreign_mm2, 1, 9)
+              << ",\"with_foreign_mm2\":" << json_opt_num(c.with_foreign_mm2, 1, 9)
+              << ",\"error\":" << (c.error.empty() ? "null" : json_escape(c.error)) << "}";
+        }
+        o << "]}";
+    }
+    o << "]";
+    return o.str();
+}
+
 std::string format_board_audit_json(const BoardAuditReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -4868,8 +5101,10 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
       << "\"awkward_pad_entries\":" << c.awkward_pad_entries << ","
       << "\"mounting_hole_hazards\":" << c.mounting_hole_hazards << ","
       << "\"solder_mask_hazards\":" << c.solder_mask_hazards << ","
+      << "\"pour_intrusions\":" << c.pour_intrusions << ","
       << "\"silkscreen_hazards\":" << c.silkscreen_hazards
       << "},\n";
+    o << "    \"pours\": " << format_pour_audit_json(report.hygiene.pours) << ",\n";
     o << "    \"findings\": [\n";
     for (std::size_t i = 0; i < report.hygiene.findings.size(); ++i) {
         const auto& f = report.hygiene.findings[i];

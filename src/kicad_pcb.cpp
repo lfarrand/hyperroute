@@ -1420,6 +1420,45 @@ ArcGeometry arc_geometry(const KiCadArc& arc) {
 }
 }  // namespace
 
+Vec2 KiCadArc::point_at(double fraction) const {
+    return arc_geometry(*this).point_at(*this, fraction);
+}
+
+double KiCadArc::edge_intersections(Vec2 a, Vec2 b, std::vector<double>& fractions) const {
+    const auto g = arc_geometry(*this);
+    const Vec2 edge = b - a;
+    const double len = norm(edge);
+    if (len == 0) return distance_um(a);
+    if (g.radius == 0) {
+        const Vec2 d = end_um - start_um;
+        const double det = cross(d, edge);
+        if (det != 0 && segments_intersect(start_um, end_um, a, b))
+            fractions.push_back(std::clamp(cross(a - start_um, edge) / det, 0.0, 1.0));
+        return dist_segment_segment(start_um, end_um, a, b);
+    }
+    const Vec2 unit = edge * (1.0 / len);
+    const Vec2 center = start_um + g.offset;
+    const double along = dot(center - a, unit);
+    const double h = std::abs(cross(center - a, unit));
+    double gap = std::min({distance_um(a), distance_um(b),
+                           dist_point_segment(start_um, a, b), dist_point_segment(end_um, a, b)});
+    // An interior minimum lies on a normal to the edge or at an intersection.
+    if (along >= 0 && along <= len) gap = std::min(gap, distance_um(a + unit * along));
+    if (h <= g.radius) {
+        const double dx = std::sqrt((g.radius - h) * (g.radius + h));
+        for (double x : {along - dx, along + dx}) {
+            if (x < -kZeroGap || x > len + kZeroGap) continue;
+            const Vec2 pt = a + unit * x;
+            const double t = g.nearest_fraction(*this, pt);
+            if (norm(g.point_at(*this, t) - pt) <= kZeroGap) {
+                fractions.push_back(t);
+                gap = 0;
+            }
+        }
+    }
+    return gap;
+}
+
 double KiCadArc::length_um() const {
     const auto g = arc_geometry(*this);
     return g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();
