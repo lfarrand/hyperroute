@@ -38,7 +38,8 @@ Result check(const Board& b, bool no_terminal = true, double narrow = 80, const 
     auto result = audit(b, before, after, b.pads.front(), no_terminal, 80, narrow, opt.neckdown_um);
     if (const auto& e = result.stub) {
         require(distance(b.pads.front(), e.layer, e.a) == 0, "stub missed pad");
-        require(distance(b.pads.front(), e.layer, e.b) > e.width / 2, "stub did not exit");
+        const double d = distance(b.pads.front(), e.layer, e.b);
+        require(d > 0 && ((d <= e.width / 2) == (result.evidence == "rim")), "wrong exit depth");
         const bool clear = after.clear(0, e.layer, false, Shape::capsule(e.a, e.b, e.width / 2), 0);
         require(clear == (result.evidence != "bare only"), "saved copper check");
     }
@@ -57,6 +58,13 @@ int main() try {
     require(check(open, false).category == "other", "terminal present");
     auto closed = fixture(65, true);
     require(check(closed).category == "walled", "sealed perimeter");
+    auto rim = fixture(65, false);
+    Keepout end;
+    end.layer = 0;
+    end.shape = Shape::rect(90, -200, 200, 300);
+    rim.keepouts.push_back(end);
+    result = check(rim, false);
+    require(result.category == "other" && result.evidence == "rim", "centre can cross the boundary");
     closed.pads[0].copper[0].layer = -1;
     require(check(closed).stub.layer == 1, "second face is free");
 

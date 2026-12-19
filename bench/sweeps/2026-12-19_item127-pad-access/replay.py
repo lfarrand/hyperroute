@@ -23,7 +23,7 @@ def check_rules(source, saved):
 def run_probe(exe, folder, name, rules, why):
     queries = "".join(f"{raw}\t{int(kind == 'no terminal')}\t{pin}\n"
                       for (_, pin), (kind, raw) in why.items())
-    proc = subprocess.run([exe, folder / f"{name}.dsn", folder / f"{name}.ses", *rules],
+    proc = rt.run_hidden([exe, folder / f"{name}.dsn", folder / f"{name}.ses", *rules],
                           input=queries, stdout=subprocess.PIPE, encoding="utf-8", check=True)
     lines = proc.stdout.splitlines()
     if len(lines) != len(why):
@@ -57,7 +57,7 @@ def annotate(rows, why, kinds, hits, old):
             same = [rt.plain_net_name(b["net"]) for b in blockers
                     if (b["cells"] or b["reverse_cells"]) and rt.plain_net_name(b["net"]) in peers]
             row["bus_peers"] = len(peers)
-            row["bus_blockers"] = " ".join(sorted(same))
+            row["bus_blockers"] = "|".join(sorted(same))
     if matched != why.keys():
         raise ValueError("Unmatched pads")
 
@@ -78,7 +78,8 @@ def totals(rows):
 
 
 def replay(root, exe, output):
-    if pcbnew.GetBuildVersion() != "10.0.9":
+    cli = rt.run_hidden(["kicad-cli", "version"], capture_output=True, check=True, text=True)
+    if pcbnew.GetBuildVersion() != "10.0.9" or cli.stdout.strip() != "10.0.9":
         raise ValueError("Use KiCad 10.0.9")
     sources = {p.stem: p for p in [*map(Path, bench.demo_boards()), *(BENCH / "corpus/krt").glob("*.kicad_pcb")]}
     all_rows, summary = [], []

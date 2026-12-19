@@ -49,6 +49,8 @@ def boards(root):
             report = load(folder / f"{name}.route.json")
             if report["unrouted_details"] != evidence[name]["router"]["unrouted_details"]:
                 raise ValueError(f"{name} pad evidence differs")
+            if suite == "krt" and previous[name]["manifest"]["rule_floors"] != evidence[name]["manifest"]["rule_floors"]:
+                raise ValueError(f"{name} custom rule floors differ from item 41")
             same = all(previous[name][k] == result[k] for k in ("dsn_body_sha256", "ses_sha256"))
             yield folder, result, evidence[name], previous[name] if same else None
     if seen != results.keys():

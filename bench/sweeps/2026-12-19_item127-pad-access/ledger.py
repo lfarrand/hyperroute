@@ -1,6 +1,5 @@
 """Rebuild the open connections from the saved KiCad boards and reports."""
 from collections import Counter
-from pathlib import Path
 import sys
 
 import pcbnew
@@ -39,6 +38,9 @@ def ledger(folder, result, bench, old):
     dsn = (folder / f"{name}.dsn").read_text(encoding="utf-8")
     drc = load(folder / f"{name}.routed.drc.json")
     report = load(folder / f"{name}.route.json")
+    if (drc["kicad_version"] != "10.0.9" or report["nets_skipped"] or report["used_fab_floor_escalation"]
+            or Counter(map(rt.violation_signature, drc["violations"])) != Counter(bench["drc"]["signatures"])):
+        raise ValueError(f"{name} unsupported run or DRC mismatch")
     why = reasons(report)
     if old is not None:
         report["unrouted_details"] = old["router"]["unrouted_details"]
