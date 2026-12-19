@@ -8485,8 +8485,13 @@ Keep this item open. The labels do not test bootstrap relations or placement
 limits. The two additional verification converter nets have switch names.
 The [bootstrap check](../bench/sweeps/2026-12-19_item102-bootstrap/README.md)
 passed 22 negative controls on eight boards. Only six of ten converter nets
-had the switch role. No confirmed positive pair was available. The other
-21 boards have no scored bootstrap control.
+had the switch role. The other 21 boards had no scored control. None of
+the 29 boards had a confirmed positive pair.
+The [separate development check](../bench/sweeps/2026-12-19_item102-positive/README.md)
+matched all 15 direct bootstrap connections on five Antmicro boards.
+Two DDR5 switch nets used topology. The other 13 used net names.
+The reader reported no relation for six PHASE returns on a sixth board
+or for two series circuits, one marked do not populate.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** A topological switching-node check is merged (`is_topological_switching_node` in `src/region_infer.cpp`). The audit with measured values is open.
 
