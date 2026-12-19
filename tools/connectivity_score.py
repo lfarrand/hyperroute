@@ -1431,7 +1431,7 @@ def extract_kicad_board_snapshot(board_path, refill=False):
         if not zone["is_rule_area"]:
             attribute(zone, (None, None))
 
-    return {
+    snapshot = {
         "board": os.path.splitext(os.path.basename(board_path))[0],
         "pads": pads,
         "pad_groups_by_net": groups,
@@ -1442,6 +1442,10 @@ def extract_kicad_board_snapshot(board_path, refill=False):
         "copper_items": copper_items,
         "item_nets": dict(item_nets),
     }
+    # Keep the numeric field for existing readers. Mark a capped CLI report.
+    if "unconnected_source" in counts:
+        snapshot["unconnected_source"] = counts["unconnected_source"]
+    return snapshot
 
 
 def score_kicad_pair(
@@ -1669,13 +1673,17 @@ def control_verdict(mode, record):
     conns = score["independent_connections"]
     rec = score["reconciliation"]
     opens = candidate["kicad_unconnected"]
+    geometric = candidate.get("unconnected_source") == "geometry"
     if type(opens) is not int or opens < 0:
         raise ValueError(f"{record['board']}: invalid KiCad count")
     if not rec["pad_identities_preserved"] or not rec["baseline_matches_kicad"]:
         status = "failed"
     elif mode == "gold" and opens:
-        # KiCad can count isolated tracks that have no pad in the pad graph.
+        # KiCad also counts isolated tracks and vias that have no pad.
         status = "incomplete_design"
+    elif mode == "gold" and geometric:
+        # A zero pad count cannot prove that all copper connects after CLI truncation.
+        status = "failed"
     elif not rec["routed_matches_kicad"] or conns["split_from_baseline"]:
         status = "failed"
     elif mode == "noop":
@@ -1684,9 +1692,12 @@ def control_verdict(mode, record):
     else:
         status = ("passed" if nets["clean_complete"] == nets["routable"]
                   and conns["clean_connected"] == conns["total"] else "failed")
-    return dict(board=record["board"], status=status, kicad_open=opens, pad_open=conns["open"],
-                total=conns["total"], connected=conns["clean_connected"],
-                routable=nets["routable"], complete=nets["clean_complete"])
+    verdict = dict(board=record["board"], status=status, kicad_open=None if geometric else opens,
+                   pad_open=conns["open"], total=conns["total"], connected=conns["clean_connected"],
+                   routable=nets["routable"], complete=nets["clean_complete"])
+    if geometric:
+        verdict["geometry_open"] = opens
+    return verdict
 
 
 def control_report(mode, records):

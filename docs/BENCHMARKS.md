@@ -62,10 +62,43 @@ boards and skipped 21. Both tools reproduced each full JSON report byte for byte
 The file above gives the report hashes and the results for each board. Use the full reports
 as inputs to `--rescore`.
 
-One open count differed from the KiCad Python module. The CLI limits the DRC list to 499 entries.
-At this limit the reader counts open connections from the copper geometry.
-On `haasoscope_pro_max_test`, this gave 544 opens. The module gave 548.
-Both checks skipped this incomplete design. A geometric count cannot confirm the full KiCad count.
+### Four isolated vias on haasoscope_pro_max_test
+
+The two counts measure different things. The pad graph counts a gap between two groups of pads.
+KiCad also counts a gap to an isolated via on the same net. No pad changes groups.
+
+The check used the KRT file at `786bd6a2` (SHA-256
+`ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39`).
+There was no project file, custom rule file, off-board pad, track segment or zone.
+Both readers found the same 1,070 separate pads on 526 nets before and after the strip.
+Each net needs one fewer connection than its number of pad groups. This gives 544 pad opens.
+
+The designer file has four free vias. Each via touches no other copper on its net.
+The table gives the full net name, the via centre in mm and the pad numbers on IC1.
+
+| Net | Via (x, y) | IC1 pads | Pad opens | KiCad opens |
+| --- | --- | --- | ---: | ---: |
+| `/fpga_adc/VLVDS` | 147, 77 | G11 G12 H11 H12 H13 J11 J12 J13 K11 K12 | 9 | 10 |
+| `/fpga_adc/VA19` | 133, 77 | G3 G4 G5 G6 H3 H4 H5 H6 J3 J4 J5 J6 K3 K4 K5 K6 | 15 | 16 |
+| `/fpga_adc/VA11` | 138, 77 | E4 E5 E6 F3 F4 F5 F6 L3 L4 L5 L6 M4 M5 M6 | 13 | 14 |
+| `/fpga_adc/VD11` | 142, 77 | E8 F8 G8 K8 L8 M8 | 5 | 6 |
+
+KiCad 10.0.9 counted 548 opens. Removal of any one via from a fresh copy gave 547.
+Removal of all four gave 544. The controls did not refill zones. A second check with
+refill enabled gave the same counts. Both controls still skip the incomplete design in `gold`.
+
+The CLI listed 499 opens on each copy of the original design. At this limit, the reader
+uses copper geometry to count gaps between pad groups. New control reports put this estimate
+in `geometry_open` and set `kicad_open` to `null`. A zero estimate cannot prove that the design
+is complete. The `gold` check fails in that case. The snapshot keeps the numeric
+`kicad_unconnected` field for compatibility and marks the estimate with `unconnected_source`
+set to `geometry`. Replay of older reports keeps their original fields.
+
+To repeat the check, put KiCad 10.0.9 on PATH and use its Python interpreter from the repository root.
+
+```text
+python tests/python/test_connectivity_score.py LiveKiCadConnectivityScoreTest.test_haasoscope_free_vias_explain_the_four_extra_opens
+```
 
 ## Item 94, escape lanes (19 December 2026)
 

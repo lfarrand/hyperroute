@@ -8643,7 +8643,8 @@ The [control runs](BENCHMARKS.md#item-113-connectivity-checks-19-december-2026) 
 connections on 29 stripped boards. All eight complete designs scored complete. One had no work.
 The check skipped 21 incomplete designs. All 29 stored E1 verdicts matched.
 The [SWIG-free replay](BENCHMARKS.md#swig-free-replay) gave the same control verdicts.
-Both tools reproduced both reports byte for byte. One skipped design had a different open count.
+Both tools reproduced both reports byte for byte. On `haasoscope_pro_max_test`, KiCad counted
+four isolated vias in addition to 544 pad opens. Both checks skipped this incomplete design.
 A successful exit without an export and two failed arms cannot give a verified match.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `tools/paired_bench.py` already has `--mode`, and `tools/connectivity_score.py score-snapshot` already scores a saved snapshot with no KiCad: build on both.

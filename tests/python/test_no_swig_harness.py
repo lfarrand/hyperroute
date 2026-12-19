@@ -448,6 +448,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(pours, {"GND"})
         self.assertEqual(tight, {("SIG_B", "R1-2"): None, ("SIG_A", "R1-1@1"): False})
         self.assertEqual(snap["kicad_unconnected"], 2)
+        self.assertNotIn("unconnected_source", snap)
         self.assertEqual(snap["off_board_connections_excluded"], 1)
         self.assertEqual(len(snap["pad_groups_by_net"]["GND"]), 1)
         self.assertNotIn("OFF_NET", snap["pad_groups_by_net"])
@@ -475,6 +476,18 @@ class NoSwigBoardPipeline(unittest.TestCase):
         # SIG_A has 3 pads with segment+arc+via; SIG_B has 3 unconnected pads (2 open)
         self.assertEqual(cc_cap["unconnected_all"] - cc_cap["unconnected"], 1)
         self.assertGreaterEqual(cc_cap["unconnected"], 2)
+
+        # The second CLI call can also hit the cap after we exclude off-board pads.
+        def capped_onboard_only(cmd, **kwargs):
+            if os.path.basename(cmd[-1]).startswith("onboard_"):
+                return fake_cli_capped(cmd, **kwargs)
+            return fake_cli(cmd, **kwargs)
+
+        with mock.patch.object(kr, "run_hidden", side_effect=capped_onboard_only):
+            snap = connectivity_score.extract_kicad_board_snapshot(self.pcb9)
+        self.assertEqual(snap["unconnected_source"], "geometry")
+        self.assertEqual(snap["kicad_unconnected_all"], 3)
+        self.assertEqual(snap["kicad_unconnected"], cc_cap["unconnected"])
 
         # 3. Non-zero kicad-cli return raises SystemExit
         with mock.patch.object(kr, "run_hidden", return_value=subprocess.CompletedProcess([], 1, "", "boom")):

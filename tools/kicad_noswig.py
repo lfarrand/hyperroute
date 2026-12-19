@@ -2483,7 +2483,7 @@ def pad_components(board, excluded_pad_indices=frozenset(), *, links=None, toler
 
 
 def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
-    """Count the open connections when KiCad truncates its DRC report."""
+    """Count gaps between pad groups. A copper island with no pad adds no gap."""
     groups = pad_components(board, excluded_pad_indices, tolerance_nm=_CONNECT_TOL_NM)
     return sum(len(parts) - 1 for parts in groups.values())
 
@@ -2520,7 +2520,8 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
             board = parse_board(working_text, board_path=working_board)
             off = off_board_pads_from_board(board, pad_place_fn)
 
-        if unconn_all_cli < DRC_UNCONNECTED_CAP:
+        geometric = unconn_all_cli >= DRC_UNCONNECTED_CAP
+        if not geometric:
             unconn_all = unconn_all_cli
             if not off:
                 unconn_onboard = unconn_all
@@ -2541,6 +2542,7 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
                 if unconn_on_cli < DRC_UNCONNECTED_CAP:
                     unconn_onboard = unconn_on_cli
                 else:
+                    geometric = True
                     off_ids = {id(p) for p, _ in off}
                     excl = {i for i, p in enumerate(board["pads"]) if id(p) in off_ids}
                     unconn_onboard = _geometric_unconnected_count(board, excl)
@@ -2560,6 +2562,8 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
     }
     if include_board:
         result.update(board=board, off=off)
+        if geometric:
+            result["unconnected_source"] = "geometry"
     return result
 
 
