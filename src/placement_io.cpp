@@ -1509,7 +1509,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
 }
 
 PlacementBoard extract_placement_board_from_text(std::string_view pcb_text) {
-    return extract_placement_board(read_kicad_pcb(pcb_text));
+    return extract_placement_board(read_kicad_pcb(pcb_text, UnknownBoardToken::Preserve));
 }
 
 // ---------------------------------------------------------------------------
@@ -1841,7 +1841,7 @@ PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text
 
     KiCadPcb pcb;
     try {
-        pcb = read_kicad_pcb(pcb_text);
+        pcb = read_kicad_pcb(pcb_text, UnknownBoardToken::Preserve);
     } catch (const std::exception& ex) {
         result.ok = false;
         result.errors.push_back(std::string("failed to parse .kicad_pcb: ") + ex.what());

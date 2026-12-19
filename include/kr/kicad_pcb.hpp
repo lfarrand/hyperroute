@@ -374,7 +374,9 @@ struct KiCadPcb {
 };
 
 // Parse a .kicad_pcb document losslessly from memory or file.
-KiCadPcb read_kicad_pcb(std::string_view text);
+// Only placement edits can keep opaque top-level records. Both modes check the file version.
+enum class UnknownBoardToken { Reject, Preserve };
+KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy = UnknownBoardToken::Reject);
 KiCadPcb read_kicad_pcb_file(const std::string& path);
 void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb,
                           const KiCadEditSet& edits = {});

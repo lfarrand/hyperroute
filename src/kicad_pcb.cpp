@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <queue>
@@ -1591,7 +1593,54 @@ std::vector<const KiCadFilledPolygon*> KiCadPcb::filled_polygons_on_layer(
     return out;
 }
 
-KiCadPcb read_kicad_pcb(std::string_view text) {
+namespace {
+
+// KiCad 10.0.9 writes this board format. The generator version is independent.
+constexpr int kLastBoardVersion = 20260206;
+
+int board_version(const KiCadSExpr& field) {
+    if (field.size() != 2 || field.items[1].is_list || field.items[1].quoted) {
+        throw ParseError("invalid board version", field.line);
+    }
+    const auto& text = field.items[1].atom;
+    int version = 0;
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, version);
+    if (result.ptr != end || result.ec == std::errc::invalid_argument || version < 0) {
+        throw ParseError("invalid board version '" + text + "'", field.line);
+    }
+    if (result.ec == std::errc::result_out_of_range || version > kLastBoardVersion) {
+        throw ParseError("unsupported board version " + text + " (maximum " +
+                         std::to_string(kLastBoardVersion) + ")", field.line);
+    }
+    return version;
+}
+
+// These are board records, including records that the writer preserves verbatim.
+// A nested property or metadata field is not a new board record.
+void check_board_records(const KiCadSExpr& root, UnknownBoardToken policy) {
+    static constexpr std::string_view records[] = {
+        "version", "generator", "generator_version", "host", "general", "paper", "page", "title_block",
+        "layers", "setup", "property", "net", "net_class", "footprint", "module", "segment", "arc",
+        "via", "zone", "group", "gr_line", "gr_rect", "gr_circle", "gr_arc", "gr_poly", "gr_curve",
+        "gr_text", "gr_text_box", "dimension", "target", "image", "table", "generated", "variants",
+        "embedded_fonts", "embedded_files",
+    };
+    for (std::size_t i = 1; i < root.size(); ++i) {
+        const auto& item = root.items[i];
+        if (!item.is_list || item.head().empty() || item.items[0].quoted) {
+            throw ParseError("invalid board token '" + (item.is_list ? item.head() : item.atom) + "'", item.line);
+        }
+        if (policy == UnknownBoardToken::Reject &&
+            std::find(std::begin(records), std::end(records), item.head()) == std::end(records)) {
+            throw ParseError("unknown board token '" + item.head() + "'", item.line);
+        }
+    }
+}
+
+}  // namespace
+
+KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
     KiCadPcb pcb;
     pcb.raw_text.assign(text.data(), text.size());
     pcb.root = parse_kicad_sexpr(pcb.raw_text);
@@ -1601,9 +1650,12 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
     }
     detect_formatting(pcb.raw_text, pcb.root, pcb.newline, pcb.indent);
 
-    if (const auto* ver = pcb.root.find("version"); ver && ver->size() >= 2) {
-        pcb.format_version = static_cast<int>(std::llround(ver->number_at(1)));
+    const auto versions = pcb.root.find_all("version");
+    if (versions.size() > 1) {
+        throw ParseError("duplicate board version", versions[1]->line);
     }
+    if (!versions.empty()) pcb.format_version = board_version(*versions.front());
+    check_board_records(pcb.root, policy);
     if (const auto* gen = pcb.root.find("generator"); gen && gen->size() >= 2 && !gen->items[1].is_list) {
         pcb.generator = gen->items[1].atom;
     }

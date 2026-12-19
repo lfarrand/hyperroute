@@ -242,6 +242,29 @@ TEST_CASE("KiCad S-expression parser preserves exact byte spans, escapes, and co
     CHECK(empty_node.head().empty());
 }
 
+TEST_CASE("Native reader names unsupported board tokens and file versions", "[kicad_pcb][item136]") {
+    const std::string unknown = "(kicad_pcb (version 20260206) (future_copper (layer F.Cu)))";
+    const std::string newer = "(kicad_pcb (version 20260207) (generator pcbnew))";
+    CHECK_THROWS_WITH(read_kicad_pcb(unknown), ContainsSubstring("unknown board token 'future_copper'"));
+    CHECK_THROWS_WITH(read_kicad_pcb(newer), ContainsSubstring("unsupported board version 20260207"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb (version 99999999999999999999))"),
+                      ContainsSubstring("99999999999999999999"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb (version 20260206) (version 20260207))"),
+                      ContainsSubstring("duplicate board version"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb (version 20260206.1))"),
+                      ContainsSubstring("invalid board version"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb (version))"), ContainsSubstring("invalid board version"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb stray)"), ContainsSubstring("stray"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb ())"), ContainsSubstring("board token"));
+
+    // Placement must retain opaque records. It cannot interpret a newer file format.
+    const auto policy = UnknownBoardToken::Preserve;
+    CHECK(read_kicad_pcb(unknown, policy).serialize() == unknown);
+    CHECK_THROWS_WITH(read_kicad_pcb(newer, policy), ContainsSubstring("unsupported board version 20260207"));
+    const std::string current = "(kicad_pcb (version 20260206) (property \"future_copper\" \"ok\"))";
+    CHECK(read_kicad_pcb(current).serialize() == current);
+}
+
 TEST_CASE("Lossless round-trip of real corpus .kicad_pcb boards and stackup extraction", "[kicad_pcb]") {
     // 1. qfn_csi_underpad_diff.kicad_pcb (KiCad 10 named nets, 4 copper layers, no stackup)
     {

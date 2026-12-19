@@ -258,6 +258,18 @@ class NoSwigBoardPipeline(unittest.TestCase):
         kr.set_no_swig(None)
         self.tmp.cleanup()
 
+    def test_signal_user_layer_is_not_copper(self):
+        # The multichannel mixer demo labels User.1 through User.9 as signal.
+        text = KICAD10_BOARD.replace('(2 "B.Cu" signal)',
+                                     '(2 "B.Cu" signal) (39 "User.1" signal "Notes.Cu")')
+        board = ns.parse_board(text)
+        self.assertEqual(board["copper_canonical"], ["F.Cu", "B.Cu"])
+        self.assertEqual(board["all_layer_aliases"]["User.1"], "Notes.Cu")
+        dsn = ns.export_dsn_text(text, "demo.dsn")
+        self.assertNotIn("Notes.Cu", dsn)
+        self.assertIn("(layer F.Cu", dsn)
+        self.assertIn("(layer B.Cu", dsn)
+
     def test_strip_prepare_and_export_dsn_kicad9(self):
         kr.set_no_swig(True)
         out = os.path.join(self.tmp.name, "prep")

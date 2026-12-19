@@ -1255,7 +1255,8 @@ def parse_board(text, board_path=None):
             alias = entry.atom(3, "")
             dsn_name = alias if alias else canon
             all_layer_aliases[canon] = dsn_name
-            if canon.endswith(".Cu") or ltype in ("signal", "power", "mixed", "jumper"):
+            # Match the native reader. A User.* drawing layer can have type signal.
+            if canon.endswith(".Cu"):
                 copper_layers.append({
                     "id": lid,
                     "canonical": canon,

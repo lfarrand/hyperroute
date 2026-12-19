@@ -9035,11 +9035,18 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 **Status:** open
 
-**Why.** KiCad published [release candidate 1 of 11.0.0](https://www.kicad.org/blog/2026/12/KiCad-Version-11.0.0-Release-Candidate-1-Available/); the post says the release follows soon unless testing finds critical issues (read 2026-12-16). Item 18 (`#212`) built the SWIG-free harness and tested it on KiCad 10. Every record and workflow is on `10.0.9`, and six places in five tools still import `pcbnew` on some path (`tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/kicad_roundtrip.py`, `tools/paired_bench.py`, `tools/rule_corpus.py`). [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports, to be confirmed on the candidate: the SWIG module is removed in 11, the board file format has a new version, and 11 adds a headless `kicad-cli api-server`, net chains and microvia stacks.
+**Why.** KiCad published [release candidate 1 of 11.0.0](https://www.kicad.org/blog/2026/12/KiCad-Version-11.0.0-Release-Candidate-1-Available/); the post says the release follows soon unless testing finds critical issues (read 2026-12-16). Item 18 (`#212`) built the SWIG-free harness and tested it on KiCad 10. See the current SWIG inventory in the reference report below. [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports, to be confirmed on the candidate: the SWIG module is removed in 11, the board file format has a new version, and 11 adds a headless `kicad-cli api-server`, net chains and microvia stacks.
+
+**Reference, 2026-12-19.** See the [KiCad 10.0.9 matrix](../bench/sweeps/2026-12-19_item136-kicad-reference/README.md).
+The native reader checks the file version and the names of top-level board records.
+Placement can preserve unknown records for lossless edits.
+The SWIG-free export now excludes the nine drawing layers in the multichannel mixer demo.
+The full SWIG-free route, live IPC checks and comparison by DRC identity remain open.
+Decision 42 permits only KiCad 10.0.9 for this work. Keep item 162 on hold.
 
 **Do.**
 - Use KiCad `10.0.9` for the reference run on all 29 boards.
-- Use a separate installation of the KiCad 11 release candidate only for the comparison.
+- If Lee authorises a comparison, use a separate installation of the KiCad 11 release candidate.
 - Run four things and file one matrix of board by stage by KiCad version: (1) the native reader on copies of the 29 boards saved by the candidate, which must read them or refuse by name and never misread, and must refuse an unknown token or a newer file version; (2) the SWIG-free harness from export to DRC on the 29 boards; (3) the IPC plugin's calls against the candidate; (4) every tool path that still needs `pcbnew`.
 - Compare DRC results between the two versions by identity.
 - Keep the baselines on `10.0.9` throughout item 136.
