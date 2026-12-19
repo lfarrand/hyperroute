@@ -215,6 +215,7 @@ struct PlanValidationError {
     std::string message;
     std::size_t line = 0;
     std::size_t column = 0;
+    bool unknown_key = false;  // Show the key before any missing-field errors in the CLI.
 
     std::string format() const;
     bool operator==(const PlanValidationError&) const = default;

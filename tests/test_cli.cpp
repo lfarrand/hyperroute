@@ -67,7 +67,7 @@ TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion
              {"--inptu", " Did you mean '--input'?"},
              {"--helpp", " Did you mean '--help'?"},
              {"--verbxse", " Did you mean '--verbose'?"},
-             {"--plae", ""},  // --plane or --place
+             {"--plae", ""},  // --plane, --place or --plan
              {"-x", ""},      // -h or -v
              {"--unrelated", ""}}) {
         CAPTURE(option);
@@ -82,6 +82,30 @@ TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion
           "error: --inspect-diff-pair requires --input <board.kicad_pcb>. See --help.\n");
     CHECK(cli({"-h"}).out == cli({"--help"}).out);
     CHECK(cli({"--help"}).err.empty());
+}
+
+TEST_CASE("cli: plan and floorplan key errors occupy one line", "[cli][name_hint]") {
+    TempDir d;
+    const auto plan = d.file("plan.json", R"({"schema_versoin":1,"stages":[]})");
+    const auto saved = d.at("saved.json");
+    const auto board = d.at("board.kicad_pcb");
+    const auto session = d.at("board.ses");
+    const auto normal = cli({"--input", board, "--output", session, "--plan", plan});
+    const auto save = cli({"--plan", plan, "--save-plan", saved});
+    CHECK(normal.code == 64);
+    CHECK(save.code == 64);
+    CHECK(normal.err == save.err);
+    CHECK_THAT(normal.err, ContainsSubstring("schema_versoin: unknown top-level key 'schema_versoin'"));
+    CHECK_THAT(normal.err, ContainsSubstring("Did you mean 'schema_version'? See --help. (line 1, col "));
+    CHECK(normal.err.find('\n') == normal.err.size() - 1);
+    CHECK_FALSE(fs::exists(saved));
+    CHECK_FALSE(fs::exists(session));
+
+    const auto floorplan = d.file("floorplan.json", R"({"schema_version":1,"blocks":[{"ref_glob":true}]})");
+    const auto fp = cli({"--pcb-in", board, "--floorplan", floorplan});
+    CHECK(fp.code == 64);
+    CHECK(fp.err == "error: --floorplan '" + floorplan +
+                    "': unknown key 'ref_glob' in blocks[0]. Did you mean 'ref_globs'? See --help.\n");
 }
 
 TEST_CASE("cli: help, version and usage errors", "[cli]") {

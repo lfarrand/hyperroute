@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "kr/board.hpp"
+#include "name_hint.hpp"
 
 namespace kr {
 
@@ -655,7 +656,9 @@ bool check_allowed_keys(const JsonVal& obj, const std::vector<std::string_view>&
             }
         }
         if (!ok) {
-            err = "unknown key '" + key + "' in " + std::string(context);
+            detail::NameHint hint(key);
+            for (const auto name : allowed) hint.consider(name);
+            err = "unknown key '" + detail::single_line(key) + "' in " + std::string(context) + hint.text();
             return false;
         }
     }

@@ -411,6 +411,68 @@ TEST_CASE("the clearance scale key applies only to a route stage", "[routing_pla
     CHECK(has_error_at(parsed.errors, "stages[1].params.clearance_scale", "unknown"));
 }
 
+TEST_CASE("routing_plan: suggest only keys from the current object", "[routing_plan][name_hint]") {
+    const auto parsed = parse_routing_plan_json(R"({
+        "schema_version":1, "fail_fas":true, "stages":[
+            {"stage":"auto_planes","enabld":true,"params":{"auto_detec":true}},
+            {"stage":"escape","params":{"target_ref":[]}},
+            {"stage":"diff_pairs","params":{"mod":"joint","pair_rules":[{"widht_um":1}]}},
+            {"stage":"route","params":{"threds":1,"max_log_line":1,"abc\nxyz":1}},
+            {"stage":"length_match","params":{"time_matchin":true,"groups":[{"targe_mm":1}]}},
+            {"stage":"cleanup_hygiene","params":{"teardrop":true}},
+            {"stage":"verify","params":{"refil_zones":true}}
+        ]
+    })");
+    REQUIRE_FALSE(parsed.ok);
+    const auto& errors = parsed.errors;
+    CHECK(has_error_at(errors, "fail_fas", "Did you mean 'fail_fast'?"));
+    CHECK(has_error_at(errors, "stages[0].enabld", "Did you mean 'enabled'?"));
+    CHECK(has_error_at(errors, "stages[0].params.auto_detec", "Did you mean 'auto_detect'?"));
+    CHECK(has_error_at(errors, "stages[1].params.target_ref", "Did you mean 'target_refs'?"));
+    CHECK(has_error_at(errors, "stages[2].params.mod", "Did you mean 'mode'?"));
+    CHECK(has_error_at(errors, "stages[2].params.pair_rules[0].widht_um", "Did you mean 'width_um'?"));
+    CHECK(has_error_at(errors, "stages[3].params.threds", "Did you mean 'threads'?"));
+    CHECK(has_error_at(errors, "stages[3].params.max_log_line", "'max_log_line'. See --help."));
+    CHECK(has_error_at(errors, "stages[3].params.abc\nxyz", "'abc\\nxyz'. See --help."));
+    CHECK(has_error_at(errors, "stages[4].params.time_matchin", "Did you mean 'time_matching'?"));
+    CHECK(has_error_at(errors, "stages[4].params.groups[0].targe_mm", "Did you mean 'target_mm'?"));
+    CHECK(has_error_at(errors, "stages[5].params.teardrop", "Did you mean 'teardrops'?"));
+    CHECK(has_error_at(errors, "stages[6].params.refil_zones", "Did you mean 'refill_zones'?"));
+    for (const auto& e : errors) {
+        CHECK(e.unknown_key);
+        CHECK(e.format().find_first_of("\r\n") == std::string::npos);
+        CHECK(e.line > 0);
+        CHECK(e.column > 0);
+    }
+}
+
+TEST_CASE("routing_plan: plugin keys use the plugin schema", "[routing_plan][name_hint]") {
+    const auto parsed = parse_routing_plan_json(R"({
+        "kind":"hyperroute_routing_plan", "schema_version":1, "prese":"standard",
+        "gates":{"zero_new_dr":true}, "execution":{"max_log_line":1},
+        "stages":[
+            {"id":"rules","enabled":true,"option":{},"options":{"strict_size":true}},
+            {"id":"planes","enabled":true,"options":{"auto_plane":true}},
+            {"id":"fanout","enabled":true,"options":{"bga_ref":[]}},
+            {"id":"differential","enabled":true,"options":{"routing_mod":"joint"}},
+            {"id":"route","enabled":true,"options":{"live_por":1234}},
+            {"id":"matching_audit","enabled":true,"options":{"si_audi":true}}
+        ]
+    })");
+    REQUIRE_FALSE(parsed.ok);
+    const auto& errors = parsed.errors;
+    CHECK(has_error_at(errors, "prese", "Did you mean 'preset'?"));
+    CHECK(has_error_at(errors, "gates.zero_new_dr", "Did you mean 'zero_new_drc'?"));
+    CHECK(has_error_at(errors, "execution.max_log_line", "Did you mean 'max_log_lines'?"));
+    CHECK(has_error_at(errors, "stages[0].option", "Did you mean 'options'?"));
+    CHECK(has_error_at(errors, "stages[0].options.strict_size", "Did you mean 'strict_sizes'?"));
+    CHECK(has_error_at(errors, "stages[1].options.auto_plane", "Did you mean 'auto_planes'?"));
+    CHECK(has_error_at(errors, "stages[2].options.bga_ref", "Did you mean 'bga_refs'?"));
+    CHECK(has_error_at(errors, "stages[3].options.routing_mod", "Did you mean 'routing_mode'?"));
+    CHECK(has_error_at(errors, "stages[4].options.live_por", "Did you mean 'live_port'?"));
+    CHECK(has_error_at(errors, "stages[5].options.si_audi", "Did you mean 'si_audit'?"));
+}
+
 TEST_CASE("routing_plan: strict unknown-key and schema validation rejection", "[routing_plan]") {
     SECTION("unknown top-level and stage keys report exact JSON path") {
         const std::string bad = R"({

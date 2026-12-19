@@ -357,6 +357,21 @@ The summary line and the report (connections_off_board, off_board_pads) say what
 The input file is never modified; --output must be a .ses file and differ from the input.
 )";
 
+// A misspelled required key also causes a missing-field error. Give the
+// correction first. The parser retains all errors for other callers.
+void print_plan_errors(std::ostream& err, const std::string& file, const std::vector<PlanValidationError>& errors) {
+    const auto print = [&](const PlanValidationError& error) {
+        err << "error: --plan '" << detail::single_line(file) << "': " << error.format() << "\n";
+    };
+    for (const auto& error : errors) {
+        if (error.unknown_key) {
+            print(error);
+            return;
+        }
+    }
+    for (const auto& error : errors) print(error);
+}
+
 // check_options.py verifies that the names in kUsage match the parser.
 std::string option_hint(std::string_view option) {
     detail::NameHint hint(option);
@@ -366,7 +381,9 @@ std::string option_hint(std::string_view option) {
         help.remove_prefix(start);
         const auto end = help.find_first_not_of(chars);
         const auto word = help.substr(0, end);
-        if (word.starts_with("--") || word == "-v" || word == "-h") hint.consider(word);
+        const auto prefix = word.starts_with("--") ? 2u : 1u;
+        if (word.front() == '-' && word.size() > prefix && word[prefix] >= 'a' && word[prefix] <= 'z')
+            hint.consider(word);
         if (end == help.npos) break;
         help.remove_prefix(end);
     }
@@ -3000,7 +3017,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             std::string fp_err;
             if (!parse_floorplan_json(fp_text, fp_spec, &fp_err)) {
-                err << "error: --floorplan '" << floorplan_file << "': " << fp_err << "\n";
+                err << "error: --floorplan '" << detail::single_line(floorplan_file) << "': " << fp_err << "\n";
                 return kExitUsage;
             }
         }
@@ -3132,9 +3149,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             const PlanParseResult parsed = parse_routing_plan_json(raw);
             if (!parsed.ok) {
-                for (const auto& pe : parsed.errors) {
-                    err << "error: --plan '" << plan_file << "': " << pe.format() << "\n";
-                }
+                print_plan_errors(err, plan_file, parsed.errors);
                 return kExitUsage;
             }
             active_plan = parsed.plan;
@@ -3218,9 +3233,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         const PlanParseResult pr = parse_routing_plan_json(raw_plan);
         if (!pr.ok) {
-            for (const auto& pe : pr.errors) {
-                err << "error: --plan '" << plan_file << "': " << pe.format() << "\n";
-            }
+            print_plan_errors(err, plan_file, pr.errors);
             return kExitUsage;
         }
         parsed_plan = pr.plan;
