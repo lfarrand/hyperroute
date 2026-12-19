@@ -2,7 +2,7 @@
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
 The [plan](docs/PLAN.md#4-the-items) has **88 completed items out of 183**.
-Of the remaining 95, 11 are in progress, 83 are open and item 5 is blocked.
+Of the remaining 95, 12 are in progress, 82 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
