@@ -8475,9 +8475,14 @@ See the [evidence](../bench/sweeps/2026-12-17_item101-layout-reuse/README.md).
 measurements against specified limits. Region inference identifies bootstrap
 capacitors and checks switch pin evidence on the same net. The fixtures include
 three buck switches and two ADC filters on `ulx3s` and one negative control on
-each of the other four boards in the item 47 sample. These nine checks do not
-establish agreement across the corpus. Keep this item open until item 175
-supplies the independent labels for that comparison.
+each of the other four boards in the item 47 sample. These nine checks are development
+fixtures. The [frozen item 175 comparison](../bench/sweeps/2026-12-19_item102-labels/README.md)
+matched 31/56 calibration nets and 11/11 verification nets on the five boards.
+All three verification switches were already in the fixtures. On all 29 boards,
+the classifier matched 48/78 calibration nets and 49/54 verification nets.
+It missed four converter switches and called 24 motor control inputs switches.
+Keep this item open. The labels do not test bootstrap relations or placement
+limits. The two additional verification converter nets have switch names.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** A topological switching-node check is merged (`is_topological_switching_node` in `src/region_infer.cpp`). The audit with measured values is open.
 
