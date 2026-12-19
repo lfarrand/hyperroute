@@ -614,7 +614,12 @@ TEST_CASE("clearance margin absorbs arc-approximation error", "[verify]") {
     o.clearance_margin_um = 0;
     CHECK(verify_routes(b, r, o).empty());
     o.clearance_margin_um = 10;  // default: needs 210 um
-    CHECK_FALSE(verify_routes(b, r, o).empty());
+    const auto findings = verify_routes(b, r, o);
+    REQUIRE(findings.size() == 1);
+    REQUIRE(findings.front().clearance);
+    CHECK(findings.front().clearance->actual_um == 205);
+    CHECK(findings.front().clearance->other_where.x == 7540);
+    CHECK(findings.front().clearance->layer == 0);
     // and the router keeps the margin
     RouteResult routed = route_board(b, o);
     o.clearance_margin_um = 9.999;

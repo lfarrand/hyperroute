@@ -41,6 +41,11 @@ std::string describe(const Board& b, const std::string& what, int na, int nb) {
 
 // Span-aware static and routed items used only when a board declares partial-span vias or
 // active ViaSpanRules. Legacy through-via-only boards bypass all of this with zero overhead.
+int common_layer(LayerSpan a, LayerSpan b) {
+    const int first = std::max(a.from, b.from);
+    return first == std::min(a.to, b.to) ? first : -1;
+}
+
 struct SpanStaticItem {
     StaticItem::Kind kind = StaticItem::Kind::Pad;
     LayerSpan span;
@@ -460,7 +465,8 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 if (check_copper && too_close(d, need, kTol)) {
                     std::ostringstream ss;
                     ss << "clearance " << d << " um < " << need << " um";
-                    out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a});
+                    out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a,
+                                   ClearanceMeasurement{d, s.shape.a, common_layer(it.span, s.span)}});
                 } else if (drill_hit && it.via && it.drill > 0 && s.kind != StaticItem::Kind::Edge &&
                            s.kind != StaticItem::Kind::ViaKeepout && s.kind != StaticItem::Kind::WireKeepout &&
                            s.kind != StaticItem::Kind::MaskKeepout &&
@@ -540,7 +546,8 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 if (too_close(d, need, kTol)) {
                     std::ostringstream ss;
                     ss << "clearance " << d << " um < " << need << " um";
-                    out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a});
+                    out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a,
+                                   ClearanceMeasurement{d, o.shape.a, common_layer(a.span, o.span)}});
                 }
             });
         }
@@ -725,7 +732,8 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                 return;
             std::ostringstream ss;
             ss << "clearance " << d << " um < " << need << " um";
-            out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});
+            out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a,
+                           ClearanceMeasurement{d, s.shape.a, layer >= 0 ? layer : s.layer}});
         } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
                    s.kind != StaticItem::Kind::WireKeepout && s.kind != StaticItem::Kind::MaskKeepout) {
             const int eff_l = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
@@ -849,7 +857,8 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
             if (too_close(d, need, kTol)) {
                 std::ostringstream ss;
                 ss << "clearance " << d << " um < " << need << " um";
-                out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a});
+                out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a,
+                               ClearanceMeasurement{d, o.shape.a, a.layer >= 0 ? a.layer : o.layer}});
             }
         });
     }
