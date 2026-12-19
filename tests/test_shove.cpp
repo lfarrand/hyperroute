@@ -140,7 +140,117 @@ struct ShoveTest {
         if (pair) CHECK(krtest::copper_connected(board, result, board.net_index("other")));
         return krtest::session_text(board, result);
     }
+
+    // Item 127 (71795dc7), ulx3s edge 105. Translate the saved In1.Cu JTAG_TCK
+    // segment by (-128879.7, 105700) um. Snap the first blocked OLED_CS exit
+    // to the 100 um grid. The return leg, pads and neighbouring net are synthetic.
+    static void partial_target(bool crowded) {
+        krtest::BoardSpec s;
+        s.layers = 4;
+        s.width = s.clearance = 200;
+        s.with_via = false;
+        s.extra_library = " (image P (pin Tiny 1 0 0)) (padstack Tiny (shape (circle In1.Cu 200)))\n";
+        // A 400 um shift leaves a 300 um centre distance in the crowded case.
+        // The two 200 um tracks need at least 400 um between their centres.
+        const int x = crowded ? 5700 : 6000;
+        s.comps = {{"P", "A", 2600, 4900}, {"P", "B", 3800, 4900}, {"P", "C", 3800, 4500},
+                   {"P", "D", 5000, 2000}, {"P", "E", 5000, 5700},
+                   {"P", "F", double(x), 2000}, {"P", "G", double(x), 5700}};
+        s.nets = {{"OLED_CS", {"A-1", "B-1", "C-1"}}, {"JTAG_TCK", {"D-1", "E-1"}}, {"near", {"F-1", "G-1"}}};
+        const Board board = read_dsn(krtest::make_dsn(s));
+        const int target = board.net_index("OLED_CS");
+        const int block = board.net_index("JTAG_TCK"), near = board.net_index("near");
+        REQUIRE(target >= 0);
+        REQUIRE(block >= 0);
+        REQUIRE(near >= 0);
+        RouterOptions raw;
+        raw.shove = raw.self_check = true;
+        raw.grid_um = 100;
+        raw.threads = 1;
+        raw.escape_planner = false;
+        const auto opt = detail::with_margin(raw);
+        GridRouter r(board, opt, raw);
+        RouteResult result;
+        REQUIRE(r.prepare(result));
+        REQUIRE(result.grid_um == 100);
+        auto point = [&](Conn& c, int px, int py) {
+            c.nodes.push_back(static_cast<int>(r.idx(1, r.to_cx(px), r.to_cy(py))));
+            c.narrow.push_back(0);
+        };
+        for (int n : {target, block, near}) {
+            auto& st = r.states_[n];
+            auto& c = st.conns.emplace_back();
+            if (n == target) {
+                for (int px = 2600; px <= 3800; px += 100) point(c, px, 4900);
+            } else {
+                for (int py = 2000; py <= 5700; py += 100) point(c, n == block ? 5000 : x, py);
+            }
+            st.junctions = {c.nodes.front(), c.nodes.back()};
+            st.connections = n == target ? 2 : 1;
+            st.routed = 1;
+            r.stamp_net(n, +1);
+        }
+        r.export_result(result);
+        REQUIRE(result.nets[block].wires.size() == 1);
+        const auto& wire = result.nets[block].wires.front();
+        REQUIRE(wire.layer == 1);
+        REQUIRE(wire.width == 200);
+        REQUIRE(wire.pts.size() == 2);
+        REQUIRE(wire.pts.front().x == 5000);
+        REQUIRE(wire.pts.front().y == 2000);
+        REQUIRE(wire.pts.back().x == 5000);
+        REQUIRE(wire.pts.back().y == 5700);
+        // Check A-B separately. The whole net is open both before and after a rollback.
+        Board original = board;
+        REQUIRE(original.nets[target].pads.size() == 3);
+        REQUIRE(original.pads[original.nets[target].pads.back()].ref == "C");
+        original.nets[target].pads.pop_back();
+        auto check_groups = [&] {
+            CHECK(verify_routes(board, result, raw).empty());
+            CHECK(krtest::copper_connected(original, result, target));
+            CHECK(krtest::copper_connected(board, result, near));
+            CHECK(krtest::copper_connected(board, result, block));
+        };
+        check_groups();
+        REQUIRE(result.nets[target].connections_routed == 1);
+        REQUIRE_FALSE(krtest::copper_connected(board, result, target));
+        const auto before = r.states_;
+        const auto session = krtest::session_text(board, result);
+        NetState witness = before[target];
+        auto& path = witness.conns.emplace_back();
+        for (int px = 3800; px <= 4800; px += 100) point(path, px, 4900);
+        for (int py = 4800; py >= 4500; py -= 100) point(path, 4800, py);
+        for (int px = 4700; px >= 3800; px -= 100) point(path, px, 4500);
+        witness.junctions.push_back(path.nodes.back());
+        ++witness.routed;
+
+        CHECK(r.try_shove(result, target, witness) == !crowded);
+        REQUIRE(result.shove.attempts > 0);
+        CHECK(result.shove.verified_recoveries == (crowded ? 0 : 1));
+        CHECK(result.shove.rollbacks == result.shove.attempts - result.shove.verified_recoveries);
+        CHECK(r.total_expansions() == 0);
+        r.check_maps();
+        CHECK(r.self_.runs > 0);
+        CHECK(r.self_.failures() == 0);
+        check_groups();
+        CHECK(krtest::copper_connected(board, result, target) == !crowded);
+        CHECK(r.states_[near] == before[near]);
+        CHECK(r.states_[block].junctions == before[block].junctions);
+        CHECK(result.nets[target].connections_routed == (crowded ? 1 : 2));
+        if (crowded) {
+            CHECK(r.states_ == before);
+            CHECK(krtest::session_text(board, result) == session);
+        } else {
+            CHECK(r.states_[target] == witness);
+            CHECK(r.states_[block] != before[block]);
+        }
+    }
 };
+
+TEST_CASE("Shove preserves a partial pad group when a neighbour prevents displacement", "[shove]") {
+    ShoveTest::partial_target(true);
+    ShoveTest::partial_target(false);
+}
 
 TEST_CASE("Shove extends a failed midpoint move towards the endpoints", "[shove]") {
     const auto one = ShoveTest::check(ShoveTest::Free);
