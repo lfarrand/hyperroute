@@ -326,6 +326,23 @@ It gives `null` for a share if the route has no new track length.
 If a time limit or a checkpoint prevents a second route, the report gives `null` for the reference shares.
 If a route stops early, the reference shares are also `null`.
 
+### Set the operating power of a footprint
+
+Set `PowerDissipation` on each fitted footprint. Use a non-negative decimal number and
+`W`, `mW`, `µW` or `uW`. Use a decimal point. Field names and units are case-sensitive.
+For example, set R1 to `500 mW` and R2 to `0 W` even if both have the same part number.
+The alias `FYTA_POWER` also accepts a number without a unit. The report identifies these
+values as watts. Repeated fields must specify the same power. A missing unit on
+`PowerDissipation`, an invalid number or a conflict stops the calculation.
+
+The report for `--infer-currents` shows the field text, units and operating watts.
+The placement report also shows the source of the selected power. A caller override takes
+priority over the field. Zero is a specified load. If both inputs are absent, the placement
+loop uses the larger positive value from the cached rating and the inferred maximum, if
+available. It does not add these values. A generic `Power` field and the part value do not
+specify operating power. A part marked DNP adds no device heat. Its copper can still
+produce Joule heat. Temperatures are simulation results. They have no measurement validation.
+
 ## Use a layout from an earlier revision
 
 Use an unrouted target board. Lock the connectors and other parts that must stay in position.
