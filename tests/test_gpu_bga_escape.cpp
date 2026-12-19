@@ -587,6 +587,7 @@ TEST_CASE("GPU2: reject incomplete or incompatible array exits", "[gpu_bga_escap
     Board board;
     board.layers.resize(2);
     board.nets.resize(1);
+    board.nets[0].pads = {0, 1};
     RouteResult route;
     route.nets.resize(1);
     BgaEscapeResult result;
@@ -595,6 +596,8 @@ TEST_CASE("GPU2: reject incomplete or incompatible array exits", "[gpu_bga_escap
     auto& z = result.chosen[1];
     a.exit_side = BgaExitSide::North;
     z.exit_side = BgaExitSide::South;
+    a.net_index = z.net_index = 0;
+    a.pad_index = 0;
     z.pad_index = 1;
     a.track_width_um = z.track_width_um = 100;
     z.exit_point = {0, 1000};
@@ -608,11 +611,59 @@ TEST_CASE("GPU2: reject incomplete or incompatible array exits", "[gpu_bga_escap
     SECTION("missing exit") { result.chosen.pop_back(); }
     SECTION("extra exit") { result.chosen.push_back(a); }
     SECTION("duplicate pad") { z.pad_index = 0; }
+    SECTION("wrong pad") { z.pad_index = 2; }
     SECTION("different layers") { z.escape_layer = 1; }
     SECTION("plane") { board.layers[0].power = true; }
     SECTION("different widths") { z.track_width_um = 200; }
     SECTION("offset") { z.exit_point.x = 100; }
     SECTION("same side") { z.exit_side = a.exit_side; }
+    SECTION("no room for the outside track") {
+        board.boundaries.push_back({{0, 0}, {10000, 0}, {10000, 10000}, {0, 10000}});
+        a.exit_point = {1600, 9000};
+        z.exit_point = {1600, 1000};
+    }
     REQUIRE_THROWS_AS(gpu2::join_exits(board, result, route), std::runtime_error);
     REQUIRE(route.nets[0].wires.empty());
+}
+
+TEST_CASE("GPU2: connect all 5000 nets on the 16-layer carrier", "[gpu_bga_escape]") {
+    CarrierGeneratorConfig cfg;
+    cfg.bga_grid_x = cfg.bga_grid_y = 10;
+    cfg.bga_rows = cfg.bga_cols = 10;
+    cfg.pitch_nm = 800000;
+    cfg.copper_layers = 16;
+    const auto carrier = make_synthetic_multibga_carrier(cfg);
+    const auto lanes = gpu2::carrier_lanes(carrier);
+    const auto& board = carrier.board;
+    const auto rules = default_bga_router_opts();
+    REQUIRE(board.nets.size() == 5000);
+    std::string reference;
+    for (int threads : {1, 16}) {
+        auto options = gpu2::lane_options();
+        options.threads = threads;
+        RouteResult route;
+        auto exits = solve_bga_escapes_cpu_authoritative(board, lanes, rules, options, route);
+        INFO(exits.error);
+        REQUIRE(exits.ok);
+        REQUIRE(exits.chosen.size() == 10000);
+        if (threads == 16) std::reverse(exits.chosen.begin(), exits.chosen.end());
+        gpu2::join_exits(board, exits, route);
+        REQUIRE(verify_routes(board, route, rules).empty());
+        int horizontal = 0, vertical = 0, outside = 0;
+        for (int i = 0; i < 5000; ++i) {
+            CAPTURE(i);
+            REQUIRE(krtest::copper_connected(board, route, i));
+            const auto& pts = route.nets[i].wires.back().pts;
+            if (pts.size() == 6) ++outside;
+            else if (pts.front().y == pts.back().y) ++horizontal;
+            else ++vertical;
+        }
+        REQUIRE(horizontal == 4500);
+        REQUIRE(vertical == 450);
+        REQUIRE(outside == 50);
+        const auto hash = hash_route_result_sha256(route);
+        REQUIRE(hash.size() == 64);
+        if (threads == 1) reference = hash;
+        else REQUIRE(hash == reference);
+    }
 }
