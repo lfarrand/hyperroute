@@ -3062,7 +3062,8 @@ class DeclarationOrder(unittest.TestCase):
             self.assertEqual(result["failures"], ["test seed 1: timeout"])
             self.assertNotIn("ranges", result["rows"][0])
             with contextlib.redirect_stderr(io.StringIO()):
-                for bad in (args, args + [str(board)], ["--seed", "1", "--router", "hr", str(board)],
+                for bad in (args, args + [str(board)], args + ["--json", str(board)],
+                            ["--seed", "1", "--router", "hr", str(board)],
                             ["--emit-only", "--permutations", "0", str(board)], ["--permutations", "1", str(board)]):
                     with self.assertRaises(SystemExit):
                         determinism.main(bad, runner=self.fail)

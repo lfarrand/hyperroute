@@ -283,8 +283,11 @@ def main(argv, runner=run_tree):
     else:
         if args.permutations < 1 or not args.out_dir or args.threads < 1:
             ap.error("use positive counts and a new --out-dir for permutations")
-        if len({Path(d).stem.casefold() for d in args.dsns}) != len(args.dsns):
+        names = {Path(d).stem.casefold() for d in args.dsns}
+        if names & {".", ".."} or len(names) != len(args.dsns):
             ap.error("each DSN needs a distinct board name")
+        if args.json and Path(args.json).suffix.lower() == ".dsn":
+            ap.error("the summary must not overwrite a DSN")
         if args.seed is None:
             args.seed = 0
         try:

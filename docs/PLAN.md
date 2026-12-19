@@ -8647,6 +8647,8 @@ The DSN pad shapes pass the same verifier with the imported copper.
 
 **Status:** open
 
+**19 December 2026.** [The input check](../bench/sweeps/2026-12-19_item114-dsn-order/README.md) passed for three seeds on each of the eight demos. All 24 DSNs kept the same declarations. The serial router run and the three ranges for each board remain open.
+
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `docs/src/content/docs/concepts/routing.md`) permutes input DSNs to measure order sensitivity and variance. HyperRoute is strictly deterministic for one input file, but no tool currently measures how routed count, vias, and wire length vary when net or component declaration order in the DSN is permuted.
 
 **Do.**
