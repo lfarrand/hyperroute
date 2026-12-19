@@ -120,6 +120,76 @@ This pair covers only the synthetic 4× board at 16 requested threads.
 It does not test the 8× case, the 29 standard boards, determinism across
 thread counts or the speed target.
 
+### Clearance on the saved paths
+
+I used KiCad 10.0.9 to check the pad groups again. Then I copied one complete
+net from the session that connected it to the session that left it open.
+I replaced all copper for that net and kept the other nets in place.
+I started each test with a fresh copy. Each test closed one open connection.
+**All nine copies failed clearance.** Neither original session added a DRC error.
+
+A piece is one straight track segment or one through via. The table gives
+the smallest gap to other routed nets in the original connected session.
+It also gives the number of pieces that fail clearance after the copy,
+the number of other nets in conflict and the new KiCad errors on that test board.
+Several errors can refer to the same piece.
+
+| Net | Copy from | Original gap (µm) | Pieces in conflict / total | Other nets | New errors |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `T01_/WRFULL` | Control | 238.500 | 11 / 11 | 1 | 45 |
+| `T04_/graphic/RESERV1` | Control | 201.711 | 37 / 71 | 8 | 143 |
+| `T01_/TVG3` | RND | 214.958 | 2 / 34 | 1 | 4 |
+| `T01_/buspci.sch/P_IRDY#` | RND | 238.500 | 10 / 29 | 7 | 14 |
+| `T04_/RDCAD-` | RND | 238.500 | 23 / 59 | 13 | 73 |
+| `T04_/buspci.sch/EA4` | RND | 210.000 | 12 / 22 | 4 | 54 |
+| `T04_/buspci.sch/P_AD24` | RND | 243.149 | 18 / 125 | 12 | 59 |
+| `T04_/buspci.sch/P_AD26` | RND | 210.000 | 41 / 101 | 23 | 119 |
+| `T04_/buspci.sch/P_AD31` | RND | 219.707 | 11 / 53 | 5 | 29 |
+
+- `WRFULL` has nine segments and two vias in the control. Only `T01_/PTNUM1`
+  conflicts with this path in RND. Two B.Cu segments and the via at
+  (138.6697, 101.6079) mm have exactly the same geometry on that net.
+- `RESERV1` has 62 segments and nine vias in the control. In RND,
+  `T04_/graphic/CSIO-` has 18 of those segments and four of those vias.
+  The other conflicts are with `RDCAD-`, `CAS2-`, `DQ11`, `DQ9`, `DQ8`,
+  `SYSRST-` and `graphic/ICAS-` on tile 4. The new `RDCAD-` path crosses
+  the control path on F.Cu at (138.3622, 171.6154) mm.
+- Neither lost net has a remaining fragment in RND. Of the seven gains,
+  only `T01_/TVG3` has copper in the control. Its 21 segments and four vias
+  connect `U22.70`, `U8.45` and `U9.56`. RND also connects `U10.71`.
+  Only `T01_/SYSRST-` conflicts with the RND path in the control.
+  The [pair record](video-4x-pair.json) gives both groups for each net,
+  including the three tile 3 bus pads on tile 4 nets.
+
+These tests exclude a direct copy with all other nets fixed. They do not
+identify which search changed the copper first, which paths the router tried
+or whether a different path would fit. A trace of the attempts and commits
+is still necessary.
+
+#### Repeat the offline check
+
+Use KiCad 10.0.9 Python with `kicad-cli` from the same installation on PATH.
+Run [check_netloss.py](check_netloss.py) in this folder. It checks the hashes
+of both saved sessions and compares the [geometry record](video-4x-netloss.json).
+It uses the distance between segment axes on the same layer, less both radii.
+A via is a point on all four layers before the radius adjustment.
+The project requires 200 µm. The router adds 1 µm between routed items.
+No pair in conflict falls in the extra 1 µm alone. The geometry check covers
+tracks and vias only. Negative gaps indicate overlap.
+
+The record uses nanometres and KiCad board coordinates. `by_net_nm` gives
+the smallest gap for each conflicting net after the copy. Each entry in
+`identical_pieces` gives the other net, layer or via, width or diameter,
+and the two X,Y points. A via repeats its centre.
+
+Add `--inputs DIR` to check the terminals and run DRC. This needs the original
+`video-4x.dsn`, `video-4x.kicad_pcb` (stripped) and `video-4x.kicad_pro`
+in DIR. The check verifies all three hashes against the pair record.
+It imports both sessions and the nine test copies in a temporary folder.
+It checks the open counts and compares the nets in the new KiCad errors
+with the geometry results. It uses `--severity-error --all-track-errors`.
+Neither check runs the router.
+
 ## Windows unit tests
 
 I built `ac735338` from `345e8540` with MinGW GCC 16.2.0, CMake 4.5.1 and Ninja 1.13.2.

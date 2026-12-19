@@ -7350,7 +7350,10 @@ in parallel. The router checks the joined path before it keeps the new copper.
 In [one synthetic video-4x check](../bench/sweeps/2026-12-19_mc9-fragment-joins/video-4x.json),
 KiCad 10.0.9 confirmed 5,525 of 5,832 connections and zero new violations.
 The first 25 phase counts matched the earlier global control. The endgame counts differed.
-The portal joins added no connections. Another active router prevented a new control run.
+The portal joins added no connections. In the [same-build comparison](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#clearance-on-the-saved-paths),
+RND gained seven connections and lost two. The RND session has no copper for
+`T01_/WRFULL` or `T04_/graphic/RESERV1`. Other nets conflict with both control paths.
+These final sessions do not show which search first changed the copper.
 
 On synthetic `video-8x`, the [saved reports](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md) at `62696d29` show 1,227 endgame decisions
 and 545 clean seeds in both runs. The default second chance processed 1,116 net attempts.
@@ -7359,7 +7362,7 @@ The draft fixes a separate error. The workers could retry before the batch finis
 and before the router checked the remaining budget.
 
 Keep item 81 open. Trace the first different copper commit on `video-8x`.
-Use one router build to compare global routing with and without RND on `video-4x`.
+Trace both losses on synthetic `video-4x` with global routing and RND.
 Repeat the 29 boards and the synthetic checks below.
 The tests on the PC must still establish the connection counts, KiCad 10.0.9 DRC,
 identical sessions at 1, 8 and 16 threads and the 1.5× target.
