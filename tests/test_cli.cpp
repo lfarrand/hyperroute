@@ -2223,6 +2223,46 @@ TEST_CASE("cli: input errors identify the revision and leave no session", "[cli]
     CHECK(cli({"--preflight", "--preflight", "--input", broken}).code == kExitUsage);
 }
 
+TEST_CASE("cli: board errors distinguish missing files from invalid bytes", "[cli][item104]") {
+    TempDir d;
+    const auto report = d.at("error.json");
+    const auto missing = d.at("missing.kicad_pcb");
+    const auto bad = d.file("bad.kicad_pcb", "(");
+    const auto dsn = d.file("a.dsn", good_dsn());
+    const auto session = d.at("a.ses");
+    const auto output = d.at("output.kicad_pcb");
+    auto check = [&](const std::string& path, bool missing_file) {
+        const std::vector<std::vector<std::string>> cases = {
+            {"--match-lengths", path},
+            {"--input", path, "--inspect-diff-pair", "DATA"},
+            {"--pcb-in", path, "--audit-board"},
+            {"--pcb-in", path, "--place", "missing", "--pcb-out", output},
+            {"--input", dsn, "--output", session, "--pcb-in", path},
+        };
+        for (auto args : cases) {
+            CAPTURE(path, args);
+            d.file("error.json", "old report");
+            args.insert(args.end(), {"--report", report});
+            const auto result = cli(args);
+            INFO(result.err);
+            REQUIRE(result.code == kExitError);
+            const auto fields = check_json(read_file(report)).obj_val;
+            CHECK(fields.at("code").str_val == (missing_file ? "input.read" : "input.invalid"));
+            CHECK(fields.at("object").str_val == path);
+            CHECK(fields.at("completed_outputs").arr_val.empty());
+            if (missing_file || (args.front() == "--input" && args[1] == dsn)) {
+                CHECK(fields.at("input_revision").kind == detail::JsonValue::Kind::Null);
+            } else {
+                CHECK(fields.at("input_revision").str_val == "fnv1a64:af63a54c86018f17");
+            }
+            CHECK_FALSE(fs::exists(output));
+            CHECK_FALSE(fs::exists(session));
+        }
+    };
+    check(missing, true);
+    check(bad, false);
+}
+
 TEST_CASE("cli: report only the files that finished before a write failed", "[cli][item104]") {
     TempDir d;
     const auto input = d.file("a.dsn", good_dsn());

@@ -2777,6 +2777,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!report.empty() && status.input == path) status.revision = input_revision(bytes);
         return bytes;
     };
+    // Only classify a board as invalid after reading its bytes successfully.
+    const char* board_error = "input.read";
+    auto read_board = [&](const std::string& path) {
+        board_error = "input.read";
+        const auto bytes = read_primary(path);
+        board_error = "input.invalid";
+        return read_kicad_pcb(bytes);
+    };
     auto write_output = [&](const std::string& path, const std::string& bytes,
                             const std::vector<fs::path>& protected_paths, const char* label) {
         if (!write_atomic_bytes(path, bytes, protected_paths, label, err)) return false;
@@ -2827,12 +2835,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         DiffPairInspectReport rep;
         try {
-            const auto pcb = read_kicad_pcb(read_primary(input));
+            const auto pcb = read_board(input);
             const auto rules = load_kicad_design_rules(input);
             rep = inspect_diff_pair_by_name(pcb, inspect_diff_pair_name, &rules);
         } catch (const std::exception& e) {
             err << "error: " << e.what() << "\n";
-            return fail("input.invalid", input, e.what());
+            return fail(board_error, input, e.what());
         }
         const std::string json = format_diff_pair_report_json(rep);
         if (!report.empty()) {
@@ -2936,10 +2944,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         LengthMatchResult lm_res;
         try {
-            lm_res = match_board_lengths_file(match_lengths_file, lm_opts);
+            lm_res = match_board_lengths_with_project(read_board(match_lengths_file), match_lengths_file, lm_opts);
         } catch (const std::exception& e) {
             err << "error: " << e.what() << "\n";
-            return fail("input.invalid", match_lengths_file, e.what());
+            return fail(board_error, match_lengths_file, e.what());
         }
 
         auto write_atomic = [&](const fs::path& dst, const std::string& content, const char* label) -> bool {
@@ -3106,11 +3114,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         KiCadPcb pcb_doc;
         KiCadDesignRules design_rules;
         try {
-            pcb_doc = read_kicad_pcb(read_primary(pcb_in));
+            pcb_doc = read_board(pcb_in);
             design_rules = load_kicad_design_rules(pcb_in);
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
-            return fail("input.invalid", pcb_in, e.what());
+            return fail(board_error, pcb_in, e.what());
         }
 
         if (reuse) {
@@ -3432,12 +3440,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         KiCadDesignRules design_rules;
         std::string raw_dru_text;
         try {
-            pcb_doc = read_kicad_pcb(read_primary(pcb_in));
+            pcb_doc = read_board(pcb_in);
             design_rules = load_kicad_design_rules(pcb_in);
             raw_dru_text = load_companion_dru_text(pcb_in);
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
-            return fail("input.invalid", pcb_in, e.what());
+            return fail(board_error, pcb_in, e.what());
         }
 
         UnifiedAuditOptions uopt;
@@ -3652,7 +3660,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<KiCadPcb> pcb_in_doc;
     if (!pcb_in.empty()) {
         try {
-            pcb_in_doc = read_kicad_pcb(read_primary(pcb_in));
+            pcb_in_doc = read_board(pcb_in);
             opt.stackup = pcb_in_doc->stackup;
             opt.layer_copper_thickness_um = extract_stackup_copper_thickness_um(pcb_in_doc->stackup);
             // Also register user layer aliases (e.g. "Top_layer" -> F.Cu thickness) so DSNs
@@ -3666,7 +3674,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
-            return fail("input.invalid", pcb_in, e.what());
+            return fail(board_error, pcb_in, e.what());
         }
         if (!guide_layers.empty()) {
             GuideParseOptions gopt;
