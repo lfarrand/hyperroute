@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**19 December 2026, [item 106](https://github.com/lfarrand/hyperroute/pull/291) based on `345e8540`.**
+**19 December 2026, [item 106](https://github.com/lfarrand/hyperroute/pull/291) based on `45cd6f56`.**
 Of 183 items, **89 are done, 11 are in progress, 82 are open and 1 is blocked**.
 The ten items marked done since #266 are 89–91, 97, 99–101, 106, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
@@ -1233,7 +1233,7 @@ than a wave has items, take them in the order the wave lists them.
    and Glasgow. **95** follows 81. Continue **96** with solver verification and platform tests.
    Wait for independent labels from 175 before calibrating motor channels.
 5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
-   **98** (check the lost signal and power counts after refill), **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **107**, **108**,
+   **98** (keep the signal through a narrow gap), **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **107**, **108**,
    **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93
    in step 4; all other Phase S items have no open dependencies and may be taken in parallel at any time).
 6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
@@ -1301,7 +1301,7 @@ flowchart LR
     i96["96 Verify solver scaling and calibrate with item 175 labels (in progress)"]
   end
   subgraph copperhead [Lane: Copperhead parity]
-    i98["98 Check the lost signal and power counts after refill (in progress)"]
+    i98["98 Keep the signal through a narrow gap (in progress)"]
     i102["102 Placement intent audit with measured values"]
     i103["103 Connector edge and mating-face rules"]
     i104["104 Input pre-flight with stable refusal codes"]
@@ -8367,6 +8367,14 @@ and `krt-boards/0024`. The four sessions with pours matched the 17 December chec
 Keep the option off by default. Find how to keep `/X_IRQ` connected and explain why
 KiCad reports more open power connections than the router with the option on.
 The difference is nine on coldfire and 13 on video.
+
+**2026-12-19.** The [KiCad replay](../bench/sweeps/2026-12-19_item98-refill/README.md)
+accounts for the power counts. With the option on, separate groups of filled copper
+explain nine extra opens on ColdFire and 12 on video. U9-4 has no contact with the GND zone.
+On video, a 32.8 µm interval for the track centre falls between grid columns.
+A local change to the saved session connected U24-11 without a new DRC error.
+The router still misses this path. Test a local adjustment and check all 29 boards
+before accepting a routing change. Keep the default settings.
 
 **Why.** Copperhead measures the pour cover of each inner layer (`src/routing-engine/specctra-helper.py`: `poured_inner_layers`, `add_layer_costs` at `f6a29b36`; `docs/src/content/docs/reference/routing-survey.md`). A layer with `>= 80%` pour cover gets a track cost of `3`, cutting HackRF One's inner-layer route share from `64%` to `1%`. HyperRoute applies plane discipline only to planes created by `--auto-planes` or `--plane`; `--layer-cost` is manual and `--obstacle-zones` is a hard block.
 
