@@ -2752,3 +2752,91 @@ TEST_CASE("Native refusal rolls back a middle stage even with the optional gate 
     plan.stages[1].params = pairs;
     CHECK_THAT(execute().stages.at(1).error, ContainsSubstring("no differential pairs"));
 }
+
+TEST_CASE("Saved pair requests keep the tighter board limits and both units", "[plan_contract]") {
+    auto pcb = read_kicad_pcb(R"pcb((kicad_pcb (version 20260101) (generator "test")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 1 "USB_P") (net 2 "USB_N")))pcb");
+    auto board = bare_plan_board();
+    board.nets[0].name = "USB_P";
+    board.nets[1].name = "USB_N";
+    DiffPairsStageParams p;
+    p.skew_budget_mm = 0.125;
+    p.skew_budget_ps = 5;
+    auto pairs = native_pair_requests(p, board, pcb, {});
+    REQUIRE(pairs.size() == 1);
+    CHECK(pairs.front().budgets.skew_limit_um == 125);
+    CHECK(pairs.front().budgets.skew_limit_ps == 5);
+    pairs.front().budgets.skew_limit_um = 75;
+    KiCadEditSet edit;
+    edit.upsert_properties.push_back(encode_pair_intent_property(pairs.front()));
+    pcb = read_kicad_pcb(pcb.write_with_edits(edit));
+    p.pair_rules = {{"USB", 170, 190, 0.1, 0.0}};
+    pairs = native_pair_requests(p, board, pcb, {});
+    REQUIRE(pairs.size() == 1);
+    CHECK(pairs.front().preferred_width_um == 170);
+    CHECK(pairs.front().preferred_gap_um == 190);
+    CHECK(pairs.front().budgets.skew_limit_um == 75);
+    CHECK(pairs.front().budgets.skew_limit_ps == 0);
+    CHECK_THROWS_WITH(native_pair_requests(p, board, pcb, {"USB_N"}), ContainsSubstring("USB_N"));
+    p.pair_rules[0].skew_budget_mm = 1e300;
+    CHECK_THROWS_WITH(native_pair_requests(p, board, pcb, {}), ContainsSubstring("board limit"));
+}
+
+TEST_CASE("The native gate restores PCB bytes and options after it rejects candidate copper", "[plan_contract]") {
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    RoutingPlanRunner runner(options);
+    RoutingPlan plan;
+    plan.stages = {
+        {"accepted", PlanStageKind::Verify, true, false, false, VerifyStageParams{}},
+        {"longer", PlanStageKind::Route, true, false, true, RouteStageParams{}},
+        {"finish", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{false, false, true}},
+    };
+    runner.set_stage_id_handler("longer", [](const PlanStage&, PlanStageContext& ctx) {
+        ctx.result.nets.resize(2);
+        ctx.result.nets[0].wires.push_back({0, 250, {{1000, -2000}, {11000, -2000}}});
+        ctx.options.cleanup = false;
+        ctx.has_routed = true;
+        return PlanStageOutcome{};
+    });
+    plan.fail_fast = true;
+    const auto rejected = runner.run_json(bare_plan_board(), serialize_routing_plan_json(plan));
+    REQUIRE(rejected.validation_errors.empty());
+    const auto& stage = rejected.stages.at(1);
+    CHECK(stage.after.track_um_quantized == 10000);
+    CHECK(stage.kept.track_um_quantized == 0);
+    CHECK(stage.rolled_back);
+    CHECK(rejected.native_pcb_text == pcb.raw_text);
+    CHECK(rejected.result.nets.at(0).wires.empty());
+    CHECK(rejected.stages.at(2).skipped);
+    CHECK_FALSE(rejected.ok);
+}
+
+TEST_CASE("Via reduction and native output reject incompatible requests before routing", "[plan_contract]") {
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    options.use_route_via_reduction = true;
+    options.base_options.cleanup = false;
+    options.base_options.skip_nets = {"CLK"};
+    RouteStageParams route;
+    route.protect_nets = {"DATA"};
+    RoutingPlan plan;
+    plan.stages = {
+        {"route", PlanStageKind::Route, true, true, false, route},
+        {"finish", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, true, true}},
+    };
+    const auto report = RoutingPlanRunner(options).run(bare_plan_board(), plan);
+    CHECK(report.stages_executed == 0);
+    CHECK(has_error_at(report.validation_errors, "stages", "net filters"));
+    CHECK(has_error_at(report.validation_errors, "stages[1]", "protected"));
+    CHECK(has_error_at(report.validation_errors, "stages[1].params.via_reduce", "cleanup"));
+    options.base_options.cleanup = true;
+    const auto with_pass = RoutingPlanRunner(options).run(bare_plan_board(), plan);
+    CHECK_FALSE(has_error_at(with_pass.validation_errors, "stages[1].params.via_reduce"));
+    CHECK(with_pass.stages_executed == 0);
+}

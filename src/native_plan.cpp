@@ -93,8 +93,10 @@ std::string export_tracks(const PlanStageContext& ctx, const KiCadPcb& pcb, cons
     return edits.empty() ? pcb.raw_text : pcb.write_with_edits(edits);
 }
 
-void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,
-                 KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
+}  // namespace
+
+std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& p, const Board& board,
+                                                const KiCadPcb& pcb, const Names& keep) {
     std::map<std::string, DiffPairIntent> available;
     for (const auto& pair : discover_diff_pairs_by_name(pcb)) available.emplace(pair.name, pair);
     std::vector<std::string> warnings;
@@ -105,7 +107,7 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
     std::vector<DiffPairIntent> pairs;
     auto select = [&](DiffPairIntent pair, const DiffPairRuleSpec& spec) {
         for (const auto& name : {pair.net_p, pair.net_n}) {
-            if (ctx.board.net_index(name) < 0 || keep.count(name) || !legs.insert(name).second)
+            if (board.net_index(name) < 0 || keep.count(name) || !legs.insert(name).second)
                 throw std::invalid_argument("Missing, protected or repeated pair net " + name);
         }
         if (spec.width_um > 0) pair.preferred_width_um = spec.width_um;
@@ -129,6 +131,14 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
         }
     }
     if (pairs.empty()) throw std::invalid_argument("The board has no differential pairs.");
+    return pairs;
+}
+
+namespace {
+
+void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,
+                 KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
+    const auto pairs = native_pair_requests(p, ctx.board, pcb, keep);
     DiffPairRouteOptions opt;
     opt.strategy = p.mode == DiffPairStageMode::Joint ? DiffPairStrategy::Joint : DiffPairStrategy::LeadAndFollow;
     opt.static_margin_um = std::max(opt.static_margin_um, ctx.options.clearance_margin_um);
@@ -157,6 +167,11 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
             throw std::invalid_argument(pair.name + ": Cannot verify the delay budget.");
         if (result.modified) pcb = read_kicad_pcb(result.tuned_pcb_text);
         out.note += ", " + pair.name + (result.modified ? " tuned" : " within budget");
+    }
+    Names legs;
+    for (const auto& pair : pairs) {
+        legs.insert(pair.net_p);
+        legs.insert(pair.net_n);
     }
     import_tracks(ctx, pcb, legs, true);
     keep.insert(legs.begin(), legs.end());
@@ -293,7 +308,7 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
         }
         if (s.kind == PlanStageKind::CleanupHygiene)
             drops = std::get<CleanupHygieneStageParams>(s.params).teardrops;
-        if (drops && protected_route) reject(path, "Teardrops cannot edit protected nets.");
+        if (s.kind == PlanStageKind::CleanupHygiene && drops && protected_route) reject(path, "Teardrops cannot edit protected nets.");
         if (s.kind != PlanStageKind::Escape) copper = true;
     }
 }

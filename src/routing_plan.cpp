@@ -3785,7 +3785,14 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     // runner cannot enforce unless a custom handler is registered for that stage.
     for (std::size_t i = 0; i < plan.stages.size(); ++i) {
         const PlanStage& st = plan.stages[i];
-        if (!st.enabled || find_handler(st) != nullptr) continue;
+        if (!st.enabled) continue;
+        if (find_handler(st)) {
+            if (native && st.kind != PlanStageKind::Route && st.kind != PlanStageKind::Verify)
+                push_err(report.validation_errors, index_path("stages", i),
+                         "A custom handler cannot replace a native board operation.");
+            if (st.kind == PlanStageKind::Route) route_available = false;
+            continue;
+        }
         const std::string sp = index_path("stages", i);
         const std::string pp = join_path(sp, "params");
         switch (st.kind) {
@@ -3910,29 +3917,30 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         PlanStageOutcome outcome;
         std::string candidate = report.native_pcb_text;
         bool candidate_via_pass = via_pass;
-        if (const PlanStageHandler* handler = find_handler(st)) {
+        const auto* handler = find_handler(st);
+        if (handler) {
             outcome = (*handler)(st, ctx);
         } else {
             outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass);
-            if (native && outcome.ok) {
-                try {
-                    apply_native_stage(st, ctx, *native, protected_nets, candidate, outcome);
-                    if (st.kind == PlanStageKind::DiffPairs || st.kind == PlanStageKind::LengthMatch) {
-                        sync_result_connectivity_counts(board, active_result);
-                        for (const auto& name : protected_nets) {
-                            if (snapshot_protected.count(name)) continue;
-                            const auto& net = active_result.nets.at(board.net_index(name));
-                            if (net.connections_routed < net.connections) {
-                                outcome.ok = false;
-                                outcome.error = "Incomplete native connection on " + name;
-                                break;
-                            }
+        }
+        if (native && outcome.ok) {
+            try {
+                apply_native_stage(st, ctx, *native, protected_nets, candidate, outcome);
+                if (st.kind == PlanStageKind::DiffPairs || st.kind == PlanStageKind::LengthMatch) {
+                    sync_result_connectivity_counts(board, active_result);
+                    for (const auto& name : protected_nets) {
+                        if (snapshot_protected.count(name)) continue;
+                        const auto& net = active_result.nets.at(board.net_index(name));
+                        if (net.connections_routed < net.connections) {
+                            outcome.ok = false;
+                            outcome.error = "Incomplete native connection on " + name;
+                            break;
                         }
                     }
-                } catch (const std::exception& e) {
-                    outcome.ok = false;
-                    outcome.error = e.what();
                 }
+            } catch (const std::exception& e) {
+                outcome.ok = false;
+                outcome.error = e.what();
             }
         }
         const double st_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - st_start).count();
