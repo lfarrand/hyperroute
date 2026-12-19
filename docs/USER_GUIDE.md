@@ -337,9 +337,10 @@ values as watts. Repeated fields must specify the same power. A missing unit on
 
 The report for `--infer-currents` shows the field text, units and operating watts.
 The placement report also shows the source of the selected power. A caller override takes
-priority over the field. Zero is a specified load. If both inputs are absent, the placement
-loop uses the larger positive value from the cached rating and the inferred maximum, if
-available. It does not add these values. A generic `Power` field and the part value do not
+priority over the field. The resolver gives a named case priority over the caller.
+Item 117 still has to connect the CLI case reader. Zero is a specified load. If no
+load is specified, the placement loop uses the larger positive value from the cached
+rating and the inferred maximum, if available. It does not add these values. A generic `Power` field and the part value do not
 specify operating power. A part marked DNP adds no device heat. Its copper can still
 produce Joule heat. Temperatures are simulation results. They have no measurement validation.
 

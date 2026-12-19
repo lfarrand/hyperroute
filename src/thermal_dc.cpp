@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/thermal_dc.hpp"
+#include "kr/operating_power.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2171,6 +2172,10 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
     }
 
     for (const auto& fp : pcb.footprints) {
+        PowerInputs inputs;
+        inputs.footprint = read_footprint_power(pcb, fp);
+        const auto load = resolve_operating_power(fp.reference, std::move(inputs));
+        Box pad_bounds;
         for (const auto& pad : fp.pads) {
             if (pad.pad_type == "np_thru_hole") continue;
             int min_l = b.stackup.num_layers();
@@ -2196,7 +2201,17 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
             cp.center_um = pad.position_um;
             cp.drill_um = pad.drill_um;
             cp.id = pad.uuid.empty() ? (cp.ref + "-" + cp.pin) : pad.uuid;
+            if (load.watts) pad_bounds.add(cp.shape_um.bbox());
             b.pads.push_back(std::move(cp));
+        }
+        // Keep the pads of unfitted parts in the copper model.
+        if (load.watts && !load.inputs.footprint.dnp) {
+            if (pad_bounds.empty()) {
+                const auto pos = fp.position_um;
+                pad_bounds = {pos.x - 500.0, pos.y - 500.0, pos.x + 500.0, pos.y + 500.0};
+            }
+            const int side = fp.layer == "B.Cu" ? std::max(0, b.stackup.num_layers() - 1) : 0;
+            b.heat_sources.push_back({fp.reference, side, pad_bounds, *load.watts});
         }
     }
 

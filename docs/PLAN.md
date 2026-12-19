@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1181,7 +1181,7 @@ item's work can be done on a cloud machine.
 | 160 | One-line errors with the nearest name for an unknown option or plan key | CI | CLI, routing_plan, placer, tests | | open |
 | 161 | CI guard against user-home paths in tracked files | CI | new check tool, CI workflow, bench sweeps | | open |
 | 162 | Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records | CI, PC | CI workflows, ci_regression, kicad_roundtrip, bench history, docs | 136 | open |
-| 163 | Read operating dissipation from footprint fields | CI, PC | placement_io, current_infer, place_route_loop, thermal_placement, CLI | 42, 43, 44, 45, 48, 49 | open |
+| 163 | Read operating dissipation from footprint fields | CI, PC | placement_io, current_infer, place_route_loop, thermal_placement, CLI | 42, 43, 44, 45, 48, 49 | in progress |
 | 164 | A common board input contract and routing eligibility checks | CI | board, input model, rules, verifier, CLI | 56, 65, 66, 67 | open |
 | 165 | Read native Altium Designer boards and project variants | CI | Altium reader, import fixtures | 164 | open |
 | 166 | Read native Cadence Allegro boards | CI | Allegro reader, import fixtures | 164 | open |
@@ -9484,7 +9484,20 @@ decoder, including its dependencies and data, before adopting it. Never modify t
 
 ### 163. Read operating dissipation from footprint fields
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-19.** [Draft #333](https://github.com/lfarrand/hyperroute/pull/333) reads the
+fields before the property map. The current and placement reports keep the rating, inferred
+maximum, original fields and selected watts separate. A zero load remains a probe. DNP
+removes the device load and retains copper. The native thermal reader uses the pad bounds,
+or a 1 mm square at the origin of a footprint without copper pads.
+
+**Still required.** Run the placement CLI with one and four threads. Compare the sessions
+and heat budgets with the no-field baseline. Check the saved examples in KiCad 10.0.9.
+Run the routing, determinism and DRC gates in the serial slot. When item 117 lands, connect
+its case reader to the resolver. At `82eadbea7` the case reader can create a new heat
+source from retained DNP pads. Check zero, inheritance, DNP and independent successive cases.
+Use the same resolver in the other board readers as they land.
 
 **Why.** `src/placement_io.cpp` collects properties but repeated keys collapse into a map.
 `merge_part_thermal_specs` in `src/place_route_loop.cpp` takes the larger positive cached rating

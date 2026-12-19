@@ -33,6 +33,7 @@ add_library(kr_core STATIC
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
   src/dru_rules.cpp
+  src/operating_power.cpp
   src/placement_io.cpp
   src/placement_reuse.cpp
   src/diff_pair_router.cpp

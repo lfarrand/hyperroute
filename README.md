@@ -288,6 +288,13 @@ hyperroute --pcb-in bank.kicad_pcb --net-bounds limits.json --audit-json audit.j
 hyperroute --pcb-in routed.kicad_pcb --repair-hygiene --add-teardrops --pcb-out cleaned.kicad_pcb --audit-json cleaned.json
 ```
 
+Set `PowerDissipation` on a footprint to specify operating loss. Use a non-negative
+decimal value with `W`, `mW`, `µW` or `uW`. The alias `FYTA_POWER` also accepts plain
+watts. For example, `500 mW` selects 0.5 W and `0 W` overrides a positive estimate.
+Use `--infer-currents` to inspect `operating_power`. The placement loop uses a caller
+override first, then the footprint, then the larger positive rating or inferred maximum.
+It excludes DNP device heat and keeps the copper.
+
 Treat inferred currents as estimates. `--part-data` reads a local cache produced by
 `tools/part_data_fetch.py`. Use the fetcher's `--offline` mode for cached data only
 and review missing matches. For the third command, save this example as `limits.json`
