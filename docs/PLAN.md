@@ -7614,10 +7614,13 @@ The CPU checked every HIP score. Copper and layer assignments matched at 1 and 1
 KiCad 10.0.9 found zero new errors and zero opens on each 300-net board.
 The 5,000-net carrier passed all 10,000 escape checks and all layer assignments. That test stopped at the exits.
 
-**Progress (2026-12-19, Step `GPU2`).** The [CPU test](../bench/sweeps/2026-12-19_gpu2-connections/README.md) connected all 5,000 nets on the same synthetic carrier.
-The test sets the exit side and signal layer for each group of balls. The layer assignment check stays separate.
-The copper hashes matched at 1 and 16 threads. KiCad 10.0.9 found zero new errors and zero opens.
-The connected carrier still needs the HIP comparison on the RX 9070 XT.
+**Progress (2026-12-19, Step `GPU2`).** The [CPU and HIP screen](../bench/sweeps/2026-12-19_gpu2-connections/README.md) connected all 5,000 nets on the same synthetic carrier.
+This test fixes the exit side and signal layer for each group of balls. The CPU joins the exits.
+The separate layer assignment test does not set the track layers.
+The CPU checked all 38,200 escape scores and 320,000 layer scores from the RX 9070 XT in each HIP run.
+Copper and layer assignments matched with and without HIP at 1 and 16 threads.
+Both 300-net boards and the four-sided escape test kept their previous results.
+KiCad 10.0.9 found zero opens and zero new errors on all three connected boards.
 
 The production router does not call these kernels. The full routing comparison needs exclusive Step M2 tests.
 The real carriers still need item 5 (`W4`). The screen gives no speed result or go/no-go decision.

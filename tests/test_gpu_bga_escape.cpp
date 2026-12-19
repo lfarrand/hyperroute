@@ -637,8 +637,10 @@ TEST_CASE("GPU2: connect all 5000 nets on the 16-layer carrier", "[gpu_bga_escap
     const auto& board = carrier.board;
     const auto rules = default_bga_router_opts();
     REQUIRE(board.nets.size() == 5000);
-    std::string reference;
+    // The CPU and HIP screen gave this copper. KiCad checked the exported board.
+    constexpr auto expected = "a036243cc49ef3a38f64cd58471e80011ee174c6f1ade8f792e39cc98d306de6";
     for (int threads : {1, 16}) {
+        CAPTURE(threads);
         auto options = gpu2::lane_options();
         options.threads = threads;
         RouteResult route;
@@ -653,17 +655,16 @@ TEST_CASE("GPU2: connect all 5000 nets on the 16-layer carrier", "[gpu_bga_escap
         for (int i = 0; i < 5000; ++i) {
             CAPTURE(i);
             REQUIRE(krtest::copper_connected(board, route, i));
+            REQUIRE_FALSE(route.nets[i].wires.empty());
             const auto& pts = route.nets[i].wires.back().pts;
             if (pts.size() == 6) ++outside;
-            else if (pts.front().y == pts.back().y) ++horizontal;
-            else ++vertical;
+            else if (pts.size() == 2 && pts.front().y == pts.back().y) ++horizontal;
+            else if (pts.size() == 2 && pts.front().x == pts.back().x) ++vertical;
+            else FAIL("The connection is not a straight track or an outside path.");
         }
         REQUIRE(horizontal == 4500);
         REQUIRE(vertical == 450);
         REQUIRE(outside == 50);
-        const auto hash = hash_route_result_sha256(route);
-        REQUIRE(hash.size() == 64);
-        if (threads == 1) reference = hash;
-        else REQUIRE(hash == reference);
+        REQUIRE(hash_route_result_sha256(route) == expected);
     }
 }

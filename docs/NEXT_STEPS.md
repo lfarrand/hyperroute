@@ -128,7 +128,7 @@ All seven architectural/policy decisions (`H3`, `M4`, `S8`, `S12`, `C4`, `C9`, `
 | Step | Action and exit evidence | Plan item | Needs | After | Status |
 |---|---|---|---|---|---|
 | GPU1 | **CPU-authoritative bulk GPU conflict-graph corridor/track MIS and candidate scoring**<br>In progress (item 83): Phase 1 S14 batch census & CPU-authoritative MIS engine merged in #230 (48965497). Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after MC9 4x–16x timing. Review of 2026-12-16: negotiation does not call the MIS library yet. Use MC9 timing to decide whether bulk conflict batches dominate. | 83 | S14, M2 | MC9 | in progress |
-| GPU2 | **Batched GPU dense BGA escape and multi-layer assignment macros**<br>PR #243 added the CPU library. The RX 9070 XT passed the [synthetic Phase 2 screen](../bench/sweeps/2026-12-17_gpu2-synthetic/README.md) with KiCad 10.0.9. The [CPU test](../bench/sweeps/2026-12-19_gpu2-connections/README.md) connected the 5,000 synthetic nets with fixed exit sides and layers. The HIP comparison on that carrier and the exclusive Step M2 tests remain open. Real boards need W4. | 84 | R6, W4 | — | in progress |
+| GPU2 | **Batched GPU dense BGA escape and multi-layer assignment macros**<br>PR #243 added the CPU library. The RX 9070 XT passed the [synthetic Phase 2 screen](../bench/sweeps/2026-12-17_gpu2-synthetic/README.md) with KiCad 10.0.9. The [connected screen](../bench/sweeps/2026-12-19_gpu2-connections/README.md) used fixed exit sides and layers for all 5,000 synthetic nets. CPU and HIP scores agreed at 1 and 16 threads. KiCad found zero opens and zero new errors. Real boards need W4. The exclusive Step M2 tests remain open. | 84 | R6, W4 | — | in progress |
 
 ### C · Finish the demos
 
