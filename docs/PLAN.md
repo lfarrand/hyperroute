@@ -1198,7 +1198,7 @@ item's work can be done on a cloud machine.
 | 177 | Check inferred branch currents against independent loads | PC, Lee | current_infer, current reports, private corpus | 5, 44, 176 | open |
 | 178 | Score missing and full placement on all eight demos | PC | placement_eval, placer, KiCad round trip | 46, 61, 89, 175 | open |
 | 179 | Validate thermal placement and the closed loop on routed copper | PC, Lee | thermal_placement, place_route_loop, current and placement evidence | 17, 48, 49, 150, 177, 178 | open |
-| 180 | Bound memory for the corridor overlap profile | CI, PC | corridor_profile, profile tests | 12, 31 | open |
+| 180 | Bound memory for the corridor overlap profile | CI, PC | corridor_profile, profile tests | 12, 31 | in progress |
 | 181 | Check the sequential stop rule on tiled video | CI, PC | router_negotiate, tail_pricing, tiled video | 31, 40, 91 | open |
 | 182 | Qualify optional routing modes and audit verdicts on all 29 boards | PC | CLI, routing plans, audit, KiCad round trip | 66, 67, 70, 71, 91, 173, 174 | open |
 | 183 | Trace earlier KRT connection losses by physical pad | CI, PC | DSN reader, settlement, connectivity_diff, KRT ledger | 37, 52, 127 | open |
@@ -9897,7 +9897,10 @@ round limit. Verify final copper capacity after refill, connectivity, hard const
 
 ### 180. Bound memory for the corridor overlap profile
 
-**Status:** open
+**Status:** in progress
+
+**Work started 2026-12-19.** Limit the space for saved dependencies. If the cache is too
+small, check the overlaps again. Keep both fixed-order schedules exact.
 
 **Why.** [#111](https://github.com/lfarrand/hyperroute/pull/111) identified a quadratic
 memory cost. In `src/corridor_profile.hpp` the fixed-order simulation appends a successor
