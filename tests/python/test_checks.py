@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Unit tests for tools/check_options.py, tools/check_version.py and tools/check_release_zip.py,
-and the first two run on this repository (no KiCad needed)."""
+"""Offline checks for options, finding codes, versions and release archives."""
 import io
 import os
 import sys
@@ -9,11 +8,13 @@ import tempfile
 import unittest
 import unittest.mock
 from contextlib import redirect_stdout
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import check_findings as cf  # noqa: E402
 import check_options as co  # noqa: E402
 import check_release_zip as cz  # noqa: E402
 import check_version as cv  # noqa: E402
@@ -117,6 +118,96 @@ class OptionParsing(unittest.TestCase):
 
     def test_this_repository(self):
         code, out = run_main(co, [])
+        self.assertEqual(code, 0, out)
+
+
+class FindingCodes(unittest.TestCase):
+    HEADER = "| Code | Meaning | Measurement | Correction |\n| --- | --- | --- | --- |\n"
+    ROW = "| `plane_void` | Gap | Length | Refill |\n"
+    SOURCE = """
+        // const char* old_kind_name() { return "old"; }
+        const char* split_kind_name(Kind k) {
+            switch (k) {
+                /* case Kind::Removed: return "removed"; } */
+                case Kind::Void: return "plane_void";
+            }
+            return "plane_void";
+        }
+        const char* unrelated() { return "other"; }
+    """
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "src").mkdir()
+        (self.root / "docs").mkdir()
+        self.source = self.root / "src" / "audit.cpp"
+        self.source.write_text(self.SOURCE, encoding="utf-8")
+        self.guide = self.root / "docs" / "USER_GUIDE.md"
+        self.guide.write_text(self.HEADER + self.ROW, encoding="utf-8")
+
+    def check_tree(self):
+        return run_main(cf, ["--root", str(self.root)])
+
+    def test_added_name_requires_a_row(self):
+        self.assertEqual(self.check_tree()[0], 0)
+        self.source.write_text(self.SOURCE.replace("switch (k) {", 'switch (k) { case Kind::New: return "new";'),
+                               encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 1)
+        self.assertIn("new is missing", out)
+
+    def test_added_file_and_dotted_refusal(self):
+        new = self.root / "src" / "checks" / "preflight.cpp"
+        new.parent.mkdir()
+        new.write_text('const char* refusal_code_name() noexcept { return "input.pad-count"; }',
+                       encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 1)
+        self.assertIn("input.pad-count is missing", out)
+        self.guide.write_text(self.HEADER + self.ROW + self.ROW.replace("plane_void", "input.pad-count"),
+                              encoding="utf-8")
+        self.assertEqual(self.check_tree()[0], 0)
+
+    def test_extra_row_and_mentions_outside_table(self):
+        self.guide.write_text(self.HEADER + self.ROW.replace("plane_void", "stale") + "\n" + self.ROW,
+                              encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 1)
+        self.assertIn("stale is in docs/USER_GUIDE.md but has no source", out)
+        self.assertIn("plane_void is missing", out)
+
+    def test_missing_table_duplicate_and_incomplete_rows(self):
+        for text, problem in [("", "missing"), (self.HEADER.splitlines()[0], "separator"),
+                              (self.HEADER + self.ROW * 2, "duplicate"),
+                              (self.HEADER + self.ROW.replace("Length", ""), "non-empty")]:
+            with self.subTest(problem=problem):
+                self.guide.write_text(text, encoding="utf-8")
+                code, out = self.check_tree()
+                self.assertEqual(code, 1)
+                self.assertIn(problem, out)
+
+    def test_unreadable_definitions_do_not_pass_silently(self):
+        for text in ["", 'auto audit_kind_name() { return "plane_void";',
+                     self.SOURCE.replace("switch (k)", "if (k) return variable; switch (k)")]:
+            with self.subTest(source=text):
+                self.source.write_text(text, encoding="utf-8")
+                self.assertEqual(self.check_tree()[0], 1)
+
+    def test_direct_codes(self):
+        for name, text, expected in [
+            ("via_spans.cpp", 'code = "bad_span"; issues.push_back({"bad_pair", msg});', {"bad_span", "bad_pair"}),
+            ("placer.cpp", 'add_diag("bad_fence", part, msg);', {"bad_fence"}),
+            ("audit.cpp", 'f.rule_id = "fab.min"; report.error_code = "no_data";', {"fab.min", "no_data"}),
+        ]:
+            with self.subTest(name=name):
+                path = self.root / "src" / name
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(cf.source_codes(path), expected)
+
+    def test_this_repository(self):
+        code, out = run_main(cf, [])
         self.assertEqual(code, 0, out)
 
 
