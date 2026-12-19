@@ -2088,3 +2088,73 @@ TEST_CASE("cli: item 70 --bus-corridors, --guide-layer, --guide-mode, --qfn-esca
     CHECK(r_no_pcb.code == kExitUsage);
     CHECK_THAT(r_no_pcb.err, ContainsSubstring("--guide-layer requires --pcb-in"));
 }
+
+TEST_CASE("cli: board facts ignore item order and isolate copper changes", "[cli][board-facts]") {
+    TempDir dir;
+    const auto path = dir.at("git-blob");
+    const std::string header = R"((kicad_pcb
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        (net 1 "A") (net 2 "B"))";
+    const std::string first = R"(
+        (gr_line (start 0 0) (end 10 0) (layer "Edge.Cuts"))
+        (footprint "Lib:X" (property "Reference" "U2") (layer "F.Cu") (at 4 5 90))
+        (segment (start 1 1) (end 2 2) (width 0.2) (layer "F.Cu") (net 1))
+        (zone (net 2) (layer "B.Cu") (name "Plane")
+            (polygon (pts (xy 0 0) (xy 2 2) (xy 0 2)))))";
+    const std::string second = R"(
+        (gr_line (start 10 0) (end 10 10) (layer "Edge.Cuts"))
+        (footprint "Lib:Y" (property "Reference" "U1") (layer "B.Cu") (at 8 9))
+        (arc (start 1 2) (mid 2 3) (end 3 2) (width 0.1) (layer "B.Cu") (net 2))
+        (zone (net 1) (layer "F.Cu") (name "Fill")))";
+    const std::string via = R"((via (at 2 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)))";
+    auto facts = [&](const std::string& body) {
+        const auto board = header + body + ")";
+        dir.file("git-blob", board);
+        auto r = cli({"--board-facts", path});
+        INFO(r.err);
+        REQUIRE(r.code == kExitOk);
+        CHECK(r.err.empty());
+        CHECK(read_kicad_pcb_file(path).serialize() == board);
+        std::istringstream input(r.out);
+        std::vector<std::string> rows;
+        for (std::string line; std::getline(input, line);) rows.push_back(line);
+        return rows;
+    };
+    const auto original = facts(first + via + second);
+    REQUIRE(original.size() == 8);
+    CHECK_THAT(original[0], StartsWith("outline "));
+    CHECK_THAT(original[1], StartsWith("copper-layers "));
+    CHECK_THAT(original[2], StartsWith("footprint \"U1\" "));
+    CHECK_THAT(original[3], StartsWith("footprint \"U2\" "));
+    CHECK_THAT(original[4], StartsWith("net \"A\" "));
+    CHECK_THAT(original[5], StartsWith("net \"B\" "));
+    CHECK_THAT(original[6], StartsWith("zone "));
+    CHECK_THAT(original[7], StartsWith("zone "));
+    CHECK(facts(second + via + first) == original);
+
+    auto moved = via;
+    moved.replace(moved.find("2 2"), 3, "2 2.000001");
+    auto changed = facts(first + moved + second);
+    REQUIRE(changed.size() == original.size());
+    CHECK_THAT(changed[4], StartsWith("net \"A\" "));
+    CHECK(changed[4] != original[4]);
+    changed[4] = original[4];
+    CHECK(changed == original);
+}
+
+TEST_CASE("cli: board facts reject other operations and invalid input", "[cli][board-facts]") {
+    TempDir dir;
+    auto input = dir.file("bad", "(other)");
+    auto output = dir.at("unused");
+    CHECK(cli({"--board-facts"}).code == kExitUsage);
+    CHECK(cli({"--board-facts", "--help"}).code == kExitUsage);
+    CHECK(cli({"--board-facts", input, "--output", output}).code == kExitUsage);
+    CHECK(cli({"--report", output, "--board-facts", input}).code == kExitUsage);
+    CHECK_FALSE(fs::exists(output));
+    for (const auto& file : {input, output}) {
+        auto r = cli({"--board-facts", file});
+        CHECK(r.code == kExitError);
+        CHECK(r.out.empty());
+        CHECK_FALSE(r.err.empty());
+    }
+}
