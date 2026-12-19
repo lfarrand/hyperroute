@@ -68,6 +68,17 @@ TEST_CASE("Reuse does not apply the connector rules for --place", "[reuse][conne
     CHECK(result.pcb_text.empty());
 }
 
+TEST_CASE("Reuse keeps a legal interior connector pose without an edge rule", "[reuse][connector]") {
+    const auto old = change(reference().raw_text, "(at 5 5)", "(at 12 5)");
+    const auto current = change(target().raw_text, "(locked yes)", "");
+    const auto result = reuse_layout(read_kicad_pcb(old), read_kicad_pcb(current), ReuseVariant::Keep);
+    const auto board = legal(result);
+    // The single anchor translates the reference by (45, 25) mm.
+    CHECK(part(board, "J1").x_um == 57000);
+    CHECK(part(board, "J1").y_um == 30000);
+    CHECK_FALSE(part(board, "J1").locked);
+}
+
 TEST_CASE("Revision boards keep KiCad 10 net names on the pads", "[reuse]") {
     using Nets = std::map<std::string, std::string>;
     auto check = [](const KiCadPcb& pcb, const Nets& expected) {

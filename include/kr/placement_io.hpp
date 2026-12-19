@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -74,6 +75,7 @@ struct PlacementPad {
     double drill_um = 0.0;
     std::vector<std::string> copper_layers;
     std::vector<Shape> copper_shapes_world; // world-space copper shape(s)
+    bool copper_bounds_complete = true;
 
     bool has_copper() const { return !copper_layers.empty() && pad_type != "np_thru_hole"; }
 };
@@ -169,6 +171,7 @@ struct PlacementBoard {
     bool has_outline() const { return !outlines.empty(); }
     Box outline_bbox() const;
     bool inside_outline(Vec2 p) const;
+    std::set<std::string> locked_group_members() const;
     const PlacementPart* find_part(std::string_view ref) const;
     const PlacementPart* find_part_by_uuid(std::string_view uuid) const;
     std::optional<double> copper_thickness_um(std::string_view layer_name) const;

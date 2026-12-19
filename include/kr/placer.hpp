@@ -102,6 +102,7 @@ struct PlacerPart {
     std::string value;
     Box local_body_um;  // Use the courtyard if there is no fabrication outline.
     Box local_copper_um;  // Use the pin disks if there are no pad dimensions.
+    bool copper_bounds_complete = true;
 };
 
 struct PlacerNet {

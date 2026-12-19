@@ -797,6 +797,7 @@ int mating_face(const Box& body, const Box& copper) {
 
 struct CanonicalProblem {
     std::map<std::size_t, ConnectorRule> connectors;
+    std::set<std::size_t> fixed_connectors;
     std::vector<int> canon_to_orig;
     std::vector<int> orig_to_canon;
     std::vector<std::uint8_t> movable;
@@ -817,7 +818,6 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
                         const std::map<std::string, const PlacerPart*>& originals) {
     const Box& outline = cp.outline_bbox;
     for (std::size_t i = 0; i < cp.movable.size(); ++i) {
-        if (!cp.movable[i]) continue;
         const auto& current = board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])];
         const auto it = originals.find(current.ref);
         const auto& part = it == originals.end() ? current : *it->second;
@@ -838,6 +838,13 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
         if (!stated && ((!named && !header && !has("connector")) ||
                         has("button") || has("push") || has("switch") || has("tactile"))) continue;
         if (part.pins.empty()) continue;
+
+        if (!cp.movable[i]) {
+            // Decision 35 permits the body of an existing socket to overhang.
+            // Keep the pad, cutout, keepout and collision checks.
+            cp.fixed_connectors.insert(i);
+            continue;
+        }
 
         ConnectorRule rule{};
         auto& d = rule.report;
@@ -1260,6 +1267,17 @@ Box collision_bounds(const PlacerPart& part) {
     return box;
 }
 
+bool copper_bounds_inside(const PlacerBoard& board, const PlacerPart& part, double gap) {
+    if (!part.copper_bounds_complete) return false;
+    const Box pads = transform_local_box(part, connector_copper(part));
+    if (!box_inside_polygon(pads, board.outline_um, gap)) return false;
+    for (const auto& cut : board.cutouts_um) {
+        if (dist_shape_shape(Shape::polygon(box_to_polygon(pads)), Shape::polygon(cut))
+            < gap - kCoordEps) return false;
+    }
+    return true;
+}
+
 // Use the same check for the slot search, later moves and final verification.
 // Only the selected edge can intersect the courtyard. Keep copper inside the
 // real outline, including where the bounding box spans a recess.
@@ -1281,8 +1299,7 @@ bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
     if (d.edge == "left") courtyard.x0 = std::max(courtyard.x0, outline.x0);
     if (d.edge == "bottom") courtyard.y0 = std::max(courtyard.y0, outline.y0);
     return box_inside_polygon(courtyard, board.outline_um, 0.0) &&
-           box_inside_polygon(transform_local_box(part, connector_copper(part)),
-                              board.outline_um, d.gap_um);
+           copper_bounds_inside(board, part, d.gap_um);
 }
 
 // Single-part exact hard-constraint check against outline, cutouts, keepouts, hard fences,
@@ -1296,22 +1313,25 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     const Box cw = placer_part_courtyard_world(part);
     const std::vector<Box> part_kos = placer_part_keepouts_world(part);
 
-    // 1. Pads inside board outline and outside every cutout.
-    for (const auto& pin : part.pins) {
-        const Vec2 wp = placer_part_pin_world(part, pin);
-        if (!pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) return false;
-        for (const auto& cut : board.cutouts_um) {
-            if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) return false;
+    // 1. An edge connector uses its copper bounds below. A disk around
+    // a long, narrow pad can cross the edge even when all copper is clear.
+    const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
+    const bool at_edge = connector != cp.connectors.end() && !connector->second.report.edge.empty();
+    if (!at_edge) {
+        for (const auto& pin : part.pins) {
+            const Vec2 wp = placer_part_pin_world(part, pin);
+            if (!pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) return false;
+            for (const auto& cut : board.cutouts_um) {
+                if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) return false;
+            }
         }
     }
 
     // 2. Courtyard inside board outline (unless overhanging connector with pads).
     const double edge_margin = cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0;
-    const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
     if (connector != cp.connectors.end() && !connector_pose_ok(board, part, connector->second, cw)) {
         return false;
     }
-    const bool at_edge = connector != cp.connectors.end() && !connector->second.report.edge.empty();
     if (!at_edge && !part.allow_body_overhang && (part.pins.empty() || options.require_courtyard_in_outline)) {
         if (!box_inside_polygon(cw, board.outline_um, edge_margin)) return false;
     }
@@ -1537,6 +1557,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
     };
 
     if (connector != cp.connectors.end() && !connector->second.report.edge.empty()) {
+        if (!part.copper_bounds_complete) return {};
         // Only the tangent is free. Do not round the copper gap to the placement grid.
         const auto& rule = connector->second;
         const double lo = rule.horizontal ? bounds.x0 : bounds.y0;
@@ -2420,6 +2441,9 @@ bool is_part_on_board(const PlacerBoard& board, const PlacerPart& part) {
         }
         return true;
     }
+    // Containment of the pad bounds is sufficient even when the disk
+    // approximation of a long pad crosses the edge.
+    if (!part.local_copper_um.empty() && copper_bounds_inside(board, part, 2 * kCoordEps)) return true;
     for (const auto& pin : part.pins) {
         const Vec2 wp = placer_part_pin_world(part, pin);
         if (!pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) return false;
@@ -2562,35 +2586,42 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
             board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
         const Box& cw = world_cw[static_cast<std::size_t>(ci)];
 
+        const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
+        const bool at_edge = connector != cp.connectors.end() && !connector->second.report.edge.empty();
+        const bool fixed_connector = cp.fixed_connectors.contains(static_cast<std::size_t>(ci));
+        const bool fixed_copper_inside = fixed_connector && !part.local_copper_um.empty() &&
+                                         copper_bounds_inside(board, part, 2 * kCoordEps);
         bool pad_oob = false;
         bool pad_cut = false;
-        for (const auto& pin : part.pins) {
-            const Vec2 wp = placer_part_pin_world(part, pin);
-            if (!pad_oob && !pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) {
-                pad_oob = true;
-                add_v(PlacerViolationKind::OutOfBounds, part.ref, "",
-                      "pad '" + pin.name + "' of '" + part.ref + "' lies outside board outline");
-            }
-            if (!pad_cut) {
-                for (const auto& cut : board.cutouts_um) {
-                    if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) {
-                        pad_cut = true;
-                        add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
-                              "pad '" + pin.name + "' of '" + part.ref + "' collides with board cutout");
-                        break;
+        if (!at_edge && !fixed_copper_inside) {
+            for (const auto& pin : part.pins) {
+                const Vec2 wp = placer_part_pin_world(part, pin);
+                if (!pad_oob && !pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) {
+                    pad_oob = true;
+                    add_v(PlacerViolationKind::OutOfBounds, part.ref, "",
+                          "pad '" + pin.name + "' of '" + part.ref + "' lies outside board outline");
+                }
+                if (!pad_cut) {
+                    for (const auto& cut : board.cutouts_um) {
+                        if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) {
+                            pad_cut = true;
+                            add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
+                                  "pad '" + pin.name + "' of '" + part.ref + "' collides with board cutout");
+                            break;
+                        }
                     }
                 }
             }
         }
         const double edge_margin =
             cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0;
-        const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
         if (connector != cp.connectors.end() && !connector_pose_ok(board, part, connector->second, cw)) {
             add_v(PlacerViolationKind::ClearanceViolation, part.ref, "",
-                  "connector violates the required edge, angle or copper clearance");
+                  part.copper_bounds_complete
+                      ? "connector violates the required edge, angle or copper clearance"
+                      : "unsupported pad geometry prevents the connector clearance check");
         }
-        const bool at_edge = connector != cp.connectors.end() && !connector->second.report.edge.empty();
-        if (!pad_oob && !at_edge && !part.allow_body_overhang &&
+        if (!pad_oob && !at_edge && !fixed_connector && !part.allow_body_overhang &&
             (part.pins.empty() || options.require_courtyard_in_outline)) {
             if (!box_inside_polygon(cw, board.outline_um, edge_margin)) {
                 add_v(PlacerViolationKind::OutOfBounds, part.ref, "",

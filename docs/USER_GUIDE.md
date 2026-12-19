@@ -332,7 +332,9 @@ Use `--place missing` for unlocked parts that are off the board. Use `--place al
 to include unlocked parts on the board. Lock each part that must stay in position.
 The placer recognises J and P references followed by a digit, connector names,
 pin headers and pin sockets. It excludes push-buttons and switches. A vertical
-header keeps its angle and has no automatic edge.
+header keeps its angle and has no automatic edge. A lock on a group also
+locks the parts in its nested groups. An existing connector can overhang
+the board if its pads are on the board.
 
 Use the optional `connectors` array in a version 1 floorplan to specify an edge.
 For example, save this file and give its path to `--floorplan`.
@@ -364,7 +366,12 @@ The placer compares opposite extensions of the fabrication outline beyond the
 pad bounds. If the outline is missing, it uses the courtyard. The longer extension
 faces out. If there is no unique direction, the part keeps its angle. The body
 can extend past that edge. The pad bounds stay at the copper clearance plus
-250 µm. Hard fences and keepouts still apply.
+250 µm. This gap also applies to cutouts. Hard fences and keepouts still apply.
+
+The placer includes pad offsets and the copper shapes that the reader can
+measure. It refuses an edge placement if it cannot bound the copper. Examples
+include trapezoidal pads, layer-specific pad stacks and custom pads with
+arcs. Check the placement violations for the reference and the reason.
 
 Check `rounds[].connectors` in the `--place-report` file. Each decision gives the
 reference, edge, reason, rotation reason, angle and required gap. A vertical

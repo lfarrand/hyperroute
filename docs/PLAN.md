@@ -8483,7 +8483,8 @@ The placer selects a board edge from the block region or the board center.
 It turns the mating face out and keeps the pad bounds at the copper clearance plus 250 µm.
 An explicit edge or angle takes priority. Each placement round records the decisions.
 The tests cover all four edges on both sides, a locked socket, vertical headers,
-push-buttons, an obstructed edge and a KiCad file round trip.
+push-buttons, nested group locks, cutouts, custom pads and a KiCad file round trip.
+The placer refuses edge placement if the reader cannot bound the pad copper.
 The search uses the sides of the board bounds. It can refuse a recessed or curved edge.
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `openspec/changes/add-pcb-layout-framework/adr/0013-connector-edges.md`, `src/pcb/engines/legalize.ts` `matingFace`, `placeMechanical`) derives a board edge for each connector from its block region, detects the mating face from asymmetric footprint body overhang (e.g. USB-C receptacle), rotates that face outward, and places the part at `copper-to-edge + 250 µm` while leaving vertical pin headers unrotated, excluding push-buttons with connector-style references, and preserving locked parts and stated intent.

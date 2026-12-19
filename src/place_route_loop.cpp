@@ -829,6 +829,7 @@ PlacerBoard build_placer_board_from_placement(
     });
 
     std::set<std::string> net_names;
+    const auto locked = placement.locked_group_members();
     out.parts.reserve(part_order.size());
     for (std::size_t idx : part_order) {
         const auto& src = placement.parts[idx];
@@ -836,20 +837,23 @@ PlacerBoard build_placer_board_from_placement(
         dst.ref = src.reference;
         dst.footprint = src.footprint;
         dst.value = src.value;
-        if (!src.local_body_um.empty()) {
-            const auto& b = src.local_body_um;
-            dst.local_body_um = src.side == PlacementSide::Back
+        const auto local_box = [&](const Box& b) {
+            return src.side == PlacementSide::Back
                 ? Box{-b.x1, -b.y1, -b.x0, -b.y0} : flip_box_y(b);
-        }
+        };
+        if (!src.local_body_um.empty()) dst.local_body_um = local_box(src.local_body_um);
         dst.sheet_name = src.sheetname;
         dst.group_names = src.group_names;
         dst.local_courtyard_um = compute_local_courtyard_yup(src);
         dst.pos_um = {src.x_um, -src.y_um};
         dst.angle_deg = src.angle_deg;
         dst.side = (src.side == PlacementSide::Back) ? PlacerSide::Back : PlacerSide::Front;
-        dst.locked = src.locked;
+        dst.locked = src.locked || (!src.uuid.empty() && locked.contains(src.uuid));
         dst.allow_side_flip = true;
 
+        // Undo the KiCad pose before taking bounds. This includes pad offsets
+        // and custom primitives, even when the footprint is on the back.
+        const Transform to_local{rotate({-src.x_um, -src.y_um}, src.angle_deg), src.angle_deg};
         dst.pins.reserve(src.pads.size());
         for (const auto& pad : src.pads) {
             if (!pad.has_copper()) continue;
@@ -859,12 +863,10 @@ PlacerBoard build_placer_board_from_placement(
             const double lx = (src.side == PlacementSide::Back) ? -pad.local_position_um.x
                                                                 : pad.local_position_um.x;
             pin.local_pos_um = {lx, -pad.local_position_um.y};
-            // Pad angles are absolute in the board file. Bound the pad in the local frame.
-            const Vec2 axis = kicad_unrotate_point({1, 0}, pad.rotation_deg - src.angle_deg);
-            const double hx = 0.5 * (std::abs(axis.x) * pad.size_um.x + std::abs(axis.y) * pad.size_um.y);
-            const double hy = 0.5 * (std::abs(axis.y) * pad.size_um.x + std::abs(axis.x) * pad.size_um.y);
-            dst.local_copper_um.add(pin.local_pos_um - Vec2{hx, hy});
-            dst.local_copper_um.add(pin.local_pos_um + Vec2{hx, hy});
+            if (!pad.copper_bounds_complete) dst.copper_bounds_complete = false;
+            for (const auto& shape : pad.copper_shapes_world) {
+                dst.local_copper_um.add(local_box(to_local.apply(shape).bbox()));
+            }
             pin.pad_radius_um = std::max(50.0, 0.5 * std::max(pad.size_um.x, pad.size_um.y));
             pin.through_hole = (pad.pad_type == "thru_hole");
             if (!pin.net_name.empty()) net_names.insert(pin.net_name);

@@ -1565,3 +1565,51 @@ TEST_CASE("Floorplan connector rules reject invalid input", "[placer][connector]
     fp.connectors = {{"J9", "left", std::nullopt}};
     CHECK_FALSE(check_floorplan_feasibility(empty, fp).ok);
 }
+
+TEST_CASE("Connector clearance includes the cutout rim and the full outline", "[placer][connector]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 30000, 20000);
+    board.parts = {make_two_pin_part("J1", 2000, 2000, "", "", {35000, 10000})};
+    FloorplanSpec fp;
+    fp.connectors.push_back({"J1", "right", 0});
+    const auto placed = place_board(board, fp);
+    REQUIRE(placed.ok);
+    CHECK(placed.board.parts[0].pos_um.x == Approx(28400));
+
+    SECTION("A cutout can be too close without touching the courtyard") {
+        // The pad bounds start at 27550. The first rim leaves exactly 750 um.
+        board.cutouts_um.push_back(rect_outline(26000, 100, 26800, 19900));
+        CHECK(place_board(board, fp).ok);
+        board.cutouts_um.front() = rect_outline(26000, 100, 27200, 19900);
+        auto wrong = placed.board;
+        wrong.cutouts_um = board.cutouts_um;
+        CHECK_FALSE(verify_placement_legality(wrong, fp, {}, &board).ok);
+        CHECK_FALSE(place_board(board, fp).ok);
+    }
+    SECTION("A recess blocks the middle of the selected side") {
+        board.outline_um = {{0, 0}, {30000, 0}, {30000, 5000}, {25000, 5000},
+                            {25000, 15000}, {30000, 15000}, {30000, 20000}, {0, 20000}};
+        const auto result = place_board(board, fp);
+        REQUIRE(result.ok);
+        auto wrong = result.board;
+        const double y = wrong.parts[0].pos_um.y;
+        CHECK((y <= 4000 || y >= 16000));
+        wrong.parts[0].pos_um.y = 10000;
+        CHECK_FALSE(verify_placement_legality(wrong, fp, {}, &board).ok);
+    }
+    SECTION("A single point at the right extreme cannot support a connector") {
+        board.outline_um = {{0, 0}, {25000, 0}, {30000, 10000}, {25000, 20000}, {0, 20000}};
+        CHECK_FALSE(place_board(board, fp).ok);
+    }
+    SECTION("Equal extensions on two axes do not determine an angle") {
+        auto& p = board.parts.front();
+        p.local_body_um = {-850, -150, 2850, 2150};
+        p.angle_deg = 90;
+        fp.connectors.front().angle_deg.reset();
+        const auto result = place_board(board, fp);
+        REQUIRE(result.ok);
+        REQUIRE(result.report.connectors.size() == 1);
+        CHECK(result.report.connectors.front().rotation_reason == "no_unique_face");
+        CHECK(result.board.parts.front().angle_deg == 90);
+    }
+}

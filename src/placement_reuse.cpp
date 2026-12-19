@@ -262,18 +262,7 @@ void repack(PlacerBoard& board, const FloorplanSpec& floorplan,
 }
 
 void apply_group_locks(PlacementBoard& board) {
-    std::set<std::string> locked;
-    for (const auto& g : board.groups) {
-        if (g.locked) locked.insert(g.member_uuids.begin(), g.member_uuids.end());
-    }
-    // A group can contain another group.
-    std::size_t count;
-    do {
-        count = locked.size();
-        for (const auto& g : board.groups) {
-            if (locked.contains(g.uuid)) locked.insert(g.member_uuids.begin(), g.member_uuids.end());
-        }
-    } while (count != locked.size());
+    const auto locked = board.locked_group_members();
     for (auto& p : board.parts) {
         if (!p.uuid.empty() && locked.contains(p.uuid)) p.locked = true;
     }
