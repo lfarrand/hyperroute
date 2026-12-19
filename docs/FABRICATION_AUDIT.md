@@ -95,3 +95,61 @@ ratio verdict.
 | `tigard` | 0 | 69 | not run | n/a | 8 | 0.3 | 0 |
 | `ulx3s` | 109 | 0 | 1.6 | 0 | 0 | None | 0 |
 | `watchy` | 12 | 0 | 2 | 0 | 23 | 0 | 15 |
+
+## Independent check with KiCad 10.0.9
+
+I compared the saved audit results at `47a1a929` with read-only copies of
+the 29 original boards on Windows. The SHA-256 of each copy matched its
+source after the check. I used `pcbnew` to read the drill sizes, layer pairs
+and contours. I read the layer thicknesses from each board file. I did not
+use a default stackup. The same 501 holes on 10 boards have unknown depth.
+
+### Drill spans
+
+For each of the four boards with a ratio above 8, I also exported the drill
+files with this command. Use a separate output directory for each board.
+
+```text
+kicad-cli pcb export drill --format gerber --gerber-precision 6 --drill-origin absolute -o output/ board.kicad_pcb
+```
+
+All 49 positions matched plated drill hits of 0.150 mm in the Gerber files.
+I reversed the sign of the Gerber Y coordinate for this comparison. The
+plated file header and the primary drill layer pair both show a through
+hole from F.Cu to B.Cu. KiCad showed no secondary or tertiary drill on
+these vias.
+
+| Board | Hits | Copper layers spanned | Total copper (mm) | Total dielectric (mm) |
+|---|---:|---|---:|---:|
+| `fb_t2q_fresh` | 9 | 1 to 2 | 0.070 | 1.510 |
+| `fb_t2q_pairs` | 9 | 1 to 2 | 0.070 | 1.510 |
+| `fb_t2q_pairs2` | 11 | 1 to 2 | 0.070 | 1.510 |
+| `rp2350_fpga_eensy_prePlane` | 20 | 1 to 6 | 0.210 | 1.370 |
+
+The files specify 1.600 mm overall, including two 0.010 mm mask layers.
+The audit uses this overall thickness for through holes. The ratio is
+10.666667. The span across the copper and dielectric layers alone is
+1.580 mm. This gives 10.533333. Both values exceed the assumed limit of 8.
+The three `fb_t2q` files share positions. The 49 records have 31 distinct
+coordinate pairs across the four files.
+
+On `interf_u`, the board thickness is 1.6002 mm. The layers sum to
+1.6000 mm with mask. The audit uses 1.6002 mm. The difference does not
+change any finding. All vias in this set are through vias. These files
+give no independent check of a blind, buried or microvia span.
+
+### Inside corners
+
+I used `GetBoardPolygonOutlines` with outline inference off and arcs on.
+I checked the direction of each turn on the material side. I used the
+tangents at arc ends and half the slot width at each end of an oval drill.
+The 31 contours and 61 slots gave 150 inside features. The counts and
+minimum radii agreed on all 29 boards.
+
+All 26 reported positions matched joins between straight segments. Each
+has a design radius of zero. The outer contours account for 11 joins
+(2 on `interf_u`, 2 on `StickHub` and 7 on `video`). The two cut-outs on
+`watchy` account for 11 and 4 joins. No arc or slot end was below 0.25 mm.
+
+These checks apply to design data only. They do not establish finished
+hole sizes, drill depths, tool radii or fabricator capability.
