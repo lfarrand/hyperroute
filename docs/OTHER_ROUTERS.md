@@ -230,7 +230,7 @@ They do not apply to a Copperhead release without `src/pcb/engines`.
    `npm ci --ignore-scripts`. Compile with `node node_modules/typescript/bin/tsc -p tsconfig.json`.
    Set `COPPERHEAD_ROOT` to the absolute path of this directory.
    Set `COPPERHEAD_HYPERROUTE` to the absolute path of the HyperRoute executable.
-   Keep Node.js on `PATH`.
+   Keep Node.js 20 or later on `PATH`.
 3. Copy [the engine directory](../tools/copperhead/) to
    `.copperhead/engines/hyperroute/` in the board project. Keep the file names
    `manifest.json` and `run`. On Unix, give `run` execute permission.
@@ -261,13 +261,21 @@ Use a full board with 2 to 6 copper layers and through vias. This layer limit
 comes from Copperhead. Use the default board rules. The adapter replaces the
 routes. It refuses net or region selection, preserved routes, zones, cutouts,
 keepouts, net class overrides, hard constraints and strategy settings.
+Each copper layer must occur once. A through via can list the outer
+layers in either order. The DSN writer rounds sizes to whole micrometres.
+The adapter stops if the rounded track width, via diameter or drill size
+is below the corresponding minimum in the job.
 It does not tune pairs or lengths. It needs no network connection.
+
+Copperhead does not put all KiCad project rules in the job. Keep the
+original board, project and custom rules together. Run KiCad DRC with
+these files before you accept the result.
 
 ### Check the adapter
 
 From the HyperRoute root, run `node tests/copperhead_engine.mjs`.
 This test uses the source engine directory directly. It checks discovery,
-the upstream manifest schema, eligibility and unsupported jobs.
+the upstream manifest and job schemas, eligibility and unsupported jobs.
 It also applies the [saved session](../bench/sweeps/2026-12-19_item111-engine/README.md)
 and checks the copper with Copperhead. This step does not run HyperRoute.
 For the live test, put KiCad 10.0.9 on `PATH` and add `--live`.

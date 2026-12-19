@@ -27,6 +27,7 @@ assert.equal(manifest.capabilities.minLayers, 2);
 assert.equal(manifest.capabilities.maxLayers, 6);
 assert.equal(manifest.capabilities.blindBuriedVias, false);
 assert.equal(manifest.networkRequirement, 'none');
+const jobSchema = new Ajv().compile(JSON.parse(readFileSync(join(root, 'schemas/pcb/RoutingJob.schema.json'))));
 function accepts(copperLayers, needs = {}) {
   return eligible(engine, { kind: 'router', copperLayers, needs, hardConstraintKinds: [] }).ok;
 }
@@ -54,6 +55,7 @@ const job = {
   limits: { wallSeconds: 120, engineSeconds: 120, memoryMb: 1024 },
 };
 
+assert.ok(jobSchema(job), JSON.stringify(jobSchema.errors));
 assert.equal(verifyDesign({ design }).metrics.unrouted_count, 14);
 const workDir = mkdtempSync(join(tmpdir(), 'hr completion '));
 const ctx = { workDir, boardPath, log: console.log };
@@ -82,10 +84,31 @@ await assert.rejects(route(blind), /through vias only/);
 const one = structuredClone(job);
 one.snapshot.design.board.layers = design.board.layers.filter(l => l.id !== 'B.Cu');
 await assert.rejects(route(one), /standard copper stack/);
+const duplicate = structuredClone(job);
+const layers = duplicate.snapshot.design.board.layers;
+layers.push(layers.find(l => l.id === 'F.Cu'));
+assert.ok(jobSchema(duplicate), JSON.stringify(jobSchema.errors));
+await assert.rejects(route(duplicate), /standard copper stack/);
 const zone = structuredClone(job);
 zone.snapshot.design.routing.zones.push({});
 await assert.rejects(route(zone), /zones/);
-await assert.rejects(route(job), /ENOENT/);
+// The DSN writer rounds to whole micrometres. Check the sizes it will emit.
+for (const [size, minimum] of [
+  ['trackWidthNm', 'minTrackWidthNm'],
+  ['viaDiameterNm', 'minViaDiameterNm'],
+  ['viaDrillNm', 'minViaDrillNm'],
+]) {
+  const below = structuredClone(job);
+  const rules = below.snapshot.design.board.rules;
+  rules[minimum] = rules[size] + 1000;
+  assert.ok(jobSchema(below), JSON.stringify(jobSchema.errors));
+  await assert.rejects(route(below), /project minimum/);
+}
+const rounded = structuredClone(job);
+const sizes = rounded.snapshot.design.board.rules;
+sizes.minTrackWidthNm = sizes.trackWidthNm = 250400;
+await assert.rejects(route(rounded), /project minimum/);
+await assert.rejects(route(job), /missing-engine.*ENOENT/);
 console.log('ExternalPlugin rejected unsupported jobs and a missing executable.');
 
 function verifyCompletion(routing) {
@@ -112,6 +135,19 @@ const copper = parseSes(readFileSync(saved, 'utf8'), {
 assert.equal(copper.segments.length, 46);
 assert.equal(copper.vias.length, 1);
 verifyCompletion(copper);
+// Both orders of the outer layers describe a through via. Equality with each minimum is legal.
+const through = structuredClone(job);
+through.snapshot.design.routing.vias.push({ ...copper.vias[0], layers: ['B.Cu', 'F.Cu'] });
+const rules = through.snapshot.design.board.rules;
+rules.minTrackWidthNm = rules.trackWidthNm;
+rules.minViaDiameterNm = rules.viaDiameterNm;
+rules.minViaDrillNm = rules.viaDrillNm;
+assert.ok(jobSchema(through), JSON.stringify(jobSchema.errors));
+await assert.rejects(route(through), /missing-engine.*ENOENT/);
+const attempts = readdirSync(workDir).filter(name => name.startsWith('hyperroute-'));
+assert.equal(attempts.length, 2);
+const inputs = attempts.map(name => readFileSync(join(workDir, name, 'board.dsn')));
+assert.deepEqual(inputs[0], inputs[1]);
 console.log('Copperhead verified the saved completion session.');
 
 const check = new Ajv().compile(JSON.parse(readFileSync(join(root, 'schemas/pcb/RoutingResult.schema.json'))));

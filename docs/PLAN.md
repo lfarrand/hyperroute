@@ -8615,6 +8615,8 @@ Two runs on the synthetic `completion` board gave identical sessions. Copperhead
 verified all six nets. KiCad 10.0.9 found no violations or unconnected items.
 The [test record](../bench/sweeps/2026-12-19_item111-engine/README.md) includes the separate item 105 replay
 and its warning about a VCC track.
+The later checks for layer names, via ends and minimum sizes passed offline.
+Repeat the live test with these checks before release.
 See [registration and limits](OTHER_ROUTERS.md#run-hyperroute-from-copperhead).
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `schemas/pcb/EngineManifest.schema.json`, `src/pcb/engines/routers/freerouting/adapter.ts`, `adr/0010-more-routers.md`) wraps external routers behind a manifest contract and runs copyleft engines as separate processes via DSN/SES. Because HyperRoute reads DSN and writes SES under AGPL-3.0-or-later, a thin adapter lets Copperhead and `copperbench` benchmark HyperRoute head-to-head against Freerouting without touching router code.

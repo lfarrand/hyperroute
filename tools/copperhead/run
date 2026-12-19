@@ -14,13 +14,14 @@ async function main() {
     throw Error('Set COPPERHEAD_ROOT and COPPERHEAD_HYPERROUTE to absolute paths.');
   }
   const load = name => import(pathToFileURL(join(root, 'dist/pcb', name + '.js')));
-  const { copperStack, stackProblems } = await load('ir/layers');
+  const { copperStack, isThroughVia, stackProblems } = await load('ir/layers');
   const { emitDsn } = await load('engines/routers/freerouting/dsn');
   const { parseSes } = await load('engines/routers/freerouting/ses');
   const { design } = job.snapshot;
   const { rules } = design.board;
   const copperLayers = copperStack(design);
-  if (copperLayers.length < 2 || copperLayers.length > 6 || stackProblems(design).length) {
+  if (copperLayers.length < 2 || copperLayers.length > 6 ||
+      new Set(copperLayers).size !== copperLayers.length || stackProblems(design).length) {
     throw Error('Use a standard copper stack with 2 to 6 layers.');
   }
   const restricted = scope => scope.netIds !== null || scope.region !== null || scope.preserveExistingRoutes !== false;
@@ -34,7 +35,14 @@ async function main() {
   if (design.routing.zones.length || design.board.keepouts.length || design.board.cutouts.length) {
     throw Error('The DSN writer cannot represent zones, keepouts or cutouts.');
   }
-  if (design.routing.vias.some(v => v.layers[0] !== 'F.Cu' || v.layers[1] !== 'B.Cu')) {
+  // Copperhead writes the default sizes to the DSN in whole micrometres.
+  const dsnSizeNm = nm => Math.round(nm / 1000) * 1000;
+  if (dsnSizeNm(rules.trackWidthNm) < (rules.minTrackWidthNm ?? 0) ||
+      dsnSizeNm(rules.viaDiameterNm) < (rules.minViaDiameterNm ?? 0) ||
+      dsnSizeNm(rules.viaDrillNm) < (rules.minViaDrillNm ?? 0)) {
+    throw Error('A DSN track width, via diameter or drill size is below the project minimum.');
+  }
+  if (design.routing.vias.some(v => !isThroughVia(v, copperLayers))) {
     throw Error('Use through vias only.');
   }
 

@@ -30,6 +30,13 @@ the saved result. The export matched the saved board byte for byte.
 A second KiCad DRC check gave the same findings. To check the saved copper
 with Copperhead, run `node tests/copperhead_engine.mjs` without `--live`.
 
+## Adapter checks after the two runs
+
+Offline tests checked the input to the adapter. The adapter now rejects
+a repeated copper layer and a DSN size below a project minimum. It accepts
+both orders of the outer layers for a through via. The two live runs above
+used the earlier adapter. We did not repeat them after these changes.
+
 ## Earlier warning and limits
 
 A separate export used the [item 105 session](../2026-12-17_item105-copperhead/completion/board.ses).
