@@ -9182,7 +9182,31 @@ Include a multi-island net, two equally severe findings and three values with ov
 
 **Status:** open
 
-**Why.** CI builds with the address, undefined-behaviour and thread sanitizers and measures coverage. It runs no static analyser, no build with the standard library's hardening checks, and no mutation testing (searched `.github/workflows/`). [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), ninth and tenth recommendations. Coverage says a line ran; a surviving mutant says no test would notice if it were wrong.
+**Why.** At the review, CI ran sanitizers and measured coverage. It had no static analysis, standard library assertions or mutation tests. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), ninth and tenth recommendations. Coverage says a line ran; a surviving mutant says no test would notice if it were wrong.
+
+**Implementation, 2026-12-19 (PR #326).** The [Code quality workflow](../.github/workflows/quality.yml)
+adds four optional checks. On a pull request or a push to `main`, download the C++ and Python
+CodeQL reports from the run artifacts. The workflow does not upload findings to code scanning.
+Read the clang-tidy log for changed C++ sources and headers. The hardened job runs the C++ tests
+with libstdc++ assertions. These checks do not change the release build.
+
+On Mondays, only the mutation job runs. Select **Run workflow** to run all four checks.
+[The mutation runner](../tests/mutation.py) builds a temporary copy. It checks three Catch2 cases
+before it changes one expression at a time. The six faults change a projection, a clearance
+comparison, its tolerance and the via distance limit in each of three kernels. The log gives the number of faults
+the tests detected and lists the processor paths that could not run. A surviving fault fails the job.
+Add a test for it or record why the change cannot affect the result. This sample does not measure
+the full test suite.
+
+**Windows check, 2026-12-19.** With MSVC 19.52 and Catch2 3.7.1, the three cases detected
+all six faults. Scalar, AVX2 and AVX-512 all ran. The zero-clearance case alone missed the
+reversed comparison in an initial trial. The sample now checks positive gaps, including gaps
+0.5 nm and 2 nm below the limit. After the run, all five source files matched the original
+Git objects. The three tests passed again after the rebuild.
+
+**Still open.** Run all four checks on `main`. Record the run links and job durations here.
+Fix each initial finding, file an issue or give the reason for suppression. Check the CodeQL
+artifacts as well as the job logs. CI results and the extra CI time are unverified.
 
 **Do.**
 - Add a CodeQL workflow for C++ and Python, as a report at first.

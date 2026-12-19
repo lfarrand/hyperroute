@@ -1563,6 +1563,8 @@ TEST_CASE("routed copper keeps the routed margin from routed copper, the full ma
     };
     CHECK(tracks(1.5));        // 201.5 um: beyond the routed margin
     CHECK_FALSE(tracks(0.5));  // 200.5 um: inside it
+    CHECK(tracks(0.9995));     // 0.5 nm below the limit is within the 1 nm tolerance.
+    CHECK_FALSE(tracks(0.998));  // 2 nm below the limit is outside the tolerance.
     // A via against a track: the same routed rule (via 600 um diameter at the default padstack).
     {
         RouteResult r;
