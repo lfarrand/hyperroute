@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1156,7 +1156,7 @@ item's work can be done on a cloud machine.
 | 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | open |
 | 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | open |
 | 137 | Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance | CI, Lee | release workflow, kicad_plugin, release check, README | 7, 20 | open |
-| 138 | Route-quality report beyond completion | CI, VM, PC | router report, compare_routes, bench_history, tests | | open |
+| 138 | Route-quality report beyond completion | CI, VM, PC | router report, compare_routes, bench_history, tests | | in progress |
 | 139 | Transactional post-route tidy passes with a protected-intent guard | VM, PC | router_cleanup, smooth, verify, CLI, tests | 138 | open |
 | 140 | Return-via audit at signal layer transitions | CI, VM | board_audit, audit_report, tests | | open |
 | 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | open |
@@ -9058,7 +9058,15 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 ### 138. Route-quality report beyond completion
 
-**Status:** open
+**Status:** in progress
+
+**19 December 2026.** The [quality measures](BENCHMARKS.md#route-quality) cover
+the final session and saved copper. Offline tests cover known routes and older
+records. The saved-board checks used `cap_chain`, `esp_prog`, `ecc83-pp`,
+`StickHub` and `interf_u` with KiCad 10.0.9.
+The next PC records must compare all 8 demos and 21 KRT boards with their
+originals. Check session bytes, counts, expansions and KiCad DRC against the
+same base. Item 139 still waits for these results.
 
 **Why.** The gates measure completion, new violations, vias, length and time. Items 99 (clearance margin), 112 (designer-parity survey) and 120 (detour outliers) add three views. [REPORT-07](research/parallel-deep-research-2026-12-16/REPORT-07-route-quality.md) lists fifteen measures; those that no item covers are bends and acute corners per connection, segments and jogs, length against a layer's preferred direction, the regularity of vias, whether a bus's members keep their order and spacing, and the uncoupled length of a pair. There is no human baseline for any of them here, so what a designer would change first is not known.
 

@@ -23,6 +23,7 @@ add_executable(kr_tests
   test_ses_writer.cpp
   test_cli.cpp
   test_smooth.cpp
+  test_route_quality.cpp
   test_clearance_metrics.cpp
   test_fuzz.cpp
   test_reverse_bar.cpp

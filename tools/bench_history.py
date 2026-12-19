@@ -49,6 +49,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus  # noqa: E402
+import route_quality  # noqa: E402
 from gap_report import GROUP_ORDER, counts_text  # noqa: E402
 from kicad_roundtrip import run_hidden  # noqa: E402
 
@@ -616,7 +617,10 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
         block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' |' * (2 * gaps + grouped + pours)} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
-        for extra in (quality_table(rows, boards, synthetic), phase_table(rows, boards, synthetic),
+        paired = route_quality.table(
+            (f"{shown(row['board'])} {source}", row.get(key))
+            for row in rows for source, key in (("router", "quality"), ("designer", "designer_quality")))
+        for extra in (quality_table(rows, boards, synthetic), paired, phase_table(rows, boards, synthetic),
                       stage_table(rows, boards, synthetic)):
             if extra:
                 block += [""] + extra

@@ -1049,6 +1049,11 @@ counts report-only quality metrics on the surviving routed copper (vias, segment
 90° and acute corners, stubs, vias inside single-layer SMD pads, neck-down vs other width changes,
 and parallel close-run length) for `--report` JSON and `tools/bench_history.py`.
 
+When the CLI writes the route report, `route_quality.cpp` and `route_quality.hpp` read the
+final session copper. They do not change the route or the score. The saved-board reader in
+`tools/compare_routes.py` gives the copper graph to `tools/route_quality.py`.
+See [route quality](BENCHMARKS.md#route-quality) for the definitions and limits.
+
 **Escape lanes** (`--escape-lanes`, off by default). The planner checks the proposed
 lanes against the board and each other. On BGA arrays with a pitch of 500 µm or
 less on both axes, the lanes are guides. A pair of exits can guide the search

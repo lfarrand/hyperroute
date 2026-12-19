@@ -41,6 +41,8 @@ import math
 import os
 import sys
 
+import route_quality
+
 
 # ---------------------------------------------------------------------------------------------
 # The data: {"board": name, "kicad_unconnected": N or None, "layers": [copper layer names, top
@@ -200,6 +202,10 @@ def check_same_board(a, b):
     return problems
 
 
+def quality(board):
+    return route_quality.measure(board, islands, _arc_geom)
+
+
 def compare(a, b):
     """Per-net and per-connection comparison of two routed copies of one board.
 
@@ -220,7 +226,8 @@ def compare(a, b):
                                "pad_b": pad_key(mine["pads"][j]), "i": i, "j": j, "mm": d,
                                "at": [mine["pads"][i]["x"], mine["pads"][i]["y"]],
                                "other_routed": joined(other, i, j)})
-    return {"problems": problems, "totals": [board_stats(a), board_stats(b)], "nets": nets, "missed": missed}
+    return {"problems": problems, "totals": [board_stats(a), board_stats(b)], "nets": nets, "missed": missed,
+            "quality": [quality(board) for board in (a, b)]}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -821,7 +828,19 @@ def load_board(path):
     """Read the copper graph, with one vertex per pad, via or track."""
     import kicad_noswig as ns
     counts = ns.read_for_scoring(path)
-    board = counts["board"]
+    return _graph(path, counts["board"], counts["unconnected_all"])
+
+
+def designer_quality(path):
+    """Read the saved copper without a second DRC run or a zone refill."""
+    import kicad_noswig as ns
+    with open(path, encoding="utf-8") as f:
+        board = ns.parse_board(f.read(), board_path=path)
+    return quality(_graph(path, board, None))
+
+
+def _graph(path, board, unconnected):
+    import kicad_noswig as ns
     names = board["canonical_to_dsn"]
     mm = 1e-6
     nets, ids = {}, {}
@@ -856,6 +875,9 @@ def load_board(path):
             row["mid"] = [v * mm for v in track["mid_nm"]]
         row["length"] = track_len(row)
         add(track, "tracks", row)
+    for name, net in nets.items():
+        classes = board["net_to_classes"].get(name, ["Default"])
+        net["class_name"] = ",".join(sorted(classes, key=lambda c: (board["classes_by_name"][c]["priority"], c)))
     links = []
     ns.pad_components(board, links=links)
     pairs = {(a["net"], *sorted((ids[id(a)], ids[id(b)]))) for a, b in links}
@@ -864,7 +886,7 @@ def load_board(path):
     zones = sorted({z["net"] for z in board["zones"] if not z["is_rule_area"] and z["net"]})
     return {"board": os.path.splitext(os.path.basename(path))[0],
             "layers": [names[layer] for layer in board["copper_canonical"]], "zone_nets": zones,
-            "kicad_unconnected": counts["unconnected_all"], "nets": nets}
+            "kicad_unconnected": unconnected, "nets": nets}
 
 
 def read_board(path):
@@ -906,6 +928,8 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
     out.append(f"| track (mm) | {ta['track_mm']:.0f} | {tb['track_mm']:.0f} |")
     out.append(f"| track segments | {ta['segments']} | {tb['segments']} |")
     out.append(f"| track per layer (mm) | {_layers_text(ta['layers'])} | {_layers_text(tb['layers'])} |")
+    if result.get("quality"):
+        out += [""] + route_quality.table(zip(labels, result["quality"]))
     for board, label in ((a, la), (b, lb)):
         k = board.get("kicad_unconnected")
         if k is not None and k != _unrouted_own(board):
