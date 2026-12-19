@@ -9204,6 +9204,15 @@ detected a change to one of two pads with the same number, a different net
 on a fixed pad and a different segment width. These examples contain no
 copied board data. They do not replace the required trimmed seeds.
 
+**19 December 2026, four copper layers.** The original
+`tests/fixtures/native-layers.kicad_pcb` adds two arcs on different layers.
+The native reader and KiCad 10.0.9 on Windows agreed on both nets, all four
+pads, both arcs and both properties on the input, three edits and three
+files saved with the KiCad board file writer. The project save function
+cleared both properties without a project file. See the
+[fixture checks](ARCHITECTURE.md#native-board-readback-checks).
+This example adds no data from the corpus.
+
 The held-out corpus, trimmed seeds, general tree mutator, token dictionary, resource
 checks and long run remain open. The public replay is a separate offline
 check. CI runs the small fixtures.

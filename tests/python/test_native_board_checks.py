@@ -68,6 +68,10 @@ def run_suite(driver, directory):
 
 
 class NativeBoardChecks(unittest.TestCase):
+    def test_layer_edits(self):
+        from native_board_geometry import check_layers
+        check_layers(DRIVER)
+
     def test_placement_edits(self):
         from native_board_geometry import check_geometry
         for side in ("front", "back"):

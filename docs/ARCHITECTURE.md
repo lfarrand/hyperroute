@@ -82,8 +82,16 @@ after a write is a failure.
 also refuse a schematic and name its root token. A missing board, an incomplete
 report or a changed model fails the test.
 
-The two movement fixtures in `tests/fixtures/` are original examples. They
-contain no copied board data. The feature counts come from the 29 public
+The three geometry fixtures in `tests/fixtures/` are original examples.
+Use each file for a different check.
+
+| File | Features to check |
+|---|---|
+| `native-front.kicad_pcb` | U1 at +90 degrees on the front. Its two pads move with it. J1 and the front segment stay fixed. |
+| `native-back.kicad_pcb` | U1 at -90 degrees on the back. Two pads have the same number and different positions. |
+| `native-layers.kicad_pcb` | Four copper layers, four through-hole pads and two arcs. SENSE uses In1.Cu and RETURN uses B.Cu. In2.Cu has pads but no arc. |
+
+The feature counts for the movement checks come from the 29 public
 entries in `fuzz/native-board-2026-12-19.txt`. KiCad found a part with pads
 at a rotation of +90 or -90 degrees on 23 entries. It found a part with pads
 on the back on 15 entries and a repeated nonempty pad number in one part
@@ -108,11 +116,23 @@ For a separate check with KiCad 10.0.9, run this command from the repository roo
 & 'C:\Program Files\KiCad\10.0\bin\python.exe' tests/python/native_board_geometry.py D:\build\fuzz_kicad_pcb.exe
 ```
 
-KiCad loads temporary copies of the input and the edit. It checks the board
+For the two movements, KiCad loads copies of the input and the edit. It checks the board
 outline as well as the parts, pads and segment. KiCad saves the edit to a
 third file. Both readers check the saved file. A pad angle of 270 degrees
 is equivalent to -90 degrees. The check verifies net assignments. It does
 not test electrical continuity or run DRC.
+
+The same command checks the four-layer board. The native driver replaces
+`Revision` three times and sets the zone connection on J1.1 to 0, 1 and 2.
+`Assembly` must stay unchanged. Both readers check the input, the three edits
+and each file that KiCad saves. They compare the two properties, net names,
+copper layer order, pad geometry and pad connections with fixed values.
+For each arc they check the net, layer, width, start, midpoint and end.
+
+Use `PCB_IO_KICAD_SEXPR.SaveBoard` for this board. With no project file,
+`pcbnew.SaveBoard` in KiCad 10.0.9 cleared both board properties in the
+Windows check. The board file writer kept both. The check covers only
+the board file.
 
 For the offline public replay, build the `fuzz_kicad_pcb` target. Use the
 KiCad 10.0.9 Python interpreter from the repository root. Supply the executable

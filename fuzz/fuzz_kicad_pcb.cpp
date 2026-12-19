@@ -159,14 +159,24 @@ void roundtrip(KiCadPcb board, const std::filesystem::path& copies = {}) {
     }
 }
 
-// The two placement fixtures use whole micrometres and quarter turns.
+// The geometry fixtures use whole micrometres and quarter turns.
 // Report the physical pads separately, including pads with the same number.
 void geometry(const KiCadPcb& board) {
     std::cout << std::setprecision(17);
+    std::cout << "copper";
+    for (const auto& layer : board.copper_layer_names()) std::cout << ' ' << layer;
+    std::cout << '\n';
+    for (const auto& net : board.nets)
+        if (!net.name.empty()) std::cout << "net " << net.name << '\n';
+    for (const auto& p : board.properties)
+        std::cout << "property " << p.key << '=' << p.value << '\n';
     for (const auto& fp : board.footprints) {
         std::cout << "part " << fp.reference << ' ' << fp.layer << ' ' << fp.position_um.x
                   << ' ' << fp.position_um.y << ' ' << fp.rotation_deg << '\n';
         for (const auto& pad : fp.pads) {
+            if (pad.zone_connect)
+                std::cout << "zone_connect " << fp.reference << ' ' << pad.pad_number << ' '
+                          << *pad.zone_connect << '\n';
             std::cout << "pad " << fp.reference << ' ' << pad.pad_number << ' ' << pad.net_name
                       << ' ' << pad.position_um.x << ' ' << pad.position_um.y << ' '
                       << pad.size_um.x << ' ' << pad.size_um.y << ' '
@@ -175,6 +185,11 @@ void geometry(const KiCadPcb& board) {
             for (const auto& layer : pad.copper_layers) std::cout << ' ' << layer;
             std::cout << '\n';
         }
+    }
+    for (const auto& a : board.arcs) {
+        std::cout << "arc " << a.net_name << ' ' << a.layer << ' ' << a.start_um.x << ' '
+                  << a.start_um.y << ' ' << a.mid_um.x << ' ' << a.mid_um.y << ' '
+                  << a.end_um.x << ' ' << a.end_um.y << ' ' << a.width_um << '\n';
     }
     for (const auto& s : board.segments) {
         std::cout << "segment " << s.net_name << ' ' << s.layer << ' ' << s.start_um.x << ' '
