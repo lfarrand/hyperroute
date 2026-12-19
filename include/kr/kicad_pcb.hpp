@@ -512,7 +512,7 @@ struct DiffPairEndpoint {
 struct PermittedViaTransition {
     std::string from_layer;
     std::string to_layer;
-    std::string via_type = "through";     // "through", "blind", "micro"
+    std::string via_type = "through";     // "through", "blind", "buried", "micro"
     std::optional<double> diameter_um;
     std::optional<double> drill_um;
 };

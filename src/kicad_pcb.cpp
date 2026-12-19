@@ -1174,8 +1174,8 @@ bool via_transition_permitted(const KiCadVia& via, const std::string& from_layer
                               const std::string& to_layer, const DiffPairIntent& intent,
                               const KiCadDesignRules* rules, std::string& note) {
     if (rules) {
-        if (via.via_type == "blind" && rules->board_rules.allow_blind_buried_vias.has_value() &&
-            !*rules->board_rules.allow_blind_buried_vias) {
+        if ((via.via_type == "blind" || via.via_type == "buried") &&
+            rules->board_rules.allow_blind_buried_vias == false) {
             note = "blind/buried via transition disallowed by board rules";
             return false;
         }
@@ -1972,8 +1972,9 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             via.byte_end = item.byte_end;
             for (std::size_t k = 1; k < item.size(); ++k) {
                 if (!item.items[k].is_list) {
-                    if (item.items[k].atom == "blind" || item.items[k].atom == "micro") {
-                        via.via_type = item.items[k].atom;
+                    const auto& type = item.items[k].atom;
+                    if (type == "blind" || type == "buried" || type == "micro") {
+                        via.via_type = type;
                     }
                 }
             }

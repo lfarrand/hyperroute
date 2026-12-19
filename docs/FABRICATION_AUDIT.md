@@ -138,6 +138,46 @@ On `interf_u`, the board thickness is 1.6002 mm. The layers sum to
 change any finding. All vias in this set are through vias. These files
 give no independent check of a blind, buried or microvia span.
 
+### Partial drill spans on a synthetic board
+
+I used KiCad 10.0.9 on Windows to make a six-layer board. The test in
+`tests/test_teardrops.cpp` uses the same dimensions. From front to back,
+the copper foils are 35, 18, 23, 27, 31 and 42 µm thick. The five gaps
+are 60 + 41, 211, 744, 248 and 95 µm thick. The masks are 11 and 14 µm
+thick. Each drill has a diameter of 100 µm.
+
+I checked each primary drill pair and via type with `pcbnew`. I matched
+each position and layer pair to a plated Gerber drill hit. The Gerber
+files identify both microvias as blind holes. I used the thicknesses
+from the board that KiCad saved. The IPC-2581 export of this fixture
+gave 60 µm for both plies in the first gap. The saved board kept 60 and
+41 µm.
+
+| Via | Layers | Copper (µm) | Dielectric (µm) | Audit depth (µm) | Ratio |
+|---|---|---:|---:|---:|---:|
+| Front blind | F.Cu to In2.Cu | 76 | 312 | 388 | 3.88 |
+| Back blind | In3.Cu to B.Cu | 100 | 343 | 443 | 4.43 |
+| Buried | In1.Cu to In4.Cu | 99 | 1203 | 1302 | 13.02 |
+| Front microvia | F.Cu to In1.Cu | 53 | 101 | 154 | 1.54 |
+| Back microvia | In4.Cu to B.Cu | 73 | 95 | 168 | 1.68 |
+| Through | F.Cu to B.Cu | 176 | 1399 | 1600 | 16.00 |
+
+I made 14 more boards. On each board I increased one foil, ply or mask
+by 1 µm and increased the overall thickness by 1 µm. All 90 depths and
+ratios agreed with the layer sums for partial spans and the overall
+thickness for through holes. Each partial span included both end foils,
+all copper and dielectric between them and neither mask. The through
+hole included both masks in the overall thickness. Without a stackup,
+the audit reported `not_run` for all six holes even with the 1.6 mm board
+thickness present.
+
+KiCad 10 writes `(via buried ...)` for the internal pair. The reader
+previously reported a through via. The audit used the correct endpoints,
+but the pair inspector missed the rule that prohibits buried vias.
+The reader now keeps the type and the inspector checks the rule.
+These are checks of design data only. Ask the fabricator for drill
+depths and limits.
+
 ### Inside corners
 
 I used `GetBoardPolygonOutlines` with outline inference off and arcs on.

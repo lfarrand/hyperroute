@@ -406,6 +406,76 @@ TEST_CASE("Drill depth uses the actual copper span", "[fab-drill][fab158]") {
     CHECK_FALSE(skipped.worst_aspect_ratio.has_value());
 }
 
+TEST_CASE("KiCad 10 drill spans include both foils and each dielectric ply", "[fab-drill][fab158]") {
+    const std::string header = R"(
+        (kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal)
+                  (8 "In3.Cu" signal) (10 "In4.Cu" signal) (2 "B.Cu" signal))
+    )";
+    const std::string setup = R"(
+          (setup (stackup
+            (layer "F.Mask" (type "Top Solder Mask") (thickness 0.011))
+            (layer "F.Cu" (type "copper") (thickness 0.035))
+            (layer "dielectric 1" (type "prepreg") (thickness 0.06) addsublayer (thickness 0.041))
+            (layer "In1.Cu" (type "copper") (thickness 0.018))
+            (layer "dielectric 2" (type "core") (thickness 0.211))
+            (layer "In2.Cu" (type "copper") (thickness 0.023))
+            (layer "dielectric 3" (type "prepreg") (thickness 0.744))
+            (layer "In3.Cu" (type "copper") (thickness 0.027))
+            (layer "dielectric 4" (type "core") (thickness 0.248))
+            (layer "In4.Cu" (type "copper") (thickness 0.031))
+            (layer "dielectric 5" (type "prepreg") (thickness 0.095))
+            (layer "B.Cu" (type "copper") (thickness 0.042))
+            (layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.014))))
+    )";
+    const std::string vias = R"(
+          (via blind (at 10 10) (size 0.45) (drill 0.1) (layers "F.Cu" "In2.Cu"))
+          (via blind (at 11 10) (size 0.45) (drill 0.1) (layers "In3.Cu" "B.Cu"))
+          (via buried (at 12 10) (size 0.45) (drill 0.1) (layers "In1.Cu" "In4.Cu"))
+          (via micro (at 13 10) (size 0.45) (drill 0.1) (layers "F.Cu" "In1.Cu"))
+          (via micro (at 14 10) (size 0.45) (drill 0.1) (layers "In4.Cu" "B.Cu"))
+          (via (at 15 10) (size 0.45) (drill 0.1) (layers "F.Cu" "B.Cu")))
+    )";
+    auto pcb = kr::read_kicad_pcb(header + setup + vias);
+    REQUIRE(pcb.vias.size() == 6);
+    CHECK(pcb.vias[2].via_type == "buried");
+    kr::FabDrillAuditOptions opt;
+    opt.min_drill_um = 100;
+    opt.max_aspect_ratio = 1; // Show the depth of every hole.
+    const auto report = kr::audit_fab_drills(pcb, opt);
+    CHECK(report.passed());
+    CHECK(report.aspect_checked == 6);
+    REQUIRE(report.aspect_findings.size() == 6);
+    const double depths[] = {388, 443, 1302, 154, 168, 1600};
+    for (std::size_t i = 0; i < report.aspect_findings.size(); ++i) {
+        const auto& finding = report.aspect_findings[i];
+        CHECK(finding.position_um.x == 10000.0 + 1000.0 * static_cast<double>(i));
+        CHECK(finding.depth_um == Approx(depths[i]));
+        CHECK(finding.ratio == Approx(depths[i] / 100));
+    }
+
+    // Only the two spans from F.Cu need the second ply of the first gap.
+    REQUIRE(pcb.stackup.dielectrics.size() == 6);
+    pcb.stackup.dielectrics[1].thickness_um.reset();
+    const auto partial = kr::audit_fab_drills(pcb, opt);
+    CHECK(partial.aspect_checked == 4);
+    CHECK(partial.aspect_skipped == 2);
+    REQUIRE(partial.aspect_findings.size() == 4);
+    for (const auto& finding : partial.aspect_findings) {
+        CHECK(finding.position_um.x != 10000);
+        CHECK(finding.position_um.x != 13000);
+    }
+
+    // Keep the general thickness and remove the stackup from the input.
+    const auto missing = kr::read_kicad_pcb(header + vias);
+    const auto skipped = kr::audit_fab_drills(missing, opt);
+    CHECK(std::string(skipped.aspect_status()) == "not_run");
+    CHECK(skipped.aspect_skipped == 6);
+    CHECK_FALSE(skipped.worst_aspect_ratio);
+    CHECK(skipped.aspect_findings.empty());
+}
+
 TEST_CASE("Copperhead fab-rules.max-drill & min-drill audit", "[teardrops][fab-drill]") {
     const std::string raw =
         "(kicad_pcb\n"
