@@ -1186,7 +1186,7 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
 }
 
 ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& reroute, const std::vector<uint8_t>& prune,
-                                const NetScopeFilter& scope, const Box* box) {
+                                const NetScopeFilter& scope, const Box* region) {
     ExistingCopper ec;
     // A wire of fewer than two points has no pieces: the session can't write it (write_ses
     // leaves it out), so it can't count as connecting anything.
@@ -1223,19 +1223,19 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     auto flagged = [](const std::vector<uint8_t>& f, int net) {
         return net >= 0 && static_cast<std::size_t>(net) < f.size() && f[static_cast<std::size_t>(net)];
     };
-    auto inside = [box](Vec2 pt) {
-        return box->x0 < pt.x && pt.x < box->x1 && box->y0 < pt.y && pt.y < box->y1;
+    auto inside = [region](Vec2 pt) {
+        return region->x0 < pt.x && pt.x < region->x1 && region->y0 < pt.y && pt.y < region->y1;
     };
     for (std::size_t s = 0; s < S; ++s) {
         const auto& seg = ec.segs[s];
         const auto wire = static_cast<std::size_t>(seg.wire);
-        if (box && (b.fixed_wires[wire].locked || !inside(seg.a) || !inside(seg.b))) continue;
+        if (region && (b.fixed_wires[wire].locked || !inside(seg.a) || !inside(seg.b))) continue;
         if (flagged(reroute, seg.net) && mutable_net(seg.net) && !wire_is_locked[wire])
             ec.seg_removed[s] = Removal::Rerouted;
     }
     for (std::size_t v = 0; v < V; ++v) {
         const int net = b.fixed_vias[v].net;
-        if (box && (b.fixed_vias[v].locked || !inside(b.fixed_vias[v].pos))) continue;
+        if (region && (b.fixed_vias[v].locked || !inside(b.fixed_vias[v].pos))) continue;
         if (flagged(reroute, net) && mutable_net(net) && !via_is_locked[v]) ec.via_removed[v] = Removal::Rerouted;
     }
 

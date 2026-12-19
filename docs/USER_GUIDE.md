@@ -407,6 +407,47 @@ kept and listed in the report's `existing_violations`: move the track or the par
 KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
 100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
 
+### Check manual copper and remove copper in a box
+
+Use `--preroute hand.json` with a DSN input and an SES output. Give all dimensions in
+micrometres. Use the DSN axes and the exact names of nets, layers and via padstacks in
+the DSN. Use coordinates and widths that the session resolution can represent.
+For example, this file connects two layers at a via.
+
+```json
+{
+  "schema_version": 1,
+  "paths": [
+    {"net":"A", "layer":"F.Cu", "width_um":250, "points":[[2000,5000],[7000,5000]], "locked":true},
+    {"net":"A", "layer":"B.Cu", "width_um":250, "points":[[7000,5000],[12000,5000]], "locked":true}
+  ],
+  "vias": [
+    {"net":"A", "padstack":"Via[0-1]_600:300_um", "at":[7000,5000], "locked":true}
+  ]
+}
+```
+
+Supply both arrays. One array can be empty. Each path needs at least two different
+consecutive points. Use a positive width that meets the rule floor and a via with a
+known drill. Set `locked` to `true` on every item. HyperRoute checks the segments in
+order, then the vias. If a check fails, it rejects the file before routing. For example,
+`$.paths[1].points[2]` identifies the end of the second segment of the second path.
+The lock applies to this run. The session contains the copper geometry.
+
+To remove selected copper and route only net A, use
+`hyperroute --input board.dsn --output board.ses --reroute-box A@1000,2000,9000,8000`.
+Give the lower X and Y limits first, then the upper limits. A segment must have both
+ends strictly inside the box. A via must have its centre strictly inside. HyperRoute
+keeps boundary points, crossing segments, locked copper and all other nets. The box
+limits removal. A new route can go outside it. The report lists the removed pieces
+under `removed_copper`. You can also supply `--preroute`. The checks include the
+original board copper before removal.
+
+Use direct incremental routing for both options. Do not use a routing plan, a session
+as input, a native board as output, board repair, normalization, whole-net removal or
+dangling copper removal. For a box, omit other net selection and plane options.
+You cannot edit a protected net. Import the session in KiCad and run DRC.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.

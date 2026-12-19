@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdint>
 #include <iomanip>
+#include <initializer_list>
+#include <stdexcept>
 #include <limits>
 #include <locale>
 #include <map>
@@ -2287,7 +2289,140 @@ void write_metrics_json(std::ostringstream& os, const StageMetrics& m, int depth
     os << ind << "}";
 }
 
+// A pre-route uses the same strict JSON reader as a routing plan. Keep the path
+// with each value so a bad coordinate or clearance names the point to correct.
+struct ManualValue {
+    const JsonValue& value;
+    std::string path;
+
+    [[noreturn]] void fail(const std::string& message) const {
+        throw std::invalid_argument(path + ": " + message);
+    }
+
+    void fields(std::initializer_list<std::string_view> names) const {
+        if (value.kind != JsonValue::Kind::Object) fail("Expected an object.");
+        for (const auto& key : value.obj_keys)
+            if (std::find(names.begin(), names.end(), key) == names.end())
+                throw std::invalid_argument(path + "." + key + ": Unknown field.");
+    }
+
+    ManualValue field(const std::string& name) const {
+        const auto key = std::find(value.obj_keys.begin(), value.obj_keys.end(), name);
+        const auto child = path + "." + name;
+        if (key == value.obj_keys.end()) throw std::invalid_argument(child + ": Missing field.");
+        return {value.obj_vals[static_cast<std::size_t>(key - value.obj_keys.begin())], child};
+    }
+
+    std::size_t size() const {
+        if (value.kind != JsonValue::Kind::Array) fail("Expected an array.");
+        return value.arr_val.size();
+    }
+
+    ManualValue at(std::size_t i) const { return {value.arr_val.at(i), index_path(path, i)}; }
+
+    const std::string& name() const {
+        if (value.kind != JsonValue::Kind::String || value.str_val.empty()) fail("Expected a name.");
+        return value.str_val;
+    }
+
+    double length(double scale) const {
+        const double n = value.num_val;
+        const double ticks = n * scale;
+        if (value.kind != JsonValue::Kind::Number || !std::isfinite(ticks) || !(scale > 0) ||
+            !valid_length_um(std::abs(n)) || std::abs(ticks) > 9e15 || std::abs(ticks - std::round(ticks)) > 1e-6)
+            fail("Use a finite value in micrometres at the session resolution.");
+        return std::round(ticks) / scale;
+    }
+
+    Vec2 point(double scale) const {
+        if (size() != 2) fail("Expected [x, y].");
+        return {at(0).length(scale), at(1).length(scale)};
+    }
+};
+
 }  // namespace
+
+void detail::apply_preroute_json(Board& board, std::string_view json, const RouterOptions& opt) {
+    JsonValue root;
+    std::vector<PlanValidationError> errors;
+    if (!JsonParser(json).parse(root, errors)) {
+        const auto& e = errors.front();
+        throw std::invalid_argument((e.path == "$" ? "$" : "$." + e.path) + ": " + e.message);
+    }
+    const ManualValue doc{root, "$"};
+    doc.fields({"schema_version", "paths", "vias"});
+    const auto version = doc.field("schema_version");
+    if (!version.value.is_int || version.value.int_val != 1) version.fail("Use schema version 1.");
+    const auto paths = doc.field("paths");
+    const auto vias = doc.field("vias");
+    if (paths.size() == 0 && vias.size() == 0) doc.fail("Supply at least one path or via.");
+
+    // Each accepted item becomes a fixed obstacle for the next check. Commit
+    // the additions together only after the last check succeeds.
+    Board work = board;
+    const double scale = board.units_per_um();
+    auto net_of = [&](const ManualValue& item) {
+        const auto lock = item.field("locked");
+        if (lock.value.kind != JsonValue::Kind::Bool || !lock.value.bool_val) lock.fail("Set locked to true.");
+        const auto net = item.field("net");
+        const int id = board.net_index(net.name());
+        if (id < 0) net.fail("Unknown net.");
+        if (std::find(opt.protected_nets.begin(), opt.protected_nets.end(), net.name()) != opt.protected_nets.end())
+            net.fail("The net is protected.");
+        return id;
+    };
+    RouteResult probe;
+    probe.nets.resize(board.nets.size());
+    auto check = [&](const ManualValue& source) {
+        const auto violations = verify_routes(work, probe, opt);
+        if (!violations.empty()) source.fail(violations.front().what);
+    };
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        const auto path = paths.at(i);
+        path.fields({"net", "layer", "width_um", "points", "locked"});
+        const int net = net_of(path);
+        const auto layer = path.field("layer");
+        const int li = board.layer_index(layer.name());
+        if (li < 0) layer.fail("Unknown copper layer.");
+        const auto width = path.field("width_um");
+        const double w = width.length(scale);
+        if (w <= 0 || w < board.nets[net].min_width) width.fail("Use a positive width at or above the rule floor.");
+        const auto points = path.field("points");
+        if (points.size() < 2) points.fail("Supply at least two points.");
+        FixedWire wire{net, li, w, {points.at(0).point(scale)}, true};
+        for (std::size_t k = 1; k < points.size(); ++k) {
+            const auto end = points.at(k);
+            const Vec2 a = wire.pts.back(), b = end.point(scale);
+            if (a.x == b.x && a.y == b.y) end.fail("The segment has zero length.");
+            probe.nets[net].wires.push_back({li, w, {a, b}});
+            check(end);
+            probe.nets[net].wires.clear();
+            wire.pts.push_back(b);
+        }
+        work.fixed_wires.push_back(std::move(wire));
+    }
+    for (std::size_t i = 0; i < vias.size(); ++i) {
+        const auto via = vias.at(i);
+        via.fields({"net", "padstack", "at", "locked"});
+        const int net = net_of(via);
+        const auto stack = via.field("padstack");
+        const auto& name = stack.name();
+        const auto ps = std::find_if(board.vias.begin(), board.vias.end(),
+                                     [&](const ViaPadstack& v) { return v.name == name; });
+        if (ps == board.vias.end() || !(ps->drill > 0 && ps->diameter > ps->drill))
+            stack.fail("Use a board via padstack with a known drill and copper ring.");
+        const int id = static_cast<int>(ps - board.vias.begin());
+        const Vec2 at = via.field("at").point(scale);
+        probe.nets[net].vias.push_back({id, at});
+        check(via);
+        probe.nets[net].vias.clear();
+        FixedVia fixed{net, id, at};
+        fixed.locked = true;
+        work.fixed_vias.push_back(fixed);
+    }
+    board.fixed_wires = std::move(work.fixed_wires);
+    board.fixed_vias = std::move(work.fixed_vias);
+}
 
 // ---------------------------------------------------------------------------
 // Schema validation

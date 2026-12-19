@@ -1121,6 +1121,12 @@ so every connection was routed again around it. Now:
   reaches a pour of the net (a track to a via into the plane); that pad counts as existing.
 - *Selection.* `--only-nets` and `--only-parts` mark the other nets *not selected*: not routed,
   no plane fan-out, not counted in the totals. `--reroute-nets` nets are always routed.
+- *Manual copper.* For `--preroute`, the strict JSON reader in `src/routing_plan.cpp`
+  uses `verify_routes` on each segment and via. A private board holds earlier paths
+  and vias as fixed copper. Only a complete file adds locked copper to the board.
+  For `--reroute-box`, the CLI selects one exact net. The removal pass keeps
+  locked items (including DSN types `protect` and `fix`), segments with either
+  end on or outside the boundary, and vias with centres on or outside it.
 - *Removal.* Before the grid is built, `--reroute-nets` removes those nets' copper, and
   `--drop-dangling` removes the selected nets' copper that no longer reaches a pad: a piece or
   via touching at most one other element (a pour of the net counts as one), or a piece with a

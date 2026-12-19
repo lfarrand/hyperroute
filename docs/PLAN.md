@@ -8784,6 +8784,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 **Status:** open
 
+**19 December 2026.** Draft #311 adds checked manual copper and limits removal to one net. The box excludes its boundary. The session keeps the accepted geometry. The locks apply to the current run. The manual incremental gate and the check for zero new KiCad DRC violations on all 29 boards remain open.
+
 **Why.** `kicad-pcb-workflow` (`scripts/board_edit.py`, `examples/sm3_hat/hand_routes.json`, lesson 25, `references/case-study-sm3.md` at `7d457ccd`) feeds locked hand-routed polylines and vias from JSON and rips copper by net within a bounding box, cutting open connections from `31` down to `13`–`15`. HyperRoute keeps existing copper and accepts soft/hard guide polylines, while `--reroute-nets` drops an entire net; no flag ingests exact-checked copper from JSON or rips a net inside a box.
 
 **Do.**

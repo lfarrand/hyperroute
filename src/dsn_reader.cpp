@@ -844,7 +844,8 @@ private:
     void read_wiring(const SNode& w) {
         auto locked = [](const SNode& item) {
             const SNode* type = item.find("type");
-            return type && (type->atom_at(1) == "protect" || type->atom_at(1) == "fix");
+            return type && type->size() > 1 && !type->items[1].is_list &&
+                   (type->items[1].atom == "protect" || type->items[1].atom == "fix");
         };
         for (const SNode* wire : w.find_all("wire")) {
             int net = -1;

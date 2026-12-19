@@ -2088,3 +2088,86 @@ TEST_CASE("cli: item 70 --bus-corridors, --guide-layer, --guide-mode, --qfn-esca
     CHECK(r_no_pcb.code == kExitUsage);
     CHECK_THAT(r_no_pcb.err, ContainsSubstring("--guide-layer requires --pcb-in"));
 }
+
+TEST_CASE("cli: reject invalid local copper edits before routing or writing", "[cli][manual]") {
+    TempDir dir;
+    const auto input = dir.file("test.dsn", good_dsn());
+    const auto output = dir.file("test.ses", "unchanged");
+    const auto json = dir.file("manual.json", R"({"schema_version":1,"paths":[{}],"vias":[]})");
+    auto check = [&](std::vector<std::string> extra, int code, const std::string& message) {
+        std::vector<std::string> args{"--input", input, "--output", output};
+        args.insert(args.end(), extra.begin(), extra.end());
+        const auto r = cli(args);
+        INFO(r.err);
+        CHECK(r.code == code);
+        CHECK_THAT(r.err, ContainsSubstring(message));
+        CHECK(read_file(output) == "unchanged");
+    };
+    for (const auto* bad : {"A", "@1,2,3,4", "A@1,2,3", "A@1,2,3,4,5", "A@1,2,3,4x", "A@nan,2,3,4",
+                            "A@1,2,inf,4", "A@3,2,1,4", "A@1,2,1,4", "A@1,4,3,4", "A@1,,3,4"})
+        check({"--reroute-box", bad}, kExitUsage, "--reroute-box");
+    const std::string box = "A@-1,-2,3,4";
+    check({"--reroute-box", "missing@-1,-2,3,4"}, kExitUsage, "unknown net");
+    check({"--reroute-box", box, "--reroute-box", box}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--only-nets", "A"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--protect-nets", "A"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--drop-dangling"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--reroute-nets", "A"}, kExitUsage, "--reroute-box");
+    check({"--preroute"}, kExitUsage, "--preroute");
+    check({"--preroute", json, "--preroute", json}, kExitUsage, "--preroute");
+    check({"--preroute", json, "--no-incremental"}, kExitUsage, "--preroute");
+    check({"--preroute", json, "--report", json}, kExitUsage, "--report");
+    check({"--preroute", json, "--reroute-box", box}, kExitError, "$.paths[0].locked");
+    CHECK(read_file(json) == R"({"schema_version":1,"paths":[{}],"vias":[]})");
+}
+
+TEST_CASE("cli: local rip-up preserves a manual connection and the other net", "[cli][router][item122]") {
+    TempDir dir;
+    krtest::BoardSpec spec;
+    spec.comps = {{"SMD1", "S1", 2000, 4000}, {"TP1", "T1", 12000, 4000},
+                  {"TP1", "T2", 2000, 8000}, {"TP1", "T3", 12000, 8000}};
+    spec.nets = {{"A", {"S1-1", "T1-1"}}, {"B", {"T2-1", "T3-1"}}};
+    spec.wiring = R"(
+        (wire (path F.Cu 250 3000 6000 5000 6000) (net A))
+        (via "Via[0-1]_600:300_um" 5000 6000 (net A))
+        (wire (path F.Cu 250 2000 8000 12000 8000) (net B))
+    )";
+    const auto input = dir.file("test.dsn", krtest::make_dsn(spec));
+    const auto output = dir.at("test.ses");
+    const auto report = dir.at("report.json");
+    const auto json = dir.file("manual.json", R"({"schema_version":1,"paths":[
+        {"net":"A","layer":"F.Cu","width_um":250,"points":[[2000,4000],[4000,4000]],"locked":true},
+        {"net":"A","layer":"F.Cu","width_um":250,"points":[[4000,4000],[7000,4000]],"locked":true},
+        {"net":"A","layer":"B.Cu","width_um":250,"points":[[7000,4000],[12000,4000]],"locked":true}],
+        "vias":[{"net":"A","padstack":"Via[0-1]_600:300_um","at":[7000,4000],"locked":true}]})");
+    const auto run = cli({"--input", input, "--output", output, "--report", report,
+                          "--preroute", json, "--reroute-box", "A@1000,1000,15000,9000"});
+    INFO(run.err);
+    REQUIRE(run.code == kExitOk);
+    const auto stats = read_file(report);
+    CHECK_THAT(stats, ContainsSubstring("\"connections_existing\": 1"));
+    CHECK_THAT(stats, ContainsSubstring("\"nets_not_selected\": 1"));
+    CHECK_THAT(stats, ContainsSubstring("\"net\": \"A\", \"why\": \"rerouted\", \"segments\": 1, \"vias\": 1"));
+    const auto session = read_ses_file(output);
+    REQUIRE(session.wires.size() == 4);
+    REQUIRE(session.vias.size() == 1);
+    CHECK(session.vias.front().pos.x == 7000);
+    CHECK(session.vias.front().pos.y == 4000);
+    CHECK_THAT(read_file(output), ContainsSubstring("(path F.Cu 2500  20000 80000  120000 80000)"));
+    spec.wiring.clear();
+    const auto board = read_dsn(krtest::make_dsn(spec));
+    RouteResult result;
+    result.nets.resize(board.nets.size());
+    for (const auto& wire : session.wires) {
+        const int net = board.net_index(wire.net);
+        REQUIRE(net >= 0);
+        result.nets[net].wires.push_back({board.layer_index(wire.layer), wire.width_um, wire.pts});
+    }
+    REQUIRE(board.vias.size() == 1);
+    CHECK(session.vias.front().padstack == board.vias.front().name);
+    CHECK(session.vias.front().net == "A");
+    result.nets[board.net_index("A")].vias.push_back({0, session.vias.front().pos});
+    CHECK(krtest::copper_connected(board, result, board.net_index("A")));
+    CHECK(krtest::copper_connected(board, result, board.net_index("B")));
+    CHECK(verify_routes(board, result, RouterOptions{}).empty());
+}
