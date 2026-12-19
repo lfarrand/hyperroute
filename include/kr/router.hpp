@@ -178,6 +178,7 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // The optional serial pass accepts only complete, certified assignments.
     bool conflict_repair = false;
+    bool shove = false;  // Try short lateral moves with the remaining repair budget.
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
@@ -968,6 +969,14 @@ struct ConflictRepairStats {
     bool operator==(const ConflictRepairStats&) const = default;
 };
 
+struct ShoveStats {
+    int attempts = 0;
+    int verified_recoveries = 0;
+    int rollbacks = 0;
+    long long expansions = 0;
+    bool operator==(const ShoveStats&) const = default;
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -1034,6 +1043,7 @@ struct RouteResult {
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
+    ShoveStats shove;
     EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.

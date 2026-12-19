@@ -8913,6 +8913,10 @@ on Lee's PC under the Step M2 protocol.
 
 **Status:** open
 
+**Draft, 2026-12-19.** The option stays off by default. The two PC records and the decision below remain open.
+Check all 29 boards with and without shove. Compare the sessions with the option off against the base.
+Check thread equality, the pad groups after import and the KiCad DRC results before you apply the threshold below.
+
 **Why.** The source has no shove: `grep -ri shove src include` finds nothing. Item 53's text asked for a trial of Waffle's local shove; what merged under it (`#239`) is a witnessed-neighbourhood approach and bounded regional repair, which re-route a blocker and do not displace it. The one measurement here is another router's ([Waffle controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md#four-waffle-v2-controls)): shove gained one clean connection on `interf_u`, and on OrangeCrab 19 connections with 23 new track-width errors. [REPORT-01](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md) ranks a transactional shove third, after KiCad's interactive router ([`pns_shove.cpp`](https://github.com/KiCad/kicad-source-mirror/blob/master/pcbnew/router/pns_shove.cpp)): moved copper is committed whole or not at all.
 
 **Do.**

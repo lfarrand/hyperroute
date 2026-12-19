@@ -2175,6 +2175,10 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 ctx.result.expansions += step.expansions;
                 ctx.result.searches += step.searches;
                 add_conflict_repair(ctx.result.conflict_repair, step.conflict_repair);
+                ctx.result.shove.attempts += step.shove.attempts;
+                ctx.result.shove.verified_recoveries += step.shove.verified_recoveries;
+                ctx.result.shove.rollbacks += step.shove.rollbacks;
+                ctx.result.shove.expansions += step.shove.expansions;
                 ctx.result.stopped_early = ctx.result.stopped_early || step.stopped_early;
                 sync_result_connectivity_counts(ctx.board, ctx.result);
                 ctx.options = stage_opt;
