@@ -4,6 +4,14 @@ HyperRoute (`hyperroute`) routes KiCad boards through the Specctra round trip: K
 router writes a session (SES), KiCad imports it. HyperRoute checks the copper with its internal
 geometry verifier. KiCad checks the result against the original project rules after import.
 
+## Check the drill depth and inside corners
+
+Run the [fabrication audit](FABRICATION_AUDIT.md) on the original board.
+Use `--max-drill-aspect` and `--min-inside-radius-mm` with the limits from
+your fabricator. The defaults of 8 and 0.25 mm are assumptions. Read the
+**Fabrication advice** section of the HTML report. If the stackup is missing,
+the depth check shows `not_run`. These checks do not change the route or verdict.
+
 ## Check a fabrication tier
 
 The default route uses strict sizes. A fabrication tier can decrease the width or clearance

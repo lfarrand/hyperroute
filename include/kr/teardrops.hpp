@@ -229,8 +229,15 @@ struct FabDrillAuditReport {
     std::optional<double> worst_aspect_ratio;
     std::vector<DrillAspectFinding> aspect_findings;
 
+    const char* aspect_status() const {
+        if (!aspect_checked) return "not_run";
+        return aspect_skipped ? "partial" : "complete";
+    }
+
     bool passed() const { return violations.empty(); }
 };
+
+std::string format_drill_aspect_json(const FabDrillAuditReport& drills);
 
 FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
                                      const FabDrillAuditOptions& opt = {});

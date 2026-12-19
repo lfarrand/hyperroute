@@ -394,6 +394,8 @@ TEST_CASE("Drill depth uses the actual copper span", "[fab-drill][fab158]") {
     CHECK(report.aspect_findings[1].ratio == 2);
     CHECK(report.aspect_findings[2].ratio == 6);
     CHECK(report.worst_aspect_ratio == 8);
+    const auto json = kr::format_teardrop_and_pi_report_json(nullptr, &report, nullptr, "");
+    CHECK(json.find("\"worst_ratio\":8.000000") != std::string::npos);
     CHECK(kr::audit_fab_drills(pcb).aspect_findings.empty());
     pcb.stackup.dielectrics.front().thickness_um.reset();
     CHECK(kr::audit_fab_drills(pcb).aspect_skipped == 1);

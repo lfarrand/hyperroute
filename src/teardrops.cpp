@@ -10,7 +10,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <iomanip>
 #include <limits>
+#include <locale>
 #include <map>
 #include <queue>
 #include <set>
@@ -2967,6 +2969,35 @@ DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
 // 4. Deterministic schema_version = 1 JSON report serializer
 // ---------------------------------------------------------------------------
 
+std::string format_drill_aspect_json(const FabDrillAuditReport& drills) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto number = [](double value) {
+        if (!std::isfinite(value)) return std::string("null");
+        std::ostringstream text;
+        text.imbue(std::locale::classic());
+        text << std::fixed << std::setprecision(6) << value;
+        return text.str();
+    };
+    o << "{\"rule_id\":\"fab-rules.max-drill-aspect\","
+      << "\"status\":" << json_escape(drills.aspect_status())
+      << ",\"checked\":" << drills.aspect_checked << ",\"skipped\":" << drills.aspect_skipped
+      << ",\"limit\":" << number(drills.options.max_aspect_ratio)
+      << ",\"worst_ratio\":" << (drills.worst_aspect_ratio ? number(*drills.worst_aspect_ratio) : "null")
+      << ",\"findings\":[";
+    for (std::size_t i = 0; i < drills.aspect_findings.size(); ++i) {
+        const auto& f = drills.aspect_findings[i];
+        if (i) o << ",";
+        o << "{\"entity_kind\":" << json_escape(drill_entity_kind_name(f.kind))
+          << ",\"position_mm\":[" << number(f.position_um.x / 1000) << ","
+          << number(f.position_um.y / 1000) << "],\"depth_mm\":" << number(f.depth_um / 1000)
+          << ",\"diameter_mm\":" << number(f.diameter_um / 1000)
+          << ",\"ratio\":" << number(f.ratio) << "}";
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string format_teardrop_and_pi_report_json(const TeardropPlanResult* teardrops,
                                                const FabDrillAuditReport* fab_drills,
                                                const DecouplingAuditReport* decoupling,
@@ -3033,6 +3064,8 @@ std::string format_teardrop_and_pi_report_json(const TeardropPlanResult* teardro
         os << "]\n";
         os << "  },\n";
     }
+
+    if (fab_drills) os << "  \"drill_aspect\": " << format_drill_aspect_json(*fab_drills) << ",\n";
 
     // Fab drills section
     os << "  \"fab_drills\": ";
