@@ -52,6 +52,59 @@ class PadAccessLedger(unittest.TestCase):
             if r["board"] == "ulx3s" and r["pad"] == "AE1-1":
                 self.assertEqual(r["cause"], "indeterminate")
 
+    def test_interference_only_on_matching_exits(self):
+        changed = {r["board"] for r in rows("boards.csv") if r["same_as_263"] == "False"}
+        ledger = {(r["board"], r["edge"]): r for r in rows("ledger.csv")
+                  if r["board"] in changed or r["evidence"] == "bare only"}
+        samples = rows("interference.csv")
+        self.assertEqual(len(samples), 624)
+        self.assertCountEqual([(r["board"], r["edge"]) for r in samples], list(ledger))
+        for r in samples:
+            original = ledger[r["board"], r["edge"]]
+            self.assertEqual((r["net"], r["pad"]), (original["net"], original["pad"]))
+            hits, first = json.loads(r["hits"]), json.loads(r["first_nets"])
+            tested, blocked = int(r["tested"]), int(r["blocked"])
+            self.assertNotIn(r["net"], hits)
+            self.assertTrue(set(first) <= hits.keys())
+            self.assertEqual(bool(first), bool(blocked))
+            self.assertTrue(0 <= blocked <= min(tested, sum(hits.values())))
+            self.assertTrue(all(0 < count <= blocked for count in hits.values()))
+            self.assertEqual(tested == 0, original["evidence"] in ("rim", "static wall"))
+            self.assertEqual(0 < tested == blocked, original["evidence"] == "bare only")
+            if original["evidence"] == "bare only":
+                self.assertEqual(r["first_layer"], original["layer"])
+                for key in ("x0_um", "y0_um", "x1_um", "y1_um"):
+                    self.assertEqual(r[key], original[key])
+
+    def test_partial_interference_and_opposite_pads(self):
+        survey = rows("interference.csv")
+        u3 = [r for r in survey if r["board"] == "haasoscope_pro_max_test" and r["pad"].startswith("U3-")]
+        self.assertEqual(len(u3), 80)
+        self.assertTrue(all(int(r["tested"]) > int(r["blocked"]) for r in u3))
+        self.assertEqual(sum("GND" in json.loads(r["hits"]) for r in u3), 35)
+        for board, pad, other, tested, hits, peer_hits in [
+                ("haasoscope_pro_max_test", "U3-C3", "IC1-A9", 64, {"GND": 15}, {}),
+                ("orangecrab_ext_pll", "U3-B15", "U4-F3", 21, {"ECP5_VREF": 21}, {}),
+                ("ulx3s", "AE1-1", "U1-G1", 45, {}, {"CLK_25MHz": 15})]:
+            row, = [r for r in survey if r["board"] == board and r["pad"] == pad]
+            peer, = [r for r in rows("opposite.csv") if r["board"] == board]
+            self.assertEqual((peer["edge"], peer["net"], peer["pad"]), (row["edge"], row["net"], other))
+            self.assertEqual((int(row["tested"]), json.loads(row["hits"])), (tested, hits))
+            self.assertEqual((int(peer["tested"]), json.loads(peer["hits"])), (64, peer_hits))
+
+    def test_glasgow_explanations_are_separate_from_local_hits(self):
+        local = {(r["net"], r["pad"]): json.loads(r["hits"]) for r in rows("interference.csv")
+                 if r["board"] == "glasgow_revC"}
+        diagnostics = rows("glasgow.csv")
+        self.assertCountEqual([(r["net"], r["pad"]) for r in diagnostics], list(local))
+        dynamic = [r for r in diagnostics if r["kind"] == "blocked by other nets"]
+        self.assertEqual(len(dynamic), 17)
+        self.assertTrue(all(int(r["forward"]) > 0 and int(r["reverse"]) > 0 for r in dynamic))
+        overlap = [r for r in dynamic if any(b["net"] in local[r["net"], r["pad"]]
+                                             for b in json.loads(r["blockers"]))]
+        self.assertEqual(len(overlap), 9)
+        self.assertEqual(sum(bool(local[r["net"], r["pad"]]) for r in diagnostics if r["kind"] == "static"), 30)
+
     def test_totals_by_board_and_kind(self):
         ledger = rows("ledger.csv")
         for name, key in [("boards.csv", "board"), ("kinds.csv", "kind")]:

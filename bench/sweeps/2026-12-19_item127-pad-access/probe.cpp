@@ -4,6 +4,8 @@
 #include "obstacles.hpp"
 
 #include <iomanip>
+#include <map>
+#include <set>
 #include <iostream>
 #include <stdexcept>
 
@@ -32,10 +34,52 @@ double distance(const Pad& pad, int layer, Vec2 p) {
     return d;
 }
 
+// Each ray contributes at most one bare witness on each layer. A net
+// counts once on that witness even if several of its segments interfere.
+struct Interference {
+    const Board& board;
+    const StaticChecker& frozen;
+    int tested = 0, blocked = 0;
+    std::map<std::string, int> hits;
+    Exit first;
+    std::set<std::string> first_nets;
+
+    void check(int net, Exit e) {
+        ++tested;
+        std::vector<Violation> violations;
+        frozen.check(net, e.layer, false, Shape::capsule(e.a, e.b, e.width / 2), 0, violations);
+        std::set<std::string> names;
+        for (const auto& v : violations) {
+            if (v.net_a != net || v.net_b < 0 || v.net_b == net)
+                throw std::runtime_error("unexpected conflict: " + v.what);
+            names.insert(board.nets.at(v.net_b).name);
+        }
+        if (names.empty()) return;
+        ++blocked;
+        for (const auto& name : names) ++hits[name];
+        if (!first) {
+            first = e;
+            first_nets = names;
+        }
+    }
+
+    void print() const {
+        std::cout << tested << '\t' << blocked << '\t';
+        if (first)
+            std::cout << board.layers.at(first.layer).name << '\t' << std::setprecision(17)
+                      << first.a.x << '\t' << first.a.y << '\t' << first.b.x << '\t' << first.b.y;
+        else std::cout << "\t\t\t\t";
+        for (const auto& [name, count] : hits)
+            std::cout << '\t' << name << '\t' << count << '\t' << first_nets.count(name);
+        std::cout << '\n';
+    }
+};
+
 // Find a witness, never infer a wall from a failed search. Start on copper.
 // Check the entire capsule. Record a centre just past the rim separately.
 Exit find_exit(const Board& board, const StaticChecker& checker, const Pad& pad,
-               double width, double limit = 1e300, bool rim = false) {
+               double width, double limit = 1e300, bool rim = false,
+               Interference* survey = nullptr) {
     const double r = width / 2;
     const double beyond = (rim ? 0.0 : r) + 0.01;
     for (int l = 0; l < static_cast<int>(board.layers.size()); ++l) {
@@ -46,10 +90,12 @@ Exit find_exit(const Board& board, const StaticChecker& checker, const Pad& pad,
         for (int i = 0; i <= 8; ++i)
             for (int j = 0; j <= 8; ++j)
                 starts.push_back({box.x0 + dx * i / 8, box.y0 + dy * j / 8});
+        bool seen[64]{};
         for (Vec2 a : starts) {
             if (distance(pad, l, a) > 0 ||
                 !checker.clear(pad.net, l, false, Shape::circle(a, r), 0)) continue;
             for (int i = 0; i < 64; ++i) {
+                if (seen[i]) continue;
                 Vec2 dir = rotate({1, 0}, i * (360.0 / 64));
                 double lo = 0, hi = std::min(limit, dx + dy + width);
                 if (distance(pad, l, a + dir * hi) < beyond) continue;
@@ -59,8 +105,10 @@ Exit find_exit(const Board& board, const StaticChecker& checker, const Pad& pad,
                     else hi = mid;
                 }
                 const Vec2 b = a + dir * hi;
-                if (checker.clear(pad.net, l, false, Shape::capsule(a, b, r), 0))
-                    return {l, a, b, width};
+                if (!checker.clear(pad.net, l, false, Shape::capsule(a, b, r), 0)) continue;
+                if (!survey) return {l, a, b, width};
+                seen[i] = true;
+                survey->check(pad.net, {l, a, b, width});
             }
         }
     }
@@ -167,7 +215,8 @@ Board freeze(Board board, const SesData& ses) {
 [[maybe_unused]] void probe(const Board& board, const SesData& ses, const RouterOptions& raw) {
     const auto opt = detail::with_margin(raw);
     const Board snapshot = freeze(board, ses);
-    const StaticChecker bare(board, opt), frozen(snapshot, opt);
+    const Board control = freeze(board, {});  // Close the same mask openings in both copies.
+    const StaticChecker bare(board, opt), frozen(snapshot, opt), closed(control, opt);
     double narrow = 1e300;
     for (const auto& net : board.nets) {
         if (net.pads.size() < 2) continue;
@@ -192,6 +241,12 @@ Board freeze(Board board, const SesData& ses) {
         }
         if (!target || target->net != n || target->copper.empty()) throw std::runtime_error("unknown pad " + line);
         const double width = net.width > 0 ? net.width : board.default_width;
+        if (line[split + 1] == 'B') {
+            Interference survey{board, frozen, 0, 0, {}, {}, {}};
+            find_exit(board, closed, *target, width, 1e300, false, &survey);
+            survey.print();
+            continue;
+        }
         for (const auto& cluster : buses.clusters)
             for (const auto& member : cluster.members)
                 if (member.net_name == net.name)

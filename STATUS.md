@@ -9,7 +9,9 @@ connections on the demos and 748 on the KRT boards, with no new DRC violations.
 **19 December 2026.** The [item 127 audit](bench/sweeps/2026-12-19_item127-pad-access/README.md)
 found one grid-only exit, 58 walled pads, no neck-down cases and 719 other
 results. It checked the 778 open connections on copies or saved files.
-The default sessions did not change.
+The [local checks](bench/sweeps/2026-12-19_item127-pad-access/interference.csv)
+identify the nets that interfere with all 13 bare-board exits. The cause
+at ULX3S AE1-1 stays unknown. The default sessions did not change.
 
 **19 December 2026.** [Item 94](https://github.com/lfarrand/hyperroute/pull/278) adds
 negotiable escape lanes for fine-pitch BGAs and keeps each component's accepted lane

@@ -26,7 +26,7 @@ See the counts [by board](boards.csv) and [by pad kind](kinds.csv).
   This passes the 30-case test. It does not predict how many a new order will fix.
 - **K2.** Start with the 13 `bare only` rows. Eight are on OrangeCrab,
   three on RP2350 and two on ULX3S. Try OrangeCrab U3-B15 on RAM_UDQS+
-  (edge 26). Identify the blocking copper before moving a branch.
+  (edge 26). Check the clearance to `ECP5_VREF`.
   On Haasoscope, all 80 U3 pads in this ledger have full-width exits.
   Give K2 edge 9, U3-C3 on `/fpga_adc/lvds_rx3_1_P`, for the next path check.
   A repair still needs a KiCad check of both trees.
@@ -34,6 +34,72 @@ See the counts [by board](boards.csv) and [by pad kind](kinds.csv).
   beyond the pad on video (24), StickHub (4) and interf_u (2).
   **183** can use the board, net, pad and KiCad endpoint descriptions.
   Edge numbers refer to this DRC report only.
+
+## What the saved copper blocks
+
+The [local checks](interference.csv) cover all 621 open connections on the
+five changed boards and the three RP2350 bare-board exits. They use the same
+DSN body and session hashes as the ledger. The probe closes claimable mask
+openings in **both** copies. For each pad layer and direction, it takes the
+first full-width exit that passes the static check without session copper.
+It tests that same track with all session copper in place. Both checks use
+the 10 µm margin. The only change between the checks is the session copper.
+
+| Board | Pads checked | No sample | All samples clear | Some blocked | All blocked |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| video | 24 | 0 | 5 | 19 | 0 |
+| Glasgow | 66 | 0 | 22 | 44 | 0 |
+| Haasoscope | 208 | 22 | 74 | 112 | 0 |
+| OrangeCrab | 187 | 30 | 55 | 94 | 8 |
+| ULX3S | 136 | 0 | 64 | 70 | 2 |
+| RP2350 (bare only) | 3 | 0 | 0 | 0 | 3 |
+
+`tested` counts sampled exits. `blocked` counts exits that fail with the
+session in place. `hits` counts each interfering net once per exit. Two nets
+can block the same exit. The coordinates, layer and `first_nets` identify
+the first blocked sample. On all 13 bare-board rows this is the exact stub
+in the ledger. The 52 rows without a sample are 22 static walls and 30 rim
+exits. No sample gives no evidence about session interference.
+
+The [opposite pads](opposite.csv) use the same test. Check these three edges.
+
+- **OrangeCrab 26.** On U3-B15, `ECP5_VREF` blocks all 21 sampled exits
+  for `RAM_UDQS+`. At U4-F3 all 64 samples are clear. Check the
+  `ECP5_VREF` branch first in K2. No branch moved in this test.
+- **Haasoscope 9.** On U3-C3, GND blocks 15 of 64 exits. At IC1-A9 all
+  64 are clear. Of 80 U3 pads, 62 have local interference and 35 have
+  interference from GND. Each of the 80 has a clear sample. The earlier
+  count of 46 GND path blockers in #263 applies to a different session.
+- **ULX3S 66.** All 45 samples at AE1-1 on B.Cu are clear. At U1-G1
+  on F.Cu, `CLK_25MHz` blocks 15 of 64. Both ends have a clear exit.
+  The single-pad antenna gives no pitch estimate. The reason the connection
+  stayed open is unknown.
+
+A blocked sample does not prove a wall or identify the cause of an earlier
+search failure. A clear exit does not prove a complete path. These tests
+change no cause, access class, threshold or route.
+
+### Separate path evidence
+
+- **Glasgow.** The saved [diagnostic report](glasgow.csv) has the same DSN
+  body, session, project file and pad reasons as the default. The replay
+  checks the SHA-256 of the source report. Its expansion count differs.
+  It reports 49 static cases and 17 paths with both forward and reverse
+  conflicts. Only nine of the 17 name a net that also blocks a sampled
+  exit. Of the 49 static cases, 30 have local interference too. Keep these
+  path counts separate from the default run.
+- **Video.** The [item 41 replay](https://github.com/lfarrand/hyperroute/blob/849618a99a6c78ff431a750723090bb223d3b055/bench/sweeps/2026-12-19_c10-demo-access/results.json)
+  starts with the same reference session (`dbdcbfef`) and DSN body
+  (`2382ff4f`). The two saved repeats match its fixed (`cdecd6ce`) and
+  narrow (`99de9b2f`) sessions. In the narrow run, edges 8, 11 and 24
+  closed. Edge 15 stayed open. All four have some blocked and some clear
+  samples in the default. For edge 9, all 30 default samples at U10-68
+  on `/TVG6` are clear. The fixed run and both repeats name `/TVG3` on
+  the path (19 forward cells and 38 reverse cells). Neither replay output
+  matches the default session.
+  The [item 98 tests](../2026-12-18_item98-pour-layer-cost/retained.json)
+  use different video sessions (`53d38a35` and `70a3cdab`) with pours.
+  Do not assign their blockers or the `/X_IRQ` repair to these 24 rows.
 
 ## Evidence and limits
 
@@ -47,7 +113,7 @@ It checks the session bytes again after each probe. No router ran.
 
 All DSN bodies match #263. Five sessions changed since then. They are video,
 Glasgow, Haasoscope, OrangeCrab and ULX3S. The audit uses the saved default
-pad reasons for these five. They have no detailed blocker counts. For
+pad reasons for these five. The default reports have no detailed blocker counts. For
 `no room`, the pitch test gives an inference only. At ULX3S AE1-1 on
 `/usb/ANT_433MHz` the single pad gives no pitch. A local exit exists.
 The cause stays unknown. The other 24 sessions retain the earlier detailed
@@ -105,11 +171,12 @@ Run from the repository root. Set `$saved` to the original item 94 folder
 on the PC. The two subfolders `demos` and `krt` contain each DSN, SES,
 project files, route JSON, routed board and routed DRC JSON. The repository
 holds the hashes and reports. It does not contain these complete work folders.
-Use a separate output folder. No live route or timing run is necessary.
+For the interference replay, also supply the saved Glasgow diagnostic folder
+with its DSN, SES, project and route report. Use a separate output folder. No live route or timing run is necessary.
 
 ```powershell
 $saved = 'D:\hr-plan-20261217-008d73dd\parent-mc-c0e2d031\278-c105a292'
-$work = 'D:\hr-plan-20261217-008d73dd\run2\item-127\replay'
+$work = 'D:\hr-plan-20261217-008d73dd\run2\item-127-blockers\replay-build'
 $env:Path = 'C:\Program Files\KiCad\10.0\bin;' + $env:Path
 $py = 'C:\Program Files\KiCad\10.0\bin\python.exe'
 $d = 'bench/sweeps/2026-12-19_item127-pad-access'
@@ -124,6 +191,12 @@ foreach ($name in 'probe','fixtures') {
 & "$work/fixtures.exe"
 & $py "$d/replay.py" $saved "$work/probe.exe" "$work/output"
 foreach ($file in 'ledger.csv','boards.csv','kinds.csv') {
+    if ((Get-FileHash "$d/$file").Hash -ne (Get-FileHash "$work/output/$file").Hash) { throw $file }
+}
+$diagnostic = 'D:\hr-plan-20261217-008d73dd\integration-84f60356-copper\glasgow'
+& $py "$d/blockers.py" $saved "$work/probe.exe" $diagnostic "$work/output"
+if ($LASTEXITCODE) { throw "Interference replay failed" }
+foreach ($file in 'interference.csv','opposite.csv','glasgow.csv') {
     if ((Get-FileHash "$d/$file").Hash -ne (Get-FileHash "$work/output/$file").Hash) { throw $file }
 }
 & $py "$d/spot.py" $saved
