@@ -46,3 +46,172 @@ TEST_CASE("Item 47 sample has three buck switches and two ADC filters", "[placem
         CHECK(report.find_net(net)->role != RegionNetRole::SwitchingNode);
     }
 }
+
+TEST_CASE("Bootstrap needs the same driver on both capacitor nets", "[placement_intent]") {
+    InferBoard board;
+    InferPart driver, cap, choke;
+    driver.refdes = "U2";
+    driver.value = "Buck";
+    driver.pins = {{"1", "N1", "BST", ""}, {"2", "N2", "", ""}};
+    cap.refdes = "C7";
+    cap.pins = {{"1", "N2", "", ""}, {"2", "N1", "", ""}};
+    choke.refdes = "L1";
+    choke.pins = {{"1", "N2", "", ""}};
+    board.parts = {cap, driver, choke};
+    InferNet net;
+    net.name = "N2";
+    board.nets.push_back(net);
+    const auto report = discover_functional_regions(board);
+    CHECK(report.to_json().find(R"("cap_ref":"C7")") != std::string::npos);
+    const auto& relations = report.bootstrap;
+    REQUIRE(relations.size() == 1);
+    CHECK(relations[0].cap_ref == "C7");
+    CHECK(relations[0].driver_ref == "U2");
+    CHECK(relations[0].supply_net == "N1");
+    CHECK(relations[0].switch_net == "N2");
+    board.parts[0].pins[0].net_name = "GND";
+    CHECK(discover_functional_regions(board).bootstrap.empty());
+
+    // An SW pin on a different net cannot turn an ADC filter into a switch.
+    board.parts[1].value = "ADC";
+    board.parts[1].pins[0].pin_function = "SW";
+    CHECK(classify_infer_net(board, 0).role != RegionNetRole::SwitchingNode);
+}
+
+namespace {
+KiCadFootprint part(std::string ref, double x, double y) {
+    KiCadFootprint fp;
+    fp.reference = ref;
+    fp.position_um = {x * 1000, y * 1000};
+    return fp;
+}
+
+void check_row(const PlacementMeasurement& row, const std::string& check, double measured,
+               double permitted, const std::string& status = "fail") {
+    CHECK(row.check == check);
+    REQUIRE(row.measured);
+    CHECK(*row.measured == Catch::Approx(measured));
+    CHECK(row.permitted == permitted);
+    CHECK(row.status == status);
+    CHECK(row.reason.empty());
+}
+
+void check_skip(const PlacementMeasurement& row) {
+    CHECK(row.status == "skipped");
+    CHECK_FALSE(row.measured);
+    CHECK_FALSE(row.reason.empty());
+}
+}  // namespace
+
+TEST_CASE("Loop area uses the minimum simple polygon through the specified pads", "[placement_intent]") {
+    KiCadPcb pcb;
+    pcb.footprints = {part("U1", 0, 0), part("C1", 0, 0)};
+    auto pad = [](const char* net, double x, double y) {
+        KiCadPad p;
+        p.net_name = net;
+        p.position_um = {x * 1000, y * 1000};
+        return p;
+    };
+    pcb.footprints[0].pads = {pad("VIN", 0, 0), pad("GND", 0, 4)};
+    auto& pads = pcb.footprints[1].pads;
+    pads = {pad("VIN", 8, 0), pad("VIN", 3, 0), pad("GND", 3, 4), pad("NC", 1, 1)};
+    PlacementIntent intent;
+    intent.hot_loops.push_back({"input", {{"U1", "VIN"}, {"C1", "VIN"},
+                                          {"C1", "GND"}, {"U1", "GND"}}, 10});
+    auto measure = [&] { return audit_placement_intent(pcb, intent).at(0); };
+    check_row(measure(), "hot_loop_area", 12, 10);
+    std::swap(pads[0], pads[1]);
+    intent.hot_loops[0].max_area_mm2 = 12;
+    check_row(measure(), "hot_loop_area", 12, 12, "pass");
+    pads = {pad("VIN", 3, 4), pad("GND", 3, 0)};
+    check_skip(measure());  // A crossing is not a zero-area loop.
+    pads.clear();
+    check_skip(measure());
+    pads.assign(4096, pad("VIN", 3, 0));
+    pads.push_back(pad("GND", 3, 4));
+    check_row(measure(), "hot_loop_area", 12, 12, "pass");
+    pads.push_back(pad("VIN", 2, 0));
+    check_skip(measure());
+    intent.hot_loops[0].contacts.resize(2);
+    check_skip(measure());
+}
+
+TEST_CASE("Backtracking and sideways detours have separate limits", "[placement_intent]") {
+    KiCadPcb pcb;
+    pcb.footprints = {part("U1", 0, 0), part("L1", 12, 0), part("C1", 10, 0)};
+    PlacementIntent intent;
+    intent.chains.push_back({"output", {"U1", "L1", "C1"}, 1.5});
+    auto rows = audit_placement_intent(pcb, intent);
+    REQUIRE(rows.size() == 2);
+    check_row(rows[0], "chain_order", 1, 0);
+    check_row(rows[1], "chain_detour", 1.4, 1.5, "pass");
+    pcb.footprints[1] = part("L1", 5, 12);
+    rows = audit_placement_intent(pcb, intent);
+    check_row(rows[0], "chain_order", 0, 0, "pass");
+    check_row(rows[1], "chain_detour", 2.6, 1.5);
+    pcb.footprints[2] = part("C1", 0, 0);
+    for (const auto& row : audit_placement_intent(pcb, intent)) check_skip(row);
+    pcb.footprints.pop_back();
+    for (const auto& row : audit_placement_intent(pcb, intent)) check_skip(row);
+}
+
+TEST_CASE("Crystal and radio distances use opposite limits on the outer edge", "[placement_intent]") {
+    auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20240108) (generator "test")
+        (gr_rect (start 0 0) (end 40 30) (layer "Edge.Cuts"))
+        (gr_rect (start 21 14) (end 22 16) (layer "Edge.Cuts"))))");
+    pcb.footprints = {part("Y1", 1, 8), part("RF1", 20, 15)};
+    PlacementIntent intent;
+    intent.crystal_min_edge_mm = {{"Y1", 3}};
+    intent.radio_max_edge_mm = {{"RF1", 2}};
+    auto rows = audit_placement_intent(pcb, intent);
+    REQUIRE(rows.size() == 2);
+    check_row(rows[0], "crystal_edge", 1, 3);
+    CHECK(rows[0].comparison == ">=");
+    check_row(rows[1], "radio_edge", 15, 2);
+    CHECK(rows[1].comparison == "<=");
+    pcb.footprints[1] = part("RF1", 21.5, 15);
+    check_skip(audit_placement_intent(pcb, intent).at(1));
+    pcb.root = {};
+    for (const auto& row : audit_placement_intent(pcb, intent)) check_skip(row);
+}
+
+TEST_CASE("Hull depth uses the triangle and excludes the bounding box corners", "[placement_intent]") {
+    KiCadPcb pcb;
+    pcb.footprints = {part("A", 0, 0), part("B", 10, 0), part("C", 0, 10),
+                      part("X", 2, 3), part("Z", 8, 8)};
+    PlacementIntent intent;
+    intent.blocks.push_back({"power", {"C", "A", "B"}, {"X", "Z"}});
+    auto rows = audit_placement_intent(pcb, intent);
+    REQUIRE(rows.size() == 2);
+    check_row(rows[0], "foreign_block_intrusion", 2, 0);
+    CHECK(rows[0].subject == "power/X");
+    check_row(rows[1], "foreign_block_intrusion", 0, 0, "pass");
+    pcb.footprints[2] = part("C", 5, 0);
+    for (const auto& row : audit_placement_intent(pcb, intent)) check_skip(row);
+}
+
+TEST_CASE("Both report formats keep skipped checks separate from measured failures", "[placement_intent]") {
+    KiCadPcb pcb;
+    pcb.footprints = {part("A", 0, 0), part("B", 5, 12), part("C", 10, 0)};
+    UnifiedAuditOptions options;
+    auto& intent = options.board_audit.placement_intent;
+    CHECK(format_board_audit_json(audit_board(pcb)).find("placement_intent") == std::string::npos);
+    intent.chains.push_back({"<output>", {"A", "B", "C"}, 2});
+    intent.hot_loops.push_back({"unknown", {}, 5});
+    intent.chains.push_back({"invalid", {"A", "B", "C"}, -1});
+    const auto result = run_unified_board_audit(pcb, nullptr, options);
+    REQUIRE(result.board_audit.placement_intent.size() == 5);
+    CHECK(result.read_only);
+    CHECK_FALSE(result.pcb_modified);
+    check_skip(result.board_audit.placement_intent[0]);
+    check_skip(result.board_audit.placement_intent[4]);
+    const auto json = format_placement_audit_json(result.board_audit.placement_intent);
+    CHECK(json.find(R"("measured":null,"permitted":5,"status":"skipped")") != std::string::npos);
+    CHECK(json.find(R"("permitted":2,"status":"fail")") != std::string::npos);
+    CHECK(format_board_audit_json(result.board_audit).find(json) != std::string::npos);
+    CHECK(format_unified_audit_json(result).find(json) != std::string::npos);
+    const auto html = render_unified_audit_html(result);
+    CHECK(html.find("&lt;output&gt;") != std::string::npos);
+    CHECK(html.find("chain_detour") != std::string::npos);
+    CHECK(html.find("skipped") != std::string::npos);
+}

@@ -1882,6 +1882,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     o << "  },\n";
 
+    if (!res.board_audit.placement_intent.empty())
+        o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
@@ -2288,6 +2290,22 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    if (!res.board_audit.placement_intent.empty()) {
+        o << "<h2>Placement intent</h2>\n<div class=\"panel\">\n"
+          << "<p>These checks do not change the board verdict.</p>\n"
+          << "<table><thead><tr><th>Check</th><th>Subject</th><th>Measured</th>"
+          << "<th>Permitted</th><th>Unit</th><th>Result</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& row : res.board_audit.placement_intent) {
+            o << "<tr><td>" << html_escape(row.check) << "</td><td>" << html_escape(row.subject)
+              << "</td><td>" << (row.measured ? net_bound_number(row.measured) : "Unavailable")
+              << "</td><td>" << html_escape(row.comparison) << " "
+              << (row.permitted ? net_bound_number(row.permitted) : "Unavailable")
+              << "</td><td>" << html_escape(row.unit) << "</td><td>" << html_escape(row.status)
+              << "</td><td>" << html_escape(row.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n</div>\n";
+    }
 
     if (!res.board_audit.net_bounds.empty()) {
         o << "<h2>Net bounds</h2>\n<div class=\"panel\">\n"

@@ -476,7 +476,7 @@ bool is_power_regulator_ic(const InferPart& part) {
     if (pre != "U" && pre != "IC" && pre != "PS") return false;
     const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
     static constexpr std::string_view kRegPatterns[] = {
-        "TPS5",    "TPS6",    "TPS7",    "TLV7",    "LM25",    "LM26",    "LM78",
+        "TLV62",   "TPS5",    "TPS6",    "TPS7",    "TLV7",    "LM25",    "LM26",    "LM78",
         "LM79",    "LM1117",  "LD1117",  "AMS1117", "NCP1117", "MP15",    "MP23",
         "MP24",    "AP6",     "AP2112",  "SY8",     "AOZ",     "XL4",     "MT36",
         "MIC5",    "XC62",    "ME6211",  "RT9013",  "LP5907",  "LMR",     "LT3",
@@ -669,7 +669,8 @@ bool is_other_mechanical_part(const InferPart& part, std::size_t signal_net_coun
 // Topological switching-node check (inductor <-> FET/diode/regulator bridge)
 // ---------------------------------------------------------------------------
 
-bool is_topological_switching_node(const InferBoard& board, const std::vector<std::size_t>& part_indices) {
+bool is_topological_switching_node(const InferBoard& board, std::string_view net_name,
+                                   const std::vector<std::size_t>& part_indices) {
     if (part_indices.size() < 2 || part_indices.size() > 6) return false;
     bool has_inductor = false;
     bool has_regulator = false;
@@ -689,6 +690,7 @@ bool is_topological_switching_node(const InferBoard& board, const std::vector<st
         }
         if (is_power_diode(p)) has_diode = true;
         for (const InferPinIncidence& pin : p.pins) {
+            if (pin.net_name != net_name) continue;
             const std::string fn = to_upper_ascii(pin.pin_function);
             if (fn == "SW" || fn == "LX" || fn == "PH" || fn == "PHASE" || fn == "VSW") {
                 has_sw_pin_fn = true;
@@ -1240,6 +1242,53 @@ InferBoard build_infer_board_from_kicad_pcb(const KiCadPcb& pcb,
 // Single-net role classification
 // ---------------------------------------------------------------------------
 
+// A bootstrap capacitor connects the switch node to the driver's floating supply.
+// A BOOT pin alone can also select the start mode of a processor.
+static std::vector<BootstrapRelation> infer_bootstrap_relations(
+    const InferBoard& board, const std::vector<InferNetClassification>& nets) {
+    std::set<std::string> switches;
+    for (const auto& net : nets) {
+        if (net.role == RegionNetRole::SwitchingNode) switches.insert(net.net_name);
+    }
+    if (switches.empty()) return {};
+    std::map<std::pair<std::string, std::string>, std::set<std::string>> drivers;
+    for (const auto& part : board.parts) {
+        const auto prefix = refdes_prefix(part.refdes);
+        if (part.is_dnp || (prefix != "U" && prefix != "IC" && prefix != "VR" && prefix != "REG")) continue;
+        for (const auto& supply : part.pins) {
+            if (supply.net_name.empty()) continue;
+            const auto fn = to_upper_ascii(supply.pin_function);
+            const auto leaf = to_upper_ascii(strip_net_leaf(supply.net_name));
+            const auto boot = [](const std::string& s) {
+                return s == "BOOT" || s == "BST" || s == "VBST" || s == "VBOOT";
+            };
+            if (!boot(fn) && !boot(leaf)) continue;
+            for (const auto& sw : part.pins) {
+                if (sw.net_name.empty() || sw.net_name == supply.net_name ||
+                    !switches.count(sw.net_name)) continue;
+                drivers[{supply.net_name, sw.net_name}].insert(part.refdes);
+            }
+        }
+    }
+    std::vector<BootstrapRelation> result;
+    for (const auto& cap : board.parts) {
+        if (cap.is_dnp || refdes_prefix(cap.refdes) != "C" || cap.pins.size() != 2) continue;
+        for (std::size_t i = 0; i < 2; ++i) {
+            const auto& supply = cap.pins[i].net_name;
+            const auto& sw = cap.pins[1 - i].net_name;
+            auto it = drivers.find({supply, sw});
+            if (it == drivers.end()) continue;
+            for (const auto& driver : it->second)
+                result.push_back({cap.refdes, driver, supply, sw});
+        }
+    }
+    std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
+        return std::tie(a.cap_ref, a.driver_ref, a.supply_net, a.switch_net) <
+               std::tie(b.cap_ref, b.driver_ref, b.supply_net, b.switch_net);
+    });
+    return result;
+}
+
 InferNetClassification classify_infer_net(const InferBoard& board, std::size_t net_idx) {
     InferNetClassification out;
     out.net_index = net_idx;
@@ -1337,7 +1386,7 @@ InferNetClassification classify_infer_net(const InferBoard& board, std::size_t n
     }
 
     // 9. Topological switching node (unnamed net bridging power inductor + regulator/FET/diode).
-    if (is_topological_switching_node(board, parts)) {
+    if (is_topological_switching_node(board, net.name, parts)) {
         out.role = RegionNetRole::SwitchingNode;
         out.is_global_rail = false;
         out.evidence = "topological inductor-to-switch bridge";
@@ -1447,6 +1496,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     for (const CanonNetData& nd : canon_nets) {
         report.nets.push_back(nd.cls);
     }
+    report.bootstrap = infer_bootstrap_relations(board, report.nets);
 
     if (n_parts == 0) {
         return report;
@@ -2609,6 +2659,18 @@ std::string RegionInferReport::to_json() const {
     oss << "  \"total_nets\": " << total_nets << ",\n";
     oss << "  \"other_parts\": " << other_parts << ",\n";
     oss << "  \"region_count\": " << regions.size() << ",\n";
+
+    if (!bootstrap.empty()) {
+        oss << "  \"bootstrap\": [";
+        for (const auto& b : bootstrap) {
+            if (&b != &bootstrap.front()) oss << ",";
+            oss << "{\"cap_ref\":" << json_escape(b.cap_ref)
+                << ",\"driver_ref\":" << json_escape(b.driver_ref)
+                << ",\"supply_net\":" << json_escape(b.supply_net)
+                << ",\"switch_net\":" << json_escape(b.switch_net) << "}";
+        }
+        oss << "],\n";
+    }
 
     // Regions
     oss << "  \"regions\": [";
