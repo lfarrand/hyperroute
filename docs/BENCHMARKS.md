@@ -436,6 +436,9 @@ the classes, rule limits and unsupported rules. Some custom rules have no router
 Use KiCad to check the result against the original project rules.
 
 The first PC record is pending. Use KiCad 10.0.9 and default router settings.
+Run `python tools/corpus.py check-large-classes` with KiCad's Python before routing.
+Stop if the check fails. See [the class check](../bench/corpus/large/README.md#net-classes)
+for the unused DDR4 class floor and the control test.
 Run `tools/bench.py` with `--boards bench/corpus/large --route-timeout 1200` and a JSON
 output file. The proposed cap is 1,200 seconds per board. Record peak process memory
 separately for each router process, including a process that reaches the cap.

@@ -6,6 +6,7 @@
 Usage:
   python3 tools/corpus.py manifest DIR [--synthetic] [--source TEXT] [--keep-pours BOARD ...]
   python3 tools/corpus.py show DIR
+  python tools/corpus.py check-large-classes
 
 `manifest` finds every .kicad_pcb under DIR (KiCad's backup folders and autosave files aside),
 reads each board and the project next to it, and writes DIR/corpus.json: per board its copper
@@ -26,6 +27,7 @@ For bench/corpus/large, both commands also check large-sources.json, the licence
 the SHA-256 of each input. The same checks apply to a copy that has large-sources.json.
 
 `show` prints the manifest as a table.
+`check-large-classes` uses KiCad 10.0.9 to check the six large boards on temporary copies.
 """
 import argparse
 import hashlib
@@ -196,6 +198,86 @@ def check_large_sources(root, files):
             item = project / name
             if item.is_symlink() or not item.is_file() or _sha256(item) != expected[name]:
                 raise ValueError(f"{item}: missing file or incorrect SHA-256")
+
+
+def dsn_classes(text):
+    """Read each KiCad DSN net's effective class name and clearance in nm."""
+    import session_copper
+
+    [pcb] = session_copper.tree(text)
+    if _children(pcb, "unit") != [["unit", "um"]]:
+        raise ValueError("expected a KiCad DSN in micrometres")
+    [network] = _children(pcb, "network")
+    names = [net[1] for net in _children(network, "net")]
+    classes = {}
+    for group in _children(network, "class"):
+        name = "Default" if group[1] == "kicad_default" else group[1]
+        [rule] = _children(group, "rule")
+        [clearance] = _children(rule, "clearance")
+        for net in group[2:]:
+            if isinstance(net, str):
+                if net in classes:
+                    raise ValueError(f"{net}: duplicate DSN class assignment")
+                classes[net] = (name, float(clearance[1]) * 1000)
+    if not names or sorted(names) != sorted(classes):
+        raise ValueError("expected one DSN class assignment for each net")
+    return classes
+
+
+def check_classes(board, expected, actual, stage):
+    for net in sorted(expected.keys() | actual.keys()):
+        if expected.get(net) != actual.get(net):
+            raise ValueError(f"{board}: {stage} changed {net!r} from {expected.get(net)} to {actual.get(net)}")
+
+
+def check_large_classes():
+    """Compare the pinned projects with the inputs that prepare() makes. Do not route."""
+    import shutil
+    import tempfile
+    import kicad_roundtrip as rt
+    try:
+        import pcbnew
+    except ImportError as exc:
+        raise ValueError(f"cannot load pcbnew: {exc}") from exc
+
+    if pcbnew.GetBuildVersion() != "10.0.9" or rt.use_no_swig():
+        raise ValueError("use KiCad 10.0.9 with pcbnew")
+
+    def assignments(path):
+        board = pcbnew.LoadBoard(str(path))
+        return {net.GetNetname(): (net.GetNetClassName(), net.GetNetClassSlow().GetClearance())
+                for net in board.GetNetsByNetcode().values() if net.GetNetname()}
+
+    root = Path(HERE).resolve().parent / "bench/corpus/large"
+    files = find_boards(root)
+    check_large_sources(root, files)
+    sources = json.loads((root / "large-sources.json").read_text(encoding="utf-8"))
+    manifest = load(root)
+    if not manifest or sorted(b["file"] for b in manifest["boards"]) != files:
+        raise ValueError("the large-board manifest must list all projects")
+    stored = {b["file"]: b for b in manifest["boards"]}
+    for rel in files:
+        with tempfile.TemporaryDirectory() as work:
+            source = root / rel
+            copy = Path(work) / source.name
+            shutil.copyfile(source, copy)
+            rt.copy_project_rules(str(source), str(copy))
+            original = assignments(copy)
+            data = json.dumps(sorted(original.items()), separators=(",", ":")).encode()
+            if hashlib.sha256(data).hexdigest() != sources[rel].get("net_classes_sha256"):
+                raise ValueError(f"{rel}: KiCad class assignments or clearances changed")
+            stripped, dsn = rt.prepare(str(copy), str(Path(work) / "prepared"))
+            if not rt.same_project_rules(source, copy, stripped):
+                raise ValueError(f"{rel}: project or custom rules changed")
+            check_classes(rel, original, assignments(stripped), "stripped board")
+            check_classes(rel, original, dsn_classes(Path(dsn).read_text(encoding="utf-8")), "DSN")
+            args = rt.project_rules(str(copy))
+            floors = [arg for pair in zip(args[::2], args[1::2]) if pair[0].startswith("--class-")
+                      for arg in pair]
+            if floors != stored[rel]["rule_floors"]:
+                raise ValueError(f"{rel}: class floors changed")
+            print(f"{rel}: {len(original)} nets, {len(set(original.values()))} classes, "
+                  f"class floors {floors[1::2]}", flush=True)
 
 
 def build(root, synthetic=None, source=None, keep_pours=None, notes=None, old=None):
@@ -370,8 +452,12 @@ def main(argv=None):
     man.add_argument("--keep-pours", nargs="*", metavar="BOARD")
     show = sub.add_parser("show")
     show.add_argument("dir")
+    sub.add_parser("check-large-classes")
     args = ap.parse_args(argv)
     try:
+        if args.cmd == "check-large-classes":
+            check_large_classes()
+            return 0
         if args.cmd == "manifest":
             manifest = build(args.dir, synthetic=args.synthetic, source=args.source, keep_pours=args.keep_pours,
                              old=load(args.dir))

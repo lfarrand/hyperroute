@@ -12,7 +12,8 @@
     },
     "connections": 3462,
     "grid_columns": 3252,
-    "grid_rows": 1809
+    "grid_rows": 1809,
+    "net_classes_sha256": "5e46cdd994e839fc87cf3ea150fe269ad53647d09c835b4bef204a6ca70db95c"
   },
   "kintex-410t-devboard/k410t-devboard.kicad_pcb": {
     "source": "https://github.com/antmicro/kintex-410t-devboard",
@@ -27,7 +28,8 @@
     },
     "connections": 3231,
     "grid_columns": 2405,
-    "grid_rows": 2405
+    "grid_rows": 2405,
+    "net_classes_sha256": "d45543d7b9e0777e6d6a147c3c0b4b2d940822ecbc428f5a55060ce1a42cbc1f"
   },
   "lpddr4-test-board/lpddr4-test-board.kicad_pcb": {
     "source": "https://github.com/antmicro/lpddr4-test-board",
@@ -41,7 +43,8 @@
     },
     "connections": 1331,
     "grid_columns": 1985,
-    "grid_rows": 1625
+    "grid_rows": 1625,
+    "net_classes_sha256": "e88e8c45fe0b4f535c906dde41641f086190c359018a175c0a892d2a7b5f874b"
   },
   "polarfire-som/polarfire-som.kicad_pcb": {
     "source": "https://github.com/antmicro/polarfire-som",
@@ -56,7 +59,8 @@
     },
     "connections": 1667,
     "grid_columns": 1215,
-    "grid_rows": 885
+    "grid_rows": 885,
+    "net_classes_sha256": "e8d05d6954213569fa8cbff878b8de8eed87d68e6e24e3d6131d9e5d5e145444"
   },
   "rdimm-ddr4-tester/data-center-rdimm-ddr4-tester.kicad_pcb": {
     "source": "https://github.com/antmicro/rdimm-ddr4-tester",
@@ -71,7 +75,8 @@
     },
     "connections": 2209,
     "grid_columns": 2785,
-    "grid_rows": 1642
+    "grid_rows": 1642,
+    "net_classes_sha256": "4689c1943c8c9af22765b7d5a7c432c1c6cb56e36691988ded43a4b67b832e75"
   },
   "rdimm-ddr5-tester/data-center-rdimm-ddr5-tester.kicad_pcb": {
     "source": "https://github.com/antmicro/rdimm-ddr5-tester",
@@ -86,6 +91,7 @@
     },
     "connections": 2544,
     "grid_columns": 2805,
-    "grid_rows": 1748
+    "grid_rows": 1748,
+    "net_classes_sha256": "35a907d83db7b1d8c96744a903889c1d61ce2728f0858b98766d7257c1ff4c24"
   }
 }

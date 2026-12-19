@@ -29,6 +29,7 @@ class LargeCorpusTest(unittest.TestCase):
         for b in manifest["boards"]:
             rel = b["file"]
             row = sources[rel]
+            self.assertRegex(row["net_classes_sha256"], r"^[0-9a-f]{64}$")
             self.assertIn(row["source"] + "/tree/" + row["commit"], readme)
             self.assertIn(row["copyright"], readme)
             self.assertGreaterEqual(b["layers"], 6)
@@ -40,6 +41,36 @@ class LargeCorpusTest(unittest.TestCase):
                           f"{cols:,} | {rows:,} | {cols * rows * b['layers']:,} |", readme)
             expected.update((Path(rel).parent / name).as_posix() for name in row["sha256"])
         self.assertEqual(expected, {f.relative_to(LARGE).as_posix() for f in LARGE.rglob("*") if f.is_file()})
+
+
+class LargeClassTest(unittest.TestCase):
+    def test_ddr4_has_no_assignment_but_keeps_clearance_floor(self):
+        import kicad_roundtrip as rt
+
+        board, = (LARGE / "rdimm-ddr4-tester").glob("*.kicad_pcb")
+        settings = json.loads(board.with_suffix(".kicad_pro").read_text(encoding="utf-8"))["net_settings"]
+        self.assertIsNone(settings["netclass_assignments"])
+        self.assertEqual(settings["netclass_patterns"], [])
+        classes = {c["name"]: c["clearance"] for c in settings["classes"]}
+        self.assertEqual(classes["Default"], 0.09)
+        self.assertEqual(classes["40Ohm-se_DQ"], 0.1)
+        args = rt.project_rules(str(board))
+        self.assertIn(("--class-clearance-um", "40Ohm-se_DQ=100.0"), list(zip(args[::2], args[1::2])))
+
+    def test_lost_class_or_clearance(self):
+        text = ('(pcb example (unit um) (network (net HR_DQ0) (net "other net") '
+                '(class kicad_default "other net" (rule (clearance 90))) '
+                '(class "40Ohm-se_DQ" HR_DQ0 (rule (clearance 100)))))')
+        expected = {"HR_DQ0": ("40Ohm-se_DQ", 100000), "other net": ("Default", 90000)}
+        corpus.check_classes("example", expected, corpus.dsn_classes(text), "DSN")
+        for changed in (text.replace("40Ohm-se_DQ", "kicad_default"), text.replace("100", "90"),
+                        text.replace("(net HR_DQ0)", "").replace(" HR_DQ0 ", " ")):
+            with self.assertRaisesRegex(ValueError, "DSN changed 'HR_DQ0'"):
+                corpus.check_classes("example", expected, corpus.dsn_classes(changed), "DSN")
+        for changed in (text.replace(" HR_DQ0 (rule", " (rule"), text.replace(" HR_DQ0 (rule", " HR_DQ0 HR_DQ0 (rule"),
+                        text.replace("unit um", "unit mm"), text.replace("(clearance 100)", "")):
+            with self.assertRaises(ValueError):
+                corpus.dsn_classes(changed)
 
 
 class LargeCorpusValidationTest(unittest.TestCase):

@@ -59,9 +59,41 @@ It stopped before the search. The cell count includes all copper layers.
 | rdimm-ddr4-tester | 2,209 | 12 | 2,785 | 1,642 | 54,875,640 |
 | rdimm-ddr5-tester | 2,544 | 12 | 2,805 | 1,748 | 58,837,680 |
 
-The DDR4 tester produced one warning. The `40Ohm-se_DQ` class matched no net
-in the DSN. HyperRoute did not apply that class floor. Check this mapping and
-the 171 custom-rule notes across the six projects before you assess a route.
+## Net classes
+
+Use KiCad 10.0.9 with its Python module. Run
+`python tools/corpus.py check-large-classes` before the first route.
+The command checks the licences and file hashes. It copies each project to a
+temporary folder. It compares every named net on the source copy, the stripped
+board and the DSN. It also checks the project and rule files and the class
+floors in the router options. It does not start a router.
+
+Each `net_classes_sha256` in [large-sources.json](large-sources.json) covers
+the sorted list of `[net name, [effective class name, clearance in nm]]` pairs.
+Use Python JSON with ASCII escapes and no spaces. This check detects a change
+even if KiCad and its export lose the same assignment. The DSN name
+`kicad_default` means `Default`.
+
+On 19 December 2026, all 6,023 named nets on the six boards had the same class
+and clearance in KiCad and the prepared DSNs. The DDR4 tester has nine class
+definitions. Its project has no net assignments or patterns. The board has
+919 named nets. KiCad assigned all 919 to `Default` with 90 µm clearance.
+The DSN had the same 919 nets in `kicad_default`.
+
+The DDR4 rules specify a 100 µm minimum for `40Ohm-se_DQ` outside the U15
+courtyard on four layers. The option `--class-clearance-um 40Ohm-se_DQ=100.0`
+stays in the input. The warning is correct. No net in this project uses that
+class. Do not infer class membership from a net name.
+
+For a control, use a separate temporary copy. Set
+`net_settings.netclass_assignments` in that copy to
+`{"HR_DQ0": ["40Ohm-se_DQ"]}`. Load the copy with `pcbnew.LoadBoard` and
+export it with `kicad_roundtrip.prepare`. KiCad and the DSN then put only
+`HR_DQ0` in that class at 100 µm. The other 918 nets stay in `Default`.
+Keep this copy out of the benchmark.
+
+The class check does not verify all custom rules. Review the 171 rule notes
+across the six projects before you assess a route.
 
 See [the PC procedure](../../../docs/BENCHMARKS.md#public-large-boards-item-132) for the first run.
 No completion, DRC, time or peak memory result is available yet.
