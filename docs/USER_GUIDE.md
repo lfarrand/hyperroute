@@ -616,6 +616,28 @@ such a rule to the nets that need it.
 - **Results differ from Freerouting?** [OTHER_ROUTERS.md](OTHER_ROUTERS.md) shows how to compare
   both on your own boards, scored by KiCad's DRC.
 
+## Finding and refusal codes
+
+Find the name from the report in the first column. Use the reported net, layer,
+location and limit to check the cause. After a change, refill the zones and run
+the audit and KiCad DRC again. Check connectivity before you remove copper.
+
+| Code | Meaning | What the check measures | Usual correction |
+| --- | --- | --- | --- |
+| `orphan_stub` | A track has a free end. | Length of the segment with the unconnected end. | Connect the end to its target or remove the unused segment. |
+| `redundant_loop` | A segment closes a loop on one net. | Length of the segment that closes the loop. | Check the current path. Remove the segment if the loop is unnecessary. |
+| `acute_acid_trap` | Two tracks form a sharp copper corner. | Angle at the junction in degrees against the minimum. | Change the approach angle or move the junction. |
+| `soft_sliver_joint` | A segment is very short or its end misses the centre line of another track. | Segment length or distance to the centre line against the applicable limit. | Remove the short segment or align the end with the centre line. |
+| `dangling_via` | A via connects too few layers. | Number of layers with a copper connection. | Connect the missing track or remove the unused via. |
+| `long_off_grid_segment` | A long track misses the grid or its direction is not a multiple of 45°. | End point offset from the grid or angular error in degrees. | Align the ends with the grid or change the track direction. |
+| `awkward_pad_entry` | A track enters an SMD pad at an angle or near a corner. | Angle from the pad axis and position of the entry point. | Route the track towards the pad centre along a pad axis. |
+| `mounting_hole_clearance` | Copper is too close to a mounting hole. | Gap from the hole edge to the copper against the minimum. | Move the copper or increase the zone exclusion around the hole. |
+| `solder_mask_hazard` | An opening can expose other copper or the strip of mask between openings is too narrow. | Opening clearance or width of the mask strip against the minimum. | Adjust the openings or increase the copper spacing. |
+| `silkscreen_hazard` | A mark is too close to a pad. | Gap from the mark to the pad against the minimum. | Move the mark away from the pad. |
+| `plane_void` | A track crosses a gap in its reference plane. | Length of the path across the gap. | Route over continuous reference copper or restore the fill. |
+| `plane_net_split` | The reference net changes along a track. | Net names on each side and length of the gap, which can be zero. | Keep the track above one continuous reference net. |
+| `no_reference_copper` | The selected reference layer has no filled reference polygon. | Reference layer and length of the affected segment. | Check the reference layer assignment and refill its zones. |
+
 ## Checking a result yourself
 
 ```bash
