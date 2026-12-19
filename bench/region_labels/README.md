@@ -57,6 +57,8 @@ The pin check confirmed all 16 outputs and 12 control nets. The four power regio
 contain 24 parts. The digital region contains U3 and eight buffers. Production and the unchanged
 item 96 control trial both matched 33/33 parts, 4/5 groups and 4/28 nets. The trial
 found no paths. The motor qualification gate stays open.
+The [synthetic controls](refdes-controls.md) separate the duplicate reference
+check from the circuit requirements.
 
 ## Switch nodes for item 102
 
