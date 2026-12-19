@@ -5431,6 +5431,13 @@ or the reason it cannot be emptied is recorded with a count.
 
 **Status:** in progress
 
+**Step C10 (19 December 2026).** The [targeted checks](../bench/sweeps/2026-12-19_c10-demo-access/README.md)
+connected all 27 target nets when the router omitted the other nets.
+With other copper fixed, one group on StickHub gained two connections.
+A smaller group on video gained three. Neither run lost a connection on another net.
+A wider video run gained four connections and lost four. Check each net before accepting a group.
+The default still has 30 gaps. Keep C10 open and the C11 limits unchanged.
+
 **Step C10 (2026-12-17, [PR #274](https://github.com/lfarrand/hyperroute/pull/274)).**
 After via removal, the router uses the remainder of the item 39 reserve to try one last connection per net.
 This change connects two fine-pitch pads on `video`, U10-73 on `/TVG1` and U22-79 on `/CLKCDA`.

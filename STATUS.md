@@ -6,6 +6,10 @@ Of the remaining 95, 11 are in progress, 83 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
+**19 December 2026.** [Item 41](bench/sweeps/2026-12-19_c10-demo-access/README.md) checked all 30 open demo connections.
+Targeted reroutes connected two more pads on StickHub and three on video without a loss on any net.
+KiCad found no new DRC violations. The default router and the gate limits did not change.
+
 **19 December 2026.** [Item 94](https://github.com/lfarrand/hyperroute/pull/278) adds
 negotiable escape lanes for fine-pitch BGAs and keeps each component's accepted lane
 report across routing stages. In the [29-board repeat](bench/sweeps/2026-12-19_item94-escape-lanes/README.md),

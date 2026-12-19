@@ -1,0 +1,580 @@
+{
+  "StickHub": {
+    "default_open": {
+      "+1V8": 2,
+      "/U3D-": 1,
+      "/U7D-": 1
+    },
+    "fixed": {
+      "class_width_issues": [],
+      "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+      "explain": {
+        "/U3D-": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U1-13"
+          }
+        ],
+        "/U7D-": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U1-37"
+          }
+        ]
+      },
+      "new_violations": [],
+      "open_by_target": {
+        "+1V8": 0,
+        "/U3D-": 1,
+        "/U7D-": 1
+      },
+      "other_copper_changed": [],
+      "rerouted": [
+        "+1V8",
+        "/U3D-",
+        "/U7D-"
+      ],
+      "routed": 224,
+      "router_exit": 2,
+      "ses_sha256": "cd7f7cf2f4c2404e84c1e5fb1b9767b5b87d91d8020a22b69cd8cc73bffc0729",
+      "target_connections": 11
+    },
+    "narrow": {
+      "class_width_issues": [],
+      "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+      "explain": {
+        "+1V8": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U1-28"
+          },
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "C13-1"
+          }
+        ]
+      },
+      "new_violations": [],
+      "open_by_target": {
+        "+1V8": 2,
+        "/U3D-": 1,
+        "/U7D-": 1
+      },
+      "other_copper_changed": [],
+      "rerouted": [
+        "+1V8"
+      ],
+      "routed": 222,
+      "router_exit": 2,
+      "ses_sha256": "61086276b1f185ba70108b903d5aee437b7427ea97c252c77dc4b34e491f35eb",
+      "target_connections": 7
+    },
+    "reference_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+    "selected": {
+      "class_width_issues": [],
+      "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+      "explain": {},
+      "new_violations": [],
+      "open_by_target": {
+        "+1V8": 0,
+        "/U3D-": 0,
+        "/U7D-": 0
+      },
+      "routed": 11,
+      "router_exit": 0,
+      "ses_sha256": "f5114303508aad34909a21c842b92173a7a05e46c390c57ade5f0b27e2b5e90e",
+      "target_connections": 11
+    },
+    "targets": {
+      "+1V8": [
+        "C13-1",
+        "U1-28"
+      ],
+      "/U3D-": [
+        "U1-13"
+      ],
+      "/U7D-": [
+        "U1-37"
+      ]
+    }
+  },
+  "interf_u": {
+    "default_open": {
+      "/DONE": 1,
+      "/PC-A5": 1
+    },
+    "fixed": {
+      "class_width_issues": [],
+      "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
+      "explain": {
+        "/DONE": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U9-L11"
+          }
+        ],
+        "/PC-A5": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "BUS1-57"
+          }
+        ]
+      },
+      "new_violations": [],
+      "open_by_target": {
+        "/DONE": 1,
+        "/PC-A5": 1
+      },
+      "other_copper_changed": [],
+      "rerouted": [
+        "/DONE",
+        "/PC-A5"
+      ],
+      "routed": 198,
+      "router_exit": 2,
+      "ses_sha256": "9c4e1b04dc3f949a86d87a78cee3020935fd9a3f0eec2d493d156491b6fb5192",
+      "target_connections": 3
+    },
+    "reference_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+    "selected": {
+      "class_width_issues": [],
+      "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
+      "explain": {},
+      "new_violations": [],
+      "open_by_target": {
+        "/DONE": 0,
+        "/PC-A5": 0
+      },
+      "routed": 3,
+      "router_exit": 0,
+      "ses_sha256": "476c6d5af3e02b8b0d17427c906d278e9d97e1c886af7104c66ffd4ed91405b1",
+      "target_connections": 3
+    },
+    "targets": {
+      "/DONE": [
+        "U9-L11"
+      ],
+      "/PC-A5": [
+        "BUS1-57"
+      ]
+    }
+  },
+  "video": {
+    "default_open": {
+      "/ADR4": 1,
+      "/ADR6": 1,
+      "/BE-2": 1,
+      "/BT812_WR-": 1,
+      "/CSYNC-OUT": 1,
+      "/DQ1": 2,
+      "/DQ12": 1,
+      "/DQ5": 1,
+      "/F_PALIN": 1,
+      "/IRQ_SRL": 1,
+      "/PTBE-1": 2,
+      "/PTWR": 1,
+      "/TVG3": 1,
+      "/TVG4": 1,
+      "/TVG6": 1,
+      "/TVR0": 1,
+      "/TVR1": 1,
+      "/TVR5": 1,
+      "/X_CLK": 1,
+      "/buspci.sch/EA9": 1,
+      "/graphic/HDOUT": 1,
+      "/graphic/HDREFOUT": 1
+    },
+    "fixed": {
+      "class_width_issues": [],
+      "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+      "explain": {
+        "/ADR4": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U23-43"
+          },
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U24-139"
+          }
+        ],
+        "/ADR6": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U23-39"
+          }
+        ],
+        "/BE-2": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U23-36"
+          },
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U24-146"
+          }
+        ],
+        "/BT812_WR-": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U23-70"
+          }
+        ],
+        "/DQ1": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U10-93"
+          },
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U24-22"
+          }
+        ],
+        "/DQ12": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U4-6"
+          }
+        ],
+        "/DQ5": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U11-94"
+          },
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U24-26"
+          }
+        ],
+        "/F_PALIN": [
+          {
+            "blockers": [
+              "/graphic/HDREFOUT",
+              "/DQ12"
+            ],
+            "kind": "blocked by other nets",
+            "pad": "U24-43"
+          }
+        ],
+        "/IRQ_SRL": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U24-134"
+          }
+        ],
+        "/PTBE-1": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U23-21"
+          },
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U24-157"
+          }
+        ],
+        "/PTWR": [
+          {
+            "blockers": [
+              "/CSYNC-OUT",
+              "/DQ1"
+            ],
+            "kind": "blocked by other nets",
+            "pad": "U23-16"
+          },
+          {
+            "blockers": [
+              "/DQ1",
+              "/CSYNC-OUT"
+            ],
+            "kind": "blocked by other nets",
+            "pad": "U24-12"
+          }
+        ],
+        "/TVG4": [
+          {
+            "blockers": [
+              "/TVG3"
+            ],
+            "kind": "blocked by other nets",
+            "pad": "U10-70"
+          }
+        ],
+        "/TVG6": [
+          {
+            "blockers": [
+              "/TVG3"
+            ],
+            "kind": "blocked by other nets",
+            "pad": "U10-68"
+          }
+        ],
+        "/TVR0": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U10-65"
+          }
+        ],
+        "/TVR1": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U10-64"
+          }
+        ],
+        "/TVR5": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U10-60"
+          }
+        ],
+        "/buspci.sch/EA9": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U11-113"
+          }
+        ],
+        "/graphic/HDOUT": [
+          {
+            "blockers": [
+              "/graphic/HDREFOUT",
+              "/DQ12"
+            ],
+            "kind": "blocked by other nets",
+            "pad": "U24-7"
+          }
+        ]
+      },
+      "new_violations": [],
+      "open_by_target": {
+        "/ADR4": 2,
+        "/ADR6": 1,
+        "/BE-2": 2,
+        "/BT812_WR-": 1,
+        "/CSYNC-OUT": 0,
+        "/DQ1": 2,
+        "/DQ12": 1,
+        "/DQ5": 2,
+        "/F_PALIN": 1,
+        "/IRQ_SRL": 1,
+        "/PTBE-1": 2,
+        "/PTWR": 2,
+        "/TVG3": 0,
+        "/TVG4": 1,
+        "/TVG6": 1,
+        "/TVR0": 1,
+        "/TVR1": 1,
+        "/TVR5": 1,
+        "/X_CLK": 0,
+        "/buspci.sch/EA9": 1,
+        "/graphic/HDOUT": 1,
+        "/graphic/HDREFOUT": 0
+      },
+      "other_copper_changed": [],
+      "rerouted": [
+        "/ADR4",
+        "/ADR6",
+        "/BE-2",
+        "/BT812_WR-",
+        "/CSYNC-OUT",
+        "/DQ1",
+        "/DQ12",
+        "/DQ5",
+        "/F_PALIN",
+        "/IRQ_SRL",
+        "/PTBE-1",
+        "/PTWR",
+        "/TVG3",
+        "/TVG4",
+        "/TVG6",
+        "/TVR0",
+        "/TVR1",
+        "/TVR5",
+        "/X_CLK",
+        "/buspci.sch/EA9",
+        "/graphic/HDOUT",
+        "/graphic/HDREFOUT"
+      ],
+      "routed": 1434,
+      "router_exit": 2,
+      "ses_sha256": "cdecd6ce45b780c8dd9e9d9c2153c872eb89f12e28eccc3920e978a5d4d5c97f",
+      "target_connections": 58
+    },
+    "narrow": {
+      "class_width_issues": [],
+      "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+      "explain": {
+        "/CSYNC-OUT": [
+          {
+            "blockers": [],
+            "kind": "static",
+            "pad": "U24-13"
+          }
+        ]
+      },
+      "new_violations": [],
+      "open_by_target": {
+        "/ADR4": 1,
+        "/ADR6": 1,
+        "/BE-2": 1,
+        "/BT812_WR-": 1,
+        "/CSYNC-OUT": 1,
+        "/DQ1": 2,
+        "/DQ12": 1,
+        "/DQ5": 1,
+        "/F_PALIN": 1,
+        "/IRQ_SRL": 1,
+        "/PTBE-1": 2,
+        "/PTWR": 1,
+        "/TVG3": 0,
+        "/TVG4": 1,
+        "/TVG6": 1,
+        "/TVR0": 1,
+        "/TVR1": 1,
+        "/TVR5": 1,
+        "/X_CLK": 0,
+        "/buspci.sch/EA9": 1,
+        "/graphic/HDOUT": 1,
+        "/graphic/HDREFOUT": 0
+      },
+      "other_copper_changed": [],
+      "rerouted": [
+        "/graphic/HDREFOUT",
+        "/TVG3",
+        "/CSYNC-OUT",
+        "/X_CLK"
+      ],
+      "routed": 1437,
+      "router_exit": 2,
+      "ses_sha256": "99de9b2fe55f7faf2e9a8d5baa0ac53e8d5167f77afec806c080ae1044276141",
+      "target_connections": 9
+    },
+    "reference_sha256": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+    "selected": {
+      "class_width_issues": [],
+      "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+      "explain": {},
+      "new_violations": [],
+      "open_by_target": {
+        "/ADR4": 0,
+        "/ADR6": 0,
+        "/BE-2": 0,
+        "/BT812_WR-": 0,
+        "/CSYNC-OUT": 0,
+        "/DQ1": 0,
+        "/DQ12": 0,
+        "/DQ5": 0,
+        "/F_PALIN": 0,
+        "/IRQ_SRL": 0,
+        "/PTBE-1": 0,
+        "/PTWR": 0,
+        "/TVG3": 0,
+        "/TVG4": 0,
+        "/TVG6": 0,
+        "/TVR0": 0,
+        "/TVR1": 0,
+        "/TVR5": 0,
+        "/X_CLK": 0,
+        "/buspci.sch/EA9": 0,
+        "/graphic/HDOUT": 0,
+        "/graphic/HDREFOUT": 0
+      },
+      "routed": 58,
+      "router_exit": 0,
+      "ses_sha256": "319e882f2d5b191ea90eb5d99927510cb86f3c1d62a504ec007f2271a0fb8398",
+      "target_connections": 58
+    },
+    "targets": {
+      "/ADR4": [
+        "U11-66"
+      ],
+      "/ADR6": [
+        "U23-39"
+      ],
+      "/BE-2": [
+        "U11-62"
+      ],
+      "/BT812_WR-": [
+        "U23-70"
+      ],
+      "/CSYNC-OUT": [
+        "U24-13"
+      ],
+      "/DQ1": [
+        "U24-22",
+        "U10-93"
+      ],
+      "/DQ12": [
+        "U4-6"
+      ],
+      "/DQ5": [
+        "U10-97"
+      ],
+      "/F_PALIN": [
+        "U24-43"
+      ],
+      "/IRQ_SRL": [
+        "U24-134"
+      ],
+      "/PTBE-1": [
+        "U23-21",
+        "U24-157"
+      ],
+      "/PTWR": [
+        "U23-16"
+      ],
+      "/TVG3": [
+        "U10-71"
+      ],
+      "/TVG4": [
+        "U10-70"
+      ],
+      "/TVG6": [
+        "U10-68"
+      ],
+      "/TVR0": [
+        "U10-65"
+      ],
+      "/TVR1": [
+        "U10-64"
+      ],
+      "/TVR5": [
+        "U10-60"
+      ],
+      "/X_CLK": [
+        "U23-86"
+      ],
+      "/buspci.sch/EA9": [
+        "U11-113"
+      ],
+      "/graphic/HDOUT": [
+        "U24-7"
+      ],
+      "/graphic/HDREFOUT": [
+        "U24-6"
+      ]
+    }
+  }
+}
