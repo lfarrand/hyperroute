@@ -399,6 +399,22 @@ class ReleaseZips(unittest.TestCase):
                 zf.writestr(member, text)
         return path
 
+    def test_only_the_cli_board_selector_can_import_bench_in_the_score_module(self):
+        import zipfile
+        member = "hyperroute_ipc/connectivity_score.py"
+        selector = "def _control_paths():\n    import bench\n"
+        for path, source, allowed in [
+            (member, selector, True),
+            (member, "import bench\n" + selector, False),
+            (member, selector + "def score():\n    import bench\n", False),
+            ("hyperroute_ipc/hr_core.py", selector, False),
+        ]:
+            with self.subTest(path=path, source=source), tempfile.TemporaryDirectory() as d:
+                with zipfile.ZipFile(self._source_zip(d, {path: source})) as zf:
+                    expected = [] if allowed else [
+                        f"{path} imports bench, and the zip holds no hyperroute_ipc/bench.py"]
+                    self.assertEqual(cz.import_problems(zf, {"bench"}), expected)
+
     def test_import_problems(self):
         import zipfile
         tools = {"kicad_roundtrip", "session_copper", "connectivity_diff", "gap_report", "kicad_noswig", "bench"}
