@@ -181,6 +181,11 @@ bindings.
 2. `hyperroute --input board.dsn --output board.ses --report board.json`
 3. **File > Import > Specctra Session...** → `board.ses`, then run DRC.
 
+Before step 2, you can run `hyperroute --input board.dsn --estimate`. Use the same grid pitch,
+board clearance rules, class and net floors and skipped nets as for the route. Omit output paths.
+The command prints the grid size, layer and connection counts, estimated peak RAM and a time range.
+The range is wide. See [the PC fit and limits](PERFORMANCE.md#estimate-a-run-before-routing-item-123-2026-12-19).
+
 The router takes the board-wide rules that the DSN doesn't carry from options. The plugin and
 `tools/kicad_roundtrip.py` read them from the project for you; by hand, pass them yourself:
 - `--edge-clearance-um`: copper to board edge.

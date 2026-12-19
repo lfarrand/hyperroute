@@ -8798,6 +8798,8 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 **Status:** open
 
+2026-12-19. The read-only command and [offline fit](PERFORMANCE.md#estimate-a-run-before-routing-item-123-2026-12-19) cover 27/29 boards in the fit and 27/29 in later records for the same boards. The family holdout covers 23/29. The RAM model needs measured peaks. The sub-second check and route identity gate remain open.
+
 **Why.** `kicad-pcb-workflow` (`skills/pcb-design-workflow/SKILL.md`, lessons 8, 56 and 67 at `7d457ccd`) requires estimating step duration before launching long runs so users know whether a job is normal or stuck. HyperRoute's `--progress` and `--watchdog-s` report during a run, but no option estimates time and RAM upfront.
 
 **Do.**

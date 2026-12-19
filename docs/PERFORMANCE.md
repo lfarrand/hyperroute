@@ -61,6 +61,50 @@ their expansions add up to the report's total (tested, and checked again on thes
 every count here is the same for any thread count (tested). Wall times are for 2 threads on this
 VM. No routing changed, so this measurement has no record in the benchmark history.
 
+## Estimate a run before routing (item 123, 2026-12-19)
+
+Use `hyperroute --input board.dsn --estimate`. The command reads the DSN and plans the nets.
+It selects the pitch and counts cells on all copper layers, including the grid border. It counts
+on-board tree connections before routing. It does not allocate the search grid or write a session.
+
+### Time on the reference PC
+
+Run `python tools/fit_estimate.py` to reproduce the fit. It uses the process seconds in
+`pc/0033` and `krt-boards/0026` on Lee's PC with KiCad 10.0.9, 32 threads and ordinary pages.
+The PC was in use. These records give a rough range for planning. Do not use them to compare speeds.
+
+The item 82 and 94 result files supply the router connection counts. KiCad counts fewer
+connections on five boards. The grid dimensions in
+[grids.csv](../bench/sweeps/2026-12-19_item123-estimate/grids.csv) come from saved route reports.
+The layer counts come from the saved DSN files. The DSN body hashes match both sets of records.
+The estimate reproduced all 29 cell, layer and connection counts without routing.
+
+For `N` connections and `G` grid cells, set
+`s = 1.43704845 ln(1 + N/32) + 0.51784416 ln(1 + G/1000000)`.
+The slopes use least squares on log seconds with an intercept. The limits use the nearest-rank
+5th and 95th percentiles of `ln(seconds) - s`. Round the lower limit `exp(s - 3.11081891)` down
+and the upper limit `exp(s + 0.24619795)` up to hundredths of a second.
+
+| Check | Inside the range | Outside the range |
+|---|---:|---|
+| Fit, 29 boards | 27/29 | multichannel_mixer-unrouted, fb_t2q_fresh |
+| Later records, pc/0034 and krt-boards/0027, same boards | 27/29 | multichannel_mixer-unrouted, tigard |
+| Refit with each test family removed from the original sample | 23/29 | multichannel_mixer-unrouted, tigard, all four fb_t2q boards |
+
+The family check keeps the four `fb_t2q` variants together. Each other board forms one group.
+The limits span a factor of about 29. Congestion, other machines and other settings can put a run
+outside them. A run above the upper limit can still make progress. The one-second target for
+the estimate command itself needs a separate PC check.
+
+### Estimated peak RAM
+
+The records have no measured memory peaks. For `S` sites on one layer, allow `14G + 4S` bytes for
+the shared grid and site maps. Allow `32G + 8S` bytes per worker for node records, two occupancy
+tables and site records. Use one worker per routable net, with a minimum of 1 and a maximum of 32.
+Limit the worker sum to the default 2048 MiB scratch budget, with room for at least one worker.
+Round the total up to MiB. This model omits board data, other caches and allocator overhead.
+Paged scratch can use less memory. The figure is neither a measured process peak nor a hard limit.
+
 ## The three questions
 
 **Which phase dominates on coldfire and on video?** Negotiation, on both, but only about half:

@@ -46,6 +46,7 @@
 #include "kr/sexpr.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
+#include "estimate.hpp"
 #include "existing.hpp"
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
@@ -72,6 +73,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
+  hyperroute --input board.dsn --estimate [--grid-um N]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
@@ -88,6 +90,7 @@ Usage:
   hyperroute --input board.dsn --output board.ses [--autoroute | --plan plan.json] [--plan-report out.json]
 
 Options:
+  --estimate             print grid, connections, peak RAM and PC time range without routing
   --grid-um N            routing grid pitch in micrometres (default: automatic)
   --edge-clearance-um N  copper to board-edge clearance (default 500)
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
@@ -1732,6 +1735,35 @@ std::string explain_text(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
+int run_estimate(const std::string& input, const RouterOptions& opt, const std::vector<RuleFloor>& floors,
+                 std::ostream& out, std::ostream& err) {
+    try {
+        Board board = read_dsn(read_file(input));
+        for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
+        const auto grid = grid_router::estimate_grid(board, opt);
+        if (!grid.cells) {
+            err << "error: --estimate needs copper layers and a board outline or pads.\n";
+            return kExitError;
+        }
+        // tools/fit_estimate.py fits log process seconds. Round both limits outwards.
+        const double scale = 1.43704845 * std::log1p(grid.connections / 32.0) +
+                             0.51784416 * std::log1p(grid.cells / 1e6);
+        std::ostringstream text;
+        text.imbue(std::locale::classic());
+        text << "Grid cells: " << grid.cells << "\nCopper layers: " << grid.layers
+             << "\nConnections: " << grid.connections << "\nEstimated peak RAM: " << grid.peak_mib
+             << " MiB (grid and scratch model)\nEstimated time: " << std::fixed << std::setprecision(2)
+             << std::floor(100 * std::exp(scale - 3.11081891)) / 100 << " to "
+             << std::ceil(100 * std::exp(scale + 0.24619795)) / 100
+             << " s\nPC fit: pc/0033, krt-boards/0026 (32 threads, ordinary pages)\n";
+        out << text.str();
+        return kExitOk;
+    } catch (const std::exception& e) {
+        err << "error: " << input << ": " << e.what() << "\n";
+        return kExitError;
+    }
+}
+
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
@@ -1778,8 +1810,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool fab_tier_set = false;
     bool policy_flag_set = false;
     bool pour_layer_cost = false;
+    bool estimate = false;
+    std::string_view estimate_conflict;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a == "--estimate") {
+            if (estimate) {
+                err << "error: Specify --estimate only once.\n";
+                return kExitUsage;
+            }
+            estimate = true;
+            continue;
+        }
+        // Only DSN input, grid pitch and project rules apply to a pre-run estimate.
+        if (a != "--input" && a != "--grid-um" && a != "--skip-net" && a != "--class-width-um" &&
+            a != "--class-clearance-um" && a != "--net-width-um" && a != "--net-clearance-um" &&
+            a != "--min-clearance-um" && a != "--edge-clearance-um" && a != "--hole-clearance-um" &&
+            a != "--hole-to-hole-um" && a != "--clearance-margin-um")
+            estimate_conflict = a;
         // The reuse option can follow the paths. Defer these checks until the mode is known.
         if (a == "--pcb-in" || a == "--pcb-out" || a == "--place-report" || a == "--floorplan" ||
             a == "--reuse-layout") {
@@ -1835,7 +1883,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitOk;
         }
         if (a == "--input" || a == "--output" || a == "--report") {
-            if (i + 1 >= args.size()) {
+            // A missing path must not turn an estimate into a routing command.
+            if (i + 1 >= args.size() || args[i + 1] == "--estimate") {
                 err << "error: " << a << " needs a path\n";
                 return kExitUsage;
             }
@@ -2601,6 +2650,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: unknown option '" << a << "'\n\n" << kUsage;
             return kExitUsage;
         }
+    }
+    if (estimate) {
+        if (!estimate_conflict.empty() || !native_path_error.empty() || input.empty()) {
+            err << "error: --estimate requires one --input board.dsn and accepts only grid and rule options.\n";
+            return kExitUsage;
+        }
+        return run_estimate(input, opt, floors, out, err);
     }
     const bool reuse = !reuse_file.empty();
     if (reuse_variant && !reuse) {
