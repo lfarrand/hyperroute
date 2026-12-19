@@ -1154,6 +1154,11 @@ pads, keepouts, edge). Touching or overlapping copper is always a violation, eve
 required clearance is zero. Any net it flags is removed and reported as unrouted. It has not fired
 on the demo boards.
 
+With `--report`, the CLI checks the final route again. The `verifier_violations` list gives the
+measured gap, both positions and the layer for copper clearance errors. The round trip uses
+this list for the [clearance comparison](BENCHMARKS.md#tracking-progress). It excludes
+`existing_violations`, which describes the input copper.
+
 ## Known limitations (v0.1)
 
 - Through vias only; no blind, buried or micro vias.

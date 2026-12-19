@@ -2,7 +2,7 @@
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
 The [plan](docs/PLAN.md#4-the-items) has **88 completed items out of 183**.
-Of the remaining 95, 11 are in progress, 83 are open and item 5 is blocked.
+Of the remaining 95, 12 are in progress, 82 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
@@ -414,7 +414,7 @@ The plan's section 4 gives the reasons and dependencies. 95 items remain
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
 3. Wave 3 covers **20** (release after the live plugin check in 7 and the release gates).
 4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **92**, **93**, **94**, **95** and **96** (check lane losses in 94 and solver accuracy in 96 while waiting for motor labels from 175).
-5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **98**, **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **106**, **107**, **108**, **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93 in step 4).
+5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **98**, **102**, **103**, **104**, **105** (three routes complete, verifier work remains), **106**, **107**, **108** (check the first records with clearance comparisons), **109**, **110**, **111**, **112**, **113**, **114** and **115** (only item 115 has an open dependency — item 93 in step 4).
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and **126** (118 follows 17; 124 follows 102; 126 follows 92, 93, 98, 102, 104, 108, 112, 115).
 7. Wave 7 (Phase U, the 2026-12-16 research round): **127**, **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (128 and 131 follow 127; 135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; fifteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other nine wait for nothing).

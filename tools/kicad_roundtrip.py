@@ -29,6 +29,8 @@ Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import codecs
 from collections import Counter
+from decimal import Decimal
+from itertools import zip_longest
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
@@ -1427,6 +1429,89 @@ def open_not_reported(open_by_kicad, report, left_alone=()):
     return sorted(n for n in open_by_kicad if n not in told)
 
 
+# KiCad lists at most this many errors of one type. An absent finding at the cap is inconclusive.
+DRC_TYPE_CAP = 199
+
+
+def _copper_key(items, layer):
+    # KiCad gives item positions to four decimal places in mm. SES import assigns new UUIDs.
+    return layer, tuple(sorted((plain_net_name(net), round(x, 4), round(y, 4)) for net, x, y in items))
+
+
+def _kicad_key(error):
+    items = []
+    layers = set()
+    for item in error.get("items", []):
+        text = item.get("description", "")
+        net = _ITEM_NET.search(text)
+        pos = item.get("pos") or {}
+        if not net or "x" not in pos or "y" not in pos:
+            return None
+        items.append((net[1], pos["x"], pos["y"]))
+        layer = re.search(r" on ([^, ]+\.Cu)(?:,|$)", text)
+        if layer:
+            layers.add(layer[1])
+    if len(items) != 2 or len(layers) > 1:
+        return None
+    return _copper_key(items, next(iter(layers), None))
+
+
+def compare_clearances(report, routed, baseline):
+    """Compare final copper findings only. Do not infer a distance from a rule or a pass."""
+    if report.get("verifier_violations") is None or routed.get("clearances") is None:
+        return None
+    capped = any(d.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP for d in (routed, baseline))
+    result = {"disagreements": [], "uncompared": [], "matched": 0, "truncated": capped}
+    pairs = {}
+    for finding in report["verifier_violations"]:
+        gap = finding.get("clearance")
+        if gap is None:
+            continue
+        # The DSN Y axis points up. KiCad reports Y down.
+        key = _copper_key([(finding["net"], finding["x_mm"], -finding["y_mm"]),
+                           (finding["other"], gap["other_x_mm"], -gap["other_y_mm"])], gap["layer"])
+        pairs.setdefault(key, ([], []))[0].append(finding)
+
+    remaining = Counter(baseline["signatures"])
+    for error in routed["clearances"]:
+        signature = violation_signature(error)
+        if remaining[signature]:
+            remaining[signature] -= 1
+            continue
+        key = _kicad_key(error)
+        if key is None:
+            result["uncompared"].append({"reason": "unknown_items", "kicad": error})
+            continue
+        pairs.setdefault(key, ([], []))[1].append(error)
+
+    for verify, kicad in pairs.values():
+        if verify and kicad and (len(verify) > 1 or len(kicad) > 1):
+            # A junction can have several tracks with the same start. Do not guess which UUID applies.
+            result["uncompared"].append({"reason": "ambiguous_items", "verifier": verify, "kicad": kicad})
+            continue
+        for finding, error in zip_longest(verify, kicad):
+            actual = re.search(r"\bactual (\d+(?:\.\d+)?) mm\b", error.get("description", "")) if error else None
+            v = finding["clearance"].get("actual_um") if finding else None
+            k = float(Decimal(actual[1]) * 1000) if actual else None
+            entry = {"verifier": finding, "kicad": error, "verifier_um": v, "kicad_um": k}
+            if finding is None or error is None:
+                if capped:
+                    result["uncompared"].append(dict(entry, reason="truncated"))
+                else:
+                    reason = "kicad_only" if finding is None else "verifier_only"
+                    result["disagreements"].append(dict(entry, reason=reason))
+            elif v is None or k is None:
+                result["uncompared"].append(dict(entry, reason="missing_distance"))
+            else:
+                # KiCad rounds the actual gap to 0.0001 mm. Allow half of that last digit.
+                delta = abs(Decimal(str(v)) - Decimal(str(k)))
+                if delta > Decimal("0.05"):
+                    result["disagreements"].append(dict(entry, reason="distance", delta_um=float(delta)))
+                else:
+                    result["matched"] += 1
+    return result
+
+
 def drc(board_path, report=None, refill=False, all_track_errors=False):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
@@ -1450,6 +1535,8 @@ def drc(board_path, report=None, refill=False, all_track_errors=False):
     return {
         "violations": len(data.get("violations", [])),
         "violation_types": by_type,
+        "clearances": [v for v in data.get("violations", []) if v["type"] == "clearance"]
+        if data.get("coordinate_units") == "mm" else None,
         "signatures": [violation_signature(v) for v in data.get("violations", [])],
         "unconnected": len(data.get("unconnected_items", [])),
         "unconnected_nets": open_nets(data.get("unconnected_items", [])),
@@ -2098,6 +2185,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     stages["original"] = round(time.perf_counter() - t_stage, 3)
     if router_report is not None:
         result["router"] = router_report
+        comparison = compare_clearances(router_report, result["drc"], baseline)
+        if comparison is not None:
+            result["checker_comparison"] = comparison
         # What KiCad counts open and the router's report does not name (plan item 37).
         result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
                                                         pour_nets)

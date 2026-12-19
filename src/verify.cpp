@@ -465,8 +465,9 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 if (check_copper && too_close(d, need, kTol)) {
                     std::ostringstream ss;
                     ss << "clearance " << d << " um < " << need << " um";
-                    out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a,
-                                   ClearanceMeasurement{d, s.shape.a, common_layer(it.span, s.span)}});
+                    out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a});
+                    if (s.kind == StaticItem::Kind::FixedCopper || (s.kind == StaticItem::Kind::Pad && !s.pad_hole))
+                        out.back().clearance = ClearanceMeasurement{d, s.shape.a, common_layer(it.span, s.span)};
                 } else if (drill_hit && it.via && it.drill > 0 && s.kind != StaticItem::Kind::Edge &&
                            s.kind != StaticItem::Kind::ViaKeepout && s.kind != StaticItem::Kind::WireKeepout &&
                            s.kind != StaticItem::Kind::MaskKeepout &&
@@ -732,8 +733,9 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                 return;
             std::ostringstream ss;
             ss << "clearance " << d << " um < " << need << " um";
-            out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a,
-                           ClearanceMeasurement{d, s.shape.a, layer >= 0 ? layer : s.layer}});
+            out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});
+            if (s.kind == StaticItem::Kind::FixedCopper || (s.kind == StaticItem::Kind::Pad && !s.pad_hole))
+                out.back().clearance = ClearanceMeasurement{d, s.shape.a, layer >= 0 ? layer : s.layer};
         } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
                    s.kind != StaticItem::Kind::WireKeepout && s.kind != StaticItem::Kind::MaskKeepout) {
             const int eff_l = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);

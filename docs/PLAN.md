@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1126,7 +1126,7 @@ item's work can be done on a cloud machine.
 | 105 | Copperhead golden microboards as a third test corpus | CI | bench corpus, C++ and Python tests | | in progress |
 | 106 | Metamorphic degradation tests for post-route audits | CI | test_board_audit, test_audit_report | 71 | open |
 | 107 | IPC-D-356 pad oracle for native `.kicad_pcb` reader | VM | native_roundtrip_check, Python tests | 65 | open |
-| 108 | Checker disagreement ledger between verifier and KiCad DRC | VM | kicad_roundtrip, bench_history, BENCHMARK_HISTORY | | open |
+| 108 | Checker disagreement ledger between verifier and KiCad DRC | VM | kicad_roundtrip, bench_history, BENCHMARK_HISTORY | | in progress |
 | 109 | Canonical board-facts text view for `git diff` | CI | kicad_pcb, CLI, README, tests | 65 | open |
 | 110 | Environment diagnostic report with `--doctor` | CI, PC | CLI, page_alloc, kicad_plugin, tests | | open |
 | 111 | Copperhead out-of-process engine adapter for HyperRoute | VM | tools, OTHER_ROUTERS | | open |
@@ -8560,9 +8560,16 @@ The DSN pad shapes pass the same verifier with the imported copper.
 
 ### 108. Checker disagreement ledger between verifier and KiCad DRC
 
-**Status:** open
+**Status:** in progress
 
-**Review note (2026-12-16, `main` = `d59a3ce9`).** `Violation` in `include/kr/router.hpp` carries a description, two nets and a position, and no measured distance: the ledger cannot compare distances until it does.
+**19 December 2026.** The CLI gives both item positions and the gap for each final copper clearance finding.
+The round trip compares these findings with new KiCad clearance errors. The history keeps the evidence
+and gives the count for each board. The synthetic arc test uses a 155 µm verifier input and a 150 µm
+KiCad 10.0.9 measurement. It gives one disagreement. Equal measurements give none.
+
+**Still open.** Check the first new records for both benchmark suites. Inspect each unresolved pair.
+The checkers report failures only. A pass gives no measured distance. Keep the missing value as `null`.
+Do not infer a count for a run that has no comparison.
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `specs/pcb-verification/spec.md`, `docs/src/content/docs/concepts/routing.md`) assigns one authority per rule domain and records a `checker_disagreement` event whenever two checkers disagree (finding `0.8 µm` to `30 µm` clearance discrepancies on Freerouting). HyperRoute counts new KiCad DRC violations but does not record copper where `verify_routes()` and KiCad DRC disagree.
 

@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import shutil
 import sys
 import tempfile
 import time
@@ -218,6 +219,106 @@ class ViolationIdentity(unittest.TestCase):
         s = kr.violation_signature(viol("silk_overlap", "a"))
         self.assertEqual(kr.new_violations({"signatures": [s, s]}, {"signatures": [s]}), [s])
         self.assertEqual(kr.new_violations({"signatures": [s]}, {"signatures": [s, s]}), [])
+
+
+class CheckerComparison(unittest.TestCase):
+    def setUp(self):
+        # Synthetic arc. KiCad 10.0.9 reports its centre, and the start of the straight track.
+        self.arc = {"uuid": "arc-id", "description": "Track (arc) [A] on F.Cu, length 15.7080 mm",
+                    "pos": {"x": 15, "y": 15}}
+        track = {"uuid": "track-id", "description": "Track [B] on F.Cu, length 10.0000 mm",
+                 "pos": {"x": 10, "y": 9.6}}
+        self.error = {"type": "clearance", "items": [track, self.arc],
+                      "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1500 mm)"}
+        self.finding = {"net": "A", "other": "B", "x_mm": 15, "y_mm": -15,
+                        "clearance": {"layer": "F.Cu", "actual_um": 155, "other_x_mm": 10, "other_y_mm": -9.6}}
+
+    def compare(self, findings, errors, baseline=(), counts=None):
+        return kr.compare_clearances({"verifier_violations": findings},
+                                     {"clearances": errors, "violation_types": counts or {}},
+                                     {"signatures": list(baseline)})
+
+    def test_live_arc_report(self):
+        if not shutil.which("kicad-cli"):
+            self.skipTest("kicad-cli is unavailable")
+        with tempfile.TemporaryDirectory() as d:
+            board = os.path.join(d, "arc.kicad_pcb")
+            with open(board, "w", encoding="utf-8") as f:
+                f.write("""(kicad_pcb (version 20241229) (generator "pcbnew")
+ (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+ (setup (pad_to_mask_clearance 0))
+ (net 0 "") (net 1 "A") (net 2 "B")
+ (gr_rect (start 5 5) (end 25 25) (stroke (width 0.1) (type default)) (fill no) (layer "Edge.Cuts"))
+ (arc (start 10 15) (mid 15 10) (end 20 15) (width 0.25) (layer "F.Cu") (net 1) (uuid "38620d67-90e4-44d6-9cde-3bf218663852"))
+ (segment (start 10 9.60) (end 20 9.60) (width 0.25) (layer "F.Cu") (net 2) (uuid "28a1d5f3-d091-4e09-b844-df58d0c51952"))
+)""")
+            routed = kr.drc(board)
+        c = kr.compare_clearances({"verifier_violations": [self.finding]}, routed, {"signatures": []})
+        self.assertEqual(len(c["disagreements"]), 1)
+        event = c["disagreements"][0]
+        self.assertEqual((event["verifier_um"], event["kicad_um"], event["delta_um"]), (155, 150, 5))
+        self.assertIn("38620d67-90e4-44d6-9cde-3bf218663852", kr.violation_signature(event["kicad"]))
+
+    def test_one_arc_difference_survives_history(self):
+        c = self.compare([self.finding], [self.error])
+        self.assertEqual(len(c["disagreements"]), 1)
+        event = c["disagreements"][0]
+        self.assertEqual(event["kicad"]["items"][1], self.arc)
+        self.assertEqual((event["verifier_um"], event["kicad_um"], event["delta_um"]), (155, 150, 5))
+        self.assertEqual(c["uncompared"], [])
+        row = dict(bench_row("arc", 1, 1, 1), checker_comparison=c)
+        saved = bh.condense(json.loads(json.dumps(row)))
+        self.assertEqual(saved["checker_comparison"], c)
+        old = bh.condense(bench_row("old", 1, 1, 1))
+        self.assertNotIn("checker_comparison", old)
+        self.assertEqual(bh.checker_table([old], ["old"]), [])
+        entry = dict(label="fixture", commit="abc", date="2026-12-19", routers={"hyperroute": [old, saved]})
+        block = bh.version_block(entry, ["arc", "old"], {})
+        self.assertIn("| arc | 1 | 0 | 0 | no |", block)
+        self.assertIn("| old | unavailable | | | |", block)
+        entry["routers"]["hyperroute"] = [old]
+        self.assertIn("| old | unavailable | | | |", bh.series_section("pc", [entry]))
+
+    def test_match_in_either_order_and_with_report_rounding(self):
+        for gap in (150, 149.96):
+            self.finding["clearance"]["actual_um"] = gap
+            self.error["items"].reverse()
+            c = self.compare([self.finding], [self.error])
+            self.assertEqual(c["matched"], 1)
+            self.assertEqual(c["disagreements"], [])
+        clean = self.compare([], [])
+        self.assertIn("| arc | 0 | 0 | 0 | no |",
+                      bh.checker_table([dict(board="arc", checker_comparison=clean)], ["arc"]))
+
+    def test_only_new_errors_count_and_zero_is_a_measurement(self):
+        self.error["description"] = "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)"
+        signature = kr.violation_signature(self.error)
+        c = self.compare([], [self.error, self.error], [signature])
+        self.assertEqual(len(c["disagreements"]), 1)
+        e = c["disagreements"][0]
+        self.assertEqual((e["reason"], e["kicad_um"], e["verifier_um"]), ("kicad_only", 0, None))
+        self.finding["clearance"]["actual_um"] = 0
+        self.assertEqual(self.compare([self.finding], [self.error])["matched"], 1)
+
+    def test_layer_and_position_identify_distinct_pairs_on_the_same_nets(self):
+        for change in ({"layer": "B.Cu"}, {"other_x_mm": 11}):
+            self.finding["clearance"].update(change)
+            c = self.compare([self.finding], [self.error])
+            self.assertEqual([e["reason"] for e in c["disagreements"]], ["verifier_only", "kicad_only"])
+            self.assertIsNone(c["disagreements"][0]["kicad_um"])
+            self.finding["clearance"]["layer"] = "F.Cu"
+
+    def test_uncertain_evidence_is_not_a_measurement(self):
+        self.assertIsNone(kr.compare_clearances({"existing_violations": []}, {"clearances": []}, {}))
+        self.assertIsNone(kr.compare_clearances({"verifier_violations": []}, {}, {}))
+        cases = [(self.compare([self.finding], [], counts={"clearance": 199}), "truncated"),
+                 (self.compare([self.finding], [self.error, self.error]), "ambiguous_items"),
+                 (self.compare([], [dict(self.error, items=[])]), "unknown_items"),
+                 (self.compare([self.finding], [dict(self.error, description="No gap")]), "missing_distance")]
+        for c, reason in cases:
+            self.assertEqual(c["disagreements"], [])
+            self.assertEqual(c["uncompared"][0]["reason"], reason)
 
 
 class FileIdentity(unittest.TestCase):
@@ -461,6 +562,21 @@ class RunPipeline(unittest.TestCase):
         router = f"{self.router} {{dsn}} {{ses}} {mode}"
         return kr.run("/boards/b.kicad_pcb", self.out, router, [], keep_pours=keep_pours,
                       route_timeout=timeout, refill=refill)
+
+    def test_final_checker_evidence_reaches_the_scored_row(self):
+        def run_tree(cmd, timeout):
+            with open(cmd[cmd.index("--output") + 1], "w") as f:
+                f.write("(session x)")
+            with open(cmd[cmd.index("--report") + 1], "w") as f:
+                json.dump({"verifier_violations": []}, f)
+            return 0, "", ""
+
+        plain_drc = kr.drc
+        kr.drc = lambda *args, **kw: dict(plain_drc(*args, **kw), clearances=[], signatures=[], violations=0)
+        with mock.patch.object(kr, "run_tree", run_tree):
+            row = kr.run("/boards/b.kicad_pcb", self.out, "hyperroute", [])
+        self.assertEqual(row["checker_comparison"], {
+            "disagreements": [], "uncompared": [], "matched": 0, "truncated": False})
 
     def test_explicit_refill_controls_both_drc_and_scoring(self):
         import connectivity_score as cs
