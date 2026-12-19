@@ -61,6 +61,29 @@ std::string good_dsn() {
 }
 }  // namespace
 
+TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion", "[cli]") {
+    for (const auto& [option, hint] : std::vector<std::pair<std::string, std::string>>{
+             {"--threds", " Did you mean '--threads'?"},
+             {"--inptu", " Did you mean '--input'?"},
+             {"--helpp", " Did you mean '--help'?"},
+             {"--verbxse", " Did you mean '--verbose'?"},
+             {"--plae", ""},  // --plane or --place
+             {"-x", ""},      // -h or -v
+             {"--unrelated", ""}}) {
+        CAPTURE(option);
+        const Run r = cli({option});
+        CHECK(r.code == 64);
+        CHECK(r.out.empty());
+        CHECK(r.err == "error: unknown option '" + option + "'." + hint + " See --help.\n");
+    }
+    CHECK(cli({"--bad\nname"}).err == "error: unknown option '--bad\\nname'. See --help.\n");
+    CHECK(cli({}).err == "error: --input and --output are required. See --help.\n");
+    CHECK(cli({"--inspect-diff-pair", "USB"}).err ==
+          "error: --inspect-diff-pair requires --input <board.kicad_pcb>. See --help.\n");
+    CHECK(cli({"-h"}).out == cli({"--help"}).out);
+    CHECK(cli({"--help"}).err.empty());
+}
+
 TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--help"}).code == kExitOk);
     CHECK_THAT(cli({"-h"}).out, ContainsSubstring("Usage"));

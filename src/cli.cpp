@@ -47,6 +47,7 @@
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
+#include "name_hint.hpp"
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
 #include "pour_cost.hpp"
@@ -355,6 +356,22 @@ and its connections are not counted, so a board with every pad on the board join
 The summary line and the report (connections_off_board, off_board_pads) say what was left out.
 The input file is never modified; --output must be a .ses file and differ from the input.
 )";
+
+// check_options.py verifies that the names in kUsage match the parser.
+std::string option_hint(std::string_view option) {
+    detail::NameHint hint(option);
+    constexpr std::string_view chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
+    std::string_view help(kUsage);
+    for (auto start = help.find_first_of(chars); start != help.npos; start = help.find_first_of(chars)) {
+        help.remove_prefix(start);
+        const auto end = help.find_first_not_of(chars);
+        const auto word = help.substr(0, end);
+        if (word.starts_with("--") || word == "-v" || word == "-h") hint.consider(word);
+        if (end == help.npos) break;
+        help.remove_prefix(end);
+    }
+    return hint.text();
+}
 
 bool to_double(const std::string& s, double& v) {
     std::size_t pos = 0;
@@ -2598,7 +2615,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
         } else {
-            err << "error: unknown option '" << a << "'\n\n" << kUsage;
+            err << "error: unknown option '" << detail::single_line(a) << "'" << option_hint(a) << "\n";
             return kExitUsage;
         }
     }
@@ -2700,7 +2717,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
     if (!inspect_diff_pair_name.empty()) {
         if (input.empty()) {
-            err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>\n\n" << kUsage;
+            err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>. See --help.\n";
             return kExitUsage;
         }
         if (!output.empty()) {
@@ -3386,7 +3403,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     if (input.empty() || output.empty()) {
-        err << "error: --input and --output are required\n\n" << kUsage;
+        err << "error: --input and --output are required. See --help.\n";
         return kExitUsage;
     }
     std::error_code ec;
