@@ -176,6 +176,8 @@ struct RouterOptions {
     // repair) to the search of the next net moved, so that it goes round them instead of
     // crossing them and being undone.
     bool repair_bar_locked = false;
+    // The optional serial pass accepts only complete, certified assignments.
+    bool conflict_repair = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
@@ -953,6 +955,19 @@ struct PortfolioReport {
 // shorter total track length (quantized to 1 um / 1e-3 mm) -> lower attempt index.
 bool portfolio_better(const PortfolioAttemptReport& a, const PortfolioAttemptReport& b);
 
+struct ConflictRepairStats {
+    int probes = 0;
+    int zones = 0;
+    int candidates = 0;
+    int cores = 0;
+    int rejected = 0;
+    int commits = 0;
+    int gained = 0;
+    long long decisions = 0;
+    long long expansions = 0;
+    bool operator==(const ConflictRepairStats&) const = default;
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -1018,6 +1033,7 @@ struct RouteResult {
     int via_reneg_vias_removed = 0;
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
+    ConflictRepairStats conflict_repair;
     EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
