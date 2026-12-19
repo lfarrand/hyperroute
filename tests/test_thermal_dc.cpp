@@ -1250,6 +1250,27 @@ TEST_CASE("A heater supplies power in proportion to its area on each cell", "[th
     CHECK_FALSE(solve_thermal_steady(b, opt).ok);
 }
 
+TEST_CASE("A heat source that only touches the board edge has no overlap", "[thermal_dc][item96][accuracy]") {
+    // Six columns at 1537 / 6 um. Adding the last pitch can round past the board edge.
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 1537, 1537};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35);
+    ThermalDcOptions opt;
+    opt.cell_size_um = 250;
+    b.heat_sources.push_back({"U1", 0, {1537, 0, 1700, 250}, 0.001});
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    b.heat_sources.front().footprint_um = {0, 1537, 250, 1700};
+    CHECK_FALSE(solve_coupled_thermal_dc(b, opt).ok);
+
+    b.heat_sources.front().footprint_um = {1536, 1536, 1700, 1700};
+    const auto r = solve_coupled_thermal_dc(b, opt);
+    REQUIRE(r.ok);
+    CHECK(r.q_in_w == Approx(0.001));
+    CHECK(r.q_out_w == Approx(0.001));
+    REQUIRE(r.parts.size() == 1);
+    CHECK(r.parts.front().max_temp_c == r.thermal_result.temp_at(0, 5, 5));
+}
+
 // Hash the IEEE 754 bits in grid order. Byte order does not affect the result.
 static std::uint64_t field_hash(const std::vector<double>& field) {
     std::uint64_t hash = 0xcbf29ce484222325ULL;

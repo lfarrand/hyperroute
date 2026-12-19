@@ -18,7 +18,7 @@ tests\kr_tests.exe "[accuracy][item96]" -s -r compact --rng-seed 96
 tests\kr_tests.exe "[thermal_dc],[placer],[region_infer],[thermal_placement],[place_route_loop]" -r compact --rng-seed 96
 ```
 
-The four accuracy tests passed 72 assertions. The wider set passed 2670 assertions in 62 tests.
+At `0a0ad4b3`, the four accuracy tests passed 72 assertions. The wider set passed 2670 assertions in 62 tests.
 The three field hashes also passed with Clang 23.1.7 on Windows.
 Clang compiled `src/thermal_dc.cpp` at `-O1` with contraction off and LLVM coverage on.
 The other objects came from the MSVC build.
@@ -185,3 +185,25 @@ with 1,510 assertions. The motor case passed 333 assertions. Clang 23.1.7 measur
 106 of 106 lines in the helper and 42 of 42 in the probe. Coverage.py measured
 70 of 75 statements in the scoring script. The instrumented replay gave the same
 text as the MSVC replay. These checks exclude live routing and speed measurements.
+
+## Integration check on 19 December 2026
+
+The review used item 96 at `1a811032` and main at `45cd6f56`.
+On a 1537 µm square with six cells on each axis, the last cell extended past the edge
+by one rounding step. A heater that only touched the edge supplied its full load.
+The new test failed for both the right edge and the top edge before the correction.
+
+Adjacent cells now use the same boundary. The last cell ends at the specified board edge.
+The solver and the part report use the same overlap calculation.
+The solver rejects a positive load with zero overlap. With 1 µm² inside the corner, the cell
+receives the full 1 mW. The input and output both equal 1 mW.
+
+A separate Windows executable linked the thermal DC and region tests without a router.
+MSVC passed 1932 assertions in 28 cases. The five accuracy cases passed 79 assertions.
+With Clang 23.1.7 on the solver, all 19 thermal DC cases passed. The three field hashes
+matched. LLVM recorded a hit on all 69 changed executable solver lines relative to
+`45cd6f56`. This count covers the solver only.
+
+The offline motor replay matched [the recorded text](motor-results.txt) on both splits.
+The 21 verification files gave no evidence about a second motor design.
+The checks used no physical measurements. Platform checks and exclusive profiles remain open.

@@ -114,6 +114,18 @@ struct GridSpec {
         };
     }
 
+    // Adjacent cells share a boundary. Use the exact domain edge for the last
+    // cell so rounding cannot give an external heater a positive overlap.
+    double footprint_overlap_um2(int ix, int iy, const Box& box) const {
+        const double x0 = domain_um.x0 + ix * dx_um;
+        const double y0 = domain_um.y0 + iy * dy_um;
+        const double x1 = ix + 1 == nx ? domain_um.x1 : domain_um.x0 + (ix + 1) * dx_um;
+        const double y1 = iy + 1 == ny ? domain_um.y1 : domain_um.y0 + (iy + 1) * dy_um;
+        const double ox = std::min(x1, box.x1) - std::max(x0, box.x0);
+        const double oy = std::min(y1, box.y1) - std::max(y0, box.y0);
+        return ox > 0.0 && oy > 0.0 ? ox * oy : 0.0;
+    }
+
     int clamp_ix(double x_um) const {
         const int ix = static_cast<int>(std::floor((x_um - domain_um.x0) / dx_um));
         return std::clamp(ix, 0, nx - 1);
@@ -1802,16 +1814,11 @@ bool build_thermal_system(
         double area = 0.0;
         for (int iy = 0; iy < ny; ++iy) {
             for (int ix = 0; ix < nx; ++ix) {
-                const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
-                const double cx1 = cx0 + grid.dx_um;
-                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
-                const double cy1 = cy0 + grid.dy_um;
-                const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
-                const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0 &&
+                const double overlap = grid.footprint_overlap_um2(ix, iy, box);
+                if (overlap > 0.0 &&
                     (out.in_board.empty() || out.in_board[grid.cell_index(0, ix, iy)])) {
-                    cells.emplace_back(grid.cell_index(hs.layer, ix, iy), ox * oy);
-                    area += ox * oy;
+                    cells.emplace_back(grid.cell_index(hs.layer, ix, iy), overlap);
+                    area += overlap;
                 }
             }
         }
@@ -2966,13 +2973,7 @@ ThermalDcReport solve_coupled_thermal_dc(
         int count = 0;
         for (int iy = 0; iy < grid.ny; ++iy) {
             for (int ix = 0; ix < grid.nx; ++ix) {
-                const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
-                const double cx1 = cx0 + grid.dx_um;
-                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
-                const double cy1 = cy0 + grid.dy_um;
-                const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
-                const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0 &&
+                if (grid.footprint_overlap_um2(ix, iy, hs.footprint_um) > 0.0 &&
                     (last_th.in_board.empty() || last_th.in_board[grid.cell_index(0, ix, iy)])) {
                     const double tc = last_th.temp_at(hs.layer, ix, iy);
                     t_sum += tc;
