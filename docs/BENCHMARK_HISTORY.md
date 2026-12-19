@@ -865,7 +865,7 @@ Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-2
 | watchy | 178/192 | 92.7 | = | 1.0 | -0.1 | 73 | 688.1 | 0 |
 | **total** | **3940/4688** | 84.0 | | 271.9 | | | | 0 |
 
-| board | clearance disagreements | equal measurements | unresolved groups | DRC at limit |
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
 |---|---|---|---|---|
 | cap_chain | unavailable | | | |
 | esp_prog | unavailable | | | |
@@ -4333,7 +4333,7 @@ KiCad counted 2,805 of 2,835 connections with no new DRC violations or class wid
 | video | 1434/1458 | 98.4 | = | 92.6 | -19.2 | 927 | 33487.2 | 0 |
 | **total** | **2805/2835** (40 off-board) | 98.9 | | 136.7 | | | | 0 |
 
-| board | clearance disagreements | equal measurements | unresolved groups | DRC at limit |
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
 |---|---|---|---|---|
 | ecc83-pp | unavailable | | | |
 | complex_hierarchy | unavailable | | | |

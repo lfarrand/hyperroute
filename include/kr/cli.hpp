@@ -14,6 +14,14 @@ constexpr int kExitPartial = 2;    // outputs written, some connections unrouted
 constexpr int kExitDrcFailed = 3;  // outputs written, audit / DRC check failed
 constexpr int kExitUsage = 64;     // bad command line
 
+struct Board;
+struct Violation;
+
+namespace detail {
+// The offline checker fixture uses the same report format as the CLI.
+std::string violations_json(const Board& board, const std::vector<Violation>& violations);
+}  // namespace detail
+
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err);
 
 }  // namespace kr

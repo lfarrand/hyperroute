@@ -1434,8 +1434,8 @@ DRC_TYPE_CAP = 199
 
 
 def _copper_key(items, layer):
-    # KiCad gives item positions to four decimal places in mm. SES import assigns new UUIDs.
-    return layer, tuple(sorted((plain_net_name(net), round(x, 4), round(y, 4)) for net, x, y in items))
+    # KiCad reports positions in mm to 1 nm. The gap text has less precision.
+    return layer, tuple(sorted((plain_net_name(net), round(x, 6), round(y, 6)) for net, x, y in items))
 
 
 def _kicad_key(error):
@@ -1445,7 +1445,7 @@ def _kicad_key(error):
         text = item.get("description", "")
         net = _ITEM_NET.search(text)
         pos = item.get("pos") or {}
-        if not net or "x" not in pos or "y" not in pos:
+        if not net or pos.get("x") is None or pos.get("y") is None:
             return None
         items.append((net[1], pos["x"], pos["y"]))
         layer = re.search(r" on ([^, ]+\.Cu)(?:,|$)", text)
@@ -1468,7 +1468,8 @@ def compare_clearances(report, routed, baseline):
         gap = finding.get("clearance")
         if gap is None:
             continue
-        if gap.get("other_x_mm") is None or gap.get("other_y_mm") is None:
+        if (finding.get("x_mm") is None or finding.get("y_mm") is None
+                or gap.get("other_x_mm") is None or gap.get("other_y_mm") is None):
             result["uncompared"].append({"reason": "unknown_items", "verifier": finding})
             continue
         # The DSN Y axis points up. KiCad reports Y down.
@@ -1513,7 +1514,8 @@ def compare_clearances(report, routed, baseline):
             else:
                 # KiCad rounds the actual gap to 0.0001 mm. Allow half of that last digit.
                 delta = abs(Decimal(str(v)) - Decimal(str(k)))
-                if delta > Decimal("0.05"):
+                # Discard floating-point noise from coordinate subtraction at the limit.
+                if round(delta, 9) > Decimal("0.05"):
                     result["disagreements"].append(dict(entry, reason="distance", delta_um=float(delta)))
                 else:
                     result["matched"] += 1

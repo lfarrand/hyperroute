@@ -453,7 +453,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **98.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds an optional cost for inner layers with at least 80% pour cover. All 29 standard sessions match the reference. The separate tests with pours found a new open on `/X_IRQ` and different power net counts. The [records](bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md) are filed. Investigate both differences after refill.
   - **105 (Copperhead microboards).** All three routing cases passed. The [verifier results](bench/sweeps/2026-12-17_item105-copperhead/README.md) show which checks still differ.
-  - **108.** The arc test gives one 5 µm difference. Check the first new records for both suites.
+  - **108.** The measured segment gaps agree within tolerance. The 5 µm arc difference uses a
+    synthetic verifier input. Check the first new records for both suites.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Use the ledger and item 127's pad-access tests to choose the next cause.
 - **Open (82 plan items, `20, 92, 93, 95, 102–104, 106–107, 109–171, 174–183`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.

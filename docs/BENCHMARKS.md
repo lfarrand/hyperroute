@@ -160,11 +160,14 @@ Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-c
 
 **Clearance checks (item 108).** The round trip compares the final verifier findings with new
 KiCad clearance errors. It removes baseline errors by type and item ID, one occurrence at a time.
-It matches the two items by net, position and copper layer. The order of the items can change.
+It matches the two items by net, position to 1 nm and copper layer. The order of the items can change.
+If two tracks start at the same position, the comparison can have more than one possible pair.
 The verifier uses DSN coordinates. KiCad uses the opposite Y direction.
 
 The JSON field `checker_comparison` keeps the items and measured distances in µm.
-A difference above 0.05 µm exceeds half the last digit in the KiCad report.
+The comparison rounds the absolute difference to nine decimal places in µm to remove floating-point
+noise. A difference above 0.05 µm exceeds half the last digit in the KiCad report.
+The history counts pairs within this tolerance even if the measured values differ.
 A finding from only one checker also counts as a disagreement. The other distance is `null`.
 If the pair is ambiguous, a distance is missing from a matched pair, or the DRC limit prevents
 a decision, inspect `uncompared`. The disagreement count excludes these groups.

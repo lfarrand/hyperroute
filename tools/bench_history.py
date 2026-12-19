@@ -247,7 +247,7 @@ def checker_table(rows, boards, synthetic=False, *, latest=False):
     """Only rows from a run with verifier and KiCad results can have a count."""
     if not latest and not any("checker_comparison" in r for r in rows):
         return []
-    out = ["| board | clearance disagreements | equal measurements | unresolved groups | DRC at limit |",
+    out = ["| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |",
            "|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
         board = corpus.board_label(SHORT.get(r["board"], r["board"]), synthetic)

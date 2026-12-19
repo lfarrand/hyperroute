@@ -238,22 +238,85 @@ class CheckerComparison(unittest.TestCase):
                                      {"clearances": errors, "violation_types": counts or {}},
                                      {"signatures": list(baseline)})
 
-    def test_live_arc_report(self):
-        if not shutil.which("kicad-cli"):
-            self.skipTest("kicad-cli is unavailable")
+    def check_board(self, copper, *, measure=False, all_errors=False):
+        fixture = os.environ.get("KR_VERIFY_FIXTURE")
+        if not shutil.which("kicad-cli") or (measure and not fixture):
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("The clearance check needs kicad-cli and KR_VERIFY_FIXTURE")
+            self.skipTest("The clearance check needs kicad-cli and, for segments, KR_VERIFY_FIXTURE")
         with tempfile.TemporaryDirectory() as d:
-            board = os.path.join(d, "arc.kicad_pcb")
+            board = os.path.join(d, "clearance.kicad_pcb")
             with open(board, "w", encoding="utf-8") as f:
-                f.write("""(kicad_pcb (version 20241229) (generator "pcbnew")
+                f.write(f"""(kicad_pcb (version 20241229) (generator "pcbnew")
  (general (thickness 1.6))
  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
  (setup (pad_to_mask_clearance 0))
  (net 0 "") (net 1 "A") (net 2 "B")
  (gr_rect (start 5 5) (end 25 25) (stroke (width 0.1) (type default)) (fill no) (layer "Edge.Cuts"))
- (arc (start 10 15) (mid 15 10) (end 20 15) (width 0.25) (layer "F.Cu") (net 1) (uuid "38620d67-90e4-44d6-9cde-3bf218663852"))
- (segment (start 10 9.60) (end 20 9.60) (width 0.25) (layer "F.Cu") (net 2) (uuid "28a1d5f3-d091-4e09-b844-df58d0c51952"))
+ {copper}
 )""")
-            routed = kr.drc(board)
+            report = None
+            if measure:
+                proc = kr.run_hidden([fixture, board], capture_output=True, check=True, text=True)
+                report = json.loads(proc.stdout)
+            return report, kr.drc(board, all_track_errors=all_errors)
+
+    def test_measured_segments(self):
+        # Move one start by 40 nm, then put it at the junction. Both checkers read the same file.
+        a = '(segment (start 10 10) (end 20 10) (width 0.25) (layer "F.Cu") (net 1))'
+        b = '(segment (start 10 10.4) (end 20 10.4) (width 0.25) (layer "F.Cu") (net 2))'
+        for y in ("10.00004", "10"):
+            with self.subTest(start=y):
+                other = f'(segment (start 10 {y}) (end 17 8) (width 0.25) (layer "F.Cu") (net 1))'
+                # The default DRC can stop after the first error on the common track.
+                report, drc = self.check_board("\n".join([a, b, other]), measure=True, all_errors=True)
+                findings = report["verifier_violations"]
+                self.assertEqual(len(findings), 2)
+                self.assertEqual(len(drc["clearances"]), 2)
+                c = kr.compare_clearances(report, drc, {"signatures": []})
+                self.assertEqual(c["disagreements"], [])
+                if y == "10":
+                    self.assertEqual(c["matched"], 0)
+                    self.assertEqual([u["reason"] for u in c["uncompared"]], ["ambiguous_items"])
+                else:
+                    gaps = sorted(f["clearance"]["actual_um"] for f in findings)
+                    self.assertAlmostEqual(gaps[0], 149.96)
+                    self.assertAlmostEqual(gaps[1], 150)
+                    self.assertEqual(c["matched"], 2)
+                    self.assertEqual(c["uncompared"], [])
+                    table = bh.checker_table([dict(board="segments", checker_comparison=c)], ["segments"])
+                    self.assertIn("| within tolerance |", table[0])
+                    self.assertIn("| segments | 0 | 2 | 0 | no |", table)
+                    for error in drc["clearances"]:
+                        self.assertIn("actual 0.1500 mm", error["description"])
+
+    def test_measured_rounding_limit_and_one_sided_finding(self):
+        for y, expected in (("10.4001", 150.05), ("10.45055", 200.5)):
+            with self.subTest(gap=expected):
+                report, drc = self.check_board(f"""
+ (segment (start 10 10.00005) (end 20 10.00005) (width 0.25) (layer "F.Cu") (net 1))
+ (segment (start 10 {y}) (end 20 {y}) (width 0.25) (layer "F.Cu") (net 2))""", measure=True)
+                finding, = report["verifier_violations"]
+                self.assertAlmostEqual(finding["clearance"]["actual_um"], expected)
+                c = kr.compare_clearances(report, drc, {"signatures": []})
+                self.assertEqual(c["uncompared"], [])
+                if expected == 150.05:
+                    self.assertEqual(c["matched"], 1)
+                    self.assertEqual(c["disagreements"], [])
+                else:
+                    # The verifier includes the routed margin. A KiCad pass gives no gap.
+                    self.assertEqual(drc["clearances"], [])
+                    event, = c["disagreements"]
+                    self.assertEqual(event["reason"], "verifier_only")
+                    self.assertAlmostEqual(event["verifier_um"], 200.5)
+                    self.assertIsNone(event["kicad_um"])
+                    saved = bh.condense(bench_row("segments", 0, 0, 0, checker_comparison=c))
+                    self.assertEqual(saved["checker_comparison"]["disagreements"], [event])
+                    self.assertIn("| segments | 1 | 0 | 0 | no |", bh.checker_table([saved], ["segments"]))
+
+    def test_arc_with_synthetic_verifier_input(self):
+        _, routed = self.check_board("""(arc (start 10 15) (mid 15 10) (end 20 15) (width 0.25) (layer "F.Cu") (net 1) (uuid "38620d67-90e4-44d6-9cde-3bf218663852"))
+ (segment (start 10 9.60) (end 20 9.60) (width 0.25) (layer "F.Cu") (net 2) (uuid "28a1d5f3-d091-4e09-b844-df58d0c51952"))""")
         c = kr.compare_clearances({"verifier_violations": [self.finding]}, routed, {"signatures": []})
         self.assertEqual(len(c["disagreements"]), 1)
         event = c["disagreements"][0]
@@ -300,6 +363,32 @@ class CheckerComparison(unittest.TestCase):
         self.assertIn("| arc | 0 | 0 | 0 | no |",
                       bh.checker_table([dict(board="arc", checker_comparison=clean)], ["arc"]))
 
+    def test_gap_tolerance_includes_both_limits(self):
+        for gap in (149.95, 150.05, 149.949, 150.051):
+            with self.subTest(gap=gap):
+                self.finding["clearance"]["actual_um"] = gap
+                c = self.compare([self.finding], [self.error])
+                if 149.95 <= gap <= 150.05:
+                    self.assertEqual(c["matched"], 1)
+                    self.assertEqual(c["disagreements"], [])
+                else:
+                    self.assertEqual(c["matched"], 0)
+                    self.assertEqual([e["delta_um"] for e in c["disagreements"]], [0.051])
+
+    def test_incomplete_measurements_and_positions(self):
+        del self.finding["clearance"]["actual_um"]
+        c = self.compare([self.finding], [self.error])
+        self.assertEqual(c["disagreements"], [])
+        self.assertEqual([u["reason"] for u in c["uncompared"]], ["missing_distance"])
+        self.assertIsNone(c["uncompared"][0]["verifier_um"])
+        self.assertEqual(c["uncompared"][0]["kicad_um"], 150)
+        for source, key in ((self.finding, "y_mm"), (self.arc["pos"], "x")):
+            with self.subTest(key=key), mock.patch.dict(source, {key: None}):
+                c = self.compare([self.finding], [self.error])
+                self.assertEqual(c["matched"], 0)
+                self.assertEqual(c["disagreements"], [])
+                self.assertEqual([u["reason"] for u in c["uncompared"]], ["unknown_items"] * 2)
+
     def test_only_new_errors_count_and_zero_is_a_measurement(self):
         self.error["description"] = "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)"
         signature = kr.violation_signature(self.error)
@@ -311,7 +400,7 @@ class CheckerComparison(unittest.TestCase):
         self.assertEqual(self.compare([self.finding], [self.error])["matched"], 1)
 
     def test_layer_and_position_identify_distinct_pairs_on_the_same_nets(self):
-        for change in ({"layer": "B.Cu"}, {"other_x_mm": 11}):
+        for change in ({"layer": "B.Cu"}, {"other_x_mm": 10.000001}):
             self.finding["clearance"].update(change)
             c = self.compare([self.finding], [self.error])
             self.assertEqual([e["reason"] for e in c["disagreements"]], ["verifier_only", "kicad_only"])

@@ -8565,7 +8565,12 @@ The DSN pad shapes pass the same verifier with the imported copper.
 **19 December 2026.** The CLI gives both item positions and the gap for each final copper clearance finding.
 The round trip compares these findings with new KiCad clearance errors. The history keeps the evidence
 and gives the count for each board. The synthetic arc test uses a 155 µm verifier input and a 150 µm
-KiCad 10.0.9 measurement. It gives one disagreement. Equal measurements give none.
+KiCad 10.0.9 measurement. It gives one disagreement. The verifier did not measure the arc.
+
+The offline segment test gives the same board to `verify_routes()` and KiCad 10.0.9. The verifier
+measured 149.96 µm and 150 µm. KiCad reported 150 µm for each pair. The comparison now keeps
+the 40 nm offset between track starts. A common start gives one unresolved group. A difference
+of 0.05 µm is within tolerance. At a gap of 200.5 µm only the verifier reported an error.
 
 **Still open.** Check the first new records for both benchmark suites. Inspect each unresolved pair.
 The checkers report failures only. A pass gives no measured distance. Keep the missing value as `null`.
