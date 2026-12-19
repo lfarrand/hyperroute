@@ -1134,7 +1134,7 @@ item's work can be done on a cloud machine.
 | 113 | Harness self-test with empty, designer and offline rescore modes | CI, VM | connectivity_score, paired_bench, Python tests | | open |
 | 114 | Input-order DSN permutation variance test | VM, PC | determinism, bench sweeps | | open |
 | 115 | Copperhead parity gaps on existing placement, plane, audit, plan and corpus modules | CI, VM, PC | part_data, placer, region_infer, placement_eval, dru_rules, power_planes, board_audit, audit_report, routing_plan, cli | 43, 46, 47, 61, 67, 68, 71, 72, 93 | open |
-| 116 | Audit of foreign copper in power pours (`PourIntrusion`) | CI, VM | board_audit, audit_report, tests | 68, 71 | open |
+| 116 | Audit of foreign copper in power pours (`PourIntrusion`) | CI, VM | board_audit, audit_report, tests | 68, 71 | in progress |
 | 117 | Named DC load cases (`--dc-cases`) and linear-density current map | VM, PC | thermal_dc, CLI, visual_report, tests | 45 | open |
 | 118 | Checked width repair of kept copper without rerouting (`--widen-kept`) | VM, PC | router_cleanup, current_sizing, verify, tests | 17, 71 | open |
 | 119 | Coordinate point query for blockers and legal via sites (`--query-point`, `--query-via-sites`) | CI | CLI, router_grid, obstacles, tests | | open |
@@ -8691,7 +8691,13 @@ coverage, and `check_options.py` parity for every new CLI switch.
 
 ### 116. Audit of foreign copper in power pours (`PourIntrusion`)
 
-**Status:** open
+**Status:** in progress
+
+**19 December 2026.** The read-only audit counts foreign copper on each power zone layer.
+The [saved board checks](../bench/sweeps/2026-12-19_item116-pour-intrusion/README.md) cover the eight demos and 21 KRT inputs.
+The [user guide](USER_GUIDE.md#check-foreign-copper-in-a-power-pour) explains the cut flag
+and the DC comparison. The default session comparison and the one-thread and many-thread
+check remain open. This task did not run the router.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Item 98, which this section says reports pour cover, is open: that report does not exist yet.
 

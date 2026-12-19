@@ -301,6 +301,8 @@ Read **Net bounds** in `audit.html` or each entry of `net_bounds` in `audit.json
 A 20 mm track 0.2 mm wide meets both limits. The board can still be incomplete.
 Net checks have their own results and leave the overall verdict and exit code
 unchanged. Use `--audit-board` alone with `--pcb-in` for a read-only review.
+Use `--audit-json` or `--report-html` to see foreign copper in each power pour. Supply
+`--net-current` or `--currents-file` to compare minimum copper sections. See docs/USER_GUIDE.md.
 Inspect the last command's proposed stub removal and teardrops on the new board.
 
 ## Command-line reference

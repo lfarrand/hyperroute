@@ -626,6 +626,42 @@ This strips a copy of the board, routes it, imports the result and runs `kicad-c
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
 
+### Check foreign copper in a power pour
+
+Run a read-only audit on the saved board. Add `--net-current VCC:2A` if you know the
+current on a net with two pads.
+
+```bash
+hyperroute --pcb-in stage.kicad_pcb --audit-json audit.json --report-html audit.html
+```
+
+Read `hygiene.pours` in the JSON file or **Power pours** in the HTML report.
+The check includes power and ground names, layers of type power and nets with a
+declared current. Each row gives the zone index (from zero), net and copper layer.
+The check uses the outline and its cutouts. A saved fill can already have a gap around a track.
+
+- Count each foreign track, arc or via once per zone layer where its copper enters the outline.
+  A clearance gap alone does not count. A via can cross more than one layer.
+- `length_inside_um` is the total length of track and arc centre lines inside the zone.
+  A via or a track edge alone adds no length.
+- `cut` means a centre line crosses from boundary to boundary. Check the return path.
+  The flag alone does not prove that the net is open.
+
+For a net with more than two pads, supply the source and load in `--currents-file`.
+For example, use this file for a 2 A path from J1 pad 1 to U1 pad 3.
+
+```json
+{"connections":[{"net":"VCC","current_a":2,"from":"J1-1","to":"U1-3"}]}
+```
+
+Each `cross_sections` entry gives the minimum copper section in mm² for that path.
+The DC solver uses the same grid and the same zone outline for both cases. It keeps
+the other fills and parallel paths. It subtracts foreign copper from that zone layer
+in the second case. The model uses arc chords for this step. It excludes clearance
+gaps and does not simulate a KiCad refill. Use these numbers as estimates.
+Zero means the grid has no connected path. If a value is null, read `error`.
+An empty list means no current was specified for that net.
+
 ### Check limits for a net
 
 Supply a UTF-8 JSON file with `--net-bounds`. Use `--pcb-in` for the native board.

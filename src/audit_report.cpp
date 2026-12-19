@@ -17,6 +17,7 @@
 #include "kr/cli.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/geometry.hpp"
+#include "kr/thermal_dc.hpp"
 
 namespace kr {
 
@@ -2395,7 +2396,11 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
           << "</p>\n";
     }
     if (!res.board_audit.hygiene.pours.empty()) {
-        o << "<h3>Power pours</h3><table><thead><tr><th>Zone</th><th>Net</th><th>Layer</th>"
+        o << "<h3>Power pours</h3>";
+        const auto& pours = res.board_audit.hygiene.pours;
+        if (std::any_of(pours.begin(), pours.end(), [](const auto& row) { return !row.cross_sections.empty(); }))
+            o << "<p>DC sections: " << html_escape(kThermalDcDisclaimer) << "</p>";
+        o << "<table><thead><tr><th>Zone</th><th>Net</th><th>Layer</th>"
           << "<th>Intrusions</th><th>Length inside (mm)</th><th>Cut</th><th>Foreign nets</th>"
           << "<th>Minimum section without / with foreign copper (mm&sup2;)</th></tr></thead><tbody>\n";
         for (const auto& row : res.board_audit.hygiene.pours) {

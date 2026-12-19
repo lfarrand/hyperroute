@@ -2521,12 +2521,14 @@ TEST_CASE("board_audit: clip concave pours, cutouts, tangencies and edge overlap
     CHECK(cutout.pours[0].length_inside_um == Approx(4000));
     CHECK(cutout.pours[0].offending_nets == std::vector<std::string>{"EDGE", "SIG"});
     CHECK(cutout.pours[0].intrusions == 2);
+    CHECK(cutout.findings.at(1).pos_um.x >= 0);
+    CHECK(cutout.findings.at(1).pos_um.x <= 10000);
 }
 
 TEST_CASE("board_audit: one arc has one finding and its circular length",
           "[board_audit][pour_intrusion]") {
     MiniPcbBuilder bb;
-    bb.add_rect_zone("F.Cu", "GND", -1, -3, 1, 0);
+    bb.add_rect_zone("F.Cu", "/power/VIN", -1, -3, 1, 0);
     bb.add_rect_zone("B.Cu", "GND", -1, -3, 1, 0);
     bb.add_rect_zone("F.Cu", "SIG", -1, -3, 1, 0);
     bb.add_rect_zone("F.Cu", "GND", -1, -3, 1, 0);
@@ -2582,9 +2584,24 @@ TEST_CASE("board_audit: compare min-cut on the same outline with and without for
     CHECK_THAT(json, ContainsSubstring("\"pour_intrusions\":1"));
     CHECK_THAT(json, ContainsSubstring("\"with_foreign_mm2\":0"));
     CHECK_THAT(json, ContainsSubstring("\"cut\":true"));
-    CHECK_THAT(format_board_audit_json(result.board_audit), ContainsSubstring("\"pours\":[{"));
+    CHECK_THAT(format_board_audit_json(result.board_audit), ContainsSubstring("\"pours\": [{"));
     CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("A&amp;B"));
+    CHECK_THAT(json, ContainsSubstring("simulation, not validated against a measurement"));
+    CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("simulation, not validated against a measurement"));
     CHECK(json == format_unified_audit_json(result));
+
+    // Same-net copper must still provide a parallel path around the cut.
+    auto bridged = pcb;
+    KiCadArc bridge;
+    bridge.net_name = "BUS";
+    bridge.layer = "F.Cu";
+    bridge.width_um = 500;
+    bridge.start_um = {1000, 2000};
+    bridge.mid_um = {5000, -2500};
+    bridge.end_um = {9000, 2000};
+    bridged.arcs.push_back(bridge);
+    const auto bypass = audit_pour_intrusions(bridged, options);
+    CHECK(bypass.pours.at(0).cross_sections.at(0).with_foreign_mm2.value_or(0) > 0);
 
     bb.add_smd_pad_fp("J3", 9, 3.5, 1, 0.5, "F.Cu", "BUS");
     const auto multi = read_kicad_pcb(bb.build());
@@ -2596,4 +2613,48 @@ TEST_CASE("board_audit: compare min-cut on the same outline with and without for
     c.to_pin = "J2-1";
     const auto specified = audit_pour_intrusions(multi, options);
     CHECK(specified.pours.at(0).cross_sections.at(0).with_foreign_mm2 == 0);
+}
+
+TEST_CASE("board_audit: narrow crossings, partial entries and pad rims use copper geometry",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("F.Cu", "VCC", 1, 1, 1.01, 7);
+    bb.add_seg(-20, -20, 10, 10, 0.05, "F.Cu", "DIAG");
+    bb.add_seg(1.005, 3, 5, 3, 0.05, "F.Cu", "PART");
+    bb.add_via(1.30, 5, 0.6, 0.3, "F.Cu", "B.Cu", "RIM");
+    bb.add_via(1.31, 5, 0.6, 0.3, "F.Cu", "B.Cu", "TANGENT");
+    auto pcb = read_kicad_pcb(bb.build());
+    const auto report = audit_pour_intrusions(pcb);
+    REQUIRE(report.pours.size() == 1);
+    const auto& row = report.pours.front();
+    CHECK(row.intrusions == 3);
+    CHECK(row.offending_nets == std::vector<std::string>{"DIAG", "PART", "RIM"});
+    CHECK(row.length_inside_um == Approx(10 * std::sqrt(2.0) + 5));
+    CHECK(row.cut);
+    pcb.segments.erase(pcb.segments.begin());
+    const auto partial = audit_pour_intrusions(pcb);
+    CHECK_FALSE(partial.pours.front().cut);
+    CHECK(partial.pours.front().length_inside_um == Approx(5));
+}
+
+TEST_CASE("board_audit: a via can reduce the section without a centre line cut",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("F.Cu", "VCC", 0, 0, 10, 2);
+    bb.add_smd_pad_fp("J1", 1, 1, 1, 2, "F.Cu", "VCC");
+    bb.add_smd_pad_fp("J2", 9, 1, 1, 2, "F.Cu", "VCC");
+    bb.add_via(5, 1, 1.5, 0.3, "F.Cu", "B.Cu", "SIG");
+    HygieneAuditOptions opt;
+    auto& current = opt.net_currents.emplace_back();
+    current.net = "VCC";
+    current.current_a = 1;
+    const auto result = audit_pour_intrusions(read_kicad_pcb(bb.build()), opt);
+    const auto& row = result.pours.at(0);
+    CHECK_FALSE(row.cut);
+    CHECK(row.intrusions == 1);
+    const auto& section = row.cross_sections.at(0);
+    REQUIRE(section.with_foreign_mm2.has_value());
+    REQUIRE(section.without_foreign_mm2.has_value());
+    CHECK(*section.with_foreign_mm2 > 0);
+    CHECK(*section.with_foreign_mm2 < *section.without_foreign_mm2);
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board_audit.hpp"
+#include "kr/bus_guidance.hpp"
 #include "kr/thermal_dc.hpp"
 
 #include <algorithm>
@@ -2965,17 +2966,33 @@ struct PourHit {
 
 std::optional<PourHit> clip_track(const KiCadSegment& seg, const KiCadArc* arc, const Shape& zone) {
     const Vec2 a = seg.start_um, b = seg.end_um, d = b - a;
+    if (arc && cross(arc->mid_um - a, d) == 0) arc = nullptr;
+    if (!arc && dot(d, d) == 0) {
+        if (dist_point_shape(a, zone) + kZeroGap < seg.width_um / 2) return PourHit{a};
+        return std::nullopt;
+    }
     const double length = arc ? arc->length_um() : norm(d);
     const auto point = [&](double t) { return arc ? arc->point_at(t) : a + d * t; };
     std::vector<double> ts{0, 1};
     double gap = std::numeric_limits<double>::infinity();
+    Vec2 nearest = a;
     auto edges = [&](const std::vector<Vec2>& ring) {
         Vec2 u = ring.back();
         for (Vec2 v : ring) {
             if (arc) {
                 gap = std::min(gap, arc->edge_intersections(u, v, ts));
             } else {
-                gap = std::min(gap, dist_segment_segment(a, b, u, v));
+                const double distance = dist_segment_segment(a, b, u, v);
+                if (distance < gap && distance + kZeroGap < seg.width_um / 2 && length > 0) {
+                    // For a rim-only hit, place the marker at the nearest part of the track.
+                    gap = distance;
+                    if (dist_point_segment(a, u, v) <= gap + kZeroGap) nearest = a;
+                    else if (dist_point_segment(b, u, v) <= gap + kZeroGap) nearest = b;
+                    else {
+                        const Vec2 pt = dist_point_segment(u, a, b) <= gap + kZeroGap ? u : v;
+                        nearest = point(std::clamp(dot(pt - a, d) / dot(d, d), 0.0, 1.0));
+                    }
+                }
                 const double det = cross(d, v - u);
                 if (det != 0) {
                     const double t = cross(u - a, v - u) / det;
@@ -2997,7 +3014,7 @@ std::optional<PourHit> clip_track(const KiCadSegment& seg, const KiCadArc* arc, 
             if (dist_point_polyline_closed(pt, hole.pts) <= kZeroGap) return true;
         return false;
     };
-    PourHit hit{a};
+    PourHit hit{nearest};
     for (std::size_t i = 1; i < ts.size(); ++i) {
         const double lo = ts[i - 1], hi = ts[i];
         if ((hi - lo) * length <= kZeroGap) continue;
@@ -3008,7 +3025,7 @@ std::optional<PourHit> clip_track(const KiCadSegment& seg, const KiCadArc* arc, 
         if (on_edge(point(lo)) && on_edge(point(hi))) hit.cut = true;
     }
     // A track edge can enter the zone while its centre line stays outside.
-    if (hit.length > 0 || gap + kZeroGap < seg.width_um / 2 || (length == 0 && point_in_shape(a, zone)))
+    if (hit.length > 0 || gap + kZeroGap < seg.width_um / 2)
         return hit;
     return std::nullopt;
 }
@@ -3022,6 +3039,17 @@ void compare_pour_sections(const KiCadPcb& pcb, const Shape& zone, const std::ve
     const auto& layers = board.stackup.layer_names;
     const auto layer = std::find(layers.begin(), layers.end(), row.layer);
     const int index = static_cast<int>(layer - layers.begin());
+    // The DC adapter imports straight tracks. Include the parallel paths through native arcs.
+    for (const auto& arc : pcb.arcs) {
+        if (arc.net_name != row.net) continue;
+        const auto it = std::find(layers.begin(), layers.end(), arc.layer);
+        if (it == layers.end()) continue;
+        for (const auto& chord : arc.chords()) {
+            board.tracks.push_back({row.net, static_cast<int>(it - layers.begin()), chord.start_um,
+                                    chord.end_um, chord.width_um, arc.uuid});
+            board.domain_um.add(Shape::capsule(chord.start_um, chord.end_um, chord.width_um / 2).bbox());
+        }
+    }
     const auto& z = pcb.zones[row.zone_index];
     const std::string prefix = (z.uuid.empty() ? "zone_" + std::to_string(row.zone_index) : z.uuid) + "_";
     std::erase_if(board.pours, [&](const CopperPour& p) {
@@ -3075,7 +3103,9 @@ void compare_pour_sections(const KiCadPcb& pcb, const Shape& zone, const std::ve
 
 HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAuditOptions& options) {
     HygieneAuditReport report;
-    const auto refs = detect_reference_nets(pcb, {});
+    std::set<std::string> power_layers;
+    for (const auto& layer : pcb.layers)
+        if (layer.kind == KiCadLayerKind::Power) power_layers.insert(layer.canonical_name);
     const auto layers = pcb.copper_layer_names();
     for (std::size_t zi = 0; zi < pcb.zones.size(); ++zi) {
         const auto& z = pcb.zones[zi];
@@ -3083,7 +3113,9 @@ HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAudit
             continue;
         const bool current = std::any_of(options.net_currents.begin(), options.net_currents.end(),
             [&](const auto& c) { return c.net == z.net_name && c.current_a > 0; });
-        if (!current && !refs.contains(z.net_name)) continue;
+        const bool power = current || is_power_or_ground_net_name(z.net_name);
+        if (!power && std::none_of(z.layers.begin(), z.layers.end(),
+                                   [&](const auto& name) { return power_layers.contains(name); })) continue;
         Shape zone = Shape::polygon(z.outline_um);
         if (z.top_level_index > 0 && z.top_level_index < pcb.root.size()) {
             const auto& node = pcb.root.items[z.top_level_index];
@@ -3101,6 +3133,7 @@ HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAudit
         }
         const Box box = zone.bbox();
         for (const auto& layer : layers) {
+            if (!power && !power_layers.contains(layer)) continue;
             if (std::find(z.layers.begin(), z.layers.end(), layer) == z.layers.end()) continue;
             auto& row = report.pours.emplace_back();
             row.zone_index = zi;
@@ -4978,7 +5011,8 @@ std::string format_pour_audit_json(const std::vector<PourAudit>& pours) {
         for (std::size_t j = 0; j < p.cross_sections.size(); ++j) {
             const auto& c = p.cross_sections[j];
             if (j) o << ",";
-            o << "{\"from_pin\":" << json_escape(c.from_pin) << ",\"to_pin\":" << json_escape(c.to_pin)
+            o << "{\"disclaimer\":" << json_escape(kThermalDcDisclaimer)
+              << ",\"from_pin\":" << json_escape(c.from_pin) << ",\"to_pin\":" << json_escape(c.to_pin)
               << ",\"current_a\":" << json_num(c.current_a, 6)
               << ",\"without_foreign_mm2\":" << json_opt_num(c.without_foreign_mm2, 1, 9)
               << ",\"with_foreign_mm2\":" << json_opt_num(c.with_foreign_mm2, 1, 9)
