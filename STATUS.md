@@ -7,8 +7,8 @@ The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
 **19 December 2026.** [Item 163](https://github.com/lfarrand/hyperroute/pull/333) is in
-progress. Footprint fields supply operating watts. The live placement and KiCad checks
-and the combined item 117 case tests remain open.
+progress. The operating power checks passed before and after KiCad 10.0.9 saved the
+board. The live placement, routing and item 117 case checks remain open.
 
 **19 December 2026.** [Item 94](https://github.com/lfarrand/hyperroute/pull/278) adds
 negotiable escape lanes for fine-pitch BGAs and keeps each component's accepted lane

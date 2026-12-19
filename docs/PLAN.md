@@ -9492,8 +9492,20 @@ maximum, original fields and selected watts separate. A zero load remains a prob
 removes the device load and retains copper. The native thermal reader uses the pad bounds,
 or a 1 mm square at the origin of a footprint without copper pads.
 
+**2026-12-19.** On Windows, KiCad 10.0.9 read, saved and reloaded a temporary copy of the
+[seven-part board](../tests/fixtures/operating-power.kicad_pcb). The [Python test](../tests/python/test_operating_power.py)
+found the same fields and DNP flags by reference. KiCad changed the footprint order.
+The [standalone C++ test](../tests/test_operating_power.cpp) passed 219 assertions on
+each copy. Placement and the native thermal reader kept R1 at 0.5 W, R2 at 0 W, R3 at
+1.25 W, R6 at 0.375 W and R7 at 0.125 W. Both omitted R4 (no load) and R5 (DNP).
+The native reader kept both R5 pads. In placement, only R4 used the 5 W test rating.
+A caller set R1 to zero. A 3 W caller input did not add R5 to the heat sources.
+The current and region checks passed. The five earlier examples also kept their fields
+and DNP flags. Both copies of the conflicting example failed as expected. These checks
+cover file I/O and simulation inputs only.
+
 **Still required.** Run the placement CLI with one and four threads. Compare the sessions
-and heat budgets with the no-field baseline. Check the saved examples in KiCad 10.0.9.
+and heat budgets with the no-field baseline.
 Run the routing, determinism and DRC gates in the serial slot. When item 117 lands, connect
 its case reader to the resolver. At `82eadbea7` the case reader can create a new heat
 source from retained DNP pads. Check zero, inheritance, DNP and independent successive cases.
