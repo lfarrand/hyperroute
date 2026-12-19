@@ -96,6 +96,9 @@ TEST_CASE("cli: a point query measures the track gap on the selected layer", "[c
     CHECK(b.at("required_um").num_val == 210);
     CHECK(b.at("shortfall_um").num_val == 35);
     CHECK(point("A@2@5700,5000,F.Cu").out == hit.out);
+    const auto floor = query_json(cli({"--input", input, "--net-clearance-um", "B=300",
+                                       "--query-point", "A@2@5735,5000,F.Cu"}));
+    CHECK(floor.obj_val.at("blockers").arr_val.at(0).obj_val.at("shortfall_um").num_val == 100);
     for (auto spec : {"A@2@5700,5000,B.Cu", "A@2@5735,5000,F.Cu", "A@2@9000,5000,F.Cu"}) {
         const auto clear = query_json(point(spec)).obj_val;
         CHECK(clear.at("status").str_val == "legal");
@@ -184,6 +187,13 @@ TEST_CASE("cli: coordinate queries distinguish holes, keepouts and mask owners",
     CHECK(via("P@14000,3000,0").at("sites").arr_val.size() == 1);
     CHECK(via("P@-2000,3000,0").at("blockers").arr_val.at(0).obj_val.at("reason").str_val == "outside_outline");
     CHECK(via("N@9000,5000,100").at("sites").arr_val.size() == 5);
+    // All four axial sites at seven pitches belong to the disk.
+    auto disk = [&](std::string radius) {
+        const auto run = cli({"--input", input, "--grid-um", "0.1", "--query-via-sites", "N@9000,5000," + radius});
+        return query_json(run).obj_val.at("sites").arr_val.size();
+    };
+    CHECK(disk("0.7") == 149);
+    CHECK(disk("0.69999") == 145);
 }
 
 TEST_CASE("cli: reject invalid coordinate queries before any writes", "[cli][coordinate-query]") {

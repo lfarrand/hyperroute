@@ -5101,11 +5101,14 @@ namespace kr::detail {
 std::vector<Vec2> query_via_sites(const StaticChecker& checker, int net, const ViaPadstack& via,
                                   Vec2 centre, double radius, double pitch) {
     std::vector<Vec2> sites;
-    const int steps = static_cast<int>(std::ceil(radius / pitch));
-    const double limit = std::nextafter(radius * radius, std::numeric_limits<double>::infinity());
+    // Compare integer offsets in grid units. Allow for rounding of the two
+    // decimal inputs and their quotient, e.g. 0.7 / 0.1 just below seven.
+    const double span = radius / pitch;
+    const int steps = static_cast<int>(std::ceil(span));
+    const double limit = span * span * (1 + 8 * std::numeric_limits<double>::epsilon());
     for (int y = -steps; y <= steps; ++y) {
         for (int x = -steps; x <= steps; ++x) {
-            if ((x * x + y * y) * pitch * pitch > limit) continue;
+            if (x * x + y * y > limit) continue;
             const Vec2 p{centre.x + x * pitch, centre.y + y * pitch};
             if (checker.clear(net, -1, true, Shape::circle(p, via.diameter / 2), via.drill)) sites.push_back(p);
         }
