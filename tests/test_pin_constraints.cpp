@@ -208,6 +208,25 @@ TEST_CASE("Tee and star arms use the actual junction and the named hub", "[pin_o
     CHECK(parse_routing_plan_json(serialize_routing_plan_json(plan)).plan == plan);
 }
 
+TEST_CASE("A shared trunk cannot round a stub above its limit", "[pin_offline]") {
+    const auto board = bus_board(true);
+    auto plan = bus_plan();
+    auto& c = plan.pin_constraints.front();
+    c = {"CLK", "", "chain", {"S", "B", "A"}, "", 3.3, {}};
+    NetRoute copper;
+    // The trunk to the tap is 8.3 mm. (8.3 + 3.3) - 8.3 rounds above 3.3.
+    copper.wires = {{0, 250, {{2000, 5000}, {6000, 5000}, {6000, 4700}, {10000, 4700}}},
+                    {0, 250, {{10000, 4700}, {14000, 4700}, {14000, 5000}, {18000, 5000}}},
+                    {0, 250, {{10000, 4700}, {10000, 8000}}}};
+    const auto report = inspect(board, plan, copper);
+    REQUIRE(report.ok);
+    CHECK(report.pin_audits.at(0).stubs_mm.at(0).second == 3.3);
+    c.max_stub_mm = 3.299;
+    const auto shorter = inspect(board, plan, copper);
+    CHECK_FALSE(shorter.ok);
+    CHECK(shorter.pin_audits.at(0).violations.at(0) == "stub exceeds max_stub_mm at B-1");
+}
+
 TEST_CASE("The pin audit includes retained tracks and via barrels", "[pin_offline]") {
     auto board = bus_board(true);
     auto plan = bus_plan();

@@ -223,7 +223,7 @@ PinAudit audit_pins(const Board& written, const RouteResult& result, const PinCo
     const Node root = order.front();
     // Each pin pair must have one path. A loop makes the delay ambiguous.
     std::vector<Node> parent(graph.size(), graph.size()), depth(graph.size());
-    std::vector<Distance> distance(graph.size());
+    std::vector<Distance> to_parent(graph.size());
     std::vector<Node> queue{root};
     parent[root] = root;
     for (std::size_t i = 0; i < queue.size(); ++i) {
@@ -236,7 +236,7 @@ PinAudit audit_pins(const Board& written, const RouteResult& result, const PinCo
             }
             parent[b] = a;
             depth[b] = depth[a] + 1;
-            distance[b] = {distance[a].mm + edge.mm, distance[a].ps + edge.ps};
+            to_parent[b] = edge;
             queue.push_back(b);
         }
     }
@@ -253,8 +253,18 @@ PinAudit audit_pins(const Board& written, const RouteResult& result, const PinCo
         }
         return a;
     };
+    // Sum only the requested path. Subtracting two distances from the
+    // source can round a stub above its inclusive limit.
+    auto measure_arm = [&](Node pin, Node tap) {
+        Distance sum;
+        for (Node n = pin; n != tap; n = parent[n]) {
+            sum.mm += to_parent[n].mm;
+            sum.ps += to_parent[n].ps;
+        }
+        return sum;
+    };
     auto stub = [&](Node load, Node tap) {
-        const double mm = distance[load].mm - distance[tap].mm;
+        const double mm = measure_arm(load, tap).mm;
         audit.stubs_mm.emplace_back(name(load), mm);
         if (rule.max_stub_mm && mm > *rule.max_stub_mm)
             audit.violations.push_back("stub exceeds max_stub_mm at " + name(load));
@@ -285,7 +295,7 @@ PinAudit audit_pins(const Board& written, const RouteResult& result, const PinCo
         const auto [a, b] = pins.pairs[j];
         const auto& window = rule.delays[j];
         const auto tap = fork(a, b);
-        const double ps = (distance[a].ps - distance[tap].ps) + (distance[b].ps - distance[tap].ps);
+        const double ps = measure_arm(a, tap).ps + measure_arm(b, tap).ps;
         audit.delays.push_back({name(a), name(b), ps});
         if (ps < window.min_ps || ps > window.max_ps)
             audit.violations.push_back("delay outside window from " + name(a) + " to " + name(b));

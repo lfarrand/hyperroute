@@ -9113,6 +9113,13 @@ supplied copper and did not run the router. Run the `[pin_route]` cases in
 on the fixtures and compare unconstrained session bytes on all 29 boards against `345e8540`.
 These checks and the benchmark records remain open.
 
+**2026-12-19, saved copper.** The [offline replay](../tests/pin_copper_replay.md)
+checked four nets in three KiCad 10.0.9 demos. All 22 pin pairs and nine stubs
+agreed with an independent walk of the saved tracks and vias. The audit now sums
+each arm from the pin to the tap. This fixes a false failure at the inclusive
+11.76 mm stub limit on `interf_u` (`/PC-AEN`). Via lengths and FR4 delays are
+estimates. The live checks above remain open.
+
 **Why.** `src/length_match.cpp` matches the lengths of nets and groups, and one board-wide option chooses how every net's pins are joined (`PinOrder`: `prim`, `farthest` or `dsn`). No constraint says, for one net or class, in which order it visits its pins, how long a stub may be, or what delay is allowed from one pin to another; the source has no fly-by. [REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md) ranks these third: memory buses are routed to them. [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports that KiCad 11 adds net chains, which item 136 is to confirm.
 
 **Do.**
