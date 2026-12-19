@@ -9211,6 +9211,14 @@ Sever an annulus, shift drill registration and mislabel an island while leaving 
 
 **Status:** open
 
+**Draft (2026-12-19).** The report and history now include the process peak at each phase
+boundary, array capacities and attempts per source pad. See [the profile](ARCHITECTURE.md)
+for the scope. The histogram does not show whether nearby copper changed between attempts.
+Keep item 149 open until the repeat work is measured.
+
+**Pending.** Check a small board, byte-identical sessions and the cost limit below.
+Record all 29 boards and both tiled `video` sizes on the PC. Offline tests cannot close this item.
+
 **PR review (2026-12-17).** Keep #63’s `pool_tasks`, `pool_stolen`, `worker_busy_seconds` and `conflict_nets` when `tools/bench_history.py` condenses each phase from `src/cli.cpp`. Test zero and absent fields separately. Exclude scheduling and timing fields from route identity. Measure the corridor profile separately in 180.
 
 **Why.** The report gives time and expansions per phase and no memory: nothing in `src/` reads the process's peak working set. The memory budgets in use (the 2 GiB scratch cap, 123 to 141 MiB per worker of coarse heuristic tables in item 95) are computed, not measured. [REPORT-10](research/parallel-deep-research-2026-12-16/REPORT-10-very-large-boards.md) puts measurement first: peak memory per phase, bytes per structure, and how often the endgame tries one connection again.

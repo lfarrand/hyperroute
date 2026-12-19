@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -696,6 +697,14 @@ struct PhaseProfile {
     int parallel_endgame_waves = 0;
     int parallel_endgame_nets = 0;
     int parallel_endgame_conflicts_deferred = 0;
+
+    // The process peak is cumulative. The arrays are capacities at phase close.
+    struct Memory {
+        std::optional<std::uint64_t> peak_working_set_bytes;
+        std::uint64_t grid_bytes = 0, heuristic_bytes = 0, scratch_bytes = 0, overlay_bytes = 0;
+    } memory;
+    // Attempts -> number of distinct (net, source pad) pairs in this phase.
+    std::map<std::size_t, std::size_t> connection_attempts;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

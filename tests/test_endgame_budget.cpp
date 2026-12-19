@@ -20,6 +20,74 @@ using namespace kr;
 using krtest::BoardSpec;
 using krtest::make_dsn;
 
+namespace kr::grid_router {
+
+// Exercise real phase boundaries without preparing or routing a board.
+struct PhaseProfileTest {
+    static void check() {
+        Board board;
+        RouterOptions options;
+        GridRouter router(board, options, options);
+        router.phase("setup");
+        router.ctx_.resize(2);
+        router.static_cell_.resize(128);
+        auto& a = router.ctx_[0];
+        auto& b = router.ctx_[1];
+        a.nodes.init_flat(2, 16, 16);
+        b.sites.init(64, 64);
+        b.sites.mut(0, 0) = {};
+        a.heur.init(2, 16, 16, 2);
+        b.fheur.init(2, 16, 16);
+        b.repair_ov = std::make_unique<GridRouter::RepairOverlay>();
+        b.repair_ov->slot.resize(5);
+        a.note_attempt(1, 0);  // Not a retry phase.
+        router.phase("endgame");
+        a.note_attempt(1, 0);
+        a.note_attempt(1, 1);
+        b.note_attempt(1, 0);
+        b.note_attempt(2, 0);
+        b.spec_record = true;
+        b.note_attempt(1, 1);  // Discard this result.
+        b.spec_attempts.counts.clear();
+        b.note_attempt(1, 0);
+        a.attempts.merge(b.spec_attempts);
+        b.spec_record = false;
+        router.phase("second chance");
+        b.note_attempt(1, 0);
+        router.phase("repair");
+        router.phase("");
+        REQUIRE(router.phases_.size() == 4);
+        const auto& m = router.phases_[0].memory;
+        CHECK(m.grid_bytes == router.static_cell_.capacity() * sizeof(uint32_t));
+        CHECK(m.scratch_bytes == a.nodes.storage_bytes() + b.sites.dir_bytes() + b.sites.slab_bytes());
+        CHECK(m.scratch_bytes >= 512 * sizeof(a.nodes.mut(0, 0, 0)));
+        CHECK(b.sites.slab_bytes() > 0);
+        CHECK(m.heuristic_bytes == a.heur.table_bytes() + b.fheur.table_bytes());
+        CHECK(a.heur.table_bytes() > 0);
+        CHECK(b.fheur.table_bytes() > 0);
+        CHECK(m.overlay_bytes == b.repair_ov->slot.capacity() * sizeof(int32_t));
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+        REQUIRE(m.peak_working_set_bytes.has_value());
+        CHECK(*m.peak_working_set_bytes >= m.grid_bytes);
+        CHECK(router.phases_.back().memory.peak_working_set_bytes >= m.peak_working_set_bytes);
+#endif
+        CHECK(router.phases_[0].connection_attempts.empty());
+        const auto& hist = router.phases_[1].connection_attempts;
+        REQUIRE(hist.size() == 2);
+        CHECK(hist.at(1) == 2);
+        CHECK(hist.at(3) == 1);
+        REQUIRE(router.phases_[2].connection_attempts.size() == 1);
+        CHECK(router.phases_[2].connection_attempts.at(1) == 1);
+        CHECK(router.phases_[3].connection_attempts.empty());
+    }
+};
+
+}  // namespace kr::grid_router
+
+TEST_CASE("phase memory and attempts combine worker data and reset at close", "[phase-telemetry]") {
+    kr::grid_router::PhaseProfileTest::check();
+}
+
 namespace {
 
 RouterOptions base_opts() {
@@ -423,6 +491,7 @@ TEST_CASE("wide_batch second_chance chunks penalised waves, skips non-interferin
     check_sound(b, r1);
     const auto& sc = find_phase(r1, "second chance");
     CHECK(sc.batches >= 2);
+    CHECK_FALSE(sc.connection_attempts.empty());
     CHECK(r1.connections_routed >= 8);
 
     o.threads = 4;
@@ -431,6 +500,7 @@ TEST_CASE("wide_batch second_chance chunks penalised waves, skips non-interferin
     CHECK(session_of(b, r1) == session_of(b, r4));
     CHECK(r1.expansions == r4.expansions);
     CHECK(r1.searches == r4.searches);
+    CHECK(sc.connection_attempts == find_phase(r4, "second chance").connection_attempts);
 
     // Mid-budget starvation: cutting budget tightly exercises denied collection + starved_clear_pass
     // across chunks while staying byte-identical across 1t and 4t.

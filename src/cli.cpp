@@ -1396,6 +1396,19 @@ std::string phases_json(const Board& board, const RouteResult& res) {
             }
             o << "]";
         }
+        const auto& m = p.memory;
+        o << ", \"memory\": {\"peak_working_set_bytes\": ";
+        if (m.peak_working_set_bytes) o << *m.peak_working_set_bytes;
+        else o << "null";
+        o << ", \"grid_bytes\": " << m.grid_bytes << ", \"heuristic_bytes\": " << m.heuristic_bytes
+          << ", \"scratch_bytes\": " << m.scratch_bytes << ", \"overlay_bytes\": " << m.overlay_bytes << "}";
+        o << ", \"connection_attempts\": {";
+        bool first = true;
+        for (const auto& [attempts, connections] : p.connection_attempts) {
+            o << (first ? "" : ", ") << "\"" << attempts << "\": " << connections;
+            first = false;
+        }
+        o << "}";
         o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");

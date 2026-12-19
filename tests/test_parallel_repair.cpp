@@ -101,6 +101,7 @@ void check_identical(const Board& b, const RouteResult& want, const RouteResult&
         INFO("phase " << r.phases[i].name);
         CHECK(r.phases[i].name == want.phases[i].name);
         CHECK(r.phases[i].expansions == want.phases[i].expansions);
+        CHECK(r.phases[i].connection_attempts == want.phases[i].connection_attempts);
         CHECK(r.phases[i].searches == want.phases[i].searches);
         CHECK(r.phases[i].coarse_expansions == want.phases[i].coarse_expansions);
         CHECK(r.phases[i].batches == want.phases[i].batches);

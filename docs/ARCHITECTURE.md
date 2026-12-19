@@ -703,6 +703,30 @@ the pool's figures, which do depend on the thread count and on timing and are in
 the seconds: the nets its workers routed in the phase (`pool_tasks`), how many of them a worker
 took from another's queue (`pool_stolen`), and the seconds each worker spent routing
 (`worker_busy_seconds`, the routing thread first), to set against the phase's wall time.
+
+At phase close, `memory.peak_working_set_bytes` gives the process peak since startup.
+Windows reports the peak working set. Linux and macOS report maximum resident memory.
+The value is `null` if the query fails. Four counts give the capacity in bytes of selected
+arrays in the main router at that boundary. These counts apply to ordinary and large pages.
+
+- `grid_bytes` covers the static, clearance, occupancy, stamp and history arrays.
+- `heuristic_bytes` covers the shared static tables and each worker's coarse and fine tables.
+- `scratch_bytes` covers worker search grids, slab storage, directories and search vectors.
+- `overlay_bytes` covers the top-level repair overlay vectors retained by the workers.
+
+These counts exclude allocator overhead, search heaps, nested overlay data and replicas.
+They do not measure resident bytes or the maximum capacity within the phase.
+
+`connection_attempts` groups connections by the number of attempts in one phase.
+The key for a connection is the net and the source pad index. A repair that joins a
+component uses its first pad. One pad-to-tree call or fanout with a search goal counts
+once, including all its search windows. The endgame, both second chances, repair and
+post-via recovery count attempts. Other phases give an empty object. The routing thread
+combines worker counts before it makes the histogram. It accepts speculative counts
+with the corresponding work counters. The histogram does not identify changes to the tree
+or nearby copper. `tools/bench_history.py` keeps these measurements and the worker and
+conflict fields, including zeros. Route identity excludes memory, scheduling and time.
+
 `--profile-nets` adds every net of every pass (`nets`: its place in the pass's order, its
 batch, its window, its expansions, and whether what it routed stayed inside its window), from
 which `tools/ready_set.py` replays a pass under another rule of scheduling, and the nets the

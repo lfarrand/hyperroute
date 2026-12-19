@@ -461,6 +461,21 @@ struct WitnessedRepairStats {
     bool operator==(const WitnessedRepairStats&) const = default;
 };
 
+// Count calls to connect a pad to a tree, not the searches within one call.
+// Each worker owns its counts. Replay a speculative result only when its work counts.
+struct ConnectionAttempts {
+    std::map<std::pair<int, int>, std::size_t> counts;
+
+    void add(int net, int pad) { ++counts[{net, pad}]; }
+    void merge(const ConnectionAttempts& other) {
+        for (const auto& [key, n] : other.counts) counts[key] += n;
+    }
+    void finish(PhaseProfile& phase) {
+        for (const auto& entry : counts) ++phase.connection_attempts[entry.second];
+        counts.clear();
+    }
+};
+
 class GridRouter {
 public:
     // The router works on its own copy of the board, so that planned escapes can sit in it as
@@ -1230,6 +1245,11 @@ private:
             long long expansions = 0;
         };
         bool spec_record = false;
+        ConnectionAttempts attempts, spec_attempts;
+        bool count_attempts = false;
+        void note_attempt(int net, int pad) {
+            if (count_attempts) (spec_record ? spec_attempts : attempts).add(net, pad);
+        }
         std::vector<SpecSeen> spec_seen;
         std::vector<SearchRec> spec_top;
         std::unique_ptr<RepairOverlay> repair_ov;
@@ -1448,6 +1468,8 @@ private:
     int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
 
     void phase(const std::string& next);
+    friend struct PhaseProfileTest;
+    void close_phase_profile();
     std::chrono::steady_clock::time_point profile_now() const {
         return opt_.profile_clock ? opt_.profile_clock() : std::chrono::steady_clock::now();
     }
@@ -3154,6 +3176,7 @@ private:
         SearchRepeats rep;
         LegalityCounts legality;
         TargetFailureCounts target_failures;
+        ConnectionAttempts connections;
         std::vector<Ctx::SpecSeen> seen;
         std::vector<SearchRec> top;
         long long work() const { return counts[0] + counts[4]; }  // as PhaseProfile::expansions counts
@@ -3239,6 +3262,7 @@ private:
         SearchRepeats rep;
         LegalityCounts legality;
         TargetFailureCounts target_failures;
+        ConnectionAttempts connections;
         std::vector<Ctx::SpecSeen> seen;
         std::vector<SearchRec> top;
     };

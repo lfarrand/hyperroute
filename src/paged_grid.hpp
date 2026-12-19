@@ -519,6 +519,9 @@ public:
     std::size_t allocated_bytes() const noexcept { return flat_ ? 0 : pool_.allocated_bytes(); }
     std::size_t slab_bytes() const noexcept { return flat_ ? 0 : pool_.slab_bytes(); }
     std::size_t dir_bytes() const noexcept { return flat_ ? 0 : dir_.capacity() * sizeof(T*); }
+    std::size_t storage_bytes() const noexcept {
+        return flat_buf_.capacity() * sizeof(T) + dir_bytes() + slab_bytes();
+    }
     std::size_t recycle_count() const noexcept { return flat_ ? 0 : pool_.recycle_count(); }
     std::size_t warm_reuses() const noexcept { return flat_ ? 0 : pool_.warm_reuses(); }
     std::size_t slab_allocs() const noexcept { return flat_ ? 0 : pool_.slab_allocs(); }
@@ -808,6 +811,9 @@ public:
     std::size_t allocated_bytes() const noexcept { return flat_ ? 0 : pool_.allocated_bytes(); }
     std::size_t slab_bytes() const noexcept { return flat_ ? 0 : pool_.slab_bytes(); }
     std::size_t dir_bytes() const noexcept { return flat_ ? 0 : dir_.capacity() * sizeof(T*); }
+    std::size_t storage_bytes() const noexcept {
+        return flat_buf_.capacity() * sizeof(T) + dir_bytes() + slab_bytes();
+    }
     std::size_t recycle_count() const noexcept { return flat_ ? 0 : pool_.recycle_count(); }
     std::size_t warm_reuses() const noexcept { return flat_ ? 0 : pool_.warm_reuses(); }
     std::size_t slab_allocs() const noexcept { return flat_ ? 0 : pool_.slab_allocs(); }

@@ -1164,6 +1164,9 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
                   "--no-wide-batch"});
     REQUIRE(r0.code == kExitOk);
     const std::string report0 = read_file(plain);
+    for (const char* key : {"\"memory\": {\"peak_working_set_bytes\": ", "\"grid_bytes\": ", "\"heuristic_bytes\": ",
+                            "\"scratch_bytes\": ", "\"overlay_bytes\": ", "\"connection_attempts\": {}"})
+        CHECK_THAT(report0, ContainsSubstring(key));
     // Plan item 27: tasks, steals and each worker's busy time, per phase, always.
     for (const char* key : {"\"pool_tasks\": 1", "\"pool_stolen\": 0", "\"worker_busy_seconds\": [", "\"pool_tasks\": 0"})
         CHECK_THAT(report0, ContainsSubstring(key));

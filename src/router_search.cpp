@@ -4565,6 +4565,7 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         bool ok = touching;
         if (!ok && !st.unreachable[best]) {
             cx.route_pad = static_cast<int>(best);
+            cx.note_attempt(net, cx.route_pad);
             ok = route_connection(cx, net, src, tree_nodes, path, &tree_state);
             cx.route_pad = -1;
             if (!ok && cx.clipped) cx.clip_failed = true;
@@ -4686,6 +4687,7 @@ void GridRouter::route_kelvin_net_work(Ctx& cx, int net) {
         bool ok = touching;
         if (!ok) {
             cx.route_pad = static_cast<int>(pk);
+            cx.note_attempt(net, cx.route_pad);
             ok = route_connection(cx, net, src, power_tree_nodes, path);
             cx.route_pad = -1;
         }
@@ -4789,6 +4791,7 @@ void GridRouter::route_kelvin_net_work(Ctx& cx, int net) {
             if (src.empty()) continue;
             std::vector<int> path;
             cx.route_pad = sk;
+            cx.note_attempt(net, cx.route_pad);
             const bool ok = route_connection(cx, net, src, star_targets, path);
             cx.route_pad = -1;
             if (ok) {
@@ -4892,6 +4895,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
             bool ok = false;
             Box all{static_cast<double>(x0), static_cast<double>(y0), static_cast<double>(x1), static_cast<double>(y1)};
             cx.no_track_layers = plane_mask;
+            if (goals > 0) cx.note_attempt(net, static_cast<int>(k));
             for (int attempt = 0; goals > 0 && attempt < 32; ++attempt) {
                 if (!search(cx, net, p.terms[k], all, x0, y0, x1, y1, path)) break;
                 if (partial_vias_active_) {
@@ -5250,6 +5254,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         // Forbid tracks on plane layers OTHER than this pad's own layer (so an outside pad on an
         // outer layer with a local pour can still route across its own layer into the pour).
         cx.no_track_layers = plane_mask & ~((item.pad_layer >= 0 && item.pad_layer < 32) ? (1u << item.pad_layer) : 0u);
+        if (goals > 0) cx.note_attempt(net, static_cast<int>(k));
         for (int attempt = 0; goals > 0 && attempt < 32; ++attempt) {
             if (!search(cx, net, p.terms[k], tbox, x0, y0, x1, y1, path)) break;
             if (partial_vias_active_) {
