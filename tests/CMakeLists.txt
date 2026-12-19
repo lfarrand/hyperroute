@@ -1,6 +1,7 @@
 add_executable(kr_tests
   test_sexpr.cpp
   test_geometry.cpp
+  test_clearance_oracle.cpp
   test_dsn_reader.cpp
   test_kicad_pcb.cpp
   test_copperhead.cpp
