@@ -54,17 +54,68 @@ their own slots and compared the full trees. All matched. We also compared
 the flags with the flags from each original demo. The multichannel demo
 has no project file with the same stem, so its list is empty.
 
-## Run when the serial router slot is available
+## Run the order test
 
 Set `$router` to the full path of the built executable. Use the inputs
-and options above. Run one router at a time on the PC in use. Use ordinary
-pages. The command below starts 24 runs. It has not run yet.
+and options above. Run one router at a time.
 
 ```powershell
 & $python tools/determinism.py --router $router --out-dir routed @options @dsns
 ```
 
-Check the exit code and the failure list in `routed/results.json`.
-A failed or stopped run prevents a range for that board. Record the JSON
-and the three ranges for each board here before you close item 114.
-The ranges include only seeded runs. They exclude the original input.
+## Results on 19 December 2026
+
+Lee's Windows PC was in use. We used ordinary pages and 32 threads.
+The router was a Release build of `345e8540` with MinGW GCC 16.2.0.
+The SHA-256 of the executable was
+`e1427bee2d87d49ad18ecc1c885eb73154a231da6cfa2fe5031d13a8575036b2`.
+The sweep used `tools/determinism.py` from `ec1d87d4`. All 24 runs
+finished. The [router record](results.json) has no failures. We checked
+each input and session hash against the files and each range against
+the three router reports. No original DSN is in the ranges.
+
+| Board | Router connections | Vias | Track length (mm) | KiCad connections |
+| --- | ---: | ---: | ---: | ---: |
+| `complex_hierarchy` | 112 | 0 | 1163.204 to 1197.981 | 112 of 112 |
+| `ecc83-pp` | 20 | 0 | 206.036 | 20 of 20 |
+| `interf_u` | 196 to 200 | 64 to 91 | 4610.363 to 4984.854 | 196 to 200 of 200 |
+| `kit-dev-coldfire-xilinx_5213` | 529 to 534 | 334 to 384 | 8263.116 to 8814.131 | 529 to 534 of 534 |
+| `multichannel_mixer-unrouted` | 160 | 33 to 38 | 1634.971 to 1719.737 | 160 of 160 |
+| `pic_programmer` | 125 | 4 to 5 | 1746.154 to 1752.442 | 125 of 125 |
+| `StickHub` | 222 to 224 | 41 to 55 | 497.700 to 549.659 | 222 to 224 of 226 |
+| `video` | 1427 to 1429 | 981 to 1034 | 33711.589 to 34971.043 | 1427 to 1429 of 1458 |
+
+The routed count changed on four boards. The largest difference was five
+connections on `coldfire`. The via count changed on six boards and track
+length changed on seven. For example, all three orders on `pic_programmer`
+routed all 125 connections, with four or five vias. The three seeds
+show the observed range only. They do not give a bound for other orders.
+
+The sweep ran its own processes in sequence under one exclusive file
+lock. No router was active at the start. During seed 2 on `video`, a
+process check showed a second HyperRoute process with a different parent.
+It had exited by the next check. We could not verify its task. Use these
+results only for functional checks. We did not measure speed.
+
+## KiCad checks
+
+We used `tools/kicad_roundtrip.py` with KiCad CLI and pcbnew 10.0.9.
+For each session we used `import_ses` on the stripped board with its
+project rules. We ran `drc` at error severity before and after import,
+without zone refill. We used `new_violations` to compare the errors and
+`scored` to count the connections. The [KiCad record](kicad.json)
+identifies each session by its SHA-256.
+
+KiCad confirmed the router count and the via count on every run. The
+score excludes 40 off-board connections on `multichannel_mixer-unrouted`.
+The off-board pad lists agreed. KiCad found no open net missing from the
+router reports and no new DRC errors. The stripped `complex_hierarchy`
+board already had one `silk_overlap` error. It remained after each import.
+
+## Tests
+
+Run `python tests/python/test_tools.py Determinism DeclarationOrder -v`.
+All 11 tests passed. They check the exact declaration order, quoted pins,
+repeat runs, project flags and ranges. They also check that failed or
+incomplete runs cannot supply a range. The test runner simulates router
+output in these unit tests. The table shows results from the Windows executable.
