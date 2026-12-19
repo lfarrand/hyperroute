@@ -2669,6 +2669,9 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
     }
     os << "]";
 
+    if (result.final_thermal_dc.analysis)
+        os << ",\"thermal_analysis\":" << result.final_thermal_dc.analysis->to_json();
+
     // Optional baseline comparison.
     if (result.comparison) {
         os << ",\"comparison\":{";

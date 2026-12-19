@@ -563,6 +563,57 @@ becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a 
 never necked down below it, so it may not reach a pad that is narrower than the floor: keep
 such a rule to the nets that need it.
 
+## Compare thermal edits in C++
+
+Use `kr::PlaceRouteLoopOptions::thermal_dc_options` to request the report.
+The following example uses a board with a heat source named `U1`.
+The rectangle coordinates are in micrometres in the solver coordinate system.
+Use the layer names from the stackup.
+
+```cpp
+kr::PlaceRouteLoopOptions options;
+auto& thermal = options.thermal_dc_options;
+thermal.thermal_edits = {
+    {"four vias", kr::ThermalViaArray{"U1", 2, 2, 300, 600}},
+    {"front fill", kr::ThermalCopperFill{"F.Cu", {1000, 1000, 5000, 5000}}},
+    {"heavy front", kr::ThermalCopperWeight{"F.Cu", 2.0}},
+    {"lower load", kr::ThermalPartLoad{"U1", 0.5}}
+};
+const auto result = kr::run_place_route_verify_loop(pcb, options);
+const auto json = kr::format_place_route_loop_json(result);
+```
+
+For an existing thermal model, call `kr::solve_coupled_thermal_dc(board, thermal)`.
+To get only the heat paths, set `thermal.report_heat_paths = true` and omit the edits.
+With both options off, the JSON has no `thermal_analysis` field.
+
+Each edit uses a separate copy of the original model. An edit cannot change the PCB file,
+the routing decisions or the loop verdict. The loop reports the last solve. Check the
+base result and `thermal_analysis.error` before you use the tables. A failed analysis
+clears both tables. Give each edit a different name.
+
+- `paths` gives watts for each heat source. Divide each value by the part power to get
+  its fraction. A part with zero power has zero watts on all paths.
+  The paths are lateral conduction in the layer, conduction through the laminate,
+  plated barrels, surface film and fixed temperature contacts in the footprint.
+  The calculation isolates each source on the linear thermal grid. It excludes heat
+  from other parts and from current in the copper. Values are net flows across the
+  footprint boundary. They do not identify the final heat sink.
+- `scenarios` gives the change in mean and peak temperature rise for each modelled part
+  in degrees Celsius. A negative change means a cooler part. The loop includes parts
+  with a positive load or a temperature limit.
+
+The array divides the footprint into columns and rows. Each cell has one centred
+through via. Specify drill and outer diameter in micrometres. The limit is 100000 vias
+per edit. The model uses the board plating thickness. Added vias and fill affect heat
+transfer only. They do not connect electrical nets. Copper weight sets the thickness
+of one layer for both the DC and thermal calculations. One ounce per square foot gives
+35 micrometres. A load replaces the part power in watts.
+
+These estimates use simulation. They have no hardware validation. Check clearances,
+electrical connections and manufacturing limits separately. A thermal edit does
+not check if the copper or holes are legal on the board.
+
 ## Tips
 
 - **Big or dense boards:** set `--time-limit-s`. Negotiation gets 70% of it, settling the

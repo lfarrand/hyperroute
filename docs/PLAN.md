@@ -46,7 +46,7 @@ waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: 
 utilization"). No existing item (1 to 72) is renumbered.
 
 **19 December 2026, after [#278](https://github.com/lfarrand/hyperroute/pull/278) (`df0d7090`).**
-Of 183 items, **88 are done, 11 are in progress, 83 are open and 1 is blocked**.
+Of 183 items, **88 are done, 12 are in progress, 82 are open and 1 is blocked**.
 The nine items marked done since #266 are 89–91, 97, 99–101, 172 and 173.
 Items 41, 94 and 96 now show partial results. Items 81 and 82 still need the tests in
 their sections. The default route on the [29 boards](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -1174,7 +1174,7 @@ item's work can be done on a cloud machine.
 | 153 | Surface loss that depends on temperature: natural convection by orientation, and radiation | CI, VM | thermal_dc, place_route_loop, tests | 45 | open |
 | 154 | Forced air: flow speed and direction, and air warmed by the parts upstream | CI, VM | thermal_dc, thermal_placement, placer, tests | 48, 153 | open |
 | 155 | Thermal validation against published measured boards and JEDEC package boards | CI, VM | tests, new fixtures, thermal_dc report, docs | 45, 152, 153 | open |
-| 156 | Where each part's heat goes, and thermal what-if edits | CI, VM | thermal_dc, place_route_loop, report, tests | 45, 49 | open |
+| 156 | Where each part's heat goes, and thermal what-if edits | CI, VM | thermal_dc, place_route_loop, report, tests | 45, 49 | in progress |
 | 157 | A local data-sheet folder as a part-data source | VM | part_data_fetch, part-data cache, docs, tests | 43 | open |
 | 158 | Drill depth-to-diameter and outline inside-corner radius in the fabrication audit | CI | teardrops, board_audit, audit_report, CLI, tests | | open |
 | 159 | Finding-code reference in the user guide, checked against the source | CI | docs, new check tool, CI workflow | | open |
@@ -9361,7 +9361,14 @@ Record signed local errors, worst probe, aggregate error, resolution and termina
 
 ### 156. Where each part's heat goes, and thermal what-if edits
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-19.** The optional C++ report separates the heat paths for each source.
+Each edit uses a new copy of the thermal model. The loop reports the change in mean
+and peak rise for each modelled part. See [the user guide](USER_GUIDE.md#compare-thermal-edits-in-c).
+The offline tests use analytic and simulated cases. The gate remains open.
+Verify both tables on multichannel_mixer in `missing` mode and on an item 44 power
+board with known currents. These estimates have no hardware validation.
 
 **Why.** The solver's report gives totals for the board (`include/kr/thermal_dc.hpp:324-329`). It does not say how a hot part's heat leaves: through vias to the other side, sideways along the copper, through the laminate, or from the face above it. That split tells a designer whether more vias or more copper would help. FYTA reports it per part and solves named edits (a via array under a part, a layer made solid copper, another copper weight) to compare them part by part ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 15 and 16). Item 121's what-if routes without optional parts and does not cover this.
 
