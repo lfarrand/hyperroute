@@ -9380,8 +9380,9 @@ Record signed local errors, worst probe, aggregate error, resolution and termina
 **Result.** The [local reader](USER_GUIDE.md#read-local-data-sheets) uses pypdf only for
 `--datasheet-dir`. It makes no service calls. It keeps the file name, page, header and row
 with each rating. A conflict leaves the part unchanged. The offline test matched 50 of 50
-synthetic values. It used no typical value as a maximum. Item 176 retains the manual
-check against manufacturer data sheets.
+synthetic values. It used no typical value as a maximum. In the
+[manufacturer PDF check](../bench/part-data/item-157-public/README.md), the reader
+returned none of the 22 verified ratings. Support for those table layouts remains open.
 
 **Why.** Part data comes from two online services (`tools/part_data_fetch.py`: pcbparts.dev and Zenode) and a cache. A part that neither service knows, or a run with no network, has only what is already cached. FYTA reads a folder of data sheets the user already has: it matches a PDF to a part by its part number, reads the thermal table, picks the column by package and pin count, and keeps the text it took each value from ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 13).
 

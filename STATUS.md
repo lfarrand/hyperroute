@@ -7,8 +7,9 @@ The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
 **19 December 2026.** [Item 157](docs/USER_GUIDE.md#read-local-data-sheets) adds a local
-PDF reader for thermal ratings. All 50 synthetic values matched. Item 176 covers checks
-against manufacturer data sheets.
+PDF reader for thermal ratings. All 50 synthetic values matched. In the
+[manufacturer PDF check](bench/part-data/item-157-public/README.md), the reader returned
+none of the 22 verified ratings.
 
 **19 December 2026.** [Item 94](https://github.com/lfarrand/hyperroute/pull/278) adds
 negotiable escape lanes for fine-pitch BGAs and keeps each component's accepted lane
