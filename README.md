@@ -289,8 +289,9 @@ hyperroute --pcb-in routed.kicad_pcb --repair-hygiene --add-teardrops --pcb-out 
 ```
 
 Treat inferred currents as estimates. `--part-data` reads a local cache produced by
-`tools/part_data_fetch.py`. Use the fetcher's `--offline` mode for cached data only
-and review missing matches. For the third command, save this example as `limits.json`
+`tools/part_data_fetch.py`. Use `--offline` to read the cache. Add `--datasheet-dir DIR`
+to read local PDFs with the optional pypdf package. See docs/USER_GUIDE.md.
+Review missing matches. For the third command, save this example as `limits.json`
 and replace the numbers with the limits for your design.
 
 ```json

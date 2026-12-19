@@ -240,6 +240,54 @@ hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
   for each distinct part and a copy of each matching record. A missing key differs
   from a stored negative result (`not_found`). The operation makes no network requests.
 
+### Read local data sheets
+
+Use only PDFs that you have permission to read and quote. Keep the folder and the
+cache private. The cache contains short extracts from the sheets.
+
+Install the optional pypdf package. Put each PDF in one folder. Use the manufacturer
+part number as the file name, for example `X1.pdf`. The reader ignores letter case.
+It skips subfolders and symbolic links. It rejects duplicate matches.
+
+Save a list of part keys in `queries.json`. To match a board, use the five fields
+in the part report key. Map `mpn`, `mfr`, `val`, `fp` and `pkg` to `mpn`,
+`manufacturer`, `value`, `footprint_name` and `package_hint`, in that order.
+This example selects the 16-pin column.
+
+```json
+[{"mpn":"X1","package_hint":"QFN-16"}]
+```
+
+```text
+python -m pip install "pypdf>=5"
+python tools/part_data_fetch.py --offline --datasheet-dir sheets --queries queries.json --cache parts.json --json
+```
+
+The folder option disables both online clients. It checks each matching file even
+on a cache hit. It fills gaps and replaces a negative result. It does not change
+a corrected entry. If the value, unit or qualification differs, the tool reports
+both readings, keeps the entire cached part and returns 1. Check the source before
+you correct the cache. The folder option takes precedence over `--refresh`.
+
+The PDF must contain text. The reader accepts tables such as this one.
+
+```text
+Parameter QFN-8 QFN-16 Unit
+ThetaJA   52    41     C/W
+ThetaJC   7     4.5    C/W
+ThetaJB   12    9      C/W
+TJmax     130   150    C
+```
+
+Use a package name with a pin count. If the hint is empty, the reader uses the
+footprint name before the first underscore, without the library prefix.
+A single `Value`, `Typ` or `Max` column can replace the package columns.
+For `Typ Max` or `Min Typ Max`, each row must have all columns. The reader takes
+the maximum. It accepts `TJ` only in a maximum column. It never takes a typical
+junction temperature as a limit. It skips scans and rows it cannot identify.
+Check the file name, page number, header and row in each rating's `conditions`
+before you use the result.
+
 ### Select routing options
 
 ```text

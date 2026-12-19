@@ -168,10 +168,193 @@ class TestThermalTables(unittest.TestCase):
 
     def test_only_explicit_limits(self) -> None:
         text = ("Parameter Typ Unit\nTheta_JB 12 C/W\nTJmax 95 C\n"
-                "Symbol Min Typ Max Unit\nTJ -40 85 135 C\nTJ 75 110 C\n"
+                "Symbol Min Typ Max Unit\nTJ -40 85 135 C\n\nTJ -40 Typ 99 C\nTJ -40 85 - C\nTJ 75 110 C\n"
                 "Parameter Value Unit\nTJ 80 C\nRthJC -2 C/W\nThetaJA 50 K/W\nTJmax 180 C")
         self.assertEqual([row[:3] for row in pdf._thermal_rows(text, "")], [
             ("theta_jb_c_per_w", 12, "typical_only"), ("t_j_max_c", 135, "exact_max")])
+
+
+class TestLocalSheets(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.cache_path = self.folder / "parts.json"
+        self.key = {"mpn": "X1", "package_hint": "QFN-16"}
+
+    def sheet(self, name: str, *pages: str) -> None:
+        # Only synthetic text. Do not copy a manufacturer's PDF into the tests.
+        try:
+            from pypdf import PdfWriter
+            from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+        except ImportError:
+            self.skipTest("PDF tests need pypdf")
+        writer = PdfWriter()
+        font = DictionaryObject({NameObject(k): NameObject(v) for k, v in (
+            ("/Type", "/Font"), ("/Subtype", "/Type1"), ("/BaseFont", "/Courier"))})
+        for text in pages:
+            page = writer.add_blank_page(width=600, height=800)
+            page["/Resources"][NameObject("/Font")] = DictionaryObject({NameObject("/F1"): font})
+            stream = DecodedStreamObject()
+            commands = ["BT /F1 12 Tf 16 TL 30 750 Td"]
+            commands.extend(f"({line}) Tj T*" for line in text.splitlines())
+            stream.set_data(("\n".join(commands) + "\nET").encode("ascii"))
+            page[NameObject("/Contents")] = stream
+        writer.write(str(self.folder / name))
+
+    def fetch(self, keys, *options):
+        queries = self.folder / "queries.json"
+        queries.write_text(json.dumps(keys), encoding="utf-8")
+        out = io.StringIO()
+        with (mock.patch.object(pdf, "PcbPartsClient") as pcb,
+              mock.patch.object(pdf, "ZenodeClient") as zen,
+              redirect_stdout(out)):
+            rc = pdf.main(["--queries", str(queries), "--cache", str(self.cache_path),
+                           "--datasheet-dir", str(self.folder), "--json", *options])
+            pcb.assert_not_called()
+            zen.assert_not_called()
+        return rc, json.loads(out.getvalue())
+
+    def test_optional_dependency(self) -> None:
+        with (mock.patch.dict(sys.modules, {"pypdf": None}),
+              redirect_stderr(io.StringIO()) as err, redirect_stdout(io.StringIO())):
+            query = self.folder / "q.json"
+            query.write_text("[]", encoding="utf-8")
+            self.assertEqual(pdf.main(["--offline", "--queries", str(query), "--json"]), 0)
+            self.assertEqual(pdf.main(["--queries", str(query), "--datasheet-dir", str(self.folder)]), 2)
+            self.assertIn("pypdf", err.getvalue())
+
+    def test_offline_import_and_replay(self) -> None:
+        self.sheet("x1.PDF", "Cover", "Parameter QFN-8 QFN-16 Unit\nThetaJA 52 41 C/W\n"
+                   "ThetaJC 7 4.5 C/W\nThetaJB 12 9 C/W\nTJmax 130 150 C")
+        self.sheet("X10.pdf", "Symbol Value Unit\nRthJA 62 C/W\nTJ_max 125 C")
+        self.sheet("X2.pdf", "Advertising\nThetaJA 45 C/W\nTJmax 199 C")
+        keys = [self.key, {"mpn": "X10"}, self.key]
+        rc, report = self.fetch(keys, "--offline")
+        self.assertEqual((rc, report["provider_calls"], len(report["fetched_keys"])), (0, 0, 2))
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        rec = cache.peek(self.key)
+        self.assertEqual(rec["provenance"]["provider"], "local_pdf")
+        self.assertEqual({k: v["value"] for k, v in rec["ratings"].items()}, {
+            "theta_ja_c_per_w": 41, "theta_jc_c_per_w": 4.5, "theta_jb_c_per_w": 9, "t_j_max_c": 150})
+        for field, source in zip(("theta_ja_c_per_w", "theta_jc_c_per_w", "theta_jb_c_per_w", "t_j_max_c"),
+                                 ("ThetaJA 52 41", "ThetaJC 7 4.5", "ThetaJB 12 9", "TJmax 130 150")):
+            citation = rec["ratings"][field]["conditions"]
+            self.assertIn("local_pdf: x1.PDF p. 2", citation)
+            self.assertIn("QFN-16", citation)
+            self.assertIn(source, citation)
+        self.assertEqual(cache.peek(keys[1])["ratings"]["theta_ja_c_per_w"]["value"], 62)
+        before = self.cache_path.read_bytes()
+        self.assertNotIn(str(self.folder), before.decode())
+        self.assertEqual(self.fetch(keys, "--refresh")[1]["fetched_keys"], [])
+        self.assertEqual(self.cache_path.read_bytes(), before)
+        self.assertEqual(self.fetch([{"mpn": m} for m in ("X2", "X", "../X10", "")])[0], 1)
+        self.assertEqual(self.cache_path.read_bytes(), before)
+
+    def test_fill_gaps_and_reject_conflicts(self) -> None:
+        self.sheet("X1.pdf", "Parameter Value Unit\nThetaJA 45 C/W\nTJmax 150 C")
+        cache = pdf.PartDataCache()
+        rec = {"key": self.key, "provenance": {"provider": "catalogue"},
+               "ratings": {"theta_ja_c_per_w": {"value": 44, "qualification": "nominal"}}}
+        for corrected in (False, True):
+            rec["provenance"]["user_corrected"] = corrected
+            self.assertTrue(cache.put(rec))
+            cache.save_to_file(self.cache_path)
+            before = self.cache_path.read_bytes()
+            rc, report = self.fetch([self.key], "--refresh")
+            self.assertEqual(rc, 1)
+            for token in ("44", "45", "theta_ja_c_per_w", "X1.pdf"):
+                self.assertIn(token, report["errors"][0])
+            self.assertEqual(self.cache_path.read_bytes(), before)
+        rec["ratings"]["theta_ja_c_per_w"]["value"] = 45
+        self.assertTrue(cache.put(rec, force_overwrite_user=True))
+        cache.save_to_file(self.cache_path)
+        self.assertFalse(self.fetch([self.key])[1]["fetched_keys"])
+        rec["provenance"]["user_corrected"] = False
+        for negative in (False, True):
+            rec["not_found"] = negative
+            if negative:
+                rec["ratings"] = {}
+            self.assertTrue(cache.put(rec, force_overwrite_user=True))
+            cache.save_to_file(self.cache_path)
+            self.assertEqual(self.fetch([self.key], "--offline")[0], 0)
+            cache.load_from_file(self.cache_path)
+            result = cache.peek(self.key)
+            self.assertFalse(result["not_found"])
+            self.assertEqual(result["ratings"]["t_j_max_c"]["value"], 150)
+            if not negative:
+                self.assertEqual(result["provenance"]["provider"], "catalogue")
+                self.assertEqual(result["secondary_provenances"][0]["provider"], "local_pdf")
+                self.assertEqual(result["ratings"]["theta_ja_c_per_w"]["conditions"], "")
+
+    def test_plain_conflict_report_and_footprint_fallback(self) -> None:
+        self.sheet("X1.pdf", "Symbol QFN-8 QFN-16 Unit\nThetaJA 38 40 C/W\nThetaJA 38 40 C/W")
+        key = {"mpn": "X1", "footprint_name": "Package_DFN_QFN:QFN-16_3x3mm"}
+        self.assertEqual(self.fetch([key])[0], 0)
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        self.assertEqual(cache.peek(key)["ratings"]["theta_ja_c_per_w"]["value"], 40)
+        self.sheet("X1.pdf", "Symbol Value Unit\nThetaJA 51 C/W")
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            rc = pdf.main(["--datasheet-dir", str(self.folder), "--cache", str(self.cache_path),
+                           "--queries", str(self.folder / "queries.json")])
+        self.assertEqual(rc, 1)
+        self.assertIn("cached 40.0 C/W", err.getvalue())
+        self.assertIn("51.0 C/W", err.getvalue())
+
+    def test_synthetic_fifty_field_audit(self) -> None:
+        keys, reference = [], []
+        for i in range(12):
+            key = {"mpn": f"DEV-{i}", "package_hint": "QFN-24"}
+            self.sheet(key["mpn"] + ".pdf", f"Symbol QFN-16 QFN-24 Unit\nRthJA 65 {40+i} C/W\n"
+                       f"RthJC 8 {2+i} C/W\nRthJB 14 {6+i} C/W\nTJmax 115 {135+i} C")
+            keys.append(key)
+            for name, value in (("theta_ja_c_per_w", 40+i), ("theta_jc_c_per_w", 2+i),
+                                ("theta_jb_c_per_w", 6+i), ("t_j_max_c", 135+i)):
+                reference.append({"key": key, "field_name": name, "expected_value": value,
+                                  "expected_qualification": "exact_max" if name == "t_j_max_c" else "nominal",
+                                  "rel_tol": 0})
+        self.sheet("LAST.pdf", "Parameter Typ Max Unit\nThetaJA 50 61 C/W\nTJ 100 155 C")
+        keys.append({"mpn": "LAST"})
+        for name, value in (("theta_ja_c_per_w", 61), ("t_j_max_c", 155)):
+            reference.append({"key": keys[-1], "field_name": name, "expected_value": value})
+        self.assertEqual(self.fetch(keys, "--offline")[0], 0)
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        audit = pdf.audit_cache_against_reference(cache, reference)
+        self.assertTrue(audit["passed"], audit["details"])
+        self.assertEqual((audit["exact_matches"], audit["typical_as_max_violations"]), (50, 0))
+        for item in reference:
+            value = cache.peek(item["key"])["ratings"][item["field_name"]]
+            self.assertEqual(value["qualification"], item.get("expected_qualification", "exact_max"))
+        first = self.cache_path.read_bytes()
+        self.cache_path = self.folder / "reverse.json"
+        self.assertEqual(self.fetch(keys[::-1])[0], 0)
+        self.assertEqual(first, self.cache_path.read_bytes())
+
+    def test_ambiguous_names_and_missing_folder(self) -> None:
+        # Distinct filenames can map to the same canonical part number.
+        self.sheet("A  B.pdf", "Symbol Value Unit\nThetaJA 22 C/W")
+        self.sheet("A B.pdf", "Symbol Value Unit\nThetaJA 28 C/W")
+        rc, report = self.fetch([{"mpn": "A B"}])
+        self.assertEqual(rc, 1)
+        self.assertIn("multiple PDF", report["errors"][0])
+        with redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(pdf.main(["--datasheet-dir", str(self.folder / "missing"),
+                                       "--queries", str(self.folder / "queries.json")]), 2)
+        self.assertIn("missing", err.getvalue())
+
+    def test_conflicting_pages_and_unreadable_sheet(self) -> None:
+        self.sheet("X1.pdf", "Parameter Value Unit\nThetaJA 45 C/W",
+                   "Parameter Value Unit\nThetaJA 48 C/W")
+        (self.folder / "Z.pdf").write_bytes(b"broken")
+        rc, report = self.fetch([self.key, {"mpn": "Z"}], "--offline")
+        self.assertEqual(rc, 1)
+        self.assertIn("45", report["errors"][0])
+        self.assertIn("48", report["errors"][0])
+        self.assertIn("Z.pdf", report["errors"][1])
+        self.assertFalse(self.cache_path.exists())
 
 
 class TestPartDataFetch(unittest.TestCase):

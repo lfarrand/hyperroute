@@ -4,7 +4,7 @@
 """Clean-room part datasheet fetcher, deterministic local cache & reference auditor.
 
 Plan Item 43 (Step T2 — PR 1 of 2):
-  * Pure Python 3 standard library (zero third-party runtime dependencies).
+  * Only --datasheet-dir needs the optional pypdf package (item 157).
   * Speaks the exact canonical schema_version == 1 JSON cache format shared with
     C++ `kr::PartDataCache` (`include/kr/part_data.hpp`, `src/part_data.cpp`).
   * Implements rate-limit-respecting adapters for:
@@ -992,12 +992,103 @@ def _thermal_rows(text: str, package: str) -> Iterable[Tuple[str, float, str, st
             continue
         if len(fields) != width:
             continue
+        # A label or footnote in another column can shift the selected cell.
+        if any(c != "-" and not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", c) for c in fields[1:-1]):
+            continue
         cell = fields[index + 1]
-        if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", cell):
+        if cell == "-":
             continue
         value = float(cell)
         if math.isfinite(value) and (not resistance or value >= 0):
             yield name, value, qualification, header + "\n" + line.strip()
+
+
+class LocalDatasheets:
+    """Read only matching files in one directory. Never use an MPN as a path."""
+
+    def __init__(self, folder: Path) -> None:
+        try:
+            from pypdf import PdfReader, __version__
+        except ImportError as exc:
+            raise ProviderError("--datasheet-dir needs pypdf. Install it with python -m pip install pypdf.") from exc
+        if int(__version__.split(".")[0]) < 5:
+            raise ProviderError("--datasheet-dir needs pypdf 5 or later. Upgrade pypdf.")
+        self.reader = PdfReader
+        self.files: Dict[str, List[Path]] = {}
+        for path in sorted(folder.iterdir(), key=lambda p: p.name):
+            if path.suffix.lower() == ".pdf" and not path.is_symlink() and path.is_file():
+                self.files.setdefault(_normalize_identity_token(path.stem), []).append(path)
+
+    def lookup(self, query: Dict[str, Any], existing: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        key = normalize_part_query_key(query)
+        matches = self.files.get(key["mpn"], [])
+        if not key["mpn"] or not matches:
+            return None
+        if len(matches) != 1:
+            raise ProviderError("multiple PDF files match this part number")
+        path = matches[0]
+        package = key["package_hint"] or key["footprint_name"].split(":")[-1].split("_")[0]
+        local = self._read(path, package)
+        if not local:
+            return None
+
+        # A negative hit contains no ratings. A corrected record is read-only.
+        cached = existing if existing and not existing["not_found"] else None
+        record = canonicalize_record(cached or {"key": query})
+        conflicts = []
+        changed = False
+        for name, (rating, source) in local.items():
+            old = record["ratings"].get(name)
+            if old is not None:
+                if any(old[k] != rating[k] for k in ("value", "unit", "qualification")):
+                    conflicts.append(
+                        f"{name}: cached {old['value']} {old['unit']} ({old['qualification']}) "
+                        f"differs from {rating['value']} {rating['unit']} "
+                        f"({rating['qualification']}) in {source['datasheet_ref']}")
+                continue
+            record["ratings"][name] = rating
+            if cached or changed:
+                record["secondary_provenances"].append(source)
+            else:
+                record["provenance"] = source
+            changed = True
+        if conflicts:
+            raise ProviderError("; ".join(conflicts))
+        if existing and existing["provenance"]["user_corrected"]:
+            return None
+        return canonicalize_record(record) if changed else None
+
+    def _read(self, path: Path, package: str) -> Dict[str, Tuple[dict, dict]]:
+        # A local citation has no fetch time. Identical files give identical cache bytes.
+        local: Dict[str, Tuple[dict, dict]] = {}
+        try:
+            with path.open("rb") as stream:
+                reader = self.reader(stream, strict=True)
+                for page_no, page in enumerate(reader.pages, 1):
+                    ref = f"{path.name} p. {page_no}"
+                    text = page.extract_text(extraction_mode="layout")
+                    for name, value, qual, excerpt in _thermal_rows(text, package):
+                        if name in local:
+                            old, source = local[name]
+                            if (old["value"], old["qualification"]) != (value, qual):
+                                raise ProviderError(
+                                    f"{name}: {old['value']} ({old['qualification']}) in {source['datasheet_ref']} "
+                                    f"differs from {value} ({qual}) in {ref}")
+                            continue
+                        # Schema 1 has a conditions string per value and a list of
+                        # sources per part. Keep the link intact in a mixed record.
+                        rating = {"value": value, "unit": RATING_FIELD_SPECS[name][0],
+                                  "qualification": qual, "conditions": f"local_pdf: {ref}\n{excerpt}"}
+                        source = {"provider": "local_pdf", "read_method": "datasheet_answer",
+                                  "datasheet_ref": ref, "excerpt": excerpt,
+                                  "typical_vs_max_warning": qual == "typical_only"}
+                        local[name] = rating, source
+        except ProviderError:
+            raise
+        except Exception as exc:
+            # Decoders raise several exception types. Discard all pages on error.
+            raise ProviderError(f"cannot read {path.name} ({type(exc).__name__})") from exc
+        return local
 
 
 def _merge_records(base: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
@@ -1078,6 +1169,7 @@ def resolve_parts(
     pcbparts: Optional[PcbPartsClient] = None,
     zenode: Optional[ZenodeClient] = None,
     *,
+    datasheets: Optional[LocalDatasheets] = None,
     offline: bool = False,
     refresh: bool = False,
     allow_defaults: bool = False,
@@ -1088,6 +1180,8 @@ def resolve_parts(
     ts = now_utc or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     report = ResolveReport()
     seen_keys: set[str] = set()
+    if datasheets is not None:
+        offline, refresh = True, False
 
     for query in queries:
         ckey = canonical_part_key(query)
@@ -1097,6 +1191,21 @@ def resolve_parts(
 
         # 1. Cache lookup (user_corrected always wins even on refresh).
         existing = cache.peek(query)
+        if datasheets is not None:
+            # Compare even on a cache hit. Do not refresh a corrected entry or
+            # send a local query to an online service, including on failure.
+            try:
+                local = datasheets.lookup(query, existing)
+                if local is not None:
+                    if not cache.put(local):
+                        raise ProviderError("cache rejected the local data")
+                    report.fetched_keys.append(ckey)
+                    report.resolved[ckey] = local
+                    continue
+            except ProviderError as exc:
+                report.errors.append(f"{ckey}: {exc}")
+                report.unresolved.append(ckey)
+                continue
         if refresh and existing and existing.get("provenance", {}).get("user_corrected"):
             cache.stats.lookups += 1
             cache.stats.hits += 1
@@ -1285,6 +1394,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--cache", help="Path to canonical schema_version=1 JSON part data cache.")
     p.add_argument("--queries", help="Path to JSON file containing a list of part query dicts.")
+    p.add_argument("--datasheet-dir", type=Path, help="Read local MPN.pdf files. This disables network calls.")
     p.add_argument("--offline", action="store_true", help="Strict offline mode: zero network calls.")
     p.add_argument("--refresh", action="store_true", help="Re-query non-user-corrected cache entries.")
     p.add_argument("--allow-defaults", action="store_true",
@@ -1354,6 +1464,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"error: failed to read queries file '{args.queries}': {exc}", file=sys.stderr)
             return 2
 
+        datasheets = None
+        if args.datasheet_dir is not None:
+            args.offline = True
+            try:
+                datasheets = LocalDatasheets(args.datasheet_dir)
+            except (ProviderError, OSError) as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+
         pcbparts = None if args.offline else PcbPartsClient(
             endpoint=args.pcbparts_url,
             max_calls=args.max_calls,
@@ -1368,6 +1487,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             cache,
             pcbparts=pcbparts,
             zenode=zenode,
+            datasheets=datasheets,
             offline=args.offline,
             refresh=args.refresh,
             allow_defaults=args.allow_defaults,
@@ -1392,6 +1512,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 f"resolved={len(rep.resolved)} cache_hits={rep.cache_hits} "
                 f"provider_calls={rep.provider_calls} unresolved={len(rep.unresolved)}"
             )
+            if datasheets is not None:
+                for error in rep.errors:
+                    print(error, file=sys.stderr)
         return 0 if not rep.unresolved else 1
 
     print("nothing to do: specify --terms-summary, --queries, or --audit", file=sys.stderr)
