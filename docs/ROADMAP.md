@@ -10,6 +10,11 @@ plan is right: speed and incremental routing now come before the remaining compl
 - Exact verifier; zero new KiCad DRC violations on the demo set.
 - KiCad harness and benchmark runner; about 95% unit-test line coverage.
 
+## Compare board revisions
+
+Item 109 added `--board-facts FILE` for Git. It groups copper by net name.
+A change to the order of board items leaves the summary unchanged.
+
 ## Layout reuse for board revisions
 
 Item 101 added an optional placement command for board revisions.
