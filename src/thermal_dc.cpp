@@ -459,7 +459,7 @@ RasterizedCopper rasterize_copper(
                         grid.domain_um.x0 + static_cast<double>(ix + 1) * grid.dx_um,
                         grid.domain_um.y0 + static_cast<double>(iy + 1) * grid.dy_um,
                     };
-                    if (segment_hits_box(tr.start_um, tr.end_um, cell_box, half_w)) {
+                    if (segment_hits_box(tr.start_um, tr.end_um, cell_box, 0.0)) {
                         min_fill[idx] = std::max(min_fill[idx], thin_floor);
                         out.prim_mask[idx] |= kPrimTrack;
                         if (out.track_idx[idx] < 0) out.track_idx[idx] = static_cast<int>(ti);

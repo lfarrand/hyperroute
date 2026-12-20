@@ -41,7 +41,9 @@ CopperPad make_rect_pad(const std::string& net,
     p.pin = pin;
     p.layer = layer;
     p.center_um = center;
-    p.shape_um = Shape::rect(center, w_um, h_um);
+    p.shape_um = Shape::rect(
+        center.x - 0.5 * w_um, center.y - 0.5 * h_um,
+        center.x + 0.5 * w_um, center.y + 0.5 * h_um);
     p.id = ref + "-" + pin;
     return p;
 }
@@ -647,9 +649,220 @@ TEST_CASE("vmin_signoff: validation rejects malformed specs cleanly", "[vmin_sig
              "terminals":[{"ref":"U1","pin":"1","current_a":-0.1}]}]})", false),
         std::invalid_argument);
     CHECK_THROWS_AS(
+        simulate_dc_cases(board, R"({"schema_version":1,"ambient_c":999,"cases":[
+            {"name":"c","net":"1V2","reference":{"ref":"J1","pin":"1"},
+             "terminals":[{"ref":"U1","pin":"1","current_a":-0.1}]}]})", false),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
         simulate_dc_cases(board, R"({"schema_version":1,"cases":[
             {"name":"c","net":"1V2","reference":{"ref":"J1","pin":"1"},
              "include_return_drop":true,
              "terminals":[{"ref":"U1","pin":"1","current_a":-0.1}]}]})", false),
         std::runtime_error);
+    CHECK_THROWS_AS(
+        simulate_dc_cases(board, R"({"schema_version":1,"cases":[
+            {"name":"c","net":"1V2","reference":{"ref":"J1","pin":"1"},
+             "parallel_via_sharing_factor":1.5,
+             "terminals":[{"ref":"U1","pin":"1","current_a":-0.1}]}]})", false),
+        std::runtime_error);
+    CHECK_THROWS_AS(
+        simulate_dc_cases(board, R"({"schema_version":1,"cases":[
+            {"name":"c","net":"1V2","reference":{"ref":"J1","pin":"1"},
+             "v_min":"bad",
+             "terminals":[{"ref":"U1","pin":"1","current_a":-0.1}]}]})", false),
+        std::runtime_error);
+
+    // Additional direct spec validation checks.
+    {
+        auto s = base;
+        s.sense_current_threshold_a = -1.0;
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.parallel_via_sharing_factor = 1.5;
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.v_source_nom_v = -2.0;
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.reference = {"NOPE", "1"};
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.terminals[0].current_a = std::numeric_limits<double>::infinity();
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.terminals[0].v_min_v = -1.0;
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.terminals[0].max_sense_mohm = -1.0;
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.terminals.push_back(s.terminals[0]);
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.terminals[0].ref = "MISSING";
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.power_w["U1"] = -0.1;
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.include_return_drop = true;
+        s.return_net = "GND";
+        s.return_reference = PadRef{"NOPE", "2"};
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.include_return_drop = true;
+        s.return_net = "NO_NET";
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.include_return_drop = true;
+        s.return_net = "GND";
+        s.terminals[0].return_pin = "99";
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        auto s = base;
+        s.terminals.push_back({"R3", "1", 0.0, std::nullopt, true, 10.0, PadRef{"NOPE", "1"}, std::nullopt});
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, s).ok);
+    }
+    {
+        ThermalDcReport bad_rep;
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, base, nullptr, &bad_rep).ok);
+    }
+}
+
+TEST_CASE("vmin_signoff: extended schema fields, sense via clusters, touching pours, and auto-return lookup",
+          "[vmin_signoff][dc-cases][item188]") {
+    ThermalDcBoard board;
+    board.stackup = ThermalDcStackup::make_uniform(2, 35.0, 1600.0);
+    board.materials.ambient_c = 25.0;
+    board.domain_um = {0.0, 0.0, 22000.0, 14000.0};
+
+    // Two overlapping pours on F.Cu forming one island, plus an inside-pour track and a TH pad.
+    board.pours.push_back(make_rect_pour("3V3", 0, 1000.0, 2000.0, 10000.0, 7000.0, "p1"));
+    board.pours.push_back(make_rect_pour("3V3", 0, 9500.0, 2000.0, 19000.0, 7000.0, "p2"));
+    board.tracks.push_back({"3V3", 0, {3000.0, 4500.0}, {16000.0, 4500.0}, 500.0, "inside_tr"});
+
+    CopperPad ref_pad = make_rect_pad("3V3", "J1", "1", 0, {2500.0, 4500.0}, 1000.0, 1000.0);
+    ref_pad.top_layer = 0;
+    ref_pad.bot_layer = 1;
+    ref_pad.drill_um = 400.0;
+    board.pads.push_back(ref_pad);
+    board.pads.push_back(make_rect_pad("3V3", "U1", "1", 0, {17500.0, 4500.0}, 1000.0, 1000.0));
+
+    // Sense branch going through a via to B.Cu to reach R5-1 (sense via cluster exempt!).
+    board.tracks.push_back({"3V3", 0, {5000.0, 2000.0}, {5000.0, 1000.0}, 200.0, "sense_top"});
+    board.vias.push_back({"3V3", {5000.0, 1000.0}, 250.0, 500.0, 0, 1, -1.0, "sense_via"});
+    board.tracks.push_back({"3V3", 1, {5000.0, 1000.0}, {7000.0, 1000.0}, 200.0, "sense_bot"});
+    board.pads.push_back(make_rect_pad("3V3", "R5", "1", 1, {7000.0, 1000.0}, 500.0, 500.0));
+
+    // Return net GND with auto-inferred return pad (no explicit return_pin).
+    board.pours.push_back(make_rect_pour("GND", 1, 1000.0, 9000.0, 19000.0, 13000.0, "gnd_pour"));
+    board.pads.push_back(make_rect_pad("GND", "J1", "2", 1, {2500.0, 11000.0}, 1000.0, 1000.0));
+    board.pads.push_back(make_rect_pad("GND", "U1", "2", 1, {17500.0, 11000.0}, 1000.0, 1000.0));
+
+    // Test standalone evaluate_vmin_signoff_case with power_w, auto-inferred return, and sense via cluster.
+    VminCaseSpec spec;
+    spec.name = "extended_case";
+    spec.net = "3V3";
+    spec.reference = {"J1", "1"};
+    spec.v_source_nom_v = 3.30;
+    spec.v_source_min_v = 3.25;
+    spec.device_v_min_v["U1-1"] = 3.00;
+    spec.default_max_sense_mohm = 80.0;
+    spec.include_return_drop = true;
+    spec.return_net = "GND";
+    spec.grid_pitch_um = 250.0;
+    spec.power_w["U1"] = 0.05;
+    spec.terminals.push_back({"U1", "1", -1.0, std::nullopt, false, std::nullopt, std::nullopt, std::nullopt});
+    spec.terminals.push_back({"R5", "1", 0.0, std::nullopt, true, std::nullopt, PadRef{"J1", "1"}, std::nullopt});
+
+    const auto res = evaluate_vmin_signoff_case(board, spec);
+    CAPTURE(res.error);
+    REQUIRE(res.ok);
+    CHECK(res.passed);
+    CHECK(res.sense_via_clusters_exempt == 1);
+    CHECK(res.via_cluster_failures == 0);
+    CHECK(res.pins[0].v_min_source == VminSource::Terminal);
+    CHECK(res.pins[0].return_pin_used == "2");
+    CHECK(res.pins[0].dv_return_v > 0.0);
+    bool saw_inside = false;
+    for (const auto& ta : res.track_audits) {
+        if (ta.track_id == "inside_tr" && ta.inside_pour) saw_inside = true;
+    }
+    CHECK(saw_inside);
+    const auto html = render_vmin_signoff_html(res);
+    CHECK_THAT(html, ContainsSubstring("Via clusters:"));
+
+    // Exercise all extended JSON fields in simulate_dc_cases.
+    const std::string json_cases = R"({
+      "schema_version": 1,
+      "grid_pitch_um": 250,
+      "cases": [
+        {
+          "name": "JsonAllFields",
+          "net": "3V3",
+          "reference": {"ref": "J1", "pin": "1"},
+          "via_wall_um": 22,
+          "ambient_c": 30,
+          "v_source_nom": 3.30,
+          "v_source_min": 3.25,
+          "v_min": {"U1": 3.00},
+          "device_v_min": {"U1-1": 3.05},
+          "max_sense_mohm": 80,
+          "sense_current_threshold_a": 0.002,
+          "via_cluster_pitch_um": 2000,
+          "delta_t_c": 15,
+          "parallel_via_sharing_factor": 0.9,
+          "return_net": "GND",
+          "include_return_drop": true,
+          "return_reference": {"ref": "J1", "pin": "2"},
+          "return_terminals": [{"ref": "U1", "pin": "2", "current_a": 1.0}],
+          "terminals": [
+            {"ref": "U1", "pin": "1", "current_a": -1.0, "v_min": 3.05},
+            {"ref": "R5", "pin": "1", "current_a": 0.0, "sense": true, "max_sense_mohm": 80,
+             "kelvin_reference": {"ref": "J1", "pin": "1"}}
+          ]
+        },
+        {
+          "name": "JsonScalarVmin",
+          "net": "3V3",
+          "reference": {"ref": "J1", "pin": "1"},
+          "v_source_min": 3.25,
+          "v_min": 3.00,
+          "terminals": [{"ref": "U1", "pin": "1", "current_a": -1.0}],
+          "sense_pins": [{"ref": "R5", "pin": "1", "max_sense_mohm": 80,
+                          "kelvin_reference": {"ref": "J1", "pin": "1"}}]
+        }
+      ]
+    })";
+    const auto rep = simulate_dc_cases(board, json_cases, true);
+    CHECK_THAT(rep.json, ContainsSubstring("\"JsonAllFields\""));
+    CHECK_THAT(rep.json, ContainsSubstring("\"JsonScalarVmin\""));
+    CHECK_THAT(rep.json, ContainsSubstring("\"via_wall_um\":22"));
+    CHECK_THAT(rep.html, ContainsSubstring("JsonAllFields"));
+    CHECK_THAT(rep.html, ContainsSubstring(kThermalDcDisclaimer));
 }

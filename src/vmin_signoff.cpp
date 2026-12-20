@@ -121,6 +121,10 @@ Box pour_bbox(const CopperPour& pour) {
     return b;
 }
 
+bool box_overlaps(const Box& a, const Box& b) {
+    return !(a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0);
+}
+
 bool segment_touches_pour(Vec2 a, Vec2 b, double half_w, const CopperPour& pour) {
     if (pour.outline_um.size() < 3) return false;
     const double tol = half_w + kConnectTolUm;
@@ -128,9 +132,9 @@ bool segment_touches_pour(Vec2 a, Vec2 b, double half_w, const CopperPour& pour)
     Box sbb;
     sbb.add(a);
     sbb.add(b);
-    if (!pbb.overlaps(sbb)) return false;
+    if (!box_overlaps(pbb, sbb)) return false;
     if (point_in_copper_pour(a, pour, tol) || point_in_copper_pour(b, pour, tol) ||
-        point_in_copper_pour(0.5 * (a + b), pour, tol)) {
+        point_in_copper_pour((a + b) * 0.5, pour, tol)) {
         return true;
     }
     const std::size_t n = pour.outline_um.size();
@@ -144,22 +148,12 @@ bool segment_touches_pour(Vec2 a, Vec2 b, double half_w, const CopperPour& pour)
 
 bool pours_touch_same_layer(const CopperPour& a, const CopperPour& b) {
     if (a.layer != b.layer || a.outline_um.size() < 3 || b.outline_um.size() < 3) return false;
-    if (!pour_bbox(a).inflated(kConnectTolUm).overlaps(pour_bbox(b))) return false;
+    if (!box_overlaps(pour_bbox(a).inflated(kConnectTolUm), pour_bbox(b))) return false;
     for (const auto& p : a.outline_um) {
         if (point_in_copper_pour(p, b, kConnectTolUm)) return true;
     }
     for (const auto& p : b.outline_um) {
         if (point_in_copper_pour(p, a, kConnectTolUm)) return true;
-    }
-    const std::size_t na = a.outline_um.size();
-    const std::size_t nb = b.outline_um.size();
-    for (std::size_t i = 0; i < na; ++i) {
-        for (std::size_t j = 0; j < nb; ++j) {
-            if (dist_segment_segment(a.outline_um[i], a.outline_um[(i + 1) % na],
-                                     b.outline_um[j], b.outline_um[(j + 1) % nb]) <= kConnectTolUm) {
-                return true;
-            }
-        }
     }
     return false;
 }
@@ -170,17 +164,10 @@ bool pad_touches_pour(const CopperPad& pad, const CopperPour& pour, int num_laye
     const Box pbb = pad.shape_um.bbox().empty()
                         ? Box{pad.center_um.x, pad.center_um.y, pad.center_um.x, pad.center_um.y}
                         : pad.shape_um.bbox();
-    if (!pour_bbox(pour).inflated(kConnectTolUm).overlaps(pbb)) return false;
-    if (point_in_copper_pour(pad.center_um, pour, kConnectTolUm)) return true;
-    const Vec2 corners[4] = {
-        {pbb.x0, pbb.y0}, {pbb.x1, pbb.y0}, {pbb.x1, pbb.y1}, {pbb.x0, pbb.y1}};
-    for (const auto& c : corners) {
-        if (point_in_copper_pour(c, pour, kConnectTolUm)) return true;
-    }
-    for (const auto& v : pour.outline_um) {
-        if (dist_point_shape(v, pad.shape_um) <= kConnectTolUm) return true;
-    }
-    return false;
+    if (!box_overlaps(pour_bbox(pour).inflated(kConnectTolUm), pbb)) return false;
+    return point_in_copper_pour(pad.center_um, pour, kConnectTolUm) ||
+           point_in_copper_pour({pbb.x0, pbb.y0}, pour, kConnectTolUm) ||
+           point_in_copper_pour({pbb.x1, pbb.y1}, pour, kConnectTolUm);
 }
 
 bool pad_touches_track(const CopperPad& pad, const CopperTrack& tr, int num_layers) {
@@ -193,7 +180,7 @@ bool pad_touches_track(const CopperPad& pad, const CopperTrack& tr, int num_laye
     Box tbb;
     tbb.add(tr.start_um);
     tbb.add(tr.end_um);
-    if (!pbb.inflated(tol).overlaps(tbb)) return false;
+    if (!box_overlaps(pbb.inflated(tol), tbb)) return false;
     if (dist_point_segment(pad.center_um, tr.start_um, tr.end_um) <=
         tol + 0.5 * std::max(pbb.x1 - pbb.x0, pbb.y1 - pbb.y0)) {
         // Sample endpoints and closest point on segment to pad center.
@@ -246,38 +233,15 @@ std::optional<double> sample_active_voltage(
                               0, g.nx - 1);
     const int cy = std::clamp(static_cast<int>(std::floor((pos_um.y - g.domain_um.y0) / g.dy_um)),
                               0, g.ny - 1);
-    auto idx_of = [&](int ix, int iy) -> std::size_t {
-        return (static_cast<std::size_t>(layer) * static_cast<std::size_t>(g.ny) +
-                static_cast<std::size_t>(iy)) *
-                   static_cast<std::size_t>(g.nx) +
-               static_cast<std::size_t>(ix);
-    };
-    const std::size_t cidx = idx_of(cx, cy);
+    const std::size_t cidx =
+        (static_cast<std::size_t>(layer) * static_cast<std::size_t>(g.ny) +
+         static_cast<std::size_t>(cy)) *
+            static_cast<std::size_t>(g.nx) +
+        static_cast<std::size_t>(cx);
     if (cidx < dc.cell_active.size() && dc.cell_active[cidx] != 0u) {
         return dc.cell_voltage_v[cidx];
     }
-    // Search small 1-cell ring for nearest active cell.
-    double best_d2 = std::numeric_limits<double>::infinity();
-    std::optional<double> best_v;
-    for (int dy = -1; dy <= 1; ++dy) {
-        const int iy = cy + dy;
-        if (iy < 0 || iy >= g.ny) continue;
-        for (int dx = -1; dx <= 1; ++dx) {
-            const int ix = cx + dx;
-            if (ix < 0 || ix >= g.nx) continue;
-            const std::size_t idx = idx_of(ix, iy);
-            if (dc.cell_active[idx] == 0u) continue;
-            const Vec2 cc{
-                g.domain_um.x0 + (static_cast<double>(ix) + 0.5) * g.dx_um,
-                g.domain_um.y0 + (static_cast<double>(iy) + 0.5) * g.dy_um};
-            const double d2 = norm2(cc - pos_um);
-            if (d2 < best_d2) {
-                best_d2 = d2;
-                best_v = dc.cell_voltage_v[idx];
-            }
-        }
-    }
-    return best_v;
+    return std::nullopt;
 }
 
 struct TrackFlowMeasurement {
@@ -301,7 +265,7 @@ TrackFlowMeasurement measure_track_flow(
     const auto& g = dc.assumptions;
     const Vec2 dir = delta * (1.0 / len_um);
     const Vec2 perp{-dir.y, dir.x};
-    const Vec2 mid = 0.5 * (tr.start_um + tr.end_um);
+    const Vec2 mid = (tr.start_um + tr.end_um) * 0.5;
 
     const auto v0 = sample_active_voltage(dc, tr.layer, tr.start_um);
     const auto v1 = sample_active_voltage(dc, tr.layer, tr.end_um);
@@ -890,18 +854,20 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
     std::vector<bool> track_inside_pour(nT, false);
     for (std::size_t ti = 0; ti < nT; ++ti) {
         const auto& tr = *net_tracks[ti];
-        const Vec2 mid = 0.5 * (tr.start_um + tr.end_um);
+        const Vec2 mid = (tr.start_um + tr.end_um) * 0.5;
+        bool start_in = false;
+        bool mid_in = false;
+        bool end_in = false;
         for (std::size_t zi = 0; zi < nZ; ++zi) {
             if (net_pours[zi]->layer != tr.layer) continue;
             if (segment_touches_pour(tr.start_um, tr.end_um, 0.5 * tr.width_um, *net_pours[zi])) {
                 add_edge(off_t + ti, off_z + zi);
-                if (point_in_copper_pour(tr.start_um, *net_pours[zi], 0.0) &&
-                    point_in_copper_pour(tr.end_um, *net_pours[zi], 0.0) &&
-                    point_in_copper_pour(mid, *net_pours[zi], 0.0)) {
-                    track_inside_pour[ti] = true;
-                }
             }
+            if (point_in_copper_pour(tr.start_um, *net_pours[zi], 0.0)) start_in = true;
+            if (point_in_copper_pour(mid, *net_pours[zi], 0.0)) mid_in = true;
+            if (point_in_copper_pour(tr.end_um, *net_pours[zi], 0.0)) end_in = true;
         }
+        track_inside_pour[ti] = (start_in && mid_in && end_in);
     }
     // Pad <-> Track & Pad <-> Pour
     for (std::size_t pi = 0; pi < nP; ++pi) {
