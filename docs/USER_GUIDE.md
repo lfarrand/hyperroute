@@ -4,6 +4,14 @@ HyperRoute (`hyperroute`) routes KiCad boards through the Specctra round trip: K
 router writes a session (SES), KiCad imports it. HyperRoute checks the copper with its internal
 geometry verifier. KiCad checks the result against the original project rules after import.
 
+## Check the drill depth and inside corners
+
+Run the [fabrication audit](FABRICATION_AUDIT.md) on the original board.
+Use `--max-drill-aspect` and `--min-inside-radius-mm` with the limits from
+your fabricator. The defaults of 8 and 0.25 mm are assumptions. Read the
+**Fabrication advice** section of the HTML report. If the stackup is missing,
+the depth check shows `not_run`. These checks do not change the route or verdict.
+
 ## Check a fabrication tier
 
 The default route uses strict sizes. A fabrication tier can decrease the width or clearance
@@ -304,6 +312,7 @@ Add `--input board.dsn --output board.ses` to audit after routing. HyperRoute re
 the net classes from the companion `.kicad_pro` file. The shortest matching limit from
 the enabled stages applies to both straight distances and routed paths. A supply net
 without a matching class keeps the global limits. The audit reports the limit for each finding.
+See the [finding and refusal codes](#finding-and-refusal-codes) for the usual corrections.
 
 ### Track cost on inner layers with pours
 
@@ -801,6 +810,117 @@ Omit `--report` to send JSON to standard output. The HTML shows both outer faces
 The peaks and areas include inner layers. The maps show simulations without measurement validation.
 Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
+
+## Finding and refusal codes
+
+Find the name from the report in the first column. Use the reported net, layer,
+location and limit to check the cause. After a change, refill the zones and run
+the audit and KiCad DRC again. Check connectivity before you remove copper.
+
+| Code | Meaning | What the check measures | Usual correction |
+| --- | --- | --- | --- |
+| `input.read` | HyperRoute could not read an input. | File access and the read result for the specified object. | Check the path, file and read permissions. |
+| `input.invalid` | HyperRoute read the input but could not use its contents. | The reader or input check rejected the data. | Use the message to correct the file format or data. |
+| `operation.failed` | A processing step failed. | The result of the specified operation or its internal check. | Read the message. Correct the cause and run the operation again. |
+| `output.write` | HyperRoute could not write an output. | The write result for the specified path. | Check the directory, write permissions and free space. Check `completed_outputs` before you use earlier files. |
+| `input.units` | The board units or coordinate precision are missing or invalid. | Unit declaration and positive finite resolution for the input format. | Specify a supported unit and valid resolution in the source export. |
+| `input.geometry` | The input contains unsupported, incomplete or out-of-range geometry. | Input version, required geometry streams, finite coordinates and supported primitive shapes. | Correct the reported object in the source tool and export the board again. |
+| `input.nets` | Net identities or pad net assignments are missing or unresolved. | Net table definitions and net references on pads and copper items. | Export a complete netlist or supply net identities before connectivity or routing. |
+| `input.spans` | Drill or via layer spans or plating data are missing or inconsistent. | Drill file presence, plating state, start and end layers, and hole size against pad diameter. | Supply complete drill spans and plating data, and ensure each pad exceeds its drill size. |
+| `input.locks` | The lock state of existing items is unknown or unsupported for routing. | Fixed or locked flags on components, tracks and vias. | Resolve unsupported lock records in the source board before routing. |
+| `input.fills` | Actual copper pour fills are missing or unpoured. | Saved poured copper polygons for each non-keepout copper zone. | Refill all copper zones and save the board before connectivity or thermal checks. |
+| `input.materials` | Stackup dielectric or thermal material properties are missing or invalid. | Layer thicknesses and positive thermal conductivities required by thermal analysis. | Complete the stackup material thicknesses and thermal properties before thermal checks. |
+| `preflight.annular` | A plated hole has an invalid drill size or too little copper around it. | Positive drill diameter and ring width. A via must also meet the applicable minimum ring width. | Correct the drill size or increase the pad or via diameter. |
+| `preflight.courtyard` | A footprint has no courtyard on the component side. | Courtyard shapes on that side. | Add a closed courtyard on the correct layer. |
+| `preflight.outline` | The board outline gives a warning or has no usable area. | Outline warnings and board area after subtraction of cutouts. | Close the outline on `Edge.Cuts` and check the cutouts. |
+| `preflight.pad-count` | A footprint has no pads. | Number of pads in the footprint. | Check the footprint selection. Add the missing pads. |
+| `preflight.parity` | A net number occurs twice or a pad disagrees with the board net table. | Numeric net declarations and the net number and name on each assigned, numbered copper pad. | Remove duplicate declarations and correct the pad net assignments. |
+| `preflight.rules` | HyperRoute could not read a project or rule file, or a rule is invalid. | Errors when reading the project or compiling the custom rules. | Check the specified file and correct the rule in the message. |
+| `preflight.stack` | The copper layers or stackup are invalid. | An even count of at least two layers from `F.Cu` to `B.Cu`, matching stackup order and positive specified copper thicknesses. | Correct the layer list, order or thickness in Board Setup. |
+| `preflight.unconnected-pin` | A numbered copper pad has no net. | The pad has no net name and no positive net number. | Check the pin in the schematic. Update the board if the pin needs a net. |
+| `preflight.utilisation` | The courtyards on one side need more area than the board has. | Sum of the footprint courtyard areas on that side against board area less cutouts. | Check the courtyard sizes. Move parts to the other side or increase the board area. |
+| `orphan_stub` | A track has a free end. | Length of the segment with the unconnected end. | Connect the end to its target or remove the unused segment. |
+| `redundant_loop` | A segment closes a loop on one net. | Length of the segment that closes the loop. | Check the current path. Remove the segment if the loop is unnecessary. |
+| `acute_acid_trap` | Two tracks form a sharp copper corner. | Angle at the junction in degrees against the minimum. | Change the approach angle or move the junction. |
+| `soft_sliver_joint` | A segment is very short or its end misses the centre line of another track. | Segment length or distance to the centre line against the applicable limit. | Remove the short segment or align the end with the centre line. |
+| `dangling_via` | A via connects fewer than two layers. | Number of layers with a copper connection. | Connect the missing track or remove the unused via. |
+| `long_off_grid_segment` | A long track misses the grid or its direction is not a multiple of 45°. | End point offset from the grid or angular error in degrees. | Align the ends with the grid or change the track direction. |
+| `awkward_pad_entry` | A track enters an SMD pad at an angle or near a corner. | Angle from the pad axis and position of the entry point. | Route the track towards the pad centre along a pad axis. |
+| `mounting_hole_clearance` | Copper is too close to a mounting hole. | Gap from the hole edge to the copper against the minimum. | Move the copper or increase the zone exclusion around the hole. |
+| `solder_mask_hazard` | An opening can expose other copper or the strip of mask between openings is too narrow. | Opening clearance or width of the mask strip against the minimum. | Adjust the openings or increase the copper spacing. |
+| `silkscreen_hazard` | A mark is too close to a pad. | Gap from the mark to the pad against the minimum. | Move the mark away from the pad. |
+| `plane_void` | A track crosses a gap in its reference plane. | Length of the gap outside antipads against the minimum gap length. | Route over continuous reference copper or restore the fill. |
+| `plane_net_split` | The reference net changes along a track. | Net names on each side and length of the gap, which can be zero. | Keep the track above one continuous reference net. |
+| `no_reference_copper` | The selected reference layer has no filled reference polygon. | Reference layer and length of the affected segment. | Check the reference layer assignment and refill its zones. |
+| `net_uncoupled` | An IC supply pin has no decoupling capacitor to ground. | Count of recognised capacitors on the supply net. | Check the capacitor connections and part data. Add a capacitor if necessary. |
+| `decoupling_too_far` | The nearest capacitor is too far from the supply pin. | Straight-line distance or routed length against the limit for the pin. | Move the capacitor closer or shorten the route. |
+| `min_drill` | A hole is too small. | Diameter or shorter slot dimension against the minimum. | Select a larger drill and check the annular ring. |
+| `max_drill` | A hole is too large. | Diameter or longer slot dimension against the maximum. | Check the fit and select a supported drill or fabrication process. |
+| `decoupling-review.net-uncoupled` | Rule ID for `net_uncoupled`. | Capacitor count on the net. | Check for a capacitor from supply to ground. |
+| `decoupling-review.decoupling-too-far` | Rule ID for `decoupling_too_far`. | Pin to capacitor distance. | Shorten the path to the capacitor. |
+| `fab-rules.min-drill` | Rule ID for `min_drill`. | Smallest hole dimension. | Increase the drill size within the pad limits. |
+| `fab-rules.max-drill` | Rule ID for `max_drill`. | Largest hole dimension. | Check the required hole size with the fabricator. |
+| `fab-rules.max-drill-aspect` | A hole is too deep for its diameter. | Drill depth divided by the finished diameter against the maximum ratio. For a slot, use the smaller dimension. | Increase the drill diameter or reduce the drill span. Check the annular ring. |
+| `fab-rules.min-inside-radius` | An inside corner of the board outline or a cutout is too sharp. | Inside radius in mm against the minimum. | Increase the radius to suit the cutter. Check the fit with the mating part. |
+| `pth_pad` | The drill finding identifies a plated through-hole pad. | Pad drill dimensions. | Check the pad drill and plating allowance. |
+| `npth_pad` | The drill finding identifies a non-plated hole. | Mechanical hole dimensions. | Check the hole against the mechanical drawing. |
+| `via` | The drill check or teardrop operation identifies a via. | Drill size or teardrop geometry at the via. | Use the reported limit or skip reason to adjust the via or track. |
+| `pad` | The teardrop operation identifies a pad. | Geometry at the track and pad junction. | Check the skip reason before you change the entry track. |
+| `disabled` | Teardrops are off for this target. | The target option only. | Enable this target if it needs teardrops. |
+| `filter_ratio` | The track is too wide for the teardrop base. | Track width relative to the anchor and available base width. | Check the width settings or keep the original joint. |
+| `too_short` | The teardrop has insufficient length. | Requested length and available straight track. | Extend the straight approach or check the length setting. |
+| `existing_teardrop` | The anchor already has a teardrop. | Presence of a teardrop at this joint. | Inspect the existing teardrop. Keep only one. |
+| `invalid_geometry` | The proposed teardrop has invalid geometry. | Shape of the generated polygon. | Check the anchor size and track direction. |
+| `unsupported_custom_rule` | The check cannot evaluate a custom rule safely. | Rule support before the clearance decision. | Check the rule in KiCad and leave the joint unchanged until verified. |
+| `clearance_foreign_pad` | A teardrop is too close to another net’s pad or the pad shape is unsupported. | Gap to the pad. For an unsupported shape, zero is a precaution. | Check the pad shape in KiCad or move the track. |
+| `clearance_foreign_track` | A teardrop is too close to a track on another net. | Gap to the straight or curved track. | Move the track or reduce the teardrop size. |
+| `clearance_foreign_via` | A teardrop is too close to a via on another net. | Gap to the via copper. | Move the via or reduce the teardrop size. |
+| `clearance_foreign_zone` | A teardrop is too close to a zone on another net. | Gap to the filled zone. | Adjust the zone boundary or reduce the teardrop size. |
+| `clearance_hole` | A teardrop is too close to a drilled hole. | Gap to the hole edge. | Move the approach track away from the hole. |
+| `clearance_keepout` | A teardrop conflicts with a keepout. | Gap to the restricted area. | Keep the teardrop outside the area and its required clearance. |
+| `clearance_board_edge` | A teardrop is too close to the board edge. | Gap to the outline. | Move the joint away from the edge. |
+| `clearance_graphic_copper` | A teardrop is too close to a copper graphic. | Gap to the graphic. | Move the graphic or reduce the teardrop size. |
+| `invalid_rule` | A via rule has an invalid value. | Drill, diameter, span, stack, stagger or stub limits. | Correct the value or range in the reported rule. |
+| `invalid_padstack` | A routed via refers to an unknown padstack. | Padstack index against the board definitions. | Restore the correct via definition and route again. |
+| `invalid_span` | The via type and layer pair are incompatible. | Start and end layers against the copper stack and via type. | Select a valid layer pair for the via. |
+| `forbidden_layer_jump` | A microvia crosses too many dielectric layers. | Layer steps against the maximum span. | Use a permitted span or change the via type. |
+| `forbidden_drill_pair` | No permitted drill pair matches the via. | Via type and layer pair against the allowed combinations. | Select a drill pair that the fabricator supports. |
+| `via_diameter_too_small` | The via copper diameter is too small. | Diameter against the drill pair minimum. | Increase the via diameter and check clearance. |
+| `via_drill_too_small` | The via hole is too small for this drill pair. | Drill diameter against the pair minimum. | Increase the drill and check the annular ring. |
+| `via_in_pad` | A via in a pad fails the pad rules. | Via location and pad type against the permitted use. | Move the via outside the pad or use an approved process. |
+| `microvia_stack_forbidden` | The rules prohibit this microvia stack. | Alignment and spans of the microvias. | Stagger the microvias within the fabrication rules. |
+| `microvia_stagger` | Two microvias are too close. | Centre distance against the minimum stagger. | Increase the centre distance. |
+| `microvia_stack_depth` | A stack contains too many microvias. | Number in the stack against the depth limit. | Reduce the stack depth or stagger the transitions. |
+| `invalid_backdrill` | The backdrill span is invalid. | Entry and stop layers against the physical barrel. | Specify both layers and retain the required barrel. |
+| `backdrill_forbidden` | The rules prohibit backdrilling here. | Backdrill request against the applicable permission. | Select a permitted via construction. |
+| `backdrill_cuts_copper` | The backdrill removes a required connection. | Layers with copper contacts against the remaining barrel. | Stop before the first required contact. |
+| `stub_span` | Too many unused via layers remain. | Longer unused barrel span against the layer limit. | Change the span or use a permitted backdrill. |
+| `stub_length` | The unused via barrel is too long. | Unused layer steps times dielectric thickness against the length limit. | Shorten the stub and check the stack data. |
+| `no_board_outline` | No usable outline is available for placement. | Presence of a board boundary. | Close the outline on Edge.Cuts and check the import. |
+| `outside_board_outline` | A footprint extends beyond the board. | Placement geometry against the outline. | Move the footprint inside the outline. |
+| `footprint_keepout_collision` | A footprint enters a placement keepout. | Footprint overlap with the restricted area. | Move the footprint clear of the keepout. |
+| `courtyard_overlap` | Two component courtyards conflict. | Overlap of the courtyard shapes with the applicable margins. | Separate the components and check the footprints. |
+| `out_of_bounds` | The placer found a part outside the usable board area. | Part geometry against the outline and margin. | Move the part inside the usable area. |
+| `cutout_collision` | A part crosses a cutout. | Part geometry against the cutout boundary. | Move the part clear of the cutout. |
+| `keepout_collision` | A part enters a board or component keepout. | Overlap with the keepout. | Move the part or correct its orientation. |
+| `hard_fence_violation` | Placement violates a mandatory block constraint. | Containment, exclusion or minimum distance between blocks. | Correct the block membership or position. |
+| `locked_part_moved` | A fixed or locked part has moved. | Position, angle and board side against the reference. | Restore the original placement. |
+| `clearance_violation` | Pads on different nets are too close. | Gap between pad edges against the larger net clearance. | Increase the distance between the pads. |
+| `unresolved_ref` | A floorplan reference matches no part. | Exact reference lookup. | Correct the reference designator. |
+| `unresolved_glob` | A reference pattern matches no part. | Number of matching references. | Correct the pattern. |
+| `unresolved_sheet` | A sheet selector matches no part. | Number of parts on the named sheet. | Check the sheet name and membership. |
+| `unresolved_group` | A group selector matches no part. | Number of parts in the named group. | Check the group name and membership. |
+| `fence_outside_outline` | A hard fence lies outside the board bounds. | Overlap of the fence and board bounding boxes. | Move the fence inside the board. |
+| `member_too_large_for_fence` | A part cannot fit inside its fence. | Courtyard dimensions at the allowed rotations. | Enlarge the fence or change the assigned part. |
+| `overfull_hard_fence` | The assigned parts need more area than the fence provides. | Total courtyard area against fence area. | Enlarge the fence or assign fewer parts. |
+| `fixed_part_fence_conflict` | A fixed part conflicts with a fence. | Member containment or intrusion by a non-member. | Adjust the fence or correct the membership. |
+| `contradictory_hard_fences` | Two mandatory block constraints cannot both hold. | Shared members, exclusive areas or maximum possible separation. | Reconcile the fences, assignments and distance limits. |
+
+Some reports give a message without a code. For `impedance_deviations`,
+compare the calculated impedance with the target and tolerance. Check the
+stackup and track dimensions. For `return_via_findings`, check the reference
+nets on both sides of the transition. If they match, check the distance to
+a via that connects both planes. Do not join different nets.
 
 ## Checking a result yourself
 

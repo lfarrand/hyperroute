@@ -32,6 +32,19 @@ struct BoardInput {
     std::vector<InputPad> reference_pads() const;
 };
 
+enum class BoardFormatKind {
+    Unknown,
+    SpecctraDsn,
+    KiCadPcb,
+    AltiumPcbDoc,
+    AltiumProject,
+    AllegroBrd,
+    GerberJob,
+};
+
+const char* board_format_name(BoardFormatKind kind);
+BoardFormatKind detect_board_format(const std::filesystem::path& path, std::string_view content_prefix = {});
+
 BoardInput read_dsn_input(std::string_view text, std::string source);
 BoardInput read_kicad_input(std::string_view text, std::string source);
 BoardInput read_altium_input(std::string_view pcbdoc_bytes, std::string source, InputBudget budget = {});
