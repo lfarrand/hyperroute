@@ -1964,11 +1964,18 @@ FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOpti
 PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
     PlaceOnlyResult res;
     const PlacementBoard initial_placement = extract_placement_board(pcb);
-    const PlacementClassification cls =
+    const PlacementClassificationReport cls =
         classify_placement_parts(initial_placement, options.placement_mode);
+    if (!cls.ok) {
+        res.invalid_input = true;
+        res.error = cls.error_message.empty() ? cls.error_code : cls.error_message;
+        return res;
+    }
 
     const KiCadDesignRules* rules_ptr = options.design_rules ? &(*options.design_rules) : nullptr;
-    const BoardRules br = rules_ptr ? extract_board_rules(*rules_ptr) : BoardRules{};
+    const ResolvedBoardDesignRules br = resolve_board_design_rules(
+        rules_ptr, options.default_width_um, options.default_clearance_um,
+        options.default_via_diameter_um, options.default_via_drill_um);
 
     PlaceRouteLoopAssumptions assumptions;
     auto data = prepare_placement(
