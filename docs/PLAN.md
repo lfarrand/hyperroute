@@ -1235,7 +1235,7 @@ item's work can be done on a cloud machine.
 | 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | done 2026-12-17 |
 | 100 | Net assertions from datasheet bounds | CI, VM | net_bounds, board_audit, audit_report, CLI, tests | 71 | done 2026-12-17 |
 | 101 | Layout reuse from a reference board | VM, PC | placement_reuse, placement_io, CLI | 46 | done 2026-12-17 |
-| 102 | Placement intent audit with measured values | CI, VM | region_infer, board_audit, audit_report, tests | 47, 71 | open |
+| 102 | Placement intent audit with measured values | CI, VM | region_infer, board_audit, audit_report, tests | 47, 71 | in progress |
 | 103 | Connector edge and mating-face placement rules | VM | placer, placement_io, floorplan schema, tests | 46 | open |
 | 104 | Input pre-flight check with stable refusal codes | CI | CLI, kicad_pcb, placement_io, dru_rules, tests | 65, 67 | done 2026-12-19 |
 | 105 | Copperhead golden microboards as a third test corpus | CI | bench corpus, C++ and Python tests | | done 2026-12-19 |
@@ -1364,7 +1364,7 @@ than a wave has items, take them in the order the wave lists them.
    and Glasgow. **95** follows 81. Continue **96** with solver verification and platform tests.
    Wait for independent labels from 175 before calibrating motor channels.
 5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
-   **98** (keep the signal through a narrow gap), **102**, **103**, **106**, **108**,
+   **98** (keep the signal through a narrow gap), **102** (C++ audit and bootstrap fix done; label calibration remains), **103**, **106**, **108**,
    **109**, **110**, **111**, **112**, **113** and **115** (only item 115 has an open dependency — item 93
    in step 4; all other Phase S items have no open dependencies and may be taken in parallel at any time).
 6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
@@ -1442,7 +1442,7 @@ flowchart LR
   end
   subgraph copperhead [Lane: Copperhead parity]
     i98["98 Keep the signal through a narrow gap (in progress)"]
-    i102["102 Placement intent audit with measured values"]
+    i102["102 Calibrate classifier on item 47 and 29-board labels (in progress)"]
     i103["103 Connector edge and mating-face rules"]
     i106["106 Metamorphic degradation tests for audits"]
     i108["108 Checker disagreement ledger"]
@@ -8634,7 +8634,43 @@ See the [evidence](../bench/sweeps/2026-12-17_item101-layout-reuse/README.md).
 
 ### 102. Placement intent audit with measured values
 
-**Status:** open
+**Status:** in progress
+
+**2026-12-20, [GPIO replay](../bench/sweeps/2026-12-20_item102-gpio-replay/README.md).** Replaying `66fa0fdc` against `6a20e846` with KiCad 10.0.9 confirmed byte-identical JSON reports on all 6 public Antmicro boards (`15/15` direct bootstrap matches), all 29 corpus boards (`22/22` negative controls, `0` bootstrap relations, identical frozen item 175 score tables), and `19/20` synthetic controls. Only `strap_phase` changed, removing the GPIO false positive (`0` false positives across the 20 synthetic controls) while keeping `MOTOR_PHASE` as a switch net. Native Linux Clang 18 (`-DKR_WERROR=ON`) built all 146 targets and passed 119 Catch2 test cases (`5,446` assertions), `tools/check_options.py`, and `46/46` brief tests. The read-only C++ placement-intent audit API (`BoardAuditOptions::placement_intent`), exact-or-skipped loop search, topological unnamed buck switch detection (`ulx3s` `3/3`, `flat_hierarchy` `1/1`, Antmicro DDR5 `2/2`), and item 47 verification split (`13/13` parts, `7/7` regions, `11/11` nets) are complete and tested. Keep item 102 `in progress` for the remaining scope: item 47 and 29-board calibration disagreements (`splitflap_driver` `24` `/MOTOR_*_PHASE_*` inputs and `16` mixed parts, `esp_prog` `U2`, `pic_programmer` `Vsw_8`, `orangecrab_ext_pll` `3` FAN53541 switches), bootstrap model limits (numbered `BOOT_23`/`CH_BOOT` tokens on 6 Jetson PHASE returns, fitted series resistor `R35` to `C35`, DNP inductor pad evidence), and real-board placement limits.
+
+**2026-12-19, [#294](https://github.com/lfarrand/hyperroute/pull/294).** The
+[read-only C++ audit](ARCHITECTURE.md#placement-intent-item-102) checks the six
+measurements against specified limits. Region inference identifies bootstrap
+capacitors and checks switch pin evidence on the same net. The fixtures include
+three buck switches and two ADC filters on `ulx3s` and one negative control on
+each of the other four boards in the item 47 sample. These nine checks are development
+fixtures. The [frozen item 175 comparison](../bench/sweeps/2026-12-19_item102-labels/README.md)
+matched 31/56 calibration nets and 11/11 verification nets on the five boards.
+All three verification switches were already in the fixtures. On all 29 boards,
+the classifier matched 48/78 calibration nets and 49/54 verification nets.
+It missed four converter switches and called 24 motor control inputs switches.
+The labels do not test bootstrap relations or placement
+limits. The two additional verification converter nets have switch names.
+The [bootstrap check](../bench/sweeps/2026-12-19_item102-bootstrap/README.md)
+passed 22 negative controls on eight boards. Only six of ten converter nets
+had the switch role. The other 21 boards had no scored control. None of
+the 29 boards had a confirmed positive pair.
+The [separate development check](../bench/sweeps/2026-12-19_item102-positive/README.md)
+matched all 15 direct bootstrap connections on five Antmicro boards.
+Two DDR5 switch nets used topology. The other 13 used net names.
+The reader reported no relation for six PHASE returns on a sixth board
+or for two series circuits, one marked do not populate.
+The [20 synthetic controls](../bench/sweeps/2026-12-19_item102-phase/README.md)
+isolated the supply name and direct connection checks. A fitted series
+resistor separates the capacitor from the supply net. A DNP driver or
+capacitor prevents a relation, but a DNP inductor still supplies switch
+evidence. The reader gave one false positive on a processor start pin.
+
+The [synthetic regression tests](../tests/test_placement_intent.cpp) now
+exclude GPIO pins at either end of a bootstrap connection. The processor
+start pin no longer gives a relation with the GPIO on MOTOR_PHASE.
+A fitted driver on the same nets still gives one relation for each fitted
+capacitor. The switch classification and the earlier reports are unchanged.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** **Partly met.** A topological switching-node check is merged (`is_topological_switching_node` in `src/region_infer.cpp`). The audit with measured values is open.
 
