@@ -24,6 +24,7 @@
 
 #include "kr/board.hpp"
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
@@ -275,12 +276,15 @@ struct SiAuditOptions {
     bool model_solder_mask = false;
     // Override only the advisory limit. By default use return_via_max_distance_um.
     std::optional<double> reference_transition_max_distance_um;
+    // Plan item 193: gate-drive and switching-return loop audit contracts.
+    std::vector<GateLoopSpec> gate_loops;
 };
 
 struct SiAuditReport {
     CheckStatus check_impedance = CheckStatus::Unavailable;
     CheckStatus check_reference_planes = CheckStatus::Unavailable;
     CheckStatus check_return_vias = CheckStatus::Unavailable;
+    CheckStatus check_gate_loops = CheckStatus::Unavailable;
 
     int audited_net_count = 0;
     int audited_segment_count = 0;
@@ -291,6 +295,8 @@ struct SiAuditReport {
     std::vector<ReferencePlaneSplitFinding> reference_splits;
     std::vector<ReturnViaFinding> return_via_findings;
     std::vector<ReferenceTransition> reference_transitions;
+    std::vector<GateLoopAuditSummary> gate_loops;
+    std::vector<GateLoopHazard> gate_loop_hazards;
 };
 
 const char* transition_status_name(CheckStatus status);

@@ -23,6 +23,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/gate_loop.hpp"
 #include "kr/kicad_pcb.hpp"
 
 namespace kr {
@@ -190,6 +191,9 @@ struct RegionInferOptions {
     double linear_power_to_analog_keep_away_mm = 5.0;
     double switching_to_clock_keep_away_mm = 5.0;
     double high_speed_digital_to_analog_keep_away_mm = 5.0;
+    // Opt-in topological half-bridge gate-drive loop recognition (plan item 193).
+    bool infer_gate_loops = false;
+    GateLoopInferOptions gate_loop_options;
 };
 
 struct InferNetClassification {
@@ -300,6 +304,7 @@ struct RegionInferReport {
     std::vector<InferNetClassification> nets;
     std::vector<DiscoveredRegion> regions;
     PlacementRuleSet placement_rules;
+    std::vector<GateLoopSpec> gate_loops;
 
     // Lookup helpers (return nullptr if not found).
     const DiscoveredRegion* find_region(std::string_view name) const;

@@ -2736,6 +2736,13 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         report.check_return_vias = CheckStatus::Pass;
     }
 
+    if (!options.gate_loops.empty()) {
+        GateLoopAuditResult gl = audit_gate_loops(pcb, options.gate_loops);
+        report.check_gate_loops = gl.status;
+        report.gate_loops = std::move(gl.loops);
+        report.gate_loop_hazards = std::move(gl.hazards);
+    }
+
     return report;
 }
 
@@ -4694,7 +4701,8 @@ double compute_board_objective(const KiCadPcb& pcb,
     if (si) {
         score += 50.0 * static_cast<double>(si->impedance_deviations.size() +
                                             si->reference_splits.size() +
-                                            si->return_via_findings.size());
+                                            si->return_via_findings.size() +
+                                            si->gate_loop_hazards.size());
     }
     return score;
 }
@@ -5013,6 +5021,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "    \"check_impedance\": " << json_escape(check_status_name(report.si.check_impedance)) << ",\n";
     o << "    \"check_reference_planes\": " << json_escape(check_status_name(report.si.check_reference_planes)) << ",\n";
     o << "    \"check_return_vias\": " << json_escape(check_status_name(report.si.check_return_vias)) << ",\n";
+    o << "    \"check_gate_loops\": " << json_escape(check_status_name(report.si.check_gate_loops)) << ",\n";
     o << "    \"audited_net_count\": " << report.si.audited_net_count << ",\n";
     o << "    \"audited_segment_count\": " << report.si.audited_segment_count << ",\n";
     o << "    \"audited_transition_count\": " << report.si.audited_transition_count << ",\n";
@@ -5072,7 +5081,9 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"reason\":" << json_escape(r.reason)
           << "}" << (i + 1 < report.si.return_via_findings.size() ? "," : "") << "\n";
     }
-    o << "    ]\n";
+    o << "    ],\n";
+    o << "    \"gate_loops\": " << format_gate_loop_summaries_json(report.si.gate_loops) << ",\n";
+    o << "    \"gate_loop_hazards\": " << format_gate_loop_hazards_json(report.si.gate_loop_hazards) << "\n";
     o << "  },\n";
 
     // Hygiene audit.

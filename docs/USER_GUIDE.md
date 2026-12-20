@@ -734,3 +734,12 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+## Gate-drive and switching-return loops
+
+Specify `gate_loops` in a routing plan to route a gate-drive trace (`drive_net`, and optional `gate_net` across a series gate resistor `series_resistor_ref`) inside a bounded return corridor beside its `return_net` (`SW` for a high-side switch, `GND` or `PGND` for a low-side switch).
+The router routes `return_net` before `drive_net`, keeps `drive_net` within `max_separation_um`, locks `drive_net` to the return layer when `same_layer_only` is true, and does not apply differential-pair impedance widths or delay meanders.
+When `gate_loops` is empty, default routing does not change.
+
+The signal-integrity audit reports `signal_integrity.check_gate_loops`, `signal_integrity.gate_loops`, and `signal_integrity.gate_loop_hazards` (`GateLoopHazard`) in the JSON report and **Gate-Drive and Switching-Return Loops** in the HTML report.
+Each entry gives the exact enclosed drive-return loop area (`loop_area_mm2`), maximum conductor separation (`max_separation_mm`), and driver and FET endpoint return-via distances (`driver_return_via_mm`, `fet_return_via_mm`) when the drive trace changes layers.

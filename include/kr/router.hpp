@@ -20,6 +20,7 @@
 
 #include "kr/board.hpp"
 #include "kr/bus_guidance.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
@@ -405,6 +406,9 @@ struct RouterOptions {
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
     EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
+    // Plan item 193: opt-in asymmetric gate-drive and switching-return loop corridors.
+    // Empty by default so default routing stays byte-identical ([golden]).
+    std::vector<GateLoopSpec> gate_loops;
 };
 
 struct RoutedWire {
@@ -1050,6 +1054,8 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    // Plan item 193: count of gate-loop drive/gate nets guided in bounded return corridors.
+    int gate_loops_guided = 0;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
