@@ -62,6 +62,7 @@ add_executable(kr_tests
   test_paged_grid.cpp
   test_parallel_astar.cpp
   test_portfolio.cpp
+  test_variant_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
   test_ccd_domains.cpp

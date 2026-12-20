@@ -44,6 +44,7 @@
 #include "kr/placement_reuse.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
+#include "kr/variant_portfolio.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
@@ -232,6 +233,9 @@ Options:
                          cores (attempt 0 is always the unmodified baseline) and keep the single
                          best legal result (fewest verifier violations, most routed, fewest vias,
                          shortest track, lowest attempt index); identical for any --threads
+  --variant-portfolio    plan item 135: run attempt 0 with exact default options, then try
+                         measured item 134 variants ordered by static board features;
+                         reject unverified, violating, or pad-losing candidates
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -1888,6 +1892,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     int place_rounds = 4;
     bool place_rounds_set = false;
     bool autoroute = false;
+    bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
     bool time_matching = false;
     bool audit_board_flag = false;
@@ -2518,6 +2523,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             opt.portfolio = static_cast<int>(v);
+        } else if (a == "--variant-portfolio") {
+            variant_portfolio = true;
         } else if (a == "--profile-budget") {
             opt.profile_budget = true;
         } else if (a == "--profile-residual") {
@@ -4123,7 +4130,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
     RouteResult res;
     std::optional<PlanExecutionReport> plan_exec_report;
+    std::optional<VariantPortfolioReport> variant_portfolio_report;
     const bool use_plan_runner = autoroute || parsed_plan.has_value();
+    if (variant_portfolio && use_plan_runner) {
+        err << "error: --variant-portfolio cannot be combined with --plan or --autoroute\n";
+        return kExitUsage;
+    }
     const std::optional<RoutingPlan> active_plan_to_run =
         (use_plan_runner || !save_plan_file.empty())
             ? std::optional<RoutingPlan>(parsed_plan ? *parsed_plan : build_cli_autoroute_plan(opt))
@@ -4162,6 +4174,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             res = prep.result;
             plan_exec_report = std::move(prep);
+        } else if (variant_portfolio) {
+            VariantPortfolioRun vp_run = route_variant_portfolio(board, route_opt);
+            res = std::move(vp_run.result);
+            variant_portfolio_report = std::move(vp_run.report);
         } else {
             res = route_board(board, route_opt);
         }
@@ -4788,6 +4804,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        if (variant_portfolio_report)
+            r << ",\n  \"variant_portfolio\": " << variant_portfolio_report_json(*variant_portfolio_report);
         if (res.power_planes.enabled)
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
         const auto clearance = detail::clearance_metrics(board, res, opt);
