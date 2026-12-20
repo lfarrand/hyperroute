@@ -226,6 +226,7 @@ struct PlaceRouteLoopAssumptions {
     double default_temp_rise_c = kDefaultDeltaTC;
     double via_plating_um = 25.0;
     std::string part_data_provenance = "none";
+    std::vector<OperatingPower> operating_power;
     std::string correction_policy = "widen_and_reroute_first_then_replace_thermal";
     std::string correction_policy_rationale =
         "Widen-and-reroute is tried first for real-copper ampacity, IR-drop, or trace-heating "
@@ -354,6 +355,21 @@ Board build_router_board_from_kicad_pcb(
     double default_clearance_um = 200.0,
     double default_via_diameter_um = 600.0,
     double default_via_drill_um = 300.0);
+
+// Use the native corner radii for clearance checks on imported copper.
+// The router keeps its conservative pad envelopes.
+Board build_verifier_board_from_kicad_pcb(
+    const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules);
+
+// Select one device load per reference for placement and the routed solve.
+std::vector<ThermalPartSpec> merge_part_thermal_specs(
+    const KiCadPcb& pcb,
+    const PlacementBoard& placement,
+    const PartDataCache* cache,
+    const CurrentInferReport* infer_report,
+    const std::vector<ThermalPartSpec>& explicit_specs,
+    double ambient_c,
+    PlaceRouteLoopAssumptions& assumptions);
 
 // Build a real-copper ThermalDcBoard from routed (Board, RouteResult), KiCadStackup,
 // placement courtyards, part heat sources, and design currents.
