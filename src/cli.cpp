@@ -278,6 +278,8 @@ Options:
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
+  --post-smooth-recovery try exact-clearance open-connection recovery after smoothing (default off)
+  --gnd-conegotiate      try bounded bottom-layer GND segment rerouting for trapped opens (default off)
   --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
@@ -2410,6 +2412,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.repair_bar_locked = true;
         } else if (a == "--conflict-repair") {
             opt.conflict_repair = true;
+        } else if (a == "--post-smooth-recovery") {
+            opt.post_smooth_recovery = true;
+        } else if (a == "--gnd-conegotiate") {
+            opt.gnd_conegotiate = true;
         } else if (a == "--explain-unrouted") {
             opt.explain_unrouted = true;
         } else if (a == "--escape-planner") {
@@ -5175,6 +5181,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"decisions\": " << s.decisions << ", \"expansions\": " << s.expansions
               << ", \"rejected\": " << s.rejected << ", \"commits\": " << s.commits
               << ", \"gained\": " << s.gained << "}";
+        }
+        if (opt.post_smooth_recovery) {
+            const auto& s = res.clear_path_recovery;
+            r << ",\n  \"clear_path_recovery\": {\"nets_checked\": " << s.nets_checked
+              << ", \"attempts\": " << s.attempts << ", \"direct_hits\": " << s.direct_hits
+              << ", \"search_hits\": " << s.search_hits << ", \"vias_added\": " << s.vias_added
+              << ", \"connections_gained\": " << s.connections_gained
+              << ", \"gate_accepted\": " << s.gate_accepted << ", \"gate_rejected\": " << s.gate_rejected
+              << ", \"expansions\": " << s.expansions << "}";
+        }
+        if (opt.gnd_conegotiate) {
+            const auto& s = res.gnd_conegotiate;
+            r << ",\n  \"gnd_conegotiate\": {\"nets_checked\": " << s.nets_checked
+              << ", \"gnd_segments_tested\": " << s.gnd_segments_tested
+              << ", \"signal_routes_found\": " << s.signal_routes_found
+              << ", \"gnd_reroutes_found\": " << s.gnd_reroutes_found
+              << ", \"vias_added\": " << s.vias_added
+              << ", \"connections_gained\": " << s.connections_gained
+              << ", \"gate_accepted\": " << s.gate_accepted << ", \"gate_rejected\": " << s.gate_rejected
+              << ", \"expansions\": " << s.expansions << "}";
         }
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
