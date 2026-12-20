@@ -2151,6 +2151,80 @@ CopperCurrentCheckResult check_routed_copper_currents(
 // Closed-loop place -> route -> solve -> verify driver
 // ---------------------------------------------------------------------------
 
+namespace {
+
+struct PreparedPlacement {
+    std::optional<CurrentInferReport> currents;
+    std::vector<NetCurrentSpec> net_specs;
+    std::vector<ThermalPartSpec> part_specs;
+    std::optional<RegionInferReport> regions;
+    std::string svg;
+};
+
+PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& placement,
+                                    const PlaceRouteLoopOptions& options,
+                                    PlaceRouteLoopAssumptions& assumptions, bool draw) {
+    // 2. Circuit current & power inference (Item 44) + PartDataCache (Item 43).
+    PreparedPlacement data;
+    auto& infer_report = data.currents;
+    if (options.enable_current_inference) {
+        InferCircuitBoard icb = build_infer_circuit_from_kicad_pcb(pcb);
+        infer_report = infer_circuit_currents(icb, options.current_infer_options);
+    }
+
+    data.net_specs = merge_net_currents(
+        infer_report ? &(*infer_report) : nullptr,
+        options.net_currents,
+        options.current_sizing_config.delta_t_c,
+        options.thermal_materials.ambient_c);
+
+    data.part_specs = merge_part_thermal_specs(
+        pcb,
+        placement,
+        options.part_data_cache,
+        infer_report ? &(*infer_report) : nullptr,
+        options.part_thermal_specs,
+        options.thermal_materials.ambient_c,
+        assumptions);
+
+    // 3. Functional region inference (Item 47) when placement is active.
+    if (options.enable_region_inference && (draw || options.placement_mode != PlacementMode::Off)) {
+        InferBoard ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
+        ib.floorplan = to_infer_floorplan_hint(options.floorplan);
+        // Enrich InferBoard with resolved part powers and net currents.
+        std::map<std::string, double> pwr_map;
+        for (const auto& power : assumptions.operating_power) {
+            if (power.watts) pwr_map[power.ref] = *power.watts;
+        }
+        for (auto& part : ib.parts) {
+            if (const auto it = pwr_map.find(part.refdes); it != pwr_map.end()) {
+                part.power_diss_w = it->second;
+            }
+        }
+        std::map<std::string, double> cur_map;
+        for (const auto& nc : data.net_specs) {
+            cur_map[nc.net] = std::max(cur_map[nc.net], nc.current_a);
+        }
+        for (auto& net : ib.nets) {
+            if (const auto it = cur_map.find(net.name); it != cur_map.end()) {
+                net.current_a = it->second;
+            }
+        }
+        data.regions = discover_functional_regions(ib, options.region_infer_options);
+        if (draw) data.svg = format_floorplan_svg(placement, ib, *data.regions, options.floorplan);
+    }
+    return data;
+}
+
+}  // namespace
+
+FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
+    if (!options.enable_region_inference) throw std::invalid_argument("Preview requires region inference");
+    PlaceRouteLoopAssumptions assumptions;
+    auto data = prepare_placement(pcb, extract_placement_board(pcb), options, assumptions, true);
+    return {std::move(*data.regions), std::move(data.svg)};
+}
+
 PlaceRouteLoopResult run_place_route_verify_loop(
     const KiCadPcb& pcb,
     const PlaceRouteLoopOptions& options) {
@@ -2209,54 +2283,15 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     res.assumptions.default_temp_rise_c = options.current_sizing_config.delta_t_c;
     res.assumptions.via_plating_um = options.thermal_materials.via_plating_um;
 
-    // 2. Circuit current & power inference (Item 44) + PartDataCache (Item 43).
-    std::optional<CurrentInferReport> infer_report;
-    if (options.enable_current_inference) {
-        InferCircuitBoard icb = build_infer_circuit_from_kicad_pcb(pcb);
-        infer_report = infer_circuit_currents(icb, options.current_infer_options);
-    }
-
-    const std::vector<NetCurrentSpec> effective_currents = merge_net_currents(
-        infer_report ? &(*infer_report) : nullptr,
-        options.net_currents,
-        options.current_sizing_config.delta_t_c,
-        options.thermal_materials.ambient_c);
-
-    std::vector<ThermalPartSpec> base_part_specs = merge_part_thermal_specs(
-        pcb,
-        initial_placement,
-        options.part_data_cache,
-        infer_report ? &(*infer_report) : nullptr,
-        options.part_thermal_specs,
-        options.thermal_materials.ambient_c,
-        res.assumptions);
-
-    // 3. Functional region inference (Item 47) when placement is active.
-    std::optional<RegionInferReport> region_report;
+    auto data = prepare_placement(pcb, initial_placement, options, res.assumptions,
+                                  options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off);
+    res.floorplan_svg = std::move(data.svg);
+    const auto& infer_report = data.currents;
+    const auto& effective_currents = data.net_specs;
+    const auto& base_part_specs = data.part_specs;
+    const auto& region_report = data.regions;
     FloorplanSpec base_floorplan = options.floorplan;
-    if (options.placement_mode != PlacementMode::Off && options.enable_region_inference) {
-        InferBoard ib = build_infer_board_from_kicad_pcb(pcb, rules_ptr);
-        ib.floorplan = to_infer_floorplan_hint(options.floorplan);
-        // Enrich InferBoard with resolved part powers and net currents.
-        std::map<std::string, double> pwr_map;
-        for (const auto& power : res.assumptions.operating_power) {
-            if (power.watts) pwr_map[power.ref] = *power.watts;
-        }
-        for (auto& part : ib.parts) {
-            if (const auto it = pwr_map.find(part.refdes); it != pwr_map.end()) {
-                part.power_diss_w = it->second;
-            }
-        }
-        std::map<std::string, double> cur_map;
-        for (const auto& nc : effective_currents) {
-            cur_map[nc.net] = std::max(cur_map[nc.net], nc.current_a);
-        }
-        for (auto& net : ib.nets) {
-            if (const auto it = cur_map.find(net.name); it != cur_map.end()) {
-                net.current_a = it->second;
-            }
-        }
-        region_report = discover_functional_regions(ib, options.region_infer_options);
+    if (region_report) {
         res.region_count = static_cast<int>(region_report->regions.size());
         res.region_other_parts = region_report->other_parts;
         base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *region_report);

@@ -218,6 +218,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 198: schematic-to-board parity and schema-version pre-flight checks.
   add_test(NAME python_schematic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_schematic_parity.py)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
+  add_test(NAME python_region_agreement COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_region_agreement.py)
+  set_tests_properties(python_region_agreement PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
   # Plan item 182: zero-SWIG optional routing mode and audit verdict qualification harness.
   add_test(NAME python_qualify_optional_modes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_qualify_optional_modes.py)

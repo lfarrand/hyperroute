@@ -283,6 +283,7 @@ struct PlaceRouteLoopOptions {
     // stackup copper weight before Round 1 routing. Setting false skips Round-1 pre-sizing
     // while keeping post-route real-copper checks and surgical widen-and-reroute active.
     bool initial_current_sizing = true;
+    bool capture_floorplan_svg = false;
     // Automatically add clearance-verified parallel transition vias when via_count < required_via_count.
     bool enable_parallel_via_escalation = true;
     int max_parallel_vias_per_transition = 8;
@@ -342,6 +343,7 @@ struct PlaceRouteLoopResult {
     std::string final_pcb_text;
 
     std::optional<PlaceRouteLoopComparison> comparison;
+    std::string floorplan_svg;  // Input poses. Excluded from the loop report.
 };
 
 // ---------------------------------------------------------------------------
@@ -370,6 +372,16 @@ Board build_router_board_from_kicad_pcb(
     double default_clearance_um = 200.0,
     double default_via_diameter_um = 600.0,
     double default_via_drill_um = 300.0);
+
+// Read the input poses and the same assignments used for placement. Never route or solve.
+struct FloorplanPreview {
+    RegionInferReport regions;
+    std::string svg;
+};
+
+FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options);
+std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoard& board,
+                                 const RegionInferReport& regions, const FloorplanSpec& floorplan);
 
 // Use the native corner radii for clearance checks on imported copper.
 // The router keeps its conservative pad envelopes.
