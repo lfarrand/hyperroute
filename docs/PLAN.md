@@ -8568,6 +8568,9 @@ A local change to the saved session connected U24-11 without a new DRC error.
 The router still misses this path. Test a local adjustment and check all 29 boards
 before accepting a routing change. Keep the default settings.
 
+**2026-12-20.** Claimed branch `item-98-pour-layer-xirq` to fix the narrow-gap pad entry on `/X_IRQ` at `U24-11` and check the boards with pours and without pours.
+
+
 **Why.** Copperhead measures the pour cover of each inner layer (`src/routing-engine/specctra-helper.py`: `poured_inner_layers`, `add_layer_costs` at `f6a29b36`; `docs/src/content/docs/reference/routing-survey.md`). A layer with `>= 80%` pour cover gets a track cost of `3`, cutting HackRF One's inner-layer route share from `64%` to `1%`. HyperRoute applies plane discipline only to planes created by `--auto-planes` or `--plane`; `--layer-cost` is manual and `--obstacle-zones` is a hard block.
 
 **Do.**
