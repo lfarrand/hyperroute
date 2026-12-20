@@ -430,9 +430,11 @@ def check_floorplan_fences(pcb_text, floorplan_dict, *, eps_mm=1e-3):
     for blk in floorplan_dict.get("blocks", []):
         fence = blk.get("hard_fence_mm")
         scale = 1.0
-        if fence is None and blk.get("hard_fence_um") is not None:
-            fence = blk.get("hard_fence_um")
+        is_yup_um = False
+        if fence is None and (blk.get("hard_fence_um") is not None or blk.get("hard_fence") is not None):
+            fence = blk.get("hard_fence_um") if blk.get("hard_fence_um") is not None else blk.get("hard_fence")
             scale = 1e-3
+            is_yup_um = True
         if fence is None:
             continue
         checked_blocks += 1
@@ -440,6 +442,8 @@ def check_floorplan_fences(pcb_text, floorplan_dict, *, eps_mm=1e-3):
         fy0 = float(fence["y0"]) * scale
         fx1 = float(fence["x1"]) * scale
         fy1 = float(fence["y1"]) * scale
+        if is_yup_um and fy0 <= 0.0 and fy1 <= 0.0 and (fy0 < 0.0 or fy1 < 0.0):
+            fy0, fy1 = -fy0, -fy1
         min_x, max_x = min(fx0, fx1), max(fx0, fx1)
         min_y, max_y = min(fy0, fy1), max(fy0, fy1)
         for ref in blk.get("refs", []):

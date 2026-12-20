@@ -230,7 +230,11 @@ class HardConstraintAndMultichannelTests(unittest.TestCase):
         self.assertEqual(z_chk["source_zone_count"], 1)
         self.assertEqual(z_chk["candidate_zone_count"], 0)
 
-        # hard_fence_um and missing part in fence check.
+        # hard_fence_um (DSN Y-up negative coords) and missing part in fence check.
+        fp_um_ok = {"schema_version": 1, "blocks": [
+            {"name": "b1", "refs": ["U1"], "hard_fence_um": {"x0": 5000, "y0": -15000, "x1": 15000, "y1": -5000}}
+        ]}
+        self.assertTrue(dps.check_floorplan_fences(pcb, fp_um_ok)["ok"])
         fp_um = {"schema_version": 1, "blocks": [
             {"name": "b1", "refs": ["U1", "NO_SUCH"], "hard_fence_um": {"x0": 5000, "y0": 5000, "x1": 15000, "y1": 15000}}
         ]}
