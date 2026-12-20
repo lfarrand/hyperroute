@@ -11,8 +11,15 @@ import sys
 import tempfile
 import unittest
 
+ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
-BOARDS = ("arc-pair.kicad_pcb", "reuse-reference.kicad_pcb", "reuse-target.kicad_pcb")
+FUZZ_DIR = ROOT / "fuzz"
+BOARDS = (
+    "arc-pair.kicad_pcb",
+    "reuse-reference.kicad_pcb",
+    "reuse-target.kicad_pcb",
+    "native-stackup-vias-zones.kicad_pcb",
+)
 READBACKS = ["readback unchanged", "readback edit 0", "readback edit 1", "readback edit 2"]
 REFUSAL = "refused kicad_sch"
 
@@ -72,6 +79,10 @@ class NativeBoardChecks(unittest.TestCase):
         from native_board_geometry import check_layers
         check_layers(DRIVER)
 
+    def test_stackup_vias_zones_edits(self):
+        from native_board_geometry import check_stackup_vias_zones
+        check_stackup_vias_zones(DRIVER)
+
     def test_placement_edits(self):
         from native_board_geometry import check_geometry
         for side in ("front", "back"):
@@ -95,6 +106,64 @@ class NativeBoardChecks(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 with self.assertRaisesRegex(ValueError, item):
                     compare("control", BEFORE["back"], result.stdout.splitlines())
+
+    def test_stackup_vias_zones_controls(self):
+        source = FIXTURES / "native-stackup-vias-zones.kicad_pcb"
+        text = source.read_text(encoding="utf-8")
+        for old, new, field in (
+            ("(drill 0.4)", "(drill 0.45)", "via"),
+            ('(via blind (at 10 7) (size 0.6) (drill 0.3) (layers "F.Cu" "In1.Cu")',
+             '(via blind (at 10 7) (size 0.6) (drill 0.3) (layers "F.Cu" "In2.Cu")', "via"),
+            ('(via blind (at 14 7) (size 0.5) (drill 0.25) (layers "In1.Cu" "In2.Cu")',
+             '(via blind (at 14 7) (size 0.55) (drill 0.25) (layers "In1.Cu" "In2.Cu")', "via"),
+            ("(priority 1)", "(priority 2)", "zone"),
+            ("(clearance 0.2)", "(clearance 0.25)", "zone"),
+            ("(xy 3 10)", "(xy 4 10)", "zone"),
+            ("(xy 4 11)", "(xy 5 11)", "zone"),
+            ("(keepout (tracks not_allowed) (vias not_allowed) (pads allowed) "
+             "(copperpour not_allowed) (footprints allowed))", "", "zone"),
+            ("(thickness 0.035)", "(thickness 0.07)", "stackup"),
+            ("(epsilon_r 4.2)", "(epsilon_r 4.6)", "stackup"),
+            ('(material "FR4")', '(material "RO4350B")', "stackup"),
+            ("(thickness 0.015)", "(thickness 0.02)", "stackup"),
+        ):
+            with self.subTest(old=old), tempfile.TemporaryDirectory() as temp:
+                self.assertIn(old, text)
+                changed = Path(temp) / "changed.kicad_pcb"
+                changed.write_text(text.replace(old, new, 1), encoding="utf-8")
+                result = subprocess.run([DRIVER, source, changed], capture_output=True,
+                                        text=True, timeout=30)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("readback mismatch: " + field, result.stderr)
+
+    def test_fuzz_dictionary_and_corpus(self):
+        dict_file = FUZZ_DIR / "kicad_pcb.dict"
+        self.assertTrue(dict_file.is_file(), f"Missing dictionary: {dict_file}")
+        dict_text = dict_file.read_text(encoding="utf-8")
+        for token in ('"kicad_pcb"', '"stackup"', '"dielectric"', '"via"', '"blind"', '"zone"',
+                      '"keepout"', '"filled_polygon"', '"backdrill"', '"addsublayer"'):
+            self.assertIn(token, dict_text)
+
+        corpus_dir = FUZZ_DIR / "kicad_pcb_corpus"
+        seeds = sorted(corpus_dir.glob("*.kicad_pcb"))
+        self.assertGreaterEqual(len(seeds), 4)
+        valid_count = 0
+        refusal_count = 0
+        for seed in seeds:
+            with self.subTest(seed=seed.name), tempfile.TemporaryDirectory() as temp:
+                copies = Path(temp) / "edits"
+                result = subprocess.run([DRIVER, "--copies", seed, copies], capture_output=True,
+                                        text=True, timeout=30)
+                if "refusal" in seed.name:
+                    self.assertEqual(result.returncode, 3, result.stderr)
+                    self.assertIn("kicad_sch", result.stderr)
+                    refusal_count += 1
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines(), READBACKS)
+                    valid_count += 1
+        self.assertGreaterEqual(valid_count, 3)
+        self.assertGreaterEqual(refusal_count, 1)
 
     def test_readbacks(self):
         results = run_suite(DRIVER, FIXTURES)

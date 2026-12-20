@@ -203,7 +203,18 @@ class KiCadSExprReader {
 public:
     explicit KiCadSExprReader(std::string_view text) : text_(text) {}
 
+    void reject_nul() const {
+        if (const std::size_t nul = text_.find('\0'); nul != std::string_view::npos) {
+            int ln = 1;
+            for (std::size_t i = 0; i < nul; ++i) {
+                if (text_[i] == '\n') ++ln;
+            }
+            throw ParseError("unexpected NUL byte in KiCad S-expression", ln);
+        }
+    }
+
     KiCadSExpr read_one() {
+        reject_nul();
         skip_ws_and_comments();
         if (pos_ >= text_.size()) throw ParseError("empty KiCad S-expression input", line_);
         if (text_[pos_] != '(') throw ParseError("expected '(' at start of KiCad S-expression", line_);
@@ -214,6 +225,7 @@ public:
     }
 
     std::vector<KiCadSExpr> read_many() {
+        reject_nul();
         std::vector<KiCadSExpr> out;
         for (;;) {
             skip_ws_and_comments();
@@ -1877,12 +1889,14 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 pad.locked = node_is_locked(*padn);
                 pad.byte_start = padn->byte_start;
                 pad.byte_end = padn->byte_end;
-                if (const auto* zc = padn->find("zone_connect"); zc && zc->size() >= 2 && !zc->items[1].is_list) {
-                    double zv = 0.0;
-                    if (parse_number(zc->items[1].atom, zv)) {
-                        pad.zone_connect = static_cast<int>(std::llround(zv));
-                        pad.zone_connect_start = zc->byte_start;
-                        pad.zone_connect_end = zc->byte_end;
+                if (const auto* zc = padn->find("zone_connect")) {
+                    pad.zone_connect_start = zc->byte_start;
+                    pad.zone_connect_end = zc->byte_end;
+                    if (zc->size() >= 2 && !zc->items[1].is_list) {
+                        double zv = 0.0;
+                        if (parse_number(zc->items[1].atom, zv)) {
+                            pad.zone_connect = static_cast<int>(std::llround(zv));
+                        }
                     }
                 }
                 if (const auto* at = padn->find("at"); at && at->size() >= 3) {
@@ -2228,7 +2242,7 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
                                             pe.pad_number);
             }
             if (!patched_pad_starts.insert(target->byte_start).second) continue;
-            if (target->zone_connect && target->zone_connect_end > target->zone_connect_start &&
+            if (target->zone_connect_end > target->zone_connect_start &&
                 target->zone_connect_end <= target->byte_end) {
                 patches.push_back({target->zone_connect_start, target->zone_connect_end, zc_expr});
             } else {

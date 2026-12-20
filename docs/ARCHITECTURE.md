@@ -82,7 +82,7 @@ after a write is a failure.
 also refuse a schematic and name its root token. A missing board, an incomplete
 report or a changed model fails the test.
 
-The three geometry fixtures in `tests/fixtures/` are original examples.
+The four geometry fixtures in `tests/fixtures/` are original examples.
 Use each file for a different check.
 
 | File | Features to check |
@@ -90,6 +90,15 @@ Use each file for a different check.
 | `native-front.kicad_pcb` | U1 at +90 degrees on the front. Its two pads move with it. J1 and the front segment stay fixed. |
 | `native-back.kicad_pcb` | U1 at -90 degrees on the back. Two pads have the same number and different positions. |
 | `native-layers.kicad_pcb` | Four copper layers, four through-hole pads and two arcs. SENSE uses In1.Cu and RETURN uses B.Cu. In2.Cu has pads but no arc. |
+| `native-stackup-vias-zones.kicad_pcb` | Four copper layers, explicit copper/dielectric/mask stackup, through/blind/buried vias, copper pour zone with filled polygon, and two-layer keepout zone. |
+
+When built with `-DKR_FUZZ=ON`, `fuzz/fuzz_kicad_pcb.cpp` also compiles as `fuzz_kicad_pcb_libfuzzer`
+with `KR_LIBFUZZER=1`. It provides an S-expression tree mutator (`LLVMFuzzerCustomMutator`), subtree
+crossover (`LLVMFuzzerCustomCrossOver`), a 127-token KiCad dictionary (`fuzz/kicad_pcb.dict`), and
+seed inputs in `fuzz/kicad_pcb_corpus/`. On each parsed board it asserts byte-identical unchanged
+writes, model readback identity, pad immobility across property/pad/via/zone edits, and token-named
+parse refusals. Regressions stay in `fuzz/regressions/*.kicad_pcb`, and the CI `fuzz` job replays
+them before running 20,000 fixed-seed mutations (`-seed=1 -use_cmp=0 -timeout=30 -rss_limit_mb=2048`).
 
 The feature counts for the movement checks come from the 29 public
 entries in `fuzz/native-board-2026-12-19.txt`. KiCad found a part with pads
@@ -148,8 +157,10 @@ checks the KRT hashes and works on temporary copies. KiCad reads the input
 and the three edits. The script compares pad positions and nets, tracks,
 arc midpoints, via spans, top diameters and drills. It also checks each
 property and pad connection override. The counts must show 29 accepted
-inputs, 116 native readbacks and 87 successful KiCad checks. Each group
-of three KiCad checks counts only after all three pass.
+inputs, 116 native readbacks and 87 successful KiCad checks. Pass `--heldout`
+to include the 17 held-out boards (46 inputs, 184 native readbacks, 138 KiCad
+checks, plus zone and stackup verification; see `fuzz/native-board-2026-12-20.txt`).
+Each group of three KiCad checks counts only after all three pass.
 
 ## Native copper arcs and differential pairs
 

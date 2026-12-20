@@ -1750,3 +1750,69 @@ TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helpe
     REQUIRE(f.good());
     f << os.str();
 }
+
+TEST_CASE("Native reader fuzz regressions: NUL bytes, empty zone_connect, and stackup/via/zone fixture",
+          "[kicad_pcb]") {
+    // Regression 1 (fuzz/regressions/nul-byte-root-token.kicad_pcb):
+    // Embedded NUL bytes must be rejected with a ParseError instead of truncating error tokens.
+    {
+        std::string with_nul = "(kicad_pcb\n\t(version 20260206)\n\t";
+        with_nul.push_back('\0');
+        with_nul += ")";
+        CHECK_THROWS_WITH(parse_kicad_sexpr(with_nul), ContainsSubstring("NUL byte"));
+        CHECK_THROWS_WITH(parse_kicad_sexpr_list(with_nul), ContainsSubstring("NUL byte"));
+        CHECK_THROWS_WITH(read_kicad_pcb(with_nul), ContainsSubstring("NUL byte"));
+
+        const std::string reg = read_file(repo_path("fuzz/regressions/nul-byte-root-token.kicad_pcb"));
+        CHECK_THROWS_WITH(read_kicad_pcb(reg), ContainsSubstring("NUL byte"));
+    }
+
+    // Regression 2 (fuzz/regressions/empty-pad-zone-connect.kicad_pcb):
+    // Replacing an empty or malformed (zone_connect) node must update it in place so the
+    // override persists on re-read without moving any pad.
+    {
+        const std::string reg =
+            read_file(repo_path("fuzz/regressions/empty-pad-zone-connect.kicad_pcb"));
+        KiCadPcb pcb = read_kicad_pcb(reg);
+        REQUIRE_FALSE(pcb.footprints.empty());
+        REQUIRE_FALSE(pcb.footprints.front().pads.empty());
+        const auto& pad = pcb.footprints.front().pads.front();
+        CHECK_FALSE(pad.zone_connect.has_value());
+
+        KiCadEditSet edits;
+        edits.set_pad_zone_connect.push_back({pad.footprint_ref, pad.pad_number, 2, pad.position_um});
+        const std::string updated_text = pcb.write_with_edits(edits);
+        const KiCadPcb updated = read_kicad_pcb(updated_text);
+        REQUIRE(updated.footprints.size() == pcb.footprints.size());
+        REQUIRE(updated.footprints.front().pads.size() == pcb.footprints.front().pads.size());
+        const auto& updated_pad = updated.footprints.front().pads.front();
+        REQUIRE(updated_pad.zone_connect.has_value());
+        CHECK(*updated_pad.zone_connect == 2);
+        CHECK(updated_pad.position_um.x == Approx(pad.position_um.x));
+        CHECK(updated_pad.position_um.y == Approx(pad.position_um.y));
+    }
+
+    // Extended fixture: explicit 4-layer stackup, through/blind/buried vias, copper + keepout zones.
+    {
+        const std::string raw = read_file(repo_path("tests/fixtures/native-stackup-vias-zones.kicad_pcb"));
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        CHECK(pcb.write_with_edits({}) == raw);
+        CHECK(pcb.stackup.has_stackup);
+        CHECK(pcb.stackup.copper_layers.size() == 4);
+        CHECK(pcb.stackup.dielectrics.size() == 3);
+        CHECK(pcb.stackup.solder_masks.size() == 2);
+        CHECK(pcb.stackup.missing_fields.empty());
+        REQUIRE(pcb.vias.size() == 3);
+        CHECK(pcb.vias[0].via_type == "through");
+        CHECK(pcb.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"});
+        CHECK(pcb.vias[1].via_type == "blind");
+        CHECK(pcb.vias[1].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+        CHECK(pcb.vias[2].via_type == "blind");
+        CHECK(pcb.vias[2].span_layers == std::vector<std::string>{"In1.Cu", "In2.Cu"});
+        REQUIRE(pcb.zones.size() == 2);
+        CHECK_FALSE(pcb.zones[0].is_keepout);
+        CHECK(pcb.zones[0].filled_polygons.size() == 1);
+        CHECK(pcb.zones[1].is_keepout);
+        CHECK(pcb.zones[1].layers == std::vector<std::string>{"F.Cu", "In2.Cu"});
+    }
+}
