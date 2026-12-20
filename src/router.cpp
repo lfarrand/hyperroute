@@ -4,6 +4,7 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "existing.hpp"
+#include "pour_cost.hpp"
 #include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
 #include "kr/live_view.hpp"
@@ -381,6 +382,11 @@ RouteResult GridRouter::run(long long test_budget) {
     }
     if (opt_.escape_planner) phase("finish escapes");
     finish_escapes(res);
+    if (opt_.poured_inner_layers != 0 && !out_of_time() && !live_stop_requested()) {
+        phase("narrow-gap recovery");
+        const int recovered = detail::recover_narrow_gaps(b_, res, opt_);
+        if (recovered > 0) note(res, "narrow-gap recovery connected " + std::to_string(recovered) + " open connections");
+    }
     if (opt_.explain_unrouted) {
         phase("explain");
         explain_unrouted_nets(res, smoothed > 0 ? &pre_smooth : nullptr,

@@ -1114,6 +1114,12 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
     out.return_vias_placed = return_placed;
 
     // 3. Finalize plane-zone tap/served accounting (using tap_via_limit to exclude stitching & return vias, Thread #14).
+    std::vector<int> net_direct_pads(res.nets.size(), 0);
+    for (const auto& pz : out.zones) {
+        if (pz.net >= 0 && static_cast<std::size_t>(pz.net) < net_direct_pads.size()) {
+            net_direct_pads[static_cast<std::size_t>(pz.net)] += pz.direct_pads;
+        }
+    }
     for (auto& pz : out.zones) {
         if (pz.net < 0 || static_cast<std::size_t>(pz.net) >= res.nets.size()) continue;
         const NetRoute& nr = res.nets[static_cast<std::size_t>(pz.net)];
@@ -1130,7 +1136,8 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
         const int new_fanout_routed = std::max(0, nr.connections_routed - existing_taps);
         pz.via_tap_count = taps;
         pz.shared_via_count = std::max(0, new_fanout_routed - std::max(0, taps - pz.parallel_vias_added));
-        pz.served_pads = std::min(pz.total_pads, pz.direct_pads + existing_taps + new_fanout_routed);
+        const int total_direct = net_direct_pads[static_cast<std::size_t>(pz.net)];
+        pz.served_pads = std::min(pz.total_pads, total_direct + existing_taps + new_fanout_routed);
     }
     res.power_planes = std::move(out);
 

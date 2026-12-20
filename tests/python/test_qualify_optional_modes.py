@@ -281,6 +281,8 @@ class QualifyOptionalModesTests(unittest.TestCase):
                 def arg_after(flag):
                     return cmd[cmd.index(flag) + 1] if flag in cmd else None
 
+                if "--via-span" in cmd and "NoSuchLayer" in " ".join(cmd):
+                    return 64, "", "error: unknown layer", 0.01, False
                 if "--save-plan" in cmd:
                     Path(arg_after("--save-plan")).write_text('{"schema_version": 1}', encoding="utf-8")
                     return 0, "", "", 0.01, False
@@ -293,7 +295,7 @@ class QualifyOptionalModesTests(unittest.TestCase):
                         "schema_version": 1,
                         "crossings_before": 1,
                         "crossings_after": 0,
-                        "swaps": [{"group_name": "U1:1,2", "ref": "U1", "pad_a": "1", "pad_b": "2"}],
+                        "swaps": [{"group": "U1:1,2", "ref": "U1", "pad_a": "1", "pad_b": "2"}],
                     }), encoding="utf-8")
                     return 0, "", "", 0.01, False
                 if "--repair-hygiene" in cmd:
@@ -316,7 +318,7 @@ class QualifyOptionalModesTests(unittest.TestCase):
                 is_ft = "--fab-tier" in cmd
                 if out_ses:
                     tag = "ft" if is_ft else "pv" if is_pv else "bus" if is_bus else "base"
-                    Path(out_ses).write_text(f"(session {tag} (routes (network_out)))", encoding="utf-8")
+                    Path(out_ses).write_text(f"(session {tag} (routes (network_out (net {tag}))))", encoding="utf-8")
                 if pcb_out:
                     Path(pcb_out).write_text(SAMPLE_4L_PCB, encoding="utf-8")
                 if rep:
@@ -343,7 +345,7 @@ class QualifyOptionalModesTests(unittest.TestCase):
                     }), encoding="utf-8")
                 return 2, "", "", 0.01, False
 
-            def fake_score(bp, sp, rp, bdrc, kp, rrep):
+            def fake_score(bp, sp, rp, bdrc, kp, rrep, base_counts=None):
                 return {
                     "drc": {"violations": []},
                     "new_violations": ["clearance|1|2"] if "fab_standard" in rp or "partial_via" in rp else [],
@@ -366,6 +368,7 @@ class QualifyOptionalModesTests(unittest.TestCase):
                  mock.patch.object(qm, "_score_routed_pcb", side_effect=fake_score), \
                  mock.patch.object(qm.kr, "prepare", side_effect=fake_prepare), \
                  mock.patch.object(qm.kr, "drc", return_value={"violations": []}), \
+                 mock.patch.object(qm.kr, "connection_counts", return_value={"unconnected": 2, "unconnected_all": 2, "off_board_pads": []}), \
                  mock.patch.object(qm.kr, "project_rules", return_value=["--class-width-um", "DDR3_Signal=114"]), \
                  mock.patch.object(qm.kr, "import_ses", side_effect=lambda s, ses, o: Path(o).write_text(SAMPLE_4L_PCB, encoding="utf-8")):
                 rc = qm.main([
@@ -384,6 +387,167 @@ class QualifyOptionalModesTests(unittest.TestCase):
                 self.assertEqual(row["escalated_trials"]["fab_tier_standard"]["item173_outcome"], "escalated_original_rule_fail")
                 self.assertTrue(data["controlled_checks"]["permitted_pin_swap_eco"]["passed"])
                 self.assertTrue(os.path.isfile(out_md))
+
+
+
+    def test_discover_29_boards_and_helpers(self):
+        boards = qm.discover_all_29_boards(ROOT)
+        # 21 KRT boards are always in-repo; demos are present when KiCad is installed.
+        krt_boards = [b for b in boards if b["suite"] == "krt"]
+        self.assertEqual(len(krt_boards), 21)
+        self.assertIsNone(qm.sha256_ses_copper(""))
+        with tempfile.TemporaryDirectory() as td:
+            s1 = os.path.join(td, "a.ses")
+            s2 = os.path.join(td, "b.ses")
+            Path(s1).write_text("(session a.ses\n  (routes (network_out))\n)", encoding="utf-8")
+            Path(s2).write_text("(session b.ses\n  (routes (network_out))\n)", encoding="utf-8")
+            self.assertEqual(qm.sha256_ses_copper(s1), qm.sha256_ses_copper(s2))
+            self.assertIsNone(qm._read_json(os.path.join(td, "missing.json")))
+
+        with mock.patch.object(qm.kr, "run_hidden", return_value=mock.Mock(returncode=0, stdout=b"10.0.9\n")):
+            self.assertEqual(qm.kicad_cli_version(), "10.0.9")
+        with mock.patch.object(qm.kr, "run_hidden", return_value=mock.Mock(returncode=1, stdout="")):
+            with self.assertRaises(RuntimeError):
+                qm.kicad_cli_version()
+
+        with mock.patch.object(qm.kr, "run_tree", return_value=(0, "ok", "")):
+            code, out, err, _, timed_out = qm._run_cmd(["echo", "ok"])
+            self.assertEqual((code, out, err, timed_out), (0, "ok", "", False))
+
+    def test_score_routed_pcb_and_two_layer_keep_pours_resume_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            pcb2 = (
+                '(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))\n'
+                '  (net 0 "") (net 1 "N1")\n'
+                '  (segment (start 0 0) (end 10 0) (width 0.2) (layer "F.Cu") (net 1)))\n'
+            )
+            bp = os.path.join(td, "two_l.kicad_pcb")
+            Path(bp).write_text(pcb2, encoding="utf-8")
+            fake_router = os.path.join(td, "hyperroute")
+            Path(fake_router).write_bytes(b"bin")
+
+            # Exercise _score_routed_pcb both with and without base_counts.
+            with mock.patch.object(qm.kr, "copy_project_rules"),                  mock.patch.object(qm.kr, "drc", return_value={"violations": 0}),                  mock.patch.object(qm.kr, "new_violations", return_value=[]),                  mock.patch.object(qm.kr, "scored", return_value=({"connections": 2, "routed": 2, "off_board": 0}, {})),                  mock.patch.object(qm.kr, "connection_counts", return_value={"unconnected": 0, "unconnected_all": 0, "off_board_pads": []}),                  mock.patch.object(qm.kr, "class_width_issues", return_value=[]),                  mock.patch.object(qm.kr, "copper_stats", return_value={"vias": 0}):
+                s_no_cache = qm._score_routed_pcb(bp, bp, bp, {"violations": 0}, False, {"off_board_pads": []})
+                self.assertEqual(s_no_cache["score"]["routed"], 2)
+                bc = {"unconnected": 2, "unconnected_all": 2, "off_board_pads": []}
+                s_cached = qm._score_routed_pcb(bp, bp, bp, {"violations": 0}, True, {"off_board_pads": []}, base_counts=bc)
+                self.assertEqual(s_cached["score"]["routed"], 2)
+
+            # Exercise 2-layer board + keep_pours=True + controlled checks for pic_programmer and ecc83-pp + --resume.
+            def fake_prepare(p, outdir, keep_pours=False):
+                sp = os.path.join(outdir, "b.kicad_pcb")
+                dsn = os.path.join(outdir, "b.dsn")
+                Path(sp).write_text(pcb2, encoding="utf-8")
+                Path(dsn).write_text("(pcb b.dsn)", encoding="utf-8")
+                return (sp, dsn, ["GND"]) if keep_pours else (sp, dsn)
+
+            def fake_run_cmd(cmd, timeout=None):
+                def arg_after(flag):
+                    return cmd[cmd.index(flag) + 1] if flag in cmd else None
+                if "--via-span" in cmd and "NoSuchLayer" in " ".join(cmd):
+                    return 64, "", "error: unknown layer", 0.01, False
+                if "--save-plan" in cmd:
+                    Path(arg_after("--save-plan")).write_text("{}", encoding="utf-8")
+                    return 0, "", "", 0.01, False
+                if "--preflight" in cmd:
+                    Path(arg_after("--report")).write_text("{}", encoding="utf-8")
+                    return 0, "", "", 0.01, False
+                if "--pin-swap" in cmd:
+                    Path(arg_after("--output")).write_text(pcb2, encoding="utf-8")
+                    Path(arg_after("--report")).write_text(json.dumps({
+                        "crossings_before": 1, "crossings_after": 0,
+                        "swaps": [{"group": "U1:1,2", "ref": "U1", "pad_a": "1", "pad_b": "2"}],
+                    }), encoding="utf-8")
+                    return 0, "", "", 0.01, False
+                if "--repair-hygiene" in cmd:
+                    Path(arg_after("--pcb-out")).write_text(pcb2 + "\n", encoding="utf-8")
+                    Path(arg_after("--audit-json")).write_text(json.dumps({
+                        "hygiene": {"counts": {"orphan_stubs": 1}},
+                        "gate_history": [{"step_name": "hygiene", "accepted": True, "rolled_back": False}],
+                    }), encoding="utf-8")
+                    return 0, "", "", 0.01, False
+                if arg_after("--output"):
+                    Path(arg_after("--output")).write_text("(session x (routes (network_out)))", encoding="utf-8")
+                if arg_after("--pcb-out"):
+                    Path(arg_after("--pcb-out")).write_text(pcb2, encoding="utf-8")
+                if arg_after("--report"):
+                    Path(arg_after("--report")).write_text(json.dumps({
+                        "connections": 1, "connections_routed": 1, "expansions": 42,
+                        "partial_vias_placed": 0, "bus_clusters_planned": 0,
+                    }), encoding="utf-8")
+                if arg_after("--audit-json"):
+                    Path(arg_after("--audit-json")).write_text(json.dumps({"verdict": {"verdict": "complete-clean"}}), encoding="utf-8")
+                if arg_after("--plan-report"):
+                    Path(arg_after("--plan-report")).write_text(json.dumps({"verdict": "complete-clean", "stages_executed": 2, "stages_rolled_back": 0}), encoding="utf-8")
+                return 0, "", "", 0.01, False
+
+            fake_boards = [
+                {"suite": "demo", "board": "ecc83-pp", "path": bp, "keep_pours": True},
+                {"suite": "demo", "board": "pic_programmer", "path": bp, "keep_pours": False},
+            ]
+            out_json = os.path.join(td, "res.json")
+            out_md = os.path.join(td, "README.md")
+            with mock.patch.object(qm, "discover_all_29_boards", return_value=fake_boards),                  mock.patch.object(qm, "kicad_cli_version", return_value="10.0.9"),                  mock.patch.object(qm, "_run_cmd", side_effect=fake_run_cmd),                  mock.patch.object(qm, "_score_routed_pcb", return_value={
+                     "drc": {"violations": 0}, "new_violations": [], "score": {"connections": 1, "routed": 1, "off_board": 0},
+                     "off_board": {}, "class_width_issues": [], "copper": {"vias": 0}, "per_net": {"N1": {"segments": 1, "vias": 0}},
+                 }),                  mock.patch.object(qm.kr, "prepare", side_effect=fake_prepare),                  mock.patch.object(qm.kr, "drc", return_value={"violations": 0}),                  mock.patch.object(qm.kr, "connection_counts", return_value={"unconnected": 1, "unconnected_all": 1, "off_board_pads": []}),                  mock.patch.object(qm.kr, "project_rules", return_value=[]),                  mock.patch.object(qm.kr, "import_ses", side_effect=lambda s, ses, o: Path(o).write_text(pcb2, encoding="utf-8")):
+                rc = qm.main(["--router", fake_router, "--out", os.path.join(td, "w"), "--json", out_json, "--markdown", out_md, "--boards", "ecc83-pp"])
+                self.assertEqual(rc, 0)
+                data = json.loads(Path(out_json).read_text(encoding="utf-8"))
+                self.assertTrue(data["controlled_checks"]["thread_equality_1t_vs_4t"]["passed"])
+                self.assertTrue(data["controlled_checks"]["disabled_mode_byte_identity"]["passed"])
+                self.assertEqual(data["boards"][0]["modes"]["partial_vias"]["applicability"], "inapplicable_two_layer_board")
+                # Resume reuses cached ecc83-pp
+                rc2 = qm.main(["--router", fake_router, "--out", os.path.join(td, "w"), "--json", out_json, "--markdown", out_md, "--boards", "ecc83-pp", "--resume"])
+                self.assertEqual(rc2, 0)
+                # Unmatched board filter exits cleanly
+                with self.assertRaises(SystemExit):
+                    qm.main(["--router", fake_router, "--out", os.path.join(td, "w"), "--json", out_json, "--markdown", out_md, "--boards", "does_not_exist"])
+
+
+
+    def test_extract_dsn_layers_and_input_refusal(self):
+        with tempfile.TemporaryDirectory() as td:
+            dsn = os.path.join(td, "m4.dsn")
+            Path(dsn).write_text(
+                '(pcb m4.dsn (structure (layer Front (type signal)) (layer In1 (type signal)) '
+                '(layer In2 (type signal)) (layer Back (type signal))))',
+                encoding="utf-8",
+            )
+            self.assertEqual(qm.extract_dsn_layers(dsn), ["Front", "In1", "In2", "Back"])
+            self.assertEqual(qm.extract_dsn_layers(""), [])
+
+            pcb_path = os.path.join(td, "refused.kicad_pcb")
+            Path(pcb_path).write_text(SAMPLE_4L_PCB, encoding="utf-8")
+            fake_router = os.path.join(td, "hyperroute")
+            Path(fake_router).write_bytes(b"bin")
+
+            def fake_prepare(bp, outdir, keep_pours=False):
+                sp = os.path.join(outdir, "r.kicad_pcb")
+                dp = os.path.join(outdir, "r.dsn")
+                Path(sp).write_text(SAMPLE_4L_PCB, encoding="utf-8")
+                Path(dp).write_text("(pcb r.dsn)", encoding="utf-8")
+                return sp, dp
+
+            def fake_run_cmd(cmd, timeout=None):
+                rep = cmd[cmd.index("--report") + 1] if "--report" in cmd else None
+                if "--preflight" in cmd:
+                    Path(rep).write_text('{"ok": true}', encoding="utf-8")
+                    return 0, "", "", 0.01, False
+                if rep:
+                    Path(rep).write_text(json.dumps({
+                        "ok": False, "code": "input.nets", "object": "Ref*",
+                        "message": "Duplicate component reference",
+                    }), encoding="utf-8")
+                return 1, "", "error: input.nets: Ref*", 0.01, False
+
+            entry = {"suite": "krt", "board": "esp_prog", "path": pcb_path, "keep_pours": False}
+            with mock.patch.object(qm, "_run_cmd", side_effect=fake_run_cmd),                  mock.patch.object(qm.kr, "prepare", side_effect=fake_prepare),                  mock.patch.object(qm.kr, "drc", return_value={"violations": 0}),                  mock.patch.object(qm.kr, "connection_counts", return_value={"unconnected": 46, "unconnected_all": 46, "off_board_pads": []}),                  mock.patch.object(qm.kr, "project_rules", return_value=[]):
+                row = qm.qualify_board(entry, fake_router, td, threads=1)
+            self.assertEqual(row["strict_control"]["item173_outcome"], "strict_input_refused")
+            self.assertEqual(row["strict_control"]["refusal_code"], "input.nets")
+            self.assertEqual(row["modes"]["bus_corridors"]["applicability"], "inapplicable_input_refused:input.nets")
 
 
 if __name__ == "__main__":

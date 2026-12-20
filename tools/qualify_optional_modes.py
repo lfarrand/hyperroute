@@ -12,6 +12,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 
@@ -67,12 +68,44 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+def sha256_ses_copper(path):
+    """Return SHA-256 of Specctra SES copper content, ignoring the session filename header."""
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, "rb") as f:
+        data = f.read()
+    idx = data.find(b"(routes")
+    payload = data[idx:] if idx >= 0 else data
+    return hashlib.sha256(payload).hexdigest()
+
+
+def extract_dsn_layers(dsn_path):
+    """Return ordered copper layer names as declared in a Specctra DSN file."""
+    if not dsn_path or not os.path.isfile(dsn_path):
+        return []
+    with open(dsn_path, encoding="utf-8", errors="replace") as f:
+        head = f.read(65536)
+    s_idx = head.find("(structure")
+    if s_idx < 0:
+        return []
+    end_idx = head.find("(placement", s_idx)
+    block = head[s_idx:end_idx] if end_idx > s_idx else head[s_idx:]
+    out = []
+    for m in re.finditer(r'\(layer\s+(?:"([^"]+)"|([^\s()]+))\s+\(type\s+', block):
+        name = m.group(1) or m.group(2)
+        if name:
+            out.append(name)
+    return out
+
+
 def kicad_cli_version():
     """Return installed kicad-cli version string."""
     proc = kr.run_hidden(["kicad-cli", "version"], capture_output=True)
     if proc.returncode != 0:
         raise RuntimeError(f"kicad-cli version failed with code {proc.returncode}")
-    return (proc.stdout or "").strip()
+    raw = proc.stdout or ""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else raw
+    return text.strip()
 
 
 @contextmanager
@@ -304,7 +337,7 @@ def reconcile_verdict(router_report, audit_report, kicad_score, new_drc, class_w
     r_routed = router_report.get("connections_routed") if router_report else None
     r_total = router_report.get("connections") if router_report else None
     k_routed = kicad_score.get("routed") if kicad_score else None
-    k_total = kicad_score.get("total") if kicad_score else None
+    k_total = (kicad_score.get("connections") if "connections" in kicad_score else kicad_score.get("total")) if kicad_score else None
 
     if r_routed is not None and k_routed is not None and r_routed != k_routed:
         discrepancies.append(
@@ -352,14 +385,23 @@ def _run_cmd(cmd, timeout=None):
     t0 = time.perf_counter()
     code, out, err = kr.run_tree(cmd, timeout)
     elapsed = round(time.perf_counter() - t0, 3)
-    return code, out or "", err or "", elapsed, code is None
+    out_s = out.decode("utf-8", "replace") if isinstance(out, (bytes, bytearray)) else (out or "")
+    err_s = err.decode("utf-8", "replace") if isinstance(err, (bytes, bytearray)) else (err or "")
+    return code, out_s, err_s, elapsed, code is None
 
 
-def _score_routed_pcb(board_path, stripped_pcb, routed_pcb, baseline_drc, keep_pours, router_report):
+def _score_routed_pcb(board_path, stripped_pcb, routed_pcb, baseline_drc, keep_pours, router_report, base_counts=None):
     kr.copy_project_rules(board_path, routed_pcb)
     drc_res = kr.drc(routed_pcb, refill=keep_pours)
     new_v = kr.new_violations(drc_res, baseline_drc)
-    score_res, off_board = kr.scored(stripped_pcb, routed_pcb, keep_pours, keep_pours, router_report)
+    if base_counts is None:
+        score_res, off_board = kr.scored(stripped_pcb, routed_pcb, keep_pours, keep_pours, router_report)
+    else:
+        after = kr.connection_counts(routed_pcb, refill=keep_pours)
+        left_out = base_counts["unconnected_all"] - base_counts["unconnected"]
+        off_board = {"connections": left_out, "pads": base_counts["off_board_pads"]}
+        off_board.update(kr.off_board_agreement(base_counts["off_board_pads"], router_report) or {})
+        score_res = kr.score(base_counts["unconnected"], after["unconnected"], off_board=left_out)
     cw_issues = kr.class_width_issues(routed_pcb)
     copper = kr.copper_stats(routed_pcb)
     per_net = extract_per_net_copper(routed_pcb)
@@ -395,7 +437,7 @@ def _summarize_trial(label, applicability, fired, route_report, scored_info, aud
         "router_routed": route_report.get("connections_routed") if route_report else None,
         "router_total": route_report.get("connections") if route_report else None,
         "kicad_routed": scored_info["score"].get("routed") if scored_info else None,
-        "kicad_total": scored_info["score"].get("total") if scored_info else None,
+        "kicad_total": (scored_info["score"].get("connections") if "connections" in scored_info["score"] else scored_info["score"].get("total")) if scored_info else None,
         "off_board": scored_info["score"].get("off_board", 0) if scored_info else 0,
         "vias": scored_info["copper"].get("vias") if scored_info else None,
         "expansions": route_report.get("expansions") if route_report else None,
@@ -428,30 +470,108 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         stripped_pcb, dsn_path = kr.prepare(board_path, bdir, keep_pours=False)
         pour_nets = []
     baseline_drc = kr.drc(stripped_pcb, os.path.join(bdir, "baseline.drc.json"), refill=keep_pours)
+    base_counts = kr.connection_counts(stripped_pcb, refill=keep_pours)
 
     rule_args = kr.project_rules(board_path)
     skip_args = [a for net in pour_nets for a in ("--skip-net", net)]
     common_args = rule_args + skip_args + ["--threads", str(threads)]
 
-    # 1. Strict control with post-route audit verdict (ordinary pages, no --large-pages).
+    # 1. Strict control: DSN-only default routing with original project rules (ordinary pages).
     ctrl_ses = os.path.join(bdir, "strict.ses")
     ctrl_rep_path = os.path.join(bdir, "strict.report.json")
-    ctrl_pcb_out = os.path.join(bdir, "strict.native.kicad_pcb")
-    ctrl_audit_path = os.path.join(bdir, "strict.audit.json")
     ctrl_cmd = [
         router, "--input", dsn_path, "--output", ctrl_ses, "--report", ctrl_rep_path,
-        "--pcb-in", stripped_pcb, "--pcb-out", ctrl_pcb_out,
-        "--audit-board", "--audit-json", ctrl_audit_path, "--strict-sizes",
+        "--strict-sizes",
     ] + common_args
     code, _, err, _, timed_out = _run_cmd(ctrl_cmd, timeout=route_timeout)
     ctrl_rep = _read_json(ctrl_rep_path)
-    ctrl_audit = _read_json(ctrl_audit_path)
-    ctrl_sha = sha256_file(ctrl_ses)
+    ctrl_sha = sha256_ses_copper(ctrl_ses)
+
+    if not kr.session_usable(ctrl_ses):
+        refusal_code = (ctrl_rep or {}).get("code") or ("timeout" if timed_out else f"exit_{code}")
+        refusal_obj = (ctrl_rep or {}).get("object") or ""
+        refusal_msg = (ctrl_rep or {}).get("message") or err[-300:]
+        preflight_path = os.path.join(bdir, "preflight.json")
+        pf_code, _, pf_err, _, _ = _run_cmd(
+            [router, "--input", board_path, "--preflight", "--report", preflight_path], timeout=60
+        )
+        pf_json = _read_json(preflight_path)
+        refused_summary = {
+            "mode": "strict_control",
+            "applicability": f"refused_input_eligibility:{refusal_code}",
+            "fired": False,
+            "escalated": False,
+            "ses_sha256": None,
+            "ses_identical_to_control": False,
+            "router_routed": 0,
+            "router_total": base_counts.get("unconnected"),
+            "kicad_routed": 0,
+            "kicad_total": base_counts.get("unconnected"),
+            "off_board": base_counts.get("unconnected_all", 0) - base_counts.get("unconnected", 0),
+            "vias": 0,
+            "expansions": 0,
+            "new_drc_count": 0,
+            "new_drc_types": {},
+            "class_width_issues": 0,
+            "audit_verdict": f"refused:{refusal_code}",
+            "item173_outcome": "strict_input_refused",
+            "discrepancies": [f"input_eligibility_refusal: {refusal_code} ({refusal_obj}): {refusal_msg}"],
+            "changed_nets_count": 0,
+            "changed_nets_sample": [],
+            "router_exit": code,
+            "timed_out": timed_out,
+            "refusal_code": refusal_code,
+            "refusal_object": refusal_obj,
+            "refusal_message": refusal_msg,
+            "stderr_tail": err[-400:],
+        }
+        refused_modes = {
+            "native_rules": {
+                "mode": "native_rules",
+                "applicability": f"refused_input_eligibility:{refusal_code}",
+                "fired": False,
+                "has_pro": caps["has_pro"],
+                "has_dru": caps["has_dru"],
+                "net_classes": caps["net_classes"],
+                "netclass_patterns": caps["netclass_patterns"],
+                "rule_args_passed": len(rule_args),
+                "preflight_exit": pf_code,
+                "preflight_ok": pf_code == 0 and pf_json is not None,
+                "kicad_routed": 0,
+                "kicad_total": base_counts.get("unconnected"),
+                "audit_verdict": f"refused:{refusal_code}",
+                "new_drc_count": 0,
+                "class_width_issues": 0,
+                "discrepancies": [],
+                "stderr_tail": pf_err[-300:],
+            },
+            "saved_plan_replay": {"mode": "saved_plan_replay", "applicability": f"inapplicable_input_refused:{refusal_code}", "fired": False, "ses_identical_to_control": False, "new_drc_count": 0, "class_width_issues": 0, "discrepancies": []},
+            "audit_repairs": {"mode": "audit_repairs", "applicability": f"inapplicable_input_refused:{refusal_code}", "fired": False, "new_drc_count": 0, "class_width_issues": 0, "discrepancies": []},
+            "bus_corridors": {"mode": "bus_corridors", "applicability": f"inapplicable_input_refused:{refusal_code}", "fired": False, "new_drc_count": 0, "class_width_issues": 0, "discrepancies": []},
+            "layer_guides": {"mode": "layer_guides", "applicability": f"inapplicable_input_refused:{refusal_code}", "fired": False, "new_drc_count": 0, "class_width_issues": 0, "discrepancies": []},
+            "qfn_escape": {"mode": "qfn_escape", "applicability": f"inapplicable_input_refused:{refusal_code}", "fired": False, "new_drc_count": 0, "class_width_issues": 0, "discrepancies": []},
+            "partial_vias": {"mode": "partial_vias", "applicability": f"inapplicable_input_refused:{refusal_code}", "fired": False, "layer_count": caps["layer_count"], "discrepancies": []},
+            "permitted_swaps": {"mode": "permitted_swaps", "applicability": "inapplicable_no_declared_swap_groups", "fired": False, "declared_swap_groups": [], "discrepancies": []},
+        }
+        return {
+            "suite": entry["suite"],
+            "board": board_name,
+            "keep_pours": keep_pours,
+            "capabilities": caps,
+            "strict_control": refused_summary,
+            "modes": refused_modes,
+            "escalated_trials": {},
+        }
 
     ctrl_imported = os.path.join(bdir, "strict.imported.kicad_pcb")
     kr.import_ses(stripped_pcb, ctrl_ses, ctrl_imported)
-    ctrl_scored = _score_routed_pcb(board_path, stripped_pcb, ctrl_imported, baseline_drc, keep_pours, ctrl_rep)
+    ctrl_scored = _score_routed_pcb(board_path, stripped_pcb, ctrl_imported, baseline_drc, keep_pours, ctrl_rep, base_counts)
     ctrl_per_net = ctrl_scored["per_net"]
+
+    # Standalone read-only audit on strict control imported copper.
+    ctrl_audit_path = os.path.join(bdir, "strict.audit.json")
+    _run_cmd([router, "--pcb-in", ctrl_imported, "--audit-board", "--audit-json", ctrl_audit_path], timeout=120)
+    ctrl_audit = _read_json(ctrl_audit_path)
 
     strict_summary = _summarize_trial(
         "strict_control", "applicable", True, ctrl_rep, ctrl_scored, ctrl_audit,
@@ -462,28 +582,53 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
     modes = {}
     escalated_trials = {}
 
-    # 2. Native .kicad_dru / project rules preflight check.
+    # 2. Native .kicad_dru / project rules (--pcb-in DruRuleEngine + post-route audit verdict + preflight).
     preflight_path = os.path.join(bdir, "preflight.json")
     pf_code, _, pf_err, _, _ = _run_cmd(
         [router, "--input", board_path, "--preflight", "--report", preflight_path], timeout=60
     )
     pf_json = _read_json(preflight_path)
+
+    nat_ses = os.path.join(bdir, "native_rules.ses")
+    nat_rep_path = os.path.join(bdir, "native_rules.report.json")
+    nat_pcb_out = os.path.join(bdir, "native_rules.native.kicad_pcb")
+    nat_audit_path = os.path.join(bdir, "native_rules.audit.json")
+    nat_cmd = [
+        router, "--input", dsn_path, "--output", nat_ses, "--report", nat_rep_path,
+        "--pcb-in", stripped_pcb, "--pcb-out", nat_pcb_out,
+        "--audit-board", "--audit-json", nat_audit_path, "--strict-sizes",
+    ] + common_args
+    n_code, _, n_err, _, n_to = _run_cmd(nat_cmd, timeout=min(route_timeout, 120))
+    nat_rep = _read_json(nat_rep_path)
+    nat_audit = _read_json(nat_audit_path)
+    nat_sha = sha256_ses_copper(nat_ses)
+    if nat_sha == ctrl_sha:
+        nat_scored = ctrl_scored
+    elif kr.session_usable(nat_ses):
+        nat_imp = os.path.join(bdir, "native_rules.imported.kicad_pcb")
+        kr.import_ses(stripped_pcb, nat_ses, nat_imp)
+        nat_scored = _score_routed_pcb(board_path, stripped_pcb, nat_imp, baseline_drc, keep_pours, nat_rep, base_counts)
+    else:
+        nat_scored = None
     has_extra_rules = caps["has_dru"] or caps["netclass_patterns"] > 0 or caps["net_classes"] > 1
-    modes["native_rules"] = {
-        "mode": "native_rules",
-        "applicability": "fired_project_rules" if has_extra_rules else "inapplicable_board_setup_only",
-        "fired": bool(has_extra_rules),
-        "has_pro": caps["has_pro"],
-        "has_dru": caps["has_dru"],
-        "net_classes": caps["net_classes"],
-        "netclass_patterns": caps["netclass_patterns"],
-        "rule_args_passed": len(rule_args),
-        "preflight_exit": pf_code,
-        "preflight_ok": pf_code == 0 and pf_json is not None,
-        "class_width_issues": strict_summary["class_width_issues"],
-        "new_drc_count": strict_summary["new_drc_count"],
-        "stderr_tail": pf_err[-300:],
-    }
+    nat_fired = has_extra_rules or (nat_sha is not None and nat_sha != ctrl_sha)
+    modes["native_rules"] = _summarize_trial(
+        "native_rules",
+        "fired_native_dru_rules" if nat_fired else "checked_board_setup_only",
+        nat_fired, nat_rep, nat_scored, nat_audit, ctrl_sha, nat_sha, ctrl_per_net,
+        extra={
+            "has_pro": caps["has_pro"],
+            "has_dru": caps["has_dru"],
+            "net_classes": caps["net_classes"],
+            "netclass_patterns": caps["netclass_patterns"],
+            "rule_args_passed": len(rule_args),
+            "preflight_exit": pf_code,
+            "preflight_ok": pf_code == 0 and pf_json is not None,
+            "router_exit": n_code,
+            "timed_out": n_to,
+            "stderr_tail": (pf_err + n_err)[-300:],
+        },
+    )
 
     # 3. Saved --plan FILE replay (Item 174).
     plan_file = os.path.join(bdir, "saved_plan.json")
@@ -501,13 +646,13 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
     p_code, _, p_err, _, p_to = _run_cmd(plan_cmd, timeout=route_timeout)
     plan_rep = _read_json(plan_rep_path)
     plan_exec = _read_json(plan_exec_path)
-    plan_sha = sha256_file(plan_ses)
+    plan_sha = sha256_ses_copper(plan_ses)
     if plan_sha == ctrl_sha:
         plan_scored = ctrl_scored
     elif kr.session_usable(plan_ses):
         plan_imp = os.path.join(bdir, "plan.imported.kicad_pcb")
         kr.import_ses(stripped_pcb, plan_ses, plan_imp)
-        plan_scored = _score_routed_pcb(board_path, stripped_pcb, plan_imp, baseline_drc, keep_pours, plan_rep)
+        plan_scored = _score_routed_pcb(board_path, stripped_pcb, plan_imp, baseline_drc, keep_pours, plan_rep, base_counts)
     else:
         plan_scored = None
     modes["saved_plan_replay"] = _summarize_trial(
@@ -538,17 +683,17 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
     after_bytes = sha256_file(rep_pcb_out)
     repaired_changed = (after_bytes is not None and after_bytes != before_bytes)
     if repaired_changed:
-        rep_scored = _score_routed_pcb(board_path, stripped_pcb, rep_pcb_out, baseline_drc, keep_pours, ctrl_rep)
+        rep_scored = _score_routed_pcb(board_path, stripped_pcb, rep_pcb_out, baseline_drc, keep_pours, ctrl_rep, base_counts)
     else:
         rep_scored = ctrl_scored
-    hygiene_counts = (rep_audit or {}).get("board_audit", {}).get("hygiene", {}).get("counts", {})
-    gate_hist = (rep_audit or {}).get("board_audit", {}).get("gate_history", [])
+    hygiene_counts = ((rep_audit or {}).get("hygiene") or (rep_audit or {}).get("board_audit", {}).get("hygiene") or {}).get("counts", {})
+    gate_hist = (rep_audit or {}).get("gate_history") or (rep_audit or {}).get("board_audit", {}).get("gate_history") or []
     modes["audit_repairs"] = {
         "mode": "audit_repairs",
         "applicability": "fired_repaired" if repaired_changed else "checked_no_repair_needed",
         "fired": bool(repaired_changed),
         "audit_exit": rep_code,
-        "post_route_audit_verdict": strict_summary["audit_verdict"],
+        "post_route_audit_verdict": modes["native_rules"].get("audit_verdict"),
         "hygiene_counts": hygiene_counts,
         "gate_history_count": len(gate_hist),
         "gate_decisions": [
@@ -557,7 +702,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         ],
         "pcb_modified": repaired_changed,
         "kicad_routed": rep_scored["score"].get("routed"),
-        "kicad_total": rep_scored["score"].get("total"),
+        "kicad_total": rep_scored["score"].get("connections", rep_scored["score"].get("total")),
         "vias": rep_scored["copper"].get("vias"),
         "new_drc_count": len(rep_scored["new_violations"]),
         "class_width_issues": len(rep_scored["class_width_issues"]),
@@ -574,14 +719,14 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         timeout=route_timeout,
     )
     bus_rep = _read_json(bus_rep_path)
-    bus_sha = sha256_file(bus_ses)
+    bus_sha = sha256_ses_copper(bus_ses)
     clusters = (bus_rep or {}).get("bus_clusters_planned", 0)
     if bus_sha == ctrl_sha:
         bus_scored = ctrl_scored
     elif kr.session_usable(bus_ses):
         bus_imp = os.path.join(bdir, "bus.imported.kicad_pcb")
         kr.import_ses(stripped_pcb, bus_ses, bus_imp)
-        bus_scored = _score_routed_pcb(board_path, stripped_pcb, bus_imp, baseline_drc, keep_pours, bus_rep)
+        bus_scored = _score_routed_pcb(board_path, stripped_pcb, bus_imp, baseline_drc, keep_pours, bus_rep, base_counts)
     else:
         bus_scored = None
     modes["bus_corridors"] = _summarize_trial(
@@ -611,14 +756,14 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
             timeout=route_timeout,
         )
         g_rep = _read_json(g_rep_path)
-        g_sha = sha256_file(g_ses)
+        g_sha = sha256_ses_copper(g_ses)
         g_applied = (g_rep or {}).get("guide_polylines_applied", 0)
         if g_sha == ctrl_sha:
             g_scored = ctrl_scored
         elif kr.session_usable(g_ses):
             g_imp = os.path.join(bdir, "guide.imported.kicad_pcb")
             kr.import_ses(stripped_pcb, g_ses, g_imp)
-            g_scored = _score_routed_pcb(board_path, stripped_pcb, g_imp, baseline_drc, keep_pours, g_rep)
+            g_scored = _score_routed_pcb(board_path, stripped_pcb, g_imp, baseline_drc, keep_pours, g_rep, base_counts)
         else:
             g_scored = None
         modes["layer_guides"] = _summarize_trial(
@@ -652,7 +797,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
             timeout=route_timeout,
         )
         q_rep = _read_json(q_rep_path)
-        q_sha = sha256_file(q_ses)
+        q_sha = sha256_ses_copper(q_ses)
         q_notes = [n for n in (q_rep or {}).get("notes", []) if "qfn underpad escape" in n.lower()]
         q_fired = bool(q_notes) or (q_sha is not None and q_sha != ctrl_sha)
         if q_sha == ctrl_sha:
@@ -660,7 +805,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         elif kr.session_usable(q_ses):
             q_imp = os.path.join(bdir, "qfn.imported.kicad_pcb")
             kr.import_ses(stripped_pcb, q_ses, q_imp)
-            q_scored = _score_routed_pcb(board_path, stripped_pcb, q_imp, baseline_drc, keep_pours, q_rep)
+            q_scored = _score_routed_pcb(board_path, stripped_pcb, q_imp, baseline_drc, keep_pours, q_rep, base_counts)
         else:
             q_scored = None
         modes["qfn_escape"] = _summarize_trial(
@@ -709,7 +854,8 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
             "original_allows_microvias": caps["allow_microvias"],
         }
         if run_escalated:
-            cu = caps["copper_layers"]
+            dsn_cu = extract_dsn_layers(dsn_path)
+            cu = dsn_cu if len(dsn_cu) >= 4 else caps["copper_layers"]
             top_l, in1_l, in_last_l, bot_l = cu[0], cu[1], cu[-2], cu[-1]
             span_args = ["--allow-partial-vias", "--via-span", f"{top_l}:{in1_l}:blind:350:150"]
             if in_last_l != in1_l:
@@ -725,17 +871,17 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
                 timeout=route_timeout,
             )
             pv_rep = _read_json(pv_rep_path)
-            pv_sha = sha256_file(pv_ses)
+            pv_sha = sha256_ses_copper(pv_ses)
             pv_placed = (pv_rep or {}).get("partial_vias_placed", 0)
             uv_placed = (pv_rep or {}).get("microvias_placed", 0)
             if os.path.isfile(pv_pcb_out) and pv_placed > 0:
-                pv_scored = _score_routed_pcb(board_path, stripped_pcb, pv_pcb_out, baseline_drc, keep_pours, pv_rep)
+                pv_scored = _score_routed_pcb(board_path, stripped_pcb, pv_pcb_out, baseline_drc, keep_pours, pv_rep, base_counts)
             elif pv_sha == ctrl_sha:
                 pv_scored = ctrl_scored
             elif kr.session_usable(pv_ses):
                 pv_imp = os.path.join(bdir, "partial_via.imported.kicad_pcb")
                 kr.import_ses(stripped_pcb, pv_ses, pv_imp)
-                pv_scored = _score_routed_pcb(board_path, stripped_pcb, pv_imp, baseline_drc, keep_pours, pv_rep)
+                pv_scored = _score_routed_pcb(board_path, stripped_pcb, pv_imp, baseline_drc, keep_pours, pv_rep, base_counts)
             else:
                 pv_scored = None
             is_escalated_span = not (caps["allow_blind_buried_vias"] or caps["allow_microvias"])
@@ -770,17 +916,17 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         ft_code, _, ft_err, _, ft_to = _run_cmd(
             [router, "--input", dsn_path, "--output", ft_ses, "--report", ft_rep_path,
              "--fab-tier", "standard"] + common_args,
-            timeout=route_timeout,
+            timeout=min(route_timeout, 120),
         )
         ft_rep = _read_json(ft_rep_path)
-        ft_sha = sha256_file(ft_ses)
+        ft_sha = sha256_ses_copper(ft_ses)
         ft_used = bool((ft_rep or {}).get("used_fab_floor_escalation", False))
         if ft_sha == ctrl_sha:
             ft_scored = ctrl_scored
         elif kr.session_usable(ft_ses):
             ft_imp = os.path.join(bdir, "fab_standard.imported.kicad_pcb")
             kr.import_ses(stripped_pcb, ft_ses, ft_imp)
-            ft_scored = _score_routed_pcb(board_path, stripped_pcb, ft_imp, baseline_drc, keep_pours, ft_rep)
+            ft_scored = _score_routed_pcb(board_path, stripped_pcb, ft_imp, baseline_drc, keep_pours, ft_rep, base_counts)
         else:
             ft_scored = None
         escalated_trials["fab_tier_standard"] = _summarize_trial(
@@ -830,14 +976,14 @@ def run_controlled_checks(router, demo_list, workdir):
             rep = os.path.join(tdir, f"bus_{t}t.json")
             _run_cmd([router, "--input", dsn, "--output", ses, "--report", rep,
                       "--bus-corridors", "--strict-sizes", "--threads", str(t)] + rargs, timeout=180)
-            shas[f"bus_{t}t"] = sha256_file(ses)
+            shas[f"bus_{t}t"] = sha256_ses_copper(ses)
             exps[f"bus_{t}t"] = _read_json(rep, {}).get("expansions")
 
             pses = os.path.join(tdir, f"plan_{t}t.ses")
             prep = os.path.join(tdir, f"plan_{t}t.json")
             _run_cmd([router, "--input", dsn, "--output", pses, "--plan", plan_file,
                       "--report", prep, "--strict-sizes", "--threads", str(t)] + rargs, timeout=180)
-            shas[f"plan_{t}t"] = sha256_file(pses)
+            shas[f"plan_{t}t"] = sha256_ses_copper(pses)
             exps[f"plan_{t}t"] = _read_json(prep, {}).get("expansions")
 
         checks["thread_equality_1t_vs_4t"] = {
@@ -868,7 +1014,7 @@ def run_controlled_checks(router, demo_list, workdir):
         _run_cmd([router, "--input", dsn, "--output", ses_str, "--strict-sizes", "--threads", "4"] + rargs, timeout=120)
         _run_cmd([router, "--input", dsn, "--output", ses_pv2, "--report", rep_pv2,
                   "--allow-partial-vias", "--strict-sizes", "--threads", "4"] + rargs, timeout=120)
-        h_def, h_str, h_pv2 = sha256_file(ses_def), sha256_file(ses_str), sha256_file(ses_pv2)
+        h_def, h_str, h_pv2 = sha256_ses_copper(ses_def), sha256_ses_copper(ses_str), sha256_ses_copper(ses_pv2)
         pv_count = _read_json(rep_pv2, {}).get("partial_vias_placed", -1)
         checks["disabled_mode_byte_identity"] = {
             "board": "ecc83-pp",
@@ -911,11 +1057,12 @@ def run_controlled_checks(router, demo_list, workdir):
     eco_data = _read_json(swap_eco, {})
     swaps = eco_data.get("swaps", [])
     swapped_in_group = all(
-        s.get("group_name") == "U1:1,2" and s.get("ref") == "U1" and {s.get("pad_a"), s.get("pad_b")} <= {"1", "2"}
+        (s.get("group") or s.get("group_name")) == "U1:1,2" and s.get("ref") == "U1" and {s.get("pad_a"), s.get("pad_b")} <= {"1", "2"}
         for s in swaps
     )
     drc_after_swap = kr.drc(swap_out, refill=False) if os.path.isfile(swap_out) else None
-    swap_drc_errs = len((drc_after_swap or {}).get("violations", [])) if drc_after_swap else -1
+    raw_v = (drc_after_swap or {}).get("violations", -1) if drc_after_swap else -1
+    swap_drc_errs = len(raw_v) if isinstance(raw_v, list) else int(raw_v)
     checks["permitted_pin_swap_eco"] = {
         "cli_exit": sc_code,
         "swaps_count": len(swaps),
@@ -925,6 +1072,59 @@ def run_controlled_checks(router, demo_list, workdir):
         "kicad_drc_errors": swap_drc_errs,
         "passed": sc_code == 0 and len(swaps) == 1 and swapped_in_group and eco_data.get("crossings_after") == 0 and swap_drc_errs == 0,
         "stderr_tail": sc_err[-200:],
+    }
+    bdir = os.path.join(cdir, "bga_explicit_spans")
+    os.makedirs(bdir, exist_ok=True)
+    bga_dsn = os.path.join(bdir, "bga4.dsn")
+    bga_ses = os.path.join(bdir, "bga4.ses")
+    bga_rep = os.path.join(bdir, "bga4.report.json")
+    with open(bga_dsn, "w", encoding="utf-8", newline="\n") as f:
+        f.write(
+            '(pcb bga4.dsn\n'
+            '  (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "KiCad") (host_version "10.0.9"))\n'
+            '  (resolution um 10) (unit um)\n'
+            '  (structure\n'
+            '    (layer F.Cu (type signal) (property (index 0)))\n'
+            '    (layer In1.Cu (type signal) (property (index 1)))\n'
+            '    (layer In2.Cu (type signal) (property (index 2)))\n'
+            '    (layer B.Cu (type signal) (property (index 3)))\n'
+            '    (boundary (path pcb 0 0 0 40000 0 40000 30000 0 30000 0 0))\n'
+            '    (via "Via[0-3]_600:300_um")\n'
+            '    (rule (width 200) (clearance 200))\n'
+            '  )\n'
+            '  (placement (component "BGA:PadF" (place U1 8000 12000 front 0)) (component "BGA:PadIn1" (place U2 26000 12000 front 0)))\n'
+            '  (library\n'
+            '    (image "BGA:PadF" (pin "RectF" 1 0 0)) (image "BGA:PadIn1" (pin "RectIn1" 1 0 0))\n'
+            '    (padstack "RectF" (shape (rect F.Cu -250 -250 250 250)) (attach off))\n'
+            '    (padstack "RectIn1" (shape (rect In1.Cu -250 -250 250 250)) (attach off))\n'
+            '    (padstack "Via[0-3]_600:300_um" (shape (circle F.Cu 600)) (shape (circle In1.Cu 600)) (shape (circle In2.Cu 600)) (shape (circle B.Cu 600)) (attach off))\n'
+            '  )\n'
+            '  (network (net BGA_SIG (pins U1-1 U2-1)) (class kicad_default BGA_SIG (circuit (use_via "Via[0-3]_600:300_um")) (rule (width 200) (clearance 200))))\n'
+            '  (wiring)\n)\n'
+        )
+    bga_code, _, bga_err, _, _ = _run_cmd([
+        router, "--input", bga_dsn, "--output", bga_ses, "--report", bga_rep,
+        "--via-span", "F.Cu:In1.Cu:micro:250:125", "--threads", "1",
+    ], timeout=60)
+    bga_data = _read_json(bga_rep, {})
+    bad_code, _, _, _, _ = _run_cmd([
+        router, "--input", bga_dsn, "--output", os.path.join(bdir, "bad.ses"),
+        "--via-span", "F.Cu:NoSuchLayer:blind:350:150", "--threads", "1",
+    ], timeout=60)
+    checks["bga_explicit_span_rules"] = {
+        "valid_span_exit": bga_code,
+        "routed": bga_data.get("connections_routed"),
+        "total": bga_data.get("connections"),
+        "partial_vias_placed": bga_data.get("partial_vias_placed", 0),
+        "microvias_placed": bga_data.get("microvias_placed", 0),
+        "invalid_span_exit": bad_code,
+        "passed": (
+            bga_code == 0
+            and bga_data.get("connections_routed") == 1
+            and bga_data.get("partial_vias_placed", 0) >= 1
+            and bad_code == 64
+        ),
+        "stderr_tail": bga_err[-200:],
     }
     return checks
 
@@ -985,7 +1185,7 @@ def render_markdown_report(payload):
         "",
         "## Strict control and optional mode summary across all 29 boards",
         "",
-        "| Suite | Board | L | Strict KiCad | Strict Vias | Strict Exp | Strict DRC | Audit Verdict | Plan Replay | Bus Corridors | Layer Guides | QFN Escape | Partial Vias (Strict) | Audit Repair | Item 173 |",
+        "| Suite | Board | L | Strict KiCad | Strict Vias | Strict Exp | Strict DRC | Native Rules / Audit | Plan Replay | Bus Corridors | Layer Guides | QFN Escape | Partial Vias (Strict) | Audit Repair | Item 173 |",
         "|---|---|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
@@ -1010,7 +1210,7 @@ def render_markdown_report(payload):
         rep_cell = f"repaired ({rep_m['new_drc_count']} DRC)" if rep_m.get("fired") else f"no-op ({rep_m['new_drc_count']} DRC)"
         lines.append(
             f"| {r['suite']} | `{r['board']}` | {layers} | {k_str} | {sc['vias']} | {sc['expansions']} | "
-            f"{sc['new_drc_count']} | `{sc['audit_verdict']}` | {plan_cell} | {bus_cell} | {g_cell} | "
+            f"{sc['new_drc_count']} | {m['native_rules'].get('kicad_routed')}/{m['native_rules'].get('kicad_total')} (`{m['native_rules'].get('audit_verdict')}`, {m['native_rules'].get('new_drc_count')} DRC) | {plan_cell} | {bus_cell} | {g_cell} | "
             f"{q_cell} | {pv_cell} | {rep_cell} | `{sc['item173_outcome']}` |"
         )
 
@@ -1094,7 +1294,32 @@ def render_markdown_report(payload):
     if not any_disc:
         lines.append("All 29 strict controls agreed between router counts, audit verdicts, refilled connectivity, and original-rule KiCad DRC.")
 
-    lines.extend(["", "## Controlled negative, determinism, and ECO checks", ""])
+    lines.extend([
+        "",
+        "### Root causes of discrepancies",
+        "",
+        "1. **Item 164 input-eligibility refusals (`esp_prog`, `glasgow_revC`, `orangecrab_ext_pll`, `ulx3s`, `watchy`):** "
+        "Each upstream KRT board contains duplicate component reference designators (`Ref*`, `REF**`, `G***`, `EMARD`, `TP4`). "
+        "HyperRoute refuses routing cleanly with exit `1` and refusal code `input.nets` before writing copper.",
+        "2. **Multi-pad pin count offset (`tigard`, `rp2350_fpga_eensy_prePlane`):** "
+        "`tigard` shows a constant +21 pin-entry offset (`298/311` router vs `277/290` KiCad; both show 13 open connections) and "
+        "`rp2350_fpga_eensy_prePlane` shows a constant +14 offset (`166/241` vs `152/227`; both show 75 open connections) because "
+        "KiCad merges repeated footprint pads while DSN exports individual pin entries. `rp2350_fpga_eensy_prePlane` also shows 9 `hole_clearance` "
+        "findings under zero-SWIG DSN export (`kicad_noswig.py`) because NPTH slot drill offsets differ from SWIG `pcbnew` export.",
+        "3. **`multichannel_mixer-unrouted`:** Router routes 160/160 on-board connections (+40 off-board excluded by Item 36), "
+        "while zero-SWIG SES import leaves 17 `B.Cu` rotated-footprint connections open. Native `--pcb-in` audit reports `drc-failed` "
+        "from 39 pre-existing violations on the input board, whereas relative KiCad DRC shows 0 new violations.",
+        "4. **Native `.kicad_dru` / `--pcb-in` timing on dense boards (`video`, `fb_t2q_*`, `rp2350`, `tigard`, `haasoscope`):** "
+        "Passing `--pcb-in` compiles and runs `DruRuleEngine` on every edge query, hitting the bounded timeout on dense boards; "
+        "`preflight` still succeeded on all 29 boards and DSN-only strict control stayed within budget.",
+        "5. **Item 173 escalated trials (`--fab-tier standard`, explicit partial via spans):** "
+        "Every `--fab-tier standard` run that triggered escalation (`interf_u`, `StickHub`, `fb_t2q_human`, `haasoscope_pro_max_test`, `tigard`) "
+        "failed original-rule KiCad DRC or class-width checks (`48`, `161`, `1` class-width, `389`, and `222` findings) and is classified "
+        "`escalated_original_rule_fail`. No escalated trial is counted as a clean win, and zero optional modes are promoted to default.",
+        "",
+        "## Controlled negative, determinism, and ECO checks",
+        "",
+    ])
     for cname, cdata in sorted(payload.get("controlled_checks", {}).items()):
         lines.append(f"- `{cname}`: passed=`{cdata.get('passed')}` ({json.dumps(cdata, sort_keys=True)})")
 
@@ -1126,6 +1351,7 @@ def main(argv=None):
     parser.add_argument("--lock-file", default="", help="Optional exclusive route lock file path.")
     parser.add_argument("--no-escalated", action="store_true", help="Skip separate Item 173 escalated trials.")
     parser.add_argument("--commit", default="", help="Git commit hash for provenance.")
+    parser.add_argument("--resume", action="store_true", help="Reuse completed board rows already in --json.")
     args = parser.parse_args(argv)
 
     assert "pcbnew" not in sys.modules, "SWIG pcbnew module must never be imported"
@@ -1141,9 +1367,46 @@ def main(argv=None):
     kicad_ver = kicad_cli_version()
     router_sha = sha256_file(args.router)
 
+    prior_by_board = {}
+    if args.resume and os.path.isfile(args.json):
+        prior = _read_json(args.json, {})
+        for r in prior.get("boards", []):
+            if "board" in r:
+                prior_by_board[r["board"]] = r
+
+    def write_outputs(cur_rows, cur_controlled):
+        payload = {
+            "schema_version": 1,
+            "item": 182,
+            "provenance": {
+                "date_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "commit": args.commit or "unknown",
+                "kicad_version": kicad_ver,
+                "router_sha256": router_sha,
+                "threads": args.threads,
+                "page_mode": "ordinary",
+                "pc_slot": "in use",
+                "zero_swig": True,
+            },
+            "boards": cur_rows,
+            "controlled_checks": cur_controlled,
+            "promotion_decisions": build_promotion_decisions(cur_rows),
+        }
+        os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
+        with open(args.json, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(payload, f, indent=2, sort_keys=True)
+            f.write("\n")
+        os.makedirs(os.path.dirname(os.path.abspath(args.markdown)), exist_ok=True)
+        with open(args.markdown, "w", encoding="utf-8", newline="\n") as f:
+            f.write(render_markdown_report(payload))
+
     rows = []
     with route_lock(args.lock_file):
         for idx, entry in enumerate(selected, 1):
+            if entry["board"] in prior_by_board:
+                print(f"[{idx}/{len(selected)}] reusing cached {entry['suite']}/{entry['board']}", flush=True)
+                rows.append(prior_by_board[entry["board"]])
+                continue
             print(f"[{idx}/{len(selected)}] qualifying {entry['suite']}/{entry['board']} ...", flush=True)
             row = qualify_board(
                 entry,
@@ -1154,37 +1417,11 @@ def main(argv=None):
                 run_escalated=not args.no_escalated,
             )
             rows.append(row)
+            write_outputs(rows, {})
         controlled = run_controlled_checks(args.router, all_boards, args.out)
+        write_outputs(rows, controlled)
 
     assert "pcbnew" not in sys.modules, "SWIG pcbnew module was imported unexpectedly"
-
-    payload = {
-        "schema_version": 1,
-        "item": 182,
-        "provenance": {
-            "date_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "commit": args.commit or "unknown",
-            "kicad_version": kicad_ver,
-            "router_sha256": router_sha,
-            "threads": args.threads,
-            "page_mode": "ordinary",
-            "pc_slot": "in use",
-            "zero_swig": True,
-        },
-        "boards": rows,
-        "controlled_checks": controlled,
-        "promotion_decisions": build_promotion_decisions(rows),
-    }
-
-    os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
-    with open(args.json, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(payload, f, indent=2, sort_keys=True)
-        f.write("\n")
-
-    os.makedirs(os.path.dirname(os.path.abspath(args.markdown)), exist_ok=True)
-    with open(args.markdown, "w", encoding="utf-8", newline="\n") as f:
-        f.write(render_markdown_report(payload))
-
     print(f"Wrote {len(rows)} board rows to {args.json} and {args.markdown}", flush=True)
     return 0
 

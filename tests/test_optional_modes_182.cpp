@@ -58,6 +58,16 @@ void write_text_file(const fs::path& p, const std::string& data) {
     f << data;
 }
 
+kr::DrillPairRule make_drill_pair(kr::ViaKind kind, int from, int to, double min_dia, double min_drill) {
+    kr::DrillPairRule r;
+    r.kind = kind;
+    r.layer_from = from;
+    r.layer_to = to;
+    r.min_diameter_um = min_dia;
+    r.min_drill_um = min_drill;
+    return r;
+}
+
 kr::Board make_four_layer_board(bool include_through_via, bool include_blind_f_in1, bool include_buried_in1_in2) {
     kr::Board b;
     b.name = "item182_4l.dsn";
@@ -362,7 +372,7 @@ TEST_CASE("item182: blind via missing target layer fails cleanly and valid BGA s
           "[item182][via_spans]") {
     kr::Board miss_board = make_four_layer_board(/*through=*/false, /*blind=*/true, /*buried=*/false);
     miss_board.via_span_rules.enforce_drill_pairs = true;
-    miss_board.via_span_rules.drill_pairs.push_back({kr::ViaKind::Blind, 0, 1, 300.0, 125.0});
+    miss_board.via_span_rules.drill_pairs.push_back(make_drill_pair(kr::ViaKind::Blind, 0, 1, 300.0, 125.0));
 
     kr::Net n;
     n.name = "MISS_NET";
@@ -394,8 +404,8 @@ TEST_CASE("item182: blind via missing target layer fails cleanly and valid BGA s
 
     kr::Board bga_board = make_four_layer_board(/*through=*/false, /*blind=*/true, /*buried=*/true);
     bga_board.via_span_rules.enforce_drill_pairs = true;
-    bga_board.via_span_rules.drill_pairs.push_back({kr::ViaKind::Blind, 0, 1, 300.0, 125.0});
-    bga_board.via_span_rules.drill_pairs.push_back({kr::ViaKind::Buried, 1, 2, 300.0, 125.0});
+    bga_board.via_span_rules.drill_pairs.push_back(make_drill_pair(kr::ViaKind::Blind, 0, 1, 300.0, 125.0));
+    bga_board.via_span_rules.drill_pairs.push_back(make_drill_pair(kr::ViaKind::Buried, 1, 2, 300.0, 125.0));
 
     kr::Net bn;
     bn.name = "BGA_SIG";
