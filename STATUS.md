@@ -6,6 +6,13 @@ Of the remaining 92, 11 are in progress, 80 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
+**20 December 2026.** The [item 81 offline audit](bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#offline-audit-and-fixes-20-december-2026)
+in [PR #297](https://github.com/lfarrand/hyperroute/pull/297) fixed pass-2 partial re-queues
+and pre-trim bounding-box retries in parallel second chance, and updated portal fragment
+joins to check dynamic exact clearance, alternate layers, component endpoints and seam-line
+loops. Both options stay off by default and item 81 stays in progress pending the PC
+`video-4x`, `video-8x`, 29-board KiCad 10.0.9 and exclusive-PC Step M2 checks.
+
 **19 December 2026.** The [IPC-D-356 check](bench/sweeps/2026-12-19_item107-ipcd356/README.md)
 verified 13,041 native pad centres on 29 boards. The largest upper bound was
 899 nm. KiCad needed temporary copies to export 373 mask-only or paste-only pads.

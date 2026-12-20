@@ -234,3 +234,99 @@ A `b` prefix identifies a barred node. A vertical bar starts a connection.
 The node suffixes `n` and `v` identify a narrow track and a via padstack.
 The final list gives the junctions. Compare the first mismatch in the retained copper
 with the preceding attempts. A different attempt can leave the same copper in place.
+
+## Offline audit and fixes (20 December 2026)
+
+I reviewed `src/router_endgame.cpp`, `src/router_negotiate.cpp` and `src/rnd_tree.cpp`
+against the saved reports for `video-8x` and `video-4x`. The audit found defects in
+both mechanisms and fixed them without changing default routing. Both options stay off
+by default.
+
+### Parallel second chance (`1,065` vs `1,116` net attempts on `video-8x`)
+
+Two defects in `second_chance_parallel` caused the parallel path to spend more
+penalised budget and retry nets that the default `wide_batch` path did not retry:
+
+1. **Pass-2 partial re-queue.** After `keep_clean_part()` kept a clean subset of a net
+   in penalised pass 2, `second_chance_parallel` immediately re-queued that net for
+   another full search in pass 2. On large multi-pad nets, these extra pass-2 searches
+   used budget before later pass-2 chunks ran, which cut total second-chance attempts
+   on `video-8x` (`1,065` against `1,116`) and dropped connections at the end of the
+   budget. In the fix, `second_chance_parallel` re-queues a partial gain only in pass 3
+   and only when the rejected candidate had an exact copper conflict with an earlier
+   net accepted in the same batch.
+2. **Pre-trim bounding-box retries.** `second_chance_parallel` captured the candidate's
+   widened bounding box before `keep_clean_part()` could trim it, then re-queued any
+   rejected net whose pre-trim box overlapped an earlier commit. A net whose candidate
+   hit only pre-existing copper still retried whenever its box overlapped an unrelated
+   commit. These extra retries used shared budget and increased `total_expansions()`.
+   In the fix, `second_chance_parallel` checks exact copper conflict (`conflicts_in`)
+   against earlier commits in the batch before `keep_clean_part()`, and checks
+   bounding-box overlap against accepted boxes only on the post-trim box, which matches
+   `wide_batch`.
+
+Both parallel endgame and parallel second-chance worker lambdas now also reset
+`heur_mono_valid`, `fheur_mono_valid` and `route_pad` before each task.
+
+### Portal fragment joins (`0` gains across 580 searches on `video-4x`)
+
+Five defects in `repair_rnd_fragments` and `join_rnd_connection` prevented the 580
+searches on `video-4x` from closing an open connection:
+
+1. **Static-only portal site selection.** `join_rnd_connection` checked only static
+   legality (`static_and_wire_ok` and `exact_ok`) on `{0, -1, +1}` cells of `pt.layer`.
+   At the end of routing, routed copper already occupied those cells, so the leg search
+   failed immediately in hard mode. The fix excludes the net's own stamp, checks dynamic
+   occupancy and exact copper clearance (`track_occupancy(..., exact_only=true)` and
+   `vertex_exact_conflict`), searches alternate legal signal layers and outward seam
+   shifts up to 16 cells, and keeps up to two distinct candidates for single-portal
+   chains.
+2. **Margin map over-approximation.** Portal joins ran with `exact_hard_ = false`, so
+   they used the padded `count_m_` map that had already rejected the same open
+   connections in second chance passes 0 and 1. The fix sets `exact_hard_ = true`
+   (matching `starved_clear_pass`) and clears `penalised_` and `want_clean_` through an
+   RAII guard.
+3. **Active global corridors.** `global_on_` stayed enabled during portal joins, which
+   pulled leg searches toward pad-to-pad global corridors instead of seam portals. The
+   fix disables `global_on_` inside `repair_rnd_fragments`.
+4. **Single-pin endpoints and tight leaf clips.** Leg endpoints used only single-pin
+   terminals (`plan.terms[a]` and `plan.terms[b]`) instead of all legal grid nodes on
+   the already-routed components `before[a]` and `before[b]` inside their terminal
+   leaves, and leaf clips could exclude seam-straddling terminals or shifted portals.
+   The fix collects all legal nodes of each routed component inside its leaf and expands
+   `cx.clip` only enough to include the leg endpoints.
+5. **Stale worker state and seam-line loops.** `route_leg` left `cx.route_pad` and
+   related flags unreset across worker tasks, and adjacent leaves sharing nodes along
+   the seam caused self-intersection rejections. The fix resets worker search state for
+   each leg and erases simple seam-line loops during splicing while keeping all via,
+   width, connectivity and two-way clearance checks.
+
+### Synthetic checks and coverage (WSL Ubuntu, `clang++-18`, Release, `-DKR_WERROR=ON`)
+
+- **400-seed contested differential probe** (`1` and `2` layers, default and wide net
+  classes, `cleanup` off and on, unlimited and 40k budgets): `0` of `400` sessions
+  differed between `--parallel-endgame` and default `wide_batch` (`0` lost, `0` gained,
+  `0` `batched_nets` differences). A 120-seed paged-scratch probe also matched `0/120`
+  differences.
+- **Catch2 regression tests** in `tests/test_rnd_endgame.cpp`:
+  - `second_chance_parallel` matches default `wide_batch` sessions, routed counts and
+    `batched_nets` on both contested cases (`seed = 77` pass-2 partial re-queue and
+    `seed = 230` pre-trim bounding-box retry) and stays bit-identical across `1`, `4`,
+    `8` and `16` threads.
+  - `repair_rnd_fragments` skips dynamically occupied seam cells, taps an already-routed
+    multi-pad component, falls back to `B.Cu` when `F.Cu` is walled off at the seam,
+    and closes an exact-clearance channel live during `run()` (`"RND portal joins added 1 connections"`),
+    with `copper_connected()`, zero `verify_routes()` errors and bit-identical sessions
+    across `1`, `4`, `8` and `16` threads.
+  - Suites `[rnd_endgame],[rnd_tree],[golden],[cli],[router]` passed: **344 test cases,
+    110,986 assertions, zero warnings**.
+- **Default-mode parity vs `origin/main` (`e59f0390`)**: three synthetic boards
+  (`synth_2L_contested`, `synth_2L_wide`, `synth_4L_dense`) produced byte-identical
+  `.ses` output against `origin/main` across `1`, `4`, `8` and `16` threads.
+- **Changed-line C++ coverage (`llvm-cov-18`)** vs `origin/main`: `358/379` (`94.46%`)
+  in `src/router_endgame.cpp` and `13/13` (`100.00%`) in `src/router_negotiate.cpp`,
+  for **`371/392` (`94.64%`)** overall.
+
+Live `video-4x`, `video-8x`, 29-board KiCad 10.0.9 checks and exclusive-PC Step M2
+timing were not run in this pass because they require `route.lock` and an exclusive PC
+slot. Item 81 stays `in progress` until those PC checks run.

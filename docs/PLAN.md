@@ -7333,6 +7333,37 @@ no-go with exclusive M2 PC figures recorded.
 
 **Status:** in progress
 
+**20 December 2026, [PR #297](https://github.com/lfarrand/hyperroute/pull/297) offline audit and fixes (synced with `main` at `e59f0390`).**
+The [offline audit](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#offline-audit-and-fixes-20-december-2026)
+found the causes of both open findings and fixed them in `src/router_endgame.cpp`:
+- **Parallel second chance (`1,065` vs `1,116` net attempts on `video-8x`):** `second_chance_parallel`
+  re-queued `keep_clean_part()` partial gains inside pass 2 before later chunks ran, and
+  checked pre-trim bounding-box overlap for retries. Both consumed extra penalised budget
+  and changed downstream attempt counts. The fix checks exact copper conflict (`conflicts_in`)
+  against earlier batch commits before `keep_clean_part()`, re-queues partial gains only in
+  pass 3 on an exact batch conflict, and matches `wide_batch` post-trim box retries. Across
+  a 400-seed contested differential probe (`1` and `2` layers, wide classes, `cleanup` on/off,
+  bounded and unbounded budgets) and a 120-seed paged-scratch probe, `--parallel-endgame`
+  matched default `wide_batch` byte for byte on every board (`0/400` and `0/120` differences).
+- **Portal fragment joins (`0` gains across 580 searches on `video-4x`):** `join_rnd_connection`
+  previously picked static-only seam cells without checking dynamic routed copper, ran under
+  the padded `count_m_` margin map (`exact_hard_ = false`) with `global_on_ = true`, restricted
+  endpoints to single pins, left `cx.route_pad` unreset, and rejected seam-line overlaps. The
+  fix checks dynamic exact clearance with own copper excluded, searches alternate legal signal
+  layers and outward seam shifts up to 16 cells (keeping up to two candidates for single-portal
+  chains), runs with `exact_hard_ = true` and `global_on_ = false`, collects all legal nodes on
+  the already-routed components in each terminal leaf, resets worker state per leg, and erases
+  simple seam-line loops during splicing while preserving all safety checks.
+
+Synthetic Catch2 regression tests in `tests/test_rnd_endgame.cpp` verify both fixes with
+`copper_connected()`, zero `verify_routes()` errors and bit-identical sessions at `1`, `4`,
+`8` and `16` threads (`[rnd_endgame],[rnd_tree],[golden],[cli],[router]`: 344 cases, 110,986
+assertions). Default-mode synthetic boards match `origin/main` (`e59f0390`) byte for byte across
+`1`, `4`, `8` and `16` threads. Changed-line C++ coverage (`llvm-cov-18`) is `371/392` (`94.64%`).
+Keep item 81 `in progress` and both options off by default until the PC runs `video-4x`,
+`video-8x`, all 29 benchmark boards with KiCad 10.0.9 DRC, and exclusive-PC Step M2 timing
+for the `1.5×` kill criterion.
+
 **19 December 2026, [draft #297](https://github.com/lfarrand/hyperroute/pull/297).**
 The [synthetic comparisons](../bench/sweeps/2026-12-17_mc9-wave-losses/split-v91.json)
 show that automatic portal waypoints changed the first global search on `video-4x`.
