@@ -135,19 +135,38 @@ Only the DigiKey option permits a second request with `digikey_get_part`.
 The client uses the [MCP transport](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports)
 for JSON replies and event streams.
 
-The tests use synthetic catalogue rows and a local server. They assume that
-`specs` or `parameters` gives a text value with a unit for Resistance,
-Capacitance or Inductance. The board value must match that text if present.
-The client records only the nominal value. The citation gives the tool,
-catalogue number, manufacturer, part number, package if available, and source
-field. This citation identifies a catalogue entry. It does not identify a
-manufacturer data sheet. The client does not infer limits from these fields.
-The tests show that a PCB Parts error alone makes no change to the cache.
+A live check against `https://pcbparts.dev/mcp` (server `pcbparts 0.11.2`,
+snapshot `2026-12-19T12:03:16Z`) sent seven public identifiers with zero cost
+and zero DigiKey or Zenode calls. It confirmed the `text/event-stream` replies
+and found two parser gaps. First, inductors use the category
+`Inductors, Coils, Chokes` instead of `Inductors`. Second, board keys store
+values such as `300R`, `10UF` and `22UF 10V`, while the catalogue returns
+`300Ω`, `10uF` and `22uF`. The parser now accepts both inductor category names
+and compares normalized passive values, while still rejecting unit conflicts
+such as `0.1UF` against `100kΩ`. It also uses decimal exponents so `10uF` and
+`3.3uH` store exact float values.
+
+In that live check, the client cached nominal values for `0201WMF3000TEE`
+(`300 ohm`), `CL05A106MQ5NUNC` (`1e-5 F`), `AOTA-B201610S3R3-101-T`
+(`3.3e-6 H`) and `GRM188R61A226ME15D` (`2.2e-5 F`). It rejected the mislabeled
+capacitor key `0402WGF1003TCE` (`0.1UF`), the amplifier `TL072CD` (no
+qualified limits in the catalogue), and a missing part
+(`unknown_outside_snapshot`). The client records only nominal passive values
+from the catalogue. The citation gives the tool, catalogue number,
+manufacturer, part number, package if available, and source field. This
+citation identifies a catalogue entry. It does not identify a manufacturer
+data sheet. The client does not infer limits from catalogue fields. The
+offline tests replay these recorded response shapes and verify that a PCB
+Parts error alone makes no change to the cache.
 
 ## Open evidence
 
-This interface check made no requests to a part service. The earlier five
-calls did not use the Python client. A live check must confirm the field
-names, units and package formats with public identifiers. Compare 50 values
-from the client with independent manufacturer data sheets. Keep item 176
-open until these checks pass. Item 157 covers the separate local PDF reader.
+The live Python check verified the PCB Parts wire format and nominal passive
+parsing on seven public identifiers. However, `pcbparts.dev` supplies
+catalogue entries without manufacturer-qualified thermal or maximum limits,
+and Zenode prohibits storage beyond 24 hours without written permission. The
+50 audited multi-type ratings in [checked.json](checked.json) came from manual
+manufacturer data sheet checks, not from an automated live client run. Keep
+item 176 in progress until an automated data sheet source (Zenode with
+written retention permission or item 157's local PDF reader) passes the
+independent 50-field audit across part types.

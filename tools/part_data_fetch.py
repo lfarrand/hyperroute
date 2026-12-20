@@ -593,17 +593,26 @@ def _read_mcp_reply(response: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
         return {}
     if response.headers.get_content_type() == "text/event-stream":
         data: List[str] = []
+        message: Any = None
+        got_message = False
         for line in response:
             text = line.decode("utf-8").rstrip("\r\n")
             if text.startswith("data:"):
                 data.append(text[5:].lstrip(" "))
             elif not text and data:
-                message = strict_json_loads("\n".join(data))
+                candidate = strict_json_loads("\n".join(data))
                 data.clear()
-                if isinstance(message, dict) and "method" in message:
+                if isinstance(candidate, dict) and "method" in candidate and "id" not in candidate:
                     continue
+                message = candidate
+                got_message = True
                 break
-        else:
+        if not got_message and data:
+            candidate = strict_json_loads("\n".join(data))
+            if not (isinstance(candidate, dict) and "method" in candidate and "id" not in candidate):
+                message = candidate
+                got_message = True
+        if not got_message:
             raise ValueError("MCP stream ended without a response")
     else:
         message = strict_json_loads(response.read().decode("utf-8"))
@@ -681,12 +690,92 @@ def _select_part(body: Dict[str, Any], key: Dict[str, Any], *, digikey: bool) ->
 
 # The catalogue does not establish limits. Accept only explicit nominal passive values.
 _PASSIVE_FIELDS = {
-    "Resistors": ("resistor", "Resistance", "nominal_resistance_ohm", r"Ω|[Oo]hms?"),
+    "Resistors": ("resistor", "Resistance", "nominal_resistance_ohm", r"[ΩΩ]|[Oo]hms?"),
     "Capacitors": ("capacitor", "Capacitance", "nominal_capacitance_f", "F"),
     "Inductors": ("inductor", "Inductance", "nominal_inductance_h", "H"),
+    "Inductors, Coils, Chokes": ("inductor", "Inductance", "nominal_inductance_h", "H"),
 }
-_PREFIX_SCALE = {"": 1, "p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "μ": 1e-6,
-                 "m": 1e-3, "k": 1e3, "K": 1e3, "M": 1e6}
+_PREFIX_EXP = {"": 0, "p": -12, "n": -9, "u": -6, "µ": -6, "μ": -6,
+               "m": -3, "k": 3, "K": 3, "M": 6}
+_BOARD_PREFIX_EXP = {
+    "": 0, "p": -12, "P": -12, "n": -9, "N": -9,
+    "u": -6, "U": -6, "µ": -6, "μ": -6,
+    "m": -3, "k": 3, "K": 3, "M": 6, "g": 9, "G": 9,
+}
+_BOARD_META_RE = re.compile(
+    r"^(?:"
+    r"[0-9]+(?:\.[0-9]+)?[kKmM]?[vV](?:DC|AC)?|"
+    r"(?:±|\+/-)?[0-9]+(?:\.[0-9]+)?%|"
+    r"(?:C0G|NP0|X5R|X6S|X7R|X7S|X8R|Y5V)|"
+    r"(?:[0-9]+/[0-9]+|[0-9]+(?:\.[0-9]+)?)[mM]?[wW]|"
+    r"(?:±|\+/-)?[0-9]+(?:\.[0-9]+)?PPM(?:/[C℃K])?"
+    r")$",
+    re.IGNORECASE,
+)
+
+
+def _scale_decimal(digits: str, exp: int) -> Optional[float]:
+    val = float(f"{digits}e{exp}")
+    if not math.isfinite(val) or (val == 0.0 and any(d in digits for d in "123456789")):
+        return None
+    return val
+
+
+def _parse_board_passive_token(text: str, role: str) -> Optional[float]:
+    token = text.strip()
+    if not token:
+        return None
+    if role == "resistor":
+        rkm = re.fullmatch(r"([0-9]+)([rRkKMm])([0-9]+)", token)
+        if rkm:
+            exp = 0 if rkm[2] in ("r", "R") else _BOARD_PREFIX_EXP[rkm[2]]
+            return _scale_decimal(f"{rkm[1]}.{rkm[3]}", exp)
+        m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*([pPnNuUµμmMkKGg]?)(?:([ΩΩ]|[Oo][Hh][Mm][Ss]?|[rR]))?", token)
+        if not m:
+            return None
+        prefix, unit = m[2], m[3]
+        if prefix in ("p", "P", "n", "N", "u", "U", "µ", "μ") and unit is None:
+            return None
+        return _scale_decimal(m[1], _BOARD_PREFIX_EXP[prefix])
+    if role == "capacitor":
+        rkm = re.fullmatch(r"([0-9]+)([pPnNuUµμ])([0-9]+)[fF]?", token)
+        if rkm:
+            return _scale_decimal(f"{rkm[1]}.{rkm[3]}", _BOARD_PREFIX_EXP[rkm[2]])
+        m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*([pPnNuUµμm]?)([fF])?", token)
+        if not m:
+            return None
+        prefix, unit = m[2], m[3]
+        if unit is None and prefix not in ("p", "P", "n", "N", "u", "U", "µ", "μ"):
+            return None
+        return _scale_decimal(m[1], _BOARD_PREFIX_EXP[prefix])
+    if role == "inductor":
+        m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*([pPnNuUµμm]?)[hH]", token)
+        if not m:
+            return None
+        return _scale_decimal(m[1], _BOARD_PREFIX_EXP[m[2]])
+    return None
+
+
+def _board_value_matches_passive(board_value: str, role: str, expected_value: float) -> bool:
+    raw = board_value.strip()
+    if not raw:
+        return True
+    parsed = _parse_board_passive_token(raw, role)
+    if parsed is None:
+        parts = raw.split()
+        if len(parts) >= 2:
+            p2 = _parse_board_passive_token(f"{parts[0]} {parts[1]}", role)
+            if p2 is not None and all(_BOARD_META_RE.fullmatch(t) for t in parts[2:]):
+                parsed = p2
+            else:
+                p1 = _parse_board_passive_token(parts[0], role)
+                if p1 is not None and all(_BOARD_META_RE.fullmatch(t) for t in parts[1:]):
+                    parsed = p1
+    if parsed is None:
+        return False
+    if expected_value == 0.0:
+        return parsed == 0.0
+    return math.isclose(parsed, expected_value, rel_tol=1e-9, abs_tol=0.0)
 
 
 def _record_from_pcbparts_item(
@@ -707,15 +796,18 @@ def _record_from_pcbparts_item(
     if not isinstance(raw, str):
         raise ProviderError("PCB Parts nominal specification is missing")
     match = re.fullmatch(rf"([0-9]+(?:\.[0-9]+)?)\s*([pnuµμmkKM]?)(?:{unit})", raw.strip())
-    if not match or (key.get("value") and str(key["value"]).strip() != raw.strip()):
+    if not match:
         raise ProviderError("PCB Parts nominal specification is unclear or conflicts with the board")
-    value = float(match[1]) * _PREFIX_SCALE[match[2]]
-    if not math.isfinite(value) or (value == 0 and any(d in match[1] for d in "123456789")):
+    value = _scale_decimal(match[1], _PREFIX_EXP[match[2]])
+    if value is None:
         raise ProviderError("PCB Parts nominal value is out of range")
+    if key.get("value") and not _board_value_matches_passive(str(key["value"]), role, value):
+        raise ProviderError("PCB Parts nominal specification is unclear or conflicts with the board")
 
     tool = "digikey_get_part" if digikey else "jlc_get_part"
     package = specs.get("Package / Case") if digikey else item.get("package")
-    citation = f"{tool} {code} {maker} {key['mpn']} {package or ''} {label}={raw}"
+    pkg_part = f" {package}" if package else ""
+    citation = f"{tool} {code} {maker} {key['mpn']}{pkg_part} {label}={raw}"
     return canonicalize_record({
         "key": key,
         "provenance": {

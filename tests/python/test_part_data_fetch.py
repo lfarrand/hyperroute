@@ -377,6 +377,199 @@ class TestPartDataFetch(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "notification"):
             pdf._read_mcp_reply(response, {"method": "notifications/initialized"})
 
+        # EOF-terminated SSE message without a trailing blank line is still parsed.
+        eof_stream = io.BytesIO(b'event: message\ndata: {"jsonrpc":"2.0","id":9,"result":{"ok":true}}\n')
+        eof_stream.headers = mock.Mock()
+        eof_stream.headers.get_content_type.return_value = "text/event-stream"
+        self.assertEqual(pdf._read_mcp_reply(eof_stream, {"id": 9})["result"], {"ok": True})
+
+        # EOF-terminated notification only still raises stream-ended error.
+        notif_only = io.BytesIO(b'data: {"jsonrpc":"2.0","method":"notifications/progress"}\n')
+        notif_only.headers = mock.Mock()
+        notif_only.headers.get_content_type.return_value = "text/event-stream"
+        with self.assertRaisesRegex(ValueError, "ended"):
+            pdf._read_mcp_reply(notif_only, {"id": 9})
+
+    def test_real_pcbparts_payload_shapes_and_board_value_checks(self) -> None:
+        # Recorded response shapes from pcbparts.dev v0.11.2 (2026-12-19 snapshot).
+        self.state.jlcpcb_parts["0201WMF3000TEE"] = {
+            "mpn": "0201WMF3000TEE",
+            "data_as_of": "2026-12-19T12:03:16Z",
+            "total": 1,
+            "exact": True,
+            "ambiguous": False,
+            "results": [{
+                "lcsc": "C473503",
+                "model": "0201WMF3000TEE",
+                "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+                "package": "0201",
+                "category": "Resistors",
+                "subcategory": "Chip Resistor - Surface Mount",
+                "specs": {
+                    "Resistance": "300Ω",
+                    "Operating Temperature": "-55℃~+155℃",
+                    "Power(Watts)": "50mW",
+                    "Voltage-Supply(Max)": "25V",
+                },
+                "data_source": {"kind": "snapshot", "provider": "JLCPCB", "observed_at": "2026-12-19T12:03:16Z"},
+            }],
+        }
+        self.state.jlcpcb_parts["CL05A106MQ5NUNC"] = {
+            "mpn": "CL05A106MQ5NUNC",
+            "data_as_of": "2026-12-19T12:03:16Z",
+            "total": 1,
+            "exact": True,
+            "ambiguous": False,
+            "results": [{
+                "lcsc": "C15525",
+                "model": "CL05A106MQ5NUNC",
+                "manufacturer": "Samsung Electro-Mechanics",
+                "package": "0402",
+                "category": "Capacitors",
+                "specs": {
+                    "Voltage Rating": "6.3V",
+                    "Tolerance": "±20%",
+                    "Capacitance": "10uF",
+                    "Temperature Coefficient": "X5R",
+                },
+                "specs_note": "Capacitance is the nominal value at 0 V.",
+            }],
+        }
+        self.state.jlcpcb_parts["AOTA-B201610S3R3-101-T"] = {
+            "mpn": "AOTA-B201610S3R3-101-T",
+            "data_as_of": "2026-12-19T12:03:16Z",
+            "total": 1,
+            "exact": True,
+            "ambiguous": False,
+            "results": [{
+                "lcsc": "C42411119",
+                "model": "AOTA-B201610S3R3-101-T",
+                "manufacturer": "Abracon LLC",
+                "package": "0806",
+                "category": "Inductors, Coils, Chokes",
+                "specs": {
+                    "Current - Saturation(Isat)": "2.4A",
+                    "Inductance": "3.3uH",
+                    "Current Rating": "2.1A",
+                    "DC Resistance(DCR)": "115mΩ",
+                },
+                "specs_note": "DCR is the typical figure on some listings and the maximum on others.",
+            }],
+        }
+        self.state.jlcpcb_parts["0402WGF1003TCE"] = {
+            "mpn": "0402WGF1003TCE",
+            "data_as_of": "2026-12-19T12:03:16Z",
+            "total": 1,
+            "exact": True,
+            "ambiguous": False,
+            "results": [{
+                "lcsc": "C25741",
+                "model": "0402WGF1003TCE",
+                "manufacturer": "UNI-ROYAL(Uniroyal Elec)",
+                "package": "0402",
+                "category": "Resistors",
+                "specs": {"Resistance": "100k\u2126", "Power(Watts)": "62.5mW"},
+            }],
+        }
+        self.state.jlcpcb_parts["TL072CD"] = {
+            "mpn": "TL072CD",
+            "data_as_of": "2026-12-19T12:03:16Z",
+            "total": 2,
+            "exact": True,
+            "ambiguous": True,
+            "results": [
+                {
+                    "lcsc": "C5301861",
+                    "model": "TL072CD",
+                    "manufacturer": "STMicroelectronics",
+                    "package": "SOIC-8",
+                    "category": "Amplifiers/Comparators",
+                    "specs": {"Operating Temperature": "0℃~+70℃", "Output Current": "60mA"},
+                },
+                {
+                    "lcsc": "C1346149",
+                    "model": "TL072CD",
+                    "manufacturer": "Texas Instruments",
+                    "package": "SOIC-8",
+                    "category": "Amplifiers/Comparators",
+                    "specs": {"Operating Temperature": "0℃~+70℃", "Output Current": "26mA"},
+                },
+            ],
+        }
+
+        cache = pdf.PartDataCache()
+        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0.0)
+        queries = [
+            {"mpn": "0201WMF3000TEE", "manufacturer": "UNI-ROYAL(UNIROYAL ELEC)", "value": "300R", "package_hint": "0201"},
+            {"mpn": "CL05A106MQ5NUNC", "manufacturer": "SAMSUNG ELECTRO-MECHANICS", "value": "10UF", "package_hint": "0402"},
+            {"mpn": "AOTA-B201610S3R3-101-T", "manufacturer": "ABRACON LLC", "value": "3.3UH", "package_hint": "0806"},
+            {"mpn": "0402WGF1003TCE", "value": "100K", "package_hint": "0402"},
+            {"mpn": "0402WGF1003TCE", "value": "0.1UF", "package_hint": "0402"},
+            {"mpn": "TL072CD", "manufacturer": "TEXAS INSTRUMENTS", "value": "TL072CD", "package_hint": "SOIC-8"},
+        ]
+        rep = pdf.resolve_parts(queries, cache, pcbparts=client, now_utc="2026-12-20T08:00:00Z")
+        self.assertEqual(len(rep.fetched_keys), 4)
+        self.assertEqual(len(rep.unresolved), 2)
+
+        r_rec = cache.peek(queries[0])
+        self.assertEqual(r_rec["ratings"], {
+            "nominal_resistance_ohm": {"conditions": "Resistance", "qualification": "nominal", "unit": "ohm", "value": 300.0},
+        })
+        c_rec = cache.peek(queries[1])
+        self.assertEqual(c_rec["ratings"]["nominal_capacitance_f"]["value"], 1e-5)
+        l_rec = cache.peek(queries[2])
+        self.assertEqual(list(l_rec["ratings"]), ["nominal_inductance_h"])
+        self.assertEqual(l_rec["ratings"]["nominal_inductance_h"]["value"], 3.3e-6)
+        r_ohm_sign = cache.peek(queries[3])
+        self.assertEqual(r_ohm_sign["ratings"]["nominal_resistance_ohm"]["value"], 1e5)
+        # Mislabeled capacitor with resistor MPN and IC without qualified limits stay out of the cache.
+        self.assertIsNone(cache.peek(queries[4]))
+        self.assertIsNone(cache.peek(queries[5]))
+
+    def test_board_passive_value_parser_accepts_kicad_forms_and_rejects_conflicts(self) -> None:
+        # Accepted resistor forms
+        for text, expected in (
+            ("100K", 1e5), ("300R", 300.0), ("18.7KR", 18700.0), ("1MR", 1e6),
+            ("2K2", 2200.0), ("4R7", 4.7), ("0R15", 0.15), ("470", 470.0),
+            ("10 kOhms", 1e4), ("10 KOHMS", 1e4), ("10 kOhms 1%", 1e4), ("10kΩ 1% 1/10W", 1e4),
+            ("0Ω", 0.0), ("0", 0.0), ("", 100.0),
+        ):
+            self.assertTrue(pdf._board_value_matches_passive(text, "resistor", expected), text)
+
+        # Accepted capacitor forms
+        for text, expected in (
+            ("10UF", 1e-5), ("22UF 10V", 2.2e-5), ("22 µF 10V", 2.2e-5),
+            ("1N 50V C0G", 1e-9), ("9P", 9e-12), ("4U7", 4.7e-6), ("18PF", 1.8e-11),
+        ):
+            self.assertTrue(pdf._board_value_matches_passive(text, "capacitor", expected), text)
+
+        # Accepted inductor forms
+        for text, expected in (("3.3UH", 3.3e-6), ("2.2 mH", 2.2e-3), ("100nH", 1e-7)):
+            self.assertTrue(pdf._board_value_matches_passive(text, "inductor", expected), text)
+
+        # Rejected conflicts, bad units, ambiguous prefixes, and unsupported trailing tokens
+        for role, text, expected in (
+            ("resistor", "0.1UF", 1e5),
+            ("resistor", "10UF 6.3V", 1e5),
+            ("resistor", "1N", 1e-9),
+            ("resistor", "1M", 1e-3),
+            ("resistor", "10kΩ typ", 1e4),
+            ("resistor", "100K 10UF", 1e5),
+            ("resistor", "1R", 0.0),
+            ("resistor", "0." + "0" * 400 + "1R", 0.0),
+            ("capacitor", "470", 470.0),
+            ("capacitor", "10m", 0.01),
+            ("capacitor", "U1", 1e-7),
+            ("capacitor", "100K", 1e5),
+            ("capacitor", "22UF typ", 2.2e-5),
+            ("inductor", "3.3", 3.3),
+            ("inductor", "3.3UF", 3.3e-6),
+            ("inductor", "3.3UH max", 3.3e-6),
+            ("unknown", "10K", 1e4),
+        ):
+            self.assertFalse(pdf._board_value_matches_passive(text, role, expected), (role, text))
+        self.assertIsNone(pdf._parse_board_passive_token("   ", "resistor"))
+
     def test_catalogue_units_do_not_supply_limits(self) -> None:
         client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
         for category, label, raw, field, value in (
