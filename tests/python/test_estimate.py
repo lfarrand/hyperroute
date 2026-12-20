@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise the CLI without routing or measuring elapsed time."""
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -66,6 +69,27 @@ class OfflineEstimate(unittest.TestCase):
             model.by_board([{"board": "a"}, {"board": "a"}])
         with self.assertRaisesRegex(ValueError, "shared DSN"):
             model.check_families({"fb_t2q_fresh": "same", "tigard": "same"})
+
+    def test_report_output(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            model.report()
+        text = buf.getvalue()
+        self.assertIn("Fit: pc/0033, krt-boards/0026. Later: pc/0034, krt-boards/0027.", text)
+        self.assertIn("Fixed fit, original: 27/29", text)
+        self.assertIn("Fixed fit, later: 27/29", text)
+        self.assertIn("Leave one family out, original: 23/29", text)
+        self.assertIn("Leave one family out, later: 23/29", text)
+        self.assertIn("multichannel_mixer-unrouted:", text)
+        self.assertIn("tigard:", text)
+
+    def test_samples_rejects_mismatched_inputs(self):
+        training, hashes = model.checked_records(model.FIT)
+        bad_hashes = dict(hashes)
+        bad_hashes["tigard"] = "0" * 64
+        with mock.patch.object(model, "checked_records", side_effect=[(training, hashes), (training, bad_hashes)]):
+            with self.assertRaisesRegex(ValueError, "different inputs"):
+                model.samples()
 
 
 class Estimate(unittest.TestCase):
