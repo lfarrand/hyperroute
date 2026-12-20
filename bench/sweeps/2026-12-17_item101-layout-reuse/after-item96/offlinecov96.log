@@ -1,8 +1,0 @@
-src\placement_reuse.cpp                  212                11    94.81%          16                 0   100.00%         330                 9    97.27%         204                25    87.75%
-include\kr\placement_reuse.hpp             1                 0   100.00%           1                 0   100.00%           1                 0   100.00%           0                 0         -
-TOTAL                                 100702             10413    89.66%        4651               122    97.38%      138532              7505    94.58%       84555             18861    77.69%
-include/kr/placement_reuse.hpp 1 / 1 uncovered []
-src/cli.cpp 67 / 67 uncovered []
-src/placement_io.cpp 43 / 43 uncovered []
-src/placement_reuse.cpp 293 / 302 uncovered [343, 344, 345, 354, 355, 356, 359, 360, 361]
-Changed lines 404 / 413 97.82 %

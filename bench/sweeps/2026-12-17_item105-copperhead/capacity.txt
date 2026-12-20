@@ -1,7 +1,0 @@
-DSN replay verified completion board	2	52	1 6 nets, all connected, same copper counts, no violations, original session 258a624d43c7b5962d979257f21c36bd3340b434e0136e140922d4b27ad11eb1
-DSN replay verified four-layer board	4	44	1 6 nets, all connected, same copper counts, no violations, original session d0575b0bdc2855241b9e9cabb766c62a1e82159c020f9baffe4f2c81ded10950
-DSN replay verified six-layer board	6	117	14 19 nets, all connected, same copper counts, no violations, original session 93c8299095c72ad46679feaf429e1dc3711e6bfa25d774875e678e243d88f408
-Independent check of the congestion metric using the saved fixture data. No diagnostic emitted by this calculation.
-congestion layers 2 pitch (nm) 450000 HPWL (nm) 847185000 native proxy 1.437 capacity 8 peak 18 cells over capacity 110
-six-layer layers 6 pitch (nm) 450000 HPWL (nm) 847185000 native proxy 1.437 capacity 24 peak 18 cells over capacity 0
-The two fixtures have identical placement proxies but distinct capacity results. The proxy cannot stand in for the overflow count.

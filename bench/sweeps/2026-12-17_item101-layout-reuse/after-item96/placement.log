@@ -1,4 +1,0 @@
-Filters: [reuse],[placer],[placement_io],[thermal_dc],[thermal_placement]
-Randomness seeded to: 101
-===============================================================================
-All tests passed (1730 assertions in 56 test cases)
