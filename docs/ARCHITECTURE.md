@@ -15,6 +15,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 |---|---|
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
 | `board_input.cpp`, `board_input.hpp`, `input_facts.hpp` | Item 164. The source, units, scope and state of each fact that a board reader supplies. |
+| `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
 | `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, attribute conflict detection, and Item 164 eligibility checks. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
@@ -195,6 +196,28 @@ The router checks imported boards before it starts. The session writer checks
 again before it writes copper. The low-level DSN reader still reports missing
 pin references separately. It never claims complete routing for a missing pin.
 Synthetic boards have no input record.
+
+### Altium Designer reader (item 165)
+
+Use `read_altium_input`, `read_altium_project_input` or `read_altium_project_file`
+to load binary `.PcbDoc` files directly without Altium or KiCad. The clean-room
+Compound File Binary (CFB) decoder checks the header, FAT, DIFAT, MiniFAT,
+directory graph and `FileHeader` version before it decodes board streams.
+
+The reader applies Altium internal units (`10,000` units = `1 mil` = `25.4 um`),
+board origin, pad rotation and bottom-layer mirroring once. All geometry uses
+Y-up micrometres in the board frame and populates canonical `reference_pads()`.
+`AltiumBoard` preserves per-layer pad geometry, custom shapes, plated and
+unplated holes and slots, stack plies and thermal properties, outlines, cutouts,
+tracks, arcs, vias, split planes, keepouts, locks, component fields and variant
+fitted state. Polygon boundaries in `Polygons6` stay separate from actual poured
+copper regions and voids in `Regions6`; an unpoured boundary blocks connectivity
+with `input.fills`. Enabled rules sort by priority (`1` is highest), and an
+unsupported rule scope or kind blocks routing with `preflight.rules` while
+inspection stays available. Optional `.PrjPcb` loading refuses ambiguous
+multi-board projects unless one board is named explicitly, confines relative and
+symlink paths inside the selected project directory, and applies variant fitted,
+not-fitted and alternate-part overrides.
 
 Check each container member with `InputBudget` before allocation. Charge the
 expanded size and compare it with the actual size. Check the reference graph
