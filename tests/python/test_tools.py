@@ -3385,7 +3385,12 @@ class DesignerParity(unittest.TestCase):
         self.assertNotIn("(polygon", stripped)
         self.assertIn("keepout", stripped)
         self.assertEqual(pours, [])
-        self.assertEqual(ns.strip_pcb_text(text, keep_tracks=True, keep_pours=True)[0], text)
+        kept, kept_pours = ns.strip_pcb_text(text, keep_tracks=True, keep_pours=True)
+        self.assertEqual((kept, kept_pours), (text, ["GND"]))
+        kept_no_pours, no_pours = ns.strip_pcb_text(text, keep_tracks=True, keep_pours=False)
+        self.assertIn("teardrop", kept_no_pours)
+        self.assertNotIn("(polygon", kept_no_pours)
+        self.assertEqual(no_pours, [])
 
     def test_strip_loaded_board_before_graphic_keepouts(self):
         pcb = mock.Mock(PCB_SHAPE=mock.Mock)
@@ -3399,18 +3404,21 @@ class DesignerParity(unittest.TestCase):
             item.GetNetname.return_value = net
         drop, pour = mock.Mock(), mock.Mock()
         board.Zones.return_value = [drop, pour]
-        for zone in (drop, pour):
+        for zone, net in ((drop, "D"), (pour, "GND")):
             zone.GetIsRuleArea.return_value = False
             zone.IsTeardropArea.return_value = zone is drop
-            zone.GetNetname.return_value = "GND"
+            zone.GetNetname.return_value = net
         with mock.patch.object(kr, "add_graphic_keepouts"):
             self.assertEqual(kr.strip_for_routing(pcb, board, keep_pours=True), ["GND"])
             self.assertEqual(board.Delete.call_args_list, [mock.call(shape), mock.call(drop)])
             pour.UnFill.assert_called_once_with()
             board.reset_mock()
-            kr.strip_for_routing(pcb, board, keep_pours=True, keep_tracks=True)
+            self.assertEqual(kr.strip_for_routing(pcb, board, keep_pours=True, keep_tracks=True), ["GND"])
             board.Delete.assert_not_called()
             pour.UnFill.assert_called_once_with()
+            board.reset_mock()
+            self.assertEqual(kr.strip_for_routing(pcb, board, keep_pours=False, keep_tracks=True), [])
+            self.assertEqual(board.Delete.call_args_list, [mock.call(pour)])
 
     def test_bench_and_history_keep_measured_zero(self):
         source = self.board("demo", '(segment (start 0 0) (end 2 0) (width 0.4) (layer "F.Cu") (net 1))')
@@ -3426,7 +3434,8 @@ class DesignerParity(unittest.TestCase):
         compact = bh.condense(json.loads(result.read_text(encoding="utf-8"))[0])
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(cr.main(["survey", str(source), str(routed)]), 0)
-        self.assertEqual(compact["designer_parity"], json.loads(output.getvalue()))
+            self.assertEqual(cr.main(["survey", str(source)]), 2)
+        self.assertEqual(compact["designer_parity"], json.loads(output.getvalue().splitlines()[0]))
         self.assertNotIn("designer_parity", bh.condense(row))
         self.assertEqual(bh.parity_table([row], str), [])
         table = bh.parity_table([compact, {"board": "failed"}], str)

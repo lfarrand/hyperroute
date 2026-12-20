@@ -434,8 +434,9 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
         if zone.GetIsRuleArea():
             if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
                 board.Delete(zone)
-        elif not keep_tracks and zone.IsTeardropArea():
-            board.Delete(zone)
+        elif zone.IsTeardropArea():
+            if not keep_tracks:
+                board.Delete(zone)
         elif keep_pours and zone.GetNetname():
             if not keep_tracks:
                 zone.UnFill()

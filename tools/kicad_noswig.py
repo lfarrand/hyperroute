@@ -1759,12 +1759,16 @@ def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
         node = z["node"]
         attr = node.find("attr")
         teardrop = node.find("teardrop") or (attr and attr.find("teardrop"))
-        if z["is_temp_keepout"] or (teardrop and not keep_tracks):
+        if z["is_temp_keepout"]:
             s, e = _node_removal_span(text, node)
             edits.append((s, e, ""))
         elif z["is_rule_area"]:
             if not (z["no_tracks"] or z["no_vias"]):
                 s, e = _node_removal_span(text, z["node"])
+                edits.append((s, e, ""))
+        elif teardrop:
+            if not keep_tracks:
+                s, e = _node_removal_span(text, node)
                 edits.append((s, e, ""))
         elif keep_pours and z["net"]:
             if not keep_tracks:

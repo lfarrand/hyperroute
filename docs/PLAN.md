@@ -8624,12 +8624,13 @@ pad that fails. Use `--ipcd356 --kr-tests PATH --strict`.
 
 **Status:** open
 
-**Offline check (2026-12-19, [#312](https://github.com/lfarrand/hyperroute/pull/312)).**
+**Offline check (2026-12-19 and 2026-12-20, [#312](https://github.com/lfarrand/hyperroute/pull/312)).**
 The [survey](BENCHMARKS.md#item-112-designer-comparison-19-december-2026) covers
 all 29 saved boards at `80b3995a`. The session hashes and imported copper matched.
 On 16 boards, both copies had track on at least one common net.
 The median width decreased on 471 of 1,093 such nets. The other 13 boards
-have no width comparison by net. Both strip methods passed the offline checks.
+have no width comparison by net. Both strip methods passed the offline checks
+on Windows and on Linux with KiCad 10.0.9.
 Keep this item open until a new serial PC run checks all 29 boards with the
 new strip and record code, including KiCad DRC.
 
