@@ -29,6 +29,7 @@ add_library(kr_core STATIC
   src/geometry.cpp
   src/board.cpp
   src/board_input.cpp
+  src/cross_format.cpp
   src/allegro_reader.cpp
   src/altium_reader.cpp
   src/gerber_reader.cpp

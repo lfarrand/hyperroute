@@ -27,6 +27,7 @@
 #include "kr/bus_guidance.hpp"
 #include "kr/bus_router.hpp"
 #include "kr/checkpoint.hpp"
+#include "kr/cross_format.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
@@ -91,6 +92,8 @@ Usage:
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --save-plan plan.json [options]
   hyperroute --input board.dsn --output board.ses [--autoroute | --plan plan.json] [--plan-report out.json]
+  hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
+             [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -350,6 +353,12 @@ Options:
   --length-group SPEC    with --match-lengths: matching group (repeatable): auto, profiles,
                          NAME:PAT1,PAT2[;tol=Nmm|Nps][;target=Nmm|Nps][;pair=P], or @FILE.json
   --length-report FILE   with --match-lengths: write structured versioned JSON matching report
+  --cross-format-report FILE  Run headless cross-format inspection, routing, verification, and
+                         lossless SES round-trip checks on --input (write JSON to FILE or -).
+  --input-supplement FILE  With --cross-format-report: attach a declared Gerber JSON supplement
+                         or Allegro Extracta report with SHA-256 verification.
+  --truth-manifest FILE  With --cross-format-report: compare extracted canonical facts against
+                         an independent expected-truth JSON manifest.
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -1904,6 +1913,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool fab_tier_set = false;
     bool policy_flag_set = false;
     std::string dc_cases_file;
+    std::string cross_format_report;
+    std::string input_supplement;
+    std::string truth_manifest;
     bool pour_layer_cost = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
@@ -2545,6 +2557,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             length_report = args[++i];
+        } else if (a == "--cross-format-report") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --cross-format-report needs a path or -\n";
+                return kExitUsage;
+            }
+            cross_format_report = args[++i];
+        } else if (a == "--input-supplement") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --input-supplement needs a path\n";
+                return kExitUsage;
+            }
+            input_supplement = args[++i];
+        } else if (a == "--truth-manifest") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --truth-manifest needs a path\n";
+                return kExitUsage;
+            }
+            truth_manifest = args[++i];
         } else if (a == "--layer-cost" || a == "--pour-layer-cost") {
             if (a == "--pour-layer-cost") {
                 pour_layer_cost = true;
@@ -2971,6 +3001,74 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         return kExitOk;
     }
+    if (cross_format_report.empty() && (!input_supplement.empty() || !truth_manifest.empty())) {
+        err << "error: --input-supplement and --truth-manifest require --cross-format-report\n";
+        return kExitUsage;
+    }
+    if (!cross_format_report.empty()) {
+        if (input.empty()) {
+            err << "error: --cross-format-report requires --input <board>\n";
+            return kExitUsage;
+        }
+        std::vector<fs::path> cf_protected = {fs::path(input)};
+        if (!input_supplement.empty()) cf_protected.emplace_back(input_supplement);
+        if (!truth_manifest.empty()) cf_protected.emplace_back(truth_manifest);
+        if (!output.empty()) {
+            if (lower_extension(fs::path(output)) != ".ses") {
+                err << "error: --output must end in .ses (refusing to write '" << output << "')\n";
+                return kExitUsage;
+            }
+            if (!check_no_path_alias(output, "--output", cf_protected, err)) return kExitUsage;
+        }
+        if (cross_format_report != "-") {
+            if (!check_no_path_alias(cross_format_report, "--cross-format-report", cf_protected, err))
+                return kExitUsage;
+            if (!output.empty() && same_file(fs::path(cross_format_report), fs::path(output))) {
+                err << "error: --cross-format-report must not alias --output\n";
+                return kExitUsage;
+            }
+        }
+        CrossFormatLoadOptions cf_opts;
+        cf_opts.supplement_path = input_supplement;
+        cf_opts.expected_truth_path = truth_manifest;
+        CrossFormatRunReport cf_rep;
+        try {
+            cf_rep = run_cross_format_pipeline(fs::path(input), cf_opts, opt);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("input.invalid", input, e.what());
+        }
+        const std::string cf_json = format_cross_format_report_json(cf_rep);
+        if (cross_format_report == "-") {
+            out << cf_json;
+        } else if (!write_atomic_bytes(fs::path(cross_format_report), cf_json, cf_protected, "cross-format report",
+                                       err)) {
+            return kExitError;
+        }
+        if (!output.empty()) {
+            if (!cf_rep.routed || !cf_rep.facts.ses_eligibility.allowed) {
+                err << "error: " << cf_rep.facts.ses_eligibility.refusal_code << ": "
+                    << cf_rep.facts.ses_eligibility.reason << "\n";
+                return kExitError;
+            }
+            if (!cf_rep.ses_roundtrip.passed) {
+                err << "error: SES round-trip verification failed for '" << input << "'\n";
+                return kExitDrcFailed;
+            }
+            if (!write_atomic_bytes(fs::path(output), cf_rep.ses_text, cf_protected, "session output", err)) {
+                return kExitError;
+            }
+        }
+        if (cf_rep.truth_comparison && !cf_rep.truth_comparison->passed) return kExitDrcFailed;
+        if (cf_rep.routed) {
+            if (cf_rep.verify_violations > 0 || !cf_rep.preserved_copper_ok || !cf_rep.all_nets_connected)
+                return kExitDrcFailed;
+            if (cf_rep.ses_roundtrip.attempted && !cf_rep.ses_roundtrip.passed) return kExitDrcFailed;
+            if (cf_rep.connections_routed < cf_rep.connections) return kExitPartial;
+        }
+        return kExitOk;
+    }
+
     if (match_lengths_file.empty() && (time_matching || !length_group_args.empty() || !length_report.empty())) {
         err << "error: --time-matching, --length-group, and --length-report require --match-lengths <file.kicad_pcb>\n";
         return kExitUsage;
