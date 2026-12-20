@@ -923,6 +923,13 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `overfull_hard_fence` | The assigned parts need more area than the fence provides. | Total courtyard area against fence area. | Enlarge the fence or assign fewer parts. |
 | `fixed_part_fence_conflict` | A fixed part conflicts with a fence. | Member containment or intrusion by a non-member. | Adjust the fence or correct the membership. |
 | `contradictory_hard_fences` | Two mandatory block constraints cannot both hold. | Shared members, exclusive areas or maximum possible separation. | Reconcile the fences, assignments and distance limits. |
+| `placement.utilization_warn` | Courtyard area on one board side reached the warning limit. | Sum of part courtyard areas divided by net board area on each side against 62%. | Move parts to the opposite side, use smaller packages or enlarge the board. |
+| `placement.utilization_refuse` | Courtyard area on one board side reached the refusal limit or the board area is invalid. | Sum of part courtyard areas divided by net board area on each side against 95%. | Reduce part area, split parts across sides, enlarge the board or correct the outline. |
+| `placement.part_rule_violation` | A part violates a per-part floorplan rule. | Position against `fixed_point`, edge margin against `board_edge`, or pin distance against `attach_to_pin` and `max_distance_mm`. | Move the part to satisfy the rule or adjust the floorplan limit. |
+| `dru.fab_profile_layer_mismatch` | The selected fabrication profile expects a different copper layer count. | Profile expected copper layer count against the board copper layer count. | Select a profile that matches the board layer count or update the stackup. |
+| `dru.fab_profile_unknown` | The requested fabrication profile name does not exist. | Profile name lookup in the built-in fabrication profile table. | Pass a supported profile name such as `jlcpcb_2l_standard` or `jlcpcb_4l_standard`. |
+| `dru.fab_profile_unsupported_layers` | The board copper layer count has no default fabrication profile. | Board copper layer count against the supported default profiles (2, 4, 6 or 8 layers). | Specify a valid copper layer count or supply an explicit custom rule file. |
+| `verdict.board_digest_mismatch` | The current board file differs from the digest stored in the verdict report. | Lowercase SHA-256 digest of the current board bytes against the expected verdict digest. | Run the audit or routing plan again on the modified board before sign-off. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the

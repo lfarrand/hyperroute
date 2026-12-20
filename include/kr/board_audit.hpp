@@ -278,6 +278,27 @@ struct SiAuditOptions {
     std::optional<double> reference_transition_max_distance_um;
 };
 
+struct ConnectorStitchMetric {
+    std::string ref;
+    Vec2 center_um{0.0, 0.0};
+    int stitching_vias_within_radius = 0;
+    std::optional<double> nearest_stitch_via_mm;
+    bool meets_minimum = false;
+};
+
+struct TwoLayerReturnPathMetrics {
+    bool applicable = false;
+    double bottom_layer_signal_length_mm = 0.0;
+    double total_signal_length_mm = 0.0;
+    double bottom_signal_ratio = 0.0;
+    int bottom_signal_segment_count = 0;
+    double connector_radius_mm = 5.0;
+    int total_connectors = 0;
+    int connectors_with_stitching = 0;
+    int connectors_missing_stitching = 0;
+    std::vector<ConnectorStitchMetric> connectors;
+};
+
 struct SiAuditReport {
     CheckStatus check_impedance = CheckStatus::Unavailable;
     CheckStatus check_reference_planes = CheckStatus::Unavailable;
@@ -292,6 +313,7 @@ struct SiAuditReport {
     std::vector<ReferencePlaneSplitFinding> reference_splits;
     std::vector<ReturnViaFinding> return_via_findings;
     std::vector<ReferenceTransition> reference_transitions;
+    std::optional<TwoLayerReturnPathMetrics> two_layer_return_path;
 };
 
 const char* transition_status_name(CheckStatus status);

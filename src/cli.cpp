@@ -43,6 +43,7 @@
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/power_planes.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/router.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
@@ -143,6 +144,12 @@ Options:
   --stitch-spacing-mm N  deterministic plane stitching via grid spacing in mm bridging same-net
                          plane layers plus ground return vias beside signal vias (default 0 = off,
                          or 0.5..1000)
+  --auto-stitch          automatic ground stitching pitch (2-5 mm from board size) avoiding
+                         foreign copper pours (default off)
+  --power-width-fallback retry incomplete wide power nets at netclass width, keep the better
+                         result, and report nets left narrow (default off)
+  --fab-profile NAME     select fabrication profile (checks copper layer count match, splits
+                         critical vs advisory DRC types, records report provenance)
   --obstacle-zones       treat pre-existing foreign copper pour zones as explicit hard copper
                          obstacles so signal tracks never slice through kept zones (default off)
   --pcb-in FILE          optional native .kicad_pcb input for stackup copper-thickness reporting
@@ -1900,7 +1907,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool normalize = false;
     std::vector<std::string> via_spans;
     detail::NetScopeFilter protection;
-    std::string audit_json_path, report_html_path;
+    std::string audit_json_path, report_html_path, fab_profile_name;
     std::string bounds_path;
     std::string floorplan_file, place_report_path;
     std::string reuse_file;
@@ -2215,6 +2222,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             opt.stitch_spacing_mm = v;
+        } else if (a == "--auto-stitch") {
+            opt.auto_stitch_pitch = true;
+        } else if (a == "--power-width-fallback") {
+            opt.power_width_fallback = true;
+        } else if (a == "--fab-profile") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --fab-profile needs a profile name\n";
+                return kExitUsage;
+            }
+            fab_profile_name = args[++i];
         } else if (a == "--obstacle-zones") {
             opt.obstacle_zones = true;
         } else if (a == "--pcb-in") {
@@ -3674,9 +3691,23 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail(board_error, pcb_in, e.what());
         }
 
+        if (!fab_profile_name.empty()) {
+            int copper_layers = 0;
+            for (const auto& ly : pcb_doc.layers) {
+                if (ly.is_copper) ++copper_layers;
+            }
+            const FabProfileSelectionResult fpsel =
+                select_fab_profile_for_layers(copper_layers, fab_profile_name);
+            if (!fpsel.ok) {
+                err << "error: " << fpsel.reason << "\n";
+                return fail(fpsel.code, pcb_in, fpsel.reason);
+            }
+        }
+
         UnifiedAuditOptions uopt;
         uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
         uopt.board_name = fs::path(pcb_in).stem().string();
+        uopt.fab_profile = fab_profile_name;
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
@@ -4158,6 +4189,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
             runner_opt.use_route_via_reduction = parsed_plan.has_value();
+            runner_opt.fab_profile = fab_profile_name;
             std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
                 auto rules = load_kicad_design_rules(pcb_in);
@@ -4687,6 +4719,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 UnifiedAuditOptions uopt;
                 uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
                 uopt.board_name = fs::path(pcb_in).stem().string();
+                uopt.fab_profile = fab_profile_name;
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
                 uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
                 uopt.board_audit.min_inside_radius_um = min_inside_radius_um;

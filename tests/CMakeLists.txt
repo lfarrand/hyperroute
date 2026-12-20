@@ -9,6 +9,7 @@ add_executable(kr_tests
   test_gerber_reader.cpp
   test_kicad_pcb.cpp
   test_copperhead.cpp
+  test_copperhead_parity.cpp
   test_dru_rules.cpp
   test_dru_router.cpp
   test_placement_io.cpp
@@ -213,4 +214,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 115: Copperhead parity capabilities on placement, plane, audit, plan, and corpus modules.
+  add_test(NAME python_copperhead_parity_115 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead_parity_115.py)
+  set_tests_properties(python_copperhead_parity_115 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()
