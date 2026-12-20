@@ -248,6 +248,33 @@ struct ThermalDcBoard {
 // Solver options
 // ---------------------------------------------------------------------------
 
+enum class BoardOrientation { Vertical, TopUp, TopDown };
+
+struct NaturalSurfaceLoss {
+    BoardOrientation orientation = BoardOrientation::Vertical;
+    double emissivity = 0.9;  // Both faces see surroundings at ambient temperature.
+    double initial_rise_c = 0.0;  // Start the iteration here on both faces.
+};
+
+struct SurfaceFilm {
+    double temperature_c = 0.0;
+    double convection_w_m2k = 0.0;
+    double radiation_w_m2k = 0.0;
+
+    double total_w_m2k() const { return convection_w_m2k + radiation_w_m2k; }
+};
+
+struct SurfaceLossReport {
+    NaturalSurfaceLoss model;
+    double length_m = 0.0;
+    SurfaceFilm top;
+    SurfaceFilm bottom;
+    int rounds = 0;
+    double residual_c = 0.0;
+
+    std::string to_json() const;
+};
+
 struct ThermalDcOptions {
     double cell_size_um = 250.0;
     int max_cells_per_layer = 250000;
@@ -278,6 +305,9 @@ struct ThermalDcOptions {
     bool project_diagonal_tracks = false;
     // The solver checks this function before assembly and at each PCG iteration.
     std::function<bool()> cancelled = {};
+
+    // Leave this empty to use the fixed film coefficients.
+    std::optional<NaturalSurfaceLoss> surface_loss;
 };
 
 // ---------------------------------------------------------------------------
@@ -301,6 +331,7 @@ struct ThermalDcAssumptions {
     int ny = 0;
     int num_layers = 0;
     Box domain_um;
+    std::optional<SurfaceLossReport> surface_loss;
 };
 
 struct DcPadResult {
@@ -378,6 +409,8 @@ struct ThermalSolveResult {
     double q_out_w = 0.0;
     double q_conv_top_w = 0.0;
     double q_conv_bot_w = 0.0;
+    double q_rad_top_w = 0.0;
+    double q_rad_bot_w = 0.0;
     double q_dirichlet_w = 0.0;
     double energy_balance_rel_err = 0.0;
 
@@ -521,7 +554,7 @@ DcNetSolveResult solve_dc_net(
     const ThermalDcOptions& opt = {},
     const std::vector<double>* cell_temp_c = nullptr);
 
-// Solve steady-state 3D multi-layer thermal conduction + outer-face convection
+// Solve steady-state 3D multi-layer thermal conduction and outer-face heat loss
 // across all layers of `board`. Optional `extra_cell_power_w` adds per-cell heat
 // (e.g. Joule heating from DC solves) on top of `board.heat_sources`.
 ThermalSolveResult solve_thermal_steady(
