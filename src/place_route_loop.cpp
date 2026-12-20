@@ -11,8 +11,10 @@
 #include <limits>
 #include <locale>
 #include <map>
+#include <numbers>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,6 +55,15 @@ std::string json_escape(std::string_view s) {
         }
     }
     return out;
+}
+
+// Keep small positive loads distinct from a specified zero in the heat budget.
+std::string fmt_watts(double watts) {
+    if (!std::isfinite(watts)) return "null";
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << std::setprecision(std::numeric_limits<double>::max_digits10) << watts;
+    return os.str();
 }
 
 std::string fmt_num(double v, int prec = 4) {
@@ -103,6 +114,40 @@ Shape flip_shape_y(const Shape& s) {
         out.holes.push_back(flip_shape_y(h));
     }
     return out;
+}
+
+// Use one outline per pad. Separate bars and disks can report one short several times.
+// The intersections of adjacent tangents enclose the copper. The largest excess is
+// r * (sec(pi/256) - 1), less than 0.038 um for a 500 um corner radius.
+Shape verifier_pad_shape(const KiCadPad& pad, const KiCadSExpr& node) {
+    const auto* ratio = node.find("roundrect_rratio");
+    const double fraction = ratio && ratio->size() == 2 ? ratio->number_at(1) : -1;
+    if (node.byte_start != pad.byte_start || node.find("padstack") || node.find("chamfer") ||
+        !(fraction >= 0 && fraction <= 0.5) || !(pad.size_um.x > 0 && pad.size_um.y > 0))
+        throw std::invalid_argument("Unsupported rounded pad " + pad.footprint_ref + "." + pad.pad_number);
+    if (fraction == 0) return pad.copper_shape_world();
+    if (fraction == 0.5) {
+        auto oval = pad;
+        oval.pad_shape = "oval";
+        return oval.copper_shape_world();
+    }
+
+    constexpr int steps = 64;
+    constexpr double angle = std::numbers::pi / (2 * steps);
+    const double r = fraction * std::min(pad.size_um.x, pad.size_um.y);
+    const double radius = r / std::cos(angle / 2);
+    const double x = pad.size_um.x / 2 - r;
+    const double y = pad.size_um.y / 2 - r;
+    std::vector<Vec2> vertices;
+    vertices.reserve(4 * steps);
+    for (const Vec2 center : {Vec2{x, y}, Vec2{-x, y}, Vec2{-x, -y}, Vec2{x, -y}}) {
+        for (int i = 0; i < steps; ++i) {
+            const double a = (static_cast<double>(vertices.size()) + 0.5) * angle;
+            const Vec2 offset = center + Vec2{std::cos(a), std::sin(a)} * radius;
+            vertices.push_back(pad.position_um + rotate(pad.drill_offset_um + offset, -pad.rotation_deg));
+        }
+    }
+    return Shape::polygon(std::move(vertices));
 }
 
 // KiCad board-frame inverse rotation (CW on screen) for extracting footprint-local
@@ -485,14 +530,22 @@ std::vector<NetCurrentSpec> merge_net_currents(
     return out;
 }
 
-// Merge part thermal specs from PartDataCache, CurrentInferReport, and explicit caller overrides.
+}  // namespace
+
 std::vector<ThermalPartSpec> merge_part_thermal_specs(
     const KiCadPcb& pcb,
+    const PlacementBoard& placement,
     const PartDataCache* cache,
     const CurrentInferReport* infer_report,
     const std::vector<ThermalPartSpec>& explicit_specs,
     double ambient_c,
-    std::string& provenance_summary) {
+    PlaceRouteLoopAssumptions& assumptions) {
+    assumptions.operating_power.clear();
+    auto& provenance_summary = assumptions.part_data_provenance;
+    std::map<std::string, PowerInputs> loads;
+    for (const auto& part : placement.parts) {
+        if (!part.reference.empty()) loads[part.reference].footprint = part.operating_power;
+    }
     std::map<std::string, ThermalPartSpec> by_ref;
     std::set<std::string> prov_sources;
 
@@ -506,7 +559,7 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
                 ThermalPartSpec& sp = by_ref[ref];
                 sp.ref = ref;
                 if (rec->max_power_w.is_usable_as_max_bound() && *rec->max_power_w.value > 0.0) {
-                    sp.power_w = std::max(sp.power_w, *rec->max_power_w.value);
+                    loads[ref].rating_w = *rec->max_power_w.value;
                 }
                 if (rec->t_case_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_case_max_c.value;
@@ -527,10 +580,11 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     // 2. Circuit-inferred part powers (Item 44).
     if (infer_report != nullptr) {
         for (const auto& pp : infer_report->part_powers) {
-            if (pp.power_max_w && *pp.power_max_w > 0.0 && std::isfinite(*pp.power_max_w)) {
-                ThermalPartSpec& sp = by_ref[pp.part_ref];
-                sp.ref = pp.part_ref;
-                sp.power_w = std::max(sp.power_w, *pp.power_max_w);
+            if (pp.confidence == InferConfidenceKind::UserOverride) {
+                loads[pp.part_ref].caller_w = pp.power_max_w;
+                prov_sources.insert("explicit_override");
+            } else if (pp.power_max_w && *pp.power_max_w > 0.0 && std::isfinite(*pp.power_max_w)) {
+                loads[pp.part_ref].inferred_max_w = pp.power_max_w;
                 prov_sources.insert("current_infer");
             }
         }
@@ -541,13 +595,27 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
         if (ex.ref.empty()) continue;
         ThermalPartSpec& sp = by_ref[ex.ref];
         sp.ref = ex.ref;
-        sp.power_w = ex.power_w;
+        loads[ex.ref].caller_w = ex.power_w;
         if (ex.ambient_temp_c) sp.ambient_temp_c = ex.ambient_temp_c;
         if (ex.temp_limit_c) sp.temp_limit_c = ex.temp_limit_c;
         sp.margin_c = ex.margin_c;
         if (ex.package_area_mm2) sp.package_area_mm2 = ex.package_area_mm2;
         if (ex.theta_ja_c_per_w) sp.theta_ja_c_per_w = ex.theta_ja_c_per_w;
         prov_sources.insert("explicit_override");
+    }
+
+    for (auto& [ref, inputs] : loads) {
+        auto power = resolve_operating_power(ref, std::move(inputs));
+        if (power.inputs.footprint.dnp) {
+            by_ref.erase(ref);
+        } else if (power.watts) {
+            auto& sp = by_ref[ref];
+            sp.ref = ref;
+            sp.power_w = *power.watts;
+            sp.power_specified = true;
+            if (power.source == "footprint") prov_sources.insert("footprint");
+        }
+        assumptions.operating_power.push_back(std::move(power));
     }
 
     // Ensure every spec has a sane ambient temperature.
@@ -569,6 +637,8 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     }
     return out;
 }
+
+namespace {
 
 std::string summarize_copper_thickness_source(const std::vector<PlaceRouteLoopLayerCopper>& layers) {
     if (layers.empty()) return "default_fallback_1oz_outer_0.5oz_inner";
@@ -834,6 +904,13 @@ PlacerBoard build_placer_board_from_placement(
         const auto& src = placement.parts[idx];
         PlacerPart dst;
         dst.ref = src.reference;
+        dst.footprint = src.footprint;
+        dst.value = src.value;
+        if (!src.local_body_um.empty()) {
+            const auto& b = src.local_body_um;
+            dst.local_body_um = src.side == PlacementSide::Back
+                ? Box{-b.x1, -b.y1, -b.x0, -b.y0} : flip_box_y(b);
+        }
         dst.sheet_name = src.sheetname;
         dst.group_names = src.group_names;
         dst.local_courtyard_um = compute_local_courtyard_yup(src);
@@ -852,6 +929,12 @@ PlacerBoard build_placer_board_from_placement(
             const double lx = (src.side == PlacementSide::Back) ? -pad.local_position_um.x
                                                                 : pad.local_position_um.x;
             pin.local_pos_um = {lx, -pad.local_position_um.y};
+            // Pad angles are absolute in the board file. Bound the pad in the local frame.
+            const Vec2 axis = kicad_unrotate_point({1, 0}, pad.rotation_deg - src.angle_deg);
+            const double hx = 0.5 * (std::abs(axis.x) * pad.size_um.x + std::abs(axis.y) * pad.size_um.y);
+            const double hy = 0.5 * (std::abs(axis.y) * pad.size_um.x + std::abs(axis.x) * pad.size_um.y);
+            dst.local_copper_um.add(pin.local_pos_um - Vec2{hx, hy});
+            dst.local_copper_um.add(pin.local_pos_um + Vec2{hx, hy});
             pin.pad_radius_um = std::max(50.0, 0.5 * std::max(pad.size_um.x, pad.size_um.y));
             pin.through_hole = (pad.pad_type == "thru_hole");
             if (!pin.net_name.empty()) net_names.insert(pin.net_name);
@@ -929,14 +1012,15 @@ std::vector<PlacementMove> extract_placement_moves(
     return moves;
 }
 
-Board build_router_board_from_kicad_pcb(
+static Board build_native_board(
     const KiCadPcb& pcb,
     const PlacementBoard& placement,
     const KiCadDesignRules* rules,
     double default_width_um,
     double default_clearance_um,
     double default_via_diameter_um,
-    double default_via_drill_um) {
+    double default_via_drill_um,
+    bool verify_import) {
     const ResolvedBoardDesignRules br = resolve_board_design_rules(
         rules, default_width_um, default_clearance_um, default_via_diameter_um, default_via_drill_um);
 
@@ -1101,7 +1185,10 @@ Board build_router_board_from_kicad_pcb(
 
     for (std::size_t fi : fp_order) {
         const auto& fp = pcb.footprints[fi];
-        for (const auto& kpad : fp.pads) {
+        const auto nodes = verify_import ? pcb.root.items.at(fp.top_level_index).find_all("pad")
+                                         : std::vector<const KiCadSExpr*>{};
+        for (std::size_t i = 0; i < fp.pads.size(); ++i) {
+            const auto& kpad = fp.pads[i];
             if (kpad.pad_type == "np_thru_hole") {
                 if (kpad.drill_um > 0.0) {
                     PadClearance pc;
@@ -1122,7 +1209,9 @@ Board build_router_board_from_kicad_pcb(
             const auto nit = net_idx_map.find(kpad.net_name);
             pad.net = (nit != net_idx_map.end()) ? nit->second : -1;
 
-            const Shape world_yup = flip_shape_y(kpad.copper_shape_world());
+            // Pad numbers can repeat. The parser preserves the source order.
+            const Shape world_yup = flip_shape_y(verify_import && kpad.pad_shape == "roundrect"
+                ? verifier_pad_shape(kpad, *nodes.at(i)) : kpad.copper_shape_world());
             for (const auto& ln : kpad.copper_layers) {
                 const auto lit = layer_idx_map.find(ln);
                 if (lit != layer_idx_map.end()) {
@@ -1140,6 +1229,19 @@ Board build_router_board_from_kicad_pcb(
     }
 
     return board;
+}
+
+Board build_router_board_from_kicad_pcb(
+    const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules,
+    double width, double clearance, double diameter, double drill) {
+    return build_native_board(pcb, placement, rules, width, clearance, diameter, drill, false);
+}
+
+Board build_verifier_board_from_kicad_pcb(
+    const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules) {
+    const ResolvedBoardDesignRules defaults;
+    return build_native_board(pcb, placement, rules, defaults.default_width_um, defaults.default_clearance_um,
+                              defaults.default_via_dia_um, defaults.default_via_drill_um, true);
 }
 
 ThermalDcBoard build_thermal_dc_board_from_routed(
@@ -1274,7 +1376,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         tdc.pours.push_back(std::move(pour));
     }
 
-    // 4. Part heat sources (include all parts with power_w > 0 OR an explicit temp_limit_c
+    // 4. Include specified loads (also zero) and parts with an explicit temp_limit_c
     // so solve_coupled_thermal_dc evaluates exact real-copper temperatures for both heaters
     // and temperature-sensitive neighbors like capacitors).
     std::map<std::string, const PlacementPart*> part_by_ref;
@@ -1284,7 +1386,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
 
     std::vector<const ThermalPartSpec*> sorted_specs;
     for (const auto& sp : part_specs) {
-        if (sp.power_w > 0.0 || sp.temp_limit_c.has_value()) {
+        if (sp.power_specified || sp.power_w > 0.0 || sp.temp_limit_c.has_value()) {
             sorted_specs.push_back(&sp);
         }
     }
@@ -1858,11 +1960,12 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
     std::vector<ThermalPartSpec> base_part_specs = merge_part_thermal_specs(
         pcb,
+        initial_placement,
         options.part_data_cache,
         infer_report ? &(*infer_report) : nullptr,
         options.part_thermal_specs,
         options.thermal_materials.ambient_c,
-        res.assumptions.part_data_provenance);
+        res.assumptions);
 
     // 3. Functional region inference (Item 47) when placement is active.
     std::optional<RegionInferReport> region_report;
@@ -1872,8 +1975,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         ib.floorplan = to_infer_floorplan_hint(options.floorplan);
         // Enrich InferBoard with resolved part powers and net currents.
         std::map<std::string, double> pwr_map;
-        for (const auto& sp : base_part_specs) {
-            if (sp.power_w > 0.0) pwr_map[sp.ref] = sp.power_w;
+        for (const auto& power : res.assumptions.operating_power) {
+            if (power.watts) pwr_map[power.ref] = *power.watts;
         }
         for (auto& part : ib.parts) {
             if (const auto it = pwr_map.find(part.refdes); it != pwr_map.end()) {
@@ -2543,6 +2646,12 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
     os << "\"default_temp_rise_c\":" << fmt_num(result.assumptions.default_temp_rise_c, 2) << ",";
     os << "\"via_plating_um\":" << fmt_num(result.assumptions.via_plating_um, 2) << ",";
     os << "\"part_data_provenance\":\"" << json_escape(result.assumptions.part_data_provenance) << "\",";
+    os << "\"operating_power\":[";
+    for (std::size_t i = 0; i < result.assumptions.operating_power.size(); ++i) {
+        if (i) os << ',';
+        os << operating_power_json(result.assumptions.operating_power[i]);
+    }
+    os << "],";
     os << "\"correction_policy\":\"" << json_escape(result.assumptions.correction_policy) << "\",";
     os << "\"correction_policy_rationale\":\""
        << json_escape(result.assumptions.correction_policy_rationale) << "\",";
@@ -2582,8 +2691,9 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
         os << "\"max_predicted_vs_solved_residual_c\":"
            << fmt_num(r.max_predicted_vs_solved_residual_c, 3) << ",";
         os << "\"max_copper_temp_c\":" << fmt_num(r.max_copper_temp_c, 3) << ",";
-        os << "\"total_joule_w\":" << fmt_num(r.total_joule_w, 5) << ",";
-        os << "\"total_part_power_w\":" << fmt_num(r.total_part_power_w, 5) << ",";
+        os << "\"total_joule_w\":" << fmt_watts(r.total_joule_w) << ",";
+        os << "\"total_part_power_w\":" << fmt_watts(r.total_part_power_w) << ",";
+        os << "\"total_heat_w\":" << fmt_watts(r.total_part_power_w + r.total_joule_w) << ",";
         os << "\"correction_action\":\"" << correction_action_name(r.correction_action) << "\",";
         os << "\"correction_reason\":\"" << json_escape(r.correction_reason) << "\",";
 
@@ -2637,7 +2747,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
             if (pi > 0) os << ",";
             const auto& pt = r.part_thermals[pi];
             os << "{\"ref\":\"" << json_escape(pt.ref) << "\","
-               << "\"power_w\":" << fmt_num(pt.power_w, 4) << ","
+               << "\"power_w\":" << fmt_watts(pt.power_w) << ","
                << "\"predicted_rise_c\":" << fmt_num(pt.predicted_rise_c, 3) << ","
                << "\"solved_rise_c\":" << fmt_num(pt.solved_rise_c, 3) << ","
                << "\"solved_temp_c\":" << fmt_num(pt.solved_temp_c, 3) << ","

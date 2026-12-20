@@ -229,6 +229,7 @@ private:
     std::size_t pos_ = 0;
     int line_ = 1;
     int depth_ = 0;
+    std::size_t nodes_left_ = 4000000;
 
     void skip_ws_and_comments() {
         while (pos_ < text_.size()) {
@@ -263,6 +264,8 @@ private:
                 --depth_;
                 return node;
             }
+            if (!nodes_left_) throw ParseError("input.limit: too many records", line_);
+            --nodes_left_;
             if (c == '(') {
                 node.items.push_back(read_list());
             } else {
@@ -1174,8 +1177,8 @@ bool via_transition_permitted(const KiCadVia& via, const std::string& from_layer
                               const std::string& to_layer, const DiffPairIntent& intent,
                               const KiCadDesignRules* rules, std::string& note) {
     if (rules) {
-        if (via.via_type == "blind" && rules->board_rules.allow_blind_buried_vias.has_value() &&
-            !*rules->board_rules.allow_blind_buried_vias) {
+        if ((via.via_type == "blind" || via.via_type == "buried") &&
+            rules->board_rules.allow_blind_buried_vias == false) {
             note = "blind/buried via transition disallowed by board rules";
             return false;
         }
@@ -1428,6 +1431,18 @@ double KiCadArc::length_um() const {
 double KiCadArc::distance_um(Vec2 point) const {
     const auto g = arc_geometry(*this);
     return norm(point - g.point_at(*this, g.nearest_fraction(*this, point)));
+}
+
+std::vector<Vec2> KiCadArc::probe_points_um(Vec2 point, double reach_um) const {
+    const auto g = arc_geometry(*this);
+    const double length = g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();
+    if (length <= 0.0 || reach_um <= 0.0) return {};
+    const double at = g.nearest_fraction(*this, point);
+    const double step = reach_um / length;
+    std::vector<Vec2> points;
+    if (at > 0.0) points.push_back(g.point_at(*this, std::max(0.0, at - step)));
+    if (at < 1.0) points.push_back(g.point_at(*this, std::min(1.0, at + step)));
+    return points;
 }
 
 namespace {
@@ -1972,8 +1987,9 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             via.byte_end = item.byte_end;
             for (std::size_t k = 1; k < item.size(); ++k) {
                 if (!item.items[k].is_list) {
-                    if (item.items[k].atom == "blind" || item.items[k].atom == "micro") {
-                        via.via_type = item.items[k].atom;
+                    const auto& type = item.items[k].atom;
+                    if (type == "blind" || type == "buried" || type == "micro") {
+                        via.via_type = type;
                     }
                 }
             }

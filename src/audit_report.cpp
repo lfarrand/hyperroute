@@ -1773,6 +1773,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "    \"uncoupled_rail_findings\": " << res.decoupling.uncoupled_rail_findings << "\n";
     o << "  },\n";
 
+    o << "  \"drill_aspect\": " << format_drill_aspect_json(res.fab_drills) << ",\n";
+    o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
+
     // fab_drills
     o << "  \"fab_drills\": {\n";
     o << "    \"max_drill_mm\": " << json_num(res.fab_drills.options.max_drill_um / 1000.0, 4) << ",\n";
@@ -1944,6 +1947,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     if (!ref_splits.empty()) o << "\n    ";
     o << "],\n";
+    o << "    \"reference_transitions\": " << format_reference_transitions_json(res.board_audit.si) << ",\n";
     o << "    \"return_via_findings\": [";
     for (std::size_t i = 0; i < ret_vias.size(); ++i) {
         const auto& r = ret_vias[i];
@@ -2363,6 +2367,28 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         }
         o << "</tbody></table>\n";
     }
+    if (!res.board_audit.si.reference_transitions.empty()) {
+        auto label = [](const std::string& s) { return s.empty() ? "unknown" : html_escape(s); };
+        o << "<h3>Reference transitions (advisory)</h3>\n"
+          << "<table><thead><tr><th>Net</th><th>Position (mm)</th><th>Signal layers</th>"
+          << "<th>Reference before</th><th>Reference after</th><th>Return</th>"
+          << "<th>Nearest (mm)</th><th>Limit (mm)</th><th>Status</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& r : res.board_audit.si.reference_transitions) {
+            o << "<tr><td>" << html_escape(r.net_name) << "</td>"
+              << "<td>(" << html_num(r.via_pos_um.x / 1000.0, 3) << ", "
+              << html_num(r.via_pos_um.y / 1000.0, 3) << ")</td>"
+              << "<td>" << html_escape(r.from_layer) << " &rarr; " << html_escape(r.to_layer) << "</td>"
+              << "<td>" << label(r.from_ref_layer) << " / " << label(r.from_ref_net) << "</td>"
+              << "<td>" << label(r.to_ref_layer) << " / " << label(r.to_ref_net) << "</td>"
+              << "<td>" << (!r.nearest_return_um ? "-" : r.capacitor_ref.empty() ? "via or pin"
+                                                                                  : html_escape(r.capacitor_ref))
+              << "</td><td>" << html_opt_num(r.nearest_return_um, 0.001, 6) << "</td>"
+              << "<td>" << html_num(r.max_allowed_um / 1000.0, 6) << "</td>"
+              << "<td>" << transition_status_name(r.status) << "</td>"
+              << "<td>" << html_escape(r.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
     if (!ret_vias.empty()) {
         o << "<h3>Return-Via Proximity</h3>\n"
           << "<table><thead><tr><th>Net</th><th>Transition</th><th>Position (mm)</th>"
@@ -2422,7 +2448,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << res.fab_drills.npth_pad_drills_checked << " NPTH, "
       << res.fab_drills.via_drills_checked << " vias)</p>\n";
     if (fab_viols.empty()) {
-        o << "<p class=\"empty\">All drills are within fabrication limits.</p>\n";
+        o << "<p class=\"empty\">All checked drill diameters are within the limits.</p>\n";
     } else {
         o << "<table><thead><tr><th>Rule</th><th>Entity</th><th>Ref:Pad</th><th>Net</th>"
           << "<th>Position (mm)</th><th>Drill (mm)</th><th>Limit (mm)</th><th>Message</th></tr></thead><tbody>\n";
@@ -2437,6 +2463,37 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td class=\"num\">" << html_num(v.drill_um / 1000.0, 3) << "</td>"
               << "<td class=\"num\">" << html_num(v.limit_um / 1000.0, 3) << "</td>"
               << "<td>" << html_escape(v.message) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    o << "</div>\n";
+
+    const auto& drills = res.fab_drills;
+    const auto& corners = res.board_audit.inside_corners;
+    o << "<h2>Fabrication advice</h2>\n<div class=\"panel\">\n"
+      << "<p>Drill aspect ratio (" << drills.aspect_status() << "). Checked " << drills.aspect_checked
+      << ". Skipped " << drills.aspect_skipped << ". Maximum allowed "
+      << html_num(drills.options.max_aspect_ratio, 6) << ". Highest measured "
+      << (drills.worst_aspect_ratio ? html_num(*drills.worst_aspect_ratio, 6) : "N/A") << ".</p>\n"
+      << "<p>Inside corner radius (" << corners.status() << "). Checked " << corners.checked
+      << ". Skipped " << corners.skipped << ". Minimum allowed "
+      << html_num(corners.min_radius_um / 1000, 6) << " mm. Smallest measured "
+      << (corners.smallest_um ? html_num(*corners.smallest_um / 1000, 6) + " mm" : "N/A") << ".</p>\n";
+    if (!drills.aspect_findings.empty() || !corners.findings.empty()) {
+        o << "<table><thead><tr><th>Rule</th><th>Position (mm)</th><th>Measured</th>"
+          << "<th>Limit</th></tr></thead><tbody>\n";
+        for (const auto& f : drills.aspect_findings) {
+            o << "<tr><td>fab-rules.max-drill-aspect</td><td>" << html_num(f.position_um.x / 1000, 6)
+              << ", " << html_num(f.position_um.y / 1000, 6) << "</td><td>"
+              << html_num(f.depth_um / 1000, 6) << " mm / " << html_num(f.diameter_um / 1000, 6)
+              << " mm = " << html_num(f.ratio, 6) << "</td><td>"
+              << html_num(drills.options.max_aspect_ratio, 6) << "</td></tr>\n";
+        }
+        for (const auto& f : corners.findings) {
+            o << "<tr><td>fab-rules.min-inside-radius</td><td>" << html_num(f.position_um.x / 1000, 6)
+              << ", " << html_num(f.position_um.y / 1000, 6) << "</td><td>"
+              << html_num(f.radius_um / 1000, 6) << " mm</td><td>"
+              << html_num(corners.min_radius_um / 1000, 6) << " mm</td></tr>\n";
         }
         o << "</tbody></table>\n";
     }

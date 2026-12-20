@@ -14,6 +14,7 @@
 #include <string>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/board_input.hpp"
 #include "kr/kicad_pcb.hpp"
 
 using namespace kr;
@@ -882,6 +883,34 @@ TEST_CASE("Hand-routed pair inspection: pads, tracks, vias, reference gap, byte-
     }
 }
 
+TEST_CASE("A native buried via obeys the blind and buried via rule", "[kicad_pcb][fab158]") {
+    auto board = make_hand_routed_pair_pcb(true, true, true, false);
+    const auto start = board.find("(via (at 28 10)");
+    REQUIRE(start != std::string::npos);
+    board.replace(start, board.find('\n', start) - start, R"(
+        (via micro (at 28 10) (size 0.4) (drill 0.1) (layers "F.Cu" "In1.Cu") (net "DIFF_P"))
+        (via buried (at 28 10) (size 0.5) (drill 0.2) (layers "In1.Cu" "In2.Cu") (net "DIFF_P"))
+        (via micro (at 28 10) (size 0.4) (drill 0.1) (layers "In2.Cu" "B.Cu") (net "DIFF_P")))");
+    DiffPairIntent intent;
+    intent.name = "DIFF";
+    intent.net_p = "DIFF_P";
+    intent.net_n = "DIFF_N";
+    KiCadDesignRules rules;
+    rules.board_rules.allow_blind_buried_vias = false;
+    const auto pcb = read_kicad_pcb(board);
+    const auto view = inspect_routed_diff_pair(pcb, intent, &rules);
+    REQUIRE(view.leg_p.vias.size() == 3);
+    CHECK(view.leg_p.vias[0].transition_permitted);
+    CHECK(view.leg_p.vias[1].via_type == "buried");
+    CHECK_FALSE(view.leg_p.vias[1].transition_permitted);
+    CHECK(view.leg_p.vias[2].transition_permitted);
+
+    rules.board_rules.allow_blind_buried_vias = true;
+    const auto allowed = inspect_routed_diff_pair(pcb, intent, &rules);
+    REQUIRE(allowed.leg_p.vias.size() == 3);
+    CHECK(allowed.leg_p.vias[1].transition_permitted);
+}
+
 TEST_CASE("Refusal of ambiguous or unsupported electrical models and floor violations on routed legs", "[kicad_pcb]") {
     DiffPairIntent intent;
     intent.name = "DIFF";
@@ -1354,7 +1383,10 @@ TEST_CASE("All 21 KRT corpus boards and installed KiCad demos round-trip lossles
         const std::string raw = read_file(path);
         REQUIRE_FALSE(raw.empty());
 
-        KiCadPcb pcb = read_kicad_pcb(raw);
+        auto input = read_kicad_input(raw, path);
+        REQUIRE(eligibility(input.board.input.value(), InputOperation::Inspect).allowed());
+        CHECK_FALSE(eligibility(input.board.input.value(), InputOperation::Route).allowed());
+        KiCadPcb pcb = std::move(std::get<KiCadPcb>(input.records));
         CHECK(pcb.format_version >= 20210000);
         CHECK(pcb.copper_layer_names().size() >= 2);
         CHECK_FALSE(pcb.footprints.empty());

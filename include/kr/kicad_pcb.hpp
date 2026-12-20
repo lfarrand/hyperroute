@@ -203,6 +203,8 @@ struct KiCadArc : KiCadSegment {
 
     double length_um() const;
     double distance_um(Vec2 point) const;  // Distance to the arc centerline.
+    // Follow the arc in each available direction from the closest point, stopping at the ends.
+    std::vector<Vec2> probe_points_um(Vec2 point, double reach_um) const;
     // Equal-angle chords. For clearance tests grow the radius by the actual sagitta.
     std::vector<KiCadSegment> chords(bool enclose_copper = false) const;
 };
@@ -512,7 +514,7 @@ struct DiffPairEndpoint {
 struct PermittedViaTransition {
     std::string from_layer;
     std::string to_layer;
-    std::string via_type = "through";     // "through", "blind", "micro"
+    std::string via_type = "through";     // "through", "blind", "buried", "micro"
     std::optional<double> diameter_um;
     std::optional<double> drill_um;
 };
