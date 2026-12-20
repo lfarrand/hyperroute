@@ -127,11 +127,17 @@ Vec2 closest_point_on_segment(Vec2 p, Vec2 a, Vec2 b) {
     return a + ab * t;
 }
 
+struct ParallelSpan {
+    bool valid = false;
+    double t0 = 0.0;
+    double t1 = 0.0;
+};
+
 // Compute closest points (out_p on ab, out_q on cd) and optional parallel overlap [t0, t1] on ab.
 double closest_points_seg_seg(Vec2 a, Vec2 b, Vec2 c, Vec2 d,
                               Vec2& out_p, Vec2& out_q,
-                              std::optional<std::pair<double, double>>* parallel_span = nullptr) {
-    if (parallel_span) parallel_span->reset();
+                              ParallelSpan* parallel_span = nullptr) {
+    if (parallel_span) *parallel_span = {};
     if (segments_intersect(a, b, c, d)) {
         out_p = a;
         out_q = a;
@@ -154,7 +160,7 @@ double closest_points_seg_seg(Vec2 a, Vec2 b, Vec2 c, Vec2 d,
             out_p = a + ab * tmid;
             out_q = closest_point_on_segment(out_p, c, d);
             if (parallel_span && hi - lo > 1e-6) {
-                *parallel_span = std::make_pair(lo, hi);
+                *parallel_span = {true, lo, hi};
             }
             return norm(out_q - out_p);
         }
@@ -227,8 +233,8 @@ double closest_point_on_shape(Vec2 p, const Shape& s, Vec2& out_q) {
 
 double closest_points_seg_shape(Vec2 a, Vec2 b, const Shape& s,
                                 Vec2& out_seg, Vec2& out_shape,
-                                std::optional<std::pair<double, double>>* parallel_span = nullptr) {
-    if (parallel_span) parallel_span->reset();
+                                ParallelSpan* parallel_span = nullptr) {
+    if (parallel_span) *parallel_span = {};
     if (dist_segment_shape(a, b, s) <= kZeroGap) {
         out_seg = a;
         out_shape = a;
@@ -252,22 +258,26 @@ double closest_points_seg_shape(Vec2 a, Vec2 b, const Shape& s,
     double best_d = 1e300;
     Vec2 best_p = a;
     Vec2 best_q = a;
-    std::optional<std::pair<double, double>> best_span;
+    bool has_best_span = false;
+    double best_t0 = 0.0;
+    double best_t1 = 0.0;
     const std::size_t n = s.pts.size();
     for (std::size_t i = 0; i < n; ++i) {
         Vec2 p, q;
-        std::optional<std::pair<double, double>> span;
+        ParallelSpan span;
         const double d = closest_points_seg_seg(a, b, s.pts[i], s.pts[(i + 1) % n], p, q, &span);
-        if (d < best_d - 1e-9 || (std::abs(d - best_d) <= 1e-9 && span.has_value() && !best_span.has_value())) {
+        if (d < best_d - 1e-9 || (std::abs(d - best_d) <= 1e-9 && span.valid && !has_best_span)) {
             best_d = d;
             best_p = p;
             best_q = q;
-            best_span = span;
+            has_best_span = span.valid;
+            best_t0 = span.t0;
+            best_t1 = span.t1;
         }
     }
     out_seg = best_p;
     out_shape = best_q;
-    if (parallel_span) *parallel_span = best_span;
+    if (parallel_span) *parallel_span = {has_best_span, best_t0, best_t1};
     return best_d;
 }
 
@@ -1698,7 +1708,7 @@ std::vector<SameNetEtchSliverFinding> audit_same_net_etch_slivers(
                 if (!boxes_overlap(sa.bbox, sb.bbox, max_gap)) continue;
 
                 Vec2 p, q;
-                std::optional<std::pair<double, double>> span;
+                ParallelSpan span;
                 const double d = closest_points_seg_seg(sa.a, sa.b, sb.a, sb.b, p, q, &span);
                 const double gap = d - (sa.half_w + sb.half_w);
                 if (gap <= min_gap || gap >= max_gap) continue;
@@ -1718,9 +1728,9 @@ std::vector<SameNetEtchSliverFinding> audit_same_net_etch_slivers(
                     return true;
                 };
 
-                if (!check_witness(p, q) && span.has_value()) {
-                    const double t0 = span->first;
-                    const double t1 = span->second;
+                if (!check_witness(p, q) && span.valid) {
+                    const double t0 = span.t0;
+                    const double t1 = span.t1;
                     for (double frac : {0.25, 0.75}) {
                         const Vec2 tp = sa.a + (sa.b - sa.a) * (t0 + (t1 - t0) * frac);
                         const Vec2 tq = closest_point_on_segment(tp, sb.a, sb.b);
@@ -1739,16 +1749,20 @@ std::vector<SameNetEtchSliverFinding> audit_same_net_etch_slivers(
 
                 double best_d = 1e300;
                 Vec2 best_ps, best_pq;
-                std::optional<std::pair<double, double>> best_span;
+                bool has_best_span = false;
+                double best_t0 = 0.0;
+                double best_t1 = 0.0;
                 for (const auto& sh : pd.shapes) {
                     Vec2 ps, pq;
-                    std::optional<std::pair<double, double>> span;
+                    ParallelSpan span;
                     const double d = closest_points_seg_shape(sa.a, sa.b, sh, ps, pq, &span);
                     if (d < best_d) {
                         best_d = d;
                         best_ps = ps;
                         best_pq = pq;
-                        best_span = span;
+                        has_best_span = span.valid;
+                        best_t0 = span.t0;
+                        best_t1 = span.t1;
                     }
                 }
                 const double gap = best_d - sa.half_w;
@@ -1767,9 +1781,9 @@ std::vector<SameNetEtchSliverFinding> audit_same_net_etch_slivers(
                     return true;
                 };
 
-                if (!check_witness(best_ps, best_pq) && best_span.has_value()) {
-                    const double t0 = best_span->first;
-                    const double t1 = best_span->second;
+                if (!check_witness(best_ps, best_pq) && has_best_span) {
+                    const double t0 = best_t0;
+                    const double t1 = best_t1;
                     for (double frac : {0.25, 0.75}) {
                         const Vec2 tp = sa.a + (sa.b - sa.a) * (t0 + (t1 - t0) * frac);
                         Vec2 tq = best_pq;
