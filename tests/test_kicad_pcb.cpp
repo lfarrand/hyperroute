@@ -14,6 +14,7 @@
 #include <string>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/board_input.hpp"
 #include "kr/kicad_pcb.hpp"
 
 using namespace kr;
@@ -1354,7 +1355,10 @@ TEST_CASE("All 21 KRT corpus boards and installed KiCad demos round-trip lossles
         const std::string raw = read_file(path);
         REQUIRE_FALSE(raw.empty());
 
-        KiCadPcb pcb = read_kicad_pcb(raw);
+        auto input = read_kicad_input(raw, path);
+        REQUIRE(eligibility(input.board.input.value(), InputOperation::Inspect).allowed());
+        CHECK_FALSE(eligibility(input.board.input.value(), InputOperation::Route).allowed());
+        KiCadPcb pcb = std::move(std::get<KiCadPcb>(input.records));
         CHECK(pcb.format_version >= 20210000);
         CHECK(pcb.copper_layer_names().size() >= 2);
         CHECK_FALSE(pcb.footprints.empty());

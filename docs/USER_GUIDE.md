@@ -207,8 +207,16 @@ These exit codes apply to strict routing. For a tier, see [Check a fabrication t
   not include the connection.
 - `3`: outputs were written, but the unified board audit reported `drc-failed` (clearance/short,
   custom `.kicad_dru` disallow/keepout, or DRC failure).
-- `1`: error. Layout reuse can still write a delta report.
+- `1` indicates an input or run-time error. If you specified `--report`, check `code`, `message` and
+  `completed_outputs` before you use any file. Layout reuse can still write a delta report.
 - `64`: bad command line.
+
+### Check the inputs
+
+Run `hyperroute --preflight --input board.kicad_pcb` before you export a DSN.
+The command prints all input faults as JSON. Use `--report check.json` to save the result.
+Check each [refusal code](../README.md#check-the-board-before-routing) and object.
+The command returns 1 for a fault and 0 for a clean board. It does not route or change the board.
 
 ### Check or change a native board
 
@@ -337,8 +345,7 @@ values as watts. Repeated fields must specify the same power. A missing unit on
 
 The report for `--infer-currents` shows the field text, units and operating watts.
 The placement report also shows the source of the selected power. A caller override takes
-priority over the field. The resolver gives a named case priority over the caller.
-Item 117 still has to connect the CLI case reader. Zero is a specified load. If no
+priority over the field. The resolver gives a named case (`--dc-cases`) priority over the caller. Zero is a specified load. If no
 load is specified, the placement loop uses the larger positive value from the cached
 rating and the inferred maximum, if available. It does not add these values. A generic `Power` field and the part value do not
 specify operating power. A part marked DNP adds no device heat. Its copper can still
@@ -424,6 +431,108 @@ kept and listed in the report's `existing_violations`: move the track or the par
 
 KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
 100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
+
+## Native stages in a saved plan
+
+Use `hyperroute --save-plan plan.json` to write the default sequence. Pair routing and
+length matching are off. Enable only the stages that you need. To save a canonical copy
+without routing, use `hyperroute --plan plan.json --save-plan copy.json`.
+Specify `--plan` only once. Run pair inspection, standalone length matching and
+placement in separate commands.
+
+For pairs, length matching or teardrops, export the DSN from the same board before you add tracks.
+Use the same copper layer order, pad references, pad numbers and nets. Keep the project
+and custom rule files beside the PCB. Specify separate output paths.
+
+```text
+hyperroute --input board.dsn --output routed.ses --pcb-in board.kicad_pcb --pcb-out routed.kicad_pcb --plan plan.json --plan-report stages.json
+```
+
+For example, this plan routes the pairs that the board identifies, checks their skew,
+routes the other nets and adds teardrops. Change the example limit to the design limit.
+
+```json
+{
+  "schema_version": 1,
+  "fail_fast": true,
+  "stages": [
+    {"stage": "diff_pairs", "params": {"skew_budget_mm": 0.25}},
+    {"stage": "route"},
+    {"stage": "cleanup_hygiene", "params": {"teardrops": true}},
+    {"stage": "verify"}
+  ]
+}
+```
+
+- Put one `diff_pairs` stage before routing. Select `joint` or `lead_and_follow` with
+  `mode`. To limit the selection, set `pair_rules` to an array of objects with a pair
+  `name` and optional `width_um` and `gap_um` preferences. A zero uses the board preference.
+  The tuner checks `skew_budget_mm` and `skew_budget_ps` when specified. A pair value
+  overrides the stage value for that unit. The board limit still applies.
+- Put `length_match` after routing and before cleanup. Each entry in `groups` needs
+  `name` and `net_patterns`. Use `target_mm` and `tolerance_mm` for length.
+  For delay, set `time_matching` to true and use `target_ps` and `tolerance_ps`.
+  Omit the target to match the longest or slowest member. Omit groups to use the
+  project profiles and automatic DDR groups. An empty group or an unmet limit
+  rejects the stage. The matcher cannot change a protected pair.
+- Set `via_reduce` in `cleanup_hygiene` to require the via reduction pass of the
+  preceding route. Keep route cleanup on. The report rejects the request if the
+  router skipped the pass. Only verification can follow teardrops.
+- The CLI has no zone refill backend. It rejects `refill_zones` before execution.
+  Refill zones and check DRC in KiCad. Use the PCB output for teardrop zones,
+  locks and tuning properties. The SES file carries the tracks and vias.
+
+Use inputs without tracks, arcs or vias. Do not combine native board stages with
+generated planes, CLI net filters, current sizing, a starting session, checkpoints,
+normalization, fab escalation or separate board repairs. Use route stage patterns
+to select nets. Do not combine explicit net protection with teardrops.
+
+The native board and session change together at each accepted stage. Native plans
+always roll back a failed or regressive stage, even if `rollback_on_regression`
+is false. A rollback makes the result incomplete. Set `fail_fast` to true to skip
+the remaining stages after a rollback. Inspect the stage notes, errors and kept
+metrics in the report. Check the imported copper before use.
+
+## Pin order and delay
+
+Use `--plan` with a version 1 pipeline plan. Use `--plan-report` to save the results.
+This example connects four loads in sequence. The delay limit applies only to the path from U2 to U4.
+
+```json
+{
+  "schema_version": 1,
+  "pin_constraints": [{
+    "net": "CLK",
+    "topology": "chain",
+    "order": ["U1-1", "U2-1", "U3-1", "U4-1", "U5-1"],
+    "max_stub_mm": 0.5,
+    "delays": [{"from": "U2-1", "to": "U4-1", "min_ps": 30, "max_ps": 60}]
+  }],
+  "stages": [{"stage": "route", "id": "route"}]
+}
+```
+
+Select a single `net` or a single `class` by its exact name. Each net can have only one constraint.
+Use the DSN pin name (`REF-PIN`). For a bus, a reference alone can identify one pin on each net.
+The reference must select exactly one pin per net. Use the same names in the order and the delay windows.
+
+- For `chain`, start with the source and include each load once. The router targets the preceding pin.
+  Each intermediate load must join the path to the last load after the previous tap.
+  The stub runs from the tap to the load.
+- For `star`, replace `order` with `"hub": "U1-1"`. Each load must have a separate arm to the hub.
+  The stub limit applies to each complete arm.
+- For `tee`, give the source and two loads in `order`. The router connects the first load to the source.
+  The second load must join that track between pins. Measure each stub from the junction to the load.
+
+The stub limit and the delay windows are optional. Both limits of a window are inclusive.
+The router checks these limits after the last stage. It does not tune the delay.
+A violation, a missing path or a loop prevents a clean verdict. Read `pin_audits` in the plan report.
+
+The audit uses track centrelines and via spans, including retained copper. It treats each pad as one node.
+A plane or a connection through track edges alone cannot establish a path in this model.
+The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 1.6 mm board
+with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
+The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
 
 ## Copper clearance
 
@@ -634,6 +743,65 @@ such a rule to the nets that need it.
 - **Results differ from Freerouting?** [OTHER_ROUTERS.md](OTHER_ROUTERS.md) shows how to compare
   both on your own boards, scored by KiCad's DRC.
 
+## Simulate DC loads
+
+Use a board with routed copper and saved zone fills. This command does not route or refill the board.
+
+```text
+hyperroute --pcb-in board.kicad_pcb --dc-cases cases.json --report loads.json --report-html loads.html
+```
+
+Use this format for `cases.json`. Replace the net, reference designators and pins with those on your board.
+
+```json
+{
+  "schema_version": 1,
+  "grid_pitch_um": 250,
+  "thresholds_a_mm": [3.7, 7],
+  "cases": [
+    {
+      "name": "Transmit",
+      "net": "VCC",
+      "reference": {"ref": "J1", "pin": "1"},
+      "terminals": [
+        {"ref": "U1", "pin": "2", "current_a": -0.25},
+        {"ref": "U2", "pin": "3", "current_a": -0.1}
+      ],
+      "power_w": {"U1": 0.05, "U2": 0}
+    }
+  ]
+}
+```
+
+Give each case a unique name. Use one net and one reference pad per case.
+Use strings for the pin numbers. Positive current enters the copper. Negative current leaves it.
+The reference pad is at 0 V and supplies the balance. Omit it from the terminal list.
+Each pad must occur once and have a path to the reference on the solver grid.
+This includes pads with zero current. A grid can hide a small gap or miss a thin track.
+Check connectivity in KiCad and repeat with a finer grid.
+
+The example shows the defaults for the two optional settings `grid_pitch_um` and `thresholds_a_mm`.
+Use a positive pitch. The solver rounds the cell counts and reports the actual X and Y pitch.
+It refuses grids above 250,000 cells per layer. Use two increasing, non-negative thresholds.
+The area for each threshold includes the copper fraction of each cell above that limit, on all layers.
+The solver multiplies the lateral current density in A/mm² by the local layer thickness in mm.
+This map excludes vertical barrel current. The JSON gives each layer's thickness and its source.
+
+Use the optional `power_w` object for operating dissipation in watts. Zero cancels a load.
+An omitted reference keeps its input heat source. Each case starts from the original board.
+A part marked DNP is not fitted. A case cannot add heat from this part. Its pads still conduct
+current and contribute to copper loss. In the JSON, `source` is `dnp`, `case`, `caller`, `footprint` or `board`, and `operating_power` records the resolved inputs.
+The `case_w` and `board_w` values show the two inputs. A missing input is `null`.
+The `power_w` value shows the watts used for the part. It is zero for a DNP part.
+For a new source, the solver uses the box around that part's copper pads on the first pad's layer.
+The CLI reads `PowerDissipation` and `FYTA_POWER` footprint fields when loading the board.
+The thermal model uses the rectangular copper domain and the solver's default cooling assumptions.
+
+Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
+The peaks and areas include inner layers. The maps show simulations without measurement validation.
+Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
+Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
+
 ## Checking a result yourself
 
 ```bash
@@ -643,6 +811,43 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
+
+### Check the return path at a signal via
+
+Use a native board with a copper stackup and saved zone fills. For example, run
+`hyperroute --pcb-in board.kicad_pcb --return-via-mm 1 --audit-json audit.json --report-html audit.html`.
+This command reads the existing copper. It does not route the board or fill zones.
+
+Read `signal_integrity.reference_transitions` in the JSON report or **Reference transitions**
+in the HTML report. The audit checks consecutive signal layers in stack order at each connected
+group of vias or plated pins. It omits a change that uses the same continuous reference island.
+The two reference fields give the layer and net on each side.
+
+- `pass` means the nearest connected return is at or below the limit (default 2.5 mm).
+- `fail` means the return is too far away or the audit found no connected return.
+  A missing distance is `null`. It does not mean zero.
+- `unknown` means the stackup is incomplete, a probe found no reference fill on
+  one side, or the probes found more than one possible reference. Read the reason.
+  Check the layer order and saved fills. If there are several possible planes or
+  islands, examine each return path.
+
+The advisory checks the barrel group centre and the tracks at the transition.
+It starts at the nearest point on a straight segment or arc. It follows the track
+in both directions to the end or the probe limit, whichever comes first.
+The limit is the barrel diameter plus 0.25 mm, with a minimum of 0.5 mm.
+On an arc, the distance follows the curve. A nearby fill beside the track does
+not establish the reference.
+
+For one reference net, the distance is to the nearest via or plated pin that connects
+both islands. For different nets, it is to the midpoint of the two pads of a capacitor.
+The audit checks two-pad parts with a C reference followed by digits. It excludes parts
+marked DNP. Each pad must reach its reference island directly or through copper on the
+pad layer and a connected group of barrels. Check the part value, assembly and return
+impedance separately.
+
+These results are advisory. The existing via-only check uses its own limit and can still
+flag a change between different nets when a capacitor connects them. The advisory does
+not change the routing score, board verdict or exit code.
 
 ### Check limits for a net
 

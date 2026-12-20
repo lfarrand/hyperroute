@@ -120,6 +120,8 @@ struct PlacementPart {
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
 
+    Box local_body_um;  // Fabrication outline in footprint coordinates (KiCad Y-down).
+
     const PlacementCourtyard& active_courtyard() const {
         return side == PlacementSide::Front ? front_courtyard : back_courtyard;
     }

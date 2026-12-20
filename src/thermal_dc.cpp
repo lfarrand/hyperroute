@@ -1266,6 +1266,36 @@ DcNetSolveResult solve_dc_net_impl(
         ++n_comps;
     }
 
+    if (opt.named_dc_case) {
+        // A balanced island (or a zero load) also fails the reference path check.
+        const NetPadCurrent* reference = nullptr;
+        int component = -1;
+        for (const auto& pl : pad_loads) {
+            if (!pl.spec.fixed_voltage_v) continue;
+            if (reference) {
+                res.error = "multiple reference pads";
+                return res;
+            }
+            reference = &pl.spec;
+            component = comp_id[grid_to_act[rc.pad_cells[pl.pad_index].front()]];
+        }
+        if (!reference) {
+            res.error = "missing reference pad";
+            return res;
+        }
+        for (const auto& pl : pad_loads) {
+            for (const auto idx : rc.pad_cells[pl.pad_index]) {
+                if (comp_id[grid_to_act[idx]] != component) {
+                    res.error = "terminal " + pl.spec.ref + "-" + pl.spec.pin +
+                                " has no copper path to reference " + reference->ref + "-" + reference->pin;
+                    return res;
+                }
+            }
+        }
+        res.cell_linear_a_mm.resize(n_cells);
+        res.cell_copper_mm2.resize(n_cells);
+    }
+
     // Assemble RHS currents and Dirichlet voltage references per component.
     std::vector<double> rhs(n_act, 0.0);
     std::vector<std::uint8_t> dir_mask(n_act, std::uint8_t{0});
@@ -1504,6 +1534,10 @@ DcNetSolveResult solve_dc_net_impl(
                 const double jx = jx_cnt > 0 ? (jx_sum / static_cast<double>(jx_cnt)) : 0.0;
                 const double jy = jy_cnt > 0 ? (jy_sum / static_cast<double>(jy_cnt)) : 0.0;
                 const double j_mag = std::sqrt(jx * jx + jy * jy);
+                if (opt.named_dc_case) {
+                    res.cell_linear_a_mm[g0] = j_mag * t_m * 1000.0;
+                    res.cell_copper_mm2[g0] = f0 * grid.dx_m * grid.dy_m * kM2ToMm2;
+                }
                 if (j_mag > max_j) {
                     max_j = j_mag;
                     max_j_pos = grid.cell_center_um(ix, iy);
@@ -2175,6 +2209,7 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
         PowerInputs inputs;
         inputs.footprint = read_footprint_power(pcb, fp);
         const auto load = resolve_operating_power(fp.reference, std::move(inputs));
+        if (load.watts && !fp.reference.empty()) b.load_inputs.emplace(fp.reference, load.inputs);
         Box pad_bounds;
         for (const auto& pad : fp.pads) {
             if (pad.pad_type == "np_thru_hole") continue;
