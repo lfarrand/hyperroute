@@ -249,6 +249,12 @@ Install the optional pypdf package. Put each PDF in one folder. Use the manufact
 part number as the file name, for example `X1.pdf`. The reader ignores letter case.
 It skips subfolders and symbolic links. It rejects duplicate matches.
 
+For a family PDF, keep the family file name. The reader removes trailing letters
+from the file name before the extension. If the result ends in a digit and starts
+the part number, the reader checks the ordering table. For example, `Z42.pdf`
+can contain the order code `Z42AB/R`. The slash stays in the query.
+The full code must occur in a supported order row. A prefix alone is insufficient.
+
 Save a list of part keys in `queries.json`. To match a board, use the five fields
 in the part report key. Map `mpn`, `mfr`, `val`, `fp` and `pkg` to `mpn`,
 `manufacturer`, `value`, `footprint_name` and `package_hint`, in that order.
@@ -285,8 +291,16 @@ A single `Value`, `Typ` or `Max` column can replace the package columns.
 For `Typ Max` or `Min Typ Max`, each row must have all columns. The reader takes
 the maximum. It accepts `TJ` only in a maximum column. It never takes a typical
 junction temperature as a limit. It skips scans and rows it cannot identify.
-Check the file name, page number, header and row in each rating's `conditions`
-before you use the result.
+For a `THERMAL METRIC` table, the order row must give the package name,
+drawing code and pin count. The reader checks all three against the column.
+It skips duplicate codes. It reads junction to case at the top of the package.
+In a table with separate EVM and JEDEC groups, it reads the JEDEC group.
+For junction limits, check the cited section. An absolute maximum can exceed
+the recommended operating limit. Do not use it as an operating target.
+
+Check the revision of the PDF. The reader does not verify revisions.
+Check the file name, page, header and row in each rating's `conditions`.
+For a family table, also check the cited order row.
 
 ### Select routing options
 

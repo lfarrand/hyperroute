@@ -174,6 +174,82 @@ class TestThermalTables(unittest.TestCase):
             ("theta_jb_c_per_w", 12, "typical_only"), ("t_j_max_c", 135, "exact_max")])
 
 
+    def test_orders_and_package_aliases(self) -> None:
+        header = "Ordering Information (Note 3)\nPart Number Compliance Marking Reel Quantity\n"
+        row = "B17-XY Standard ZZ 4 200/Tape & Reel"
+        self.assertEqual(list(pdf._order_rows(header + row, "B17-XY"))[0][0], ())
+        for text in (row, header + "Notes:\n" + row, header + row + " spare"):
+            self.assertEqual(list(pdf._order_rows(text, "B17-XY")), [])
+        for hint, footprint, package in (
+                ("DFN-9-1", "", ("EX", "WSON", "9")),
+                ("SOP50P400X100-11N", "", ("EZ", "TSSOP", "11")),
+                ("SOP-13", "", ("ES", "SSOP", "13")),
+                ("ALT", "Lib:ALT_X-Z-7", ("EK", "XZ", "7"))):
+            self.assertTrue(pdf._package_matches(hint, footprint, package))
+            self.assertFalse(pdf._package_matches(hint, footprint, (*package[:2], "19")))
+
+    def test_inline_metric_header(self) -> None:
+        text = ("Y123\nTHERMAL METRIC(1)(2) Z (SOP) XY (QFN) UNIT\n9 PINS 8 PINS\n"
+                "RθJA Junction-to-ambient thermal resistance 37 43 °C/W\n"
+                "RθJC(top) Junction-to-case (top) thermal resistance 6 N/A °C/W\n"
+                "RθJB Junction-to-board thermal resistance 19 23 °C/W")
+        def parse(s):
+            return list(pdf._metric_rows(s, "Y123XY", ("XY", "QFN", "8")))
+
+        self.assertEqual([r[1] for r in parse(text)], [43, 23])
+        for old, new in (("9 PINS", "9"), ("Z (SOP)", "XY (SOP)"), ("(SOP)", "SOP"),
+                         ("XY (QFN)", "(QFN) XY"), ("Z (SOP)", "Z (SOP) A (QFN)"),
+                         ("XY (QFN)", "XY (QFN) X"), ("37 43", "37 typo"),
+                         ("°C/W", "K/W"), ("8 PINS", "8 PINS 12 PINS")):
+            self.assertEqual(parse(text.replace(old, new)), [], old)
+        self.assertEqual(parse(text.rsplit("\n", 1)[0]), [])
+
+    def test_thermal_metric_groups(self) -> None:
+        rows = ("2.1 Thermal Information\nY09\nPCB THERMAL METRIC(2) ABC DEF UNIT\n"
+                "(QFN) (BGA)\n8 PINS 12 PINS\n"
+                "RθJA Junction-to-ambient thermal resistance 44 31\n"
+                "EVM ψJT Junction-to-top characterization parameter 1 2 °C/W\n"
+                "ψJB Junction-to-board characterization parameter 5 6\n"
+                "RθJA Junction-to-ambient thermal resistance N/A 53\n"
+                "RθJC(top) Junction-to-case (top) thermal resistance 7 9\n"
+                "JEDEC RθJB Junction-to-board thermal resistance 16 17 °C/W\n"
+                "RθJC(bot) Junction-to-case (bottom) thermal resistance 11 12 °C/W")
+        def parse(text):
+            return list(pdf._metric_rows(text, "Y09AA", ("DEF", "BGA", "12")))
+
+        found = parse(rows)
+        self.assertEqual([r[1] for r in found], [53, 9, 17])
+        self.assertNotIn("JC(top)", found[0][3])
+        self.assertNotIn("JA ", found[1][3])
+        for r in found:
+            self.assertIn("JEDEC", r[3])
+            self.assertIn("°C/W", r[3])
+            self.assertNotIn("44 31", r[3])
+        for old, new in (("JEDEC", "EVM"), ("°C/W", "K/W"), ("12 PINS", "13 PINS"),
+                         ("Y09", "Y08"), ("ABC DEF", "DEF DEF"), ("BGA", "QFN"),
+                         ("N/A 53", "53"), ("7 9", "7 9 2"), ("(top)", "(bot)")):
+            self.assertEqual(parse(rows.replace(old, new)), [], old)
+
+    def test_maximum_must_align_with_header(self) -> None:
+        text = ("3.1 Recommended Operating Conditions\n"
+                "                             MIN    NOM    MAX   UNIT\n"
+                "TJ Junction temperature      -20           116   °C")
+        self.assertEqual([r[1] for r in pdf._junction_rows(text)], [116])
+        for old, new in (("MAX", "TYP"), ("NOM", "TYP"), ("116", "typ"), ("°C", "°F"),
+                         ("           116", "    116       "), ("TJ", "TA"), ("3.1", "Note"),
+                         ("-20", "139"), ("-20", "    -20")):
+            self.assertEqual(list(pdf._junction_rows(text.replace(old, new))), [], old)
+        for label in ("TJ Junction temperature", "Maximum junction temperature, TJ"):
+            absolute = "2.1 Absolute Maximum Ratings\n" + " " * 36 + "MIN    MAX   UNIT\n"
+            self.assertEqual([r[1] for r in pdf._junction_rows(absolute + label.ljust(43) + "161   °C")], [161])
+        pair = ("Thermal Characteristics\nCharacteristic Symbol Value Unit\n"
+                "Operating and Storage Temperature Range TJ, TSTG -10 to +112 °C")
+        self.assertEqual([r[1] for r in pdf._junction_rows(pair)], [112])
+        for old, new in (("TJ, ", ""), ("Value", "Typ"), ("-10", "120")):
+            self.assertEqual(list(pdf._junction_rows(pair.replace(old, new))), [])
+        self.assertEqual(list(pdf._junction_rows(pair.replace("Unit", "Unit\n\nCharacteristic Symbol Typ Unit"))), [])
+
+
 class TestLocalSheets(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -214,6 +290,79 @@ class TestLocalSheets(unittest.TestCase):
             pcb.assert_not_called()
             zen.assert_not_called()
         return rc, json.loads(out.getvalue())
+
+    def test_plain_text_leader_needs_order_and_absolute_section(self) -> None:
+        self.sheet("P58.pdf", "Placeholder")
+        order = ("Ordering Information(3)\nPart Number Operating Temperature Range Package\n"
+                 "P58Q 1 to 58 Reel")
+        plain = "Absolute Maximum Ratings\nSupply ........ 8V\nJunction temperature ........ 128°C\nOperating Conditions"
+        reader = pdf.LocalDatasheets(self.folder)
+        page = mock.Mock()
+        reader.reader = mock.Mock(return_value=mock.Mock(pages=[page]))
+
+        def lookup(block, table=order):
+            page.extract_text.side_effect = [table + "\nJunction temperature ....Other column128°C", block]
+            return reader.lookup({"mpn": "P58Q"}, None)
+
+        result = lookup(plain)["ratings"]["t_j_max_c"]
+        self.assertEqual((result["value"], result["qualification"]), (128, "exact_max"))
+        self.assertIn("Junction temperature ........ 128°C", result["conditions"])
+        self.assertNotIn("Other column", result["conditions"])
+        self.assertIsNone(lookup(plain, order.replace("P58Q", "P58QR")))
+        for old, new in (("Absolute", "Typical"), ("Supply", "Typical"), ("128", "ref 128"),
+                         ("Operating Conditions", "Other"), ("°C", "°F")):
+            self.assertIsNone(lookup(plain.replace(old, new)))
+        with self.assertRaisesRegex(pdf.ProviderError, "multiple order rows"):
+            lookup(plain, order + "\nP58Q 2 to 61 Tray")
+
+    def test_recommended_limit_preserves_its_section(self) -> None:
+        self.sheet("K28.pdf", "Placeholder")
+        page = mock.Mock()
+        page.extract_text.return_value = (
+            "Orderable part number Status Material type Package | Pins Package qty | Carrier\n"
+            "K28M Active Production QFN (BC) | 7 200 | TAPE\n"
+            "2.1 Absolute Maximum Ratings\n"
+            "                                  MIN    MAX   UNIT\n"
+            "Operating junction temperature TJ -20    164   °C\n"
+            "2.2 Recommended Operating Conditions\n"
+            "                             MIN    NOM    MAX   UNIT\n"
+            "TJ Junction temperature      -20           116   °C")
+        reader = pdf.LocalDatasheets(self.folder)
+        reader.reader = mock.Mock(return_value=mock.Mock(pages=[page]))
+        part = reader.lookup({"mpn": "K28M"}, None)
+        rating = part["ratings"]["t_j_max_c"]
+        self.assertEqual(rating["value"], 116)
+        self.assertIn("Recommended Operating Conditions", rating["conditions"])
+        self.assertNotIn("164", rating["conditions"])
+
+    def test_order_table_selects_exact_part_and_column(self) -> None:
+        order = ("Orderable part number  Status  Material type  Package | Pins  Package qty | Carrier\n"
+                 "Z42AB/R  Active  Production  QFN (AB) | 12  90 | TAPE\n"
+                 "Z42AB/R.A  Active  Production  QFN (AA) | 12  20 | TAPE")
+        table = ("3.2 Thermal Information\nZ42\nTHERMAL METRIC(1) AA AB AC UNIT\n"
+                 "(QFN) (QFN) (SO) \n12 PINS\n"
+                 "RthJA Junction-to-ambient thermal resistance 33 24.5 68 C/W\n"
+                 "RthJC(top) Junction-to-case (top) thermal resistance 8 6 9 C/W\n"
+                 "RthJB Junction-to-board thermal resistance 10 11 12 C/W")
+        self.sheet("z42.pdf", table, order)
+        key = {"mpn": "Z42AB/R", "package_hint": "QFN-12"}
+        self.assertEqual(self.fetch([key], "--offline")[0], 0)
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        ratings = cache.peek(key)["ratings"]
+        self.assertEqual({k: v["value"] for k, v in ratings.items()},
+                         {"theta_ja_c_per_w": 24.5, "theta_jc_c_per_w": 6, "theta_jb_c_per_w": 11})
+        for rating in ratings.values():
+            self.assertEqual(rating["qualification"], "nominal")
+            for token in ("z42.pdf p. 1", "AA AB AC", "12 PINS", "p. 2", "Z42AB/R ", "QFN (AB)"):
+                self.assertIn(token, rating["conditions"])
+        for bad in ({"mpn": "Z42AB"}, dict(key, package_hint="QFN-8"), dict(key, package_hint="SO-12")):
+            self.assertEqual(self.fetch([bad])[0], 1)
+        self.assertEqual(list(pdf._order_rows(order.replace("Active", "Inactive"), key["mpn"])), [])
+        self.sheet("Z42AB.pdf", table, order)
+        self.assertEqual(self.fetch([{"mpn": "Z42AB"}])[0], 1)
+        self.sheet("Z42A.pdf", table, order)
+        self.assertIn("multiple PDF", self.fetch([key])[1]["errors"][0])
 
     def test_optional_dependency(self) -> None:
         with (mock.patch.dict(sys.modules, {"pypdf": None}),

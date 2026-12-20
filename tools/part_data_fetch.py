@@ -1003,8 +1003,150 @@ def _thermal_rows(text: str, package: str) -> Iterable[Tuple[str, float, str, st
             yield name, value, qualification, header + "\n" + line.strip()
 
 
+# A family name narrows the files to inspect. Only an exact order code in
+# the ordering table identifies a variant. Keep the row for the citation.
+def _order_rows(text: str, mpn: str) -> Iterable[Tuple[Tuple[str, ...], str]]:
+    lines = [" ".join(s.split()) for s in text.splitlines() if s.strip()]
+    for i, header in enumerate(lines):
+        packages = header.startswith("Orderable part number Status Material type Package | Pins ")
+        parts = (i and re.fullmatch(r"Ordering Information\s*(?:\((?:Note )?\d+\))?", lines[i - 1])
+                 and header.startswith(("Part Number Compliance Marking ",
+                                        "Part Number Operating Temperature Range ")))
+        if not packages and not parts:
+            continue
+        for line in lines[i + 1:]:
+            if line.startswith(("Note", "NOTE", "Revision History", "Marking Information", "Addendum-Page")):
+                break
+            if line.split()[0].upper() != mpn:
+                continue
+            package = ()
+            if packages:
+                match = re.match(r"\S+ Active Production ([A-Z0-9-]+) \(([A-Z0-9]+)\) \| (\d+) ", line)
+                if not match:
+                    continue
+                package = match[2], match[1], match[3]
+            elif not re.search(r"\b(?:Reel|Tray|Tape & Reel)$", line):
+                continue
+            yield package, header + "\n" + line
+
+
+def _package_matches(hint: str, footprint: str, package: Tuple[str, ...]) -> bool:
+    # IPC footprint names can describe a package group. Use the actual
+    # order row for the package code, never a guess from the footprint.
+    code, kind, pins = package
+    if not hint or hint in (code, kind, f"{kind}-{pins}", f"{code}-{pins}"):
+        return True
+    # Some footprints give a second name after the package hint.
+    parts = footprint.split(":")[-1].split("_")
+    if len(parts) > 1 and parts[0] == hint and parts[1].endswith("-" + pins):
+        if parts[1].rsplit("-", 1)[0].replace("-", "") == kind.replace("-", ""):
+            return True
+    sop = re.fullmatch(r"SOP(?:\d+P\d+X\d+)?-(\d+)N?", hint)
+    if sop:
+        return kind.endswith("SOP") and pins == sop[1]
+    dfn = re.fullmatch(r"DFN-(\d+)(?:-\d+)?", hint)
+    return bool(dfn and kind in ("DFN", "WSON") and pins == dfn[1])
+
+
+def _metric_rows(text: str, mpn: str, package: Tuple[str, ...]) -> Iterable[Tuple[str, float, str, str]]:
+    lines = [" ".join(s.split()) for s in text.splitlines() if s.strip()]
+    labels = {"a": "JA Junction-to-ambient", "c": "JC(top) Junction-to-case (top)",
+              "b": "JB Junction-to-board"}
+    for i, header in enumerate(lines):
+        title = re.fullmatch(r"(PCB )?THERMAL METRIC(?: ?\(\d+\))* (.+) UNIT", header)
+        if (not title or not i or i + 2 >= len(lines) or not mpn.startswith(lines[i - 1])
+                or not re.fullmatch(r"[A-Z]+[A-Z0-9-]*\d[A-Z0-9-]*", lines[i - 1])):
+            continue
+        # The package names can be beside the drawing codes or on the next line.
+        j = i + 1
+        fields = title[2].split()
+        if "(" in title[2]:
+            codes, kinds = fields[::2], fields[1::2]
+        else:
+            codes, kinds = fields, lines[j].split()
+            j += 1
+        if (not all(re.fullmatch(r"[A-Z0-9]+", c) for c in codes)
+                or not all(re.fullmatch(r"\([A-Z0-9-]+\)", k) for k in kinds)):
+            continue
+        names = [k[1:-1] for k in kinds]
+        if (len(names) != len(codes) or len(set(codes)) != len(codes)
+                or not re.fullmatch(r"\d+ PINS(?: \d+ PINS)*", lines[j])):
+            continue
+        pins = lines[j].split()[::2]
+        if len(pins) == 1:
+            pins *= len(codes)
+        columns = list(zip(codes, names, pins))
+        if len(pins) != len(codes) or package not in columns:
+            continue
+        index = columns.index(package)
+        start = j + 1
+        if title[1]:
+            # The shared unit and PCB label are on the board row of the
+            # JEDEC group. Never borrow them for an evaluation board.
+            if (start + 2 < len(lines) and lines[start].startswith(("RθJA ", "RthJA "))
+                    and lines[start + 1].startswith("EVM ψJT ") and lines[start + 2].startswith("ψJB ")):
+                start += 3
+        rows = lines[start:start + 3]
+        if len(rows) != 3:
+            continue
+        readings = []
+        for (letter, label), original in zip(labels.items(), rows):
+            prefix = "JEDEC " if title[1] and letter == "b" else ""
+            label = prefix + "Rθ" + label + " thermal resistance "
+            row = original.replace("Rth", "Rθ")
+            if not row.startswith(label):
+                break
+            cells = row[len(label):].split()
+            if not title[1] or letter == "b":
+                if not cells or cells.pop() not in ("°C/W", "C/W"):
+                    break
+            if len(cells) != len(codes) or not all(re.fullmatch(r"\d+(?:\.\d+)?|N/A|[–—-]", c) for c in cells):
+                break
+            if cells[index][0].isdigit() and math.isfinite(value := float(cells[index])):
+                citation = lines[i - 1:j + 1] + [original]
+                if title[1] and letter != "b":
+                    citation.append(rows[2])  # shared board condition and unit
+                readings.append((f"theta_j{letter}_c_per_w", value, "nominal", "\n".join(citation)))
+        else:
+            yield from readings
+
+
+def _junction_rows(text: str) -> Iterable[Tuple[str, float, str, str]]:
+    section = header = ""
+    for line in text.splitlines():
+        label = " ".join(line.split())
+        if not label:
+            continue
+        if re.match(r"^\d+\.\d+ ", label) or label == "Thermal Characteristics":
+            section, header = label, ""
+        elif section == "Thermal Characteristics":
+            if label.startswith("Characteristic ") or label.endswith("Characteristics"):
+                header = label if label == "Characteristic Symbol Value Unit" else ""
+                continue
+            match = re.fullmatch(r"Operating and Storage Temperature Range TJ, TSTG "
+                                 r"([+–−-]?\d+) to ([+-]?\d+) °C", label)
+            if (not header or not match or not math.isfinite(float(match[2]))
+                    or float(match[1].replace("–", "-").replace("−", "-")) > float(match[2])):
+                continue
+            yield "t_j_max_c", float(match[2]), "exact_max", "\n".join((section, header, label))
+        elif re.fullmatch(r"\d+\.\d+ (?:Absolute Maximum Ratings|Recommended Operating Conditions)", section):
+            if label.endswith(" UNIT") or label.startswith("MIN "):
+                header = line if label in ("MIN MAX UNIT", "MIN NOM MAX UNIT") else ""
+                continue
+            match = re.fullmatch(r"\s*(?:TJ\s+(?:Operating\s+)?[Jj]unction temperature|"
+                                 r"Maximum junction temperature, TJ)\s+(?:([–−+-]?\d+)\s+)?(\d+)\s+(°C)\s*", line)
+            # Blank nominal cells disappear when splitting on whitespace.
+            if not header or not match or abs(match.start(2) - header.index("MAX")) > 2:
+                continue
+            if match[1] and (abs(match.start(1) - header.index("MIN")) > 2
+                             or float(match[1].replace("–", "-").replace("−", "-")) > float(match[2])):
+                continue
+            if abs(match.start(3) - header.index("UNIT")) <= 2 and math.isfinite(float(match[2])):
+                yield "t_j_max_c", float(match[2]), "exact_max", "\n".join((section, header, line))
+
+
 class LocalDatasheets:
-    """Read only matching files in one directory. Never use an MPN as a path."""
+    """Read exact file names and verify family files against order rows. Never use an MPN as a path."""
 
     def __init__(self, folder: Path) -> None:
         try:
@@ -1021,14 +1163,22 @@ class LocalDatasheets:
 
     def lookup(self, query: Dict[str, Any], existing: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         key = normalize_part_query_key(query)
-        matches = self.files.get(key["mpn"], [])
-        if not key["mpn"] or not matches:
+        mpn = key["mpn"]
+        if not mpn:
             return None
-        if len(matches) != 1:
-            raise ProviderError("multiple PDF files match this part number")
-        path = matches[0]
-        package = key["package_hint"] or key["footprint_name"].split(":")[-1].split("_")[0]
-        local = self._read(path, package)
+        hint = key["package_hint"] or key["footprint_name"].split(":")[-1].split("_")[0]
+        local = None
+        for stem, paths in self.files.items():
+            # Family file names can end with a series suffix after the digits.
+            family = re.sub(r"[A-Z]+$", "", stem)
+            if stem != mpn and not (family and family[-1].isdigit() and mpn.startswith(family)):
+                continue
+            for path in paths:
+                found = self._read(path, mpn, hint, key["footprint_name"], stem == mpn)
+                if found is not None:
+                    if local is not None:
+                        raise ProviderError("multiple PDF files match this part number")
+                    local = found
         if not local:
             return None
 
@@ -1058,36 +1208,69 @@ class LocalDatasheets:
             return None
         return canonicalize_record(record) if changed else None
 
-    def _read(self, path: Path, package: str) -> Dict[str, Tuple[dict, dict]]:
-        # A local citation has no fetch time. Identical files give identical cache bytes.
-        local: Dict[str, Tuple[dict, dict]] = {}
+    def _read(self, path: Path, mpn: str, hint: str, footprint: str,
+              exact_name: bool) -> Optional[Dict[str, Tuple[dict, dict]]]:
+        # The ordering table often follows the ratings by several pages.
+        pages = []
+        dotted = {}
         try:
             with path.open("rb") as stream:
-                reader = self.reader(stream, strict=True)
-                for page_no, page in enumerate(reader.pages, 1):
-                    ref = f"{path.name} p. {page_no}"
+                for page in self.reader(stream, strict=True).pages:
                     text = page.extract_text(extraction_mode="layout")
-                    for name, value, qual, excerpt in _thermal_rows(text, package):
-                        if name in local:
-                            old, source = local[name]
-                            if (old["value"], old["qualification"]) != (value, qual):
-                                raise ProviderError(
-                                    f"{name}: {old['value']} ({old['qualification']}) in {source['datasheet_ref']} "
-                                    f"differs from {value} ({qual}) in {ref}")
-                            continue
-                        # Schema 1 has a conditions string per value and a list of
-                        # sources per part. Keep the link intact in a mixed record.
-                        rating = {"value": value, "unit": RATING_FIELD_SPECS[name][0],
-                                  "qualification": qual, "conditions": f"local_pdf: {ref}\n{excerpt}"}
-                        source = {"provider": "local_pdf", "read_method": "datasheet_answer",
-                                  "datasheet_ref": ref, "excerpt": excerpt,
-                                  "typical_vs_max_warning": qual == "typical_only"}
-                        local[name] = rating, source
-        except ProviderError:
-            raise
+                    if re.search(r"Junction temperature\s*\.{3,}", text):
+                        # Layout mode can interleave the next column with a
+                        # dotted leader. Require the complete block in reading order.
+                        plain = page.extract_text()
+                        block = re.search(r"(?m)^Absolute Maximum Ratings\n"
+                                          r"(?:[^\n]*\n){0,20}(Junction temperature *\.{3,} *(\d+)°C)\n"
+                                          r"Operating Conditions$", plain)
+                        if (block and math.isfinite(float(block[2]))
+                                and not re.search(r"(?i)\b(?:typ|typical|nominal|recommended)\b", block[0])):
+                            dotted[len(pages) + 1] = (float(block[2]), "Absolute Maximum Ratings\n" + block[1])
+                    pages.append(text)
         except Exception as exc:
             # Decoders raise several exception types. Discard all pages on error.
             raise ProviderError(f"cannot read {path.name} ({type(exc).__name__})") from exc
+
+        orders = [(pkg, f"{path.name} p. {n}\n{row}") for n, text in enumerate(pages, 1)
+                  for pkg, row in _order_rows(text, mpn)]
+        if len(orders) > 1:
+            raise ProviderError(f"multiple order rows for {mpn} in {path.name}")
+        if not orders and not exact_name:
+            return None
+        package, identity = orders[0] if orders else ((), "")
+        if package and not _package_matches(hint, footprint, package):
+            raise ProviderError(f"{mpn}: {hint} differs from {package[1]}-{package[2]} in {identity}")
+
+        local: Dict[str, Tuple[dict, dict]] = {}
+        for page_no, text in enumerate(pages, 1):
+            ref = f"{path.name} p. {page_no}"
+            rows = list(_thermal_rows(text, hint)) if exact_name else []
+            if orders:
+                rows.extend(_junction_rows(text))
+                if page_no in dotted:
+                    value, excerpt = dotted[page_no]
+                    rows.append(("t_j_max_c", value, "exact_max", excerpt))
+                if package:
+                    rows.extend(_metric_rows(text, mpn, package))
+            for name, value, qual, excerpt in rows:
+                if identity:
+                    excerpt += "\n" + identity
+                if name in local:
+                    old, source = local[name]
+                    if (old["value"], old["qualification"]) != (value, qual):
+                        raise ProviderError(
+                            f"{name}: {old['value']} ({old['qualification']}) in {source['datasheet_ref']} "
+                            f"differs from {value} ({qual}) in {ref}")
+                    continue
+                # Schema 1 has a conditions string per value and a list of
+                # sources per part. Keep the link intact in a mixed record.
+                rating = {"value": value, "unit": RATING_FIELD_SPECS[name][0],
+                          "qualification": qual, "conditions": f"local_pdf: {ref}\n{excerpt}"}
+                source = {"provider": "local_pdf", "read_method": "datasheet_answer",
+                          "datasheet_ref": ref, "excerpt": excerpt,
+                          "typical_vs_max_warning": qual == "typical_only"}
+                local[name] = rating, source
         return local
 
 
@@ -1394,7 +1577,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--cache", help="Path to canonical schema_version=1 JSON part data cache.")
     p.add_argument("--queries", help="Path to JSON file containing a list of part query dicts.")
-    p.add_argument("--datasheet-dir", type=Path, help="Read local MPN.pdf files. This disables network calls.")
+    p.add_argument("--datasheet-dir", type=Path, help="Read local part or family PDFs. This disables network calls.")
     p.add_argument("--offline", action="store_true", help="Strict offline mode: zero network calls.")
     p.add_argument("--refresh", action="store_true", help="Re-query non-user-corrected cache entries.")
     p.add_argument("--allow-defaults", action="store_true",
