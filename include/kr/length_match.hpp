@@ -117,6 +117,10 @@ struct LengthMatchOptions {
     std::vector<Box> extra_keepout_boxes_um;
 };
 
+// The DSN has no stackup. Use the same FR4 estimates as the native matcher.
+double estimated_fr4_ps_per_mm(bool outer);
+double estimated_board_thickness_um();
+
 struct LayerDelayModel {
     std::string layer;
     std::string topology = "unknown";  // "microstrip", "stripline", "unknown"
@@ -262,6 +266,10 @@ std::vector<ProtectedLengthNetMetadata> read_protected_nets_from_pcb(
 // whenever physical room is exhausted.
 LengthMatchResult match_board_lengths(const KiCadPcb& pcb, const KiCadDesignRules* rules = nullptr,
                                       const LengthMatchOptions& options = {});
+
+// Use the board already read by the caller and load its companion rules and tuning defaults.
+LengthMatchResult match_board_lengths_with_project(const KiCadPcb& pcb, const std::string& pcb_path,
+                                                    const LengthMatchOptions& options);
 
 // Convenience file wrapper: reads `pcb_path` and companion `.kicad_pro` / `.kicad_dru` rules.
 LengthMatchResult match_board_lengths_file(const std::string& pcb_path,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/region_infer.hpp"
+#include "kr/copperhead_parity.hpp"
+#include "kr/operating_power.hpp"
 
 #include <algorithm>
 #include <array>
@@ -969,20 +971,11 @@ void extract_footprint_hierarchy(const KiCadPcb& pcb, const KiCadFootprint& fp,
             if (out_part.sheet_name.empty()) out_part.sheet_name = trim_ws(child.atom_at(1));
         } else if (head == "tstamp" && child.items.size() >= 2) {
             out_tstamp = trim_ws(child.atom_at(1));
-        } else if (head == "attr") {
-            for (std::size_t k = 1; k < child.items.size(); ++k) {
-                if (to_lower_ascii(child.atom_at(k)) == "dnp") {
-                    out_part.is_dnp = true;
-                }
-            }
         } else if (head == "property" && child.items.size() >= 3) {
             const std::string key = to_lower_ascii(trim_ws(child.atom_at(1)));
             const std::string val = trim_ws(child.atom_at(2));
             if (key == "sheetname" && out_part.sheet_name.empty()) {
                 out_part.sheet_name = val;
-            } else if (key == "dnp" && !val.empty() && val != "0" && to_lower_ascii(val) != "no" &&
-                       to_lower_ascii(val) != "false") {
-                out_part.is_dnp = true;
             }
         }
     }
@@ -1136,6 +1129,10 @@ InferBoard build_infer_board_from_kicad_pcb(const KiCadPcb& pcb,
 
         std::string tstamp;
         extract_footprint_hierarchy(pcb, fp, part, tstamp);
+        PowerInputs inputs;
+        inputs.footprint = read_footprint_power(pcb, fp);
+        part.is_dnp = inputs.footprint.dnp;
+        part.power_diss_w = resolve_operating_power(part.refdes, std::move(inputs)).watts;
 
         auto attach_groups = [&](const std::string& id) {
             if (id.empty()) return;
@@ -1508,8 +1505,47 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     std::vector<uint8_t> assigned(n_parts, uint8_t{0});
     std::set<std::string> used_region_names;
 
+    // --- Optional Item 115 partition competition across intent/sheet/nearest_anchor/louvain ---
+    if (options.compete_partition_sources) {
+        const PartitionCompetitionReport comp = compete_region_partitions(board, options);
+        report.winning_partition_source = partition_source_label(comp.winning_source);
+        for (const auto& cand : comp.candidates) {
+            PartitionVariantSummary ps;
+            ps.source = partition_source_label(cand.source);
+            ps.available = cand.available;
+            ps.region_count = cand.region_count;
+            ps.domain_purity = cand.domain_purity;
+            ps.net_cohesion = cand.net_cohesion;
+            ps.modularity = cand.modularity;
+            ps.composite_purity_score = cand.composite_purity_score;
+            ps.reason = cand.reason;
+            report.partition_competition.push_back(std::move(ps));
+        }
+        std::map<std::string, std::size_t> ref_to_canon;
+        for (std::size_t cp = 0; cp < n_parts; ++cp) {
+            ref_to_canon[board.parts[canon_to_orig_part[cp]].refdes] = cp;
+        }
+        for (const auto& reg : comp.winning_regions) {
+            DraftRegion dr;
+            dr.name = reg.name;
+            dr.source = reg.source;
+            dr.explicit_domain_label = reg.domain_label;
+            for (const auto& r : reg.member_refs) {
+                const auto it = ref_to_canon.find(r);
+                if (it != ref_to_canon.end() && !assigned[it->second]) {
+                    assigned[it->second] = uint8_t{1};
+                    dr.canon_members.push_back(it->second);
+                }
+            }
+            if (!dr.canon_members.empty()) {
+                used_region_names.insert(dr.name);
+                drafts.push_back(std::move(dr));
+            }
+        }
+    }
+
     // --- Tier 1: Explicit floorplan hints (highest priority, never overridden) ---
-    if (!board.floorplan.blocks.empty()) {
+    if (!options.compete_partition_sources && !board.floorplan.blocks.empty()) {
         std::vector<std::size_t> hint_order(board.floorplan.blocks.size());
         std::iota(hint_order.begin(), hint_order.end(), std::size_t{0});
         std::sort(hint_order.begin(), hint_order.end(), [&](std::size_t a, std::size_t b) {
@@ -2731,7 +2767,28 @@ std::string RegionInferReport::to_json() const {
     }
     oss << (placement_rules.adjacency.empty() ? "]\n" : "\n    ]\n");
 
-    oss << "  }\n";
+    oss << "  }";
+    if (!partition_competition.empty()) {
+        oss << ",\n  \"winning_partition_source\": " << json_escape(winning_partition_source) << ",\n";
+        oss << "  \"partition_competition\": [";
+        for (std::size_t i = 0; i < partition_competition.size(); ++i) {
+            const auto& c = partition_competition[i];
+            oss << (i == 0 ? "\n" : ",\n");
+            oss << "    {"
+                << "\"source\": " << json_escape(c.source) << ", "
+                << "\"available\": " << (c.available ? "true" : "false") << ", "
+                << "\"region_count\": " << c.region_count << ", "
+                << "\"domain_purity\": " << json_double(c.domain_purity) << ", "
+                << "\"net_cohesion\": " << json_double(c.net_cohesion) << ", "
+                << "\"modularity\": " << json_double(c.modularity) << ", "
+                << "\"composite_purity_score\": " << json_double(c.composite_purity_score) << ", "
+                << "\"reason\": " << json_escape(c.reason)
+                << "}";
+        }
+        oss << "\n  ]\n";
+    } else {
+        oss << "\n";
+    }
     oss << "}\n";
     return oss.str();
 }

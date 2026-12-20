@@ -1277,6 +1277,8 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             part.fields["Sheetfile"] = part.sheetfile;
         }
 
+        part.operating_power = read_footprint_power(pcb, fp);
+
         // KiCad 8-10 (property "Key" "Value" ...)
         for (const auto* prop : fp_node.find_all("property")) {
             if (prop->size() >= 3 && !prop->items[1].is_list && !prop->items[2].is_list) {
@@ -1360,6 +1362,8 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
         }
 
         // Footprint graphics: courtyards (F.CrtYd / B.CrtYd) and footprint-owned Edge.Cuts
+        std::vector<std::vector<Vec2>> body_lines;
+        std::vector<GraphicLoopCandidate> body_loops;
         std::vector<std::vector<Vec2>> f_cy_open, b_cy_open;
         std::vector<GraphicLoopCandidate> f_cy_closed, b_cy_closed;
         for (std::size_t i = 1; i < fp_node.size(); ++i) {
@@ -1378,9 +1382,17 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
                 } else {
                     collect_graphic_node(child, true, fp.position_um, fp.rotation_deg, b_cy_open, b_cy_closed);
                 }
+            } else if (layer == (part.side == PlacementSide::Front ? "F.Fab" : "B.Fab")) {
+                collect_graphic_node(child, false, {}, 0.0, body_lines, body_loops);
             } else if (layer == "Edge.Cuts") {
                 collect_graphic_node(child, true, fp.position_um, fp.rotation_deg, edge_open, edge_closed);
             }
+        }
+        for (const auto& line : body_lines) {
+            for (Vec2 pt : line) part.local_body_um.add(pt);
+        }
+        for (const auto& loop : body_loops) {
+            for (Vec2 pt : loop.poly) part.local_body_um.add(pt);
         }
         build_courtyard_from_primitives(f_cy_open, f_cy_closed, part.front_courtyard);
         build_courtyard_from_primitives(b_cy_open, b_cy_closed, part.back_courtyard);
