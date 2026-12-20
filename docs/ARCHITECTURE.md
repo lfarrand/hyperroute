@@ -1086,6 +1086,14 @@ limits the search to pairs that can decrease the minimum ratio or meet the 1.10 
 The search includes the largest possible custom rule, even if that rule applies only
 to a specific pair or area. The report uses the original rules without safety margins.
 
+For saved plans with native stages, `src/native_plan.cpp` and `src/native_plan.hpp` use
+the PCB, project rules and CLI floors. They map the DSN and PCB copper layers in order
+and reverse the Y axis. The pair router and skew tuner run in one transaction. The next
+route sees the accepted pair tracks and vias as fixed copper. Length matching protects
+the accepted nets from pull-tight. Teardrops use the last accepted board after cleanup.
+The runner checks connectivity and clearances before it keeps the candidate PCB text,
+net protection, options and session. The internal check does not refill zones.
+
 For a route stage with `clearance_scale` above 1, `routing_plan.cpp` copies the board.
 It multiplies each net clearance after the board minimum and caps the increase at 500 µm.
 The router adds its usual safety margins. The stage keeps the original board and options
