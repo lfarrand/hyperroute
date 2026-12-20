@@ -31,6 +31,7 @@
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/operating_power.hpp"
+#include "kr/thermal_contacts.hpp"
 
 namespace kr {
 
@@ -308,6 +309,8 @@ struct ThermalDcOptions {
 
     // Leave this empty to use the fixed film coefficients.
     std::optional<NaturalSurfaceLoss> surface_loss;
+    // Leave this empty to omit heatsink and chassis contacts (Plan Item 169).
+    std::optional<ThermalContactsConfig> thermal_contacts;
 };
 
 // ---------------------------------------------------------------------------
@@ -412,7 +415,9 @@ struct ThermalSolveResult {
     double q_rad_top_w = 0.0;
     double q_rad_bot_w = 0.0;
     double q_dirichlet_w = 0.0;
+    double q_sink_w = 0.0;
     double energy_balance_rel_err = 0.0;
+    std::optional<ThermalContactsReport> contacts_report;
 
     int pcg_iters = 0;
     double pcg_rel_residual = 0.0;  // True norm of b - Ax relative to b.
@@ -535,6 +540,7 @@ struct ThermalDcReport {
     std::vector<DcNetSolveResult> dc_results;
     ThermalSolveResult thermal_result;
     std::vector<MaterialConstantRef> materials;
+    std::optional<ThermalContactsReport> contacts_report;
 
     // Locale-independent deterministic JSON report (std::locale::classic()).
     std::string to_json() const;
