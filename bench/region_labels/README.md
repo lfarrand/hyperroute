@@ -114,3 +114,42 @@ this example from this directory, run the following command.
 ```powershell
 hyperroute --pcb-in mixed.kicad_pcb --floorplan mixed.json --floorplan-svg example.svg
 ```
+
+## Clean-room motor verification fixture
+
+[motor_hbridge.kicad_pcb](motor_hbridge.kicad_pcb) is a clean-room two-channel motor-driver
+board with [independent frozen labels](motor_hbridge.json) and a [reproducible drawing](motor_hbridge.svg).
+Channel 0 is an H-bridge (`U2` DRV8701, `Q1`, `Q2`, `R1`, `J1`). Channel 1 is a three-phase
+BLDC stage (`U3` DRV8305, `Q3`, `Q4`, `Q5`, `J2`). `U1`, `U4` (back side) and `R2` (back side, DNP)
+form the digital controller. `J3` is marked ambiguous (power rails and `UART_TX`), `X1` and
+`SPARE_BUS` are marked unknown, and `H1` and `H2` are mounting holes with no net evidence.
+Keep this fixture separate from the frozen 29-board split.
+
+The read-only preview matched `13/13` parts, `3/3` regions and `8/14` nets, with `1/0` ambiguous,
+`1/1` unknown, `0/0/0` unclassified and `3` parts without evidence (`J3`, `H1`, `H2`). Repeat
+exports produced identical SVG SHA-256 `4959bb60b66e2443ec57a0c4b99b17a9b8b1b84662ac0e1910115afba99c3a33`.
+All six net disagreements match the known untuned rules:
+
+- `/CH0/PWM`, `/CH0/DIR` and `/CH1/PWM_U` (`control_or_enable` reported as `digital_signal`):
+  the untuned control-token list checks `EN` (which matched `/CH1/EN`) and omits `PWM` and `DIR`.
+- `/CH0/OUT_A` and `/CH0/OUT_B` (`switching_node` reported as `digital_signal`): no inductor
+  connects to the output nets, and the net names omit `PHASE` (unlike `/CH1/PHASE_U`,
+  `/CH1/PHASE_V` and `/CH1/PHASE_W`, which matched).
+- `UART_TX` (`digital_signal` reported as `control_or_enable`): the untuned token rule classifies
+  the signal name as control.
+
+## Root causes of disagreements on the frozen 29-board split
+
+The untuned verification split reached `49/66` labelled parts (`74.2%`, 17 part misses below
+item 47's proposed `90%` bar). Do not tune thresholds on the verification split. Items 96 and
+102 must calibrate on the calibration split only. Every disagreement in [results.md](results.md)
+falls into one of six root-cause classes:
+
+| Root cause | Verification split misses | Calibration split misses |
+|---|---|---|
+| **1. Power/digital cross-domain mixing** (sheet or cluster mixes power switch/inductor with digital controller, or high-power/bus signals push ratio past the `mixed` threshold) | `video` parts `U1`, `U11` (`digital` -> `mixed`, region `pci`); `rp2350_fpga_eensy_prePlane` parts `U7`, `L2`, `L1` (`power` -> `mixed`) and `U1`, `U6` (`digital` -> `mixed`, regions `regulator`, `coreSupply`, `logic`) | `splitflap_driver` all 16 parts (`U2`, `U6`, `J3`, `J5`, `J6`, `U8`, `U10`, `J7`, `J12`, `J13`, `U1`, `U5`, `U7`, `U9`, `U4`, `U3` -> `mixed`, 5 regions merged across driver/shift boundaries) |
+| **2. Missing part-value / domain cues** (vacuum tubes, linear/switching regulators, chargers or analog filter inductors lack keyword coverage and default to `digital` or `power`) | `ecc83-pp` `U1`, `R1`, `R2` (`analog_rf` -> `digital`, region `amplifier`); `video` `U20`, `L1`, `L6` (`analog_rf` -> `power`, region `modulator`); `kit-dev-coldfire-xilinx_5213` `U102` (`digital` -> `power`, region `cpu`); `watchy` `U3` (`power` -> `digital`, region `charger`) | `esp_prog` `U2` (`power` -> `digital`, region `supply`); `orangecrab_ext_pll` `U1`, `L1`, `U2`, `L2`, `U5` (`power` -> `digital`, regions `core`, `io`, `charger`); `flat_hierarchy` `U2` (`digital` -> `power`) |
+| **3. Parts placed in blocks with no evidence** (single-part or rail-only regulator clusters fail `has_evidence` and count as `unclassified`) | `tigard` `U1`, `U2` (`power` -> `unclassified`, region `supplies`) | `complex_hierarchy` `U101` (`power` -> `unclassified`, region `supply`) |
+| **4. Over-split digital regions** (unconnected or weakly coupled logic ICs on one sheet split into separate digital blocks) | `haasoscope_pro_max_test` (`logic` split into `U3 / U1 / U2`); `lvds_converter_dualclk` (`receiver` split into `IC2 IC3 / IC4`); `tigard` (`bus` split into `U5 / U6`) | `interf_u` (`bus` split into `U1 U3 / U2`); `pic_programmer` (`programmer` split into `U1 / U2`); `sonde_u` (`buffers` split into `U1 / U2`) |
+| **5. Over-merged power regions** (separate rails or converters share a common sheet/rail and merge into one power block) | `ulx3s` (`core`, `aux`, `io` merged into `L1 L2 L3 U3 U4 U5`) | `flat_hierarchy` (`boost`, `linear`, `programmer` merged into `D10 L1 U2 U3 U4`) |
+| **6. Net-role token and topology gaps** (unnamed or generic `Net-(...)` switch/analog nets, missing `EECLK`/`LATCH` tokens, or motor control nets misread as `switching_node`) | `ecc83-pp` `Net-(U1A-G)`, `multichannel_mixer-unrouted` `/CH1/OUT`, `video` `/modul/CHROM`, `watchy` `Net-(AE1-FEED)` (`analog_or_rf` -> `digital_signal`); `tigard` `/EECLK` (`clock_or_high_speed` -> `digital_signal`); `ulx3s` `/power/L1`–`/power/L3` (`switching_node` -> `digital_signal`) | `complex_hierarchy` `Vpil_0_3,3V` (`analog_or_rf` -> `power_rail`); `pic_programmer` `Net-(D10-A)`, `orangecrab_ext_pll` `Net-(L1-Pad1)`–`Net-(L3-Pad1)` (`switching_node` -> `digital_signal`); `splitflap_driver` `/LATCH_IN` (`control_or_enable` -> `digital_signal`) and 24 `/MOTOR_*_PHASE_*` inputs (`control_or_enable` -> `switching_node`) |

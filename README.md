@@ -201,8 +201,10 @@ For the second command, export the DSN from the same board revision. Open
 For a known stackup, assign a rail with `--plane GND:In1.Cu`. For a 3 A supply
 on `+5V`, pass `--net-current +5V:3.0A` and inspect `current_sizing`.
 Check copper weights, thermal reliefs, stitching and connectivity after refill.
-`--pour-layer-cost` discourages tracks on heavily poured inner layers. Trials with
-pours used more vias and lost a signal connection on `video`. Check each net.
+`--pour-layer-cost` discourages tracks on heavily poured inner layers and runs
+post-export narrow-gap recovery for sub-grid signal corridors. Trials with pours
+used more vias, closed `/X_IRQ` on `video` with zero signal opens, and added zero
+KiCad DRC errors. Check open power connections after refill.
 
 To check a power run against the same design, compare the two copies and inspect
 the refill report for isolated pads and starved thermal reliefs. For example, after
@@ -382,9 +384,14 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--currents-file FILE` | | JSON file mapping nets or connections to continuous currents (and optional `temp_rise_c` / `ambient_temp_c` overrides). CLI `--net-current` flags combine with or override file entries. |
 | `--temp-rise-c N` | 10 | Default allowed copper temperature rise in °C for IPC-2152 current sizing (range `1..100`). |
 | `--stitch-spacing-mm N` | 0 | Deterministic plane stitching via grid spacing in mm (`0` = off, or `0.5..1000`). Places clearance-verified stitching vias bridging same-net plane layers plus ground return vias beside foreign signal vias. |
+| `--auto-stitch` | off | Compute an automatic ground stitching pitch (`2`–`5 mm` from board size) while avoiding foreign copper pours. |
+| `--power-width-fallback` | off | Retry incomplete wide power nets at netclass width, keep the better verified result, and report nets left narrow. |
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
 | `--pcb-in FILE` | | Optional native `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
 | `--pcb-out FILE` | | Write a lossless native `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and existing copper verbatim. |
+| `--verify-against-input FILE` | | Compare a native `.kicad_pcb` against reference input `FILE`. Checks component references, copper layers, 2D rigid pad poses, pad geometry and drills, courtyards, locks, outline, cutouts, net partitions, and multilayer zone-family semantic signatures. Use standalone with `--pcb-in` (read-only) or before `--pcb-out` write-back. |
+| `--eco-in FILE` | | Read an item 70 or item 125 ECO JSON file that lists permitted pin swaps or equal-part swaps for `--verify-against-input`. |
+| `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
 | `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
@@ -396,6 +403,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--max-drill-aspect N` | 8 | Report larger ratios of depth to finished diameter. This is an assumed limit. |
 | `--min-inside-radius-mm N` | 0.25 | Report smaller inside radii on the outline, cut-outs and slots. This is an assumed limit. |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
+| `--fab-profile NAME` | `2026-standard-multilayer` / auto | Select a dated fabrication capability profile (`2026-standard-multilayer`, `2026-standard-2layer`) or layer-matched fabrication profile (`jlcpcb_2l_standard`, `jlcpcb_4l_standard`, `jlcpcb_6l_standard`, `jlcpcb_8l_hdi`, `oshpark_2l`, `oshpark_4l`) for hole-class clearances (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process surcharges (`small_via_surcharge`, `filled_capped_via_required`), width-eroded Gerber connectivity, copper layer-count checks, critical vs advisory DRC splits, and report provenance. Reference profile only, not a live vendor price quote. |
 | `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
 | `--pour-layer-cost` | off | Set the track cost multiplier to 3 on inner layers with at least 80% pour cover. Manual `--layer-cost` values take priority. With `--report`, a change in cost can cause a second route to measure the effect. |
 | `--net-layers SPEC` | | Restrict matching nets or net classes to listed copper layers `PATTERN:L1,L2,...` (repeatable, e.g. `CLK*:F.Cu,B.Cu` or `class:RF:F.Cu`). Enforced during search and verification. |
@@ -490,10 +498,14 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
 | `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
+| `--inspect-gerber PATH` | | Read a Gerber and drill folder or job/manifest file (plan item 147) without loading a design netlist. Write physical surviving copper islands, plated drill contacts, connected groups, registration issues and X2/X3 attribute conflicts as versioned JSON (`schema_version: 1`) to stdout or `--report FILE`. |
 | `--match-lengths FILE` | | Opt-in single-ended length matching and bus/group delay matching on a native `.kicad_pcb` (plan item 69). Generates exact-clearance-verified multi-run 45° trombone meanders, marks tuned segments `(locked yes)` with lossless protection metadata, writes the tuned board to `--output FILE` (when provided; never overwrites the input), and emits a structured versioned JSON report to `--length-report FILE` (or stdout). Default routing is unchanged unless requested. |
 | `--time-matching` | off | With `--match-lengths`: match end-to-end propagation delay in picoseconds instead of physical length, distinguishing outer microstrip vs inner stripline from the board stackup, plus via-barrel delay and per-pad `die_length`/`die_delay`. |
 | `--length-group SPEC` | auto + profiles | With `--match-lengths`: define a matching group (repeatable): `auto` (DDR2–DDR5 / LPDDR4/5 byte lanes, clock pairs, and addr/cmd), `profiles` (KiCad 10 `.kicad_pro` tuning profiles), `NAME:PAT1,PAT2[;tol=Nmm\|Nps][;target=Nmm\|Nps][;pair=P]`, or `@FILE.json`. |
 | `--length-report FILE` | | With `--match-lengths`: write the structured versioned JSON length/delay matching report to `FILE` (never aliasing the input or output file). |
+| `--cross-format-report FILE` | | Run headless cross-format inspection, routing, verification, and lossless `.ses` round-trip checks on `--input` (`.kicad_pcb`, `.dsn`, `.PcbDoc`, `.PrjPcb`, `.brd`, or `.gbrjob`). Write the JSON report to `FILE` or `-` for stdout. See `docs/CROSS_FORMAT.md` in the repository. |
+| `--input-supplement FILE` | | With `--cross-format-report`: attach a declared Gerber JSON design supplement or Allegro Extracta tabular report. The tool checks pinned SHA-256 digests and rejects stale files. |
+| `--truth-manifest FILE` | | With `--cross-format-report`: compare canonical extracted facts against an independent expected-truth JSON manifest at source resolution. |
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
 | `-h`, `--help` | | Print the options and exit. |

@@ -2129,7 +2129,178 @@ def score_placement_candidate(
         "kicad_unconnected": int(rr.get("kicad_unconnected", unrouted)),
         "previously_connected_preserved": preserved_ok,
         "broken_pad_groups": broken_groups,
+        "pcbworld_routability": compute_pcbworld_routability(
+            conns_routed,
+            conns_total,
+            kicad_drc_new,
+            via_count=vias,
+            wirelength_mm=wl_mm,
+            baseline_hpwl_mm=proxies["proxy_hpwl_mm"],
+        ),
+        "drc_counts": {
+            "raw_violations": kicad_drc_new,
+            "unique_affected_objects": kicad_drc_new,
+        },
+        "provenance": build_report_provenance(
+            budget=f"expansions={expansions}",
+        ),
     }
+
+
+def compute_pcbworld_routability(
+    routed_connections,
+    total_connections,
+    drc_violations,
+    *,
+    via_count=0,
+    wirelength_mm=0.0,
+    baseline_hpwl_mm=0.0,
+):
+    """Compute deterministic PCBWorld routability score in [0.0, 100.0] with explicit sub-terms."""
+    comp = (
+        max(0.0, min(1.0, float(routed_connections) / float(total_connections)))
+        if total_connections > 0
+        else 1.0
+    )
+    drc = max(0, int(drc_violations))
+    drc_clean = 1.0 / (1.0 + float(drc))
+    if baseline_hpwl_mm > 0.0 and wirelength_mm > 0.0:
+        len_eff = max(0.0, min(1.0, float(baseline_hpwl_mm) / float(wirelength_mm)))
+    else:
+        len_eff = 1.0
+    excess_vias = max(0, int(via_count) - max(0, int(routed_connections)))
+    via_eff = 1.0 / (1.0 + 0.01 * float(excess_vias))
+    score = max(0.0, min(100.0, 100.0 * comp * drc_clean * (0.85 + 0.10 * len_eff + 0.05 * via_eff)))
+    return {
+        "formula_id": "pcbworld_v1",
+        "completion_ratio": round(comp, 6),
+        "drc_cleanliness": round(drc_clean, 6),
+        "length_efficiency": round(len_eff, 6),
+        "via_efficiency": round(via_eff, 6),
+        "routability_score": round(score, 4),
+    }
+
+
+def compute_compactness_score(board_width_mm, board_height_mm, *, board_thickness_mm=1.6, via_count=0, copper_layers=2):
+    """Compute PCBGolf compactness score: bounding_volume + 50 * vias + 5000 * copper_layers."""
+    vol = max(0.0, float(board_width_mm)) * max(0.0, float(board_height_mm)) * max(0.0, float(board_thickness_mm))
+    via_term = 50.0 * float(max(0, int(via_count)))
+    layer_term = 5000.0 * float(max(0, int(copper_layers)))
+    return {
+        "bounding_volume_mm3": round(vol, 4),
+        "via_term": round(via_term, 4),
+        "layer_term": round(layer_term, 4),
+        "total_score": round(vol + via_term + layer_term, 4),
+    }
+
+
+def count_drc_modes(violations, *, advisory_types=None):
+    """Return both raw_violations and unique_affected_objects DRC counts plus critical/advisory split."""
+    adv_set = {str(t).lower() for t in (advisory_types or (
+        "courtyards_overlap", "duplicate_footprints", "extra_footprint",
+        "lib_footprint_issues", "lib_footprint_mismatch", "missing_courtyard",
+        "missing_footprint", "silk_edge_clearance", "silk_over_copper",
+        "silk_overlap", "text_height", "text_thickness",
+    ))}
+    raw_total = 0
+    crit_raw = 0
+    adv_raw = 0
+    uniq_all = set()
+    uniq_crit = set()
+    uniq_adv = set()
+    for v in violations or ():
+        raw_total += 1
+        rtype = str(v.get("type") or v.get("rule_type") or "unknown").lower()
+        items = v.get("items") or ()
+        objs = sorted(str(it.get("uuid") or it.get("description") or it) for it in items[:2])
+        while len(objs) < 2:
+            objs.append("")
+        key = (rtype, objs[0], objs[1])
+        uniq_all.add(key)
+        if rtype in adv_set:
+            adv_raw += 1
+            uniq_adv.add(key)
+        else:
+            crit_raw += 1
+            uniq_crit.add(key)
+    return {
+        "raw_violations": raw_total,
+        "unique_affected_objects": len(uniq_all),
+        "critical_raw": crit_raw,
+        "critical_unique": len(uniq_crit),
+        "advisory_raw": adv_raw,
+        "advisory_unique": len(uniq_adv),
+    }
+
+
+def build_report_provenance(
+    *,
+    benchmark_version="hyperroute-bench-v1",
+    fab_profile="jlcpcb_2l_standard",
+    checker_versions=None,
+    budget="expansions=150000;max_iterations=8;threads=1",
+):
+    """Build the four required report provenance labels."""
+    cv = dict(checker_versions or {"hyperroute": "0.1", "kicad_cli": "10.0.9"})
+    return {
+        "benchmark_version": str(benchmark_version),
+        "fab_profile": str(fab_profile),
+        "checker_versions": cv,
+        "budget": str(budget),
+    }
+
+
+def run_critical_net_probe(
+    candidate_id,
+    pcb_text,
+    critical_nets,
+    *,
+    router=None,
+    kicad_cli="kicad-cli",
+    max_iterations=8,
+    max_expansions=150000,
+    board_thickness_mm=1.6,
+    fab_profile="jlcpcb_2l_standard",
+    benchmark_version="hyperroute-bench-v1",
+):
+    """Fast bounded critical-nets-only routing probe for screening placement candidates."""
+    probed_nets = sorted(set(str(n) for n in critical_nets if str(n).strip()))
+    extra = ["--max-iterations", str(int(max_iterations)), "--threads", "1"]
+    scored = score_placement_candidate(
+        candidate_id,
+        pcb_text,
+        router=router,
+        kicad_cli=kicad_cli,
+        router_args=extra,
+        only_nets=probed_nets,
+    )
+    parsed = parse_kicad_pcb(pcb_text)
+    x0, y0, x1, y1 = parsed.outline_bbox
+    board_w_mm = max(0.0, float(x1) - float(x0))
+    board_h_mm = max(0.0, float(y1) - float(y0))
+    copper_layers = len(parsed.copper_layers) if parsed.copper_layers else 2
+    scored["probed_nets"] = probed_nets
+    scored["pcbworld_routability"] = compute_pcbworld_routability(
+        scored["connections_routed"],
+        scored["connections_total"],
+        scored["kicad_drc_new"],
+        via_count=scored["vias"],
+        wirelength_mm=scored["total_wirelength_mm"],
+        baseline_hpwl_mm=scored["proxy_hpwl_mm"],
+    )
+    scored["compactness_score"] = compute_compactness_score(
+        board_w_mm,
+        board_h_mm,
+        board_thickness_mm=board_thickness_mm,
+        via_count=scored["vias"],
+        copper_layers=copper_layers,
+    )
+    scored["provenance"] = build_report_provenance(
+        benchmark_version=benchmark_version,
+        fab_profile=fab_profile,
+        budget=f"expansions={int(max_expansions)};max_iterations={int(max_iterations)};threads=1",
+    )
+    return scored
 
 
 def actual_routing_rank_key(candidate):

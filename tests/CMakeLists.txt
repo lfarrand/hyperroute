@@ -3,11 +3,13 @@ add_executable(kr_tests
   test_geometry.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
+  test_cross_format.cpp
   test_allegro_reader.cpp
   test_altium_reader.cpp
   test_gerber_reader.cpp
   test_kicad_pcb.cpp
   test_copperhead.cpp
+  test_copperhead_parity.cpp
   test_dru_rules.cpp
   test_dru_router.cpp
   test_placement_io.cpp
@@ -22,6 +24,7 @@ add_executable(kr_tests
   test_thermal_dc.cpp
   test_length_match.cpp
   test_board_audit.cpp
+  test_fab_profile_audit.cpp
   test_reference_transition.cpp
   test_finding_locations.cpp
   test_audit_report.cpp
@@ -67,6 +70,7 @@ add_executable(kr_tests
   test_via_spans.cpp
   test_existing_normalize.cpp
   test_routing_plan.cpp
+  test_optional_modes_182.cpp
   test_pin_constraints.cpp
   test_placer.cpp
   test_rnd_tree.cpp
@@ -85,6 +89,8 @@ add_executable(kr_tests
   test_thermal_placement.cpp
   test_place_route_loop.cpp
   test_route_connection.cpp
+  test_input_referee.cpp
+  test_zone_signature.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -209,13 +215,23 @@ if(Python3_Interpreter_FOUND)
   # Step P4 (item 18): SWIG-free harness (pure-Python + kicad-cli, no import pcbnew).
   add_test(NAME python_no_swig_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_no_swig_harness.py)
   set_tests_properties(python_no_swig_harness PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 198: schematic-to-board parity and schema-version pre-flight checks.
+  add_test(NAME python_schematic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_schematic_parity.py)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_region_agreement COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_region_agreement.py)
   set_tests_properties(python_region_agreement PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
+  # Plan item 182: zero-SWIG optional routing mode and audit verdict qualification harness.
+  add_test(NAME python_qualify_optional_modes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_qualify_optional_modes.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
-
+  # Plan item 190: Gerber width-eroded connectivity, hole-class rules, surcharges, and 5-mutation self-test.
+  add_test(NAME python_fab_sliver_190 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_sliver_190.py)
+  set_tests_properties(python_fab_sliver_190 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 115: Copperhead parity capabilities on placement, plane, audit, plan, and corpus modules.
+  add_test(NAME python_copperhead_parity_115 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead_parity_115.py)
+  set_tests_properties(python_copperhead_parity_115 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 178: eight-demo missing and full placement scorer.
   add_test(NAME python_demo_placement_178 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_demo_placement_178.py)
   set_tests_properties(python_demo_placement_178 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()
