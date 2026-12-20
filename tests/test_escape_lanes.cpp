@@ -3416,6 +3416,8 @@ TEST_CASE("Item 94: bounded B.Cu GND co-negotiation reroutes blocking GND withou
 
         // CLI flag and JSON report smoke check.
         const auto tmp = std::filesystem::temp_directory_path() / "hr_item94_cli_test";
+        std::error_code ec;
+        std::filesystem::remove_all(tmp, ec);
         std::filesystem::create_directories(tmp);
         const auto dsn_p = tmp / "board.dsn";
         const auto ses_p = tmp / "board.ses";
@@ -3431,6 +3433,7 @@ TEST_CASE("Item 94: bounded B.Cu GND co-negotiation reroutes blocking GND withou
         CHECK(rc == 0);
         std::ifstream rf(rep_p);
         const std::string rep_text((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+        rf.close();
         CHECK(rep_text.find("\"clear_path_recovery\"") != std::string::npos);
         CHECK(rep_text.find("\"gnd_conegotiate\"") != std::string::npos);
         std::filesystem::remove_all(tmp);
