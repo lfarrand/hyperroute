@@ -803,6 +803,8 @@ corpus (below) through a real KiCad 10 round trip with no time limit, then:
   cancel cut short fails too: it depends on timing, so its work can't be compared.
 - `tools/determinism.py` routes each exported DSN twice with all threads and once with one,
   and fails unless the sessions are byte-identical and the work counts equal.
+  The separate [item 114 order test](../bench/sweeps/2026-12-19_item114-dsn-order/README.md) uses
+  `--permutations` to change the input. Its ranges do not change the gate.
 
 - `tools/incremental_check.py` (plan item 6) moves Q1 of the routed pic_programmer by 3 mm and
   re-routes it with `--only-parts Q1 --drop-dangling`. It fails on a new DRC violation (matched

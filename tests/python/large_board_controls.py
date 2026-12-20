@@ -50,7 +50,7 @@ class LargeBoardControls(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cli = rt.run_hidden(["kicad-cli", "version"], check=True, capture_output=True, text=True)
-        if cli.stdout.strip() != "10.0.9" or pcbnew.GetBuildVersion() != "10.0.9" or rt.use_no_swig():
+        if cli.stdout.strip() != "10.0.9" or not corpus._is_kicad_10_0_9(pcbnew.GetBuildVersion()) or rt.use_no_swig():
             raise RuntimeError("Use KiCad 10.0.9 for the CLI and pcbnew.")
         corpus.check_large_sources(LARGE, corpus.find_boards(LARGE))
 

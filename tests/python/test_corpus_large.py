@@ -241,3 +241,270 @@ class LargeCorpusValidationTest(unittest.TestCase):
         self.save_record()
         with self.assertRaisesRegex(ValueError, "source record"):
             corpus.build(self.root)
+
+
+class LargeClassCheckTest(unittest.TestCase):
+    """Cover check_large_classes, version matching, rule errors, and CLI dispatch offline."""
+
+    def _make_corpus(self, folder_name="example", board_name="test", drill_um=150,
+                     rules_text="", extra_nets=None, write_manifest=True):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        project = root / folder_name
+        project.mkdir()
+        licence = project / "LICENSE"
+        licence.write_bytes((LARGE / "polarfire-som/LICENSE").read_bytes())
+        board = project / f"{board_name}.kicad_pcb"
+        board.write_text('(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal)))', encoding="utf-8")
+        pro = project / f"{board_name}.kicad_pro"
+        pro_data = {
+            "board": {"design_settings": {"rules": {
+                "min_through_hole_diameter": 0.15,
+                "min_via_diameter": 0.35,
+                "min_via_annular_width": 0.10,
+            }}},
+            "net_settings": {"classes": [
+                {"name": "Default", "track_width": 0.1, "clearance": 0.1},
+            ]},
+        }
+        pro.write_text(json.dumps(pro_data), encoding="utf-8")
+        if rules_text:
+            (project / f"{board_name}.kicad_dru").write_text(rules_text, encoding="utf-8")
+
+        nets = extra_nets if extra_nets is not None else {"N1": ("Default", 100000)}
+        net_sha = hashlib.sha256(json.dumps(sorted(nets.items()), separators=(",", ":")).encode()).hexdigest()
+        rel = f"{folder_name}/{board_name}.kicad_pcb"
+        record = {
+            "licence": "Apache-2.0",
+            "source": f"https://github.com/antmicro/{folder_name}",
+            "commit": "a" * 40,
+            "net_classes_sha256": net_sha,
+            "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in project.iterdir()},
+        }
+        (root / "large-sources.json").write_text(json.dumps({rel: record}), encoding="utf-8")
+        if write_manifest:
+            corpus.write(root, corpus.build(root))
+
+        via = f"Via[0-1]_450:{drill_um}_um"
+        net_decls = " ".join(f'(net "{n}")' for n in nets)
+        by_class = {}
+        for net, (cls, clr_nm) in nets.items():
+            dsn_cls = "kicad_default" if cls == "Default" else cls
+            by_class.setdefault((dsn_cls, clr_nm), []).append(net)
+        class_decls = " ".join(
+            f'(class "{cls}" {" ".join(json.dumps(n) for n in ns)} '
+            f'(circuit (use_via "{via}")) (rule (clearance {clr_nm / 1000:g})))'
+            for (cls, clr_nm), ns in by_class.items()
+        )
+        dsn = (
+            f'(pcb "{board_name}.dsn" (unit um) '
+            f'(structure (layer F.Cu) (layer B.Cu) (via "{via}")) '
+            f'(library (padstack "{via}" (shape (circle F.Cu 450)) (shape (circle B.Cu 450)))) '
+            f'(network {net_decls} {class_decls}))'
+        )
+        return root, rel, nets, dsn
+
+    def _fake_pcbnew(self, nets, version="10.0.9-10.0.9~ubuntu24.04.1"):
+        class FakeClass:
+            def __init__(self, clearance):
+                self._clearance = clearance
+
+            def GetClearance(self):
+                return self._clearance
+
+        class FakeNet:
+            def __init__(self, name, cls, clearance):
+                self._name = name
+                self._cls = cls
+                self._clearance = clearance
+
+            def GetNetname(self):
+                return self._name
+
+            def GetNetClassName(self):
+                return self._cls
+
+            def GetNetClassSlow(self):
+                return FakeClass(self._clearance)
+
+        class FakeBoard:
+            def GetNetsByNetcode(self):
+                items = {0: FakeNet("", "Default", 100000)}
+                for idx, (name, (cls, clearance)) in enumerate(nets.items(), start=1):
+                    items[idx] = FakeNet(name, cls, clearance)
+                return items
+
+        class FakePcbnew:
+            @staticmethod
+            def GetBuildVersion():
+                return version
+
+            @staticmethod
+            def LoadBoard(_path):
+                return FakeBoard()
+
+        return FakePcbnew
+
+    def test_kicad_version_matcher(self):
+        self.assertTrue(corpus._is_kicad_10_0_9("10.0.9"))
+        self.assertTrue(corpus._is_kicad_10_0_9("10.0.9-10.0.9~ubuntu24.04.1"))
+        for wrong in ("10.0.8", "10.0.90", "11.0.0", ""):
+            self.assertFalse(corpus._is_kicad_10_0_9(wrong), wrong)
+
+    def test_large_rule_summary_rejects_unexpected_condition_and_constraint(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        dru = Path(temp.name) / "bad.kicad_dru"
+        dru.write_text('(version 1) (rule "r1" (condition "A.Layer == \'F.Cu\'") '
+                       '(constraint track_width (opt 0.1mm)))', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "review the condition for r1"):
+            corpus.large_rule_summary(dru, {})
+
+        dru.write_text('(version 1) (rule "r2" (condition "A.NetClass == \'Default\'") '
+                       '(constraint via_diameter (opt 0.45mm)))', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "review the constraint for r2"):
+            corpus.large_rule_summary(dru, {"N1": ("Default", 100000)})
+
+    def test_check_large_classes_guards_and_happy_path(self):
+        from unittest import mock
+        import io
+        import kicad_roundtrip as rt
+
+        with mock.patch.object(rt, "use_no_swig", return_value=True):
+            with self.assertRaisesRegex(ValueError, "use KiCad 10.0.9 with pcbnew"):
+                corpus.check_large_classes()
+
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew", side_effect=ImportError("no pcbnew")):
+            with self.assertRaisesRegex(ValueError, "cannot load pcbnew"):
+                corpus.check_large_classes()
+
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew", return_value=self._fake_pcbnew({}, version="10.0.8")):
+            with self.assertRaisesRegex(ValueError, "use KiCad 10.0.9 with pcbnew"):
+                corpus.check_large_classes()
+
+        root, _, nets, dsn = self._make_corpus(
+            rules_text='(version 1) (rule "pref" (condition "A.NetClass == \'Default\'") '
+                       '(constraint track_width (opt 0.1mm)))'
+        )
+        fake_pcb = self._fake_pcbnew(nets)
+
+        def fake_prepare(src, out_dir):
+            out = Path(out_dir)
+            out.mkdir(parents=True, exist_ok=True)
+            stripped = out / Path(src).name
+            stripped.write_bytes(Path(src).read_bytes())
+            rt.copy_project_rules(src, str(stripped))
+            dsn_path = out / "out.dsn"
+            dsn_path.write_text(dsn, encoding="utf-8")
+            return str(stripped), str(dsn_path)
+
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew", return_value=fake_pcb), \
+             mock.patch.object(rt, "prepare", side_effect=fake_prepare), \
+             mock.patch("sys.stdout", new_callable=io.StringIO):
+            corpus.check_large_classes(check_rules=False, root=root)
+            corpus.check_large_classes(check_rules=True, root=root)
+
+    def test_check_large_classes_detects_mismatches_and_collects_failures(self):
+        from unittest import mock
+        import io
+        import kicad_roundtrip as rt
+
+        # Missing manifest fails before loading boards.
+        root_no_man, _, nets_nm, _ = self._make_corpus(write_manifest=False)
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew", return_value=self._fake_pcbnew(nets_nm)):
+            with self.assertRaisesRegex(ValueError, "manifest must list all projects"):
+                corpus.check_large_classes(root=root_no_man)
+
+        # net_classes_sha256 mismatch.
+        root_bad, _, nets_bad, dsn_bad = self._make_corpus()
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew",
+                               return_value=self._fake_pcbnew({"N1": ("Default", 200000)})):
+            with self.assertRaisesRegex(ValueError, "KiCad class assignments or clearances changed"):
+                corpus.check_large_classes(root=root_bad)
+
+        def make_prepare(dsn_text):
+            def _prep(src, out_dir):
+                out = Path(out_dir)
+                out.mkdir(parents=True, exist_ok=True)
+                stripped = out / Path(src).name
+                stripped.write_bytes(Path(src).read_bytes())
+                rt.copy_project_rules(src, str(stripped))
+                dsn_path = out / "out.dsn"
+                dsn_path.write_text(dsn_text, encoding="utf-8")
+                return str(stripped), str(dsn_path)
+            return _prep
+
+        # same_project_rules False.
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew", return_value=self._fake_pcbnew(nets_bad)), \
+             mock.patch.object(rt, "prepare", side_effect=make_prepare(dsn_bad)), \
+             mock.patch.object(rt, "same_project_rules", return_value=False):
+            with self.assertRaisesRegex(ValueError, "project or custom rules changed"):
+                corpus.check_large_classes(root=root_bad)
+
+        # Class floor mismatch.
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew", return_value=self._fake_pcbnew(nets_bad)), \
+             mock.patch.object(rt, "prepare", side_effect=make_prepare(dsn_bad)), \
+             mock.patch.object(rt, "project_rules", return_value=["--class-clearance-um", "X=500.0"]):
+            with self.assertRaisesRegex(ValueError, "class floors changed"):
+                corpus.check_large_classes(root=root_bad)
+
+        # Custom rule notes mismatch under check_rules=True.
+        def inject_note(_board, notes=None):
+            if notes is not None:
+                notes.append("unexpected note")
+            return []
+
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew", return_value=self._fake_pcbnew(nets_bad)), \
+             mock.patch.object(rt, "prepare", side_effect=make_prepare(dsn_bad)), \
+             mock.patch.object(rt, "project_rules", side_effect=inject_note), \
+             mock.patch("sys.stdout", new_callable=io.StringIO):
+            with self.assertRaisesRegex(ValueError, "custom rule notes changed"):
+                corpus.check_large_classes(check_rules=True, root=root_bad)
+
+        # Jetson scope failure and PolarFire drill failure collected in failures.
+        root_j, _, nets_j, dsn_j = self._make_corpus(
+            folder_name="jetson-agx-thor-baseboard",
+            board_name="jetson-agx-thor-baseboard",
+            drill_um=100,
+            extra_nets={
+                "PCIE_P": ("85Ohm-diff_PCIE", 100000),
+                "USB_P": ("90Ohm-diff_USB", 100000),
+            },
+        )
+        with mock.patch.object(rt, "use_no_swig", return_value=False), \
+             mock.patch.object(rt, "_pcbnew", return_value=self._fake_pcbnew(nets_j)), \
+             mock.patch.object(rt, "prepare", side_effect=make_prepare(dsn_j)), \
+             mock.patch("sys.stdout", new_callable=io.StringIO):
+            with self.assertRaises(ValueError) as ctx:
+                corpus.check_large_classes(check_rules=True, root=root_j)
+        msg = str(ctx.exception)
+        self.assertIn("covers 1 non-USB nets and 1 excluded USB nets", msg)
+        self.assertIn("drill 100 um is below the project minimum 150 um", msg)
+
+    def test_main_dispatches_large_check_subcommands(self):
+        from unittest import mock
+        import io
+
+        with mock.patch.object(corpus, "check_large_classes") as check:
+            self.assertEqual(corpus.main(["check-large-classes"]), 0)
+            check.assert_called_once_with(check_rules=False)
+        with mock.patch.object(corpus, "check_large_classes") as check:
+            self.assertEqual(corpus.main(["check-large-rules"]), 0)
+            check.assert_called_once_with(check_rules=True)
+        with mock.patch.object(corpus, "check_large_classes", side_effect=ValueError("blocked")), \
+             mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(corpus.main(["check-large-rules"]), 1)
+        self.assertIn("corpus: blocked", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

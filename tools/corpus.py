@@ -317,17 +317,26 @@ def jetson_scope(assignments):
     return candidates - excluded, excluded
 
 
-def check_large_classes(check_rules=False):
+_KICAD_10_0_9 = re.compile(r"^10\.0\.9(?:\D|$)")
+
+
+def _is_kicad_10_0_9(version):
+    return bool(_KICAD_10_0_9.match(str(version)))
+
+
+def check_large_classes(check_rules=False, root=None):
     """Compare the pinned projects with the inputs that prepare() makes. Do not route."""
     import shutil
     import tempfile
     import kicad_roundtrip as rt
+    if rt.use_no_swig():
+        raise ValueError("use KiCad 10.0.9 with pcbnew")
     try:
-        import pcbnew
+        pcbnew = rt._pcbnew()
     except ImportError as exc:
         raise ValueError(f"cannot load pcbnew: {exc}") from exc
 
-    if pcbnew.GetBuildVersion() != "10.0.9" or rt.use_no_swig():
+    if not _is_kicad_10_0_9(pcbnew.GetBuildVersion()):
         raise ValueError("use KiCad 10.0.9 with pcbnew")
 
     def assignments(path):
@@ -335,7 +344,7 @@ def check_large_classes(check_rules=False):
         return {net.GetNetname(): (net.GetNetClassName(), net.GetNetClassSlow().GetClearance())
                 for net in board.GetNetsByNetcode().values() if net.GetNetname()}
 
-    root = Path(HERE).resolve().parent / "bench/corpus/large"
+    root = Path(root) if root is not None else Path(HERE).resolve().parent / "bench/corpus/large"
     files = find_boards(root)
     check_large_sources(root, files)
     sources = json.loads((root / "large-sources.json").read_text(encoding="utf-8"))
