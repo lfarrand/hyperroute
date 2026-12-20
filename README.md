@@ -228,7 +228,14 @@ hyperroute --input board.dsn --output profile.ses --threads 4 --profile-searches
 
 Use `--autoroute` for the built-in sequence or edit the saved plan. For example,
 set `clearance_scale` to `1.5` in a route stage's `params` to try more space.
+Pair routing and length matching are off by default. For native pair routing, skew
+tuning, length matching or teardrops, add `--pcb-in board.kicad_pcb --pcb-out routed.kicad_pcb`.
+Use the same board without tracks or vias for both inputs. See the saved plan
+instructions in docs/USER_GUIDE.md for stage order and limits.
 Review skipped stages, rollbacks and the final verdict in `stages.json`.
+For a chain, star or tee, add `pin_constraints` to the pipeline plan.
+Check `pin_audits` in the plan report for stub lengths, estimated delays and violations.
+See the pin order example in docs/USER_GUIDE.md.
 An internal clean verdict can still show `original_kicad_drc` as `unchecked`.
 
 | Goal | What to try and what to check |
@@ -327,6 +334,13 @@ hyperroute --pcb-in bank.kicad_pcb --net-bounds limits.json --audit-json audit.j
 hyperroute --pcb-in routed.kicad_pcb --repair-hygiene --add-teardrops --pcb-out cleaned.kicad_pcb --audit-json cleaned.json
 ```
 
+Set `PowerDissipation` on a footprint to specify operating loss. Use a non-negative
+decimal value with `W`, `mW`, `µW` or `uW`. The alias `FYTA_POWER` also accepts plain
+watts. For example, `500 mW` selects 0.5 W and `0 W` overrides a positive estimate.
+Use `--infer-currents` to inspect `operating_power`. The placement loop uses a caller
+override first, then the footprint, then the larger positive rating or inferred maximum.
+It excludes DNP device heat and keeps the copper.
+
 Treat inferred currents as estimates. `--part-data` reads a local cache produced by
 `tools/part_data_fetch.py`. Use the fetcher's `--offline` mode for cached data only
 and review missing matches. For the third command, save this example as `limits.json`
@@ -377,9 +391,13 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
 | `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
-| `--report-html FILE` | | Write a self-contained single-file HTML5 audit report (dark/light styling, zero external fetches or JS, strictly escaped) to `FILE` (implies `--audit-board`; never aliases another input or output file). |
+| `--report-html FILE` | | Write a self-contained HTML audit report (implies `--audit-board`) or the current and temperature maps for `--dc-cases`. Use a separate output file. |
+| `--dc-cases FILE` | off | Simulate named DC loads on `--pcb-in` without routing. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for the input format, assumptions and exit codes. |
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--repair-hygiene` | off | Apply safe deterministic hygiene repairs (orphan stub and dangling via pruning) gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
+| `--return-via-mm N` | 2.5 | Set the advisory return distance in mm (0 < N <= 1000). This option starts the board audit. It does not change the via-only check or the routing score. |
+| `--max-drill-aspect N` | 8 | Report larger ratios of depth to finished diameter. This is an assumed limit. |
+| `--min-inside-radius-mm N` | 0.25 | Report smaller inside radii on the outline, cut-outs and slots. This is an assumed limit. |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
 | `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
 | `--pour-layer-cost` | off | Set the track cost multiplier to 3 on inner layers with at least 80% pour cover. Manual `--layer-cost` values take priority. With `--report`, a change in cost can cause a second route to measure the effect. |
@@ -475,6 +493,9 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--time-matching` | off | With `--match-lengths`: match end-to-end propagation delay in picoseconds instead of physical length, distinguishing outer microstrip vs inner stripline from the board stackup, plus via-barrel delay and per-pad `die_length`/`die_delay`. |
 | `--length-group SPEC` | auto + profiles | With `--match-lengths`: define a matching group (repeatable): `auto` (DDR2–DDR5 / LPDDR4/5 byte lanes, clock pairs, and addr/cmd), `profiles` (KiCad 10 `.kicad_pro` tuning profiles), `NAME:PAT1,PAT2[;tol=Nmm\|Nps][;target=Nmm\|Nps][;pair=P]`, or `@FILE.json`. |
 | `--length-report FILE` | | With `--match-lengths`: write the structured versioned JSON length/delay matching report to `FILE` (never aliasing the input or output file). |
+| `--cross-format-report FILE` | | Run headless cross-format inspection, routing, verification, and lossless `.ses` round-trip checks on `--input` (`.kicad_pcb`, `.dsn`, `.PcbDoc`, `.PrjPcb`, `.brd`, or `.gbrjob`). Write the JSON report to `FILE` or `-` for stdout. See `docs/CROSS_FORMAT.md` in the repository. |
+| `--input-supplement FILE` | | With `--cross-format-report`: attach a declared Gerber JSON design supplement or Allegro Extracta tabular report. The tool checks pinned SHA-256 digests and rejects stale files. |
+| `--truth-manifest FILE` | | With `--cross-format-report`: compare canonical extracted facts against an independent expected-truth JSON manifest at source resolution. |
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
 | `-h`, `--help` | | Print the options and exit. |
@@ -487,6 +508,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
 | `1` | An input or run-time error stopped the command. Only `--report` is written on failure. It lists any outputs already completed. |
 | `64` | The command line is incorrect. |
+| `4` | The DC simulation failed. Check the board, case file and solver message. |
 
 With `--reuse-layout`, a placement error writes a delta and leaves the output board unchanged.
 

@@ -190,6 +190,53 @@ TEST_CASE("cli: native operations reject net bounds before opening outputs", "[c
     CHECK(read_file(input) == native_board);
 }
 
+TEST_CASE("cli: named DC simulations give identical JSON and HTML across thread counts", "[dc-cases][cli]") {
+    TempDir d;
+    const auto pcb = d.file("bank.kicad_pcb", native_board);
+    const auto cases = d.file("cases.json", R"({"schema_version":1,"cases":[
+        {"name":"A<&>","net":"DP_P","reference":{"ref":"U1","pin":"1"},"power_w":{"U1":0.001},
+         "terminals":[{"ref":"U2","pin":"1","current_a":-0.1}]}]})");
+    auto run = [&](const std::string& threads, const std::string& html) {
+        return cli({"--pcb-in", pcb, "--dc-cases", cases, "--threads", threads, "--report-html", html});
+    };
+    const auto one = run("1", d.at("one.html"));
+    INFO(one.err);
+    REQUIRE(one.code == kExitOk);
+    const auto many = run("8", d.at("many.html"));
+    REQUIRE(many.code == kExitOk);
+    CHECK(one.out == many.out);
+    const auto html = read_file(d.at("one.html"));
+    CHECK(html == read_file(d.at("many.html")));
+    CHECK_THAT(html, ContainsSubstring("A&lt;&amp;&gt;"));
+    CHECK_THAT(html, ContainsSubstring("F.Cu current"));
+    CHECK_THAT(html, ContainsSubstring("B.Cu temperature"));
+    CHECK_THAT(html, ContainsSubstring("<path fill="));
+    CHECK_THAT(html, ContainsSubstring("simulation, not validated against a measurement"));
+    CHECK_THAT(one.out, ContainsSubstring("\"copper_source\":\"default_fallback\""));
+    CHECK_THAT(one.out, ContainsSubstring("\"a_mm\":3.7"));
+    CHECK_THAT(one.out, ContainsSubstring("\"a_mm\":7"));
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--report", d.at("out.json")}).code == kExitOk);
+    CHECK(read_file(d.at("out.json")) == one.out);
+    CHECK(run("1", cases).code == kExitUsage);
+    CHECK(run("1", pcb).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--pcb-out", d.at("new.kicad_pcb")}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--report", d.at("a"), "--report-html", d.at("a")}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--dc-cases", cases, "--pcb-in", pcb}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases}).code == kExitUsage);
+    CHECK(cli({"--dc-cases"}).code == kExitUsage);
+
+    const auto disconnected = d.file("open.json", R"({"schema_version":1,"cases":[
+        {"name":"open","net":"D1","reference":{"ref":"U1","pin":"3"},
+         "terminals":[{"ref":"U2","pin":"4","current_a":0}]}]})");
+    const auto prior = d.file("prior.json", "previous");
+    const auto fail = cli({"--dc-cases", disconnected, "--pcb-in", pcb, "--report", prior});
+    CHECK(fail.code == kExitSimulationFailed);
+    CHECK_THAT(fail.err, ContainsSubstring("case open"));
+    CHECK_THAT(fail.err, ContainsSubstring("U2-4"));
+    CHECK_THAT(fail.err, ContainsSubstring("U1-3"));
+    CHECK(read_file(prior) == "previous");
+}
+
 TEST_CASE("cli: native commands reject ambiguous paths before writing", "[cli][item91]") {
     TempDir d;
     struct ScopedDirectory {
@@ -1943,6 +1990,379 @@ TEST_CASE("cli: item 49 --place, --floorplan, --place-rounds, --place-report", "
     CHECK(cli({"--pcb-in", d.at("missing.kicad_pcb"), "--place", "missing"}).code == kExitError);
 }
 
+TEST_CASE("cli: a saved native plan cannot fall through to a different operation", "[cli][plan_contract]") {
+    TempDir d;
+    const auto plan = d.file("plan.json", R"({"schema_version":1,"stages":[{"stage":"length_match"}]})");
+    const auto copy = d.file("copy.json", "original");
+    const auto missing = d.at("missing.json");
+    CHECK(cli({"--plan", missing, "--save-plan", copy}).code == kExitError);
+    CHECK(cli({"--plan", d.file("bad.json", "{"), "--save-plan", copy}).code == kExitUsage);
+    CHECK(cli({"--plan", plan}).code == kExitUsage);
+    CHECK(cli({"--plan", missing, "--plan", plan, "--save-plan", copy}).code == kExitUsage);
+    CHECK(read_file(copy) == "original");
+    for (const auto& args : std::vector<std::vector<std::string>>{
+             {"--plan", plan, "--match-lengths", d.at("absent.kicad_pcb")},
+             {"--inspect-diff-pair", "DATA", "--input", d.at("absent.kicad_pcb"), "--plan", plan},
+             {"--place", "missing", "--plan", plan},
+             {"--plan", plan, "--floorplan", d.at("absent.json")}}) {
+        const auto result = cli(args);
+        CHECK(result.code == kExitUsage);
+        CHECK_THAT(result.err, ContainsSubstring("--plan"));
+    }
+    REQUIRE(cli({"--plan", plan, "--save-plan", copy}).code == kExitOk);
+    CHECK_THAT(read_file(copy), ContainsSubstring("length_match"));
+}
+
+TEST_CASE("cli: a saved native plan checks both inputs before any stage", "[cli][plan_contract]") {
+    TempDir d;
+    const auto plan = d.file("plan.json", R"({
+        "schema_version":1, "fail_fast":true, "stages":[
+            {"stage":"verify","id":"start"},
+            {"stage":"length_match","id":"match","rollback_on_regression":false,
+             "params":{"groups":[{"name":"bus","net_patterns":["MISSING"]}]}},
+            {"stage":"verify","id":"finish"}]})");
+    const std::string prefix = R"((kicad_pcb (version 20260101) (generator "test")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal)) (net 1 "DATA"))";
+    krtest::BoardSpec spec;
+    spec.nets = {{"DATA", {}}};
+    std::string copper;
+    bool bare = false;
+    SECTION("Unsupported DSN arc") { spec.wiring = "(arc (layer F.Cu))"; }
+    SECTION("PCB track") {
+        copper = R"((segment (start 1 1) (end 2 1) (width 0.25) (layer "F.Cu") (net 1)))";
+    }
+    SECTION("PCB via") {
+        copper = R"((via (at 1 1) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)))";
+    }
+    SECTION("PCB arc") {
+        copper = R"((arc (start 1 1) (mid 2 2) (end 3 1) (width 0.25) (layer "F.Cu") (net 1)))";
+    }
+    SECTION("DSN track") { spec.wiring = "(wire (path F.Cu 250 1000 1000 2000 1000) (net DATA))"; }
+    SECTION("DSN via") { spec.wiring = R"((via "Via[0-1]_600:300_um" 1000 1000 (net DATA)))"; }
+    SECTION("The middle stage fails on a bare board") { bare = true; }
+    const auto pcb = d.file("in.kicad_pcb", prefix + copper + ")");
+    const auto dsn = d.file("in.dsn", krtest::make_dsn(spec));
+    const auto ses = d.file("out.ses", "old session");
+    const auto board = d.file("out.kicad_pcb", "old board");
+    const auto report = d.file("report.json", "old report");
+    const auto copy = d.file("copy.json", "old plan");
+    const auto result = cli({"--input", dsn, "--output", ses, "--pcb-in", pcb, "--pcb-out", board,
+                             "--plan", plan, "--plan-report", report, "--save-plan", copy});
+    INFO(result.err);
+    CHECK(read_file(pcb) == prefix + copper + ")");
+    CHECK(read_file(dsn) == krtest::make_dsn(spec));
+    if (!bare) {
+        if (spec.wiring.starts_with("(arc")) {
+            CHECK(result.code == kExitError);
+            CHECK_THAT(result.err, ContainsSubstring("input.geometry: arc: Unsupported wiring record"));
+            CHECK(result.err.find("No members") == std::string::npos);
+        } else {
+            CHECK(result.code == kExitUsage);
+            CHECK_THAT(result.err, ContainsSubstring("without tracks, arcs or vias"));
+        }
+        CHECK(read_file(ses) == "old session");
+        CHECK(read_file(board) == "old board");
+        CHECK(read_file(report) == "old report");
+        CHECK(read_file(copy) == "old plan");
+    } else {
+        CHECK(result.code == kExitPartial);
+        CHECK_THAT(result.err, ContainsSubstring("No members in group bus"));
+        CHECK(read_file(board) == read_file(pcb));
+        CHECK_THAT(read_file(ses), StartsWith("(session "));
+        CHECK(read_file(ses).find("(wire ") == std::string::npos);
+        CHECK(read_file(ses).find("(via ") == std::string::npos);
+        const auto json = read_file(report);
+        CHECK_THAT(json, ContainsSubstring(R"("verdict": "incomplete")"));
+        CHECK_THAT(json, ContainsSubstring(R"("stages_rolled_back": 1)"));
+        CHECK_THAT(json, ContainsSubstring(R"("stages_skipped": 1)"));
+        CHECK_THAT(json, ContainsSubstring("No members in group bus"));
+    }
+}
+
+TEST_CASE("cli: item 174 runs native stages from a saved plan with deterministic replay and rollback",
+          "[cli][plan][plan_contract]") {
+    TempDir d;
+    const std::string pcb_text = R"pcb((kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general (thickness 1.6) (legacy_teardrops no))
+	(paper "A4")
+	(layers
+		(0 "F.Cu" signal)
+		(4 "In1.Cu" power "GND")
+		(6 "In2.Cu" power "GND2")
+		(2 "B.Cu" signal)
+		(25 "Edge.Cuts" user)
+		(11 "F.SilkS" user "F.Silkscreen")
+		(9 "F.Mask" user)
+		(10 "B.Mask" user)
+	)
+	(setup
+		(stackup
+			(layer "F.Cu" (type "copper") (thickness 0.035))
+			(layer "dielectric 1" (type "prepreg") (material "FR4") (thickness 0.2) (epsilon_r 4.3))
+			(layer "In1.Cu" (type "copper") (thickness 0.035))
+			(layer "dielectric 2" (type "core") (material "FR4") (thickness 1.06) (epsilon_r 4.3))
+			(layer "In2.Cu" (type "copper") (thickness 0.035))
+			(layer "dielectric 3" (type "prepreg") (material "FR4") (thickness 0.2) (epsilon_r 4.3))
+			(layer "B.Cu" (type "copper") (thickness 0.035))
+		)
+		(pad_to_mask_clearance 0)
+	)
+	(net 0 "")
+	(net 1 "USB_P")
+	(net 2 "USB_N")
+	(net 3 "BUS0")
+	(net 4 "BUS1")
+	(net 5 "SIG")
+	(net 6 "GND")
+	(gr_rect (start 0 0) (end 44 30) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts") (uuid "00000000-0000-4000-8000-000000000001"))
+	(zone (net 6) (net_name "GND") (layer "In1.Cu") (uuid "00000000-0000-4000-8000-000000000901")
+		(hatch edge 0.5)
+		(connect_pads (clearance 0.2))
+		(min_thickness 0.2)
+		(fill yes (thermal_gap 0.2) (thermal_bridge_width 0.2))
+		(polygon (pts (xy 0.5 0.5) (xy 43.5 0.5) (xy 43.5 21.0) (xy 0.5 21.0)))
+		(filled_polygon (layer "In1.Cu") (pts (xy 0.5 0.5) (xy 43.5 0.5) (xy 43.5 21.0) (xy 0.5 21.0)))
+	)
+	(footprint "Test:USB_SRC"
+		(layer "F.Cu") (at 5 0)
+		(property "Reference" "U1" (at 0 0 0) (layer "F.SilkS") (uuid "00000000-0000-4000-8000-000000000101"))
+		(pad "1" smd rect (at 0 6.0) (size 0.4 0.25) (layers "F.Cu" "F.Mask") (net 1 "USB_P") (uuid "00000000-0000-4000-8000-000000000102"))
+		(pad "2" smd rect (at 0.7 6.5) (size 0.4 0.25) (layers "F.Cu" "F.Mask") (net 2 "USB_N") (uuid "00000000-0000-4000-8000-000000000103"))
+	)
+	(footprint "Test:USB_DST"
+		(layer "F.Cu") (at 39 0)
+		(property "Reference" "J1" (at 0 0 0) (layer "F.SilkS") (uuid "00000000-0000-4000-8000-000000000201"))
+		(pad "1" smd rect (at 0 6.0) (size 0.4 0.25) (layers "F.Cu" "F.Mask") (net 1 "USB_P") (uuid "00000000-0000-4000-8000-000000000202"))
+		(pad "2" smd rect (at 0 6.5) (size 0.4 0.25) (layers "F.Cu" "F.Mask") (net 2 "USB_N") (uuid "00000000-0000-4000-8000-000000000203"))
+	)
+	(footprint "Test:BUS_SRC"
+		(layer "F.Cu") (at 5 0)
+		(property "Reference" "U2" (at 0 0 0) (layer "F.SilkS") (uuid "00000000-0000-4000-8000-000000000301"))
+		(pad "1" smd rect (at 0 14.0) (size 0.6 0.4) (layers "F.Cu" "F.Mask") (net 3 "BUS0") (uuid "00000000-0000-4000-8000-000000000302"))
+		(pad "2" smd rect (at 3.0 18.5) (size 0.6 0.4) (layers "F.Cu" "F.Mask") (net 4 "BUS1") (uuid "00000000-0000-4000-8000-000000000303"))
+	)
+	(footprint "Test:BUS_DST"
+		(layer "F.Cu") (at 39 0)
+		(property "Reference" "J2" (at 0 0 0) (layer "F.SilkS") (uuid "00000000-0000-4000-8000-000000000401"))
+		(pad "1" smd rect (at 0 14.0) (size 0.6 0.4) (layers "F.Cu" "F.Mask") (net 3 "BUS0") (uuid "00000000-0000-4000-8000-000000000402"))
+		(pad "2" smd rect (at -3.0 18.5) (size 0.6 0.4) (layers "F.Cu" "F.Mask") (net 4 "BUS1") (uuid "00000000-0000-4000-8000-000000000403"))
+	)
+	(footprint "Test:SIG_SRC"
+		(layer "F.Cu") (at 5 24)
+		(property "Reference" "U3" (at 0 0 0) (layer "F.SilkS") (uuid "00000000-0000-4000-8000-000000000501"))
+		(pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.8) (layers "*.Cu" "*.Mask") (net 5 "SIG") (uuid "00000000-0000-4000-8000-000000000502"))
+	)
+	(footprint "Test:SIG_DST"
+		(layer "F.Cu") (at 39 24)
+		(property "Reference" "J3" (at 0 0 0) (layer "F.SilkS") (uuid "00000000-0000-4000-8000-000000000601"))
+		(pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.8) (layers "*.Cu" "*.Mask") (net 5 "SIG") (uuid "00000000-0000-4000-8000-000000000602"))
+	)
+)
+)pcb";
+
+    const std::string pro_text = R"json({
+  "board": {"design_settings": {"rules": {
+    "min_clearance": 0.2, "min_track_width": 0.15, "min_via_diameter": 0.5,
+    "min_via_annular_width": 0.1, "min_through_hole_diameter": 0.25,
+    "min_copper_edge_clearance": 0.3, "min_hole_clearance": 0.25, "min_hole_to_hole": 0.25
+  }}},
+  "net_settings": {"classes": [{
+    "name": "Default", "clearance": 0.2, "track_width": 0.2,
+    "via_diameter": 0.6, "via_drill": 0.3, "diff_pair_width": 0.25, "diff_pair_gap": 0.25
+  }]}
+})json";
+
+    const std::string dsn_text = R"dsn((pcb "board.dsn"
+  (parser (string_quote ") (space_in_quoted_tokens on))
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal) (property (index 0)))
+    (layer GND (type power) (property (index 1)))
+    (layer GND2 (type power) (property (index 2)))
+    (layer B.Cu (type signal) (property (index 3)))
+    (boundary (path pcb 0 44000 -30000 0 -30000 0 0 44000 0 44000 -30000))
+    (plane GND (polygon GND 0 500 -500 43500 -500 43500 -21000 500 -21000 500 -500))
+    (via "Via[0-3]_600:300_um")
+    (rule (width 200) (clearance 200) (clearance 50 (type smd_smd)))
+  )
+  (placement
+    (component Test:USB_SRC (place U1 5000 0 front 0))
+    (component Test:USB_DST (place J1 39000 0 front 0))
+    (component Test:BUS_SRC (place U2 5000 0 front 0))
+    (component Test:BUS_DST (place J2 39000 0 front 0))
+    (component Test:SIG_SRC (place U3 5000 -24000 front 0) (place J3 39000 -24000 front 0))
+  )
+  (library
+    (image Test:USB_SRC
+      (pin Rect[T]Pad_400x250_um 1 0 -6000)
+      (pin Rect[T]Pad_400x250_um 2 700 -6500))
+    (image Test:USB_DST
+      (pin Rect[T]Pad_400x250_um 1 0 -6000)
+      (pin Rect[T]Pad_400x250_um 2 0 -6500))
+    (image Test:BUS_SRC
+      (pin Rect[T]Pad_600x400_um 1 0 -14000)
+      (pin Rect[T]Pad_600x400_um 2 3000 -18500))
+    (image Test:BUS_DST
+      (pin Rect[T]Pad_600x400_um 1 0 -14000)
+      (pin Rect[T]Pad_600x400_um 2 -3000 -18500))
+    (image Test:SIG_SRC (pin Round[A]Pad_1400_um 1 0 0))
+    (padstack Round[A]Pad_1400_um
+      (shape (circle F.Cu 1400)) (shape (circle GND 1400))
+      (shape (circle GND2 1400)) (shape (circle B.Cu 1400)) (attach off))
+    (padstack Rect[T]Pad_400x250_um (shape (rect F.Cu -200 -125 200 125)) (attach off))
+    (padstack Rect[T]Pad_600x400_um (shape (rect F.Cu -300 -200 300 200)) (attach off))
+    (padstack "Via[0-3]_600:300_um"
+      (shape (circle F.Cu 600)) (shape (circle GND 600))
+      (shape (circle GND2 600)) (shape (circle B.Cu 600)) (attach off))
+  )
+  (network
+    (net USB_P (pins U1-1 J1-1))
+    (net USB_N (pins U1-2 J1-2))
+    (net BUS0 (pins U2-1 J2-1))
+    (net BUS1 (pins U2-2 J2-2))
+    (net SIG (pins U3-1 J3-1))
+    (net GND)
+    (class kicad_default BUS0 BUS1 GND SIG USB_N USB_P
+      (circuit (use_via "Via[0-3]_600:300_um"))
+      (rule (width 200) (clearance 200)))
+  )
+  (wiring)
+)
+)dsn";
+
+    const std::string pcb_in = d.file("board.kicad_pcb", pcb_text);
+    d.file("board.kicad_pro", pro_text);
+    const std::string dsn_in = d.file("board.dsn", dsn_text);
+
+    const std::string full_plan = d.file("full.plan.json", R"json({
+  "schema_version": 1,
+  "fail_fast": true,
+  "stages": [
+    {"id": "esc", "stage": "escape", "enabled": true, "params": {"escape_lanes": true}},
+    {"id": "dp", "stage": "diff_pairs", "enabled": true, "params": {"mode": "joint", "skew_budget_mm": 0.15}},
+    {"id": "rt", "stage": "route", "enabled": true},
+    {"id": "lm", "stage": "length_match", "enabled": true,
+     "params": {"groups": [{"name": "bus", "net_patterns": ["BUS*"], "tolerance_mm": 0.2}]}},
+    {"id": "cl", "stage": "cleanup_hygiene", "enabled": true,
+     "params": {"cleanup": true, "via_reduce": true, "teardrops": true}},
+    {"id": "vf", "stage": "verify", "enabled": true}
+  ]
+})json");
+
+    fs::create_directories(d.path / "t1");
+    fs::create_directories(d.path / "t4");
+    const std::string ses1 = (d.path / "t1" / "routed.ses").string();
+    const std::string pcb1 = (d.path / "t1" / "routed.kicad_pcb").string();
+    const std::string rep1 = (d.path / "t1" / "report.json").string();
+    const std::string ses4 = (d.path / "t4" / "routed.ses").string();
+    const std::string pcb4 = (d.path / "t4" / "routed.kicad_pcb").string();
+    const std::string rep4 = (d.path / "t4" / "report.json").string();
+
+    const Run r1 = cli({"--input", dsn_in, "--output", ses1, "--pcb-in", pcb_in, "--pcb-out", pcb1,
+                        "--plan", full_plan, "--plan-report", rep1, "--threads", "1"});
+    INFO(r1.out);
+    INFO(r1.err);
+    REQUIRE(r1.code == kExitOk);
+    const Run r4 = cli({"--input", dsn_in, "--output", ses4, "--pcb-in", pcb_in, "--pcb-out", pcb4,
+                        "--plan", full_plan, "--plan-report", rep4, "--threads", "4"});
+    INFO(r4.out);
+    INFO(r4.err);
+    REQUIRE(r4.code == kExitOk);
+
+    // Replay across thread counts produces identical session and PCB copper.
+    const std::string ses1_bytes = read_file(ses1);
+    const std::string pcb1_bytes = read_file(pcb1);
+    CHECK(ses1_bytes == read_file(ses4));
+    CHECK(pcb1_bytes == read_file(pcb4));
+
+    // Report records every native stage cleanly.
+    const std::string rep1_json = read_file(rep1);
+    CHECK_THAT(rep1_json, ContainsSubstring(R"("verdict": "complete-clean")"));
+    CHECK_THAT(rep1_json, ContainsSubstring(R"("stages_rolled_back": 0)"));
+    CHECK_THAT(rep1_json, ContainsSubstring("escape_lanes=on"));
+    CHECK_THAT(rep1_json, ContainsSubstring("USB tuned"));
+    CHECK_THAT(rep1_json, ContainsSubstring("bus meanders=1"));
+    CHECK_THAT(rep1_json, ContainsSubstring("via reduction ran in the route stage"));
+    CHECK_THAT(rep1_json, ContainsSubstring("teardrops=2"));
+
+    // Native PCB holds tuned pair metadata, length-match metadata, and teardrops.
+    CHECK_THAT(pcb1_bytes, ContainsSubstring("hyperroute.tuned_skew_spans"));
+    CHECK_THAT(pcb1_bytes, ContainsSubstring("hyperroute.length_matched_nets"));
+    CHECK_THAT(pcb1_bytes, ContainsSubstring("(teardrops "));
+
+    // Session copper connects every net with zero verifier violations.
+    {
+        Board check_board = read_dsn(dsn_text);
+        const InitialSessionStats stats = apply_initial_session(check_board, read_ses(ses1_bytes));
+        CHECK(stats.wires_invalid == 0);
+        CHECK(stats.vias_invalid == 0);
+        RouteResult empty_res;
+        empty_res.nets.resize(check_board.nets.size());
+        for (int ni = 0; ni < static_cast<int>(check_board.nets.size()); ++ni) {
+            if (check_board.nets[ni].pads.size() < 2) continue;
+            CHECK(krtest::copper_connected(check_board, empty_res, ni, /*existing=*/true));
+        }
+        CHECK(verify_routes(check_board, empty_res, RouterOptions{}).empty());
+    }
+
+    // A failed middle stage rolls back atomically, preserves earlier accepted copper, and skips later stages.
+    const std::string fail_mid_plan = d.file("fail_mid.plan.json", R"json({
+  "schema_version": 1,
+  "fail_fast": true,
+  "stages": [
+    {"id": "dp", "stage": "diff_pairs", "enabled": true,
+     "params": {"mode": "lead_and_follow", "skew_budget_mm": 0.15}},
+    {"id": "rt", "stage": "route", "enabled": true},
+    {"id": "lm", "stage": "length_match", "enabled": true,
+     "params": {"groups": [{"name": "missing", "net_patterns": ["NO_SUCH_NET"], "tolerance_mm": 0.2}]}},
+    {"id": "cl", "stage": "cleanup_hygiene", "enabled": true, "params": {"cleanup": true, "teardrops": true}},
+    {"id": "vf", "stage": "verify", "enabled": true}
+  ]
+})json");
+    const std::string fses = d.at("fail.ses");
+    const std::string fpcb = d.at("fail.kicad_pcb");
+    const std::string frep = d.at("fail.report.json");
+    const Run rfail = cli({"--input", dsn_in, "--output", fses, "--pcb-in", pcb_in, "--pcb-out", fpcb,
+                           "--plan", fail_mid_plan, "--plan-report", frep, "--threads", "1"});
+    INFO(rfail.err);
+    CHECK(rfail.code == kExitPartial);
+    const std::string frep_json = read_file(frep);
+    CHECK_THAT(frep_json, ContainsSubstring(R"("verdict": "incomplete")"));
+    CHECK_THAT(frep_json, ContainsSubstring(R"("stages_rolled_back": 1)"));
+    CHECK_THAT(frep_json, ContainsSubstring(R"("stages_skipped": 2)"));
+    CHECK_THAT(frep_json, ContainsSubstring("lead_and_follow, pairs=1/1, USB tuned"));
+    const std::string fpcb_bytes = read_file(fpcb);
+    CHECK_THAT(fpcb_bytes, ContainsSubstring("hyperroute.tuned_skew_spans"));
+    CHECK(fpcb_bytes.find("hyperroute.length_matched_nets") == std::string::npos);
+    CHECK(fpcb_bytes.find("(teardrops ") == std::string::npos);
+    {
+        Board check_board = read_dsn(dsn_text);
+        const InitialSessionStats stats = apply_initial_session(check_board, read_ses_file(fses));
+        CHECK(stats.wires_invalid == 0);
+        RouteResult empty_res;
+        empty_res.nets.resize(check_board.nets.size());
+        for (int ni = 0; ni < static_cast<int>(check_board.nets.size()); ++ni) {
+            if (check_board.nets[ni].pads.size() < 2) continue;
+            CHECK(krtest::copper_connected(check_board, empty_res, ni, /*existing=*/true));
+        }
+        CHECK(verify_routes(check_board, empty_res, RouterOptions{}).empty());
+    }
+
+    // Incompatible CLI switches with a native plan fail before touching outputs.
+    const std::string guarded_ses = d.file("guarded.ses", "keep ses");
+    const std::string guarded_pcb = d.file("guarded.kicad_pcb", "keep pcb");
+    const Run rbad = cli({"--input", dsn_in, "--output", guarded_ses, "--pcb-in", pcb_in, "--pcb-out", guarded_pcb,
+                          "--plan", full_plan, "--auto-planes"});
+    CHECK(rbad.code == kExitUsage);
+    CHECK_THAT(rbad.err, ContainsSubstring("Native stages cannot use"));
+    CHECK(read_file(guarded_ses) == "keep ses");
+    CHECK(read_file(guarded_pcb) == "keep pcb");
+}
+
 TEST_CASE("cli: item 72 --autoroute, --plan, --save-plan, --plan-report", "[cli][plan]") {
     TempDir d;
     const std::string dsn = d.file("board.dsn", good_dsn());
@@ -2019,12 +2439,24 @@ TEST_CASE("cli: item 72 --autoroute, --plan, --save-plan, --plan-report", "[cli]
     CHECK(r_bad_save.code == kExitUsage);
     CHECK_THAT(r_bad_save.err, ContainsSubstring("stages[0].params.unknown_opt"));
 
-    // Unsupported enabled stage (diff_pairs without custom handler) fails cleanly before writing.
+    // Native stage without --pcb-in and --pcb-out fails cleanly before writing.
+    const std::string native_req_plan = d.file(
+        "native_req.plan.json",
+        R"({"schema_version": 1, "stages": [{"id": "dp", "stage": "diff_pairs", "enabled": true}]})");
+    Run r_native_req = cli({"--input", dsn, "--output", never_ses, "--plan", native_req_plan});
+    CHECK(r_native_req.code == kExitUsage);
+    CHECK_THAT(r_native_req.err, ContainsSubstring("--pcb-in"));
+    CHECK_THAT(r_native_req.err, ContainsSubstring("--pcb-out"));
+    CHECK_FALSE(fs::exists(never_ses));
+
+    // Unsupported enabled stage (zone refill without a backend) fails plan validation before writing.
     const std::string uncap_plan = d.file(
-        "uncap.plan.json", R"({"schema_version": 1, "stages": [{"id": "dp", "stage": "diff_pairs", "enabled": true}]})");
+        "uncap.plan.json",
+        R"({"schema_version": 1, "stages": [{"id": "vf", "stage": "verify", "enabled": true, "params": {"refill_zones": true}}]})");
     Run r_uncap = cli({"--input", dsn, "--output", never_ses, "--plan", uncap_plan});
     CHECK(r_uncap.code == kExitUsage);
     CHECK_THAT(r_uncap.err, ContainsSubstring("plan validation"));
+    CHECK_THAT(r_uncap.err, ContainsSubstring("refill_zones"));
     CHECK_FALSE(fs::exists(never_ses));
 
     // 7. Usage errors and alias guards.
@@ -2354,4 +2786,27 @@ TEST_CASE("cli: preflight accepts named nets and checks explicit stack order", "
     const auto bad = cli(args);
     REQUIRE(bad.code == kExitError);
     CHECK(check_json(bad.out).obj_val.at("code").str_val == "preflight.stack");
+}
+
+TEST_CASE("cli: report operating watts and refuse a conflicting alias", "[operating_power]") {
+    TempDir d;
+    const std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+        (footprint "Resistor" (layer "F.Cu") (at 1 1) (property "Reference" "R1")
+          (property "MPN" "A") (property "PowerDissipation" "500 mW") (property "FYTA_POWER" "0.5"))
+        (footprint "Resistor" (layer "F.Cu") (at 2 2) (property "Reference" "R2")
+          (property "MPN" "A") (property "PowerDissipation" "0 W"))))";
+    const auto input = d.file("power.kicad_pcb", pcb);
+    const auto r = cli({"--input", input, "--infer-currents"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("Power counts describe estimates"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("ref":"R1","source":"footprint","watts":0.5)"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("ref":"R2","source":"footprint","watts":0,)"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("text":"0.5","unit":"W","implicit_watts":true)"));
+    std::string bad = pcb;
+    bad.replace(bad.find("0.5"), 3, "0.4");
+    const auto failed = cli({"--input", d.file("bad.kicad_pcb", bad), "--infer-currents"});
+    CHECK(failed.code == kExitError);
+    CHECK_THAT(failed.err, ContainsSubstring("R1: conflicting PowerDissipation '500 mW' and FYTA_POWER '0.4'"));
 }
