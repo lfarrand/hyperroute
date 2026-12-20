@@ -19,6 +19,7 @@
 #include "existing.hpp"
 #include "native_plan.hpp"
 #include "kr/board_input.hpp"
+#include "kr/bus_guidance.hpp"
 #include "kr/cli.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/via_spans.hpp"
@@ -919,6 +920,18 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
             read_bool(v, kp, out.parallel_astar, errors);
         } else if (k == "global_route") {
             read_bool(v, kp, out.global_route, errors);
+        } else if (k == "bus_corridors") {
+            read_bool(v, kp, out.bus_corridors, errors);
+        } else if (k == "guide_layers") {
+            read_string_array(v, kp, out.guide_layers, errors);
+        } else if (k == "guide_mode") {
+            read_string(v, kp, out.guide_mode, errors);
+        } else if (k == "place_mode") {
+            read_string(v, kp, out.place_mode, errors);
+        } else if (k == "place_rounds") {
+            read_int(v, kp, out.place_rounds, errors);
+        } else if (k == "floorplan") {
+            read_string(v, kp, out.floorplan, errors);
         } else if (k == "portfolio") {
             read_int(v, kp, out.portfolio, errors);
         } else if (k == "threads") {
@@ -2047,6 +2060,14 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             stage_opt.wide_batch = p.wide_batch;
             stage_opt.parallel_astar = p.parallel_astar;
             stage_opt.global_route = p.global_route;
+            stage_opt.bus_corridors = p.bus_corridors;
+            stage_opt.guide_options.mode =
+                (p.guide_mode == "hard") ? GuideCorridorMode::Hard : GuideCorridorMode::Soft;
+            if (runner_opt.native != nullptr && !p.guide_layers.empty() && stage_opt.guide_polylines.empty()) {
+                GuideParseOptions gopt;
+                gopt.layers = p.guide_layers;
+                stage_opt.guide_polylines = parse_user_guide_polylines(runner_opt.native->pcb.raw_text, gopt);
+            }
             stage_opt.portfolio = p.portfolio;
             stage_opt.threads = runner_opt.threads_override.value_or(p.threads);
             stage_opt.max_iterations = p.max_iterations;
@@ -2481,6 +2502,26 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
             }
             case PlanStageKind::Route: {
                 const auto& p = std::get<RouteStageParams>(st.params);
+                if (p.guide_mode != "soft" && p.guide_mode != "hard") {
+                    push_err(errors, join_path(pp, "guide_mode"),
+                             "guide_mode must be 'soft' or 'hard' (got '" + p.guide_mode + "')");
+                }
+                for (std::size_t gi = 0; gi < p.guide_layers.size(); ++gi) {
+                    if (!is_user_guide_layer(p.guide_layers[gi])) {
+                        push_err(errors, index_path(join_path(pp, "guide_layers"), gi),
+                                 "guide_layers entry must be a KiCad User.* layer (e.g. User.Drawings, User.1)");
+                    }
+                }
+                if (p.place_mode != "off" && p.place_mode != "missing" && p.place_mode != "all") {
+                    push_err(errors, join_path(pp, "place_mode"),
+                             "place_mode must be 'off', 'missing', or 'all' (got '" + p.place_mode + "')");
+                }
+                if (p.place_rounds < 1 || p.place_rounds > 20) {
+                    push_err(errors, join_path(pp, "place_rounds"), "place_rounds must be in range [1, 20]");
+                }
+                if (!p.floorplan.empty() && p.place_mode == "off") {
+                    push_err(errors, join_path(pp, "floorplan"), "floorplan cannot be combined with place_mode='off'");
+                }
                 if (p.portfolio < 1 || p.portfolio > 16) {
                     push_err(errors, join_path(pp, "portfolio"), "portfolio must be in range [1, 16]");
                 }
@@ -2963,6 +3004,18 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             read_bool(ov, okp, rp.parallel_astar, res.errors);
                         } else if (ok == "global_route") {
                             read_bool(ov, okp, rp.global_route, res.errors);
+                        } else if (ok == "bus_corridors") {
+                            read_bool(ov, okp, rp.bus_corridors, res.errors);
+                        } else if (ok == "guide_layers") {
+                            read_trimmed_non_empty_array(ov, okp, rp.guide_layers, res.errors);
+                        } else if (ok == "guide_mode") {
+                            read_choice_str(ov, okp, {"soft", "hard"}, rp.guide_mode, res.errors);
+                        } else if (ok == "place_mode") {
+                            read_choice_str(ov, okp, {"off", "missing", "all"}, rp.place_mode, res.errors);
+                        } else if (ok == "place_rounds") {
+                            read_int(ov, okp, rp.place_rounds, res.errors);
+                        } else if (ok == "floorplan") {
+                            read_string(ov, okp, rp.floorplan, res.errors);
                         } else if (ok == "portfolio") {
                             read_int(ov, okp, rp.portfolio, res.errors);
                         } else if (ok == "threads") {
@@ -3391,6 +3444,16 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 os << "        \"wide_batch\": " << (p.wide_batch ? "true" : "false") << ",\n";
                 os << "        \"parallel_astar\": " << (p.parallel_astar ? "true" : "false") << ",\n";
                 os << "        \"global_route\": " << (p.global_route ? "true" : "false") << ",\n";
+                if (p.bus_corridors) os << "        \"bus_corridors\": true,\n";
+                if (!p.guide_layers.empty()) {
+                    os << "        \"guide_layers\": ";
+                    write_string_array(os, p.guide_layers);
+                    os << ",\n";
+                }
+                if (p.guide_mode != "soft") os << "        \"guide_mode\": " << json_escape(p.guide_mode) << ",\n";
+                if (p.place_mode != "off") os << "        \"place_mode\": " << json_escape(p.place_mode) << ",\n";
+                if (p.place_rounds != 4) os << "        \"place_rounds\": " << p.place_rounds << ",\n";
+                if (!p.floorplan.empty()) os << "        \"floorplan\": " << json_escape(p.floorplan) << ",\n";
                 os << "        \"portfolio\": " << p.portfolio << ",\n";
                 os << "        \"threads\": " << p.threads << ",\n";
                 os << "        \"max_iterations\": " << p.max_iterations << ",\n";
@@ -3645,6 +3708,14 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "        \"wide_batch\": " << (rp.wide_batch ? "true" : "false") << ",\n";
     os << "        \"parallel_astar\": " << (rp.parallel_astar ? "true" : "false") << ",\n";
     os << "        \"global_route\": " << (rp.global_route ? "true" : "false") << ",\n";
+    os << "        \"bus_corridors\": " << (rp.bus_corridors ? "true" : "false") << ",\n";
+    os << "        \"guide_layers\": ";
+    write_string_array(os, rp.guide_layers);
+    os << ",\n";
+    os << "        \"guide_mode\": " << json_escape(rp.guide_mode) << ",\n";
+    os << "        \"place_mode\": " << json_escape(rp.place_mode) << ",\n";
+    os << "        \"place_rounds\": " << rp.place_rounds << ",\n";
+    os << "        \"floorplan\": " << json_escape(rp.floorplan) << ",\n";
     os << "        \"portfolio\": " << rp.portfolio << ",\n";
     os << "        \"threads\": " << rp.threads << ",\n";
     os << "        \"max_iterations\": " << rp.max_iterations << ",\n";

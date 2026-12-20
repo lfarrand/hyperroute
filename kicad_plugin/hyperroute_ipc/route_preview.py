@@ -1103,6 +1103,64 @@ class RoutePreviewController:
         self.highlighted_drc = None
         self.apply_result = None
         self.last_block_reasons = []
+        self.viewport_zoom = 1.0
+        self.viewport_pan_mm = [0.0, 0.0]
+
+    def set_viewport(self, *, zoom=None, pan_mm=None):
+        """Update preview canvas zoom factor (clamped to [0.25, 16.0]) and pan offset (mm)."""
+        if zoom is not None:
+            z = float(zoom)
+            self.viewport_zoom = max(0.25, min(16.0, z))
+        if pan_mm is not None:
+            self.viewport_pan_mm = [float(pan_mm[0]), float(pan_mm[1])]
+        return {"zoom": self.viewport_zoom, "pan_mm": list(self.viewport_pan_mm)}
+
+    def reset_viewport(self):
+        self.viewport_zoom = 1.0
+        self.viewport_pan_mm = [0.0, 0.0]
+        return {"zoom": self.viewport_zoom, "pan_mm": list(self.viewport_pan_mm)}
+
+    def focus_selected_in_kicad(self):
+        """Focus the active pad group or DRC finding in the live KiCad editor when supported."""
+        if self.highlighted_pads:
+            pad = self.highlighted_pads[0]
+            target = None
+            if pad.get("x_mm") is not None and pad.get("y_mm") is not None:
+                x_mm, y_mm = float(pad["x_mm"]), float(pad["y_mm"])
+                target = {
+                    "layer": (pad.get("layers") or [None])[0],
+                    "center_mm": {"x_mm": x_mm, "y_mm": y_mm},
+                    "zoom_bbox_mm": {
+                        "x_min_mm": x_mm - 3.0,
+                        "y_min_mm": y_mm - 3.0,
+                        "x_max_mm": x_mm + 3.0,
+                        "y_max_mm": y_mm + 3.0,
+                    },
+                }
+            if callable(getattr(self.live, "focus_finding", None)):
+                return bool(self.live.focus_finding(pad, viewport_target=target))
+            if callable(getattr(self.live, "select_pad_by_uuid", None)) and pad.get("pad_uuid"):
+                return bool(self.live.select_pad_by_uuid(pad["pad_uuid"]))
+            if callable(getattr(self.live, "select_pad", None)) and pad.get("label"):
+                return bool(self.live.select_pad(pad["label"]))
+            return False
+        if self.highlighted_drc and self.highlighted_drc.get("location_mm"):
+            loc = self.highlighted_drc["location_mm"]
+            x_mm, y_mm = float(loc["x_mm"]), float(loc["y_mm"])
+            target = {
+                "layer": self.highlighted_drc.get("layer"),
+                "center_mm": {"x_mm": x_mm, "y_mm": y_mm},
+                "zoom_bbox_mm": {
+                    "x_min_mm": x_mm - 3.0,
+                    "y_min_mm": y_mm - 3.0,
+                    "x_max_mm": x_mm + 3.0,
+                    "y_max_mm": y_mm + 3.0,
+                },
+            }
+            if callable(getattr(self.live, "pan_and_zoom", None)):
+                res = self.live.pan_and_zoom(target)
+                return bool(res.get("supported"))
+        return False
 
     def select_pad_group(self, index):
         """Select row `index` in changed_pad_groups; highlights its exact affected pads."""
@@ -1194,12 +1252,17 @@ class RoutePreviewController:
         return dict(finding)
 
     def canvas_scene(self):
-        return compute_canvas_scene(
+        scene = compute_canvas_scene(
             self.preview,
             selected_net=self.selected_net,
             highlighted_pads=self.highlighted_pads,
             highlighted_drc=self.highlighted_drc,
         )
+        scene["viewport"] = {
+            "zoom": self.viewport_zoom,
+            "pan_mm": list(self.viewport_pan_mm),
+        }
+        return scene
 
     def render_svg(self, width=800, height=600):
         return render_overlay_svg(
@@ -1763,3 +1826,403 @@ def prepare_preview_via_bridge(
         raise RuntimeError("Preview bridge did not write %s" % artifacts_json)
     with open(artifacts_json, encoding="utf-8") as f:
         return json.load(f)
+
+
+# ---------------------------------------------------------------------------
+# Multi-Candidate Route-Preview Comparison (Plan item 92)
+# ---------------------------------------------------------------------------
+
+CANDIDATE_COLUMNS = ("Candidate", "New DRC", "Opens", "Vias", "Length (mm)", "Ready")
+
+
+class MultiCandidatePreviewController:
+    """Compare multiple route candidates side-by-side before applying one in a single undo step."""
+
+    def __init__(self, candidates):
+        if not candidates:
+            raise ValueError("MultiCandidatePreviewController requires at least one candidate")
+        self.candidates = []
+        for idx, entry in enumerate(candidates):
+            if isinstance(entry, dict):
+                label = str(entry.get("label") or ("Candidate %d" % (idx + 1)))
+                ctrl = entry["controller"]
+            else:
+                label = "Candidate %d" % (idx + 1)
+                ctrl = entry
+            self.candidates.append({"label": label, "controller": ctrl})
+        self.active_index = 0
+        self.status = "open"
+        self.apply_result = None
+
+    @property
+    def active_label(self):
+        return self.candidates[self.active_index]["label"]
+
+    @property
+    def active_controller(self):
+        return self.candidates[self.active_index]["controller"]
+
+    @property
+    def preview(self):
+        return self.active_controller.preview
+
+    @property
+    def action(self):
+        return self.active_controller.action
+
+    @property
+    def action_label(self):
+        return "%s [%s]" % (self.active_controller.action_label, self.active_label)
+
+    @property
+    def candidate_labels(self):
+        return [c["label"] for c in self.candidates]
+
+    def _candidate_metrics(self, entry):
+        prev = entry["controller"].preview
+        cu = prev["copper"]["totals"]
+        conn = prev["connectivity"]
+        drc = prev["drc"]["counts"]
+        ready = entry["controller"].check_apply_readiness(recheck_live=False)["can_apply"]
+        return {
+            "label": entry["label"],
+            "new_drc": int(drc["new"]),
+            "opens_after": int(conn["opens_after"]),
+            "vias_after": int(cu["after_vias"]),
+            "track_mm_after": float(cu["after_track_mm"]),
+            "can_apply_static": bool(ready),
+        }
+
+    def ranked_candidates(self):
+        """Return candidate indices sorted deterministically: fewest new DRC, opens, vias, length."""
+        scored = []
+        for idx, entry in enumerate(self.candidates):
+            m = self._candidate_metrics(entry)
+            key = (m["new_drc"], m["opens_after"], m["vias_after"], round(m["track_mm_after"], 3), m["label"], idx)
+            scored.append((key, idx, m))
+        scored.sort(key=lambda item: item[0])
+        return [{"index": idx, **m} for _, idx, m in scored]
+
+    def comparison_rows(self):
+        rows = []
+        for idx, entry in enumerate(self.candidates):
+            m = self._candidate_metrics(entry)
+            marker = "* " if idx == self.active_index else ""
+            rows.append((
+                marker + m["label"],
+                str(m["new_drc"]),
+                str(m["opens_after"]),
+                str(m["vias_after"]),
+                "%.2f" % m["track_mm_after"],
+                "yes" if m["can_apply_static"] else "blocked",
+            ))
+        return rows
+
+    def select_candidate(self, index_or_label):
+        if isinstance(index_or_label, str):
+            matches = [i for i, c in enumerate(self.candidates) if c["label"] == index_or_label]
+            if not matches:
+                raise KeyError("unknown candidate %r" % (index_or_label,))
+            idx = matches[0]
+        else:
+            idx = int(index_or_label)
+            if idx < 0 or idx >= len(self.candidates):
+                raise IndexError("candidate index %d out of range" % idx)
+        self.active_index = idx
+        base = self._candidate_metrics(self.candidates[0])
+        cur = self._candidate_metrics(self.candidates[idx])
+        return {
+            "index": idx,
+            "label": cur["label"],
+            "metrics": cur,
+            "delta_vs_first": {
+                "new_drc": cur["new_drc"] - base["new_drc"],
+                "opens_after": cur["opens_after"] - base["opens_after"],
+                "vias_after": cur["vias_after"] - base["vias_after"],
+                "track_mm_after": round(cur["track_mm_after"] - base["track_mm_after"], 3),
+            },
+        }
+
+    def select_net(self, net_name):
+        return self.active_controller.select_net(net_name)
+
+    def select_pad_group(self, index):
+        return self.active_controller.select_pad_group(index)
+
+    def select_drc_finding(self, kind, index):
+        return self.active_controller.select_drc_finding(kind, index)
+
+    def canvas_scene(self):
+        return self.active_controller.canvas_scene()
+
+    def render_svg(self, width=800, height=600):
+        return self.active_controller.render_svg(width=width, height=height)
+
+    def set_viewport(self, *, zoom=None, pan_mm=None):
+        return self.active_controller.set_viewport(zoom=zoom, pan_mm=pan_mm)
+
+    def reset_viewport(self):
+        return self.active_controller.reset_viewport()
+
+    def focus_selected_in_kicad(self):
+        return self.active_controller.focus_selected_in_kicad()
+
+    def check_apply_readiness(self, *, recheck_live=True):
+        return self.active_controller.check_apply_readiness(recheck_live=recheck_live)
+
+    def format_summary(self, *, recheck_live=False):
+        ranked = self.ranked_candidates()
+        header = (
+            "Candidate %d/%d: %s (best ranked: %s)"
+            % (self.active_index + 1, len(self.candidates), self.active_label, ranked[0]["label"])
+        )
+        return header + "\n" + self.active_controller.format_summary(recheck_live=recheck_live)
+
+    def apply(self):
+        res = self.active_controller.apply()
+        if res.get("applied"):
+            self.status = "applied"
+            self.apply_result = dict(res, candidate=self.active_label)
+            for idx, entry in enumerate(self.candidates):
+                if idx != self.active_index:
+                    entry["controller"].discard()
+            return dict(self.apply_result)
+        return res
+
+    def discard(self):
+        for entry in self.candidates:
+            entry["controller"].discard()
+        self.status = "discarded"
+        return {"discarded": True, "status": self.status}
+
+
+# ---------------------------------------------------------------------------
+# Item 58 Differential-Pair Inspector + Item 60 Skew Tuner Preview (Item 92)
+# ---------------------------------------------------------------------------
+
+PAIR_FINDING_COLUMNS = ("Check", "Status", "Where (mm)", "Detail")
+TUNE_CANDIDATE_COLUMNS = ("Candidate", "Legal", "Selected", "Residual Skew (ps)", "Area (mm^2)", "Notes")
+
+
+def infer_pair_name_from_nets(nets):
+    """Infer a declared differential pair base name from selected net names, or None."""
+    cleaned = sorted({str(n).strip() for n in (nets or ()) if str(n).strip()})
+    if not cleaned:
+        return None
+    suffix_pairs = (
+        ("_P", "_N"),
+        ("_DP", "_DM"),
+        ("+", "-"),
+        ("_POS", "_NEG"),
+        ("P", "N"),
+    )
+    for pos_s, neg_s in suffix_pairs:
+        pos_bases = {n[:-len(pos_s)] for n in cleaned if n.endswith(pos_s) and len(n) > len(pos_s)}
+        neg_bases = {n[:-len(neg_s)] for n in cleaned if n.endswith(neg_s) and len(n) > len(neg_s)}
+        shared = sorted(pos_bases & neg_bases)
+        if shared:
+            return shared[0]
+    if len(cleaned) == 1:
+        for suf in ("_P", "_N", "_DP", "_DM", "+", "-", "_POS", "_NEG"):
+            if cleaned[0].endswith(suf) and len(cleaned[0]) > len(suf):
+                return cleaned[0][:-len(suf)]
+    return None
+
+
+class DiffPairTunePreviewController:
+    """Headless preview controller combining Item 58 pair inspection and Item 60 skew tuning
+    before Apply, Discard, and single-step Undo."""
+
+    def __init__(
+        self,
+        pair_name,
+        inspect_report,
+        tune_report,
+        reviewed_changes,
+        *,
+        live,
+        initial_state,
+        original_path=None,
+        workdir=None,
+        new_drc_findings=(),
+    ):
+        self.pair_name = str(pair_name)
+        self.inspect_report = copy.deepcopy(inspect_report or {})
+        self.tune_report = copy.deepcopy(tune_report or {})
+        self.reviewed_changes = copy.deepcopy(reviewed_changes or {"add": [], "remove": [], "skipped": []})
+        self.live = live
+        self.initial_state = copy.deepcopy(initial_state)
+        self.original_path = original_path
+        self.workdir = workdir
+        self.new_drc_findings = list(new_drc_findings or ())
+        self.status = "open"
+        self.selected_finding_index = None
+        self.selected_finding = None
+        self.apply_result = None
+        self.last_block_reasons = []
+        self._findings = self._collect_findings()
+
+    def _collect_findings(self):
+        findings = []
+        insp = self.inspect_report
+        checks = insp.get("checks") or {}
+        if isinstance(checks, dict):
+            for name in sorted(checks):
+                ck = checks[name] or {}
+                findings.append({
+                    "check": str(name),
+                    "status": str(ck.get("status", "unknown")),
+                    "location_mm": ck.get("location_mm"),
+                    "layer": ck.get("layer"),
+                    "detail": str(ck.get("summary") or ck.get("unavailable_reason") or ""),
+                })
+        peak = insp.get("peak_mismatch") or insp.get("peak_local_mismatch")
+        if isinstance(peak, dict) and (peak.get("x_mm") is not None or peak.get("location_mm")):
+            loc = peak.get("location_mm") or {"x_mm": peak.get("x_mm", 0.0), "y_mm": peak.get("y_mm", 0.0)}
+            findings.append({
+                "check": "peak_local_mismatch",
+                "status": "info",
+                "location_mm": loc,
+                "layer": peak.get("layer"),
+                "detail": "signed mismatch %.3f mm (%.2f ps)" % (
+                    float(peak.get("mismatch_mm", 0.0)),
+                    float(peak.get("mismatch_ps", 0.0)),
+                ),
+            })
+        for run in (insp.get("uncoupled_runs") or ()):
+            loc = run.get("location_mm") or (
+                {"x_mm": run["x_mm"], "y_mm": run["y_mm"]} if "x_mm" in run and "y_mm" in run else None
+            )
+            findings.append({
+                "check": "uncoupled_run",
+                "status": "warn",
+                "location_mm": loc,
+                "layer": run.get("layer"),
+                "detail": "leg %s uncoupled %.3f mm" % (run.get("leg", "?"), float(run.get("length_mm", 0.0))),
+            })
+        return findings
+
+    def finding_rows(self):
+        rows = []
+        for f in self._findings:
+            loc = f.get("location_mm")
+            where = "(%.3f, %.3f)" % (float(loc["x_mm"]), float(loc["y_mm"])) if isinstance(loc, dict) else "-"
+            rows.append((f["check"], f["status"], where, f["detail"]))
+        return rows
+
+    def select_finding(self, index):
+        if index < 0 or index >= len(self._findings):
+            raise IndexError("pair finding index %d out of range" % index)
+        self.selected_finding_index = index
+        f = dict(self._findings[index])
+        self.selected_finding = f
+        loc = f.get("location_mm")
+        if isinstance(loc, dict) and self.live is not None and callable(getattr(self.live, "pan_and_zoom", None)):
+            x_mm, y_mm = float(loc["x_mm"]), float(loc["y_mm"])
+            self.live.pan_and_zoom({
+                "layer": f.get("layer"),
+                "center_mm": {"x_mm": x_mm, "y_mm": y_mm},
+                "zoom_bbox_mm": {
+                    "x_min_mm": x_mm - 3.0,
+                    "y_min_mm": y_mm - 3.0,
+                    "x_max_mm": x_mm + 3.0,
+                    "y_max_mm": y_mm + 3.0,
+                },
+            })
+        return f
+
+    def candidate_rows(self):
+        selected = str(self.tune_report.get("selected_candidate") or self.tune_report.get("selected") or "")
+        rows = []
+        for cand in (self.tune_report.get("candidates") or ()):
+            kind = str(cand.get("kind") or cand.get("name") or "unknown")
+            legal = "yes" if cand.get("legal", cand.get("ok", True)) else "no"
+            is_sel = "yes" if (cand.get("selected") or (selected and kind == selected)) else "no"
+            skew_ps = cand.get("residual_skew_ps", cand.get("after_skew_ps"))
+            skew_str = ("%.2f" % float(skew_ps)) if skew_ps is not None else "-"
+            area = cand.get("excursion_area_mm2", cand.get("area_mm2"))
+            area_str = ("%.3f" % float(area)) if area is not None else "0.000"
+            note = str(cand.get("note") or cand.get("reason") or "")
+            rows.append((kind, legal, is_sel, skew_str, area_str, note))
+        return rows
+
+    def format_summary(self):
+        insp = self.inspect_report
+        tune = self.tune_report
+        skew_mm = insp.get("signed_mismatch_mm", insp.get("skew_mm"))
+        skew_ps = insp.get("delay_skew_ps", insp.get("skew_ps"))
+        cal = insp.get("delay_calibration_status", "estimated")
+        selected = tune.get("selected_candidate") or tune.get("selected") or "NoChange"
+        added = len(self.reviewed_changes.get("add") or ())
+        removed = len(self.reviewed_changes.get("remove") or ())
+        lines = [
+            "Differential Pair Inspector & Skew Tuner Preview: %s" % self.pair_name,
+            "Inspector (Item 58): signed skew = %s mm / %s ps (%s) | findings = %d"
+            % (
+                ("%.3f" % float(skew_mm)) if skew_mm is not None else "n/a",
+                ("%.2f" % float(skew_ps)) if skew_ps is not None else "n/a",
+                cal,
+                len(self._findings),
+            ),
+            "Tuner (Item 60): selected = %s | copper diff = +%d / -%d segments | new DRC = %d"
+            % (selected, added, removed, len(self.new_drc_findings)),
+        ]
+        return "\n".join(lines)
+
+    def check_apply_readiness(self, *, recheck_live=True):
+        reasons = []
+        stale = False
+        if self.status != "open":
+            reasons.append("pair tuning preview is already %s" % self.status)
+        if not self.tune_report.get("ok", True):
+            reasons.append("skew tuner failed: %s" % (self.tune_report.get("error") or "no legal candidate"))
+        if self.new_drc_findings:
+            reasons.append("tuning introduces %d new DRC violation(s)" % len(self.new_drc_findings))
+        if recheck_live and self.live is not None and self.initial_state is not None:
+            current = capture_board_state(self.live, original_path=self.original_path)
+            is_fresh, stale_reasons = compare_board_states(self.initial_state, current)
+            if not is_fresh:
+                stale = True
+                for sr in stale_reasons:
+                    reasons.append("stale preview: %s" % sr)
+        return {"can_apply": len(reasons) == 0, "reasons": reasons, "stale": stale}
+
+    def apply(self):
+        readiness = self.check_apply_readiness(recheck_live=True)
+        if not readiness["can_apply"]:
+            self.last_block_reasons = list(readiness["reasons"])
+            return {
+                "applied": False,
+                "stale": readiness["stale"],
+                "reasons": list(readiness["reasons"]),
+                "message": "Cannot apply pair tuning:\n  - " + "\n  - ".join(readiness["reasons"]),
+            }
+        commit_msg = "HyperRoute: Tune differential pair %s" % self.pair_name
+        add_list = list(self.reviewed_changes.get("add") or ())
+        rem_list = list(self.reviewed_changes.get("remove") or ())
+        if not add_list and not rem_list:
+            self.status = "applied"
+            self.apply_result = {"applied": True, "created": 0, "removed": 0, "notes": [], "commit_message": commit_msg}
+            return dict(self.apply_result)
+        try:
+            create, remove, notes = self.live.plan(copy.deepcopy(self.reviewed_changes))
+            created, removed = self.live.apply(create, remove, commit_msg)
+        except Exception as e:
+            msg = "Could not apply differential pair tuning; board unchanged.\n%s: %s" % (type(e).__name__, e)
+            self.last_block_reasons = [msg]
+            return {"applied": False, "stale": False, "reasons": [msg], "message": msg}
+        self.status = "applied"
+        self.last_block_reasons = []
+        self.apply_result = {
+            "applied": True,
+            "created": created,
+            "removed": removed,
+            "notes": list(notes),
+            "commit_message": commit_msg,
+        }
+        return dict(self.apply_result)
+
+    def discard(self):
+        if self.status == "open":
+            self.status = "discarded"
+        return {"discarded": True, "status": self.status}

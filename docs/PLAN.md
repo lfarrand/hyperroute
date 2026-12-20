@@ -8165,6 +8165,13 @@ coverage.
 
 **Status:** in progress
 
+**Progress (2026-12-20, PR #387, `item-92-ipc-plugin-orchestration`).** All four code deliverables and PR-review checks are implemented and verified headlessly and with mocked IPC and wx harnesses:
+- `hr_core.py` and interactive wx editors in `hr_ui.py` drive `--autoroute` and `--plan` directly; `hr_kicad.py` implements `LiveBoard.plan()` native copper zone commit and removal in one KiCad IPC commit/undo transaction and lifts the native-zone Apply guard in `plugin_tabs.py` when the IPC host supports zone creation (preserving rollback and refusal when unsupported).
+- `PluginTabSettings` (`plugin_tabs.py`) and `src/routing_plan.cpp` add lockstep `bus_corridors`, `guide_layers`, `guide_mode`, `place_mode`, `place_rounds`, and `floorplan` support while keeping backward compatibility for existing `schema_version = 1` plans.
+- `hr_core.export_dsn_async()` moves DSN export onto a cancellable background worker thread while pumping the progress dialog on the main wx thread.
+- `hr_kicad.py`, `route_preview.py`, `hr_core.py`, and `hr_ui.py` add `select_pad_by_uuid`, `pan_and_zoom` (with graceful fallback when absent from `kicad-python`), `focus_finding`, multi-candidate preview comparison (`MultiCandidatePreviewController`), interactive Item 58 differential-pair inspector + Item 60 skew tuner preview (`DiffPairTunePreviewController`) before Apply/Discard/single Undo, canvas pan/zoom controls, and high-DPI/dense-board pane-sizing layout checks (`compute_dialog_layout`).
+- **Remaining for completion:** manual interactive verification inside a visible live KiCad GUI editor window (item 7 dependency `i7 --> i92`, dense-board pane sizes, high-DPI rendering, live pan/zoom, and live single-step Undo).
+
 **PR review (2026-12-17).** Include #162’s dense-board live check of pane sizes, high-DPI scaling, pan and zoom. Exercise item 58’s pair inspector and item 60’s tuner from the editor (#170, #173). Show the selected pair and tuning preview before Apply, then verify Discard and a single Undo.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `LiveBoard` is in `kicad_plugin/hyperroute_ipc/hr_kicad.py`, and `plugin_tabs.py` already builds the `--place`, `--bus-corridors` and `--guide-layer` arguments.
