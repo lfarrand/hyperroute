@@ -596,10 +596,14 @@ TEST_CASE("Commutation loop covers hybrid slot+via JSON/HTML, escaping, T-juncti
     for (int k = 0; k < 5; ++k) {
         vias.push_back({12.0, 6.4 + 0.8 * static_cast<double>(k), 0.7, 0.4, "F.Cu", "B.Cu", 4});
     }
-    // Single continuous In1.Cu polygon (so return_path uses In1.Cu!) while Item 191 detects the
-    // 5-via antipad slot directly under /VIN.
+    // Continuous In1.Cu polygon along y = 11..35 (so return_path uses In1.Cu!) with a cutout
+    // slot around the 5 tightly pitched /SIG vias at x = 12.0 directly under /VIN (y = 8.0).
+    const std::vector<std::pair<double, double>> notched_in1 = {
+        {2.0, 2.0}, {11.4, 2.0}, {11.4, 10.6}, {12.6, 10.6},
+        {12.6, 2.0}, {45.0, 2.0}, {45.0, 35.0}, {2.0, 35.0},
+    };
     const std::vector<TestZoneSpec> zones = {
-        {3, "GND", "In1.Cu", rect_pts(2.0, 2.0, 45.0, 35.0), {rect_pts(2.0, 2.0, 45.0, 35.0)}},
+        {3, "GND", "In1.Cu", rect_pts(2.0, 2.0, 45.0, 35.0), {notched_in1}},
     };
     const kr::KiCadPcb pcb_hybrid =
         kr::read_kicad_pcb(build_pcb_text(true, 0.21, 1.065, nets, fps, segs, vias, zones));
