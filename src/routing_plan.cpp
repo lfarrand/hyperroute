@@ -17,6 +17,7 @@
 
 #include "existing.hpp"
 #include "native_plan.hpp"
+#include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/via_spans.hpp"
@@ -3759,6 +3760,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
     const auto* native = needs_native_board(plan) ? options_.native : nullptr;
     if (native) {
+        // Native stages can edit copper before a route or session write checks the DSN.
+        require_routing_input(board);
         validate_native_plan(board, plan, *native, report.validation_errors);
         if (!active_options.skip_nets.empty() || !active_options.only_nets.empty() ||
             !active_options.only_parts.empty() || !active_options.reroute_nets.empty() ||

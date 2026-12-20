@@ -2631,6 +2631,32 @@ LengthMatchStageParams match_data() {
 }
 }  // namespace
 
+TEST_CASE("A native plan refuses unsupported DSN copper before the first handler", "[plan_contract]") {
+    BoardSpec spec;
+    spec.wiring = "(arc (layer F.Cu))";
+    const auto board = read_dsn(make_dsn(spec));
+    REQUIRE(board.fixed_wires.empty());
+    REQUIRE(board.fixed_vias.empty());
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    RoutingPlanRunner runner(options);
+    bool started = false;
+    runner.set_stage_id_handler("start", [&](const PlanStage&, PlanStageContext&) {
+        started = true;
+        return PlanStageOutcome{};
+    });
+    RoutingPlan plan;
+    plan.stages = {
+        {"start", PlanStageKind::Verify, true, false, false, VerifyStageParams{}},
+        {"match", PlanStageKind::LengthMatch, true, false, false, match_data()},
+    };
+    CHECK_THROWS_WITH(runner.run_json(board, serialize_routing_plan_json(plan)),
+                      ContainsSubstring("input.geometry: arc: Unsupported wiring record"));
+    CHECK_FALSE(started);
+}
+
 TEST_CASE("Native plans validate stage order, units and input identity before execution", "[plan_contract]") {
     const auto pcb = read_kicad_pcb(bare_native_board);
     NativePlanInputs inputs{pcb, {}, {}, {}};

@@ -28,6 +28,7 @@ add_library(kr_core STATIC
   src/sexpr.cpp
   src/geometry.cpp
   src/board.cpp
+  src/board_input.cpp
   src/pour_cost.cpp
   src/via_spans.cpp
   src/dsn_reader.cpp
@@ -87,6 +88,7 @@ add_library(kr_core STATIC
   src/live_view.cpp
   src/live_view_3d.cpp
   src/cli.cpp
+  src/preflight.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.
 configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)

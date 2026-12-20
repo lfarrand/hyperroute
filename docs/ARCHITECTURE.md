@@ -14,6 +14,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | Module | Role |
 |---|---|
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
+| `board_input.cpp`, `board_input.hpp`, `input_facts.hpp` | Item 164. The source, units, scope and state of each fact that a board reader supplies. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost`. |
@@ -57,9 +58,15 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `gpu_bga_escape` | The CPU generates synthetic carriers, escape candidates (`CERT`) and layer assignments (`GAP-LA`) in `include/kr/gpu_bga_escape.hpp` and `src/gpu_bga_escape.cpp` (item 84). The optional `KR_GPU2_SCREEN` target uses `experiments/gpu_bga/screen.cpp`, `scores.hpp` and `scores.hip` on the RX 9070 XT. The CPU checks each fixed-point score before it applies live costs, resolves ties and checks copper. `check.py` checks the paired boards with KiCad 10.0.9. The router does not call this experiment. |
 | `thermal_placement` | Thermal-aware placement term (`include/kr/thermal_placement.hpp`, `src/thermal_placement.cpp`; plan item 48 / Step T7): unit-heat impulse-response thermal kernel (`ThermalPlacementKernel`) built from `thermal_dc`'s `solve_thermal_steady()` under the ranking-only pessimistic still-air film coefficient (`5.0 W/(m²·K)`) with existing pours or stated per-layer copper fill fractions, deterministic `1t == Nt` 2D superposition (`evaluate_thermal_superposition()`), periodic full-3D solver residual correction (`FullSolveCorrection`), hard-constraint-preserving thermal refinement (`place_board_with_thermals()`) with exact zero-power delegation to `place_board()`, thermal-weight trade-off sweep, and 20-candidate Spearman rank correlation benchmark. With `empirical_green`, the full solver excludes cells outside the outline and in cutouts. The kernel samples one source per occupied tile on each outer layer of a 4 × 4 partition. It interpolates the difference from the free field and adds the zero-load field once. |
 | `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. |
+| `preflight` | `src/preflight.cpp` and `src/preflight.hpp` check a native board, its placement data and companion rules. Each fault has a stable code and an object. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 The optional `net_bounds` audit reads the final native copper for each specified net.
+The verification adapter for native boards reads the corner radius of each rounded pad.
+It uses one polygon with sides tangent to the corner arcs. This keeps all the copper
+inside the outline and gives one clearance check per pad and layer.
+The adapter uses file order because two pads can have the same number.
+The routing adapter keeps the rectangular envelope.
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
@@ -143,6 +150,56 @@ match.
 The model excludes stubs, pad capacitance and discrete return vias.
 The report uses at least 20% uncertainty for an estimated delay with this
 option. This allowance is an estimate. No hardware measurements support it.
+
+## Board input checks (item 164)
+
+Use `read_dsn_input` or `read_kicad_input` with the source name and the original
+bytes. `BoardInput` keeps the parsed records. Use `reference_pads()` to compare
+physical pads in a repeatable order. Equal pad numbers and positions do not
+identify a pad. Compare the layers, net, part and source ID too. Keep the
+source frame when you compare positions. DSN uses Y up and KiCad uses Y down.
+
+Version 1 stores the source SHA-256, units, precision and scope in `Board::input`.
+Keep each supplement's source, hash and scope in `supplements` after you apply it.
+A supplement entry alone cannot clear an issue. Keep the original record for
+each rule, its scope and its order. The DSN reader applies the board rules and
+then the class rules. An unsupported constraint blocks routing even if the
+reader can apply another constraint in the same rule. A `default_smd` typed
+clearance passes only when the untyped clearance is at least as large. A DSN
+via whose encoded drill exceeds its pad diameter blocks connectivity and
+routing with `input.spans`. The normal DSN defaults still apply when the file
+omits units, width or clearance. A board without a through via can still use
+one layer per connection.
+
+Call `eligibility` for the requested operation. A missing map entry means
+absent. Unknown and unsupported values have separate states. The result lists
+the affected objects in a stable order. Use `refusal_code` for the code.
+
+| Operation | Required input |
+| --- | --- |
+| Inspection | A supported model version. The source records can be incomplete. |
+| Connectivity | Units, layers, geometry, net identity, spans and actual copper fills. |
+| Thermal | The connectivity facts, the outline and material data. |
+| Routing | Units, layers, geometry, net identity, spans, outline, locks and applicable rules. |
+
+A DSN plane boundary and its windows do not establish the actual fill. A
+standalone native PCB retains its stack, fields, fitted state, drill details,
+locks and zones in `KiCadPcb` and its syntax tree. It does not supply a routing
+projection or project rules. Use the existing native analysis consumers with
+the typed PCB. Check eligibility before the requested operation. The check
+does not certify clearance or physical connectivity. The verifier and the
+connectivity tests still do that work.
+
+The router checks imported boards before it starts. The session writer checks
+again before it writes copper. The low-level DSN reader still reports missing
+pin references separately. It never claims complete routing for a missing pin.
+Synthetic boards have no input record.
+
+Check each container member with `InputBudget` before allocation. Charge the
+expanded size and compare it with the actual size. Check the reference graph
+before expansion. The limits are 256 MiB of input, 65,536 members and four
+million primitives. A reader must also bound the object copies it makes.
+Reject invalid coordinates and truncated containers before returning a model.
 
 ## DSN interpretation (observed from KiCad 10 exports)
 
