@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/audit_report.hpp"
+#include "kr/copperhead_parity.hpp"
+#include "kr/version.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1709,6 +1711,43 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     res.board_audit.read_only = res.read_only;
     res.board_audit.gate_history = res.gate_history;
     res.board_audit.verdict = res.verdict;
+
+    const std::string& in_bytes = !opt.input_board_bytes.empty() ? opt.input_board_bytes : pcb.raw_text;
+    res.input_board_sha256 = compute_board_digest_sha256(in_bytes);
+    res.output_board_sha256 =
+        res.pcb_modified ? compute_board_digest_sha256(res.updated_pcb_text) : res.input_board_sha256;
+    res.benchmark_version = opt.benchmark_version.empty() ? "hyperroute-bench-v1" : opt.benchmark_version;
+    int copper_layers = 0;
+    for (const auto& ly : pcb.layers) {
+        if (ly.is_copper) ++copper_layers;
+    }
+    const FabProfileSelectionResult fpsel = select_fab_profile_for_layers(
+        copper_layers > 0 ? copper_layers : 2, opt.fab_profile);
+    res.fab_profile = !opt.fab_profile.empty()
+                          ? opt.fab_profile
+                          : (fpsel.ok ? fpsel.profile.name : "custom");
+    res.checker_versions = opt.checker_versions;
+    if (res.checker_versions.find("hyperroute") == res.checker_versions.end()) {
+        res.checker_versions["hyperroute"] = KR_VERSION;
+    }
+    res.budget = opt.budget.empty() ? "read_only_audit" : opt.budget;
+
+    std::vector<DrcFindingRecord> drc_recs;
+    for (const auto& fv : res.fab_drills.violations) {
+        drc_recs.push_back({fv.rule_id.empty() ? "drill_out_of_range" : fv.rule_id,
+                            fv.uuid, "", fv.net_name, "", fv.message});
+    }
+    for (const auto& hf : res.board_audit.hygiene.findings) {
+        drc_recs.push_back({hygiene_kind_name(hf.kind),
+                            hf.net_name, hf.layer, hf.net_name, "", hf.reason});
+    }
+    const FabProfileSpec prof = fpsel.ok ? fpsel.profile : builtin_fab_profiles().front();
+    const DrcCountSummary dsum = classify_drc_findings_by_profile(prof, drc_recs);
+    res.drc_raw_count = dsum.raw_total;
+    res.drc_unique_count = dsum.unique_total;
+    res.drc_critical_count = dsum.critical_raw;
+    res.drc_advisory_count = dsum.advisory_raw;
+
     return res;
 }
 
@@ -2066,9 +2105,33 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     // verdict
     const auto& v = res.verdict;
     const std::string vname = v.verdict_name.empty() ? std::string(board_verdict_name(v.verdict)) : v.verdict_name;
+    o << "  \"input_board_sha256\": " << json_escape(res.input_board_sha256) << ",\n";
+    o << "  \"output_board_sha256\": " << json_escape(res.output_board_sha256) << ",\n";
+    o << "  \"report_meta\": {\n";
+    o << "    \"benchmark_version\": " << json_escape(res.benchmark_version) << ",\n";
+    o << "    \"budget\": " << json_escape(res.budget) << ",\n";
+    o << "    \"checker_versions\": {";
+    {
+        std::size_t ci = 0;
+        for (const auto& [ck, cv] : res.checker_versions) {
+            if (ci++) o << ", ";
+            o << json_escape(ck) << ": " << json_escape(cv);
+        }
+    }
+    o << "},\n";
+    o << "    \"fab_profile\": " << json_escape(res.fab_profile) << "\n";
+    o << "  },\n";
+    o << "  \"drc_counts\": {\n";
+    o << "    \"raw_violations\": " << res.drc_raw_count << ",\n";
+    o << "    \"unique_affected_objects\": " << res.drc_unique_count << ",\n";
+    o << "    \"critical_raw\": " << res.drc_critical_count << ",\n";
+    o << "    \"advisory_raw\": " << res.drc_advisory_count << "\n";
+    o << "  },\n";
     o << "  \"verdict\": {\n";
     o << "    \"exit_code\": " << v.exit_code << ",\n";
     o << "    \"exit_code_policy\": " << json_escape(v.exit_code_policy) << ",\n";
+    o << "    \"input_board_sha256\": " << json_escape(res.input_board_sha256) << ",\n";
+    o << "    \"output_board_sha256\": " << json_escape(res.output_board_sha256) << ",\n";
     o << "    \"rule_checks\": " << v.rule_checks.to_json() << ",\n";
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
