@@ -1,5 +1,79 @@
 {
   "StickHub": {
+    "copper_trace": {
+      "clearance_um": 150.0,
+      "grid_um": {
+        "fixed": 74.7059,
+        "narrow": 74.7059
+      },
+      "nets": {
+        "+1V8": {
+          "added_fixed_conflicts_in_narrow_um": {},
+          "added_fixed_conflicts_in_ref_um": {},
+          "groups_fixed": [
+            [
+              "C11-1",
+              "C12-1",
+              "C13-1",
+              "C4-1",
+              "U1-21",
+              "U1-25",
+              "U1-28",
+              "U1-6"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "C11-1",
+              "C12-1",
+              "C4-1",
+              "U1-21",
+              "U1-25",
+              "U1-6"
+            ],
+            [
+              "C13-1"
+            ],
+            [
+              "U1-28"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "C11-1",
+              "C12-1",
+              "C4-1",
+              "U1-21",
+              "U1-25",
+              "U1-6"
+            ],
+            [
+              "C13-1"
+            ],
+            [
+              "U1-28"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {
+            "/LED3": 355.0,
+            "/U2D+": 175.0,
+            "/XI": 244.6,
+            "/XO": 153.0
+          },
+          "removed_ref_conflicts_in_fixed_um": {},
+          "segments_fixed": 15,
+          "segments_narrow": 13,
+          "segments_ref": 15,
+          "vias_fixed": 0,
+          "vias_narrow": 0,
+          "vias_ref": 0
+        }
+      },
+      "x_phase_um": {
+        "fixed": 25.6,
+        "narrow": 3.5
+      }
+    },
     "default_open": {
       "+1V8": 2,
       "/U3D-": 1,
@@ -166,6 +240,445 @@
     }
   },
   "video": {
+    "copper_trace": {
+      "clearance_um": 200.0,
+      "grid_um": {
+        "fixed": 90.7143,
+        "narrow": 100.0
+      },
+      "nets": {
+        "/ADR4": {
+          "added_fixed_conflicts_in_narrow_um": {},
+          "added_fixed_conflicts_in_ref_um": {},
+          "groups_fixed": [
+            [
+              "U11-66"
+            ],
+            [
+              "U23-43"
+            ],
+            [
+              "U24-139"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "U23-43",
+              "U24-139"
+            ],
+            [
+              "U11-66"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "U23-43",
+              "U24-139"
+            ],
+            [
+              "U11-66"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {
+            "/ADR3": 253.5,
+            "/ADR5": 281.0
+          },
+          "removed_ref_conflicts_in_fixed_um": {},
+          "segments_fixed": 0,
+          "segments_narrow": 3,
+          "segments_ref": 3,
+          "vias_fixed": 0,
+          "vias_narrow": 0,
+          "vias_ref": 0
+        },
+        "/BE-2": {
+          "added_fixed_conflicts_in_narrow_um": {},
+          "added_fixed_conflicts_in_ref_um": {},
+          "groups_fixed": [
+            [
+              "U11-62"
+            ],
+            [
+              "U23-36"
+            ],
+            [
+              "U24-146"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "U23-36",
+              "U24-146"
+            ],
+            [
+              "U11-62"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "U23-36",
+              "U24-146"
+            ],
+            [
+              "U11-62"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {
+            "/BE-1": 344.3,
+            "/BE-3": 313.1
+          },
+          "removed_ref_conflicts_in_fixed_um": {},
+          "segments_fixed": 0,
+          "segments_narrow": 3,
+          "segments_ref": 3,
+          "vias_fixed": 0,
+          "vias_narrow": 0,
+          "vias_ref": 0
+        },
+        "/CSYNC-OUT": {
+          "added_fixed_conflicts_in_narrow_um": {
+            "/DQ12": -200.0,
+            "/DQ5": -200.0,
+            "/PTWR": -231.6,
+            "/TVG3": -200.0,
+            "/TVR1": -352.1,
+            "/X_CLK": 137.7,
+            "/graphic/HDREFOUT": -506.6
+          },
+          "added_fixed_conflicts_in_ref_um": {
+            "/DQ12": -200.0,
+            "/DQ5": -200.0,
+            "/PTWR": -231.6,
+            "/TVR1": -352.1
+          },
+          "groups_fixed": [
+            [
+              "R30-2",
+              "U22-9",
+              "U24-13",
+              "U9-8"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "R30-2",
+              "U22-9",
+              "U9-8"
+            ],
+            [
+              "U24-13"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "R30-2",
+              "U22-9",
+              "U9-8"
+            ],
+            [
+              "U24-13"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {
+            "/DQ5": 225.3,
+            "/TVG0": 271.9,
+            "/TVR3": 225.2,
+            "/TVR4": 271.9
+          },
+          "removed_ref_conflicts_in_fixed_um": {
+            "/TVG3": -200.0,
+            "/TVR1": -544.5,
+            "/TVR5": -544.5,
+            "/X_CLK": -200.0
+          },
+          "segments_fixed": 59,
+          "segments_narrow": 50,
+          "segments_ref": 37,
+          "vias_fixed": 6,
+          "vias_narrow": 5,
+          "vias_ref": 6
+        },
+        "/DQ5": {
+          "added_fixed_conflicts_in_narrow_um": {
+            "/ADR6": -272.3,
+            "/CSYNC-OUT": -200.0,
+            "/DQ1": -514.9,
+            "/DQ12": 32.9,
+            "/TVR0": -363.0,
+            "/TVR1": -544.5
+          },
+          "added_fixed_conflicts_in_ref_um": {
+            "/ADR6": -272.3,
+            "/DQ1": -514.9,
+            "/DQ12": 32.9,
+            "/TVR0": -363.0,
+            "/TVR1": -544.5
+          },
+          "groups_fixed": [
+            [
+              "RR7-7",
+              "U10-97",
+              "U23-8",
+              "U3-7",
+              "U8-11",
+              "U9-19"
+            ],
+            [
+              "U11-94"
+            ],
+            [
+              "U24-26"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "RR7-7",
+              "U11-94",
+              "U23-8",
+              "U24-26",
+              "U3-7",
+              "U8-11",
+              "U9-19"
+            ],
+            [
+              "U10-97"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "RR7-7",
+              "U11-94",
+              "U23-8",
+              "U24-26",
+              "U3-7",
+              "U8-11",
+              "U9-19"
+            ],
+            [
+              "U10-97"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {
+            "/DQ3": 225.2,
+            "/DQ6": 225.2,
+            "/PTNUM0": 222.0,
+            "/PTNUM1": 221.9
+          },
+          "removed_ref_conflicts_in_fixed_um": {
+            "/ADR6": -514.9,
+            "/CSYNC-OUT": -200.0,
+            "/DQ1": -480.4,
+            "/TVG3": -223.8,
+            "/TVR5": -200.0
+          },
+          "segments_fixed": 89,
+          "segments_narrow": 76,
+          "segments_ref": 76,
+          "vias_fixed": 11,
+          "vias_narrow": 10,
+          "vias_ref": 10
+        },
+        "/PTWR": {
+          "added_fixed_conflicts_in_narrow_um": {},
+          "added_fixed_conflicts_in_ref_um": {},
+          "groups_fixed": [
+            [
+              "U11-108"
+            ],
+            [
+              "U23-16"
+            ],
+            [
+              "U24-12"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "U11-108",
+              "U24-12"
+            ],
+            [
+              "U23-16"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "U11-108",
+              "U24-12"
+            ],
+            [
+              "U23-16"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {
+            "/PTADR-": 303.5,
+            "/X_IRQ": 222.0
+          },
+          "removed_ref_conflicts_in_fixed_um": {
+            "/CSYNC-OUT": -231.6,
+            "/DQ1": -231.6
+          },
+          "segments_fixed": 0,
+          "segments_narrow": 3,
+          "segments_ref": 3,
+          "vias_fixed": 0,
+          "vias_narrow": 0,
+          "vias_ref": 0
+        },
+        "/TVG3": {
+          "added_fixed_conflicts_in_narrow_um": {
+            "/CSYNC-OUT": -167.4,
+            "/DQ5": -223.8,
+            "/TVG4": -200.0,
+            "/TVR0": -200.0,
+            "/TVR1": -287.9,
+            "/X_CLK": -214.2
+          },
+          "added_fixed_conflicts_in_ref_um": {
+            "/CSYNC-OUT": -200.0,
+            "/DQ5": -223.8,
+            "/TVG4": -200.0,
+            "/TVR0": -200.0,
+            "/TVR1": -287.9,
+            "/X_CLK": 96.9
+          },
+          "groups_fixed": [
+            [
+              "U10-71",
+              "U22-70",
+              "U8-45",
+              "U9-56"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "U10-71",
+              "U22-70",
+              "U8-45",
+              "U9-56"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "U22-70",
+              "U8-45",
+              "U9-56"
+            ],
+            [
+              "U10-71"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {
+            "/ESVIDEO-RVB/VAA": 271.9,
+            "/GREEN_IN": 272.0,
+            "/TVG2": 271.9,
+            "GND": 225.2
+          },
+          "removed_ref_conflicts_in_fixed_um": {
+            "/TVG4": -200.0,
+            "/TVG6": -0.3,
+            "/TVR5": -544.5
+          },
+          "segments_fixed": 51,
+          "segments_narrow": 55,
+          "segments_ref": 42,
+          "vias_fixed": 7,
+          "vias_narrow": 7,
+          "vias_ref": 4
+        },
+        "/X_CLK": {
+          "added_fixed_conflicts_in_narrow_um": {
+            "/CSYNC-OUT": -104.0,
+            "/DQ12": -0.2,
+            "/TVG4": -200.0
+          },
+          "added_fixed_conflicts_in_ref_um": {
+            "/CSYNC-OUT": -200.0,
+            "/DQ12": -0.2,
+            "/TVG4": -200.0
+          },
+          "groups_fixed": [
+            [
+              "U22-74",
+              "U23-86",
+              "U24-119"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "U22-74",
+              "U23-86",
+              "U24-119"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "U22-74",
+              "U24-119"
+            ],
+            [
+              "U23-86"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {
+            "/MXA0": 225.2,
+            "/RAS1-": 214.6,
+            "/TVG1": 225.2,
+            "/X_DATA": 266.9
+          },
+          "removed_ref_conflicts_in_fixed_um": {
+            "/TVG3": 96.9,
+            "/TVG4": -200.0,
+            "/TVG6": -480.3,
+            "/TVR0": -200.0
+          },
+          "segments_fixed": 39,
+          "segments_narrow": 40,
+          "segments_ref": 23,
+          "vias_fixed": 6,
+          "vias_narrow": 8,
+          "vias_ref": 6
+        },
+        "/graphic/HDREFOUT": {
+          "added_fixed_conflicts_in_narrow_um": {
+            "/CSYNC-OUT": -200.0
+          },
+          "added_fixed_conflicts_in_ref_um": {},
+          "groups_fixed": [
+            [
+              "U24-6",
+              "U7-2"
+            ]
+          ],
+          "groups_narrow": [
+            [
+              "U24-6",
+              "U7-2"
+            ]
+          ],
+          "groups_ref": [
+            [
+              "U24-6"
+            ],
+            [
+              "U7-2"
+            ]
+          ],
+          "nearest_fixed_copper_to_removed_ref_um": {},
+          "removed_ref_conflicts_in_fixed_um": {},
+          "segments_fixed": 30,
+          "segments_narrow": 23,
+          "segments_ref": 0,
+          "vias_fixed": 6,
+          "vias_narrow": 8,
+          "vias_ref": 0
+        }
+      },
+      "x_phase_um": {
+        "fixed": 0.0,
+        "narrow": 26.6
+      }
+    },
     "default_open": {
       "/ADR4": 1,
       "/ADR6": 1,
