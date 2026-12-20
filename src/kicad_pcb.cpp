@@ -1177,8 +1177,8 @@ bool via_transition_permitted(const KiCadVia& via, const std::string& from_layer
                               const std::string& to_layer, const DiffPairIntent& intent,
                               const KiCadDesignRules* rules, std::string& note) {
     if (rules) {
-        if (via.via_type == "blind" && rules->board_rules.allow_blind_buried_vias.has_value() &&
-            !*rules->board_rules.allow_blind_buried_vias) {
+        if ((via.via_type == "blind" || via.via_type == "buried") &&
+            rules->board_rules.allow_blind_buried_vias == false) {
             note = "blind/buried via transition disallowed by board rules";
             return false;
         }
@@ -1900,6 +1900,22 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                         pad.zone_connect_end = zc->byte_end;
                     }
                 }
+                if (const auto* tg = padn->find("thermal_gap"); tg && tg->size() >= 2 && !tg->items[1].is_list) {
+                    double gv = 0.0;
+                    if (parse_number(tg->items[1].atom, gv)) {
+                        pad.thermal_gap_um = gv * 1000.0;
+                        pad.thermal_gap_start = tg->byte_start;
+                        pad.thermal_gap_end = tg->byte_end;
+                    }
+                }
+                if (const auto* tb = padn->find("thermal_bridge_width"); tb && tb->size() >= 2 && !tb->items[1].is_list) {
+                    double wv = 0.0;
+                    if (parse_number(tb->items[1].atom, wv)) {
+                        pad.thermal_bridge_width_um = wv * 1000.0;
+                        pad.thermal_bridge_start = tb->byte_start;
+                        pad.thermal_bridge_end = tb->byte_end;
+                    }
+                }
                 if (const auto* at = padn->find("at"); at && at->size() >= 3) {
                     pad.local_position_um = {at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
                     if (at->size() >= 4 && !at->items[3].is_list) {
@@ -1987,8 +2003,9 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             via.byte_end = item.byte_end;
             for (std::size_t k = 1; k < item.size(); ++k) {
                 if (!item.items[k].is_list) {
-                    if (item.items[k].atom == "blind" || item.items[k].atom == "micro") {
-                        via.via_type = item.items[k].atom;
+                    const auto& type = item.items[k].atom;
+                    if (type == "blind" || type == "buried" || type == "micro") {
+                        via.via_type = type;
                     }
                 }
             }
@@ -2249,6 +2266,79 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
             } else {
                 const std::size_t ins = target->byte_end - 1;  // right before closing ')'
                 patches.push_back({ins, ins, " " + zc_expr});
+            }
+        }
+    }
+
+    // 2c. Per-pad lossless (thermal_gap <mm>) / (thermal_bridge_width <mm>) overrides.
+    if (!edits.set_pad_thermal_relief.empty()) {
+        auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
+            const std::size_t at = s.rfind('@');
+            if (at == std::string_view::npos || at == 0 || at + 1 >= s.size()) return s;
+            for (std::size_t i = at + 1; i < s.size(); ++i) {
+                if (s[i] < '0' || s[i] > '9') return s;
+            }
+            return s.substr(0, at);
+        };
+        std::set<std::size_t> patched_thermal_starts;
+        for (const auto& te : edits.set_pad_thermal_relief) {
+            if (!te.thermal_gap_um.has_value() && !te.thermal_bridge_width_um.has_value()) continue;
+            const std::string_view base_num = strip_dsn_alias(te.pad_number);
+            std::vector<const KiCadPad*> cands;
+            for (const auto& fp : footprints) {
+                if (fp.reference != te.footprint_ref) continue;
+                if (touched_indices.count(fp.top_level_index)) continue;
+                for (const auto& pad : fp.pads) {
+                    if (pad.pad_number != te.pad_number && pad.pad_number != base_num) continue;
+                    if (pad.byte_end <= pad.byte_start || pad.byte_end > raw_text.size()) continue;
+                    cands.push_back(&pad);
+                }
+            }
+            const KiCadPad* target = nullptr;
+            if (te.position_um.has_value()) {
+                double best_d = 150.0;
+                for (const KiCadPad* pad : cands) {
+                    const double d = norm(pad->position_um - *te.position_um);
+                    if (d <= best_d) {
+                        best_d = d;
+                        target = pad;
+                    }
+                }
+            } else if (cands.size() == 1) {
+                target = cands.front();
+            } else if (cands.size() > 1) {
+                throw std::invalid_argument("ambiguous pad thermal_relief override for " + te.footprint_ref + "-" +
+                                            te.pad_number);
+            }
+            if (!target) {
+                throw std::invalid_argument("unmatched pad thermal_relief override for " + te.footprint_ref + "-" +
+                                            te.pad_number);
+            }
+            if (!patched_thermal_starts.insert(target->byte_start).second) continue;
+
+            std::string tail_insert;
+            if (te.thermal_gap_um.has_value() && std::isfinite(*te.thermal_gap_um) && *te.thermal_gap_um > 0.0) {
+                const std::string expr = "(thermal_gap " + format_mm(*te.thermal_gap_um) + ")";
+                if (target->thermal_gap_um && target->thermal_gap_end > target->thermal_gap_start &&
+                    target->thermal_gap_end <= target->byte_end) {
+                    patches.push_back({target->thermal_gap_start, target->thermal_gap_end, expr});
+                } else {
+                    tail_insert += " " + expr;
+                }
+            }
+            if (te.thermal_bridge_width_um.has_value() && std::isfinite(*te.thermal_bridge_width_um) &&
+                *te.thermal_bridge_width_um > 0.0) {
+                const std::string expr = "(thermal_bridge_width " + format_mm(*te.thermal_bridge_width_um) + ")";
+                if (target->thermal_bridge_width_um && target->thermal_bridge_end > target->thermal_bridge_start &&
+                    target->thermal_bridge_end <= target->byte_end) {
+                    patches.push_back({target->thermal_bridge_start, target->thermal_bridge_end, expr});
+                } else {
+                    tail_insert += " " + expr;
+                }
+            }
+            if (!tail_insert.empty()) {
+                const std::size_t ins = target->byte_end - 1;
+                patches.push_back({ins, ins, tail_insert});
             }
         }
     }

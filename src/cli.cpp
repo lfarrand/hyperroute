@@ -158,6 +158,8 @@ Options:
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
   --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
+  --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
+  --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
@@ -683,6 +685,10 @@ void print_audit_summary(std::ostream& out,
         << ", si=" << si_total
         << ", hygiene=" << ures.board_audit.hygiene.counts.total()
         << ", fab_drills=" << ures.fab_drills.violations.size()
+        << ", drill_aspect=" << ures.fab_drills.aspect_findings.size()
+        << " (" << ures.fab_drills.aspect_status() << ")"
+        << ", inside_corners=" << ures.board_audit.inside_corners.findings.size()
+        << " (" << ures.board_audit.inside_corners.status() << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
     if (!ures.board_audit.net_bounds.empty()) {
         const auto& rows = ures.board_audit.net_bounds;
@@ -1214,7 +1220,9 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
       << ", \"bridge_vias_placed\": " << pp.bridge_vias_placed
       << ", \"bridge_wires_placed\": " << pp.bridge_wires_placed
       << ", \"starved_thermals_detected\": " << pp.starved_thermals_detected
+      << ", \"starved_thermals_relaxed\": " << pp.starved_thermals_relaxed
       << ", \"starved_thermals_upgraded\": " << pp.starved_thermals_upgraded
+      << ", \"bridge_channels_detected\": " << pp.bridge_channels_detected
       << ", \"auto_outer_rollback\": " << (pp.auto_outer_rollback ? "true" : "false")
       << ", \"solid_pad_overrides\": [";
     for (std::size_t i = 0; i < pp.solid_pad_overrides.size(); ++i) {
@@ -1225,6 +1233,27 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"net\": " << json_str(sp.net_name)
           << ", \"layer\": " << json_str(sp.layer_name)
           << ", \"valid_spokes\": " << sp.valid_spokes << "}";
+    }
+    o << "], \"thermal_pad_overrides\": [";
+    for (std::size_t i = 0; i < pp.thermal_pad_overrides.size(); ++i) {
+        const auto& tp = pp.thermal_pad_overrides[i];
+        o << (i ? ", " : "")
+          << "{\"ref\": " << json_str(tp.ref)
+          << ", \"pin\": " << json_str(tp.pin)
+          << ", \"net\": " << json_str(tp.net_name)
+          << ", \"layer\": " << json_str(tp.layer_name)
+          << ", \"thermal_gap_um\": " << tp.thermal_gap_um
+          << ", \"thermal_bridge_width_um\": " << tp.thermal_bridge_width_um
+          << ", \"valid_spokes_before\": " << tp.valid_spokes_before
+          << ", \"valid_spokes_after\": " << tp.valid_spokes_after << "}";
+    }
+    o << "], \"split_bridge_channels\": [";
+    for (std::size_t i = 0; i < pp.split_bridge_channels.size(); ++i) {
+        const auto& ch = pp.split_bridge_channels[i];
+        o << (i ? ", " : "")
+          << "{\"net\": " << json_str(ch.net_name)
+          << ", \"layer\": " << json_str(ch.layer_name)
+          << ", \"distance_um\": " << ch.distance_um << "}";
     }
     o << "], \"zones\": [";
     for (std::size_t i = 0; i < pp.zones.size(); ++i) {
@@ -1256,6 +1285,7 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
           << ", \"islands_stitched\": " << z.islands_stitched
           << ", \"islands_remaining\": " << z.islands_remaining
           << ", \"starved_thermals_detected\": " << z.starved_thermals_detected
+          << ", \"starved_thermals_relaxed\": " << z.starved_thermals_relaxed
           << ", \"starved_thermals_upgraded\": " << z.starved_thermals_upgraded << "}";
     }
     o << (pp.zones.empty() ? "]" : "\n  ]") << ", \"notes\": [";
@@ -1879,6 +1909,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool add_teardrops = false;
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
+    double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
+    double min_inside_radius_um = BoardAuditOptions{}.min_inside_radius_um;
     std::optional<double> transition_limit_um;
     std::vector<std::string> length_group_args;
     bool progress = false;
@@ -2213,6 +2245,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             transition_limit_um = v * 1000.0;
             audit_board_flag = true;
+        } else if (a == "--max-drill-aspect" || a == "--min-inside-radius-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            if (v <= 0.0) {
+                err << "error: " << a << " must be > 0\n";
+                return kExitUsage;
+            }
+            if (a == "--max-drill-aspect") max_drill_aspect = v;
+            else min_inside_radius_um = v * 1000;
         } else if (a == "--max-drill-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
@@ -3540,6 +3580,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
         uopt.board_name = fs::path(pcb_in).stem().string();
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+        uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
+        uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
         uopt.apply_hygiene_repairs = repair_hygiene;
         uopt.apply_teardrops = add_teardrops;
         uopt.raw_dru_text = std::move(raw_dru_text);
@@ -4480,6 +4522,49 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
         res.power_planes.solid_pad_overrides = std::move(matched_overrides);
+        std::vector<ThermalReliefPadOverride> matched_thermal_overrides;
+        for (const auto& tp : res.power_planes.thermal_pad_overrides) {
+            const std::string_view base_num = strip_dsn_alias(tp.pin);
+            const Vec2 kicad_pos{tp.pos_dsn.x, -tp.pos_dsn.y};
+            const KiCadPad* best = nullptr;
+            double best_d = 150.0;
+            for (const auto& fp : pcb_in_doc->footprints) {
+                if (fp.reference != tp.ref) continue;
+                for (const auto& pad : fp.pads) {
+                    if (pad.pad_number != tp.pin && pad.pad_number != base_num) continue;
+                    const double d = norm(pad.position_um - kicad_pos);
+                    if (d <= best_d) {
+                        best_d = d;
+                        best = &pad;
+                    }
+                }
+            }
+            if (best) {
+                KiCadPadThermalEdit te;
+                te.footprint_ref = tp.ref;
+                te.pad_number = best->pad_number;
+                te.thermal_gap_um = tp.thermal_gap_um;
+                te.thermal_bridge_width_um = tp.thermal_bridge_width_um;
+                te.position_um = best->position_um;
+                edits.set_pad_thermal_relief.push_back(std::move(te));
+                matched_thermal_overrides.push_back(tp);
+            } else {
+                const std::string msg = "power planes: unmatched starved-thermal relaxation override for pad " +
+                                        tp.ref + "-" + tp.pin + " (net '" + tp.net_name + "' on " + tp.layer_name +
+                                        ") in native .kicad_pcb";
+                res.power_planes.notes.push_back(msg);
+                res.notes.push_back(msg);
+                if (res.power_planes.starved_thermals_relaxed > 0) --res.power_planes.starved_thermals_relaxed;
+                for (auto& pz : res.power_planes.zones) {
+                    if (pz.net_name == tp.net_name && pz.layer_name == tp.layer_name &&
+                        pz.starved_thermals_relaxed > 0) {
+                        --pz.starved_thermals_relaxed;
+                        break;
+                    }
+                }
+            }
+        }
+        res.power_planes.thermal_pad_overrides = std::move(matched_thermal_overrides);
 
         std::string pcb_bytes;
         try {
@@ -4505,6 +4590,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
                 uopt.board_name = fs::path(pcb_in).stem().string();
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+                uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
+                uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
                 uopt.apply_hygiene_repairs = repair_hygiene;
                 uopt.apply_teardrops = add_teardrops;
                 uopt.raw_dru_text = load_companion_dru_text(pcb_in);
