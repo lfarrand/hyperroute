@@ -230,6 +230,35 @@ class HardConstraintAndMultichannelTests(unittest.TestCase):
         self.assertEqual(z_chk["source_zone_count"], 1)
         self.assertEqual(z_chk["candidate_zone_count"], 0)
 
+        # hard_fence_um and missing part in fence check.
+        fp_um = {"schema_version": 1, "blocks": [
+            {"name": "b1", "refs": ["U1", "NO_SUCH"], "hard_fence_um": {"x0": 5000, "y0": 5000, "x1": 15000, "y1": 15000}}
+        ]}
+        um_chk = dps.check_floorplan_fences(pcb, fp_um)
+        self.assertFalse(um_chk["ok"])
+        self.assertEqual(um_chk["violations"][0]["reason"], "missing_part")
+
+        # fp_poly and fp_circle courtyards + padless footprint fallback.
+        poly_pcb = (
+            '(kicad_pcb (version 20241229) (generator "pcbnew")'
+            ' (layers (0 "F.Cu" signal) (39 "F.CrtYd" user) (44 "Edge.Cuts" user))'
+            ' (gr_rect (start 0 0) (end 40 30) (layer "Edge.Cuts"))'
+            ' (footprint "P1" (layer "F.Cu") (at 10 10) (property "Reference" "M1")'
+            '   (fp_poly (pts (xy -2 -1) (xy 2 -1) (xy 2 1) (xy -2 1)) (layer "F.CrtYd")))'
+            ' (footprint "P2" (layer "F.Cu") (at 20 10) (property "Reference" "M2")'
+            '   (fp_circle (center 0 0) (end 1.5 0) (layer "F.CrtYd")))'
+            ' (footprint "P3" (layer "F.Cu") (at 30 10) (property "Reference" "M3")))'
+        )
+        boxes = dps.extract_courtyard_boxes(poly_pcb)
+        self.assertEqual(sorted(boxes.keys()), ["M1", "M2", "M3"])
+        self.assertAlmostEqual(boxes["M1"][1][2] - boxes["M1"][1][0], 4.0, places=3)
+        self.assertAlmostEqual(boxes["M2"][1][2] - boxes["M2"][1][0], 3.0, places=3)
+        self.assertAlmostEqual(boxes["M3"][1][2] - boxes["M3"][1][0], 1.0, places=3)
+
+        # Invalid trial_mode raises ValueError.
+        with self.assertRaises(ValueError):
+            dps.select_trial_movable_refs(pcb, trial_mode="invalid_mode")
+
     def test_multichannel_19_off_board_parts_accounting_and_bar(self):
         parts = []
         # 20 on-board parts
@@ -335,9 +364,13 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
             self.assertFalse(os.path.exists(lock))
 
     def test_synthetic_end_to_end_report_and_ledger_schema(self):
-        pcb = _make_board(parts=_sample_mixed_parts())
+        parts = _sample_mixed_parts() + [
+            {"ref": "C99", "value": "100nF", "x": 85, "y": 15,
+             "pads": [(-0.8, 0, "+3.3V"), (0.8, 0, "GND")]},
+        ]
+        pcb = _make_board(parts=parts)
         with tempfile.TemporaryDirectory() as tmp:
-            bpath = Path(tmp) / "ecc83-pp.kicad_pcb"
+            bpath = Path(tmp) / "multichannel_mixer-unrouted.kicad_pcb"
             bpath.write_text(pcb, encoding="utf-8")
             fake_place = {
                 "exit_code": 0,
@@ -360,13 +393,13 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
             fake_route = {
                 "ok": True,
                 "error": "",
-                "routed": 20,
-                "connections": 20,
+                "routed": 195,
+                "connections": 200,
                 "off_board_connections": 0,
-                "total_connections_incl_off_board": 20,
-                "unconnected": 0,
-                "routed_pct": 100.0,
-                "vias": 0,
+                "total_connections_incl_off_board": 200,
+                "unconnected": 5,
+                "routed_pct": 97.5,
+                "vias": 4,
                 "tracks": 25,
                 "track_mm": 200.0,
                 "expansions": 10000,
@@ -385,14 +418,65 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
                     "--router", str(bpath),
                     "--out-dir", str(out_dir),
                     "--seeds", "1,2",
+                    "--boards", "multichannel_mixer-unrouted",
                 ])
             self.assertEqual(rc, 0)
             res = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
             self.assertEqual(res["schema_version"], 1)
             self.assertEqual(res["boards_evaluated"], 1)
+            self.assertIn("native_missing", res["boards"][0]["trials"])
             md = (out_dir / "README.md").read_text(encoding="utf-8")
             self.assertIn("Prepared input SHA-256", md)
             self.assertIn("Withheld reference SHA-256", md)
+
+    def test_wrappers_with_mocked_subprocesses(self):
+        pcb = _make_board(parts=_sample_mixed_parts())
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_router = Path(tmp) / "hyperroute"
+            fake_router.write_text("stub", encoding="utf-8")
+            src_board = Path(tmp) / "board.kicad_pcb"
+            src_board.write_text(pcb, encoding="utf-8")
+
+            def _fake_run_hidden(cmd, **_kw):
+                out_pcb = cmd[cmd.index("--pcb-out") + 1]
+                rep = cmd[cmd.index("--place-report") + 1]
+                Path(out_pcb).write_text(pcb, encoding="utf-8")
+                Path(rep).write_text(json.dumps({"ok": True, "legality": {"ok": True, "violations": []}}), encoding="utf-8")
+                return mock.Mock(returncode=0, stdout="place-only ok", stderr="")
+
+            with mock.patch.object(dps.rt, "run_hidden", side_effect=_fake_run_hidden):
+                pr = dps.run_hyperroute_place_only(
+                    pcb,
+                    router=str(fake_router),
+                    mode="all",
+                    weights="uniform",
+                    seed=2,
+                    source_board_path=str(src_board),
+                    floorplan_dict={"schema_version": 1, "blocks": []},
+                )
+            self.assertEqual(pr["exit_code"], 0)
+            self.assertTrue(pr["placer_report"]["ok"])
+
+            with self.assertRaises(pe.PlacementEvalError):
+                dps.run_hyperroute_place_only(pcb, router=os.path.join(tmp, "missing_bin"), mode="all")
+
+            fake_rt_row = {
+                "score": {"routed": 10, "connections": 10, "off_board": 2, "unconnected": 0},
+                "copper": {"vias": 1, "tracks": 12, "track_mm": 45.6},
+                "new_violations": [],
+                "router": {"expansions": 1234},
+                "baseline_drc_count": 0,
+                "routed_drc_count": 0,
+                "off_board": {"router_agrees": True},
+            }
+            with mock.patch.object(dps.rt, "run", return_value=fake_rt_row):
+                rr = dps.route_candidate_identical_rules(
+                    pcb, board_name="sample", source_board_path=str(src_board), router=str(fake_router)
+                )
+            self.assertTrue(rr["ok"])
+            self.assertEqual(rr["routed"], 10)
+            self.assertEqual(rr["total_connections_incl_off_board"], 12)
+            self.assertTrue(rr["refill_used"])
 
     def test_filed_eight_demo_ledger_if_present(self):
         sweep_dir = Path(ROOT) / "bench" / "sweeps" / "2026-12-20_item178-demo-placement"
