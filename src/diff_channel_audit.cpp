@@ -1083,8 +1083,8 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
         leg_intent.load_n = make_endpoint(*actual_dst_n_pad);
         if (spec.coupled_width_um) leg_intent.preferred_width_um = *spec.coupled_width_um;
         if (spec.coupled_gap_um) leg_intent.preferred_gap_um = *spec.coupled_gap_um;
-        if (spec.target_impedance_ohm) leg_intent.budgets.target_impedance_ohm = *spec.target_impedance_ohm;
-        if (spec.impedance_tolerance_ohm) leg_intent.budgets.impedance_tolerance_ohm = *spec.impedance_tolerance_ohm;
+        if (spec.target_impedance_ohm) leg_intent.budgets.diff_impedance_ohm = *spec.target_impedance_ohm;
+        if (spec.impedance_tolerance_ohm) leg_intent.budgets.diff_impedance_tolerance_ohm = *spec.impedance_tolerance_ohm;
 
         DiffPairInspectOptions leg_opts = base_opts;
         leg_opts.gap_tolerance_um = spec.gap_tolerance_um;
