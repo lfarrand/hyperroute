@@ -158,9 +158,12 @@ Keep each supplement's source, hash and scope in `supplements` after you apply i
 A supplement entry alone cannot clear an issue. Keep the original record for
 each rule, its scope and its order. The DSN reader applies the board rules and
 then the class rules. An unsupported constraint blocks routing even if the
-reader can apply another constraint in the same rule. The normal DSN defaults
-still apply when the file omits units, width or clearance. A board without a
-through via can still use one layer per connection.
+reader can apply another constraint in the same rule. A `default_smd` typed
+clearance passes only when the untyped clearance is at least as large. A DSN
+via whose encoded drill exceeds its pad diameter blocks connectivity and
+routing with `input.spans`. The normal DSN defaults still apply when the file
+omits units, width or clearance. A board without a through via can still use
+one layer per connection.
 
 Call `eligibility` for the requested operation. A missing map entry means
 absent. Unknown and unsupported values have separate states. The result lists

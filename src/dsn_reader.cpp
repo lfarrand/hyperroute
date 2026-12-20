@@ -341,19 +341,25 @@ private:
             loss(InputFact::Rules, "width", "Ambiguous width precedence");
         if (const SNode* w = rule->find("width")) width = length(*w, 1);
         bool seen_clearance = false;
+        double max_default_smd = -1.0;
         for (const SNode* c : rule->find_all("clearance")) {
             const double value = length(*c, 1);
             if (const auto* type = c->find("type")) {
                 const auto& name = type->atom_at(1);
-                if (name != "smd_smd" && name != "pad_pad" && name != "smd_pad" &&
-                    name != "pad_smd" && !(mask && name == "via_via"))
+                if (name == "default_smd") {
+                    max_default_smd = std::max(max_default_smd, value);
+                } else if (name != "smd_smd" && name != "pad_pad" && name != "smd_pad" &&
+                           name != "pad_smd" && !(mask && name == "via_via")) {
                     loss(InputFact::Rules, name, "Unsupported typed clearance");
+                }
                 continue;
             }
             if (seen_clearance) loss(InputFact::Rules, "clearance", "Ambiguous clearance precedence");
             seen_clearance = true;
             clearance = value;
         }
+        if (max_default_smd >= 0.0 && max_default_smd > clearance)
+            loss(InputFact::Rules, "default_smd", "Unsupported typed clearance");
     }
 
     // Parse a shape descriptor such as (circle L d [x y]), (rect L x0 y0 x1 y1),
@@ -734,6 +740,8 @@ private:
         out.drill = via_drill_from_name(name);
         if (!valid_length_um(out.drill))
             throw ParseError("via drill length is out of range for padstack '" + name + "'", it->second.line);
+        if (warn && out.drill > out.diameter)
+            loss(InputFact::Spans, name, "Via drill exceeds pad diameter");
         return true;
     }
 

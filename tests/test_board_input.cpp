@@ -9,6 +9,7 @@
 
 #include "fixtures.hpp"
 #include "kr/board_input.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -323,4 +324,188 @@ TEST_CASE("input: native positions, spans and fills must be present", "[board_in
     check("(footprint X (at 0 0) (pad 1 thru_hole circle (at 0 0) (size 1 1) (layers *.Cu)))", F::Spans);
     check("(footprint X (at 0 0) (pad 1 smd rect (size 1 1) (layers F.Cu)))", F::Geometry);
     check("(segment (start 0 0) (end 1 1) (width 1) (layer missing) (net 1))", F::Layers);
+}
+
+
+TEST_CASE("input: default_smd typed clearance passes within untyped clearance and fails when tighter",
+          "[board_input]") {
+    auto spec = two_pads();
+    spec.classes = "(class C SIG (rule (width 200) (clearance 200) (clearance 200 (type default_smd))"
+                   " (clearance 50 (type smd_smd))))";
+    const auto equal_board = read_dsn(krtest::make_dsn(spec));
+    CHECK(allowed(equal_board, Op::Route));
+    CHECK_NOTHROW(require_routing_input(equal_board));
+
+    spec.classes = "(class C SIG (rule (width 200) (clearance 200) (clearance 500 (type default_smd))))";
+    const auto tighter_board = read_dsn(krtest::make_dsn(spec));
+    CHECK(allowed(tighter_board, Op::Connectivity));
+    const auto check = eligibility(tighter_board.input.value(), Op::Route);
+    REQUIRE_FALSE(check.allowed());
+    CHECK(check.reasons.front().fact == F::Rules);
+    CHECK(check.reasons.front().object == "default_smd");
+    CHECK_THROWS_WITH(require_routing_input(tighter_board), ContainsSubstring("preflight.rules"));
+}
+
+TEST_CASE("input: PolarFire drill boundaries separate DSN via limits from native project minima",
+          "[board_input]") {
+    auto make_14_layer_dsn = [](const std::string& via_name, double pad_dia_um) {
+        std::ostringstream o;
+        o << "(pcb polarfire_like (resolution um 10) (unit um) (structure\n";
+        o << "  (layer F.Cu (type signal))\n";
+        for (int i = 1; i <= 12; ++i) o << "  (layer In" << i << ".Cu (type signal))\n";
+        o << "  (layer B.Cu (type signal))\n";
+        o << "  (boundary (rect pcb 0 0 20000 10000))\n";
+        o << "  (via \"" << via_name << "\") (rule (width 90) (clearance 90)))\n";
+        o << " (placement (component C (place A 4000 5000 front 0) (place B 16000 5000 front 0)))\n";
+        o << " (library (image C (pin P 1 0 0))\n";
+        o << "  (padstack P (shape (circle F.Cu 500)))\n";
+        o << "  (padstack \"" << via_name << "\" (shape (circle F.Cu " << pad_dia_um << "))";
+        for (int i = 1; i <= 12; ++i) o << " (shape (circle In" << i << ".Cu " << pad_dia_um << "))";
+        o << " (shape (circle B.Cu " << pad_dia_um << "))))\n";
+        o << " (network (net SIG (pins A-1 B-1))\n";
+        o << "  (class kicad_default SIG (circuit (use_via \"" << via_name << "\"))"
+             " (rule (width 90) (clearance 90)))))\n";
+        return o.str();
+    };
+
+    // DSN carries pad diameter, drill from name, and layer span, not .kicad_pro minimum drill.
+    const auto original = read_dsn_input(make_14_layer_dsn("Via[0-13]_450:100_um", 450), "polarfire.dsn");
+    REQUIRE(original.board.vias.size() == 1);
+    CHECK(original.board.vias[0].diameter == 450);
+    CHECK(original.board.vias[0].drill == 100);
+    CHECK(original.board.vias[0].top == 0);
+    CHECK(original.board.vias[0].bot == 13);
+    CHECK(allowed(original.board, Op::Route));
+
+    const auto derived = read_dsn_input(make_14_layer_dsn("Via[0-13]_450:150_um", 450), "polarfire_150.dsn");
+    REQUIRE(derived.board.vias.size() == 1);
+    CHECK(derived.board.vias[0].drill == 150);
+    CHECK(allowed(derived.board, Op::Route));
+
+    // Counterexample: DSN via whose drill exceeds its pad diameter fails closed with input.spans.
+    const auto bad_dsn = read_dsn_input(make_14_layer_dsn("Via[0-13]_350:400_um", 350), "polarfire_bad.dsn");
+    CHECK(allowed(bad_dsn.board, Op::Inspect));
+    CHECK_FALSE(allowed(bad_dsn.board, Op::Connectivity));
+    CHECK_FALSE(allowed(bad_dsn.board, Op::Route));
+    CHECK_THROWS_WITH(require_routing_input(bad_dsn.board), ContainsSubstring("input.spans"));
+
+    // Native .kicad_pcb carries existing via drill and span, while .kicad_pro rules remain absent.
+    const std::string native_ok = R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (31 "B.Cu" signal))
+        (net 1 "SIG")
+        (via (at 10 10) (size 0.35) (drill 0.15) (layers "F.Cu" "B.Cu") (net 1) (uuid "v-ok"))))";
+    const auto native_model = read_kicad_input(native_ok, "polarfire.kicad_pcb");
+    const auto& native_pcb = std::get<KiCadPcb>(native_model.records);
+    REQUIRE(native_pcb.vias.size() == 1);
+    CHECK(native_pcb.vias[0].size_um == 350);
+    CHECK(native_pcb.vias[0].drill_um == 150);
+    CHECK(native_pcb.vias[0].span_layers.size() == 3);
+    CHECK(allowed(native_model.board, Op::Inspect));
+    CHECK(allowed(native_model.board, Op::Connectivity));
+    CHECK_FALSE(allowed(native_model.board, Op::Route));
+    const auto route_reasons = eligibility(native_model.board.input.value(), Op::Route).reasons;
+    CHECK(std::any_of(route_reasons.begin(), route_reasons.end(),
+                      [](const InputIssue& r) { return r.fact == F::Rules && r.state == S::Absent; }));
+
+    // Counterexample: native via with drill larger than pad or zero drill blocks connectivity too.
+    for (const char* bad_via : {
+             R"((via (at 10 10) (size 0.35) (drill 0.40) (layers "F.Cu" "B.Cu") (net 1) (uuid "v-big")))",
+             R"((via (at 10 10) (size 0.35) (drill 0.0) (layers "F.Cu" "B.Cu") (net 1) (uuid "v-zero")))"}) {
+        CAPTURE(bad_via);
+        const std::string bad_native = std::string(
+            R"((kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (31 "B.Cu" signal)) (net 1 "SIG") )") +
+            bad_via + ")";
+        const auto bad_model = read_kicad_input(bad_native, "polarfire_bad.kicad_pcb");
+        CHECK(allowed(bad_model.board, Op::Inspect));
+        CHECK_FALSE(allowed(bad_model.board, Op::Connectivity));
+        const auto conn_reasons = eligibility(bad_model.board.input.value(), Op::Connectivity).reasons;
+        CHECK(std::any_of(conn_reasons.begin(), conn_reasons.end(),
+                          [](const InputIssue& r) { return r.fact == F::Spans; }));
+    }
+}
+
+TEST_CASE("input: Jetson rule-scope boundaries separate native DRU conditions from DSN net-class rules",
+          "[board_input]") {
+    // Native .kicad_dru carries layer scope, zone type, same-layer tests, net exclusions and opt vs min.
+    const std::string jetson_dru = R"DRU((version 1)
+(rule "(85_ohm_inner"
+    (layer inner)
+    (condition "(A.NetClass == '85Ohm-diff*')")
+    (constraint track_width (opt 0.15mm))
+    (constraint diff_pair_gap (opt 0.125mm)))
+(rule "(hs_zone_clearance"
+    (condition "(A.NetClass == '*diff*')&&(B.Type == 'Zone')&&(A.Layer == B.Layer)&&(A.NetName != '*USB*')")
+    (constraint clearance (min 1mm))))DRU";
+    std::vector<std::string> warnings, errors;
+    const auto rules = parse_dru_rules(jetson_dru, &warnings, &errors);
+    REQUIRE(errors.empty());
+    REQUIRE(rules.size() == 2);
+    CHECK(rules[0].layer_filter == "inner");
+    REQUIRE(rules[0].constraints.size() == 2);
+    CHECK(rules[0].constraints[0].opt_um == 150.0);
+    CHECK_FALSE(rules[0].constraints[0].min_um.has_value());
+    CHECK(rules[0].constraints[1].opt_um == 125.0);
+    CHECK_FALSE(rules[0].constraints[1].min_um.has_value());
+    CHECK(rules[1].condition.find("B.Type == 'Zone'") != std::string::npos);
+    CHECK(rules[1].condition.find("A.Layer == B.Layer") != std::string::npos);
+    CHECK(rules[1].condition.find("A.NetName != '*USB*'") != std::string::npos);
+    REQUIRE(rules[1].constraints.size() == 1);
+    CHECK(rules[1].constraints[0].min_um == 1000.0);
+
+    // DSN carries uniform net-class width and clearance only; scoped zone or layer rules fail closed.
+    auto spec = two_pads();
+    spec.comps.push_back({"SMD1", "C", 4000, 8000});
+    spec.comps.push_back({"SMD1", "D", 16000, 8000});
+    spec.nets = {{"DP0", {"A-1", "B-1"}}, {"USB_DP0", {"C-1", "D-1"}}};
+    spec.classes = R"DSN((class "85Ohm-diff" DP0 USB_DP0 (rule (width 150) (clearance 100))))DSN";
+    const auto uniform = read_dsn_input(krtest::make_dsn(spec), "jetson_uniform.dsn");
+    CHECK(allowed(uniform.board, Op::Route));
+    CHECK(uniform.board.nets.at(0).clearance == 100);
+    CHECK(uniform.board.nets.at(1).clearance == 100);
+
+    for (const char* scoped : {
+             R"DSN((class "85Ohm-diff" DP0 (layer_rule F.Cu (rule (clearance 1000)))))DSN",
+             R"DSN((class "85Ohm-diff" DP0 (rule (clearance 1000 (region ZONE_A)))))DSN",
+             R"DSN((class "85Ohm-diff" DP0 (rule (clearance 1000 (type wire_area)))))DSN"}) {
+        CAPTURE(scoped);
+        spec.classes = scoped;
+        const auto refused = read_dsn_input(krtest::make_dsn(spec), "jetson_scoped.dsn");
+        CHECK(allowed(refused.board, Op::Inspect));
+        CHECK(allowed(refused.board, Op::Connectivity));
+        CHECK_FALSE(allowed(refused.board, Op::Route));
+        CHECK_THROWS_WITH(require_routing_input(refused.board), ContainsSubstring("preflight.rules"));
+    }
+
+    // Native .kicad_pcb keeps rule-area keepouts distinct from filled copper pours and blocks Route
+    // while companion .kicad_dru and .kicad_pro rules are absent.
+    const std::string native_pcb = R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 0 "") (net 1 "GND")
+        (zone (net 0) (net_name "") (layer "F.Cu") (uuid "rule-area")
+          (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour not_allowed) (footprints allowed))
+          (polygon (pts (xy 0 0) (xy 5 0) (xy 5 5) (xy 0 5))))
+        (zone (net 1) (net_name "GND") (layer "F.Cu") (uuid "gnd-fill")
+          (polygon (pts (xy 6 0) (xy 10 0) (xy 10 5) (xy 6 5)))
+          (filled_polygon (layer "F.Cu") (pts (xy 6 0) (xy 10 0) (xy 10 5) (xy 6 5))))))";
+    const auto native_ok = read_kicad_input(native_pcb, "jetson.kicad_pcb");
+    CHECK(allowed(native_ok.board, Op::Inspect));
+    CHECK(allowed(native_ok.board, Op::Connectivity));
+    CHECK_FALSE(allowed(native_ok.board, Op::Route));
+    const auto native_route_reasons = eligibility(native_ok.board.input.value(), Op::Route).reasons;
+    CHECK(std::any_of(native_route_reasons.begin(), native_route_reasons.end(),
+                      [](const InputIssue& r) { return r.fact == F::Rules && r.state == S::Absent; }));
+    CHECK_THROWS_WITH(require_routing_input(native_ok.board), ContainsSubstring("preflight.outline"));
+
+    // Counterexample: an unfilled copper zone (not a keepout) blocks connectivity with input.fills.
+    const std::string unfilled_pcb = R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 1 "GND")
+        (zone (net 1) (net_name "GND") (layer "F.Cu") (uuid "gnd-unfilled")
+          (polygon (pts (xy 6 0) (xy 10 0) (xy 10 5) (xy 6 5))))))";
+    const auto native_unfilled = read_kicad_input(unfilled_pcb, "jetson_unfilled.kicad_pcb");
+    CHECK(allowed(native_unfilled.board, Op::Inspect));
+    CHECK_FALSE(allowed(native_unfilled.board, Op::Connectivity));
+    const auto fill_reasons = eligibility(native_unfilled.board.input.value(), Op::Connectivity).reasons;
+    CHECK(std::any_of(fill_reasons.begin(), fill_reasons.end(),
+                      [](const InputIssue& r) { return r.fact == F::Fills; }));
 }
