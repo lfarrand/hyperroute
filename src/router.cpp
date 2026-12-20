@@ -10,6 +10,7 @@
 #include "kr/live_view.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/via_spans.hpp"
+#include "kr/copperhead_parity.hpp"
 
 #include <unordered_set>
 #ifdef KR_NATIVE_GPU
@@ -2173,6 +2174,11 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
         RouteResult res = route_board(board, live_opt);
         server.wait_for_final_delivery(600);
         return res;
+    }
+    if (opt.power_width_fallback) {
+        RouteResult fb_res = route_with_power_width_fallback(board, opt);
+        if (opt.live_view) publish_final_live_snapshot(board, fb_res, *opt.live_view, opt.incremental != 0);
+        return fb_res;
     }
     RouteResult res = opt.portfolio > 1 ? detail::route_board_portfolio(board, opt) : detail::route_board_single(board, opt);
     if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view, opt.incremental != 0);

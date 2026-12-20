@@ -54,6 +54,7 @@ add_library(kr_core STATIC
   src/board_audit.cpp
   src/fab_profile_audit.cpp
   src/finding_witness.cpp
+  src/copperhead_parity.cpp
   src/net_bounds.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
