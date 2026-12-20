@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/teardrops.hpp"
+#include "kr/finding_witness.hpp"
 #include "kr/via_spans.hpp"
 
 #include <algorithm>
@@ -2513,10 +2514,13 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
         if (d_max > 0.0) max_seen = std::max(max_seen, d_max);
     };
 
+    const auto layers = pcb.copper_layer_names();
+
     auto check_limits = [&](DrillEntityKind kind, const std::string& fp_ref,
                             const std::string& pad_num, const std::string& net_name,
                             const std::string& uuid, Vec2 pos,
-                            double d_primary, double d_secondary, std::optional<double> depth) {
+                            double d_primary, double d_secondary, std::optional<double> depth,
+                            const std::string& layer_span, const std::string& object_id) {
         const double d_min = (d_secondary > 0.0) ? std::min(d_primary, d_secondary) : d_primary;
         const double d_max = (d_secondary > 0.0) ? std::max(d_primary, d_secondary) : d_primary;
         observe_drill(d_min, d_max);
@@ -2524,12 +2528,32 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
         if (!pcb.stackup.has_stackup || !depth || !std::isfinite(*depth) || *depth <= 0 ||
             !std::isfinite(d_min) || d_min <= 0) {
             ++rep.aspect_skipped;
+            DrillAspectUnavailable unavail;
+            unavail.kind = kind;
+            unavail.position_um = pos;
+            unavail.diameter_um = d_min;
+            unavail.footprint_ref = fp_ref;
+            unavail.pad_number = pad_num;
+            unavail.net_name = net_name;
+            unavail.layer_span = layer_span;
+            unavail.object_id = object_id;
+            if (!pcb.stackup.has_stackup) {
+                unavail.reason = "missing_stackup_thickness";
+            } else if (!depth || !std::isfinite(*depth) || *depth <= 0) {
+                unavail.reason = "missing_via_span_thickness";
+            } else {
+                unavail.reason = "non_positive_drill_diameter";
+            }
+            rep.aspect_unavailable.push_back(std::move(unavail));
         } else {
             ++rep.aspect_checked;
             const double ratio = *depth / d_min;
             rep.worst_aspect_ratio = std::max(rep.worst_aspect_ratio.value_or(0), ratio);
             if (ratio > opt.max_aspect_ratio + 1e-9) {
-                rep.aspect_findings.push_back({kind, pos, *depth, d_min, ratio});
+                DrillAspectFinding af{kind, pos, *depth, d_min, ratio,
+                                      fp_ref, pad_num, net_name, uuid, layer_span,
+                                      d_secondary, object_id};
+                rep.aspect_findings.push_back(std::move(af));
             }
         }
 
@@ -2616,22 +2640,46 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
             if (kind == DrillEntityKind::NpthPad) ++rep.npth_pad_drills_checked;
             else ++rep.pth_pad_drills_checked;
 
+            const std::vector<std::string> pad_layers =
+                !pad.copper_layers.empty() ? pad.copper_layers
+                                           : (layers.empty() ? std::vector<std::string>{"F.Cu", "B.Cu"} : layers);
+            const std::string pad_span = canonical_layer_span(pad_layers, layers);
+            const std::string pad_oid =
+                make_pad_object_id(pad_span, fp.reference, pad.pad_number, pad.position_um, d1, d2);
             check_limits(kind, fp.reference, pad.pad_number, pad.net_name,
-                         pad.uuid, pad.position_um, d1, d2, pcb.stackup.board_thickness_um);
+                         pad.uuid, pad.position_um, d1, d2, pcb.stackup.board_thickness_um,
+                         pad_span, pad_oid);
         }
     }
 
     // Inspect all vias.
-    const auto layers = pcb.copper_layer_names();
     for (const auto& via : pcb.vias) {
+        std::vector<std::string> vlayers = via.span_layers;
+        if (vlayers.empty()) {
+            if (!via.start_layer.empty()) vlayers.push_back(via.start_layer);
+            if (!via.end_layer.empty()) vlayers.push_back(via.end_layer);
+        }
+        const std::string via_span = canonical_layer_span(vlayers, layers);
+        const std::string via_oid =
+            make_via_object_id(via_span, via.net_name, via.position_um, via.drill_um, via.size_um);
         if (via.drill_um <= 0.0) {
             ++rep.aspect_skipped;
+            DrillAspectUnavailable unavail;
+            unavail.kind = DrillEntityKind::Via;
+            unavail.position_um = via.position_um;
+            unavail.diameter_um = via.drill_um;
+            unavail.net_name = via.net_name;
+            unavail.layer_span = via_span;
+            unavail.object_id = via_oid;
+            unavail.reason = "non_positive_drill_diameter";
+            rep.aspect_unavailable.push_back(std::move(unavail));
             continue;
         }
         ++rep.total_drills_checked;
         ++rep.via_drills_checked;
         check_limits(DrillEntityKind::Via, "", "", via.net_name, via.uuid,
-                     via.position_um, via.drill_um, 0.0, via_depth_um(pcb.stackup, layers, via));
+                     via.position_um, via.drill_um, 0.0, via_depth_um(pcb.stackup, layers, via),
+                     via_span, via_oid);
     }
 
     if (std::isfinite(min_seen)) rep.observed_min_drill_um = min_seen;
@@ -2992,9 +3040,30 @@ std::string format_drill_aspect_json(const FabDrillAuditReport& drills) {
           << ",\"position_mm\":[" << number(f.position_um.x / 1000) << ","
           << number(f.position_um.y / 1000) << "],\"depth_mm\":" << number(f.depth_um / 1000)
           << ",\"diameter_mm\":" << number(f.diameter_um / 1000)
-          << ",\"ratio\":" << number(f.ratio) << "}";
+          << ",\"ratio\":" << number(f.ratio)
+          << ",\"object_id\":" << json_escape(f.object_id)
+          << ",\"layer_span\":" << json_escape(f.layer_span)
+          << ",\"units\":\"ratio\"}";
     }
-    o << "]}";
+    o << "]";
+    if (!drills.aspect_unavailable.empty()) {
+        o << ",\"unavailable\":[";
+        for (std::size_t i = 0; i < drills.aspect_unavailable.size(); ++i) {
+            const auto& u = drills.aspect_unavailable[i];
+            if (i) o << ",";
+            o << "{\"entity_kind\":" << json_escape(drill_entity_kind_name(u.kind))
+              << ",\"object_id\":" << json_escape(u.object_id)
+              << ",\"layer_span\":" << json_escape(u.layer_span)
+              << ",\"position_mm\":[" << number(u.position_um.x / 1000) << ","
+              << number(u.position_um.y / 1000) << "]"
+              << ",\"measured_value\":null"
+              << ",\"limit\":" << number(drills.options.max_aspect_ratio)
+              << ",\"units\":\"ratio\""
+              << ",\"unavailable_reason\":" << json_escape(u.reason) << "}";
+        }
+        o << "]";
+    }
+    o << "}";
     return o.str();
 }
 
