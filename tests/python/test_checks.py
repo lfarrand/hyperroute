@@ -161,13 +161,17 @@ class FindingCodes(unittest.TestCase):
     def test_added_file_and_dotted_refusal(self):
         new = self.root / "src" / "checks" / "preflight.cpp"
         new.parent.mkdir()
-        new.write_text('const char* refusal_code_name() noexcept { return "input.pad-count"; }',
+        new.write_text('const char* refusal_code_name() noexcept { return "input.pad-count"; }\n'
+                       'const char* refusal_code(int) { return "input.units"; }',
                        encoding="utf-8")
         code, out = self.check_tree()
         self.assertEqual(code, 1)
         self.assertIn("input.pad-count is missing", out)
-        self.guide.write_text(self.HEADER + self.ROW + self.ROW.replace("plane_void", "input.pad-count"),
-                              encoding="utf-8")
+        self.assertIn("input.units is missing", out)
+        self.guide.write_text(
+            self.HEADER + self.ROW + self.ROW.replace("plane_void", "input.pad-count")
+            + self.ROW.replace("plane_void", "input.units"),
+            encoding="utf-8")
         self.assertEqual(self.check_tree()[0], 0)
 
     def test_preflight_and_file_errors_require_separate_rows(self):

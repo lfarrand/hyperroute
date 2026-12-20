@@ -18,7 +18,7 @@ CLASSIFIERS = {
     "rule_source_kind_name", "via_kind_name",
 }
 FUNCTION = re.compile(
-    r"\b(\w+_(?:kind_name|kind_to_string|reason_name|code_name))\s*"
+    r"\b(\w+_(?:kind_name|kind_to_string|reason_name|code_name)|refusal_code)\s*"
     r"\([^();{}]*\)\s*(?:noexcept\s*)?\{")
 # Keep quoted text intact when removing comments. Ignore raw strings (e.g. CLI help).
 LITERAL = re.compile(r'R"(\w*)\(.*?\)\1"|"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)

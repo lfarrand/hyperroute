@@ -29,11 +29,15 @@ add_library(kr_core STATIC
   src/geometry.cpp
   src/board.cpp
   src/board_input.cpp
+  src/allegro_reader.cpp
+  src/altium_reader.cpp
+  src/gerber_reader.cpp
   src/pour_cost.cpp
   src/via_spans.cpp
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
   src/dru_rules.cpp
+  src/operating_power.cpp
   src/placement_io.cpp
   src/placement_reuse.cpp
   src/diff_pair_router.cpp
@@ -43,6 +47,7 @@ add_library(kr_core STATIC
   src/current_infer.cpp
   src/part_data.cpp
   src/thermal_dc.cpp
+  src/dc_cases.cpp
   src/length_match.cpp
   src/placer.cpp
   src/board_audit.cpp
@@ -75,6 +80,8 @@ add_library(kr_core STATIC
   src/gpu_mis.cpp
   src/power_planes.cpp
   src/routing_plan.cpp
+  src/native_plan.cpp
+  src/pin_audit.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/bus_router.cpp

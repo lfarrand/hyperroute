@@ -1953,6 +1953,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     if (!ref_splits.empty()) o << "\n    ";
     o << "],\n";
+    o << "    \"reference_transitions\": " << format_reference_transitions_json(res.board_audit.si) << ",\n";
     o << "    \"return_via_findings\": [";
     for (std::size_t i = 0; i < ret_vias.size(); ++i) {
         const auto& r = ret_vias[i];
@@ -2369,6 +2370,28 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << html_num(s.start_um.y / 1000.0, 3) << ")</td>"
               << "<td class=\"num\">" << html_num(s.gap_length_um / 1000.0, 3) << "</td>"
               << "<td>" << html_escape(s.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (!res.board_audit.si.reference_transitions.empty()) {
+        auto label = [](const std::string& s) { return s.empty() ? "unknown" : html_escape(s); };
+        o << "<h3>Reference transitions (advisory)</h3>\n"
+          << "<table><thead><tr><th>Net</th><th>Position (mm)</th><th>Signal layers</th>"
+          << "<th>Reference before</th><th>Reference after</th><th>Return</th>"
+          << "<th>Nearest (mm)</th><th>Limit (mm)</th><th>Status</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& r : res.board_audit.si.reference_transitions) {
+            o << "<tr><td>" << html_escape(r.net_name) << "</td>"
+              << "<td>(" << html_num(r.via_pos_um.x / 1000.0, 3) << ", "
+              << html_num(r.via_pos_um.y / 1000.0, 3) << ")</td>"
+              << "<td>" << html_escape(r.from_layer) << " &rarr; " << html_escape(r.to_layer) << "</td>"
+              << "<td>" << label(r.from_ref_layer) << " / " << label(r.from_ref_net) << "</td>"
+              << "<td>" << label(r.to_ref_layer) << " / " << label(r.to_ref_net) << "</td>"
+              << "<td>" << (!r.nearest_return_um ? "-" : r.capacitor_ref.empty() ? "via or pin"
+                                                                                  : html_escape(r.capacitor_ref))
+              << "</td><td>" << html_opt_num(r.nearest_return_um, 0.001, 6) << "</td>"
+              << "<td>" << html_num(r.max_allowed_um / 1000.0, 6) << "</td>"
+              << "<td>" << transition_status_name(r.status) << "</td>"
+              << "<td>" << html_escape(r.reason) << "</td></tr>\n";
         }
         o << "</tbody></table>\n";
     }
