@@ -380,6 +380,7 @@ struct PlanExecutionReport {
     std::vector<Violation> violations;
     FabRuleCheck rule_checks;
     std::vector<PinAudit> pin_audits;
+    std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
 };
 
 // Serialize a PlanExecutionReport as canonical deterministic JSON.
@@ -387,11 +388,15 @@ struct PlanExecutionReport {
 // replay reports are 100% byte-identical across thread counts and machines.
 std::string format_plan_report_json(const PlanExecutionReport& report, bool include_timing = true);
 
+struct NativePlanInputs;
+
 struct RoutingPlanRunnerOptions {
     RouterOptions base_options;
     // Optional thread count override applied to route stages without altering
     // deterministic routing output or canonical reports.
     std::optional<int> threads_override;
+    const NativePlanInputs* native = nullptr;  // Borrowed for run().
+    bool use_route_via_reduction = false;
 };
 
 class RoutingPlanRunner {

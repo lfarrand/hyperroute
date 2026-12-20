@@ -39,7 +39,10 @@ Board grid_board() {
             ++k;
         }
     s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
-    return read_dsn(make_dsn(s));
+    Board b = read_dsn(make_dsn(s));
+    // Clear import facts: keep the legacy overlapping-net fixture for pinned counts and phases.
+    b.input.reset();
+    return b;
 }
 
 std::vector<std::string> names(const RouteResult& r) {
@@ -322,7 +325,10 @@ Board wide_board() {
         }
     s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
     s.classes = "    (class wide N1 N6 N10 LONG (rule (width 500) (clearance 300)))\n";
-    return read_dsn(make_dsn(s));
+    Board b = read_dsn(make_dsn(s));
+    // Clear import facts: keep the legacy overlapping-net fixture for pinned legality counts.
+    b.input.reset();
+    return b;
 }
 
 std::string session_of(const Board& b, const RouteResult& r) {

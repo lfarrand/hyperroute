@@ -229,6 +229,7 @@ private:
     std::size_t pos_ = 0;
     int line_ = 1;
     int depth_ = 0;
+    std::size_t nodes_left_ = 4000000;
 
     void skip_ws_and_comments() {
         while (pos_ < text_.size()) {
@@ -263,6 +264,8 @@ private:
                 --depth_;
                 return node;
             }
+            if (!nodes_left_) throw ParseError("input.limit: too many records", line_);
+            --nodes_left_;
             if (c == '(') {
                 node.items.push_back(read_list());
             } else {
