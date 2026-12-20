@@ -2236,3 +2236,90 @@ TEST_CASE("what-if: an excluded pair leaves no route and an off-board pin does n
     CHECK_THAT(run.out, ContainsSubstring(R"("nets_skipped_single_pad": 1)"));
     CHECK_THAT(run.out, ContainsSubstring(R"("after": {"connections": 0, "connections_routed": 0, "opens": 0)"));
 }
+
+TEST_CASE("what-if: thread determinism and DNP edge cases", "[cli][item121]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 7000, 2000},
+               {"SMD1", "C", 2000, 5000}, {"SMD1", "D", 15000, 5000},
+               {"SMD1", "E", 2000, 8000}, {"SMD1", "F", 7000, 8000, "back"}};
+    s.nets = {{"keep", {"A-1", "B-1"}}, {"blocked", {"C-1", "D-1"}}, {"change", {"E-1", "F-1"}}};
+    for (const auto* layer : {"F.Cu", "B.Cu"})
+        s.extra_structure += std::string("    (keepout \"\" (polygon ") + layer +
+                             " 0 9000 -100 11000 -100 11000 10100 9000 10100))\n";
+    const auto original = krtest::make_dsn(s);
+    const auto input = d.file("det.dsn", original);
+    const std::string dnp_pcb = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Test:A" (layer "F.Cu") (at 2 2) (property "Reference" "A") (property "DNP" "no"))
+      (footprint "Test:D" (layer "F.Cu") (at 15 5) (property "Reference" "D") (attr smd dnp))
+      (footprint "Test:F" (layer "B.Cu") (at 7 8) (property "Reference" "F") (property "DNP" "yes"))))pcb";
+    const auto pcb = d.file("det.kicad_pcb", dnp_pcb);
+    const std::string no_dnp_pcb = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Test:A" (layer "F.Cu") (at 2 2) (property "Reference" "A"))))pcb";
+    const auto clean_pcb = d.file("clean.kicad_pcb", no_dnp_pcb);
+    const std::string empty_ref_pcb = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Test:X" (layer "F.Cu") (at 2 2) (property "Reference" "") (attr smd dnp))))pcb";
+    const auto bad_pcb = d.file("empty_ref.kicad_pcb", empty_ref_pcb);
+
+    auto parse_counts = [](const std::string& text) {
+        detail::JsonValue doc;
+        std::string why;
+        INFO(text);
+        REQUIRE(detail::StrictJsonParser(text).parse(doc, why));
+        return doc;
+    };
+    auto check_same_excluding_seconds = [&](const detail::JsonValue& a, const detail::JsonValue& b) {
+        CHECK(a.obj_val.at("mode").str_val == b.obj_val.at("mode").str_val);
+        CHECK(a.obj_val.at("nets_skipped_single_pad").num_val == b.obj_val.at("nets_skipped_single_pad").num_val);
+        const auto& ra = a.obj_val.at("excluded_parts").arr_val;
+        const auto& rb = b.obj_val.at("excluded_parts").arr_val;
+        REQUIRE(ra.size() == rb.size());
+        for (std::size_t i = 0; i < ra.size(); ++i) CHECK(ra[i].str_val == rb[i].str_val);
+        for (const auto* sec : {"before", "after", "delta"}) {
+            for (const auto* key : {"connections", "connections_routed", "opens",
+                                    "connections_off_board", "vias", "length_mm"})
+                CHECK(a.obj_val.at(sec).obj_val.at(key).num_val == b.obj_val.at(sec).obj_val.at(key).num_val);
+        }
+    };
+
+    const auto wp1 = cli({"--input", input, "--without-parts", "D,F", "--threads", "1"});
+    const auto wp4 = cli({"--input", input, "--without-parts", "D,F", "--threads", "4"});
+    const auto dnp1 = cli({"--input", input, "--without-dnp", "--pcb-in", pcb, "--threads", "1"});
+    const auto dnp4 = cli({"--input", input, "--without-dnp", "--pcb-in", pcb, "--threads", "4"});
+    REQUIRE(wp1.code == kExitOk);
+    REQUIRE(wp4.code == kExitOk);
+    REQUIRE(dnp1.code == kExitOk);
+    REQUIRE(dnp4.code == kExitOk);
+    const auto j_wp1 = parse_counts(wp1.out);
+    const auto j_wp4 = parse_counts(wp4.out);
+    const auto j_dnp1 = parse_counts(dnp1.out);
+    const auto j_dnp4 = parse_counts(dnp4.out);
+    check_same_excluding_seconds(j_wp1, j_wp4);
+    check_same_excluding_seconds(j_dnp1, j_dnp4);
+    check_same_excluding_seconds(j_wp1, j_dnp1);
+
+    const auto none = cli({"--input", input, "--without-dnp", "--pcb-in", clean_pcb, "--threads", "1"});
+    REQUIRE(none.code == kExitOk);
+    const auto j_none = parse_counts(none.out);
+    CHECK(j_none.obj_val.at("excluded_parts").arr_val.empty());
+    CHECK(j_none.obj_val.at("nets_skipped_single_pad").num_val == 0);
+    for (const auto* key : {"connections", "connections_routed", "opens",
+                            "connections_off_board", "vias", "length_mm"})
+        CHECK(j_none.obj_val.at("delta").obj_val.at(key).num_val == 0);
+
+    const auto bad = cli({"--input", input, "--without-dnp", "--pcb-in", bad_pcb});
+    CHECK(bad.code == kExitError);
+    CHECK_THAT(bad.err, ContainsSubstring("no reference"));
+
+    CHECK(read_file(input) == original);
+    CHECK(read_file(pcb) == dnp_pcb);
+    CHECK(read_file(clean_pcb) == no_dnp_pcb);
+    CHECK(read_file(bad_pcb) == empty_ref_pcb);
+    for (const auto& entry : fs::directory_iterator(d.path)) {
+        const auto path = entry.path().string();
+        CHECK((path == input || path == pcb || path == clean_pcb || path == bad_pcb));
+    }
+}
