@@ -52,6 +52,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `dc_cases` | `src/dc_cases.hpp` and `src/dc_cases.cpp` read named loads with the strict JSON parser. Each case uses a copy of the input board. The solver checks the terminal components and retains the lateral current and copper area per cell. The report uses these cells for threshold totals and the outer-layer SVG maps. |
 | `current_infer` | Clean-room deterministic circuit-inferred per-connection design current and per-part power dissipation model (`include/kr/current_infer.hpp`, `src/current_infer.cpp`; plan item 44 / Step T3, PR 1 of 2): read-only `KiCadPcb` adapter, prioritized rail-voltage inference (user override, regulator feedback divider with tolerance propagation, fixed regulator nominal, and strict rail-name convention rejecting signal nets), multi-stage upstream limiter propagation (fuses, connectors, regulator limits, inductor saturation, current-sense thresholds), per-branch Prim MST / explicit-tree subtree accumulation with symmetric ground-return conservation, per-part power dissipation, Item 17 `NetCurrentSpec` export (empty when data is absent), and independent ground-truth underestimate audit. |
 | `part_data` | Clean-room part datasheet attribute model, provenance tracking, deterministic canonical-JSON local cache, KiCad board part-query extraction and passive-value parser, pluggable provider orchestration (`OfflineOnlyProvider`, `CompositeCacheProvider`), and independent reference audit gate (`include/kr/part_data.hpp`, `src/part_data.cpp`, paired with the stdlib HTTP/MCP/Zenode fetcher and auditor in `tools/part_data_fetch.py`; plan item 43 / Step T2, PR 1 of 2). |
+| `thermal_airflow` | Laminar flat-plate forced-air surface convection, streamwise air warming, and asymmetric forced-air placement scoring (`include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`; plan item 154). Computes exact cell-averaged laminar forced-convection coefficients (`Nu_x = 0.332 Re_x^(1/2) Pr^(1/3)`), marches air temperature along lateral strips with exact cell NTU heat balance, and scores upstream-to-downstream air warming during placement. Zero air speed skips forced air completely. |
 | `thermal_dc` | Coupled steady-state DC IR-drop and multi-layer thermal copper solver plus exact max-flow / min-cut copper cross-section bottleneck analyzer (`include/kr/thermal_dc.hpp`, `src/thermal_dc.cpp`; plan item 45, PR 1 of 2): primary-source cited copper/FR-4/convection constants (`ThermalDcMaterials`), regular-grid deterministic fixed-order Jacobi-PCG electrical and 3D multi-layer thermal solves with temperature-dependent resistivity coupling (`sigma(T)`), Dinic fixed-point min-cut bottleneck locator across tracks, pours, thermal spokes, pad exits and plated via barrels, and locale-independent JSON reporting with mandatory non-validation disclosure. Item 96 adds an optional geometric multigrid V-cycle and a normal projection for isolated 45° tracks. PCG checks the true residual before success. The coupled solver checks the temperature limit and the final change after the last DC solve. |
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
@@ -102,6 +103,63 @@ membership fixed. It accepts a legal exchange only if the total count decreases.
 Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::to_json()`
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
+
+## Heat loss from the two outer faces
+
+The default thermal solve uses a fixed film on each face. To use natural convection and
+radiation, set `ThermalDcOptions::surface_loss` to `NaturalSurfaceLoss{}`. The placement
+loop passes this option through `thermal_dc_options` for the copper check. The placement
+estimate still uses its fixed film.
+
+- The default orientation is `BoardOrientation::Vertical`. Use the Y span as the height.
+  The solver uses the Churchill and Chu correlation for an isothermal vertical plate.
+- For `TopUp` and `TopDown`, the length is the area of the domain rectangle divided by
+  its perimeter. The hot upper face uses the larger of 0.54 Ra^¼ and 0.15 Ra^⅓.
+  The hot lower face uses 0.27 Ra^¼. These are the horizontal plate correlations in
+  Incropera and DeWitt, *Fundamentals of Heat and Mass Transfer*. The solver joins the
+  upper curves at their intersection and sets a minimum Nusselt number of 1 for the
+  horizontal correlations. A cold face reverses the two roles.
+- Use still air near 300 K. The assumed thermal conductivity is 0.02624 W/(m·K).
+  The kinematic viscosity is 15.89 × 10⁻⁶ m²/s. The Prandtl number is 0.707.
+  The expansion coefficient is the reciprocal of the absolute film temperature.
+- Both faces see surroundings at ambient temperature. Emissivity is 0.9 by default.
+  Set it to 0 to disable radiation. For absolute temperatures T and Ta, the radiation
+  coefficient is εσ(T + Ta)(T² + Ta²). This expression also applies when T equals Ta.
+
+Each round uses one coefficient per face. The solver compares the calculated mean rise
+of each face with the rise used for that coefficient. It excludes holes, exterior cells
+and cells held at a fixed temperature. It uses half the change for the next round.
+Both differences must be at most 10⁻⁶ K. The solve fails after 64 unsuccessful rounds.
+The report gives the final coefficients, temperatures and residual under `surface_loss`.
+The top and bottom film values include radiation. The heat balance lists radiation
+separately from convection and heat transfer to fixed temperatures. If the solver
+rejects or cancels a run before the first valid film, the report keeps `surface_loss`
+with `rounds: 0`, sets the face films, residual and coefficients to `null`, and omits
+the fixed film constants.
+
+This model estimates the loss from flat faces. It ignores edges, shielding, fans and
+local variations of the film. The plate tests check the equations only.
+
+### Forced air over flat faces
+
+Set `NaturalSurfaceLoss::air_speed_m_s` above zero to enable forced air (`include/kr/thermal_airflow.hpp`,
+`src/thermal_airflow.cpp`; plan item 154). Set `air_angle_deg` (`0 deg = +X`, `90 deg = +Y`) to set the
+flow direction and `air_channel_height_m` to set the capture height on each face (default `0.010 m`).
+Zero air speed skips forced air and reproduces the still-air surface model bit for bit.
+
+- The solver projects active board cells onto the streamwise coordinate `s >= 0` from the windward leading
+  edge and integrates `Nu_x = 0.332 Re_x^(1/2) Pr^(1/3)` analytically across each cell interval `[s_0, s_1]`.
+  The plate average matches `Nu_L = 0.664 Re_L^(1/2) Pr^(1/3)`.
+- `MixedWithNatural` (default) combines forced and natural convection as `(h_forced^3 + h_nat^3)^(1/3)`.
+  `PureForced` uses `h_forced` alone. Radiation stays coupled to ambient temperature.
+- Each outer round marches air temperature along lateral flow strips using an exact cell NTU balance so
+  upstream convected heat warms downstream air and the total leaving-air enthalpy gain equals the total
+  convected heat from both faces to solver tolerance.
+- `thermal_placement` adds the asymmetric upstream-to-downstream warmed-air advection term and leading-edge
+  convection factor when `ThermalPlacementOptions::air_speed_m_s > 0.0`, and uses the forced-air solver
+  for periodic full-3D residual corrections. `place_route_loop` records `airflow = "forced_air_laminar_flat_plate"`.
+- Every forced-air report carries the scope limits `"laminar flow over a flat board"`,
+  `"no wake behind a tall part"`, and the simulated-temperature disclaimer.
 
 ## Native copper arcs and differential pairs
 

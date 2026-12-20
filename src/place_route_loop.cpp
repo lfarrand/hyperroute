@@ -2156,6 +2156,27 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     const PlaceRouteLoopOptions& options) {
     PlaceRouteLoopResult res;
     res.max_rounds = options.max_rounds;
+    if (options.thermal_dc_options.surface_loss) {
+        constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+        auto& a = res.final_thermal_dc.assumptions;
+        a.film_coeff_w_m2k = kNaN;
+        a.film_coeff_top_w_m2k = kNaN;
+        a.film_coeff_bot_w_m2k = kNaN;
+        auto& loss = a.surface_loss.emplace();
+        loss.model = *options.thermal_dc_options.surface_loss;
+        loss.length_m = kNaN;
+        loss.top = {kNaN, kNaN, kNaN};
+        loss.bottom = {kNaN, kNaN, kNaN};
+        loss.rounds = 0;
+        loss.residual_c = kNaN;
+        if (std::isfinite(loss.model.air_speed_m_s) && loss.model.air_speed_m_s > 0.0) {
+            a.forced_air = init_forced_air_report(
+                loss.model.air_speed_m_s,
+                loss.model.air_angle_deg,
+                loss.model.air_channel_height_m,
+                loss.model.convection_mode);
+        }
+    }
 
     // 0. Validate inputs up front.
     if (options.max_rounds < 1) {
@@ -2206,6 +2227,15 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     res.assumptions.ambient_c = options.thermal_materials.ambient_c;
     res.assumptions.film_coeff_w_m2k = options.thermal_materials.film_coeff_w_m2k;
     res.assumptions.placement_film_coeff_w_m2k = options.thermal_placement_options.film_coeff_w_m2k;
+    const bool has_forced_air =
+        (options.thermal_dc_options.surface_loss &&
+         std::isfinite(options.thermal_dc_options.surface_loss->air_speed_m_s) &&
+         options.thermal_dc_options.surface_loss->air_speed_m_s > 0.0) ||
+        (std::isfinite(options.thermal_placement_options.air_speed_m_s) &&
+         options.thermal_placement_options.air_speed_m_s > 0.0);
+    if (has_forced_air) {
+        res.assumptions.airflow = "forced_air_laminar_flat_plate";
+    }
     res.assumptions.default_temp_rise_c = options.current_sizing_config.delta_t_c;
     res.assumptions.via_plating_um = options.thermal_materials.via_plating_um;
 
@@ -2317,6 +2347,15 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     ThermalPlacementOptions working_thermal_opt = options.thermal_placement_options;
     working_thermal_opt.ambient_temp_c = options.thermal_materials.ambient_c;
     working_thermal_opt.threads = std::max(1, options.threads);
+    if (working_thermal_opt.air_speed_m_s == 0.0 &&
+        options.thermal_dc_options.surface_loss &&
+        std::isfinite(options.thermal_dc_options.surface_loss->air_speed_m_s) &&
+        options.thermal_dc_options.surface_loss->air_speed_m_s > 0.0) {
+        working_thermal_opt.air_speed_m_s = options.thermal_dc_options.surface_loss->air_speed_m_s;
+        working_thermal_opt.air_angle_deg = options.thermal_dc_options.surface_loss->air_angle_deg;
+        working_thermal_opt.air_channel_height_m =
+            options.thermal_dc_options.surface_loss->air_channel_height_m;
+    }
 
     ThermalPlacementCopperModel working_copper_model;
     working_copper_model.stackup = ThermalDcStackup::from_kicad_stackup(pcb.stackup, copper_layer_names);
@@ -2948,7 +2987,14 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
        << (result.assumptions.temperatures_are_simulated ? "true" : "false") << ",";
     os << "\"copper_thickness_source\":\"" << json_escape(result.assumptions.copper_thickness_source) << "\",";
     os << "\"ambient_c\":" << fmt_num(result.assumptions.ambient_c, 2) << ",";
-    os << "\"film_coeff_w_m2k\":" << fmt_num(result.assumptions.film_coeff_w_m2k, 2) << ",";
+    if (const auto& loss = result.final_thermal_dc.assumptions.surface_loss) {
+        os << "\"surface_loss\":" << loss->to_json() << ",";
+    } else {
+        os << "\"film_coeff_w_m2k\":" << fmt_num(result.assumptions.film_coeff_w_m2k, 2) << ",";
+    }
+    if (const auto& fa = result.final_thermal_dc.assumptions.forced_air) {
+        os << "\"forced_air\":" << fa->to_json() << ",";
+    }
     os << "\"placement_film_coeff_w_m2k\":"
        << fmt_num(result.assumptions.placement_film_coeff_w_m2k, 2) << ",";
     os << "\"airflow\":\"" << json_escape(result.assumptions.airflow) << "\",";
