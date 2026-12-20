@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/diff_channel_audit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -2308,6 +2309,17 @@ DiffPairInspectReport inspect_diff_pair_file(const std::string& pcb_path,
         return inspect_diff_pair_by_name(pcb, pair_name, &rules, options);
     }
     return inspect_diff_pair_by_name(pcb, pair_name, nullptr, options);
+}
+
+DiffChannelAuditReport inspect_diff_channel_file(const std::string& pcb_path,
+                                                 const DiffChannelSpec& spec,
+                                                 const DiffPairInspectOptions& options) {
+    const KiCadPcb pcb = read_kicad_pcb_file(pcb_path);
+    if (options.load_companion_rules) {
+        const KiCadDesignRules rules = load_kicad_design_rules(pcb_path);
+        return inspect_diff_channel(pcb, spec, &rules, options);
+    }
+    return inspect_diff_channel(pcb, spec, nullptr, options);
 }
 
 // ---------------------------------------------------------------------------

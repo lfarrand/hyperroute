@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/diff_channel_audit.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -508,6 +509,7 @@ struct BoardAuditOptions {
     HygieneAuditOptions hygiene;
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
+    std::vector<DiffChannelSpec> channels;
 };
 
 struct BoardAuditReport {
@@ -519,6 +521,7 @@ struct BoardAuditReport {
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    std::vector<DiffChannelAuditReport> diff_channels;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

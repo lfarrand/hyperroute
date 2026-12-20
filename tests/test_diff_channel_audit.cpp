@@ -1,0 +1,867 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <vector>
+
+#include "kr/audit_report.hpp"
+#include "kr/board_audit.hpp"
+#include "kr/cli.hpp"
+#include "kr/diff_channel_audit.hpp"
+#include "kr/routing_plan.hpp"
+
+using namespace kr;
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+namespace fs = std::filesystem;
+
+namespace {
+
+struct TempDir {
+    fs::path path;
+    explicit TempDir(const std::string& tag) {
+        path = fs::temp_directory_path() /
+               ("kr_ch189_" + tag + "_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        fs::create_directories(path);
+    }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+    std::string write(const std::string& name, const std::string& content) const {
+        const fs::path p = path / name;
+        std::ofstream os(p, std::ios::binary | std::ios::trunc);
+        os.write(content.data(), static_cast<std::streamsize>(content.size()));
+        return p.string();
+    }
+    std::string at(const std::string& name) const { return (path / name).string(); }
+};
+
+std::string read_text(const std::string& p) {
+    std::ifstream is(p, std::ios::binary);
+    std::ostringstream ss;
+    ss << is.rdbuf();
+    return ss.str();
+}
+
+struct PadEntry {
+    std::string ref;
+    std::string pin;
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+    std::string layer = "F.Cu";
+    std::string net;
+    std::optional<double> die_delay_ps;
+};
+
+struct SegEntry {
+    double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+    double w_mm = 0.19;
+    std::string layer = "F.Cu";
+    std::string net;
+};
+
+struct ViaEntry {
+    double x = 0.0, y = 0.0;
+    double size_mm = 0.45;
+    double drill_mm = 0.20;
+    std::string l0 = "F.Cu";
+    std::string l1 = "B.Cu";
+    std::string net;
+};
+
+struct ChannelBoardBuilder {
+    bool include_stackup = true;
+    bool include_in1_plane = true;
+    bool unfilled_in1_zone = false;
+    bool in1_void = false;
+    double in1_void_x0 = 26.0;
+    double in1_void_x1 = 30.0;
+    bool include_in2_plane = true;
+    std::vector<PadEntry> pads;
+    std::vector<SegEntry> segs;
+    std::vector<ViaEntry> vias;
+
+    std::string build() const {
+        std::ostringstream os;
+        os << "(kicad_pcb\n";
+        os << "  (version 20241229)\n";
+        os << "  (generator \"hyperroute_test\")\n";
+        os << "  (layers\n"
+              "    (0 \"F.Cu\" signal)\n"
+              "    (1 \"In1.Cu\" power)\n"
+              "    (2 \"In2.Cu\" power)\n"
+              "    (31 \"B.Cu\" signal)\n"
+              "    (44 \"Edge.Cuts\" user)\n"
+              "  )\n";
+        os << "  (setup\n";
+        if (include_stackup) {
+            os << "    (stackup\n"
+                  "      (layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+                  "      (layer \"dielectric 1\" (type \"prepreg\") (thickness 0.10) (epsilon_r 4.1))\n"
+                  "      (layer \"In1.Cu\" (type \"copper\") (thickness 0.0175))\n"
+                  "      (layer \"dielectric 2\" (type \"core\") (thickness 1.20) (epsilon_r 4.4))\n"
+                  "      (layer \"In2.Cu\" (type \"copper\") (thickness 0.0175))\n"
+                  "      (layer \"dielectric 3\" (type \"prepreg\") (thickness 0.10) (epsilon_r 4.1))\n"
+                  "      (layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+                  "    )\n";
+        }
+        os << "  )\n";
+
+        std::map<std::string, int> net_ids;
+        net_ids[""] = 0;
+        int next_net = 1;
+        auto ensure_net = [&](const std::string& n) {
+            if (!n.empty() && !net_ids.count(n)) net_ids[n] = next_net++;
+        };
+        ensure_net("GND");
+        for (const auto& p : pads) ensure_net(p.net);
+        for (const auto& s : segs) ensure_net(s.net);
+        for (const auto& v : vias) ensure_net(v.net);
+
+        std::vector<std::pair<int, std::string>> sorted_nets;
+        for (const auto& [name, id] : net_ids) sorted_nets.emplace_back(id, name);
+        std::sort(sorted_nets.begin(), sorted_nets.end());
+        for (const auto& [id, name] : sorted_nets) {
+            os << "  (net " << id << " \"" << name << "\")\n";
+        }
+
+        // Group pads by footprint ref deterministically.
+        std::map<std::string, std::vector<const PadEntry*>> fp_pads;
+        for (const auto& p : pads) fp_pads[p.ref].push_back(&p);
+        for (const auto& [ref, plist] : fp_pads) {
+            os << "  (footprint \"Test:FP\" (layer \"F.Cu\") (at 0 0)\n";
+            os << "    (property \"Reference\" \"" << ref << "\")\n";
+            for (const auto* p : plist) {
+                const int nid = net_ids.at(p->net);
+                os << "    (pad \"" << p->pin << "\" smd rect (at " << p->x_mm << " " << p->y_mm
+                   << ") (size 0.30 0.30) (layers \"" << p->layer << "\") (net " << nid << " \"" << p->net << "\")";
+                if (p->die_delay_ps) os << " (die_delay " << *p->die_delay_ps << ")";
+                os << ")\n";
+            }
+            os << "  )\n";
+        }
+
+        for (const auto& s : segs) {
+            os << "  (segment (start " << s.x0 << " " << s.y0 << ") (end " << s.x1 << " " << s.y1
+               << ") (width " << s.w_mm << ") (layer \"" << s.layer << "\") (net " << net_ids.at(s.net) << "))\n";
+        }
+        for (const auto& v : vias) {
+            os << "  (via (at " << v.x << " " << v.y << ") (size " << v.size_mm << ") (drill " << v.drill_mm
+               << ") (layers \"" << v.l0 << "\" \"" << v.l1 << "\") (net " << net_ids.at(v.net) << "))\n";
+        }
+
+        auto emit_zone = [&](const std::string& layer, bool filled, bool with_void) {
+            os << "  (zone (net " << net_ids.at("GND") << ") (net_name \"GND\") (layer \"" << layer
+               << "\") (uuid \"zone-" << layer << "\")\n";
+            os << "    (polygon (pts (xy 0 0) (xy 80 0) (xy 80 40) (xy 0 40)))\n";
+            if (filled) {
+                if (!with_void) {
+                    os << "    (filled_polygon (layer \"" << layer
+                       << "\") (pts (xy 0 0) (xy 80 0) (xy 80 40) (xy 0 40)))\n";
+                } else {
+                    os << "    (filled_polygon (layer \"" << layer << "\") (pts (xy 0 0) (xy " << in1_void_x0
+                       << " 0) (xy " << in1_void_x0 << " 40) (xy 0 40)))\n";
+                    os << "    (filled_polygon (layer \"" << layer << "\") (pts (xy " << in1_void_x1
+                       << " 0) (xy 80 0) (xy 80 40) (xy " << in1_void_x1 << " 40)))\n";
+                }
+            }
+            os << "  )\n";
+        };
+
+        if (include_in1_plane) emit_zone("In1.Cu", !unfilled_in1_zone, in1_void);
+        if (include_in2_plane) emit_zone("In2.Cu", true, false);
+
+        os << ")\n";
+        return os.str();
+    }
+};
+
+struct UsbcFixtureConfig {
+    double leg0_p_extra_mm = 0.0;   // >0 makes P longer on leg 0
+    double leg1_p_extra_mm = 0.0;   // >0 makes P longer on leg 1; <0 makes N longer
+    double leg2a_p_extra_mm = 0.0;
+    double leg2b_p_extra_mm = 0.0;
+    bool plug_b_p_vias = false;     // 2 vias on P leg of plug_b (F.Cu -> B.Cu -> F.Cu)
+    bool swap_after_ac_caps = false;
+    bool swap_at_connector_a = false;
+    bool esd_stub_t_branch = false;
+    double esd_stub_mm = 2.2;
+    bool esd_flow_through = false;
+    bool dangling_stub_p = false;
+    bool uncoupled_launch_excursion = false;
+    double launch_width_mm = 0.19;  // 0.19 mm uncompensated vs ~0.25 mm compensated
+    bool in1_void = false;
+    bool unfilled_in1_zone = false;
+    bool include_die_delay = false;
+};
+
+// Add a coupled horizontal leg from (x0, y_p) to (x1, y_p) with optional extra length on P or N
+// using a clean vertical jog (detour length = 2 * jog_h).
+void add_leg_tracks(ChannelBoardBuilder& b,
+                    double x0,
+                    double x1,
+                    double y_p,
+                    double y_n,
+                    double p_extra_mm,
+                    double w_mm,
+                    const std::string& net_p,
+                    const std::string& net_n,
+                    const std::string& layer = "F.Cu") {
+    const double xm = 0.5 * (x0 + x1);
+    auto add_line_with_detour = [&](double y, double extra, double dir, const std::string& net) {
+        if (std::abs(extra) <= 1e-6) {
+            b.segs.push_back({x0, y, x1, y, w_mm, layer, net});
+            return;
+        }
+        const double h = 0.5 * extra;
+        b.segs.push_back({x0, y, xm - 1.0, y, w_mm, layer, net});
+        b.segs.push_back({xm - 1.0, y, xm - 1.0, y + dir * h, w_mm, layer, net});
+        b.segs.push_back({xm - 1.0, y + dir * h, xm + 1.0, y + dir * h, w_mm, layer, net});
+        b.segs.push_back({xm + 1.0, y + dir * h, xm + 1.0, y, w_mm, layer, net});
+        b.segs.push_back({xm + 1.0, y, x1, y, w_mm, layer, net});
+    };
+    if (p_extra_mm >= 0.0) {
+        add_line_with_detour(y_p, p_extra_mm, -1.0, net_p);
+        add_line_with_detour(y_n, 0.0, 1.0, net_n);
+    } else {
+        add_line_with_detour(y_p, 0.0, -1.0, net_p);
+        add_line_with_detour(y_n, -p_extra_mm, 1.0, net_n);
+    }
+}
+
+DiffChannelSpec make_usbc_channel_spec(bool model_all_pkg_delays = false) {
+    DiffChannelSpec spec;
+    spec.name = "USB3_TX";
+    spec.net_class = "USB3_SS";
+    spec.skew_budget_mm = 1.0;
+    spec.skew_budget_ps = 10.0;
+    spec.max_via_asymmetry = 0;
+    spec.max_stub_mm = 1.5;
+    spec.uncoupled_launch_limit_mm = 1.0;
+    spec.target_impedance_ohm = 90.0;
+    spec.impedance_tolerance_ohm = 9.0;
+    spec.coupled_width_um = 190.0;
+    spec.coupled_gap_um = 127.0;
+    spec.gap_tolerance_um = 60.0;
+    spec.min_ref_coverage_pct = 100.0;
+
+    if (model_all_pkg_delays) {
+        spec.source_package_delay_p_ps = 12.0;
+        spec.source_package_delay_n_ps = 12.0;
+        spec.load_package_delay_p_ps = 8.0;
+        spec.load_package_delay_n_ps = 8.0;
+    }
+
+    spec.legs = {
+        {"ic_to_caps", "SS_TX_P", "SS_TX_N", "U1.1", "C1.1", "U1.2", "C2.1", {}, {}},
+        {"caps_to_mux", "SS_TX_AC_P", "SS_TX_AC_N", "C1.2", "U2.1", "C2.2", "U2.2", {}, {}},
+        {"mux_to_usbc_a", "USBC_TX1_P", "USBC_TX1_N", "U2.5", "J1.A2", "U2.6", "J1.A3", {}, {}},
+        {"mux_to_usbc_b", "USBC_TX2_P", "USBC_TX2_N", "U2.7", "J1.B2", "U2.8", "J1.B3", {}, {}},
+    };
+
+    DiffChannelSeriesComponentSpec caps;
+    caps.id = "ac_caps";
+    caps.kind = "series_passive";
+    caps.p_in = "C1.1";
+    caps.p_out = "C1.2";
+    caps.n_in = "C2.1";
+    caps.n_out = "C2.2";
+    if (model_all_pkg_delays) {
+        caps.package_delay_p_ps = 4.0;
+        caps.package_delay_n_ps = 4.0;
+    }
+    spec.series_components = {caps};
+
+    DiffChannelMuxStateSpec st_a;
+    st_a.state = "plug_a";
+    st_a.leg_ids = {"ic_to_caps", "caps_to_mux", "mux_to_usbc_a"};
+    DiffChannelMuxMappingSpec ma;
+    ma.ref = "U2";
+    ma.p_in = "U2.1";
+    ma.p_out = "U2.5";
+    ma.n_in = "U2.2";
+    ma.n_out = "U2.6";
+    if (model_all_pkg_delays) {
+        ma.package_delay_p_ps = 15.0;
+        ma.package_delay_n_ps = 15.0;
+    }
+    st_a.mux_mappings = {ma};
+
+    DiffChannelMuxStateSpec st_b;
+    st_b.state = "plug_b";
+    st_b.leg_ids = {"ic_to_caps", "caps_to_mux", "mux_to_usbc_b"};
+    DiffChannelMuxMappingSpec mb;
+    mb.ref = "U2";
+    mb.p_in = "U2.1";
+    mb.p_out = "U2.7";
+    mb.n_in = "U2.2";
+    mb.n_out = "U2.8";
+    if (model_all_pkg_delays) {
+        mb.package_delay_p_ps = 15.0;
+        mb.package_delay_n_ps = 15.0;
+    }
+    st_b.mux_mappings = {mb};
+
+    spec.mux_states = {st_a, st_b};
+    return spec;
+}
+
+std::string build_usbc_channel_board(const UsbcFixtureConfig& cfg) {
+    ChannelBoardBuilder b;
+    b.in1_void = cfg.in1_void;
+    b.unfilled_in1_zone = cfg.unfilled_in1_zone;
+
+    // Coupled geometry: width = 0.19 mm, center-to-center = 0.317 mm (edge gap = 0.127 mm).
+    constexpr double kW = 0.19;
+    constexpr double kPitch = 0.317;
+    constexpr double y0_p = 10.0;
+    constexpr double y0_n = y0_p + kPitch;
+    constexpr double y_b_p = 20.0;
+    constexpr double y_b_n = y_b_p + kPitch;
+
+    const std::optional<double> dd = cfg.include_die_delay ? std::optional<double>(6.0) : std::nullopt;
+
+    // Leg 0 pads: U1 -> C1/C2
+    b.pads.push_back({"U1", "1", 5.0, y0_p, "F.Cu", "SS_TX_P", dd});
+    b.pads.push_back({"U1", "2", 5.0, y0_n, "F.Cu", "SS_TX_N", dd});
+    b.pads.push_back({"C1", "1", 18.0, y0_p, "F.Cu", "SS_TX_P", std::nullopt});
+    b.pads.push_back({"C2", "1", 18.0, y0_n, "F.Cu", "SS_TX_N", std::nullopt});
+
+    // Leg 1 pads: C1.2/C2.2 -> U2.1/U2.2
+    const std::string c1_out_net = cfg.swap_after_ac_caps ? "SS_TX_AC_N" : "SS_TX_AC_P";
+    const std::string c2_out_net = cfg.swap_after_ac_caps ? "SS_TX_AC_P" : "SS_TX_AC_N";
+    b.pads.push_back({"C1", "2", 20.0, y0_p, "F.Cu", c1_out_net, std::nullopt});
+    b.pads.push_back({"C2", "2", 20.0, y0_n, "F.Cu", c2_out_net, std::nullopt});
+    b.pads.push_back({"U2", "1", 34.0, y0_p, "F.Cu", "SS_TX_AC_P", std::nullopt});
+    b.pads.push_back({"U2", "2", 34.0, y0_n, "F.Cu", "SS_TX_AC_N", std::nullopt});
+
+    // Leg 2a pads: U2.5/U2.6 -> J1.A2/J1.A3 (0.5 mm fine-pitch connector J1 when uncoupled launch tested)
+    const double j1_a3_y = cfg.uncoupled_launch_excursion ? (y0_p + 2.5) : y0_n;
+    const std::string j1_a2_net = cfg.swap_at_connector_a ? "USBC_TX1_N" : "USBC_TX1_P";
+    const std::string j1_a3_net = cfg.swap_at_connector_a ? "USBC_TX1_P" : "USBC_TX1_N";
+    b.pads.push_back({"U2", "5", 38.0, y0_p, "F.Cu", "USBC_TX1_P", std::nullopt});
+    b.pads.push_back({"U2", "6", 38.0, y0_n, "F.Cu", "USBC_TX1_N", std::nullopt});
+    b.pads.push_back({"J1", "A2", 56.0, y0_p, "F.Cu", j1_a2_net, dd});
+    b.pads.push_back({"J1", "A3", 56.0, j1_a3_y, "F.Cu", j1_a3_net, dd});
+    // Add fine-pitch neighbor pad on J1 at 0.5 mm pitch so J1 classifies as fine-pitch.
+    b.pads.push_back({"J1", "A1", 56.0, y0_p - 0.5, "F.Cu", "GND", std::nullopt});
+
+    // Leg 2b pads: U2.7/U2.8 -> J1.B2/J1.B3
+    b.pads.push_back({"U2", "7", 38.0, y_b_p, "F.Cu", "USBC_TX2_P", std::nullopt});
+    b.pads.push_back({"U2", "8", 38.0, y_b_n, "F.Cu", "USBC_TX2_N", std::nullopt});
+    b.pads.push_back({"J1", "B2", 56.0, y_b_p, "F.Cu", "USBC_TX2_P", dd});
+    b.pads.push_back({"J1", "B3", 56.0, y_b_n, "F.Cu", "USBC_TX2_N", dd});
+
+    // Leg 0 tracks
+    add_leg_tracks(b, 5.0, 18.0, y0_p, y0_n, cfg.leg0_p_extra_mm, kW, "SS_TX_P", "SS_TX_N");
+
+    // Leg 1 tracks
+    if (!cfg.swap_after_ac_caps) {
+        add_leg_tracks(b, 20.0, 34.0, y0_p, y0_n, cfg.leg1_p_extra_mm, kW, "SS_TX_AC_P", "SS_TX_AC_N");
+    } else {
+        // Crossed routing on PCB: C1.2 (SS_TX_AC_N) -> U2.2, C2.2 (SS_TX_AC_P) -> U2.1.
+        b.segs.push_back({20.0, y0_p, 27.0, y0_p, kW, "F.Cu", "SS_TX_AC_N"});
+        b.segs.push_back({27.0, y0_p, 27.0, y0_n, kW, "F.Cu", "SS_TX_AC_N"});
+        b.segs.push_back({27.0, y0_n, 34.0, y0_n, kW, "F.Cu", "SS_TX_AC_N"});
+        b.segs.push_back({20.0, y0_n, 25.0, y0_n, kW, "F.Cu", "SS_TX_AC_P"});
+        b.segs.push_back({25.0, y0_n, 25.0, y0_p, kW, "F.Cu", "SS_TX_AC_P"});
+        b.segs.push_back({25.0, y0_p, 34.0, y0_p, kW, "F.Cu", "SS_TX_AC_P"});
+    }
+
+    // Leg 2a tracks
+    if (cfg.swap_at_connector_a) {
+        b.segs.push_back({38.0, y0_p, 48.0, y0_p, kW, "F.Cu", "USBC_TX1_P"});
+        b.segs.push_back({48.0, y0_p, 48.0, j1_a3_y, kW, "F.Cu", "USBC_TX1_P"});
+        b.segs.push_back({48.0, j1_a3_y, 56.0, j1_a3_y, kW, "F.Cu", "USBC_TX1_P"});
+        b.segs.push_back({38.0, y0_n, 46.0, y0_n, kW, "F.Cu", "USBC_TX1_N"});
+        b.segs.push_back({46.0, y0_n, 46.0, y0_p, kW, "F.Cu", "USBC_TX1_N"});
+        b.segs.push_back({46.0, y0_p, 56.0, y0_p, kW, "F.Cu", "USBC_TX1_N"});
+    } else if (cfg.uncoupled_launch_excursion) {
+        // Coupled until x=53.0 mm, then uncoupled 3.0 mm pad launch at J1 where N breaks away by 2.5 mm.
+        b.segs.push_back({38.0, y0_p, 53.0, y0_p, kW, "F.Cu", "USBC_TX1_P"});
+        b.segs.push_back({53.0, y0_p, 56.0, y0_p, cfg.launch_width_mm, "F.Cu", "USBC_TX1_P"});
+        b.segs.push_back({38.0, y0_n, 53.0, y0_n, kW, "F.Cu", "USBC_TX1_N"});
+        b.segs.push_back({53.0, y0_n, 53.0, j1_a3_y, cfg.launch_width_mm, "F.Cu", "USBC_TX1_N"});
+        b.segs.push_back({53.0, j1_a3_y, 56.0, j1_a3_y, cfg.launch_width_mm, "F.Cu", "USBC_TX1_N"});
+    } else {
+        add_leg_tracks(b, 38.0, 56.0, y0_p, y0_n, cfg.leg2a_p_extra_mm, kW, "USBC_TX1_P", "USBC_TX1_N");
+    }
+
+    // Optional ESD pad on USBC_TX1_P
+    if (cfg.esd_stub_t_branch) {
+        b.pads.push_back({"D1", "1", 46.0, y0_p - cfg.esd_stub_mm, "F.Cu", "USBC_TX1_P", std::nullopt});
+        b.segs.push_back({46.0, y0_p, 46.0, y0_p - cfg.esd_stub_mm, kW, "F.Cu", "USBC_TX1_P"});
+    } else if (cfg.esd_flow_through) {
+        // Flow-through ESD pad sits directly on the USBC_TX1_P trunk.
+        b.pads.push_back({"D1", "1", 46.0, y0_p, "F.Cu", "USBC_TX1_P", std::nullopt});
+    }
+    if (cfg.dangling_stub_p) {
+        b.segs.push_back({49.0, y0_p, 49.0, y0_p - 2.0, kW, "F.Cu", "USBC_TX1_P"});
+    }
+
+    // Leg 2b tracks
+    if (cfg.plug_b_p_vias) {
+        // P leg drops to B.Cu and returns to F.Cu (2 vias, 0 vias on N).
+        b.segs.push_back({38.0, y_b_p, 44.0, y_b_p, kW, "F.Cu", "USBC_TX2_P"});
+        b.vias.push_back({44.0, y_b_p, 0.45, 0.20, "F.Cu", "B.Cu", "USBC_TX2_P"});
+        b.segs.push_back({44.0, y_b_p, 50.0, y_b_p, kW, "B.Cu", "USBC_TX2_P"});
+        b.vias.push_back({50.0, y_b_p, 0.45, 0.20, "F.Cu", "B.Cu", "USBC_TX2_P"});
+        b.segs.push_back({50.0, y_b_p, 56.0, y_b_p, kW, "F.Cu", "USBC_TX2_P"});
+        b.segs.push_back({38.0, y_b_n, 56.0, y_b_n, kW, "F.Cu", "USBC_TX2_N"});
+    } else {
+        add_leg_tracks(b, 38.0, 56.0, y_b_p, y_b_n, cfg.leg2b_p_extra_mm, kW, "USBC_TX2_P", "USBC_TX2_N");
+    }
+
+    return b.build();
+}
+
+}  // namespace
+
+TEST_CASE("Multi-span USB-C channel distinguishes cumulative skew cancellation from compounding",
+          "[diff_channel_audit]") {
+    const DiffChannelSpec spec = make_usbc_channel_spec(/*model_all_pkg_delays=*/false);
+
+    SECTION("opposing skews across AC caps cancel end-to-end") {
+        UsbcFixtureConfig cfg;
+        cfg.leg0_p_extra_mm = 0.80;
+        cfg.leg1_p_extra_mm = -0.80;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        REQUIRE(rep.states.size() == 2);
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.state == "plug_a");
+        CHECK(st_a.complete);
+        CHECK(st_a.legs.size() == 3);
+        CHECK(st_a.legs[0].planar_mismatch_um == Approx(800.0).margin(1.0));
+        CHECK(st_a.legs[1].planar_mismatch_um == Approx(-800.0).margin(1.0));
+        CHECK(st_a.legs[2].planar_mismatch_um == Approx(0.0).margin(1.0));
+        CHECK(st_a.end_to_end_planar_mismatch_um == Approx(0.0).margin(1.0));
+        CHECK(st_a.sum_abs_leg_planar_mismatch_um == Approx(1600.0).margin(2.0));
+        CHECK(st_a.skew_cancelled);
+        CHECK(st_a.check_length_skew.status == CheckStatus::Pass);
+        CHECK(st_a.check_delay_skew.status == CheckStatus::Pass);
+        CHECK(st_a.check_via_balance.status == CheckStatus::Pass);
+        CHECK(st_a.check_polarity.status == CheckStatus::Pass);
+        CHECK(st_a.check_esd_stubs.status == CheckStatus::Pass);
+        CHECK(st_a.check_uncoupled_launch.status == CheckStatus::Pass);
+        CHECK(st_a.check_reference_coverage.status == CheckStatus::Pass);
+        CHECK(st_a.overall_status == CheckStatus::Pass);
+        CHECK(rep.overall_status == CheckStatus::Pass);
+    }
+
+    SECTION("same-sign skews across legs compound and fail channel budget") {
+        UsbcFixtureConfig cfg;
+        cfg.leg0_p_extra_mm = 0.80;
+        cfg.leg1_p_extra_mm = 0.80;
+        cfg.leg2a_p_extra_mm = 0.40;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        REQUIRE(rep.states.size() == 2);
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.end_to_end_planar_mismatch_um == Approx(2000.0).margin(2.0));
+        CHECK_FALSE(st_a.skew_cancelled);
+        CHECK(st_a.check_length_skew.status == CheckStatus::Fail);
+        CHECK(st_a.overall_status == CheckStatus::Fail);
+        bool saw_len_finding = false;
+        for (const auto& f : st_a.findings) {
+            if (f.kind == "channel_length_skew_exceeded") saw_len_finding = true;
+        }
+        CHECK(saw_len_finding);
+    }
+}
+
+TEST_CASE("Plug-A vs Plug-B mux asymmetry, via barrels and explicit unmodeled package delay markers",
+          "[diff_channel_audit]") {
+    UsbcFixtureConfig cfg;
+    cfg.plug_b_p_vias = true;
+    const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+
+    SECTION("unmodeled IC, passive and mux package delays are explicitly marked") {
+        const DiffChannelSpec spec = make_usbc_channel_spec(/*model_all_pkg_delays=*/false);
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        REQUIRE(rep.states.size() == 2);
+        const auto& st_a = rep.states[0];
+        const auto& st_b = rep.states[1];
+
+        CHECK(st_a.overall_status == CheckStatus::Pass);
+        CHECK(st_a.vias_p == 0);
+        CHECK(st_a.vias_n == 0);
+        CHECK(st_a.via_asymmetry == 0);
+
+        CHECK(st_b.state == "plug_b");
+        CHECK(st_b.vias_p == 2);
+        CHECK(st_b.vias_n == 0);
+        CHECK(st_b.via_asymmetry == 2);
+        CHECK(st_b.check_via_balance.status == CheckStatus::Fail);
+        REQUIRE(st_b.end_to_end_barrel_included_mismatch_um.has_value());
+        CHECK(*st_b.end_to_end_barrel_included_mismatch_um > 2500.0);
+        CHECK(st_b.check_length_skew.status == CheckStatus::Fail);
+        CHECK(st_b.overall_status == CheckStatus::Fail);
+
+        // Explicit unmodeled package delay markers for U1, ac_caps, U2, J1.
+        CHECK(st_b.has_unmodeled_package_delay);
+        CHECK(st_b.package_delay_status == "unmodeled_package_delay");
+        CHECK(st_b.delay_scope == "pcb_copper_and_vias_only");
+        bool saw_mux_unmodeled = false;
+        bool saw_source_unmodeled = false;
+        bool saw_series_unmodeled = false;
+        bool saw_load_unmodeled = false;
+        for (const auto& u : st_b.unmodeled_package_delays) {
+            CHECK(u.code == "unmodeled_package_delay");
+            if (u.role == "mux" && u.component == "U2") saw_mux_unmodeled = true;
+            if (u.role == "source_ic" && u.component == "U1") saw_source_unmodeled = true;
+            if (u.role == "series_passive" && u.component == "ac_caps") saw_series_unmodeled = true;
+            if (u.role == "load_connector" && u.component == "J1") saw_load_unmodeled = true;
+        }
+        CHECK(saw_mux_unmodeled);
+        CHECK(saw_source_unmodeled);
+        CHECK(saw_series_unmodeled);
+        CHECK(saw_load_unmodeled);
+
+        const std::string json = format_diff_channel_report_json(rep);
+        CHECK_THAT(json, ContainsSubstring("\"package_delay_status\": \"unmodeled_package_delay\""));
+        CHECK_THAT(json, ContainsSubstring("\"code\":\"unmodeled_package_delay\""));
+        CHECK_THAT(json, ContainsSubstring("\"vias_p\": 2"));
+        CHECK_THAT(json, ContainsSubstring("\"via_asymmetry\": 2"));
+    }
+
+    SECTION("modeled package delays mark package_delay_status complete") {
+        UsbcFixtureConfig clean_cfg;
+        clean_cfg.include_die_delay = true;
+        const KiCadPcb clean_pcb = read_kicad_pcb(build_usbc_channel_board(clean_cfg));
+        const DiffChannelSpec full_spec = make_usbc_channel_spec(/*model_all_pkg_delays=*/true);
+        const DiffChannelAuditReport rep = inspect_diff_channel(clean_pcb, full_spec);
+        REQUIRE(rep.states.size() == 2);
+        CHECK_FALSE(rep.states[0].has_unmodeled_package_delay);
+        CHECK(rep.states[0].package_delay_status == "complete");
+        CHECK(rep.states[0].delay_scope == "pcb_plus_full_package");
+        CHECK(rep.states[0].unmodeled_package_delays.empty());
+    }
+}
+
+TEST_CASE("Injected P/N polarity inversions are detected across series passives, muxes and connectors",
+          "[diff_channel_audit]") {
+    const DiffChannelSpec spec = make_usbc_channel_spec();
+
+    SECTION("polarity swap across series AC coupling capacitors") {
+        UsbcFixtureConfig cfg;
+        cfg.swap_after_ac_caps = true;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        REQUIRE(rep.states.size() == 2);
+        CHECK(rep.states[0].check_polarity.status == CheckStatus::Fail);
+        CHECK(rep.states[0].end_to_end_polarity_inverted);
+        CHECK(rep.states[0].polarity_inversions_count == 1);
+        REQUIRE_FALSE(rep.states[0].polarity_events.empty());
+        CHECK(rep.states[0].polarity_events[0].kind == "series_component_swap");
+        CHECK(rep.states[0].polarity_events[0].location == "ac_caps");
+    }
+
+    SECTION("polarity swap at USB-C connector pins") {
+        UsbcFixtureConfig cfg;
+        cfg.swap_at_connector_a = true;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        REQUIRE(rep.states.size() == 2);
+        CHECK(rep.states[0].check_polarity.status == CheckStatus::Fail);
+        CHECK(rep.states[0].end_to_end_polarity_inverted);
+        CHECK(rep.states[0].polarity_inversions_count == 1);
+        CHECK(rep.states[1].check_polarity.status == CheckStatus::Pass);
+    }
+
+    SECTION("double swap across caps and connector reports both events and restored end polarity") {
+        UsbcFixtureConfig cfg;
+        cfg.swap_after_ac_caps = true;
+        cfg.swap_at_connector_a = true;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        REQUIRE(rep.states.size() == 2);
+        CHECK(rep.states[0].polarity_inversions_count == 2);
+        CHECK_FALSE(rep.states[0].end_to_end_polarity_inverted);
+        CHECK(rep.states[0].check_polarity.status == CheckStatus::Fail);
+    }
+
+    SECTION("mux polarity inversion and allow_polarity_inversion override") {
+        DiffChannelSpec mux_swap_spec = make_usbc_channel_spec();
+        mux_swap_spec.mux_states[1].mux_mappings[0].polarity_inverted = true;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board({}));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, mux_swap_spec);
+        CHECK(rep.states[1].check_polarity.status == CheckStatus::Fail);
+        CHECK(rep.states[1].polarity_inversions_count >= 1);
+
+        mux_swap_spec.allow_polarity_inversion = true;
+        const DiffChannelAuditReport allowed = inspect_diff_channel(pcb, mux_swap_spec);
+        CHECK(allowed.states[1].check_polarity.status == CheckStatus::Pass);
+    }
+}
+
+TEST_CASE("ESD T-stub 2.2 mm fails while 0 mm flow-through ESD pad passes", "[diff_channel_audit]") {
+    const DiffChannelSpec spec = make_usbc_channel_spec();
+
+    SECTION("2.2 mm T-branched ESD stub exceeds 1.5 mm limit") {
+        UsbcFixtureConfig cfg;
+        cfg.esd_stub_t_branch = true;
+        cfg.esd_stub_mm = 2.2;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.check_esd_stubs.status == CheckStatus::Fail);
+        CHECK(st_a.stub_violations_count == 1);
+        CHECK(st_a.max_stub_um == Approx(2200.0).margin(5.0));
+        REQUIRE(st_a.legs[2].stubs.size() == 1);
+        CHECK(st_a.legs[2].stubs[0].pad_ref == "D1.1");
+        CHECK_FALSE(st_a.legs[2].stubs[0].flow_through);
+        CHECK(st_a.legs[2].stubs[0].exceeds_limit);
+    }
+
+    SECTION("0 mm flow-through ESD pad passes with flow_through=true") {
+        UsbcFixtureConfig cfg;
+        cfg.esd_flow_through = true;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.check_esd_stubs.status == CheckStatus::Pass);
+        CHECK(st_a.stub_violations_count == 0);
+        CHECK(st_a.flow_through_pad_count == 1);
+        CHECK(st_a.max_stub_um == Approx(0.0).margin(1.0));
+        REQUIRE(st_a.legs[2].stubs.size() == 1);
+        CHECK(st_a.legs[2].stubs[0].pad_ref == "D1.1");
+        CHECK(st_a.legs[2].stubs[0].flow_through);
+    }
+
+    SECTION("2.0 mm dangling open stub fails stub audit") {
+        UsbcFixtureConfig cfg;
+        cfg.dangling_stub_p = true;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.check_esd_stubs.status == CheckStatus::Fail);
+        REQUIRE(st_a.legs[2].stubs.size() == 1);
+        CHECK(st_a.legs[2].stubs[0].kind == "dangling_stub");
+        CHECK(st_a.legs[2].stubs[0].stub_length_um == Approx(2000.0).margin(5.0));
+    }
+}
+
+TEST_CASE("Uncoupled fine-pitch pad launch impedance excursion and reference-plane coverage audit",
+          "[diff_channel_audit]") {
+    const DiffChannelSpec spec = make_usbc_channel_spec();
+
+    SECTION("uncompensated 0.19 mm uncoupled fine-pitch pad launch fails") {
+        UsbcFixtureConfig cfg;
+        cfg.uncoupled_launch_excursion = true;
+        cfg.launch_width_mm = 0.19;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.check_uncoupled_launch.status == CheckStatus::Fail);
+        CHECK(st_a.uncompensated_launch_count >= 1);
+        bool saw_j1_uncomp = false;
+        for (const auto& ul : st_a.legs[2].uncoupled_launches) {
+            if (ul.exceeds_limit) {
+                saw_j1_uncomp = true;
+                CHECK(ul.adjacent_component == "J1");
+                CHECK(ul.near_fine_pitch_or_series);
+                CHECK(ul.impedance_evaluated);
+                CHECK_FALSE(ul.width_compensated);
+                REQUIRE(ul.recommended_se_width_um.has_value());
+                CHECK(*ul.recommended_se_width_um > 210.0);
+                REQUIRE(ul.uncoupled_z_diff_ohm.has_value());
+                CHECK(*ul.uncoupled_z_diff_ohm > 99.0);
+            }
+        }
+        CHECK(saw_j1_uncomp);
+    }
+
+    SECTION("width-compensated uncoupled pad launch passes") {
+        // Compute exact single-ended 45 ohm width on F.Cu for this stackup.
+        const KiCadPcb probe = read_kicad_pcb(build_usbc_channel_board({}));
+        ImpedanceLayerGeometry geom;
+        std::vector<std::string> missing;
+        std::string refusal;
+        REQUIRE(extract_layer_impedance_geometry(probe.stackup, "F.Cu", geom, missing, refusal));
+        const ImpedanceInverseResult inv = solve_width_for_z0(geom, 45.0);
+        REQUIRE(inv.ok);
+
+        UsbcFixtureConfig cfg;
+        cfg.uncoupled_launch_excursion = true;
+        cfg.launch_width_mm = inv.solved_width_um / 1000.0;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.check_uncoupled_launch.status == CheckStatus::Pass);
+        CHECK(st_a.uncompensated_launch_count == 0);
+        bool saw_compensated = false;
+        for (const auto& ul : st_a.legs[2].uncoupled_launches) {
+            if (ul.length_um > 1000.0 && ul.width_compensated) saw_compensated = true;
+        }
+        CHECK(saw_compensated);
+    }
+
+    SECTION("reference-plane void reduces per-leg coverage and fails") {
+        UsbcFixtureConfig cfg;
+        cfg.in1_void = true;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.check_reference_coverage.status == CheckStatus::Fail);
+        CHECK(st_a.ref_coverage_available);
+        CHECK(st_a.ref_coverage_pct < 99.0);
+        CHECK(st_a.legs[1].ref_coverage_pct < 80.0);
+        CHECK(st_a.legs[1].ref_gap_count >= 2);
+    }
+
+    SECTION("unfilled zone flags unfilled_zones_present and fails reference coverage") {
+        UsbcFixtureConfig cfg;
+        cfg.unfilled_in1_zone = true;
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+
+        const auto& st_a = rep.states[0];
+        CHECK(st_a.check_reference_coverage.status == CheckStatus::Fail);
+        CHECK(st_a.legs[0].unfilled_zones_present);
+        CHECK(st_a.ref_coverage_pct == Approx(0.0).margin(0.1));
+    }
+}
+
+TEST_CASE("RoutingPlan channels schema round-trips, validates strictly, and integrates with board_audit and CLI",
+          "[diff_channel_audit][cli]") {
+    RoutingPlan plan = make_default_autoroute_plan();
+    plan.channels.push_back(make_usbc_channel_spec(/*model_all_pkg_delays=*/false));
+
+    const std::string plan_json = serialize_routing_plan_json(plan);
+    const PlanParseResult parsed = parse_routing_plan_json(plan_json);
+    REQUIRE(parsed.ok);
+    CHECK(parsed.plan == plan);
+    CHECK(serialize_routing_plan_json(parsed.plan) == plan_json);
+
+    // Plugin serializer refuses plans with channels.
+    CHECK_THROWS_AS(serialize_plugin_routing_plan_json(plan), std::invalid_argument);
+
+    // Validation catches malformed channel definitions.
+    {
+        RoutingPlan bad = plan;
+        bad.channels[0].mux_states[0].leg_ids.push_back("missing_leg");
+        bad.channels[0].max_via_asymmetry = -1;
+        bad.channels[0].max_stub_mm = -0.5;
+        bad.channels[0].min_ref_coverage_pct = 120.0;
+        const auto errs = validate_routing_plan(bad);
+        CHECK(errs.size() >= 4);
+    }
+    {
+        std::vector<DiffChannelSpec> chs;
+        std::vector<std::string> errs;
+        CHECK_FALSE(parse_diff_channel_specs_json("{\"schema_version\":1,\"unknown\":1,\"channels\":[]}", chs, errs));
+        CHECK_FALSE(errs.empty());
+        CHECK(parse_diff_channel_specs_json(plan_json, chs, errs));
+        REQUIRE(chs.size() == 1);
+        CHECK(chs[0] == plan.channels[0]);
+    }
+
+    TempDir td("cli");
+    const std::string pcb_bytes = build_usbc_channel_board({});
+    const std::string pcb_path = td.write("usbc.kicad_pcb", pcb_bytes);
+    const std::string plan_path = td.write("plan.json", plan_json);
+    const std::string rep_path = td.at("channel.json");
+    const std::string audit_path = td.at("audit.json");
+
+    auto run_args = [](const std::vector<std::string>& args) {
+        std::ostringstream o, e;
+        const int code = run_cli(args, o, e);
+        return std::tuple<int, std::string, std::string>{code, o.str(), e.str()};
+    };
+
+    // 1. CLI --inspect-channel NAME --plan FILE to stdout (strictly read-only).
+    {
+        auto [code, out, err] = run_args({"--input", pcb_path, "--inspect-channel", "USB3_TX", "--plan", plan_path});
+        INFO(err);
+        CHECK(code == kExitOk);
+        CHECK(read_text(pcb_path) == pcb_bytes);
+        CHECK_THAT(out, ContainsSubstring("\"schema_version\": 1"));
+        CHECK_THAT(out, ContainsSubstring("\"read_only\": true"));
+        CHECK_THAT(out, ContainsSubstring("\"channel\": \"USB3_TX\""));
+        CHECK_THAT(out, ContainsSubstring("\"state\": \"plug_a\""));
+        CHECK_THAT(out, ContainsSubstring("\"state\": \"plug_b\""));
+        CHECK_THAT(out, ContainsSubstring("\"package_delay_status\": \"unmodeled_package_delay\""));
+        CHECK_THAT(out, ContainsSubstring("\"overall_status\": \"pass\""));
+    }
+
+    // 2. CLI --inspect-channel all --plan FILE --report FILE.
+    {
+        auto [code, out, err] = run_args(
+            {"--input", pcb_path, "--inspect-channel", "all", "--plan", plan_path, "--report", rep_path});
+        INFO(err);
+        CHECK(code == kExitOk);
+        CHECK_THAT(out, ContainsSubstring("inspected 1 channel(s)"));
+        const std::string written = read_text(rep_path);
+        CHECK_THAT(written, ContainsSubstring("\"channels\": ["));
+        CHECK_THAT(written, ContainsSubstring("\"channel\": \"USB3_TX\""));
+    }
+
+    // 3. CLI --inspect-channel standalone JSON file (without --plan).
+    {
+        auto [code, out, err] = run_args({"--input", pcb_path, "--inspect-channel", plan_path});
+        INFO(err);
+        CHECK(code == kExitOk);
+        CHECK_THAT(out, ContainsSubstring("\"channel\": \"USB3_TX\""));
+    }
+
+    // 4. Read-only file wrapper in diff_pair_inspector.cpp.
+    {
+        const DiffChannelAuditReport file_rep = inspect_diff_channel_file(pcb_path, plan.channels[0]);
+        CHECK(file_rep.overall_status == CheckStatus::Pass);
+        CHECK(read_text(pcb_path) == pcb_bytes);
+    }
+
+    // 5. Board audit integration (--pcb-in + --audit-board + --plan + --audit-json).
+    {
+        const KiCadPcb pcb = read_kicad_pcb(pcb_bytes);
+        BoardAuditOptions bopt;
+        bopt.channels = plan.channels;
+        const BoardAuditReport brep = audit_board(pcb, nullptr, bopt);
+        REQUIRE(brep.diff_channels.size() == 1);
+        CHECK(brep.diff_channels[0].overall_status == CheckStatus::Pass);
+        CHECK_THAT(format_board_audit_json(brep), ContainsSubstring("\"diff_channels\": ["));
+
+        auto [code, out, err] =
+            run_args({"--pcb-in", pcb_path, "--audit-board", "--plan", plan_path, "--audit-json", audit_path});
+        INFO(err);
+        CHECK((code == kExitOk || code == 2 || code == 3));
+        CHECK_THAT(read_text(audit_path), ContainsSubstring("\"diff_channels\": ["));
+    }
+
+    // 6. CLI error handling.
+    {
+        auto [c1, o1, e1] = run_args({"--inspect-channel", "USB3_TX", "--plan", plan_path});
+        CHECK(c1 == kExitUsage);
+        auto [c2, o2, e2] =
+            run_args({"--input", pcb_path, "--output", td.at("out.ses"), "--inspect-channel", "USB3_TX", "--plan", plan_path});
+        CHECK(c2 == kExitUsage);
+        auto [c3, o3, e3] = run_args({"--input", pcb_path, "--inspect-channel", "NO_SUCH_CH", "--plan", plan_path});
+        CHECK(c3 == kExitUsage);
+        auto [c4, o4, e4] =
+            run_args({"--input", pcb_path, "--inspect-channel", "USB3_TX", "--plan", plan_path, "--report", pcb_path});
+        CHECK(c4 == kExitUsage);
+    }
+}

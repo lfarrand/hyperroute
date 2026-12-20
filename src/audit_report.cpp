@@ -1882,6 +1882,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     o << "  },\n";
 
+    if (!res.board_audit.diff_channels.empty())
+        o << "  \"diff_channels\": " << format_diff_channels_array_json(res.board_audit.diff_channels) << ",\n";
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";

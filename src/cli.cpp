@@ -29,6 +29,7 @@
 #include "kr/current_infer.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/diff_channel_audit.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
@@ -74,6 +75,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
+  hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb (--preflight | --infer-currents | --part-data CACHE) [--report out.json]
@@ -333,6 +335,10 @@ Options:
                          .kicad_pcb (--input): writes versioned JSON with lengths, signed
                          skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
                          and return vias to stdout or --report (plan item 58)
+  --inspect-channel SPEC read-only inspection of multi-span differential channels on a
+                         .kicad_pcb (--input): pass a channel name or 'all' with --plan FILE,
+                         or a standalone channel JSON file; writes versioned JSON to stdout
+                         or --report (plan item 189)
   --match-lengths FILE   single-ended length matching and bus/group delay matching on a native
                          .kicad_pcb (plan item 69): writes tuned copper with locked meanders to
                          --output (optional) and structured JSON to --length-report or stdout
@@ -1801,7 +1807,7 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
+    std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_channel_spec, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
     NativeAction native;
     std::string native_path_error;
@@ -2440,6 +2446,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             inspect_diff_pair_name = args[++i];
+        } else if (a == "--inspect-channel") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --inspect-channel needs a channel name or JSON path\n";
+                return kExitUsage;
+            }
+            inspect_channel_spec = args[++i];
         } else if (a == "--match-lengths") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --match-lengths needs a .kicad_pcb path\n";
@@ -2711,7 +2723,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
     if ((normalize || yield_set || opt.self_check || opt.edge_pad_windows || !via_spans.empty() || !protection.protected_nets.empty()) &&
-        (input.empty() || output.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+        (input.empty() || output.empty() || !inspect_diff_pair_name.empty() || !inspect_channel_spec.empty() || !match_lengths_file.empty() ||
          !floorplan_file.empty() || place_mode != PlacementMode::Off)) {
         err << "error: The routing options need a DSN input and a session output.\n";
         return kExitUsage;
@@ -2741,7 +2753,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
     if (pour_layer_cost && (input.empty() || output.empty() || !inspect_diff_pair_name.empty() ||
-                            !match_lengths_file.empty() || !floorplan_file.empty() || place_mode != PlacementMode::Off)) {
+                            !inspect_channel_spec.empty() || !match_lengths_file.empty() || !floorplan_file.empty() || place_mode != PlacementMode::Off)) {
         err << "error: --pour-layer-cost needs a DSN input and a session output.\n";
         return kExitUsage;
     }
@@ -2793,7 +2805,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     };
     NetBoundsMap net_bounds;
     if (!bounds_path.empty()) {
-        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !inspect_channel_spec.empty() || !match_lengths_file.empty() ||
             place_mode != PlacementMode::Off || !floorplan_file.empty()) {
             err << "error: --net-bounds requires a standalone or post-route audit with --pcb-in\n";
             return kExitUsage;
@@ -2874,6 +2886,113 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             out << "inspected pair " << rep.intent.name << ": overall=" << check_status_name(rep.overall_status)
                 << " (report written to " << report << ")\n";
+        } else {
+            out << json;
+        }
+        return kExitOk;
+    }
+    if (!inspect_channel_spec.empty()) {
+        if (input.empty()) {
+            err << "error: --inspect-channel requires --input <board.kicad_pcb>\n\n" << kUsage;
+            return kExitUsage;
+        }
+        if (!output.empty()) {
+            err << "error: --inspect-channel is read-only and cannot be used with --output "
+                   "(use --report FILE or omit it for stdout)\n";
+            return kExitUsage;
+        }
+        const fs::path in_path(input);
+        if (lower_extension(in_path) != ".kicad_pcb") {
+            err << "error: --inspect-channel requires a .kicad_pcb input file\n";
+            return kExitUsage;
+        }
+        std::vector<fs::path> protected_inputs = {in_path};
+        if (!plan_file.empty()) protected_inputs.emplace_back(plan_file);
+        else protected_inputs.emplace_back(inspect_channel_spec);
+        if (!report.empty() && !check_no_path_alias(report, "--report", protected_inputs, err)) {
+            return kExitUsage;
+        }
+
+        std::vector<DiffChannelSpec> selected;
+        bool single_named = false;
+        if (!plan_file.empty()) {
+            std::string plan_text;
+            try {
+                plan_text = read_file(plan_file);
+            } catch (const std::exception& e) {
+                err << "error: cannot read --plan '" << plan_file << "': " << e.what() << "\n";
+                return fail("input.read", plan_file, e.what());
+            }
+            const PlanParseResult pr = parse_routing_plan_json(plan_text);
+            if (!pr.ok) {
+                for (const auto& pe : pr.errors) {
+                    err << "error: --plan '" << plan_file << "': " << pe.format() << "\n";
+                }
+                return kExitUsage;
+            }
+            if (inspect_channel_spec == "all" || inspect_channel_spec == "*") {
+                selected = pr.plan.channels;
+                if (selected.empty()) {
+                    err << "error: --plan '" << plan_file << "' defines no channels\n";
+                    return kExitUsage;
+                }
+            } else {
+                single_named = true;
+                for (const auto& ch : pr.plan.channels) {
+                    if (ch.name == inspect_channel_spec) {
+                        selected.push_back(ch);
+                        break;
+                    }
+                }
+                if (selected.empty()) {
+                    err << "error: channel '" << inspect_channel_spec << "' not found in --plan '" << plan_file << "'\n";
+                    return kExitUsage;
+                }
+            }
+        } else {
+            std::string ch_text;
+            try {
+                ch_text = read_file(inspect_channel_spec);
+            } catch (const std::exception& e) {
+                err << "error: cannot read channel file '" << inspect_channel_spec << "': " << e.what() << "\n";
+                return fail("input.read", inspect_channel_spec, e.what());
+            }
+            std::vector<std::string> ch_errors;
+            if (!parse_diff_channel_specs_json(ch_text, selected, ch_errors)) {
+                for (const auto& ce : ch_errors) {
+                    err << "error: --inspect-channel '" << inspect_channel_spec << "': " << ce << "\n";
+                }
+                return kExitUsage;
+            }
+            if (selected.empty()) {
+                err << "error: --inspect-channel '" << inspect_channel_spec << "' defines no channels\n";
+                return kExitUsage;
+            }
+            single_named = (selected.size() == 1);
+        }
+
+        std::vector<DiffChannelAuditReport> reps;
+        try {
+            const auto pcb = read_board(input);
+            const auto rules = load_kicad_design_rules(input);
+            reps = audit_diff_channels(pcb, selected, &rules);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return fail(board_error, input, e.what());
+        }
+
+        const std::string json = single_named ? format_diff_channel_report_json(reps.front())
+                                              : format_diff_channels_json(reps);
+        if (!report.empty()) {
+            if (!write_output(report, json, protected_inputs, "channel report")) {
+                return fail("output.write", report, "Cannot write the channel report.");
+            }
+            if (single_named) {
+                out << "inspected channel " << reps.front().channel_name << ": overall="
+                    << check_status_name(reps.front().overall_status) << " (report written to " << report << ")\n";
+            } else {
+                out << "inspected " << reps.size() << " channel(s) (report written to " << report << ")\n";
+            }
         } else {
             out << json;
         }
@@ -3460,6 +3579,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
+        if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
 
         UnifiedAuditResult ures;
         try {
@@ -4405,6 +4525,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
+        if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;

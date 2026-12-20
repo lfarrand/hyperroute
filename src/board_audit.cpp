@@ -4680,6 +4680,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
@@ -4907,6 +4908,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (!report.diff_channels.empty())
+        o << "  \"diff_channels\": " << format_diff_channels_array_json(report.diff_channels) << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";

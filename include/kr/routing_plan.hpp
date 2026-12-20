@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/diff_channel_audit.hpp"
 #include "kr/router.hpp"
 
 namespace kr {
@@ -222,6 +223,7 @@ struct RoutingPlan {
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
     std::vector<std::string> no_neckdown_classes;
     std::vector<PinConstraint> pin_constraints;
+    std::vector<DiffChannelSpec> channels;
 
     bool operator==(const RoutingPlan&) const = default;
 };
