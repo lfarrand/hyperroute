@@ -87,6 +87,7 @@ add_executable(kr_tests
   test_thermal_placement.cpp
   test_place_route_loop.cpp
   test_route_connection.cpp
+  test_input_referee.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
