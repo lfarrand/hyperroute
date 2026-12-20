@@ -1277,3 +1277,176 @@ TEST_CASE("Operating power drives placement and the copper solve per instance", 
         CHECK(json.find(kThermalDcDisclaimer) != std::string::npos);
     }
 }
+
+
+// ---------------------------------------------------------------------------
+// 11. Plan Item 93: Automatic parallel via-stitching escalation for single-via
+//     ampacity bottlenecks (with exact DRC verification & 1t == 4t)
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PlaceRouteLoop: parallel via-stitching escalation fixes single-via ampacity bottleneck with DRC clean and 1t==4t",
+          "[place_route_loop][item93]") {
+    // 2-layer 2-oz board: J1 on F.Cu -> R1 on B.Cu carrying 2.5 A.
+    // A wide 2-oz trace easily passes 2.5 A, but a single 0.3 mm drill via (~1.1 A)
+    // fails via_count (1) < required_via_count (3) until the loop escalates parallel transition vias.
+    const std::vector<TestNetDecl> nets = {{1, "+5V_PWR"}, {2, "GND"}};
+    std::vector<TestPartDecl> parts;
+    {
+        TestPartDecl p;
+        p.ref = "J1"; p.value = "PWR_IN"; p.uuid_num = 10;
+        p.x_mm = 10.0; p.y_mm = 14.0; p.layer = "F.Cu"; p.locked = true;
+        p.pad_dx_mm = 2.5; p.pad_w_mm = 2.5; p.pad_h_mm = 2.5;
+        p.crtyd_hx_mm = 4.0; p.crtyd_hy_mm = 2.5;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "R1"; p.value = "LOAD"; p.uuid_num = 20;
+        p.x_mm = 34.0; p.y_mm = 14.0; p.layer = "B.Cu"; p.locked = true;
+        p.pad_dx_mm = 2.5; p.pad_w_mm = 2.5; p.pad_h_mm = 2.5;
+        p.crtyd_hx_mm = 4.0; p.crtyd_hy_mm = 2.5;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+
+    const std::string pcb_text = make_kicad_board(46.0, 28.0, nets, parts, 0.070);
+
+    PlaceRouteLoopOptions opt1;
+    opt1.placement_mode = PlacementMode::Off;
+    opt1.max_rounds = 4;
+    opt1.threads = 1;
+    opt1.initial_current_sizing = true;
+    opt1.enable_parallel_via_escalation = true;
+    opt1.net_currents.push_back({"+5V_PWR", 2.5, 10.0, 25.0, "", ""});
+    opt1.thermal_dc_options.cell_size_um = 500.0;
+
+    const PlaceRouteLoopResult res1 = run_place_route_verify_loop_from_text(pcb_text, opt1);
+    const std::string json1 = format_place_route_loop_json(res1);
+    INFO("item93_via_loop=" << json1);
+
+    REQUIRE(res1.verdict == LoopVerdict::Converged);
+    CHECK(res1.recommended_exit_code == 0);
+    REQUIRE(res1.rounds.size() >= 2);
+
+    // Round 1 detected single-via bottleneck and chose StitchViasAndReroute.
+    CHECK_FALSE(res1.rounds[0].copper_checks.all_passed);
+    REQUIRE(res1.rounds[0].copper_checks.entries.size() == 1);
+    CHECK(res1.rounds[0].copper_checks.entries[0].via_count <
+          res1.rounds[0].copper_checks.entries[0].required_via_count);
+    CHECK((res1.rounds[0].correction_action == CorrectionAction::StitchViasAndReroute ||
+           res1.rounds[0].correction_action == CorrectionAction::WidenAndReroute));
+    CHECK(std::string(correction_action_name(CorrectionAction::StitchViasAndReroute)) == "stitch_vias_and_reroute");
+    CHECK_FALSE(res1.rounds[0].via_stitched_nets.empty());
+
+    // Final round added parallel transition vias, passed real-copper checks, and has 0 clearance violations.
+    const auto& last = res1.rounds.back();
+    CHECK(last.parallel_vias_added >= 1);
+    CHECK(last.verifier_violations == 0);
+    CHECK(last.copper_checks.all_passed);
+    REQUIRE(last.copper_checks.entries.size() == 1);
+    CHECK(last.copper_checks.entries[0].via_count >= last.copper_checks.entries[0].required_via_count);
+    CHECK(last.copper_checks.entries[0].bottleneck_ampacity_a >
+          res1.rounds[0].copper_checks.entries[0].bottleneck_ampacity_a);
+    verify_all_nets_clean_and_connected(res1, opt1);
+
+    // Determinism: 1t == 4t bit-identical JSON and .kicad_pcb text.
+    PlaceRouteLoopOptions opt4 = opt1;
+    opt4.threads = 4;
+    const PlaceRouteLoopResult res4 = run_place_route_verify_loop_from_text(pcb_text, opt4);
+    CHECK(format_place_route_loop_json(res4) == json1);
+    CHECK(res4.final_pcb_text == res1.final_pcb_text);
+
+    // Verify exact clearance rollback when a foreign obstacle blocks one side of the anchor via.
+    Board b_obs = res1.final_router_board;
+    RouteResult rr_obs = res1.rounds[0].copper_checks.entries[0].via_count > 0 ? res1.final_route_result : RouteResult{};
+    // Build fresh single-via route from Round 1 geometry by rerouting once without escalation.
+    PlaceRouteLoopOptions no_esc = opt1;
+    no_esc.max_rounds = 1;
+    no_esc.enable_parallel_via_escalation = false;
+    const PlaceRouteLoopResult r_single = run_place_route_verify_loop_from_text(pcb_text, no_esc);
+    REQUIRE(r_single.verdict == LoopVerdict::Uncorrectable);
+    Board b_test = r_single.final_router_board;
+    RouteResult rr_test = r_single.final_route_result;
+    const int pwr_ni = b_test.net_index("+5V_PWR");
+    REQUIRE(pwr_ni >= 0);
+    REQUIRE_FALSE(rr_test.nets[static_cast<std::size_t>(pwr_ni)].vias.empty());
+    const Vec2 anchor_pos = rr_test.nets[static_cast<std::size_t>(pwr_ni)].vias.front().pos;
+    // Place a hard keepout right to the right of anchor_pos so escalation must reject that site and pick open sites.
+    Keepout ko;
+    ko.kind = Keepout::Kind::All;
+    ko.layer = -1;
+    ko.shape = Shape::circle({anchor_pos.x, anchor_pos.y + 1300.0}, 200.0);
+    b_test.keepouts.push_back(ko);
+    RouterOptions ropt = opt1.router_options;
+    ropt.verify = true;
+    const ParallelViaEscalationResult pvr = escalate_parallel_transition_vias(
+        b_test, ropt, {{"+5V_PWR", 3}}, rr_test, 8);
+    CHECK(pvr.vias_added >= 2);
+    CHECK(pvr.nets_stitched == 1);
+    CHECK(verify_routes(b_test, rr_test, ropt).empty());
+}
+
+TEST_CASE("PlaceRouteLoop item93: thermal_pad_overrides write-back and via escalation edge/fallback paths",
+          "[place_route_loop][item93]") {
+    const std::string pcb_txt =
+        "(kicad_pcb (version 20240108) (generator pcbnew)\n"
+        "  (general (thickness 1.6))\n"
+        "  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n"
+        "  (net 0 \"\") (net 1 \"GND\")\n"
+        "  (gr_rect (start 0 0) (end 20 12) (layer \"Edge.Cuts\"))\n"
+        "  (footprint \"Test:Pad\" (layer \"F.Cu\") (at 5 6)\n"
+        "    (property \"Reference\" \"G1\" (at 0 0) (layer \"F.SilkS\"))\n"
+        "    (pad \"1\" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\") (net 1 \"GND\"))\n"
+        "  )\n"
+        ")\n";
+    KiCadPcb doc = read_kicad_pcb(pcb_txt);
+    RouteResult rr;
+    rr.power_planes.thermal_pad_overrides.push_back(
+        {"G1", "1", "GND", "B.Cu", 180.0, 210.0, 0, 2, Vec2{5000.0, -6000.0}});
+    Board empty_b;
+    empty_b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    const std::string out_pcb = write_placed_routed_kicad_pcb(doc, {}, empty_b, rr);
+    CHECK(out_pcb.find("(thermal_gap 0.18)") != std::string::npos);
+    CHECK(out_pcb.find("(thermal_bridge_width 0.21)") != std::string::npos);
+
+    // Edge-margin skip + fallback jumper width + unconnected/orphan via group in escalate_parallel_transition_vias.
+    Board b;
+    b.name = "via_edge_test";
+    b.resolution_unit = "um";
+    b.resolution_value = 10.0;
+    b.default_width = 200.0;
+    b.default_clearance = 200.0;
+    b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    b.vias = {{"Via[0-1]_600:300_um", 600.0, 300.0, 0, 1}};
+    b.boundaries = {{{0, 0}, {10000, 0}, {10000, 10000}, {0, 10000}}};
+    Net n;
+    n.name = "PWR";
+    n.width = 200.0;
+    n.clearance = 200.0;
+    n.via = 0;
+    b.nets.push_back(n);
+    RouteResult r;
+    r.nets.resize(1);
+    // Single via placed close to left board edge (x=800) with wide 1200 um wire on F.Cu & B.Cu,
+    // plus a tight keepout near it so full 1200 um jumper fails while 600 um via-diameter fallback or open site succeeds.
+    r.nets[0].vias.push_back({0, {1100.0, 5000.0}});
+    r.nets[0].wires.push_back({0, 1200.0, {{1100.0, 5000.0}, {4000.0, 5000.0}}});
+    r.nets[0].wires.push_back({1, 1200.0, {{1100.0, 5000.0}, {4000.0, 5000.0}}});
+    // Also add an isolated via (no touching wires/pads -> exercises fallback touch_layers branch).
+    r.nets[0].vias.push_back({0, {7000.0, 5000.0}});
+    Keepout ko;
+    ko.kind = Keepout::Kind::Wire;
+    ko.layer = 0;
+    ko.shape = Shape::circle({1100.0, 6200.0}, 150.0);
+    b.keepouts.push_back(ko);
+    RouterOptions ropt;
+    ropt.edge_clearance_um = 400.0;
+    ropt.verify = true;
+    const ParallelViaEscalationResult pvr = escalate_parallel_transition_vias(
+        b, ropt, {{"PWR", 2}}, r, 4);
+    CHECK(pvr.vias_added >= 2);
+    CHECK(verify_routes(b, r, ropt).empty());
+}
