@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -1352,4 +1353,190 @@ TEST_CASE("Aggregation preserves sheet resistance and the coupled report", "[the
     int calls = 0;
     opt.cancelled = [&] { return ++calls == 3; };
     CHECK(solve_dc_net(b, "PWR", opt).error == "solver canceled");
+}
+
+TEST_CASE("Both multigrid methods match Jacobi on the two-layer plate", "[thermal_dc][item96][accuracy]") {
+    ThermalDcBoard b;
+    b.domain_um = {0.0, 0.0, 60000.0, 60000.0};
+    b.stackup = ThermalDcStackup::make_uniform(2, 35.0, 1500.0);
+    b.materials.fr4_k_inplane_w_mk = 0.81;
+    b.materials.fr4_k_through_w_mk = 0.29;
+    b.materials.film_coeff_w_m2k = 10.0;
+    b.materials.ambient_c = 0.0;
+    b.pours.push_back({"TOP", 0, make_rect_poly(0.0, 0.0, 60000.0, 60000.0), {}, "top"});
+    b.pours.push_back({"BOT", 1, make_rect_poly(0.0, 0.0, 60000.0, 60000.0), {}, "bot"});
+    b.heat_sources.push_back({"U1", 0, {27500.0, 27500.0, 32500.0, 32500.0}, 1.0});
+
+    const double area_m2 = 0.06 * 0.06;
+    const double ha = b.materials.film_coeff_w_m2k * area_m2;
+    const double r_spec = 1500e-6 / b.materials.fr4_k_through_w_mk + 35e-6 / b.materials.copper_k_w_mk;
+    const double g_z = area_m2 / r_spec;
+    const double expected_top_mean = (ha + g_z) / (ha * (ha + 2.0 * g_z));
+    const double expected_bot_mean = g_z / (ha * (ha + 2.0 * g_z));
+
+    for (double cell_um : {1000.0, 500.0}) {
+        ThermalDcOptions opt;
+        opt.cell_size_um = cell_um;
+        opt.auto_coarsen = false;
+        opt.max_pcg_iters = 5000;
+
+        const auto jac = solve_thermal_steady(b, opt);
+        REQUIRE(jac.ok);
+        CHECK(jac.multigrid_levels == 0);
+        CHECK(jac.pcg_rel_residual <= opt.pcg_rtol);
+        CHECK(jac.energy_balance_rel_err < 1e-8);
+        CHECK(jac.q_in_w == Approx(1.0));
+        CHECK(jac.q_out_w == Approx(1.0));
+
+        const std::size_t plane = static_cast<std::size_t>(jac.assumptions.nx) * jac.assumptions.ny;
+        auto summarize = [&](const ThermalSolveResult& r) {
+            double top_sum = 0.0, bot_sum = 0.0, top_peak = 0.0, bot_peak = 0.0;
+            for (std::size_t p = 0; p < plane; ++p) {
+                const double t0 = r.cell_temp_c[p];
+                const double t1 = r.cell_temp_c[plane + p];
+                top_sum += t0;
+                bot_sum += t1;
+                top_peak = std::max(top_peak, t0);
+                bot_peak = std::max(bot_peak, t1);
+            }
+            return std::array<double, 4>{
+                top_peak, top_sum / static_cast<double>(plane),
+                bot_peak, bot_sum / static_cast<double>(plane)};
+        };
+
+        const auto jac_stats = summarize(jac);
+        CHECK(jac_stats[1] == Approx(expected_top_mean).epsilon(1e-7));
+        CHECK(jac_stats[3] == Approx(expected_bot_mean).epsilon(1e-7));
+        CHECK(jac_stats[0] > 33.0);
+        CHECK(jac_stats[2] > 17.5);
+
+        for (bool aggregate : {false, true}) {
+            ThermalDcOptions mg_opt = opt;
+            mg_opt.geometric_multigrid = !aggregate;
+            mg_opt.aggregation_multigrid = aggregate;
+            const auto mg = solve_thermal_steady(b, mg_opt);
+            CAPTURE(cell_um, aggregate, mg.error, mg.pcg_iters, mg.pcg_rel_residual,
+                    mg.multigrid_levels, mg.energy_balance_rel_err);
+            REQUIRE(mg.ok);
+            CHECK(mg.multigrid_levels > 1);
+            CHECK(mg.pcg_iters < jac.pcg_iters);
+            CHECK(mg.pcg_rel_residual <= mg_opt.pcg_rtol);
+            CHECK(mg.energy_balance_rel_err < 1e-8);
+            CHECK(mg.q_out_w == Approx(1.0));
+            REQUIRE(mg.cell_temp_c.size() == jac.cell_temp_c.size());
+            double max_diff = 0.0;
+            for (std::size_t i = 0; i < mg.cell_temp_c.size(); ++i) {
+                max_diff = std::max(max_diff, std::abs(mg.cell_temp_c[i] - jac.cell_temp_c[i]));
+            }
+            CAPTURE(max_diff);
+            CHECK(max_diff < 1e-6);
+            const auto mg_stats = summarize(mg);
+            CHECK(mg_stats[0] == Approx(jac_stats[0]).margin(1e-6));
+            CHECK(mg_stats[1] == Approx(expected_top_mean).epsilon(1e-7));
+            CHECK(mg_stats[2] == Approx(jac_stats[2]).margin(1e-6));
+            CHECK(mg_stats[3] == Approx(expected_bot_mean).epsilon(1e-7));
+            CHECK(mg.cell_temp_c == solve_thermal_steady(b, mg_opt).cell_temp_c);
+        }
+    }
+}
+
+TEST_CASE("Both multigrid methods match Jacobi on the isotropic thick disc", "[thermal_dc][item96][accuracy]") {
+    constexpr int kDiscVerts = 256;
+    std::vector<Vec2> outline;
+    outline.reserve(kDiscVerts);
+    for (int i = 0; i < kDiscVerts; ++i) {
+        const double angle = 2.0 * kTestPi * i / kDiscVerts;
+        outline.push_back({20000.0 * std::cos(angle), 20000.0 * std::sin(angle)});
+    }
+    const double half_eq_um = 0.5 * std::sqrt(kTestPi) * 1000.0;
+
+    ThermalDcBoard b;
+    b.domain_um = {-20000.0, -20000.0, 20000.0, 20000.0};
+    b.stackup = ThermalDcStackup::make_uniform(2, 0.001, 1599.999);
+    b.materials.copper_k_w_mk = 1.0;
+    b.materials.fr4_k_inplane_w_mk = 1.0;
+    b.materials.fr4_k_through_w_mk = 1.0;
+    b.materials.film_coeff_top_w_m2k = 0.0;
+    b.materials.film_coeff_bot_w_m2k = 10.0;
+    b.materials.ambient_c = 0.0;
+    b.thermal_outline_um = outline;
+    b.heat_sources.push_back({"U1", 0, {-half_eq_um, -half_eq_um, half_eq_um, half_eq_um}, 1.0});
+
+    const double r_spec = 1599.999e-6 / 1.0 + 0.001e-6 / 1.0;
+
+    for (double cell_um : {1000.0, 500.0}) {
+        ThermalDcOptions opt;
+        opt.cell_size_um = cell_um;
+        opt.auto_coarsen = false;
+        opt.max_pcg_iters = 5000;
+
+        const auto jac = solve_thermal_steady(b, opt);
+        REQUIRE(jac.ok);
+        CHECK(jac.multigrid_levels == 0);
+        CHECK(jac.pcg_rel_residual <= opt.pcg_rtol);
+        CHECK(jac.energy_balance_rel_err < 1e-8);
+        CHECK(jac.q_in_w == Approx(1.0));
+        CHECK(jac.q_out_w == Approx(1.0));
+        CHECK(jac.q_conv_top_w == Approx(0.0).margin(1e-12));
+        CHECK(jac.q_conv_bot_w == Approx(1.0));
+
+        const std::size_t plane = static_cast<std::size_t>(jac.assumptions.nx) * jac.assumptions.ny;
+        REQUIRE(jac.in_board.size() == plane);
+        auto summarize = [&](const ThermalSolveResult& r) {
+            double top_sum = 0.0, bot_sum = 0.0, top_peak = 0.0, bot_peak = 0.0;
+            std::size_t active = 0;
+            for (std::size_t p = 0; p < plane; ++p) {
+                if (!r.in_board[p]) continue;
+                const double t0 = r.cell_temp_c[p];
+                const double t1 = r.cell_temp_c[plane + p];
+                top_sum += t0;
+                bot_sum += t1;
+                top_peak = std::max(top_peak, t0);
+                bot_peak = std::max(bot_peak, t1);
+                ++active;
+            }
+            return std::array<double, 5>{
+                top_peak, top_sum / static_cast<double>(active),
+                bot_peak, bot_sum / static_cast<double>(active),
+                static_cast<double>(active)};
+        };
+
+        const auto jac_stats = summarize(jac);
+        const double active_area_m2 =
+            jac_stats[4] * (jac.assumptions.dx_um * 1e-6) * (jac.assumptions.dy_um * 1e-6);
+        const double expected_bot_mean = 1.0 / (10.0 * active_area_m2);
+        const double expected_top_mean = expected_bot_mean + r_spec / active_area_m2;
+        CHECK(jac_stats[1] == Approx(expected_top_mean).epsilon(1e-7));
+        CHECK(jac_stats[3] == Approx(expected_bot_mean).epsilon(1e-7));
+        CHECK(jac_stats[0] > 350.0);
+
+        for (bool aggregate : {false, true}) {
+            ThermalDcOptions mg_opt = opt;
+            mg_opt.geometric_multigrid = !aggregate;
+            mg_opt.aggregation_multigrid = aggregate;
+            const auto mg = solve_thermal_steady(b, mg_opt);
+            CAPTURE(cell_um, aggregate, mg.error, mg.pcg_iters, mg.pcg_rel_residual,
+                    mg.multigrid_levels, mg.energy_balance_rel_err);
+            REQUIRE(mg.ok);
+            CHECK(mg.multigrid_levels > 1);
+            CHECK(mg.pcg_iters < jac.pcg_iters);
+            CHECK(mg.pcg_rel_residual <= mg_opt.pcg_rtol);
+            CHECK(mg.energy_balance_rel_err < 1e-8);
+            CHECK(mg.q_out_w == Approx(1.0));
+            REQUIRE(mg.cell_temp_c.size() == jac.cell_temp_c.size());
+            double max_diff = 0.0;
+            for (std::size_t i = 0; i < mg.cell_temp_c.size(); ++i) {
+                if (!mg.in_board[i % plane]) continue;
+                max_diff = std::max(max_diff, std::abs(mg.cell_temp_c[i] - jac.cell_temp_c[i]));
+            }
+            CAPTURE(max_diff);
+            CHECK(max_diff < 1e-6);
+            const auto mg_stats = summarize(mg);
+            CHECK(mg_stats[0] == Approx(jac_stats[0]).margin(1e-6));
+            CHECK(mg_stats[1] == Approx(expected_top_mean).epsilon(1e-7));
+            CHECK(mg_stats[2] == Approx(jac_stats[2]).margin(1e-6));
+            CHECK(mg_stats[3] == Approx(expected_bot_mean).epsilon(1e-7));
+            CHECK(mg.cell_temp_c == solve_thermal_steady(b, mg_opt).cell_temp_c);
+        }
+    }
 }

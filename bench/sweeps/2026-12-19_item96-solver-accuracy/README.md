@@ -207,3 +207,97 @@ matched. LLVM recorded a hit on all 69 changed executable solver lines relative 
 The offline motor replay matched [the recorded text](motor-results.txt) on both splits.
 The 21 verification files gave no evidence about a second motor design.
 The checks used no physical measurements. Platform checks and exclusive profiles remain open.
+
+## Linux parity and item 150 plate and disc checks on 20 December 2026
+
+These tests use synthetic boards only. All temperatures come from calculations.
+No hardware test, full-board route, or exclusive-PC speed comparison took place.
+The KiCad CLI on the PC reported version `10.0.9`.
+All Linux builds, Catch2 suites, and LLVM coverage runs used native WSL Ubuntu ext4 storage.
+
+### Cross-platform field-hash parity and test suites
+
+Linux Clang 18.1.3 (`-DKR_WERROR=ON`, `-ffp-contract=off`) built `kr_tests` with zero warnings.
+Linux GCC 14.2.0 built the touched translation units (`src/thermal_dc.cpp`, `tests/test_thermal_dc.cpp`,
+and `motor_probe.cpp`) with `-Wall -Wextra -Wpedantic -Werror -ffp-contract=off` and zero warnings.
+
+- Clang 18.1.3 passed `227` assertions in `7` test cases for `[accuracy][item96]`.
+- Clang 18.1.3 passed `3015` assertions in `58` test cases for
+  `[thermal_dc],[placer],[region_infer],[thermal_placement],[golden]`.
+- GCC 14.2.0 passed `2080` assertions in `30` test cases for `[thermal_dc],[region_infer]`.
+- Both Linux compilers reproduced the exact three thermal and DC field hashes from Windows MSVC 19.52.37032
+  and Windows Clang 23.1.7:
+  - Geometric temperature hash: `e7a6ea062e30d8b9`
+  - Aggregation temperature hash: `3524adcc6ed042c2`
+  - Aggregation voltage hash: `1f450c988c267699`
+- On the two-layer plate and isotropic thick disc below, all `18` field hashes
+  (three cell sizes by three preconditioners by two cases) matched bit-for-bit between
+  Linux Clang 18.1.3 and Linux GCC 14.2.0.
+
+### Changed-line coverage on Linux Clang 18
+
+Clang 18.1.3 compiled the thermal DC and region test build with
+`-fprofile-instr-generate -fcoverage-mapping -O1 -g -ffp-contract=off`.
+`llvm-cov-18` intersected the LCOV line records against `origin/main` (`6e7fa7df`):
+
+- `src/thermal_dc.cpp`: `69/69` (`100.0%`) changed executable lines (`93.75%` full-file line coverage)
+- `include/kr/thermal_dc.hpp`: `0/0` changed executable lines (`100.0%` full-file line coverage)
+- `tests/motor_trial.hpp`: `88/88` (`100.0%`) changed executable lines (`100.0%` full-file line coverage)
+- `tests/test_thermal_dc.cpp`: `342/342` (`100.0%`) changed executable lines (`100.0%` full-file line coverage)
+- `tests/test_region_infer.cpp`: `83/83` (`100.0%`) changed executable lines (`99.63%` full-file line coverage)
+- Total changed executable lines across all touched C++ files: `582/582` (`100.0%`).
+
+### Item 150 two-layer plate comparison
+
+The board is a `60 mm` square with two full `35 µm` copper layers (`k = 398 W/(m·K)`)
+on `1.5 mm` FR-4 (`k_xy = 0.81 W/(m·K)`, `k_z = 0.29 W/(m·K)`), `h = 10 W/(m²·K)` on each face,
+and `1 W` into a centered `5 mm` square patch on the top layer.
+Each solve uses relative tolerance `1e-10`. Temperatures are rises above ambient.
+
+| Cell size | Method | Levels | PCG iters | Rel. residual | Heat imbalance | Top peak (°C) | Top mean (°C) | Bot. peak (°C) | Bot. mean (°C) | Max diff vs Jacobi (°C) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.00 mm | Jacobi | 0 | 213 | 8.280e-11 | 2.374e-13 | 33.26753 | 14.23903 | 17.99279 | 13.53874 | 0 |
+| 1.00 mm | Geometric | 6 | 34 | 7.270e-11 | 1.943e-13 | 33.26753 | 14.23903 | 17.99279 | 13.53874 | 1.884e-10 |
+| 1.00 mm | Aggregation | 10 | 33 | 4.215e-11 | 2.911e-13 | 33.26753 | 14.23903 | 17.99279 | 13.53874 | 2.000e-10 |
+| 0.50 mm | Jacobi | 0 | 433 | 9.345e-11 | 9.097e-13 | 33.63463 | 14.23903 | 18.01383 | 13.53874 | 0 |
+| 0.50 mm | Geometric | 7 | 48 | 9.162e-11 | 1.237e-12 | 33.63463 | 14.23903 | 18.01383 | 13.53874 | 1.284e-10 |
+| 0.50 mm | Aggregation | 12 | 46 | 6.754e-11 | 1.146e-12 | 33.63463 | 14.23903 | 18.01383 | 13.53874 | 1.949e-10 |
+| 0.25 mm | Jacobi | 0 | 873 | 9.740e-11 | 1.981e-12 | 33.64900 | 14.23903 | 18.01298 | 13.53874 | 0 |
+| 0.25 mm | Geometric | 8 | 69 | 6.788e-11 | 1.088e-12 | 33.64900 | 14.23903 | 18.01298 | 13.53874 | 7.780e-11 |
+| 0.25 mm | Aggregation | 14 | 65 | 7.703e-11 | 1.043e-12 | 33.64900 | 14.23903 | 18.01298 | 13.53874 | 1.767e-10 |
+
+Both layer means match the exact energy-balance values (`14.23903 °C` top and `13.53874 °C` bottom)
+at every cell size and preconditioner. Both multigrid methods agree with Jacobi within `2.0e-10 °C`
+at every cell and cut PCG iterations by `6.3×` to `13.4×`.
+At `0.25 mm`, the one-step top and bottom peaks sit `1.44%` and `1.03%` below the item 150 published
+figures (`34.14 K` and `18.20 K`). Full refinement and external solver comparisons belong to item 150.
+
+### Item 150 isotropic thick-disc comparison
+
+The board uses a `20 mm` radius `256`-vertex polygon outline with `1.6 mm` total thickness
+(`0.001 µm` surface sheets over `1599.999 µm` dielectric) and isotropic conductivity `k = 1 W/(m·K)`.
+The top face is adiabatic (`h_top = 0`) and the bottom face has `h_bot = 10 W/(m²·K)`.
+The `1 W` source covers a centered square of side `sqrt(pi) × 1 mm = 1.77245 mm` on the top layer,
+matching the area of a `1 mm` radius circular source. Each solve uses relative tolerance `1e-10`.
+
+| Cell size | Method | Levels | PCG iters | Rel. residual | Heat imbalance | Top peak (°C) | Source mean (°C) | Top mean (°C) | Bot. peak (°C) | Bot. mean (°C) | Max diff vs Jacobi (°C) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.00 mm | Jacobi | 0 | 91 | 9.546e-11 | 7.641e-13 | 373.79847 | 373.79847 | 80.37975 | 269.35101 | 79.11392 | 0 |
+| 1.00 mm | Geometric | 6 | 29 | 5.276e-11 | 5.429e-13 | 373.79847 | 373.79847 | 80.37975 | 269.35101 | 79.11392 | 1.161e-08 |
+| 1.00 mm | Aggregation | 9 | 24 | 4.716e-11 | 5.186e-13 | 373.79847 | 373.79847 | 80.37975 | 269.35101 | 79.11392 | 6.069e-09 |
+| 0.50 mm | Jacobi | 0 | 173 | 7.813e-11 | 5.732e-13 | 391.56257 | 359.93833 | 80.89172 | 271.80772 | 79.61783 | 0 |
+| 0.50 mm | Geometric | 7 | 38 | 6.642e-11 | 3.980e-13 | 391.56257 | 359.93833 | 80.89172 | 271.80772 | 79.61783 | 8.947e-09 |
+| 0.50 mm | Aggregation | 11 | 37 | 5.540e-11 | 1.336e-12 | 391.56257 | 359.93833 | 80.89172 | 271.80772 | 79.61783 | 6.767e-09 |
+| 0.25 mm | Jacobi | 0 | 341 | 9.998e-11 | 2.031e-13 | 398.19247 | 360.21207 | 80.84345 | 273.00505 | 79.57032 | 0 |
+| 0.25 mm | Geometric | 8 | 50 | 9.896e-11 | 1.597e-12 | 398.19247 | 360.21207 | 80.84345 | 273.00505 | 79.57032 | 3.945e-09 |
+| 0.25 mm | Aggregation | 12 | 56 | 8.901e-11 | 4.935e-13 | 398.19247 | 360.21207 | 80.84345 | 273.00505 | 79.57032 | 4.445e-09 |
+
+At every cell size, both layer means satisfy the exact discrete energy balance for the active disc area
+(`1264`, `5024`, and `20108` active cells per layer). Both multigrid methods agree with Jacobi within
+`1.2e-8 °C` at every active cell and cut PCG iterations by `3.1×` to `6.8×`.
+At `0.25 mm`, the one-step source mean (`360.21207 °C`) sits `15.68%` below the item 150 exact 3D series
+answer (`427.2 K`), confirming the one-step thick-laminate error targeted by items 150 and 151.
+
+Catch2 tests in `tests/test_thermal_dc.cpp` run both plate and disc comparisons at `1.00 mm` and `0.50 mm`.
+Jacobi remains the default preconditioner. Exclusive PC phase profiling, an independent second labelled
+motor design, and complex-board local refinement remain open for item 96.
