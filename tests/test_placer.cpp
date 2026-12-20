@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "../src/strict_json.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placer.hpp"
 
@@ -916,6 +917,77 @@ TEST_CASE("Six reversed bus headers need three explicit position swaps", "[place
         CHECK(again.bus_swap_eco[i].ref_a == stats.bus_swap_eco[i].ref_a);
         CHECK(again.bus_swap_eco[i].ref_b == stats.bus_swap_eco[i].ref_b);
         CHECK(again.bus_swap_eco[i].crossings_after == expected[i + 1]);
+    }
+}
+
+TEST_CASE("Bus ECO replays overlapping swaps from each current position", "[placer][item125]") {
+    auto board = reversed_headers();
+    // These legal positions need more decimal places than the summary metrics.
+    board.parts[0].pos_um = {34000.03125, 15000.0625};
+    board.parts[2].pos_um = {34000.0625, 11000.03125};
+    board.parts[1].locked = true;
+    board.parts[3].value = "Power";
+    const auto original = board;
+    PlacerOptions options;
+    options.bus_swap_pairs = {{"J3", "J1"}, {"J6", "J3"}, {"J1", "J3"},
+                              {"J2", "J5"}, {"J4", "J5"}};
+    auto refine_json = [&](PlacerBoard& input) {
+        const auto stats = refine_placement(input, {}, options);
+        PlacerReport report;
+        report.bus_swap_eco = stats.bus_swap_eco;
+        return report.to_json();
+    };
+    const auto json = refine_json(board);
+    kr::detail::JsonValue report;
+    std::string error;
+    REQUIRE(kr::detail::StrictJsonParser(json).parse(report, error));
+    const auto& swaps = report.obj_val.at("bus_swap_eco").arr_val;
+    REQUIRE(swaps.size() == 3);
+    std::map<std::string, Vec2> replay;
+    for (const auto& part : original.parts) replay.emplace(part.ref, part.pos_um);
+    for (std::size_t i = 0; i < swaps.size(); ++i) {
+        const auto& row = swaps[i].obj_val;
+        const auto& a = row.at("ref_a").str_val;
+        const auto& b = row.at("ref_b").str_val;
+        REQUIRE(a == (i == 1 ? "J3" : "J1"));
+        REQUIRE(b == (i == 1 ? "J6" : "J3"));
+        auto point = [&](const char* field) {
+            const auto& xy = row.at(field).arr_val;
+            return Vec2{xy.at(0).num_val, xy.at(1).num_val};
+        };
+        auto check_point = [](Vec2 actual, Vec2 expected) {
+            CHECK(actual.x == expected.x);
+            CHECK(actual.y == expected.y);
+        };
+        check_point(point("from_a_um"), replay.at(a));
+        check_point(point("from_b_um"), replay.at(b));
+        check_point(point("to_a_um"), replay.at(b));
+        check_point(point("to_b_um"), replay.at(a));
+        replay.at(a) = point("to_a_um");
+        replay.at(b) = point("to_b_um");
+    }
+    auto reversed = original;
+    std::reverse(reversed.parts.begin(), reversed.parts.end());
+    std::reverse(options.bus_swap_pairs->begin(), options.bus_swap_pairs->end());
+    CHECK(refine_json(reversed) == json);
+    for (const auto* result : {&board, &reversed}) {
+        for (const auto& part : result->parts) {
+            CHECK(part.pos_um.x == replay.at(part.ref).x);
+            CHECK(part.pos_um.y == replay.at(part.ref).y);
+        }
+    }
+}
+
+TEST_CASE("An ambiguous part reference stops all bus swaps", "[placer][item125]") {
+    auto board = reversed_headers();
+    board.parts[4].ref = "J3";
+    const auto original = board;
+    const auto stats = refine_placement(board, {}, header_swaps());
+    CHECK(stats.bus_swap_eco.empty());
+    CHECK(stats.swaps_improved == 0);
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        CHECK(board.parts[i].pos_um.x == original.parts[i].pos_um.x);
+        CHECK(board.parts[i].pos_um.y == original.parts[i].pos_um.y);
     }
 }
 

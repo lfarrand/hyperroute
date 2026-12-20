@@ -3914,12 +3914,11 @@ std::string PlacerReport::to_json() const {
     os << "],\n";
 
     os << "  \"bus_swap_eco\": [";
+    // ECO positions must round-trip exactly, including after repeated swaps.
     auto write_point = [&](Vec2 p) {
-        os << "[";
-        write_json_double(os, p.x);
-        os << ", ";
-        write_json_double(os, p.y);
-        os << "]";
+        os << std::defaultfloat << std::setprecision(std::numeric_limits<double>::max_digits10)
+           << "[" << (std::isfinite(p.x) ? p.x : 0.0) << ", "
+           << (std::isfinite(p.y) ? p.y : 0.0) << "]";
     };
     for (std::size_t i = 0; i < bus_swap_eco.size(); ++i) {
         const auto& swap = bus_swap_eco[i];
