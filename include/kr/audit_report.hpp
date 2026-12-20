@@ -68,6 +68,7 @@ struct UnifiedAuditResult {
     std::optional<HygieneRepairResult> hygiene_repair;
     std::vector<GateDecisionRecord> gate_history;
     BoardVerdictReport verdict;
+    FindingWitnessBundle finding_witnesses;
 
     // Populated only when apply_hygiene_repairs or apply_teardrops mutates
     // the PCB and passes ImprovementGate.

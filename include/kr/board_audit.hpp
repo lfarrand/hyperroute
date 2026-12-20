@@ -24,6 +24,7 @@
 
 #include "kr/board.hpp"
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/finding_witness.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
@@ -505,6 +506,10 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input);
 struct InsideCornerFinding {
     Vec2 position_um;
     double radius_um;
+    std::string layer = "Edge.Cuts";
+    std::string source_kind = "outline_corner";
+    std::string reference;
+    std::string object_id;
 };
 
 struct InsideCornerReport {
@@ -531,6 +536,7 @@ struct BoardAuditOptions {
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
     double min_inside_radius_um = 250.0;
+    FindingWitnessOptions witness_options;
 };
 
 struct BoardAuditReport {
@@ -543,6 +549,7 @@ struct BoardAuditReport {
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
     InsideCornerReport inside_corners;
+    FindingWitnessBundle finding_witnesses;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

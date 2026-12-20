@@ -4806,10 +4806,19 @@ std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, in
 InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_um) {
     InsideCornerReport report;
     report.min_radius_um = min_radius_um;
-    auto observe = [&](Vec2 p, double r) {
+    auto observe = [&](Vec2 p, double r, std::string source_kind, std::string reference = {}) {
         ++report.checked;
         if (!report.smallest_um || r < *report.smallest_um) report.smallest_um = r;
-        if (r + 0.001 < min_radius_um) report.findings.push_back({p, r});
+        if (r + 0.001 < min_radius_um) {
+            InsideCornerFinding f;
+            f.position_um = p;
+            f.radius_um = r;
+            f.layer = "Edge.Cuts";
+            f.source_kind = std::move(source_kind);
+            f.reference = std::move(reference);
+            f.object_id = make_outline_corner_object_id(f.source_kind, f.layer, p, r, f.reference);
+            report.findings.push_back(std::move(f));
+        }
     };
 
     std::vector<OutlineEdge> edges;
@@ -4826,8 +4835,9 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
             if (w == h || std::min(w, h) <= 0) continue;
             const auto& pad = fp.pads[i];
             const Vec2 axis = kicad_rotate(w > h ? Vec2{w / 2, 0} : Vec2{0, h / 2}, pad.rotation_deg);
-            observe(pad.position_um - axis, std::min(w, h) / 2);
-            observe(pad.position_um + axis, std::min(w, h) / 2);
+            const std::string ref_pad = fp.reference + ":" + pad.pad_number;
+            observe(pad.position_um - axis, std::min(w, h) / 2, "oval_slot", ref_pad);
+            observe(pad.position_um + axis, std::min(w, h) / 2, "oval_slot", ref_pad);
         }
     }
     const auto loops = outline_loops(edges, report.skipped);
@@ -4851,9 +4861,9 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
         for (const auto& edge : loop.edges) {
             const Vec2 u = prev->outgoing(), v = edge.incoming();
             // Ignore rounding at tangent joins (about 0.006 degrees).
-            if (side * cross(u, v) < -1e-4 * norm(u) * norm(v)) observe(edge.a, 0);
+            if (side * cross(u, v) < -1e-4 * norm(u) * norm(v)) observe(edge.a, 0, "outline_corner");
             if (edge.mid && side * cross(*edge.mid - edge.a, edge.b - edge.a) < 0) {
-                observe(*edge.mid, norm(v));
+                observe(*edge.mid, norm(v), "outline_arc");
             }
             prev = &edge;
         }
@@ -4875,6 +4885,8 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
+    report.finding_witnesses =
+        build_finding_witness_bundle(pcb, report, nullptr, nullptr, options.witness_options);
     return report;
 }
 
@@ -4963,7 +4975,11 @@ std::string format_inside_corners_json(const InsideCornerReport& report) {
         if (i) o << ",";
         o << "{\"position_mm\":[" << json_num(f.position_um.x / 1000, 6) << ","
           << json_num(f.position_um.y / 1000, 6) << "],\"radius_mm\":"
-          << json_num(f.radius_um / 1000, 6) << "}";
+          << json_num(f.radius_um / 1000, 6)
+          << ",\"object_id\":" << json_escape(f.object_id)
+          << ",\"layer\":" << json_escape(f.layer)
+          << ",\"source_kind\":" << json_escape(f.source_kind)
+          << ",\"units\":\"mm\"}";
     }
     o << "]}";
     return o.str();
@@ -5118,6 +5134,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  ],\n";
 
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
+    o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
 
