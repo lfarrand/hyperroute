@@ -1666,6 +1666,7 @@ private:
                               std::vector<uint8_t>* lane_via_flags = nullptr) const;
     void finish_escapes(RouteResult& res);
     void finalize_escape_lanes_report(RouteResult& res);
+    void widen_kept_pass(RouteResult& res);
 
     void build_terminals(RouteResult& res);
     std::string terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const;

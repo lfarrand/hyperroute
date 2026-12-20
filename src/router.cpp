@@ -447,6 +447,10 @@ RouteResult GridRouter::run(long long test_budget) {
         }
         res.nets_dropped_by_verifier++;
     }
+    if (!raw_opt_.widen_kept.empty()) {
+        phase("widen kept");
+        widen_kept_pass(res);
+    }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);
     if (plane_plan_.enabled) finalize_power_plane_report(res);
