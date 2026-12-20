@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "kr/kicad_pcb.hpp"
+#include "kr/rule_coverage.hpp"
 
 namespace kr::detail {
 
@@ -14,6 +15,7 @@ struct InputFault {
 };
 
 // Return faults in input order within each check. Do not start a routing session.
-std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path);
+std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path,
+                                  RuleCoverageReport* out_rule_coverage = nullptr);
 
 }  // namespace kr::detail

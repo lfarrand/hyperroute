@@ -14,7 +14,8 @@
 
 namespace kr::detail {
 
-std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path) {
+std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path,
+                                  RuleCoverageReport* out_rule_coverage) {
     std::vector<InputFault> faults;
     const auto board = extract_placement_board(pcb);
     const auto layers = pcb.copper_layer_names();
@@ -40,20 +41,44 @@ std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path) 
     const auto project = std::filesystem::path(path).replace_extension(".kicad_pro");
     const auto dru = std::filesystem::path(path).replace_extension(".kicad_dru");
     KiCadDesignRules rules;
+    bool project_ok = true;
     try {
         if (std::filesystem::exists(project)) rules = parse_kicad_project_rules(read_file(project.string()));
     } catch (const std::exception& e) {
+        project_ok = false;
         faults.push_back({"preflight.rules", project.string(), e.what()});
     }
     std::optional<DruRuleEngine> engine;
+    std::string raw_dru_text;
+    bool dru_ok = true;
     try {
         DruEngineConfig config;
-        if (std::filesystem::exists(dru)) config.raw_dru_text = read_file(dru.string());
+        if (std::filesystem::exists(dru)) {
+            raw_dru_text = read_file(dru.string());
+            config.raw_dru_text = raw_dru_text;
+        }
         engine.emplace(DruRuleEngine::compile(pcb, rules, config));
-        for (const auto& message : engine->errors())
+        for (const auto& message : engine->errors()) {
+            dru_ok = false;
             faults.push_back({"preflight.rules", dru.string(), message});
+        }
     } catch (const std::exception& e) {
+        dru_ok = false;
         faults.push_back({"preflight.rules", dru.string(), e.what()});
+    }
+
+    if (project_ok) {
+        const RuleCoverageReport coverage =
+            analyze_rule_coverage(pcb, rules, dru_ok ? std::string_view(raw_dru_text) : std::string_view{});
+        if (out_rule_coverage) *out_rule_coverage = coverage;
+        for (const auto& diag : coverage.diagnostics) {
+            if (diag.code == "preflight.unmatched-netclass-pattern" ||
+                diag.code == "preflight.unmatched-dru-selector") {
+                faults.push_back({diag.code, diag.object, diag.message});
+            }
+        }
+    } else if (out_rule_coverage) {
+        *out_rule_coverage = RuleCoverageReport{};
     }
 
     for (std::size_t i = 0; i < pcb.vias.size(); ++i) {

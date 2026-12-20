@@ -4680,6 +4680,10 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (rules != nullptr || !options.raw_dru_text.empty()) {
+        const KiCadDesignRules empty_rules;
+        report.rule_coverage = analyze_rule_coverage(pcb, rules ? *rules : empty_rules, options.raw_dru_text);
+    }
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
@@ -4907,6 +4911,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (report.rule_coverage)
+        o << "  \"rule_coverage\": " << format_rule_coverage_json(*report.rule_coverage) << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";

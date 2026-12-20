@@ -28,6 +28,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/rule_coverage.hpp"
 
 namespace kr {
 
@@ -508,6 +509,7 @@ struct BoardAuditOptions {
     HygieneAuditOptions hygiene;
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
+    std::string raw_dru_text;
 };
 
 struct BoardAuditReport {
@@ -519,6 +521,7 @@ struct BoardAuditReport {
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    std::optional<RuleCoverageReport> rule_coverage;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
