@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <random>
+#include <set>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -32,6 +33,8 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/thermal_dc.hpp"
+#include "dc_cases.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
@@ -147,7 +150,9 @@ Options:
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
-  --report-html FILE     write self-contained single-file HTML5 audit report (implies --audit-board)
+  --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
+  --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
+                         (exit 0 on success or 4 for a bad input or failed simulation)
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
@@ -1800,6 +1805,50 @@ std::string explain_text(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
+int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, const std::string& cases,
+                 const std::string& report, const std::string& html, std::ostream& out, std::ostream& err) {
+    // This standalone mode must never start a route or change a board.
+    std::set<std::string> allowed{"--pcb-in", "--dc-cases", "--threads", "--report", "--report-html"};
+    for (std::size_t i = 0; i < args.size(); i += 2) {
+        if (!allowed.erase(args[i]) || i + 1 == args.size() || args[i + 1].empty() ||
+            args[i + 1].starts_with('-')) {
+            err << "error: invalid or repeated option for --dc-cases: " << args[i] << '\n';
+            return kExitUsage;
+        }
+    }
+    if (lower_extension(pcb) != ".kicad_pcb") {
+        err << "error: --dc-cases needs --pcb-in FILE.kicad_pcb\n";
+        return kExitUsage;
+    }
+    std::vector<fs::path> paths{pcb, cases, fs::path(pcb).replace_extension(".kicad_pro"),
+                                fs::path(pcb).replace_extension(".kicad_dru")};
+#ifdef _WIN32
+    if (report.ends_with('.') || report.ends_with(' ') || html.ends_with('.') || html.ends_with(' ')) {
+        err << "error: report paths must not end with a period or space on Windows\n";
+        return kExitUsage;
+    }
+#endif
+    if (!report.empty() && !html.empty() && same_output_name(report, html)) {
+        err << "error: --report and --report-html must use different paths\n";
+        return kExitUsage;
+    }
+    if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+    paths.emplace_back(report);
+    if (!check_no_path_alias(html, "--report-html", paths, err)) return kExitUsage;
+    paths.emplace_back(html);
+    try {
+        const auto board = ThermalDcBoard::from_kicad_pcb(read_kicad_pcb_file(pcb));
+        const auto result = simulate_dc_cases(board, read_file(cases), !html.empty());
+        if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
+        if (report.empty()) out << result.json;
+        else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;
+    } catch (const std::exception& e) {
+        err << "error: --dc-cases: " << e.what() << '\n';
+        return kExitSimulationFailed;
+    }
+    return kExitOk;
+}
+
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
@@ -1846,6 +1895,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool strict_sizes_set = false;
     bool fab_tier_set = false;
     bool policy_flag_set = false;
+    std::string dc_cases_file;
     bool pour_layer_cost = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
@@ -1861,6 +1911,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         } else if (a != "--reuse-variant" && a != "--threads") {
             reuse_conflict = a;
+        }
+        if (a == "--dc-cases") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --dc-cases needs a path\n";
+                return kExitUsage;
+            }
+            dc_cases_file = args[++i];
+            continue;
         }
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
         auto need = [&](double& dst, double lo, double hi) -> bool {
@@ -2702,6 +2760,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --reuse-layout conflicts with " << reuse_conflict << "\n";
         return kExitUsage;
     }
+    if (!dc_cases_file.empty())
+        return run_dc_cases(args, pcb_in, dc_cases_file, report, report_html_path, out, err);
     if (native.active()) {
         if (!native_path_error.empty()) {
             err << "error: " << native_path_error << "\n";
