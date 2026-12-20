@@ -196,6 +196,45 @@ TEST_CASE("cli: coordinate queries distinguish holes, keepouts and mask owners",
     CHECK(disk("0.69999") == 145);
 }
 
+TEST_CASE("cli: coordinate queries report every static obstacle kind and hole rule", "[cli][coordinate-query]") {
+    TempDir t;
+    krtest::BoardSpec s;
+    s.nets = {{"N", {}}, {"P", {}}};
+    s.wiring = " (wire (path F.Cu 200 2000 5000 3000 5000) (net P))\n";
+    s.extra_structure = " (keepout \"Copper keepout\" (rect F.Cu 4000 4000 4500 4500))\n"
+                        " (wire_keepout \"Track keepout\" (rect F.Cu 6000 4000 6500 4500))\n"
+                        " (keepout \"\" (rect signal 8000 4000 8500 4500))\n";
+    std::string dsn = krtest::make_dsn(s);
+    const auto parser_pos = dsn.find("(parser");
+    REQUIRE(parser_pos != std::string::npos);
+    const auto parser_end = dsn.find(")", dsn.find("(string_quote", parser_pos));
+    REQUIRE(parser_end != std::string::npos);
+    dsn.insert(parser_end + 1, " (constant HR_PAD_V1_slot \"(400 - (path hole 200 11000 5000 11400 5000))\")");
+    const auto input = t.file("kinds.dsn", dsn);
+    auto point = [&](std::string spec) {
+        return query_json(cli({"--input", input, "--query-point", spec})).obj_val;
+    };
+    auto via = [&](std::string spec, std::vector<std::string> extra = {}) {
+        std::vector<std::string> args{"--input", input, "--query-via-sites", spec};
+        args.insert(args.end(), extra.begin(), extra.end());
+        return query_json(cli(args)).obj_val;
+    };
+    auto has_kind = [](const auto& rep, const std::string& kind, const std::string& reason = "") {
+        const auto& arr = rep.at("blockers").arr_val;
+        return std::any_of(arr.begin(), arr.end(), [&](const auto& h) {
+            return h.obj_val.at("kind").str_val == kind &&
+                   (reason.empty() || h.obj_val.at("reason").str_val == reason);
+        });
+    };
+    CHECK(has_kind(point("N@2500,5000,F.Cu"), "fixed_copper", "contact"));
+    CHECK(has_kind(point("N@4250,4250,F.Cu"), "keepout", "contact"));
+    CHECK(has_kind(point("N@6250,4250,F.Cu"), "wire_keepout", "contact"));
+    CHECK(has_kind(point("N@200,5000,F.Cu"), "edge", "clearance"));
+    CHECK(has_kind(point("N@8250,4250,F.Cu"), "cutout", "contact"));
+    CHECK(has_kind(via("N@11200,5000,0"), "pad_hole", "hole_to_hole"));
+    CHECK(has_kind(via("N@2500,5650,0", {"--hole-clearance-um", "450"}), "fixed_copper", "hole_to_copper"));
+}
+
 TEST_CASE("cli: reject invalid coordinate queries before any writes", "[cli][coordinate-query]") {
     TempDir t;
     const auto input = t.file("board.dsn", good_dsn());
