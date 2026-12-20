@@ -1513,12 +1513,12 @@ def format_ste_report(payload):
             cmp47 = tr["item47_comparison"]
             lp = (
                 "n/a"
-                if cmp47["power_loop_uniform_mm2"] is None
+                if cmp47["power_loop_uniform_mm2"] is None or cmp47["power_loop_inferred_mm2"] is None
                 else f"{cmp47['power_loop_uniform_mm2']:.2f} -> {cmp47['power_loop_inferred_mm2']:.2f}"
             )
             dc = (
                 "n/a"
-                if cmp47["decoupling_uniform_mm"] is None
+                if cmp47["decoupling_uniform_mm"] is None or cmp47["decoupling_inferred_mm"] is None
                 else f"{cmp47['decoupling_uniform_mm']:.2f} -> {cmp47['decoupling_inferred_mm']:.2f}"
             )
             miss_txt = "none" if cmp47["passed"] else "; ".join(cmp47["misses"])

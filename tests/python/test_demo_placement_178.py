@@ -529,7 +529,7 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
                 self.assertNotEqual(pm["prepared_input_sha256"], pm["reference_coords_sha256"])
                 self.assertIn("item47_comparison", tr)
                 self.assertIn("score_correlation", tr)
-        self.assertIn("zero wall-clock speed claims", md_text.lower())
+        self.assertIn("no wall-clock speed claims", md_text.lower())
         self.assertIn("Hard Constraints and KiCad 10.0.9 Verification Checks", md_text)
         self.assertIn("Uniform vs Inferred Weights", md_text)
         self.assertIn("Smooth Score Correlation", md_text)
