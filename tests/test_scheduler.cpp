@@ -55,7 +55,10 @@ Board grid_board() {
             ++k;
         }
     s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
-    return read_dsn(make_dsn(s));
+    Board b = read_dsn(make_dsn(s));
+    // Clear import facts: keep the legacy overlapping-net fixture for batch scheduler tests.
+    b.input.reset();
+    return b;
 }
 
 // Dense random boards: nets cross, so negotiation, the endgame and repair all run.

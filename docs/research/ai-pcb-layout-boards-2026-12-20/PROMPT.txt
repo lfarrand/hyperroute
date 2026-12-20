@@ -1,0 +1,37 @@
+CONTEXT
+
+We maintain an open-source, deterministic autorouter and placement/verification engine for KiCad printed circuit boards, written in C++20 for the CPU (Windows, Linux, macOS). How it works today:
+- A uniform routing grid per copper layer; negotiated-congestion rip-up and re-route (PathFinder style) with A* (monotone radix heap, obstacle-aware backward heuristics, corridors); 45-degree tracks; through, blind, buried and micro vias; native copper arcs.
+- An exact continuous-geometry clearance verifier that is independent of the grid. Hard gate: zero new KiCad DRC violations across 29 benchmark boards.
+- Output is bit-identical on every machine, operating system and thread count: budgets are counted in A* expansions and parallel work is committed in a fixed order.
+- Parallel batch negotiation and parallel repair (16 workers), an escape planner for fine-pitch pads, regional rip-up and repair, a bounded CDCL / UNSAT-core solver for small conflict zones, post-route via reduction and pull-tight.
+- Coupled differential pairs, skew tuning, single-ended and group length matching, a stackup impedance solver, post-route signal-integrity and manufacturing audits, teardrops.
+- Native .kicad_pcb / .kicad_pro / .kicad_dru reading and writing beside Specctra DSN/SES; planned direct Altium, Allegro and Gerber/drill readers; automatic power planes and pours; IPC-2152 current sizing; a DC and thermal solver; an analytical placer with a place-route-verify loop; a KiCad IPC-API plugin with route preview; a live browser viewer; checkpoints and resume.
+- Also in progress or planned: original-project-rule DRC checking so relaxed rules cannot mask violations; fabrication-output Gerber/drill connectivity checking against IPC-D-356; connector edge and mating-face rules; placement intent audits; external benchmark adapters (autorouter-bench, pcb-corpus, PCBWorld-Bench).
+
+OUTPUT RULES
+- Prefer primary sources: the repository's own files, commits, READMEs, judge scripts, board reports, author blog/social posts, and official documentation or repositories of the tools evaluated in it. Give a URL and a date for every claim. Say plainly whether a figure is measured in the repository, claimed by a vendor, or your own estimate.
+- Today is 20 December 2026.
+- Do not repeat generic techniques already built above unless the repository exposes a concrete gap, failure mode, verification check, or benchmark protocol that our engine lacks.
+- For each recommendation give: what it is, the concrete evidence from the repository or its ecosystem, what it needs from a deterministic C++ placement/routing/verification engine, the expected benefit, the cost to build (small, medium or large), the risk (including any licence risk), and the cheapest experiment that would confirm or falsify it.
+- End with a ranked table of at most 14 recommendations, and a list of what you searched for and did not find.
+
+RESEARCH QUESTION
+
+Perform deep research on the GitHub repository https://github.com/mgwalkerjr95/ai-pcb-layout-boards and its surrounding benchmark ecosystem and tools:
+
+1. Repository contents, provenance, and licence:
+   - What exact test suites, starting kits, unplaced/placed boards (`buck`, `iox32`, `nvme`, `nvme/two-pass`, `nvme/tscircuit`, `nvme/prompt-start`, `pd-hub`, `pd-hub/efforts`), prompts, and 20+ finished layouts are in `mgwalkerjr95/ai-pcb-layout-boards`?
+   - Are there accompanying blog posts, write-ups, X/Twitter threads, Hacker News discussions, or companion repositories by the author (`mgwalkerjr95`) explaining how the test was run and what lessons emerged?
+   - What is the licence status of `mgwalkerjr95/ai-pcb-layout-boards` (note whether a licence file is present or absent, and what that means for copying files vs using an external read-only benchmark adapter)?
+
+2. Judge, referee, Gerber/DFM verification, and electrical/SI failure modes uncovered:
+   - Examine `referee.py` (`design.json` circuit/footprint/net/outline/courtyard integrity checks so an automated tool cannot cheat by dropping pads, moving locked connectors, shrinking courtyards, or editing rules), `same_rules_drc.py` (`test_rules.json`), `score.py`, `judge_gerber` (independent Gerber + Excellon drill raster/geometry netlist extraction cross-checked against `gerbonara` and seeded faults `seed_faults.py`, plus `limits_jlcpcb.json` fab limits including filled/capped via surcharges), `voltage_1v2/solve_one.py` (2D copper sheet / via network DC IR voltage-drop verification under realistic port load where DRC-clean 0.11 mm power traces dropped a 1.2 V rail to 0.89 V!), `pair_lengths.json`, and the `nvme` leading-slash net-class pattern mismatch (`USB_D_P` vs `/USB_D_P` where `.kicad_pro` net-class patterns silently matched zero nets!).
+   - What electrical, thermal, power-integrity, signal-integrity, placement, or manufacturability defects still survived `0 DRC + 0 unconnected` across the `buck`, `iox32`, `nvme` (including `two-pass` self-critique findings), and `pd-hub` reviews (`review_*.md`), and which of those can become deterministic C++ pre-flight or post-route/post-place audits or constraints?
+
+3. Competing PCB layout / autorouting tools benchmarked in the repository:
+   - Research the tools tested in `buck` and `iox32` that may not yet be in an open-source router's benchmark suite: specifically **Cathode** (`cathode-pro`), **Sprocket**, **Backplane**, and **gpuroute**, alongside **TraceMaker**, **Freerouting**, **mixelpixx KiCad MCP server**, and **tscircuit**.
+   - Which of these are public/open-source vs closed commercial cloud/agent products, how do they work technically (deterministic algorithm vs LLM loop, KiCad file format versions requiring `kicad-cli pcb downgrade`, pour synthesis, via counts, runtime), and can any open/CLI ones be added to an automated cross-router comparison?
+
+4. Actionable capabilities and benchmark adapters to add to our engineering plan:
+   - Propose concrete, verifiable items for our deterministic C++ placement, routing, pour-synthesis, and audit engine (for example: external benchmark adapter & place+route+pour evaluation on unplaced starting kits under `referee.py` + `same_rules_drc.py` without copying unlicensed files; `.kicad_pro` dead/unmatched net-class pattern pre-flight warning such as missing `/` hierarchy prefix; multi-pin loaded rail DC voltage-drop under rated load vs IC minimum supply voltage `V_min` gate; Gerber/drill DFM & surcharge detector seeded-fault validation; circuit-tamper referee check comparing output `.kicad_pcb` against input netlist/footprints/courtyards/outline).
