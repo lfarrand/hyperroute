@@ -230,6 +230,15 @@ files without KiCad.
   refused with Item 164 codes. A complete supplemented package (`GerberDesignSupplement`)
   with independent design nets, terminals, outline, keepouts, and routing rules reconciles
   under Item 164 and routes through `GridRouter` with plotted copper untouched.
+- **Fabrication-output connectivity check (item 147).** `build_gerber_physical_connectivity`
+  and `gerber_inspect_json` (invoked by `hyperroute --inspect-gerber PATH [--report out.json]`)
+  export surviving dark-minus-clear copper islands, per-hole plated barrel contacts, physical
+  connected groups, registration diagnostics and X2/X3 attribute conflicts as versioned JSON
+  without loading any design netlist. `tools/fab_output_check.py` plots Gerber and Excellon
+  drill outputs with `kicad-cli` (or reads a pre-plotted directory), reconstructs physical
+  islands first, then loads Item 107's IPC-D-356 netlist to report opens, shorts, unmatched
+  test points, missing plated drills, X2/X3 label mismatches and an optional second-opinion
+  verdict from `klayout` or `pcb-rnd`.
 
 ## DSN interpretation (observed from KiCad 10 exports)
 

@@ -6,9 +6,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 
+#include "kr/cli.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -815,5 +818,124 @@ TEST_CASE("gerber: macro expressions, region arcs, XNC attributes, manifest stac
         CHECK(has_reason(bad_res.check(Op::Route), F::Spans));
         CHECK(has_reason(bad_res.check(Op::Route), F::Layers));
         CHECK(has_reason(bad_res.check(Op::Route), F::Nets));
+    }
+}
+
+TEST_CASE("gerber: physical connectivity and --inspect-gerber JSON export (item 147)", "[gerber]") {
+    SECTION("deterministic JSON export on metric fixture and CLI directory/file modes") {
+        const auto metric = read_gerber_directory(fixture_dir("gerber_metric"));
+        const std::string json1 = gerber_inspect_json(metric);
+        const std::string json2 = gerber_inspect_json(metric);
+        CHECK(json1 == json2);
+        CHECK_THAT(json1, ContainsSubstring("\"schema_version\":1"));
+        CHECK_THAT(json1, ContainsSubstring("\"coord_frame\":\"gerber_um_y_up\""));
+        CHECK_THAT(json1, ContainsSubstring("\"file_registration_ok\":true"));
+        CHECK_THAT(json1, ContainsSubstring("\"drill_registration_ok\":true"));
+        CHECK_THAT(json1, ContainsSubstring("\"touched_island_ids\":"));
+        CHECK_THAT(json1, ContainsSubstring("\"strict_groups\":"));
+
+        // CLI stdout with directory input.
+        std::ostringstream out, err;
+        const int rc_dir = run_cli({"--inspect-gerber", fixture_dir("gerber_metric")}, out, err);
+        CHECK(rc_dir == 0);
+        CHECK(err.str().empty());
+        CHECK(out.str() == json1 + "\n");
+
+        // CLI --report with explicit manifest file path.
+        const auto tmp_dir = std::filesystem::temp_directory_path() / "kr_test_inspect_gerber_147";
+        std::error_code ec;
+        std::filesystem::remove_all(tmp_dir, ec);
+        std::filesystem::create_directories(tmp_dir);
+        const auto rep_path = tmp_dir / "islands.json";
+        std::ostringstream out2, err2;
+        const std::string job_file = fixture_dir("gerber_metric") + "/board.gbrjob";
+        const int rc_file = run_cli({"--inspect-gerber", job_file, "--report", rep_path.string()}, out2, err2);
+        CHECK(rc_file == 0);
+        CHECK(err2.str().empty());
+        CHECK_THAT(out2.str(), ContainsSubstring("inspected gerber"));
+        {
+            std::ifstream in(rep_path);
+            REQUIRE(in.good());
+            std::ostringstream buf;
+            buf << in.rdbuf();
+            CHECK(buf.str() == json1);
+        }
+        std::filesystem::remove_all(tmp_dir, ec);
+    }
+
+    SECTION("local severed annulus keeps other healthy plated drills connected in physical_groups") {
+        GerberPackage pkg;
+        pkg.job_path = "manifest.json";
+        pkg.job_text = R"({
+          "manifest_version": 1,
+          "unit": "mm",
+          "copper_layers": ["F.Cu", "B.Cu"],
+          "files": [
+            {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+            {"path": "b.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 1},
+            {"path": "prof.gm1", "role": "profile"},
+            {"path": "pth.drl", "role": "drill", "plating": "plated", "span": [0, 1]}
+          ]
+        })";
+        pkg.files["prof.gm1"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Profile,NP*%\n%ADD10C,0.100000*%\n"
+            "D10*\nG01*\nX0Y0D02*\nX20000000Y0D01*\nX20000000Y10000000D01*\nX0Y10000000D01*\nX0Y0D01*\nM02*\n";
+        // Net A at (5,5) has a clear ring severing its top pad annulus around the 0.8mm drill;
+        // Net B at (15,5) has an intact top and bottom pad.
+        pkg.files["f.gtl"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n%ADD10C,1.800000*%\n%ADD11C,1.200000*%\n"
+            "%LPD*%\n%TO.N,NET_A*%\nD10*\nX5000000Y5000000D03*\n"
+            "%LPC*%\nD11*\nX5000000Y5000000D03*\n"
+            "%LPD*%\n%TO.N,NET_B*%\nD10*\nX15000000Y5000000D03*\nM02*\n";
+        pkg.files["b.gbl"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L2,Bot*%\n%ADD10C,1.800000*%\n"
+            "%LPD*%\n%TO.N,NET_A*%\nD10*\nX5000000Y5000000D03*\n"
+            "%TO.N,NET_B*%\nD10*\nX15000000Y5000000D03*\nM02*\n";
+        pkg.files["pth.drl"] =
+            "M48\n;#@! TF.FileFunction,Plated,1,2,PTH\nMETRIC,TZ\nT01C0.8000\n%\nG90\nG05\nT01\n"
+            "X5.00Y5.00\nX15.00Y5.00\nM30\n";
+
+        const auto res = read_gerber_package(pkg);
+        const auto phys = build_gerber_physical_connectivity(res);
+        CHECK(phys.file_registration_ok);
+        CHECK_FALSE(phys.drill_registration_ok);
+        REQUIRE(phys.hole_touched_islands.size() == 2);
+        // Hole 0 (NET_A) touches only B.Cu (severed F.Cu annulus); Hole 1 (NET_B) touches both layers.
+        CHECK(phys.hole_touched_islands[0].size() == 1);
+        CHECK(phys.hole_touched_islands[1].size() == 2);
+        // Physical groups: 2 separate groups for NET_A (top ring, bottom pad) + 1 joined group for NET_B = 3.
+        CHECK(phys.physical_groups.size() == 3);
+        const std::string json = gerber_inspect_json(res);
+        CHECK_THAT(json, ContainsSubstring("\"drill_registration_ok\":false"));
+    }
+
+    SECTION("file-level SameCoordinates mismatch disables cross-layer joins and CLI rejects bad usage") {
+        auto pkg = make_minimal_2layer_pkg();
+        pkg.files["f.gtl"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GUID-A*%\n%TF.FileFunction,Copper,L1,Top*%\n"
+            "%ADD10C,1.600000*%\n%LPD*%\nD10*\nX5000000Y5000000D03*\nM02*\n";
+        pkg.files["b.gbl"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GUID-B*%\n%TF.FileFunction,Copper,L2,Bot*%\n"
+            "%ADD10C,1.600000*%\n%LPD*%\nD10*\nX5000000Y5000000D03*\nM02*\n";
+        const auto res = read_gerber_package(pkg);
+        const auto phys = build_gerber_physical_connectivity(res);
+        CHECK_FALSE(phys.file_registration_ok);
+        CHECK(phys.physical_groups.size() == 2);
+
+        std::ostringstream out, err;
+        CHECK(run_cli({"--inspect-gerber"}, out, err) == 64);
+        out.str(""); err.str("");
+        CHECK(run_cli({"--inspect-gerber", fixture_dir("gerber_metric"), "--output", "x.ses"}, out, err) == 64);
+        out.str(""); err.str("");
+        CHECK(run_cli({"--inspect-gerber", fixture_dir("gerber_metric"), "--input", "a.dsn"}, out, err) == 64);
+        out.str(""); err.str("");
+        CHECK(run_cli({"--inspect-gerber", fixture_dir("gerber_metric") + "/does_not_exist"}, out, err) == 1);
+        const std::string job_file = fixture_dir("gerber_metric") + "/board.gbrjob";
+        out.str(""); err.str("");
+        CHECK(run_cli({"--inspect-gerber", job_file, "--report", job_file}, out, err) == 64);
+        out.str(""); err.str("");
+        CHECK(run_cli({"--inspect-gerber", job_file, "--report",
+                       (std::filesystem::temp_directory_path() / "kr_no_such_dir_147" / "rep.json").string()},
+                      out, err) == 1);
     }
 }
