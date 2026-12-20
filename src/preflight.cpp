@@ -14,8 +14,24 @@
 
 namespace kr::detail {
 
+std::filesystem::path kicad_editor_lock_path(const std::filesystem::path& pcb_path) {
+    if (pcb_path.empty() || !pcb_path.has_filename()) return {};
+    return pcb_path.parent_path() / ("~" + pcb_path.filename().string() + ".lck");
+}
+
+bool kicad_editor_lock_exists(const std::filesystem::path& pcb_path) {
+    const auto lock_path = kicad_editor_lock_path(pcb_path);
+    if (lock_path.empty()) return false;
+    std::error_code ec;
+    return std::filesystem::exists(lock_path, ec);
+}
+
 std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path) {
     std::vector<InputFault> faults;
+    if (kicad_editor_lock_exists(path)) {
+        faults.push_back({"preflight.editor-lock", kicad_editor_lock_path(path).string(),
+                          "Close KiCad before writing this board."});
+    }
     const auto board = extract_placement_board(pcb);
     const auto layers = pcb.copper_layer_names();
     bool stack_ok = layers.size() >= 2 && layers.size() % 2 == 0 &&

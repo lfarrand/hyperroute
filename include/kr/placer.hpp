@@ -163,6 +163,11 @@ struct PlacerOptions {
     bool require_courtyard_in_outline = true;
     bool try_blocker_relocation = true;
     int max_blocker_relocations = 16;
+
+    // Item 126: opposite-side PTH pad overlap check (+0.4 mm margin) with intended-overlap allow-list.
+    bool check_opposite_side_pth_overlap = false;
+    double opposite_side_pth_margin_um = 400.0;
+    std::vector<std::pair<std::string, std::string>> allowed_opposite_side_overlaps;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---

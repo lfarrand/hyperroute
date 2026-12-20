@@ -97,6 +97,7 @@ add_library(kr_core STATIC
   src/live_view_3d.cpp
   src/cli.cpp
   src/preflight.cpp
+  src/workflow_parity.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.
 configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)

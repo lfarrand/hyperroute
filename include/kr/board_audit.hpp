@@ -369,6 +369,9 @@ struct HygieneAuditOptions {
     double mounting_hole_clearance_um = 500.0;
     double solder_mask_clearance_um = 100.0;
     double silkscreen_pad_clearance_um = 150.0;
+    double silkscreen_min_text_height_um = 800.0;  // 0.8 mm minimum readable silkscreen text height
+    bool check_silkscreen_text_height = true;
+    bool check_silkscreen_under_body = true;
 };
 
 struct HygieneAuditReport {
@@ -509,6 +512,7 @@ struct BoardVerdictInput {
     std::vector<std::string> escalated_nets;
     bool strict_escalation_exit = false;  // applies only after the native check passed
     FabRuleCheck rule_checks{};
+    std::vector<std::string> checks_not_run;
 };
 
 struct BoardVerdictReport {
@@ -518,6 +522,7 @@ struct BoardVerdictReport {
     std::string exit_code_policy;
     std::string summary;
     std::vector<std::string> reasons;
+    std::vector<std::string> checks_not_run;
     FabRuleCheck rule_checks{};
 };
 
