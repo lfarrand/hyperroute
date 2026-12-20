@@ -1528,6 +1528,8 @@ TEST_CASE("Junction heat follows the pad areas and the case film", "[thermal_dc]
         data.theta_jb_c_per_w = 4;
         data.theta_jc_c_per_w = std::numeric_limits<double>::quiet_NaN();
         CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    }
+}
 
 namespace {
 ThermalDcBoard square_plate() {

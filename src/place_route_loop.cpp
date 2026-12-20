@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "kr/thermal_validation.hpp"
 #include "kr/via_spans.hpp"
 
 namespace kr {
@@ -2708,7 +2709,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
            << "\"thickness_oz\":" << fmt_num(l.thickness_oz, 3) << ","
            << "\"source\":\"" << thickness_source_name(l.source) << "\"}";
     }
-    os << "]},";
+    os << "],\"validation_comparison\":" << recorded_thermal_validation_summary().to_json() << "},";
 
     // Round-by-round history.
     os << "\"rounds\":[";

@@ -349,7 +349,7 @@ priority over the field. The resolver gives a named case (`--dc-cases`) priority
 load is specified, the placement loop uses the larger positive value from the cached
 rating and the inferred maximum, if available. It does not add these values. A generic `Power` field and the part value do not
 specify operating power. A part marked DNP adds no device heat. Its copper can still
-produce Joule heat. Temperatures are simulation results. They have no measurement validation.
+produce Joule heat. Temperatures are simulation results. Reports include `validation_comparison` naming the compared still-air published boards and signed differences (`T_pred - T_meas`), and state no temperature as a pass against a part limit (decision 39).
 
 ## Use a layout from an earlier revision
 
@@ -798,7 +798,7 @@ The CLI reads `PowerDissipation` and `FYTA_POWER` footprint fields when loading 
 The thermal model uses the rectangular copper domain and the solver's default cooling assumptions.
 
 Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
-The peaks and areas include inner layers. The maps show simulations without measurement validation.
+The peaks and areas include inner layers. The maps show simulation results. Thermal reports include `validation_comparison` with published still-air differences and state no temperature as a pass against a part limit (decision 39).
 Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
 

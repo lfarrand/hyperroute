@@ -51,6 +51,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `current_infer` | Clean-room deterministic circuit-inferred per-connection design current and per-part power dissipation model (`include/kr/current_infer.hpp`, `src/current_infer.cpp`; plan item 44 / Step T3, PR 1 of 2): read-only `KiCadPcb` adapter, prioritized rail-voltage inference (user override, regulator feedback divider with tolerance propagation, fixed regulator nominal, and strict rail-name convention rejecting signal nets), multi-stage upstream limiter propagation (fuses, connectors, regulator limits, inductor saturation, current-sense thresholds), per-branch Prim MST / explicit-tree subtree accumulation with symmetric ground-return conservation, per-part power dissipation, Item 17 `NetCurrentSpec` export (empty when data is absent), and independent ground-truth underestimate audit. |
 | `part_data` | Clean-room part datasheet attribute model, provenance tracking, deterministic canonical-JSON local cache, KiCad board part-query extraction and passive-value parser, pluggable provider orchestration (`OfflineOnlyProvider`, `CompositeCacheProvider`), and independent reference audit gate (`include/kr/part_data.hpp`, `src/part_data.cpp`, paired with the stdlib HTTP/MCP/Zenode fetcher and auditor in `tools/part_data_fetch.py`; plan item 43 / Step T2, PR 1 of 2). |
 | `thermal_dc` | Coupled steady-state DC IR-drop and multi-layer thermal copper solver plus exact max-flow / min-cut copper cross-section bottleneck analyzer (`include/kr/thermal_dc.hpp`, `src/thermal_dc.cpp`; plan item 45, PR 1 of 2): primary-source cited copper/FR-4/convection constants (`ThermalDcMaterials`), regular-grid deterministic fixed-order Jacobi-PCG electrical and 3D multi-layer thermal solves with temperature-dependent resistivity coupling (`sigma(T)`), Dinic fixed-point min-cut bottleneck locator across tracks, pours, thermal spokes, pad exits and plated via barrels, and locale-independent JSON reporting with mandatory non-validation disclosure. Item 96 adds an optional geometric multigrid V-cycle and a normal projection for isolated 45° tracks. PCG checks the true residual before success. The coupled solver checks the temperature limit and the final change after the last DC solve. |
+| `thermal_validation` | Clean-room validation runner and provenance checker (`include/kr/thermal_validation.hpp`, `src/thermal_validation.cpp`; plan item 155 / decision 39): loads primary-source still-air measured boards and JEDEC package plausibility boards from `tests/fixtures/thermal_validation/`, runs the thermal solver with both package nodes (item 152) and natural convection plus radiation (item 153) enabled, disqualifies failed or oscillating runs, excludes calibration-only boards from validation scores, separates JEDEC datasheet plausibility checks, checks regression drift against the recorded baseline, and supplies the `validation_comparison` summary embedded in `ThermalDcReport::to_json()`. |
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. |
@@ -157,6 +158,26 @@ the fixed film constants.
 
 This model estimates the loss from flat faces. It ignores edges, shielding, fans and
 local variations of the film. The plate tests check the equations only.
+
+## Thermal validation against published measured boards
+
+`include/kr/thermal_validation.hpp` and `src/thermal_validation.cpp` implement plan item 155.
+The loader reads `tests/fixtures/thermal_validation/PROVENANCE.json` and each board JSON file
+with `StrictJsonParser`. Every case requires primary-source bibliographic fields, page and
+table references, explicit assumptions, package resistances (item 152) and natural surface
+loss (item 153).
+
+- The runner executes `solve_thermal_steady()` and checks clean convergence, surface residual
+  (at most 10⁻⁶ K) and energy balance relative error (at most 10⁻⁴). Failed or oscillating
+  runs are disqualified and excluded from all aggregate scores.
+- Cases marked `calibration_only` (where any parameter was fitted to a measurement) are held
+  out of `measured_validation` metrics.
+- JEDEC JESD51-7 package-board comparisons against datasheet θJA values are marked
+  `plausibility_only` and aggregated separately from measured boards.
+- `ThermalDcReport::to_json()` embeds `validation_comparison` inside `assumptions`. It names
+  the compared published boards and their signed differences (`T_pred - T_meas`) and states
+  that no temperature is a pass against a part limit (decision 39).
+- Forced-air measured cases (1, 2 and 4 m/s) wait for item 154.
 
 ## Native copper arcs and differential pairs
 
