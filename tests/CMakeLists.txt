@@ -23,6 +23,7 @@ add_executable(kr_tests
   test_length_match.cpp
   test_board_audit.cpp
   test_reference_transition.cpp
+  test_finding_locations.cpp
   test_audit_report.cpp
   test_net_bounds.cpp
   test_router.cpp

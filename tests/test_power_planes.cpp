@@ -2987,6 +2987,8 @@ TEST_CASE("power_planes item93: ambiguous thermal edit, DSN alias stripping, and
 
     // End-to-end CLI report emission for split_bridge_channels & starved_thermals_relaxed.
     const std::filesystem::path tmp = std::filesystem::temp_directory_path() / "hr_item93_cli_cov";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
     std::filesystem::create_directories(tmp);
     const std::string dsn_path = (tmp / "split.dsn").string();
     const std::string ses_path = (tmp / "split.ses").string();
@@ -3007,8 +3009,12 @@ TEST_CASE("power_planes item93: ambiguous thermal edit, DSN alias stripping, and
     const int rc = run_cli({"--input", dsn_path, "--output", ses_path, "--report", rep_path,
                             "--auto-planes", "--threads", "1"}, out_s, err_s);
     CHECK(rc == 0);
-    std::ifstream rf(rep_path);
-    const std::string rep_text((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+    std::string rep_text;
+    {
+        std::ifstream rf(rep_path);
+        rep_text.assign((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+        rf.close();
+    }
     CHECK(rep_text.find("\"bridge_channels_detected\"") != std::string::npos);
     CHECK(rep_text.find("\"starved_thermals_relaxed\"") != std::string::npos);
     CHECK(rep_text.find("\"thermal_pad_overrides\"") != std::string::npos);

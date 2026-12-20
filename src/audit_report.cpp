@@ -1642,6 +1642,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     }
     res.fab_drills = audit_fab_drills(state.pcb, opt.fab_drills);
     res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling, rules);
+    res.finding_witnesses = build_finding_witness_bundle(
+        state.pcb, res.board_audit, &res.fab_drills, &res.decoupling, opt.board_audit.witness_options);
+    res.board_audit.finding_witnesses = res.finding_witnesses;
 
     bool any_unverified_pads = false;
     (void)extract_connectivity_partition(state.pcb, &any_unverified_pads);
@@ -1810,6 +1813,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     if (!fab_viols.empty()) o << "\n    ";
     o << "]\n";
     o << "  },\n";
+
+    // finding_witnesses (Item 170 object-linked locations + electrical-intent obligations)
+    o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(res.finding_witnesses) << ",\n";
 
     // gate_history
     o << "  \"gate_history\": [";
@@ -2483,14 +2489,18 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "<table><thead><tr><th>Rule</th><th>Position (mm)</th><th>Measured</th>"
           << "<th>Limit</th></tr></thead><tbody>\n";
         for (const auto& f : drills.aspect_findings) {
-            o << "<tr><td>fab-rules.max-drill-aspect</td><td>" << html_num(f.position_um.x / 1000, 6)
+            o << "<tr data-rule-id=\"fab-rules.max-drill-aspect\" data-object-id=\""
+              << html_escape(f.object_id) << "\" data-layer=\"" << html_escape(f.layer_span)
+              << "\"><td>fab-rules.max-drill-aspect</td><td>" << html_num(f.position_um.x / 1000, 6)
               << ", " << html_num(f.position_um.y / 1000, 6) << "</td><td>"
               << html_num(f.depth_um / 1000, 6) << " mm / " << html_num(f.diameter_um / 1000, 6)
               << " mm = " << html_num(f.ratio, 6) << "</td><td>"
               << html_num(drills.options.max_aspect_ratio, 6) << "</td></tr>\n";
         }
         for (const auto& f : corners.findings) {
-            o << "<tr><td>fab-rules.min-inside-radius</td><td>" << html_num(f.position_um.x / 1000, 6)
+            o << "<tr data-rule-id=\"fab-rules.min-inside-radius\" data-object-id=\""
+              << html_escape(f.object_id) << "\" data-layer=\"" << html_escape(f.layer)
+              << "\"><td>fab-rules.min-inside-radius</td><td>" << html_num(f.position_um.x / 1000, 6)
               << ", " << html_num(f.position_um.y / 1000, 6) << "</td><td>"
               << html_num(f.radius_um / 1000, 6) << " mm</td><td>"
               << html_num(corners.min_radius_um / 1000, 6) << " mm</td></tr>\n";
@@ -2498,6 +2508,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    // 5b. Object-linked witness viewer and electrical-intent obligations (Item 170)
+    o << render_finding_witness_html_section(res.finding_witnesses, &res.verdict);
 
     // 6. Decoupling Proximity Audit
     o << "<h2>Decoupling Proximity Audit</h2>\n<div class=\"panel\">\n"
