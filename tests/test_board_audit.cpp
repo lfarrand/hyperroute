@@ -2693,3 +2693,65 @@ TEST_CASE("board_audit: a narrow cut between grid columns must not leave a DC pa
     CHECK(*section.without_foreign_mm2 > 0);
     CHECK(section.with_foreign_mm2 == 0);
 }
+
+TEST_CASE("board_audit: foreign arc DC mask, zero-length segments, collinear edge, and straight arc",
+          "[board_audit][pour_intrusion]") {
+    // 1. Foreign circular arc cutting a power pour with DC current comparison.
+    {
+        MiniPcbBuilder bb;
+        bb.add_rect_zone("F.Cu", "GND", 0, 0, 10, 4);
+        bb.add_smd_pad_fp("J1", 1, 2, 1, 2, "F.Cu", "GND");
+        bb.add_smd_pad_fp("J2", 9, 2, 1, 2, "F.Cu", "GND");
+        auto pcb = read_kicad_pcb(bb.build());
+        KiCadArc arc;
+        arc.net_name = "CLK";
+        arc.layer = "F.Cu";
+        arc.width_um = 400;
+        arc.start_um = {4000, -1000};
+        arc.mid_um = {5500, 2000};
+        arc.end_um = {4000, 5000};
+        pcb.arcs.push_back(arc);
+        HygieneAuditOptions opt;
+        auto& cur = opt.net_currents.emplace_back();
+        cur.net = "GND";
+        cur.current_a = 1.0;
+        const auto res = audit_pour_intrusions(pcb, opt);
+        REQUIRE(res.pours.size() == 1);
+        const auto& row = res.pours.front();
+        CHECK(row.intrusions == 1);
+        CHECK(row.cut);
+        REQUIRE(row.cross_sections.size() == 1);
+        REQUIRE(row.cross_sections[0].without_foreign_mm2.has_value());
+        REQUIRE(row.cross_sections[0].with_foreign_mm2.has_value());
+        CHECK(*row.cross_sections[0].without_foreign_mm2 > 0);
+        CHECK(*row.cross_sections[0].with_foreign_mm2 == 0);
+    }
+
+    // 2. Zero-length foreign segments (inside vs tangent outside) and collinear boundary track.
+    {
+        MiniPcbBuilder bb;
+        bb.add_rect_zone("F.Cu", "VCC", 1, 1, 9, 9);
+        bb.add_seg(5, 5, 5, 5, 0.4, "F.Cu", "DOT_IN");
+        bb.add_seg(0.9, 5, 0.9, 5, 0.2, "F.Cu", "DOT_OUT");
+        bb.add_seg(0, 1, 10, 1, 0.4, "F.Cu", "EDGE_COL");
+        const auto res = audit_pour_intrusions(read_kicad_pcb(bb.build()));
+        REQUIRE(res.pours.size() == 1);
+        const auto& row = res.pours.front();
+        CHECK(row.intrusions == 2);
+        CHECK_FALSE(row.cut);
+        CHECK(row.offending_nets == std::vector<std::string>{"DOT_IN", "EDGE_COL"});
+    }
+
+    // 3. Degenerate collinear KiCadArc::edge_intersections (g.radius == 0).
+    {
+        KiCadArc straight;
+        straight.start_um = {0, 5000};
+        straight.mid_um = {5000, 5000};
+        straight.end_um = {10000, 5000};
+        std::vector<double> ts;
+        const double gap = straight.edge_intersections({5000, 0}, {5000, 10000}, ts);
+        CHECK(gap == Approx(0.0).margin(1e-6));
+        REQUIRE(ts.size() == 1);
+        CHECK(ts[0] == Approx(0.5));
+    }
+}

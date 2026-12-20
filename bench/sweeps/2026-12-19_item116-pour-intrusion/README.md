@@ -141,5 +141,18 @@ that it uses their rules. All changes stay in temporary copies.
 The offline Catch2 build used only the board audit, thermal DC and KiCad PCB
 test sources. The filter `[board_audit],[thermal_dc],[kicad_pcb]` passed
 50 cases with 31,718 assertions. This includes 79 assertions in eight
-`[pour_intrusion]` cases. Default route equality and thread determinism
-remain open.
+`[pour_intrusion]` cases.
+
+## Linux verification (20 December 2026)
+
+Native WSL Ubuntu `ext4` with `clang++-18` (18.1.3), Release, `-DKR_WERROR=ON`
+and `-DKR_COVERAGE=ON` passed all 60 Catch2 cases (32,046 assertions) across
+`[board_audit],[audit_report],[thermal_dc],[kicad_pcb]~[via_spans]~[power_planes],[golden]`,
+including nine `[pour_intrusion]` cases. `llvm-cov-18` reported 100% changed-line
+C++ coverage (`323/323` instrumented lines).
+
+Audit JSON and HTML outputs were byte-identical across `--threads 1`, `--threads 4`
+and `--threads 8` on multi-zone boards (with and without foreign tracks, circular
+arcs, vias and DC section comparison), `cutout.kicad_pcb`, `flat_hierarchy.kicad_pcb`
+and `sonde_u.kicad_pcb`. Synthetic default routing `.ses` sessions (`crossing` and
+`smd4`) were byte-identical against `origin/main` across 1, 4 and 8 threads.
