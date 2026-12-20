@@ -13,6 +13,7 @@ overlap, filled zones, KiCad refilled connectivity, and KiCad DRC.
 Pure Python standard library only (no `import pcbnew`).
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import hashlib
 import json
@@ -1174,7 +1175,9 @@ def run_all_demos(
     seeds=(1, 2, 3),
     route_lock=None,
     router_args=(),
-    route_timeout=300,
+    place_timeout=600,
+    route_timeout=420,
+    place_workers=1,
     boards_filter=None,
 ):
     """Run all Plan Item 178 placement trials across the eight KiCad demos."""
@@ -1198,6 +1201,7 @@ def run_all_demos(
 
     # Phase 1 (unlocked): scrub designer coordinates, run all placements, and check hard constraints.
     staged_boards = []
+    place_jobs = []
     for bp in board_paths:
         stem = Path(bp).stem
         src_text = Path(bp).read_text(encoding="utf-8")
@@ -1228,31 +1232,51 @@ def run_all_demos(
                 if int(sd) != 1:
                     cand_specs.append((f"inferred_s{int(sd)}", f"{trial_key}_inferred_s{int(sd)}", "inferred", int(sd)))
 
-            placed_cands = []
-            for key_name, cid, wmode, sd in cand_specs:
-                cand, placed_text = place_and_check_candidate(
-                    candidate_id=cid,
-                    source_pcb_text=src_text,
-                    prepared_pcb_text=prep_text,
-                    prep_meta=prep_meta,
-                    source_board_path=bp,
-                    router=router,
-                    placer_mode=placer_mode,
-                    weights=wmode,
-                    seed=sd,
-                    label_entry=label_entry,
-                )
-                print(
-                    f"[item178][place] board={stem} {trial_key} {key_name}:"
-                    f" legal={cand['checks']['all_legal']}"
-                    f" placed={cand['placer_summary']['placed_parts']}/{cand['placer_summary']['movable_parts']}"
-                    f" ov={cand['checks']['courtyard_overlaps']['movable_overlap_count']}"
-                    f" obj={cand['placer_summary']['final_objective']:.1f}",
-                    flush=True,
-                )
-                placed_cands.append((key_name, cand, placed_text))
-            staged_trials.append((trial_key, prep_meta, placed_cands))
+            slot_list = [None] * len(cand_specs)
+            for idx, (key_name, cid, wmode, sd) in enumerate(cand_specs):
+                place_jobs.append((
+                    slot_list, idx, stem, trial_key, key_name, cid,
+                    src_text, prep_text, prep_meta, bp, placer_mode, wmode, sd, label_entry,
+                ))
+            staged_trials.append((trial_key, prep_meta, slot_list))
         staged_boards.append((bp, stem, src_text, native_off, control_loop, control_dec, control_ov, staged_trials))
+
+    def _run_place_job(job):
+        (
+            slot_list, idx, stem, trial_key, key_name, cid,
+            src_text, prep_text, prep_meta, bp, placer_mode, wmode, sd, label_entry,
+        ) = job
+        cand, placed_text = place_and_check_candidate(
+            candidate_id=cid,
+            source_pcb_text=src_text,
+            prepared_pcb_text=prep_text,
+            prep_meta=prep_meta,
+            source_board_path=bp,
+            router=router,
+            placer_mode=placer_mode,
+            weights=wmode,
+            seed=sd,
+            label_entry=label_entry,
+            place_timeout=place_timeout,
+        )
+        print(
+            f"[item178][place] board={stem} {trial_key} {key_name}:"
+            f" legal={cand['checks']['all_legal']}"
+            f" placed={cand['placer_summary']['placed_parts']}/{cand['placer_summary']['movable_parts']}"
+            f" ov={cand['checks']['courtyard_overlaps']['movable_overlap_count']}"
+            f" obj={cand['placer_summary']['final_objective']:.1f}",
+            flush=True,
+        )
+        slot_list[idx] = (key_name, cand, placed_text)
+
+    workers = max(1, int(place_workers))
+    if workers == 1:
+        for job in place_jobs:
+            _run_place_job(job)
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for fut in [pool.submit(_run_place_job, job) for job in place_jobs]:
+                fut.result()
 
     # Phase 2 (under serial route.lock): route controls and placed candidates under identical rules.
     with serial_route_lock(route_lock):
@@ -1555,7 +1579,9 @@ def main(argv=None):
     parser.add_argument("--out-dir", required=True, help="Directory for results.json and README.md.")
     parser.add_argument("--seeds", default="1,2,3", help="Comma-separated placement seeds.")
     parser.add_argument("--route-lock", default=None, help="Optional exclusive lock file path during routing.")
-    parser.add_argument("--route-timeout", type=int, default=300, help="Per-board route timeout in seconds.")
+    parser.add_argument("--place-timeout", type=int, default=600, help="Per-candidate placement timeout in seconds.")
+    parser.add_argument("--route-timeout", type=int, default=420, help="Per-board route timeout in seconds.")
+    parser.add_argument("--place-workers", type=int, default=1, help="Parallel workers for Phase 1 placement only.")
     parser.add_argument("--boards", default=None, help="Optional comma-separated board stem filter.")
     args = parser.parse_args(argv)
 
@@ -1567,7 +1593,9 @@ def main(argv=None):
         demos_dir=args.demos,
         seeds=seeds,
         route_lock=args.route_lock,
+        place_timeout=args.place_timeout,
         route_timeout=args.route_timeout,
+        place_workers=args.place_workers,
         boards_filter=boards_filter,
     )
     out_dir = Path(args.out_dir)
