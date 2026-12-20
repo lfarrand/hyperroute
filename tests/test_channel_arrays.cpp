@@ -16,7 +16,6 @@
 #include "kr/placer.hpp"
 #include "kr/region_infer.hpp"
 #include "kr/router.hpp"
-#include "kr/verify.hpp"
 #include "route_checks.hpp"
 
 using Catch::Matchers::ContainsSubstring;
@@ -123,13 +122,17 @@ kr::PlacerBoard make_16ch_expander_board(int num_channels = 16, double board_w_u
 kr::Board to_routable_board(const kr::PlacerBoard& pb, bool include_global_gnd = false) {
     kr::Board b;
     b.name = pb.name;
-    b.layers = {{"F.Cu", 0, true}, {"B.Cu", 1, true}};
-    b.outline = pb.outline_um;
-    b.default_rule = {200.0, 200.0, 10000.0, 200.0, {0}};
-    b.vias.push_back({"via_std", 600.0, 300.0, {}});
-    b.edge_clearance = 500.0;
-    b.hole_clearance = 200.0;
-    b.hole_to_hole = 250.0;
+    b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    b.boundaries = {pb.outline_um};
+    b.default_width = 200.0;
+    b.default_clearance = 200.0;
+    kr::ViaPadstack vp;
+    vp.name = "via_std";
+    vp.diameter = 600.0;
+    vp.drill = 300.0;
+    vp.top = 0;
+    vp.bot = 1;
+    b.vias.push_back(std::move(vp));
 
     std::map<std::string, int> net_ids;
     auto get_net = [&](const std::string& nname) -> int {
@@ -138,8 +141,9 @@ kr::Board to_routable_board(const kr::PlacerBoard& pb, bool include_global_gnd =
         const int id = static_cast<int>(b.nets.size());
         kr::Net net;
         net.name = nname;
-        net.id = id;
-        net.rule_class = -1;
+        net.width = 200.0;
+        net.clearance = 200.0;
+        net.via = 0;
         b.nets.push_back(std::move(net));
         net_ids[nname] = id;
         return id;
@@ -160,7 +164,6 @@ kr::Board to_routable_board(const kr::PlacerBoard& pb, bool include_global_gnd =
             if (pin.through_hole) {
                 pad.copper.push_back({0, s});
                 pad.copper.push_back({1, s});
-                pad.hole = kr::Shape::circle(wp, pin.pad_radius_um * 0.5);
             } else {
                 const int lay = (part.side == kr::PlacerSide::Front) ? 0 : 1;
                 pad.copper.push_back({lay, s});
@@ -457,34 +460,34 @@ TEST_CASE("Item 195: Default placement byte-identity when off, routed free/soft/
 
     auto route_scorer = [](const kr::PlacerBoard& placed, kr::ChannelArrayMode) -> kr::PlacerRouteScore {
         const kr::Board rb = to_routable_board(placed, false);
-        kr::RouteOptions ro1;
+        kr::RouterOptions ro1;
         ro1.threads = 1;
-        ro1.max_negotiation_passes = 8;
-        const kr::RouteResult r1 = kr::route(rb, ro1);
+        ro1.max_iterations = 8;
+        const kr::RouteResult r1 = kr::route_board(rb, ro1);
 
-        kr::RouteOptions ro4 = ro1;
+        kr::RouterOptions ro4 = ro1;
         ro4.threads = 4;
-        const kr::RouteResult r4 = kr::route(rb, ro4);
+        const kr::RouteResult r4 = kr::route_board(rb, ro4);
 
         // Verify 1t == 4t determinism on routed wirelength, vias, and completions.
         CHECK(r1.connections_routed == r4.connections_routed);
         CHECK(route_total_vias(r1) == route_total_vias(r4));
         CHECK(std::abs(route_total_length_um(r1) - route_total_length_um(r4)) < 1e-6);
 
-        const kr::VerifyResult vr = kr::verify_routes(rb, r1);
-        CHECK(vr.ok);
+        const auto vr = kr::verify_routes(rb, r1, ro1);
+        CHECK(vr.empty());
         for (int ni = 0; ni < static_cast<int>(rb.nets.size()); ++ni) {
             if (rb.nets[static_cast<std::size_t>(ni)].pads.size() < 2) continue;
-            if (r1.nets[static_cast<std::size_t>(ni)].complete) {
+            if (r1.nets[static_cast<std::size_t>(ni)].complete()) {
                 CHECK(krtest::copper_connected(rb, r1, ni));
             }
         }
 
         kr::PlacerRouteScore sc;
-        sc.legal = vr.ok;
-        sc.new_drc_violations = vr.ok ? 0 : static_cast<int>(vr.violations.size());
+        sc.legal = vr.empty();
+        sc.new_drc_violations = static_cast<int>(vr.size());
         sc.routed_connections = r1.connections_routed;
-        sc.total_connections = r1.connections_total;
+        sc.total_connections = r1.connections;
         sc.vias = route_total_vias(r1);
         sc.wirelength_um = route_total_length_um(r1);
         return sc;
@@ -631,4 +634,217 @@ TEST_CASE("Item 195: Floorplan JSON parsing, validation errors, and standalone d
     const auto sa_disc = kr::discover_channel_arrays(standalone);
     REQUIRE(sa_disc.size() == 1);
     CHECK(sa_disc[0].slices.size() == 4);
+}
+
+TEST_CASE("Item 195: Hard macro legalizer constraints, fallbacks, and validation edge cases",
+          "[channel_arrays][item195]") {
+    // 1. Legalize hard array around cutout, box keepout, local keepout, hard fence, hard keep_away,
+    //    outline margin, and inter-net clearance floor.
+    auto board = make_16ch_expander_board(4, 52000.0, 36000.0);
+    board.parts[0].local_keepouts_um.push_back({-2000.0, -5500.0, 2000.0, 5500.0});
+    board.parts[1].sheet_name = "exp_sheet";
+    board.parts[1].group_names.push_back("exp_grp");
+    board.parts[2].local_keepouts_um.push_back({-1100.0, -600.0, 1100.0, 600.0});
+    board.nets[0].min_clearance_um = 350.0;
+    board.cutouts_um.push_back({{12000.0, 24000.0}, {18000.0, 24000.0},
+                                {18000.0, 29000.0}, {12000.0, 29000.0}});
+    kr::PlacerKeepout box_ko;
+    box_ko.name = "box_only_ko";
+    box_ko.kind = kr::PlacerKeepoutKind::FootprintForbid;
+    box_ko.side = kr::PlacerSidePreference::Front;
+    box_ko.box_um = {20000.0, 24000.0, 26000.0, 29000.0};
+    board.keepouts.push_back(box_ko);
+    kr::PlacerKeepout back_ko;
+    back_ko.name = "back_only_ko";
+    back_ko.kind = kr::PlacerKeepoutKind::FootprintForbid;
+    back_ko.side = kr::PlacerSidePreference::Back;
+    back_ko.box_um = {20000.0, 4000.0, 26000.0, 9000.0};
+    board.keepouts.push_back(back_ko);
+    kr::withhold_movable_coordinates(board, kr::PlacerMode::All);
+
+    kr::FloorplanSpec fp;
+    kr::FloorplanBlock blk_j;
+    blk_j.name = "hdr_blk";
+    blk_j.refs = {"J1"};
+    blk_j.hard_fence_um = kr::FloorplanBox{1000.0, 12000.0, 8000.0, 28000.0};
+    blk_j.hard_fence_exclusive = true;
+    fp.blocks.push_back(blk_j);
+
+    kr::FloorplanBlock blk_led;
+    blk_led.name = "led_blk";
+    blk_led.ref_globs = {"D*"};
+    blk_led.sheet_names = {"exp_sheet"};
+    blk_led.group_names = {"exp_grp"};
+    fp.blocks.push_back(blk_led);
+
+    kr::FloorplanKeepAway ka;
+    ka.block_a = "hdr_blk";
+    ka.block_b = "led_blk";
+    ka.min_distance_um = 4000.0;
+    ka.hard = true;
+    fp.keep_away.push_back(ka);
+
+    kr::FloorplanChannelArray ca;
+    ca.name = "relocated_row";
+    ca.mode = kr::ChannelArrayMode::Hard;
+    ca.layout = kr::ChannelArrayLayout::Row;
+    ca.pitch_x_um = 3500.0;
+    // Deliberately point explicit origin right into the cutout so spiral relocation must move it.
+    ca.origin_um = kr::Vec2{14000.0, 26000.0};
+    ca.auto_discover = true;
+    ca.anchor_ref = "U1";
+    ca.min_channels = 2;
+    ca.roles = {
+        {"led", {0.0, 0.0}, 90.0, kr::ChannelArraySide::Front},
+        {"res", {0.0, -3500.0}, 90.0, kr::ChannelArraySide::Front},
+    };
+    fp.channel_arrays.push_back(ca);
+
+    kr::PlacerOptions opts;
+    opts.mode = kr::PlacerMode::All;
+    opts.outline_margin_um = 500.0;
+    opts.courtyard_margin_um = 250.0;
+    opts.placement_grid_um = 250.0;
+    opts.max_global_iters = 30;
+    opts.max_swap_passes = 2;
+
+    const auto relocated = kr::place_board(board, fp, opts);
+    REQUIRE(relocated.ok);
+    REQUIRE(relocated.report.legality.ok);
+    CHECK(relocated.report.legality.cutout_collision_count == 0);
+    CHECK(relocated.report.legality.keepout_collision_count == 0);
+    CHECK(relocated.report.legality.courtyard_overlap_count == 0);
+    CHECK(relocated.report.channel_arrays[0].collinear_y_ok);
+
+    // 2. Whole-box scan fallback & unplaceable macro (keepout covers entire board).
+    auto blocked_board = make_16ch_expander_board(4, 40000.0, 24000.0);
+    blocked_board.keepouts.push_back(
+        kr::PlacerKeepout::from_box("full_block", {0.0, 0.0, 40000.0, 24000.0}));
+    kr::FloorplanSpec fp_blocked;
+    kr::FloorplanChannelArray ca_blk;
+    ca_blk.name = "blocked_arr";
+    ca_blk.mode = kr::ChannelArrayMode::Hard;
+    ca_blk.auto_discover = true;
+    ca_blk.min_channels = 2;
+    fp_blocked.channel_arrays.push_back(ca_blk);
+    const auto res_blocked = kr::place_board(blocked_board, fp_blocked, opts);
+    CHECK_FALSE(res_blocked.ok);
+
+    // 3. Macro exceeding board outline dimensions + compare_channel_array_modes failure propagation.
+    auto narrow_board = make_16ch_expander_board(4, 16000.0, 16000.0);
+    kr::FloorplanSpec fp_wide;
+    kr::FloorplanChannelArray ca_wide;
+    ca_wide.name = "too_wide";
+    ca_wide.mode = kr::ChannelArrayMode::Hard;
+    ca_wide.pitch_x_um = 8000.0;  // 3 * 8000 = 24 mm > 16 mm board width
+    ca_wide.auto_discover = true;
+    ca_wide.min_channels = 2;
+    fp_wide.channel_arrays.push_back(ca_wide);
+    const auto cmp_fail = kr::compare_channel_array_modes(narrow_board, fp_wide, opts);
+    CHECK_FALSE(cmp_fail.ok);
+    CHECK_FALSE(cmp_fail.error.empty());
+
+    // 4. Direct validate_channel_arrays & resolve_channel_arrays error paths.
+    std::string verr;
+    kr::FloorplanChannelArray a;
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));  // empty name
+    a.name = "dup";
+    a.auto_discover = true;
+    CHECK_FALSE(kr::validate_channel_arrays({a, a}, &verr));  // duplicate name
+    a.columns = -1;
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));
+    a.columns = 0;
+    a.pitch_x_um = -1.0;
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));
+    a.pitch_x_um = 0.0;
+    a.pitch_y_um = -1.0;
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));
+    a.pitch_y_um = 0.0;
+    a.soft_weight = -1.0;
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));
+    a.soft_weight = 1.0;
+    a.origin_um = kr::Vec2{std::numeric_limits<double>::quiet_NaN(), 0.0};
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));
+    a.origin_um.reset();
+    a.min_channels = 1;
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));
+    a.min_channels = 2;
+    a.auto_discover = false;
+    a.slices = {{0, {"D1"}, "", ""}};
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));  // empty roles
+    a.roles = {{"", {0, 0}, 0, kr::ChannelArraySide::Any}};
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));  // empty role name
+    a.roles = {{"r", {0, 0}, 0, kr::ChannelArraySide::Any},
+               {"r", {0, 0}, 0, kr::ChannelArraySide::Any}};
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));  // duplicate role
+    a.roles = {{"r", {std::numeric_limits<double>::infinity(), 0}, 0, kr::ChannelArraySide::Any}};
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));  // non-finite offset
+    a.roles = {{"r", {0, 0}, 0, kr::ChannelArraySide::Any},
+               {"d", {0, -2000}, 0, kr::ChannelArraySide::Any}};
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));  // slice ref count mismatch
+    a.slices = {{0, {"", "R1"}, "", ""}};
+    CHECK_FALSE(kr::validate_channel_arrays({a}, &verr));  // empty refdes
+
+    // resolve_channel_arrays error paths: no discovered slices, role mismatch, unknown ref, locked ref.
+    std::vector<kr::ResolvedChannelArray> rvec;
+    kr::PlacerBoard empty_b;
+    empty_b.outline_um = {{0, 0}, {20000, 0}, {20000, 20000}, {0, 20000}};
+    kr::FloorplanSpec fp_none;
+    kr::FloorplanChannelArray ca_none;
+    ca_none.name = "none";
+    ca_none.auto_discover = true;
+    fp_none.channel_arrays.push_back(ca_none);
+    CHECK_FALSE(kr::resolve_channel_arrays(empty_b, fp_none, opts, rvec, &verr));
+
+    auto b4 = make_16ch_expander_board(4);
+    kr::FloorplanSpec fp_mismatch;
+    kr::FloorplanChannelArray ca_mm;
+    ca_mm.name = "mm";
+    ca_mm.auto_discover = true;
+    ca_mm.roles = {{"only_one", {0, 0}, 0, kr::ChannelArraySide::Any}};
+    fp_mismatch.channel_arrays.push_back(ca_mm);
+    CHECK_FALSE(kr::resolve_channel_arrays(b4, fp_mismatch, opts, rvec, &verr));
+
+    kr::FloorplanSpec fp_unk;
+    kr::FloorplanChannelArray ca_unk;
+    ca_unk.name = "unk";
+    ca_unk.roles = {{"r", {0, 0}, 0, kr::ChannelArraySide::Any}};
+    ca_unk.slices = {{0, {"NO_SUCH"}, "", ""}};
+    fp_unk.channel_arrays.push_back(ca_unk);
+    CHECK_FALSE(kr::resolve_channel_arrays(b4, fp_unk, opts, rvec, &verr));
+
+    kr::FloorplanSpec fp_locked;
+    kr::FloorplanChannelArray ca_lck;
+    ca_lck.name = "lck";
+    ca_lck.mode = kr::ChannelArrayMode::Hard;
+    ca_lck.roles = {{"j", {0, 0}, 0, kr::ChannelArraySide::Any}};
+    ca_lck.slices = {{0, {"J1"}, "", ""}};
+    fp_locked.channel_arrays.push_back(ca_lck);
+    CHECK_FALSE(kr::resolve_channel_arrays(b4, fp_locked, opts, rvec, &verr));
+
+    // Auto-grid columns (columns == 0) + Back side preference + InferBoard pin-fallback + PlacementBoard empty courtyard.
+    kr::FloorplanSpec fp_auto_grid;
+    kr::FloorplanChannelArray ca_ag;
+    ca_ag.name = "auto_grid";
+    ca_ag.layout = kr::ChannelArrayLayout::Grid;
+    ca_ag.columns = 0;
+    ca_ag.auto_discover = true;
+    ca_ag.min_channels = 2;
+    fp_auto_grid.channel_arrays.push_back(ca_ag);
+    kr::PlacerOptions back_opts = opts;
+    back_opts.allow_side_flip = true;
+    REQUIRE(kr::resolve_channel_arrays(b4, fp_auto_grid, back_opts, rvec, &verr));
+    REQUIRE(rvec.size() == 1);
+    CHECK(rvec[0].columns == 2);
+    CHECK(rvec[0].rows == 2);
+
+    auto ib_no_pins = to_infer_board(b4);
+    for (auto& p : ib_no_pins.parts) p.pins.clear();
+    const auto disc_ib = kr::discover_channel_arrays(ib_no_pins);
+    CHECK(disc_ib.size() == 1);
+
+    auto pb_no_cy = to_placement_board(b4);
+    for (auto& p : pb_no_cy.parts) p.front_courtyard.bbox_um = kr::Box{};
+    const auto disc_pb = kr::discover_channel_arrays(pb_no_cy);
+    CHECK(disc_pb.size() == 1);
 }

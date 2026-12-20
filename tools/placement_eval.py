@@ -3463,16 +3463,17 @@ def place_channel_array_modes(
 
     anchor_ref = slices[0].get("anchor_ref") or ""
     span_x = (cols - 1) * pitch_x
+    min_role_y = min(float(r["offset_mm"][1]) for r in roles) if roles else 0.0
     if origin_mm is not None:
         ox, oy = float(origin_mm[0]), float(origin_mm[1])
     else:
         ox = round(max(min_x + 11.0, 0.5 * (min_x + max_x) - 0.5 * span_x), 4)
-        oy = round(max_y - 6.0, 4) if layout == "row" else round(min_y + 16.0, 4)
+        oy = round(max_y - 6.0, 4) if layout == "row" else round(min_y + 20.0, 4)
 
     u_x = round(ox + 0.5 * span_x, 4)
-    u_y = round(min(oy - 12.0, min_y + 11.0), 4) if layout == "row" else round(min_y + 8.0, 4)
-    if u_y < min_y + 6.0:
-        u_y = round(min_y + 6.0, 4)
+    u_y = round(min(oy + min_role_y - 6.5, min_y + 11.0), 4)
+    if u_y < min_y + 5.5:
+        u_y = round(min_y + 5.5, 4)
 
     mode_pcbs = {}
     alignment = {}

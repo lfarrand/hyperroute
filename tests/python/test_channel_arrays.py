@@ -82,6 +82,15 @@ class TestChannelArrays(unittest.TestCase):
         arrays_perm = pe.discover_channel_arrays_from_pcb(permuted, min_channels=4)
         self.assertEqual(arrays_perm, arrays)
 
+        anchored = pe.discover_channel_arrays_from_pcb(
+            fix["pcb_text"], min_channels=4, anchor_ref="U1"
+        )
+        self.assertEqual(anchored, arrays)
+        self.assertEqual(
+            pe.discover_channel_arrays_from_pcb(fix["pcb_text"], min_channels=4, anchor_ref="NO_SUCH"),
+            [],
+        )
+
     def test_hard_row_and_grid_alignment_and_zero_overlaps(self):
         fix_row = pe.build_channel_array_fixture(num_channels=16, layout="row", pitch_x_mm=3.2)
         placed_row = pe.place_channel_array_modes(fix_row["pcb_text"])
@@ -113,7 +122,7 @@ class TestChannelArrays(unittest.TestCase):
             fix_grid["pcb_text"], layout="grid", columns=4, pitch_x_mm=4.0, pitch_y_mm=9.0
         )[0]
         placed_grid = pe.place_channel_array_modes(
-            fix_grid["pcb_text"], array_spec=arr_grid, origin_mm=(20.0, 18.0)
+            fix_grid["pcb_text"], array_spec=arr_grid, origin_mm=(30.0, 30.0)
         )
         al_grid = placed_grid["alignment"]["hard"]
         self.assertTrue(al_grid["uniform_rotation_ok"])
@@ -139,7 +148,7 @@ class TestChannelArrays(unittest.TestCase):
         self.assertLess(deltas["hard"]["routed_vias_delta_vs_free"], 0)
         self.assertTrue(deltas["hard"]["alignment"]["collinear_y_ok"])
         self.assertEqual(deltas["hard"]["alignment"]["courtyard_overlaps"], 0)
-        self.assertIn("Channel array (hard)", res["markdown"])
+        self.assertIn("channel_array_hard", res["markdown"])
 
     def test_error_paths_and_cli_subcommand(self):
         with self.assertRaises(pe.PlacementEvalError):

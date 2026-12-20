@@ -1421,6 +1421,25 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
                     }
                 }
             }
+            if (!match && !part.sheet_name.empty()) {
+                for (const auto& sh : blk.sheet_names) {
+                    if (glob_match(sh, part.sheet_name, false)) {
+                        match = true;
+                        break;
+                    }
+                }
+            }
+            if (!match) {
+                for (const auto& gn : blk.group_names) {
+                    for (const auto& pg : part.group_names) {
+                        if (glob_match(gn, pg, false)) {
+                            match = true;
+                            break;
+                        }
+                    }
+                    if (match) break;
+                }
+            }
             if (match) block_members[bi].insert(part.ref);
         }
     }
@@ -1527,9 +1546,23 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
                     }
                     for (const Box& lko : placer_part_keepouts_world(other)) {
                         if (boxes_strictly_overlap(cw, lko)) return false;
+                        const auto poly = box_to_polygon(lko);
+                        for (const auto& pin : part.pins) {
+                            if (pad_hits_polygon(placer_part_pin_world(part, pin),
+                                                 pin.pad_radius_um, poly)) {
+                                return false;
+                            }
+                        }
                     }
                     for (const Box& lko : part_kos) {
                         if (boxes_strictly_overlap(other_cw, lko)) return false;
+                        const auto poly = box_to_polygon(lko);
+                        for (const auto& pin : other.pins) {
+                            if (pad_hits_polygon(placer_part_pin_world(other, pin),
+                                                 pin.pad_radius_um, poly)) {
+                                return false;
+                            }
+                        }
                     }
                     if (!net_clr.empty()) {
                         for (const auto& p1 : part.pins) {
