@@ -2872,6 +2872,10 @@ private:
     void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);
 
     void route_pass(const std::vector<int>& todo, bool partial = false);
+    // Plan item 83 (Step GPU1, Phase 2): CPU-authoritative bulk conflict-graph MIS
+    // advisory hook for wide-batch negotiation waves crossing gpu_mis_min_candidates.
+    void apply_wide_batch_gpu_mis(const std::vector<int>& wave, std::vector<NetState>& new_states);
+    GpuMisNegotiateStats gpu_mis_stats_;
 
     // One batch of a pass: its nets, their windows, and each one's place in the pass's order.
     struct PassBatch {

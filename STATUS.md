@@ -6,6 +6,12 @@ Of the remaining 91, 10 are in progress, 80 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
+**20 December 2026.** [PR #388](https://github.com/lfarrand/hyperroute/pull/388) adds item 83 Phase 2 (status stays `in progress`).
+`include/kr/gpu_mis.hpp` and `src/gpu_mis.cpp` add capability-based discrete `gfx1201` adapter selection with device telemetry (`ordinal`, `name`, `arch`, `compute_units`, `vram_bytes`, `selection_reason`) and CPU fallback.
+`src/gpu_mis_hip.hpp` and `src/gpu_mis_hip.hip` add the optional `KR_ENABLE_GPU_MIS_HIP=OFF` backend with `<= 2 s` WDDM TDR chunks.
+`src/router_negotiate.cpp` and `src/cli.cpp` wire `--gpu-mis` into `--wide-batch` waves above the bulk candidate threshold while default routing stays byte-identical.
+Exclusive-PC Step M2 kill-gate A/B timing on `video` and tiled `video` waits for an exclusive PC slot.
+
 **20 December 2026.** [PR #368](https://github.com/lfarrand/hyperroute/pull/368) completes item 168 (`done 2026-12-20`).
 HyperRoute loads, checks, routes, and verifies native KiCad, Specctra DSN, Altium, Allegro, and supplemented Gerber inputs without an installed editor.
 The new `--cross-format-report`, `--input-supplement`, and `--truth-manifest` flags check canonical facts against `tests/fixtures/cross_format/expected_truth.json` and confirm lossless `.ses` round-trips.

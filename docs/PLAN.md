@@ -7752,6 +7752,8 @@ repair or recorded NO-GO) are verified on Lee's PC with full evidence filed unde
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `gpu_mis` is used only by its own source and test: negotiation does not call it. Use the item 81 timing to decide whether bulk conflict batches now dominate, as specified below.
 
+**Progress (2026-12-20, PR `#388`, Step `GPU1` Phase 2):** Added capability-based discrete `gfx1201` adapter selection (`include/kr/gpu_mis.hpp`, `src/gpu_mis.cpp`) with selected-device report telemetry (`ordinal`, `name`, `arch`, `compute_units`, `vram_bytes`, `selection_reason`), optional HIP fixed-point scoring and bulk MIS backend (`src/gpu_mis_hip.hpp`, `src/gpu_mis_hip.hip`, `KR_ENABLE_GPU_MIS_HIP=OFF` by default), and the opt-in `--gpu-mis` negotiation advisory hook (`src/router_negotiate.cpp`, `src/cli.cpp`). Status stays `in progress` because the exclusive-PC Step M2 wall-time kill-gate A/B on `video` and `8×`/`16×` tiled `video` requires an exclusive PC slot.
+
 **Progress (2026-12-16, PR `#230` `48965497`, Step `GPU1`):** Phase 1 (S14 batch census & CPU-authoritative bulk conflict-graph MIS engine) is merged. Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after item 81 (`MC9`) `4×–16×` timing completes.
 
 **Why.** Plan item 19 (`#118`, `#133`, [GPU_SPIKE.md](GPU_SPIKE.md)) proved and permanently killed

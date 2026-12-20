@@ -8,19 +8,24 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <locale>
 #include <numeric>
 #include <random>
+#include <sstream>
 #include <string>
 #include <type_traits>
 #include <vector>
 
 #include "fixtures.hpp"
+#include "kr/cli.hpp"
 #include "kr/conflict_sat.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/gpu_mis.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
 
 using namespace kr;
@@ -2510,4 +2515,554 @@ TEST_CASE("gpu_mis: regression tests for PR #230 Round-5 review findings", "[gpu
             CHECK(r1.selected_indices[static_cast<std::size_t>(k)] == 2 * k);
         }
     }
+}
+
+namespace {
+
+Board make_crossing_six_net_board() {
+    BoardSpec s;
+    s.w = 26000;
+    s.h = 22000;
+    s.layers = 2;
+    s.with_via = true;
+    // Three horizontal nets crossing three vertical nets so Jacobi wide-batch
+    // waves generate real grid conflicts and multi-pass negotiation candidates.
+    s.comps.push_back({"SMD1", "H0A", 3000, 6000});
+    s.comps.push_back({"SMD1", "H0B", 23000, 6000});
+    s.comps.push_back({"SMD1", "H1A", 3000, 11000});
+    s.comps.push_back({"SMD1", "H1B", 23000, 11000});
+    s.comps.push_back({"SMD1", "H2A", 3000, 16000});
+    s.comps.push_back({"SMD1", "H2B", 23000, 16000});
+
+    s.comps.push_back({"SMD1", "V0A", 8000, 3000});
+    s.comps.push_back({"SMD1", "V0B", 8000, 19000});
+    s.comps.push_back({"SMD1", "V1A", 13000, 3000});
+    s.comps.push_back({"SMD1", "V1B", 13000, 19000});
+    s.comps.push_back({"SMD1", "V2A", 18000, 3000});
+    s.comps.push_back({"SMD1", "V2B", 18000, 19000});
+
+    s.nets.push_back({"NH0", {"H0A-1", "H0B-1"}});
+    s.nets.push_back({"NH1", {"H1A-1", "H1B-1"}});
+    s.nets.push_back({"NH2", {"H2A-1", "H2B-1"}});
+    s.nets.push_back({"NV0", {"V0A-1", "V0B-1"}});
+    s.nets.push_back({"NV1", {"V1A-1", "V1B-1"}});
+    s.nets.push_back({"NV2", {"V2A-1", "V2B-1"}});
+    return read_dsn(make_dsn(s));
+}
+
+GpuAdapterInfo make_ryzen_igpu(int ordinal) {
+    GpuAdapterInfo info;
+    info.ordinal = ordinal;
+    info.name = "AMD Radeon(TM) Graphics";
+    info.arch = "gfx1036";
+    info.compute_units = 2;
+    info.vram_bytes = 512ULL << 20;
+    info.integrated = true;
+    info.pci_bus_id = 12;
+    info.pci_device_id = 0;
+    info.supports_int64_atomics = true;
+    return info;
+}
+
+GpuAdapterInfo make_rx9070xt(int ordinal) {
+    GpuAdapterInfo info;
+    info.ordinal = ordinal;
+    info.name = "AMD Radeon RX 9070 XT";
+    info.arch = "gfx1201:sramecc-:xnack-";
+    info.compute_units = 64;
+    info.vram_bytes = 16ULL << 30;
+    info.integrated = false;
+    info.pci_bus_id = 3;
+    info.pci_device_id = 0;
+    info.supports_int64_atomics = true;
+    return info;
+}
+
+std::string ses_string(const Board& board, const RouteResult& res) {
+    std::ostringstream os;
+    write_ses(os, board, res, "test.ses", "test.dsn");
+    return os.str();
+}
+
+}  // namespace
+
+TEST_CASE("gpu_mis: capability-based discrete gfx1201 adapter selection never assumes ordinal 0",
+          "[gpu_mis][phase2]") {
+    SECTION("Two-adapter host with iGPU at ordinal 0 and RX 9070 XT at ordinal 1") {
+        const std::vector<GpuAdapterInfo> adapters = {make_ryzen_igpu(0), make_rx9070xt(1)};
+        const GpuAdapterSelection sel = select_gpu_mis_adapter(adapters);
+        CHECK(sel.gpu_selected);
+        CHECK_FALSE(sel.cpu_fallback);
+        CHECK(sel.ordinal == 1);
+        CHECK(sel.name == "AMD Radeon RX 9070 XT");
+        CHECK(sel.arch == "gfx1201:sramecc-:xnack-");
+        CHECK(sel.compute_units == 64);
+        CHECK(sel.vram_bytes == (16ULL << 30));
+        CHECK_FALSE(sel.integrated);
+        CHECK(sel.selection_reason == "discrete_preferred_arch");
+        CHECK(sel.adapters_probed == 2);
+    }
+
+    SECTION("Reversed ordinals (RX 9070 XT at 0, iGPU at 1) and permuted enumeration order") {
+        const std::vector<GpuAdapterInfo> rev = {make_rx9070xt(0), make_ryzen_igpu(1)};
+        const GpuAdapterSelection sel_rev = select_gpu_mis_adapter(rev);
+        CHECK(sel_rev.gpu_selected);
+        CHECK(sel_rev.ordinal == 0);
+        CHECK(sel_rev.name == "AMD Radeon RX 9070 XT");
+        CHECK(sel_rev.selection_reason == "discrete_preferred_arch");
+
+        const std::vector<GpuAdapterInfo> perm = {make_rx9070xt(1), make_ryzen_igpu(0)};
+        const GpuAdapterSelection sel_perm = select_gpu_mis_adapter(perm);
+        CHECK(sel_perm.gpu_selected);
+        CHECK(sel_perm.ordinal == 1);
+        CHECK(sel_perm.selection_reason == "discrete_preferred_arch");
+    }
+
+    SECTION("Multi-discrete capability ranking and deterministic tie-breaking") {
+        GpuAdapterInfo other_dgpu;
+        other_dgpu.ordinal = 0;
+        other_dgpu.name = "AMD Radeon RX 7900 XTX";
+        other_dgpu.arch = "gfx1100";
+        other_dgpu.compute_units = 96;
+        other_dgpu.vram_bytes = 24ULL << 30;
+        other_dgpu.integrated = false;
+        other_dgpu.pci_bus_id = 1;
+
+        // Preferred gfx1201 beats non-preferred arch even with higher CU/VRAM.
+        const GpuAdapterSelection pref = select_gpu_mis_adapter({other_dgpu, make_rx9070xt(2)});
+        CHECK(pref.gpu_selected);
+        CHECK(pref.ordinal == 2);
+        CHECK(pref.selection_reason == "discrete_preferred_arch");
+
+        // Non-preferred discrete adapters rank by CU -> VRAM -> PCIe -> lower ordinal.
+        GpuAdapterInfo smaller = other_dgpu;
+        smaller.ordinal = 1;
+        smaller.compute_units = 60;
+        const GpuAdapterSelection by_cu = select_gpu_mis_adapter({smaller, other_dgpu});
+        CHECK(by_cu.ordinal == 0);
+        CHECK(by_cu.selection_reason == "discrete_capability_rank");
+
+        GpuAdapterInfo less_vram = other_dgpu;
+        less_vram.ordinal = 3;
+        less_vram.vram_bytes = 12ULL << 30;
+        const GpuAdapterSelection by_vram = select_gpu_mis_adapter({less_vram, other_dgpu});
+        CHECK(by_vram.ordinal == 0);
+
+        GpuAdapterInfo no_pcie = other_dgpu;
+        no_pcie.ordinal = 4;
+        no_pcie.pci_bus_id = -1;
+        const GpuAdapterSelection by_pcie = select_gpu_mis_adapter({no_pcie, other_dgpu});
+        CHECK(by_pcie.ordinal == 0);
+
+        GpuAdapterInfo twin_a = other_dgpu;
+        twin_a.ordinal = 2;
+        GpuAdapterInfo twin_b = other_dgpu;
+        twin_b.ordinal = 5;
+        CHECK(select_gpu_mis_adapter({twin_b, twin_a}).ordinal == 2);
+        CHECK(select_gpu_mis_adapter({twin_a, twin_b}).ordinal == 2);
+    }
+
+    SECTION("Integrated opt-in and CPU fallback cases") {
+        // No adapters at all.
+        const GpuAdapterSelection empty_sel = select_gpu_mis_adapter({});
+        CHECK_FALSE(empty_sel.gpu_selected);
+        CHECK(empty_sel.cpu_fallback);
+        CHECK(empty_sel.ordinal == -1);
+        CHECK(empty_sel.selection_reason == "cpu_fallback:no_adapters");
+
+        // Only invalid negative ordinal.
+        GpuAdapterInfo invalid = make_rx9070xt(-1);
+        const GpuAdapterSelection inv_sel = select_gpu_mis_adapter({invalid});
+        CHECK(inv_sel.cpu_fallback);
+        CHECK(inv_sel.selection_reason == "cpu_fallback:no_valid_adapter");
+
+        // Integrated-only host with require_discrete = true -> CPU fallback.
+        const GpuAdapterSelection igpu_only = select_gpu_mis_adapter({make_ryzen_igpu(0)});
+        CHECK_FALSE(igpu_only.gpu_selected);
+        CHECK(igpu_only.cpu_fallback);
+        CHECK(igpu_only.selection_reason == "cpu_fallback:no_discrete_adapter");
+
+        // Discrete adapter below VRAM / CU / atomics thresholds -> CPU fallback.
+        GpuAdapterInfo weak = make_rx9070xt(1);
+        weak.compute_units = 4;
+        CHECK(select_gpu_mis_adapter({weak}).selection_reason ==
+              "cpu_fallback:below_capability_threshold");
+
+        GpuAdapterInfo low_vram = make_rx9070xt(1);
+        low_vram.vram_bytes = 256ULL << 20;
+        CHECK(select_gpu_mis_adapter({low_vram}).selection_reason ==
+              "cpu_fallback:below_capability_threshold");
+
+        GpuAdapterInfo no_atomics = make_rx9070xt(1);
+        no_atomics.supports_int64_atomics = false;
+        CHECK(select_gpu_mis_adapter({no_atomics}).selection_reason ==
+              "cpu_fallback:below_capability_threshold");
+
+        // When integrated is explicitly allowed, discrete still outranks integrated.
+        AdapterSelectorOptions allow_igpu;
+        allow_igpu.require_discrete = false;
+        allow_igpu.min_compute_units = 1;
+        allow_igpu.min_vram_bytes = 256ULL << 20;
+        GpuAdapterInfo igpu_pref = make_ryzen_igpu(0);
+        igpu_pref.arch = "gfx1201";
+        const GpuAdapterSelection igpu_sel = select_gpu_mis_adapter({igpu_pref}, allow_igpu);
+        CHECK(igpu_sel.gpu_selected);
+        CHECK(igpu_sel.selection_reason == "integrated_preferred_arch");
+        const GpuAdapterSelection igpu_rank =
+            select_gpu_mis_adapter({make_ryzen_igpu(0)}, allow_igpu);
+        CHECK(igpu_rank.gpu_selected);
+        CHECK(igpu_rank.selection_reason == "integrated_capability_rank");
+        const GpuAdapterSelection dgpu_beats_igpu =
+            select_gpu_mis_adapter({igpu_pref, make_rx9070xt(1)}, allow_igpu);
+        CHECK(dgpu_beats_igpu.ordinal == 1);
+        CHECK(dgpu_beats_igpu.selection_reason == "discrete_preferred_arch");
+    }
+
+    SECTION("GpuMisReport::to_json escapes selected_device metadata cleanly") {
+        GpuMisReport rep;
+        rep.selected_device.gpu_selected = true;
+        rep.selected_device.cpu_fallback = false;
+        rep.selected_device.ordinal = 1;
+        rep.selected_device.name = "RX \"9070\" \\ XT\n\t\r\b\f\x01";
+        rep.selected_device.arch = "gfx1201";
+        rep.selected_device.compute_units = 64;
+        rep.selected_device.vram_bytes = 16ULL << 30;
+        rep.selected_device.selection_reason = "discrete_preferred_arch";
+        rep.selected_device.adapters_probed = 2;
+
+        const std::string j = rep.to_json();
+        CHECK(j.find("\"selected_device\":{") != std::string::npos);
+        CHECK(j.find("\"ordinal\":1") != std::string::npos);
+        CHECK(j.find("\"arch\":\"gfx1201\"") != std::string::npos);
+        CHECK(j.find("\"selection_reason\":\"discrete_preferred_arch\"") != std::string::npos);
+        CHECK(j.find("RX \\\"9070\\\" \\\\ XT\\n\\t\\r\\b\\f\\u0001") != std::string::npos);
+    }
+}
+
+TEST_CASE("gpu_mis: backend dispatch and WDDM TDR chunk splitting propagate device telemetry",
+          "[gpu_mis][phase2]") {
+    const MisConflictGraph g = build_bulk_graph(640, 4, 4096, 0x51a7u);
+    std::vector<CandidateMetrics> metrics;
+    metrics.reserve(g.keys.size());
+    for (std::size_t i = 0; i < g.keys.size(); ++i) {
+        CandidateMetrics cm;
+        cm.key = g.keys[i];
+        cm.wire_length_nm = 5'000'000 + static_cast<std::int64_t>((i * 7919u) % 200'000u);
+        cm.via_count = static_cast<std::int32_t>(i % 3u);
+        cm.bend_count = static_cast<std::int32_t>(i % 5u);
+        cm.priority_bonus_fp = static_cast<std::int32_t>(100 - static_cast<int>(i % 17u));
+        metrics.push_back(cm);
+    }
+
+    MisOptions mo_1t;
+    mo_1t.threads = 1;
+    mo_1t.use_chunked_dispatch = true;
+    mo_1t.chunking.max_chunk_candidates = 512;
+    mo_1t.chunking.max_chunk_edges = 65536;
+    mo_1t.chunking.tdr_limit_ms = 500;
+
+    MisOptions mo_16t = mo_1t;
+    mo_16t.threads = 16;
+
+    const std::vector<GpuAdapterInfo> two_adapters = {make_ryzen_igpu(0), make_rx9070xt(1)};
+    const MisResult r1 =
+        select_conflict_mis_with_backend(g, metrics, FixedPointWeights{}, mo_1t, {}, &two_adapters);
+    const MisResult r16 = select_conflict_mis_with_backend(g, metrics, FixedPointWeights{}, mo_16t,
+                                                           {}, &two_adapters);
+
+    CHECK(r1.report.candidate_count == 2560);
+    CHECK(r1.report.chunk_count >= 5);
+    CHECK(r1.report.max_chunk_candidates_observed <= 512);
+    CHECK(r1.report.tdr_guard_satisfied);
+    CHECK(r1.report.independent_verified);
+    CHECK(r1.report.maximal_verified);
+    CHECK(r1.report.selected_device.gpu_selected);
+    CHECK(r1.report.selected_device.ordinal == 1);
+    CHECK(r1.report.selected_device.arch == "gfx1201:sramecc-:xnack-");
+    CHECK(r1.report.selected_device.selection_reason == "discrete_preferred_arch");
+    CHECK(r1.selected_indices == r16.selected_indices);
+    CHECK(r1.report.selection_hash == r16.report.selection_hash);
+
+    // Fallback with iGPU-only host.
+    const std::vector<GpuAdapterInfo> igpu_only = {make_ryzen_igpu(0)};
+    const GpuBackendDispatchResult fb =
+        dispatch_gpu_mis_advisory(g, metrics, FixedPointWeights{}, mo_1t, {}, &igpu_only);
+    CHECK_FALSE(fb.hip_dispatched);
+    CHECK(fb.device.cpu_fallback);
+    CHECK(fb.fallback_reason == "cpu_fallback:no_discrete_adapter");
+
+    // Default live probe path matches CPU reference invariants regardless of HIP build mode.
+    const MisResult live = select_conflict_mis_with_backend(g, metrics, FixedPointWeights{}, mo_1t);
+    CHECK(live.selected_indices == r1.selected_indices);
+    CHECK(live.report.selection_hash == r1.report.selection_hash);
+    CHECK(live.report.independent_verified);
+    CHECK(live.report.maximal_verified);
+    if (!gpu_mis_hip_compiled()) {
+        CHECK(probe_gpu_mis_adapters().empty());
+        CHECK_FALSE(live.report.hip_dispatched);
+        CHECK(live.report.selected_device.cpu_fallback);
+    }
+}
+
+TEST_CASE("gpu_mis: wide-batch negotiation advisory hook enforces clearance, connectivity, and 1t==4t==16t determinism",
+          "[gpu_mis][phase2][negotiate]") {
+    const Board board = make_crossing_six_net_board();
+    const std::vector<GpuAdapterInfo> two_adapters = {make_ryzen_igpu(0), make_rx9070xt(1)};
+
+    // Default routing leaves gpu_mis disabled and deterministic.
+    RouterOptions base_opt = test_opts();
+    base_opt.wide_batch = true;
+    base_opt.threads = 1;
+    const RouteResult base_1t = route_board(board, base_opt);
+    CHECK_FALSE(base_1t.gpu_mis.enabled);
+    CHECK(verify_routes(board, base_1t, base_opt).empty());
+
+    SECTION("High threshold bypasses MIS waves while still recording selected_device telemetry") {
+        RouterOptions opt = base_opt;
+        opt.gpu_mis_advisory = true;
+        opt.gpu_mis_min_candidates = kGpuMisMinBatchGate;  // 2048 > 6 nets
+        opt.gpu_mis_adapters_override = &two_adapters;
+        const RouteResult r = route_board(board, opt);
+        CHECK(r.gpu_mis.enabled);
+        CHECK(r.gpu_mis.waves_evaluated == 0);
+        CHECK(r.gpu_mis.waves_below_threshold > 0);
+        CHECK(r.gpu_mis.selected_device.gpu_selected);
+        CHECK(r.gpu_mis.selected_device.ordinal == 1);
+        CHECK(r.gpu_mis.selected_device.selection_reason == "discrete_preferred_arch");
+        CHECK(ses_string(board, r) == ses_string(board, base_1t));
+    }
+
+    SECTION("Active negotiation hook with two-adapter selector is clean and 1t == 4t == 16t") {
+        auto run_at = [&](int threads) {
+            RouterOptions opt = base_opt;
+            opt.threads = threads;
+            opt.gpu_mis_advisory = true;
+            opt.gpu_mis_min_candidates = 2;
+            opt.gpu_mis_adapters_override = &two_adapters;
+            return route_board(board, opt);
+        };
+        const RouteResult r1 = run_at(1);
+        const RouteResult r4 = run_at(4);
+        const RouteResult r16 = run_at(16);
+
+        CHECK(r1.gpu_mis.enabled);
+        CHECK(r1.gpu_mis.waves_evaluated > 0);
+        CHECK(r1.gpu_mis.candidates_evaluated >= 6);
+        CHECK(r1.gpu_mis.chunks_planned >= r1.gpu_mis.waves_evaluated);
+        CHECK(r1.gpu_mis.tdr_guard_satisfied);
+        CHECK(r1.gpu_mis.selected_device.gpu_selected);
+        CHECK(r1.gpu_mis.selected_device.ordinal == 1);
+        CHECK(r1.gpu_mis.selected_device.arch == "gfx1201:sramecc-:xnack-");
+        CHECK(r1.connections_routed == r1.connections);
+        CHECK(verify_routes(board, r1, base_opt).empty());
+        for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni) {
+            CHECK(copper_connected(board, r1, ni));
+        }
+
+        const std::string ses1 = ses_string(board, r1);
+        CHECK(ses1 == ses_string(board, r4));
+        CHECK(ses1 == ses_string(board, r16));
+        CHECK(r1.expansions == r4.expansions);
+        CHECK(r1.expansions == r16.expansions);
+        CHECK(r1.gpu_mis.selected_candidates == r16.gpu_mis.selected_candidates);
+    }
+
+    SECTION("Adversarial non-finite scores and colliding proposed_mis cannot break DRC, connectivity, or determinism") {
+        auto run_adversarial = [&](int threads) {
+            RouterOptions opt = base_opt;
+            opt.threads = threads;
+            opt.gpu_mis_advisory = true;
+            opt.gpu_mis_min_candidates = 2;
+            opt.gpu_mis_adapters_override = &two_adapters;
+            opt.gpu_mis_advisory_hook = [](const MisConflictGraph& graph, GpuAdvisory& adv) {
+                const int n = static_cast<int>(graph.keys.size());
+                adv.fixed_scores.clear();
+                adv.raw_scores.resize(static_cast<std::size_t>(n));
+                for (int i = 0; i < n; ++i) {
+                    if (i % 3 == 0) {
+                        adv.raw_scores[static_cast<std::size_t>(i)] =
+                            std::numeric_limits<double>::quiet_NaN();
+                    } else if (i % 3 == 1) {
+                        adv.raw_scores[static_cast<std::size_t>(i)] =
+                            std::numeric_limits<double>::infinity();
+                    } else {
+                        adv.raw_scores[static_cast<std::size_t>(i)] = -1000.0 * static_cast<double>(i);
+                    }
+                }
+                // Inject out-of-range, duplicate, and explicitly colliding indices.
+                adv.proposed_mis = {-7, 999999, 0, 0};
+                for (int i = 0; i < n; ++i) adv.proposed_mis.push_back(i);
+            };
+            return route_board(board, opt);
+        };
+
+        const RouteResult a1 = run_adversarial(1);
+        const RouteResult a4 = run_adversarial(4);
+        const RouteResult a16 = run_adversarial(16);
+
+        CHECK(a1.gpu_mis.waves_evaluated > 0);
+        CHECK(a1.gpu_mis.sanitized_non_finite_scores > 0);
+        CHECK(a1.gpu_mis.advisory_invalid_indices_rejected > 0);
+        CHECK(a1.connections_routed == a1.connections);
+        CHECK(verify_routes(board, a1, base_opt).empty());
+        for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni) {
+            CHECK(copper_connected(board, a1, ni));
+        }
+
+        const std::string ses1 = ses_string(board, a1);
+        CHECK(ses1 == ses_string(board, a4));
+        CHECK(ses1 == ses_string(board, a16));
+        CHECK(a1.expansions == a4.expansions);
+        CHECK(a1.expansions == a16.expansions);
+    }
+
+    SECTION("Permuted extreme int64 scores and mismatched advisory vectors stay clean and deterministic") {
+        auto run_extreme = [&](int threads, bool mismatch) {
+            RouterOptions opt = base_opt;
+            opt.threads = threads;
+            opt.gpu_mis_advisory = true;
+            opt.gpu_mis_min_candidates = 2;
+            opt.gpu_mis_adapters_override = &two_adapters;
+            opt.gpu_mis_advisory_hook = [mismatch](const MisConflictGraph& graph, GpuAdvisory& adv) {
+                const std::size_t n = graph.keys.size();
+                if (mismatch) {
+                    adv.fixed_scores = {1};  // wrong length -> triggers advisory_fallback_used
+                    return;
+                }
+                adv.fixed_scores.resize(n);
+                for (std::size_t i = 0; i < n; ++i) {
+                    adv.fixed_scores[i] = (i % 2 == 0) ? std::numeric_limits<std::int64_t>::min()
+                                                       : std::numeric_limits<std::int64_t>::max();
+                }
+            };
+            return route_board(board, opt);
+        };
+
+        const RouteResult e1 = run_extreme(1, false);
+        const RouteResult e16 = run_extreme(16, false);
+        CHECK(e1.connections_routed == e1.connections);
+        CHECK(verify_routes(board, e1, base_opt).empty());
+        CHECK(ses_string(board, e1) == ses_string(board, e16));
+        CHECK(e1.expansions == e16.expansions);
+
+        const RouteResult m1 = run_extreme(1, true);
+        CHECK(m1.gpu_mis.advisory_fallbacks > 0);
+        CHECK(m1.connections_routed == m1.connections);
+        CHECK(verify_routes(board, m1, base_opt).empty());
+    }
+
+    SECTION("Multi-pass wide-batch board (>= 16 nets) exercises cand_id=1 prior-route retention and 1t==16t") {
+        BoardSpec s;
+        s.w = 40000;
+        s.h = 40000;
+        s.layers = 2;
+        s.with_via = true;
+        for (int i = 0; i < 9; ++i) {
+            const double y = 4000.0 + i * 4000.0;
+            const std::string a = "MH" + std::to_string(i) + "A";
+            const std::string b = "MH" + std::to_string(i) + "B";
+            s.comps.push_back({"SMD1", a, 3000.0, y});
+            s.comps.push_back({"SMD1", b, 37000.0, y});
+            s.nets.push_back({"MHN" + std::to_string(i), {a + "-1", b + "-1"}});
+        }
+        for (int i = 0; i < 9; ++i) {
+            const double x = 4000.0 + i * 4000.0;
+            const std::string a = "MV" + std::to_string(i) + "A";
+            const std::string b = "MV" + std::to_string(i) + "B";
+            s.comps.push_back({"SMD1", a, x, 3000.0});
+            s.comps.push_back({"SMD1", b, x, 37000.0});
+            s.nets.push_back({"MVN" + std::to_string(i), {a + "-1", b + "-1"}});
+        }
+        const Board big_board = read_dsn(make_dsn(s));
+
+        auto run_big = [&](int threads) {
+            RouterOptions opt = base_opt;
+            opt.threads = threads;
+            opt.gpu_mis_advisory = true;
+            opt.gpu_mis_min_candidates = 2;
+            opt.gpu_mis_adapters_override = &two_adapters;
+            // Favor cand_id == 1 on pass > 0 for even nets to exercise prior-route retention.
+            opt.gpu_mis_advisory_hook = [](const MisConflictGraph& graph, GpuAdvisory& adv) {
+                adv.fixed_scores.resize(graph.keys.size(), 0);
+                for (std::size_t i = 0; i < graph.keys.size(); ++i) {
+                    const auto& k = graph.keys[i];
+                    adv.fixed_scores[i] =
+                        (k.cand_id == 1 && (k.net_id % 2 == 0)) ? 1'000'000'000LL : 100LL;
+                }
+            };
+            return route_board(big_board, opt);
+        };
+
+        const RouteResult b1 = run_big(1);
+        const RouteResult b16 = run_big(16);
+        CHECK(b1.gpu_mis.waves_evaluated >= 2);
+        CHECK(b1.gpu_mis.edges_evaluated > 0);
+        CHECK(verify_routes(big_board, b1, base_opt).empty());
+        for (int ni = 0; ni < static_cast<int>(big_board.nets.size()); ++ni) {
+            if (b1.nets[static_cast<std::size_t>(ni)].complete()) {
+                CHECK(copper_connected(big_board, b1, ni));
+            }
+        }
+        CHECK(ses_string(big_board, b1) == ses_string(big_board, b16));
+        CHECK(b1.expansions == b16.expansions);
+    }
+}
+
+TEST_CASE("gpu_mis: CLI --gpu-mis emits gpu_mis report JSON with selected_device metadata",
+          "[gpu_mis][phase2][cli]") {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() / "kr_test_gpu_mis_cli";
+    fs::create_directories(tmp);
+    const fs::path dsn_path = tmp / "board.dsn";
+    const fs::path ses_path = tmp / "board.ses";
+    const fs::path rep_gpu_path = tmp / "report_gpu.json";
+    const fs::path rep_def_path = tmp / "report_def.json";
+
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.layers = 2;
+    s.with_via = true;
+    s.comps.push_back({"SMD1", "A1", 3000, 4000});
+    s.comps.push_back({"SMD1", "A2", 21000, 4000});
+    s.comps.push_back({"SMD1", "B1", 3000, 12000});
+    s.comps.push_back({"SMD1", "B2", 21000, 12000});
+    s.nets.push_back({"N0", {"A1-1", "A2-1"}});
+    s.nets.push_back({"N1", {"B1-1", "B2-1"}});
+    {
+        std::ofstream os(dsn_path);
+        os << make_dsn(s);
+    }
+
+    auto read_all = [](const fs::path& p) {
+        std::ifstream is(p);
+        std::ostringstream ss;
+        ss << is.rdbuf();
+        return ss.str();
+    };
+
+    std::ostringstream out_gpu, err_gpu;
+    const int rc_gpu =
+        run_cli({"--input", dsn_path.string(), "--output", ses_path.string(), "--gpu-mis",
+                 "--report", rep_gpu_path.string(), "--threads", "2"},
+                out_gpu, err_gpu);
+    INFO(err_gpu.str());
+    REQUIRE(rc_gpu == 0);
+    const std::string rep_gpu = read_all(rep_gpu_path);
+    CHECK(rep_gpu.find("\"gpu_mis\":") != std::string::npos);
+    CHECK(rep_gpu.find("\"selected_device\":") != std::string::npos);
+    CHECK(rep_gpu.find("\"selection_reason\":") != std::string::npos);
+    CHECK(rep_gpu.find("\"tdr_guard_satisfied\": true") != std::string::npos);
+
+    std::ostringstream out_def, err_def;
+    const int rc_def =
+        run_cli({"--input", dsn_path.string(), "--output", ses_path.string(),
+                 "--report", rep_def_path.string(), "--threads", "2"},
+                out_def, err_def);
+    INFO(err_def.str());
+    REQUIRE(rc_def == 0);
+    const std::string rep_def = read_all(rep_def_path);
+    CHECK(rep_def.find("\"gpu_mis\":") == std::string::npos);
+
+    fs::remove_all(tmp);
 }

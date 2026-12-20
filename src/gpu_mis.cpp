@@ -1149,17 +1149,13 @@ GpuBackendDispatchResult dispatch_gpu_mis_advisory(
         out.fallback_reason = out.device.selection_reason;
         return out;
     }
-    if (!out.hip_compiled) {
-        out.fallback_reason = "cpu_fallback:hip_not_compiled";
-        return out;
-    }
+#ifdef KR_ENABLE_GPU_MIS_HIP
     if (injected_adapters != nullptr) {
         // Injected virtual adapter lists exercise selector telemetry without issuing
         // live HIP calls against arbitrary synthetic ordinals.
         out.fallback_reason = "cpu_fallback:injected_adapters";
         return out;
     }
-#ifdef KR_ENABLE_GPU_MIS_HIP
     const std::vector<DispatchChunk> chunks =
         opt.use_chunked_dispatch ? plan_tdr_chunks(graph, opt.chunking) : std::vector<DispatchChunk>{};
     const int tdr_ms = clamp_tdr_limit_ms(opt.chunking.tdr_limit_ms);
