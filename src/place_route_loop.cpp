@@ -561,11 +561,17 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
                 if (rec->max_power_w.is_usable_as_max_bound() && *rec->max_power_w.value > 0.0) {
                     loads[ref].rating_w = *rec->max_power_w.value;
                 }
+                if (rec->theta_jb_c_per_w.has_value() && *rec->theta_jb_c_per_w.value > 0)
+                    sp.package.theta_jb_c_per_w = rec->theta_jb_c_per_w.value;
+                if (rec->theta_jc_c_per_w.has_value() && *rec->theta_jc_c_per_w.value > 0)
+                    sp.package.theta_jc_c_per_w = rec->theta_jc_c_per_w.value;
+                if (rec->t_j_max_c.is_usable_as_max_bound())
+                    sp.package.t_j_max_c = rec->t_j_max_c.value;
                 if (rec->t_case_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_case_max_c.value;
                 } else if (rec->t_ambient_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_ambient_max_c.value;
-                } else if (rec->t_j_max_c.is_usable_as_max_bound()) {
+                } else if (!sp.package.theta_jb_c_per_w && rec->t_j_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_j_max_c.value;
                 }
                 if (rec->theta_ja_c_per_w.has_value() && *rec->theta_ja_c_per_w.value >= 0.0) {
@@ -601,6 +607,10 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
         sp.margin_c = ex.margin_c;
         if (ex.package_area_mm2) sp.package_area_mm2 = ex.package_area_mm2;
         if (ex.theta_ja_c_per_w) sp.theta_ja_c_per_w = ex.theta_ja_c_per_w;
+        if (ex.package.theta_jb_c_per_w) sp.package.theta_jb_c_per_w = ex.package.theta_jb_c_per_w;
+        if (ex.package.theta_jc_c_per_w) sp.package.theta_jc_c_per_w = ex.package.theta_jc_c_per_w;
+        if (ex.package.t_j_max_c) sp.package.t_j_max_c = ex.package.t_j_max_c;
+        sp.package.exposed_pins = ex.package.exposed_pins;
         prov_sources.insert("explicit_override");
     }
 
@@ -616,6 +626,15 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
             if (power.source == "footprint") prov_sources.insert("footprint");
         }
         assumptions.operating_power.push_back(std::move(power));
+    }
+
+    for (const auto& fp : pcb.footprints) {
+        const auto it = by_ref.find(fp.reference);
+        if (it == by_ref.end() || !it->second.package.theta_jb_c_per_w) continue;
+        for (const auto& pad : fp.pads) {
+            if (is_exposed_thermal_pad(pad))
+                it->second.package.exposed_pins.push_back(pad.pad_number);
+        }
     }
 
     // Ensure every spec has a sane ambient temperature.
@@ -1386,7 +1405,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
 
     std::vector<const ThermalPartSpec*> sorted_specs;
     for (const auto& sp : part_specs) {
-        if (sp.power_specified || sp.power_w > 0.0 || sp.temp_limit_c.has_value()) {
+        if (sp.power_specified || sp.power_w > 0.0 || sp.temp_limit_c.has_value() || sp.package.theta_jb_c_per_w) {
             sorted_specs.push_back(&sp);
         }
     }
@@ -1402,6 +1421,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         hs.ref = sp->ref;
         hs.layer = (pp.side == PlacementSide::Back) ? bottom_layer : 0;
         hs.power_w = std::max(0.0, sp->power_w);
+        hs.package = sp->package;
 
         Box fp_k = pp.active_courtyard().bbox_um;
         if (fp_k.empty()) {
@@ -2288,6 +2308,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
             if (tdc_report.ok) {
                 if (const auto sit = solved_part_map.find(sp->ref); sit != solved_part_map.end()) {
+                    ptc.package = sit->second->package;
                     ptc.solved_temp_c = sit->second->max_temp_c;
                     ptc.solved_rise_c = sit->second->max_rise_c;
                 } else {
@@ -2302,8 +2323,11 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                     failing_part_refs.push_back(sp->ref);
                 }
             }
-            ptc.residual_c =
-                std::isfinite(ptc.solved_rise_c) ? (ptc.solved_rise_c - ptc.predicted_rise_c) : 0.0;
+            // Compare a junction prediction with the junction. The existing
+            // board checks keep their separate footprint temperature.
+            const double rise = ptc.package && ptc.package->junction_rise_c
+                ? *ptc.package->junction_rise_c : ptc.solved_rise_c;
+            ptc.residual_c = std::isfinite(rise) ? (rise - ptc.predicted_rise_c) : 0.0;
 
             if (ptc.predicted_rise_c > rec.max_predicted_rise_c) {
                 rec.max_predicted_rise_c = ptc.predicted_rise_c;
@@ -2755,6 +2779,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
                << "\"temp_limit_c\":";
             if (pt.temp_limit_c) os << fmt_num(*pt.temp_limit_c, 2);
             else os << "null";
+            if (pt.package) os << ",\"package\":" << pt.package->to_json();
             os << ",\"overshoot_c\":" << fmt_num(pt.overshoot_c, 3) << ","
                << "\"passed\":" << (pt.passed ? "true" : "false") << ","
                << "\"simulated\":true}";

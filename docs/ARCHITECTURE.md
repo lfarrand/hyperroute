@@ -97,6 +97,31 @@ Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
 
+## Package heat flow
+
+Item 152 adds optional `package` data to `PartHeatSource` and `ThermalPartSpec`.
+The placement loop reads the resistances and the maximum junction temperature from the part cache.
+Use positive finite resistances in °C/W. The model does not determine the operating power.
+
+- Without θJB or a usable pad on the mounting face, the solver keeps the original footprint heat flux.
+- With θJB, the solver applies the power to the junction. The total conductance to the pads is 1/θJB.
+  Each pad gets a share in proportion to its area. The solver divides that share equally between
+  the pad's grid cells. It counts a through pad only on the mounting face.
+- Only exposed pads carry the heat if the footprint identifies them. Use the pad number or pin
+  function EP, EPAD, Exposed Pad or Thermal Pad. The reader ignores case, spaces, hyphens and
+  underscores. A caller can also set `CopperPad::exposed` or supply `exposed_pins`.
+- With θJC, the solver connects the junction to the case. The case loses heat through the outer
+  film on the mounting side. The model uses the footprint box for the case area. It keeps the
+  board film below the part. Without θJC the case path is closed.
+- The first placement uses circular pin estimates when pad shapes are absent. The full correction
+  uses the junction rise instead of adding a θJA estimate. The routed solve uses the board pads.
+  The board temperature grid does not include the extra nodes.
+
+The report identifies `footprint_flux` or `junction_pads`. Rises are relative to board ambient.
+The ratio `margin_used` is the junction rise divided by the maximum junction temperature minus
+ambient. It is null without a positive available margin. The report gives heat flow in watts
+through the pads and the case. These values are simulation results. No measurement validates them.
+
 ## Native copper arcs and differential pairs
 
 The native reader keeps the start, middle and end points of each copper arc in
