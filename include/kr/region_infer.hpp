@@ -293,6 +293,13 @@ struct PlacementRuleSet {
     std::vector<RegionAdjacencyRule> adjacency;
 };
 
+struct BootstrapRelation {
+    std::string cap_ref;
+    std::string driver_ref;
+    std::string supply_net;
+    std::string switch_net;
+};
+
 struct PartitionVariantSummary {
     std::string source;
     bool available = false;
@@ -314,6 +321,7 @@ struct RegionInferReport {
     std::vector<InferNetClassification> nets;
     std::vector<DiscoveredRegion> regions;
     PlacementRuleSet placement_rules;
+    std::vector<BootstrapRelation> bootstrap;
     std::string winning_partition_source;
     std::vector<PartitionVariantSummary> partition_competition;
 

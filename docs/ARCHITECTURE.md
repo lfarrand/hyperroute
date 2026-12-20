@@ -83,6 +83,50 @@ The routing adapter keeps the rectangular envelope.
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
+## Placement intent (item 102)
+
+Set `BoardAuditOptions::placement_intent` in C++ to check the final board. Supply each
+reference and design limit. The audit does not change the board or the verdict.
+An empty request adds no fields. Each requested check gives a result in the board
+and unified JSON reports and in the unified HTML report. A skipped check has a
+reason and no measured value.
+
+- Specify the hot loop as a sequence of footprint references and net names.
+  The audit uses the minimum area in mm² of a simple polygon through the pad
+  centres in that order. It checks all pad combinations. It skips loops with
+  fewer than 3 or more than 32 contacts, more than 4096 combinations, missing
+  contacts or no simple polygon with positive area. This is a placement check.
+  It does not calculate the return path in the copper.
+- List chain references from source to load. Each step with a negative projection
+  on that axis counts as one reversal. The limit is zero. The detour ratio is
+  the total distance between successive footprint origins divided by the direct
+  distance from source to load. Coincident end points give no result.
+- Specify a minimum distance for each crystal and a maximum for each radio module.
+  The audit measures from the footprint origin to the outer polygon from
+  `extract_placement_board` in mm. Cutouts do not count as outer edges.
+  A missing or open outline, multiple outer polygons or an origin outside the
+  board prevents the measurement. Curved edges use the placement polygon.
+- For each block, list the members and the foreign parts to check. The intrusion
+  depth is the distance in mm from a foreign origin inside the convex hull of
+  member origins to its boundary. The limit is zero. A point on or outside the
+  hull has zero depth. A line or a point cannot define a block interior.
+
+Region inference lists a bootstrap capacitor when its two pins connect the same
+driver's bootstrap supply and switch node (or Kelvin `PHASE` return pin on a driver
+with an active switching node), either directly or through a fitted two-hop series
+resistor (`<= 100 ohm`) over a non-global intermediate net. The supply matches
+exact, numbered, or channelized `BOOT`, `BST`, `VBST`, or `VBOOT` tokens (such as
+`BOOT_23`, `CH_BOOT`, or `BST_A`) while rejecting MCU boot straps (`BOOT0`, `BOOT1`,
+`BOOT_MODE`, `BOOT_BTN`) and `GPIO` pins (including multiplexed pins such as
+`GPIO0/BOOT`). Unfitted (DNP) drivers, capacitors, series resistors, and inductors
+supply no active bootstrap or switch-node topology evidence. Topological switch
+inference also recognizes pin-number-suffixed switch functions (such as `Vsw_8`)
+and unnamed buck converter ICs bridging a fitted two-pin power inductor to a power
+rail or bulk output capacitor when no shunt capacitor to ground is present on the
+switch node. IC-to-IC `PHASE` logic control inputs without power inductors, power
+semiconductors, capacitors, load connectors, or switch pin functions classify as
+`control_or_enable` rather than `switching_node`.
+
 ## Bus crossings in the C++ placer
 
 `place_board()` reports `bus_airline_crossings` for each cluster from `cluster_buses()`.
