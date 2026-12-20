@@ -9337,7 +9337,7 @@ same base. Item 139 still waits for these results.
 
 **Status:** in progress
 
-**20 December 2026.** Branch `item-139-post-route-tidy` claims item 139 on top of `main` and item 138 (`d8914350`). Implementation of the three transactional tidy passes (jog removal, needless via-pair removal, straight pad entry) and the protected-intent guard is underway.
+**20 December 2026.** Branch `item-139-post-route-tidy` adds the opt-in `--route-tidy` passes (`include/kr/route_tidy.hpp`, `src/route_tidy.cpp`) behind `ImprovementGate` with the protected-intent guard. A [12-board WSL screen](../bench/sweeps/2026-12-20_item139-route-tidy/README.md) with KiCad 10.0.9 kept zero lost connections and zero new DRC violations (`straight_pad_entry` `-42.7%`, `jog_removal` `-24.4%`, `via_pair_removal` `0%` after grid cleanup; `interf_u` `1t == 4t` byte-identical). Item 139 stays `in progress` until the 29-board PC benchmark kill gate runs after item 138 closes.
 
 **Why.** [REPORT-07](research/parallel-deep-research-2026-12-16/REPORT-07-route-quality.md) describes clean-up in the manner of KiCad's interactive router: small local changes, each applied only if it is legal and makes a measure better, and none touching what the designer or an earlier stage fixed on purpose: tuned lengths and meanders, the coupling of a pair, locked or kept copper, teardrops. `src/router_cleanup.cpp` and `src/smooth.cpp` tidy already. What is left to gain is not known until item 138 measures it.
 

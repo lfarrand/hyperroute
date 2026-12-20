@@ -1230,6 +1230,8 @@ final session copper. They do not change the route or the score. The saved-board
 `tools/compare_routes.py` gives the copper graph to `tools/route_quality.py`.
 See [route quality](BENCHMARKS.md#route-quality) for the definitions and limits.
 
+**Post-route tidy passes** (`--route-tidy`, off by default). `include/kr/route_tidy.hpp` and `src/route_tidy.cpp` run three transactional passes (`jog_removal`, `via_pair_removal`, `straight_pad_entry`) in fixed order behind `ImprovementGate`. A protected-intent guard refuses changes to tuned nets and meanders, coupled differential-pair segments, locked or pre-existing kept copper, and teardrop junctions. Each candidate is quantized to Specctra SES resolution and checked with `verify_routes()` and physical pad-component connectivity before commit.
+
 **Escape lanes** (`--escape-lanes`, off by default). The planner checks the proposed
 lanes against the board and each other. On BGA arrays with a pitch of 500 µm or
 less on both axes, the lanes are guides. A pair of exits can guide the search

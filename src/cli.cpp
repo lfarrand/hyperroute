@@ -299,6 +299,8 @@ Options:
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
+  --route-tidy           run opt-in transactional post-route tidy passes behind ImprovementGate
+                         with a protected-intent guard (default off)
   --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
                          (2.5x via cost, falling back to 1.6x on non-improvement; default off)
   --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
@@ -2492,6 +2494,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.global_route = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
+        } else if (a == "--route-tidy") {
+            opt.route_tidy = true;
         } else if (a == "--via-renegotiate") {
             opt.via_renegotiate = true;
         } else if (a == "--prune-unroutable") {
@@ -4852,6 +4856,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
         if (res.escape_lanes.enabled)
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
+        if (!res.route_tidy_report_json.empty())
+            r << ",\n  \"route_tidy\": " << res.route_tidy_report_json;
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
         if (opt.conflict_repair) {

@@ -206,6 +206,7 @@ struct RouterOptions {
     // on small grids without slowing down coverage builds.
     std::size_t global_min_cells = 0;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    bool route_tidy = false;          // plan item 139: opt-in transactional post-route tidy passes behind ImprovementGate
     // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
     // pruning with rip-up cascade capping, and mid-negotiation bad-pass explosion rollback.
@@ -1058,6 +1059,8 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    // Plan item 139: optional transactional post-route tidy JSON report (empty when --route-tidy is off).
+    std::string route_tidy_report_json;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`

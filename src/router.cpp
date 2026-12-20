@@ -3,6 +3,7 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/route_tidy.hpp"
 #include "existing.hpp"
 #include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
@@ -446,6 +447,21 @@ RouteResult GridRouter::run(long long test_budget) {
             res.nets[worst].explain = {e};
         }
         res.nets_dropped_by_verifier++;
+    }
+    if (opt_.route_tidy) {
+        phase("route tidy");
+        progress("route tidy");
+        const RouteTidyReport tidy_rep = run_route_tidy(b_, res, raw_opt_);
+        res.route_tidy_report_json = route_tidy_report_json(tidy_rep);
+        if (tidy_rep.total_edits_committed > 0) {
+            note(res, "route-tidy committed " + std::to_string(tidy_rep.total_edits_committed) +
+                          " edits (jogs " + std::to_string(tidy_rep.before.jogs) + "->" +
+                          std::to_string(tidy_rep.after.jogs) + ", vias " +
+                          std::to_string(tidy_rep.before.vias) + "->" +
+                          std::to_string(tidy_rep.after.vias) + ", non-straight pad entries " +
+                          std::to_string(tidy_rep.before.pad_entry.non_straight_entries) + "->" +
+                          std::to_string(tidy_rep.after.pad_entry.non_straight_entries) + ")");
+        }
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);
