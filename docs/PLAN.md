@@ -1393,23 +1393,13 @@ than a wave has items, take them in the order the wave lists them.
     Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178.
     Item 183 uses the current pad ledger from 127.
 11. **Wave 11 (Phase Y, AI layout benchmark research).**
-<<<<<<< origin/main
-    **184**, **185**, **186**, **187**, **188**, **189**, **190** and **191**.
-    Start 184, 185, 186, 187, 188, 189 and 191 independently.
+    **184**, **185**, **187**, **188**, **189**, **190** and **191**.
+    Item 186 is done. Start 184, 185, 187, 188, 189 and 191 independently.
     Item 190 follows 147 and 158.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
     **192**, **193**, **194**, **195**, **196**, **197** and **198**.
-    Start 193, 195 and 197 independently. Item 192 follows 17 and 93.
-    Item 194 follows 188. Item 196 follows 102. Item 198 follows 186.
-=======
-    **184**, **185**, **187**, **188**, **189**, **190** and **191**.
-    Item 186 is done. Start 184, 185, 187 and 191 independently. Item 188 follows 117.
-    Item 189 follows 141. Item 190 follows 147, 158 and 167.
-12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
-    **192**, **193**, **194**, **195**, **196**, **197** and **198**.
-    Start 197 and 198 independently. Item 192 follows 17 and 93. Item 193 follows 140.
-    Item 194 follows 188. Item 195 follows 125. Item 196 follows 102.
->>>>>>> origin/item-186-verify-against-input
+    Start 193, 195, 197 and 198 independently. Item 192 follows 17 and 93.
+    Item 194 follows 188. Item 196 follows 102.
 
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
@@ -1597,7 +1587,8 @@ flowchart LR
   i102 --> i196
 ```
 
-<<<<<<< origin/main
+**20 December 2026, item 186.** The graph shows 94 unfinished items and 42 dependencies after closing item 186 and removing `i186 --> i198`. Item 198 now has no open dependency and can start.
+
 **20 December 2026, item 163.** The graph shows 95 unfinished items and 43 dependencies after closing item 163 and removing `i163 --> i168`. Item 168 now has no open dependency and can start.
 
 **20 December 2026, item 117.** The graph shows 96 unfinished items and 44 dependencies after closing item 117 and removing `i117 --> i188`. Item 188 now has no open dependency and can start.
@@ -1615,9 +1606,6 @@ flowchart LR
 **20 December 2026, item 167.** The graph shows 102 unfinished items and 50 dependencies after closing item 167 and removing `i167 --> i147`, `i167 --> i168` and `i167 --> i190`. Item 147 now has no open dependency and can start.
 
 **20 December 2026, item 174.** The graph shows 103 unfinished items and 53 dependencies after closing item 174 and removing `i174 --> i182`. Item 182 now has no open dependency and can start.
-=======
-**20 December 2026, item 186.** The graph shows 103 unfinished items and 53 dependencies after closing item 186 and removing `i186 --> i198`.
->>>>>>> origin/item-186-verify-against-input
 
 **20 December 2026, item 164.** The graph shows 104 unfinished items and 54 dependencies after closing item 164 and removing `i164 --> i165`, `i164 --> i166` and `i164 --> i167`.
 
@@ -1734,15 +1722,9 @@ item 27.
 | workflow parity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **126** | Power-pour intrusion, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, a third part-data source, two fabrication checks, and three small command-line and repository practices |
-<<<<<<< origin/main
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **168**, **169**, **170**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Coordinate shared CLI and report edits. |
-| layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **186**, **187**, **188**, **189**, **190**, **191** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, per-pin `V_min` sign-off, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
-=======
-| board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **163**, **165**, **166**, **167**, **168**, **169**, **170**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
-| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **188**, **189**, **190**, **191** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, per-pin `V_min` sign-off, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
->>>>>>> origin/item-186-verify-against-input
 | power intent and channels | `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **192**, **193**, **194**, **195**, **196**, **197**, **198** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
 
 
@@ -1788,17 +1770,10 @@ The longest chains, which set how soon each gap can close:
 - Items 88 to 91 and 97 are complete. Items 92 to 96 follow their parent items.
 - The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. 82, then 130; 134, then 135; 138, then 139; 148, then 149; 147 can now start after 107 and 167; 20 and 7, then 137; 136, then 162 (decision 42). Fourteen Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): 150, then 151; 153, then 154; 152 and 153, then 155. The other nine wait for nothing.
-<<<<<<< origin/main
 - Board inputs and review (Phase W). Items 163, 164, 165, 166 and 167 are done. Start 168 and 171 independently. Items 152 and 153 enable 169. Items 158 and 159 enable 170.
 - PR follow-ups (Phase X). The current and placement checks meet at 179. Item 177 needs 5 and 176. Item 178 needs 175. Items 89 and 91 are complete. Item 179 also needs 17 and 150. The optional modes in 182 can now start after 174.
-- Layout gates and benchmarks (Phase Y). Start 184, 185, 186, 187, 188, 189 and 191 independently. Items 147 and 158 meet at 190.
-- Power intent and channels (Phase Z). Start 193, 195 and 197 independently. Items 17 and 93 meet at 192. Item 188 enables 194. Item 102 enables 196. Item 186 enables 198.
-=======
-- Board inputs and review (Phase W). Item 164 is done. Start 163, 165, 166, 167 and 171 independently, then combine 163 and the three readers for 168. Items 152 and 153 enable 169. Items 158 and 159 enable 170.
-- PR follow-ups (Phase X). The current and placement checks meet at 179. Item 177 needs 5 and 176. Item 178 needs 175. Items 89 and 91 are complete. Item 179 also needs 17 and 150. The optional modes in 182 still need 174.
-- Layout gates and benchmarks (Phase Y). Item 186 is done. Start 184, 185, 187 and 191 independently. Item 117 enables 188. Item 141 enables 189. Items 147, 158 and 167 meet at 190.
-- Power intent and channels (Phase Z). Start 197 and 198 independently. Items 17 and 93 meet at 192. Item 140 enables 193. Item 188 enables 194. Item 125 enables 195. Item 102 enables 196.
->>>>>>> origin/item-186-verify-against-input
+- Layout gates and benchmarks (Phase Y). Item 186 is done. Start 184, 185, 187, 188, 189 and 191 independently. Items 147 and 158 meet at 190.
+- Power intent and channels (Phase Z). Start 193, 195, 197 and 198 independently. Items 17 and 93 meet at 192. Item 188 enables 194. Item 102 enables 196.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
