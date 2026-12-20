@@ -3812,15 +3812,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
             runner_opt.use_route_via_reduction = parsed_plan.has_value();
-            std::optional<NativePlanInputs> native;
+            std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
                 auto rules = load_kicad_design_rules(pcb_in);
                 UnifiedAuditOptions audit;
                 apply_cli_rule_floors_to_audit(true, rules, audit);
                 const auto project = fs::path(pcb_in).replace_extension(".kicad_pro");
-                native.emplace(NativePlanInputs{*pcb_in_doc, std::move(rules), audit.teardrops,
-                                                fs::exists(project) ? read_file(project.string()) : std::string{}});
-                runner_opt.native = &*native;
+                native_inputs.emplace(
+                    NativePlanInputs{*pcb_in_doc, std::move(rules), audit.teardrops,
+                                     fs::exists(project) ? read_file(project.string()) : std::string{}});
+                runner_opt.native = &*native_inputs;
             }
             if (opt.threads > 0) runner_opt.threads_override = opt.threads;
             RoutingPlanRunner runner(std::move(runner_opt));
