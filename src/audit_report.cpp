@@ -1777,6 +1777,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  },\n";
 
     o << "  \"drill_aspect\": " << format_drill_aspect_json(res.fab_drills) << ",\n";
+    o << "  \"fab_profile\": " << format_fab_profile_audit_json(res.board_audit.fab_profile) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
 
     // fab_drills
@@ -2535,6 +2536,54 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td>" << html_escape(f.message) << "</td></tr>\n";
         }
         o << "</tbody></table>\n";
+    }
+    o << "</div>\n";
+
+    // 6b. Fabrication Profile Audit (Hole-Class Rules and Process Surcharges)
+    const auto& fp_aud = res.board_audit.fab_profile;
+    o << "<h2>Fabrication Profile Audit</h2>\n<div class=\"panel\">\n"
+      << "<p class=\"meta\">Profile: <code>" << html_escape(fp_aud.profile.id)
+      << "</code> (dated " << html_escape(fp_aud.profile.effective_date)
+      << ") &middot; Holes checked: " << fp_aud.pth_holes_checked << " PTH, "
+      << fp_aud.via_holes_checked << " via, " << fp_aud.npth_holes_checked << " NPTH"
+      << " &middot; Hard limits: " << fp_aud.hard_limit_findings.size()
+      << " &middot; Process surcharges: " << fp_aud.surcharge_findings.size()
+      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n";
+    if (!fp_aud.hard_limit_findings.empty()) {
+        o << "<h3>Hard Capability Limits</h3>\n"
+          << "<table><thead><tr><th>Code</th><th>Layer</th><th>Subject</th><th>Other</th>"
+          << "<th>Measured (mm)</th><th>Limit (mm)</th><th>Position (mm)</th></tr></thead><tbody>\n";
+        for (const auto& f : fp_aud.hard_limit_findings) {
+            o << "<tr><td><code>" << html_escape(f.code) << "</code></td>"
+              << "<td><code>" << html_escape(f.layer) << "</code></td>"
+              << "<td><code>" << html_escape(f.subject) << "</code></td>"
+              << "<td><code>" << html_escape(f.other.empty() ? "-" : f.other) << "</code></td>"
+              << "<td class=\"num\">" << html_num(f.measured_um / 1000.0, 4) << "</td>"
+              << "<td class=\"num\">" << html_num(f.limit_um / 1000.0, 4) << "</td>"
+              << "<td class=\"num\">(" << html_num(f.x_um / 1000.0, 3) << ", "
+              << html_num(f.y_um / 1000.0, 3) << ")</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (!fp_aud.surcharge_findings.empty()) {
+        o << "<h3>Process Options and Surcharges</h3>\n"
+          << "<table><thead><tr><th>Code</th><th>Option</th><th>Layer</th><th>Subject</th>"
+          << "<th>Drill / Pad (mm)</th><th>Overlap</th><th>Position (mm)</th></tr></thead><tbody>\n";
+        for (const auto& s : fp_aud.surcharge_findings) {
+            o << "<tr><td><code>" << html_escape(s.code) << "</code></td>"
+              << "<td><code>" << html_escape(s.process_option) << "</code></td>"
+              << "<td><code>" << html_escape(s.layer) << "</code></td>"
+              << "<td><code>" << html_escape(s.subject) << "</code></td>"
+              << "<td class=\"num\">" << html_num(s.drill_um / 1000.0, 3) << " / "
+              << html_num(s.pad_um / 1000.0, 3) << "</td>"
+              << "<td><code>" << html_escape(s.overlap_target.empty() ? "-" : s.overlap_target) << "</code></td>"
+              << "<td class=\"num\">(" << html_num(s.x_um / 1000.0, 3) << ", "
+              << html_num(s.y_um / 1000.0, 3) << ")</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty()) {
+        o << "<p class=\"empty\">No hole-class hard limits or process surcharges triggered for this profile.</p>\n";
     }
     o << "</div>\n";
 

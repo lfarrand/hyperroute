@@ -29,6 +29,7 @@ add_library(kr_core STATIC
   src/geometry.cpp
   src/board.cpp
   src/board_input.cpp
+  src/cross_format.cpp
   src/allegro_reader.cpp
   src/altium_reader.cpp
   src/gerber_reader.cpp
@@ -51,6 +52,7 @@ add_library(kr_core STATIC
   src/length_match.cpp
   src/placer.cpp
   src/board_audit.cpp
+  src/fab_profile_audit.cpp
   src/finding_witness.cpp
   src/net_bounds.cpp
   src/audit_report.cpp
@@ -96,6 +98,8 @@ add_library(kr_core STATIC
   src/live_view_3d.cpp
   src/cli.cpp
   src/preflight.cpp
+  src/zone_signature.cpp
+  src/input_referee.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.
 configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)
