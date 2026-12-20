@@ -20,7 +20,11 @@ class MutationTest(unittest.TestCase):
                '<Expression success="false"/></Section></TestCase>'
                '<OverallResults successes="0" failures="1" skips="0"/></Catch2TestRun>')
         self.assertEqual(mutation.outcome(42, xml, "check"), ("killed", {"scalar"}))
-        for code, report in [(1, xml), (0, xml), (42, xml.replace("Expression", "Exception")),
+        self.assertEqual(mutation.outcome(1, xml, "check"), ("killed", {"scalar"}))
+        xml2 = xml.replace('failures="1"', 'failures="2"')
+        self.assertEqual(mutation.outcome(2, xml2, "check"), ("killed", {"scalar"}))
+        for code, report in [(2, xml), (139, xml), (-11, xml), (0, xml),
+                             (42, xml.replace("Expression", "Exception")),
                              (42, xml.replace("check", "wrong")), (42, xml.replace("TestCase", "Other"))]:
             with self.subTest(code=code, report=report), self.assertRaises(RuntimeError):
                 mutation.outcome(code, report, "check")
@@ -93,6 +97,20 @@ class MutationTest(unittest.TestCase):
             mutation.measure(self.source, self.source)
         build.assert_called_once()
         self.assertEqual(self.changed(), [])
+
+
+class QualityWorkflowTest(unittest.TestCase):
+    def test_quality_workflow_uses_shallow_parent_diff_and_required_jobs(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "quality.yml")
+        text = workflow.read_text(encoding="utf-8")
+        self.assertNotIn("github.event.before", text)
+        self.assertIn("fetch-depth: 2", text)
+        self.assertIn("HEAD^1", text)
+        self.assertIn("language: c-cpp", text)
+        self.assertIn("language: python", text)
+        self.assertIn("upload: never", text)
+        self.assertIn("-D_GLIBCXX_ASSERTIONS", text)
+        self.assertIn("tests/mutation.py", text)
 
 
 if __name__ == "__main__":

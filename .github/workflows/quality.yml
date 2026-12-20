@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          fetch-depth: 2
           persist-credentials: false
       - name: Ensure Clang 18 is available
         run: |
@@ -60,14 +60,13 @@ jobs:
             sudo apt-get install -y clang-tidy-18 clang-18
           fi
       - name: Check changed C++ files
-        env:
-          BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
-          # For a PR, compare the test merge to its first parent (the base).
-          # For a manual run, check the last commit.
-          base=${BEFORE:-HEAD^}
-          if [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
+          # On pull_request, HEAD is the test merge commit and HEAD^1 is the base commit.
+          # On push and workflow_dispatch, HEAD^1 is the parent commit.
+          if git rev-parse --verify --quiet HEAD^1 >/dev/null; then
+            base=HEAD^1
+          else
             base=$(git hash-object -t tree /dev/null)
           fi
           git diff --name-only -z --diff-filter=ACMRT "$base" HEAD -- \

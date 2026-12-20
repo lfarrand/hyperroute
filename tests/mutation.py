@@ -36,10 +36,11 @@ def outcome(code, xml, case):
     sections = {s.get("name") for s in tests[0].findall("Section")}
     if int(counts["skips"]) or root.find(".//Exception") is not None or root.find(".//FatalErrorCondition") is not None:
         raise RuntimeError(f"Incomplete test for {case}: {xml}")
-    if code == 0 and int(counts["successes"]) and not int(counts["failures"]):
+    failures = int(counts["failures"])
+    if code == 0 and int(counts["successes"]) and not failures:
         return "passed", sections
-    # Catch2 3.7.1 returns 42 for a failed assertion.
-    if code == 42 and int(counts["failures"]) and tests[0].find(".//Expression[@success='false']") is not None:
+    # Catch2 3.5+ returns 42 on a failed assertion; older Catch2 3.x returns min(failures, 255).
+    if failures and code in (42, min(failures, 255)) and tests[0].find(".//Expression[@success='false']") is not None:
         return "killed", sections
     raise RuntimeError(f"Invalid test result for {case} (exit {code}): {xml}")
 
