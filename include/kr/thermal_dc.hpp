@@ -295,6 +295,19 @@ struct DcPadResult {
     double voltage_v = 0.0;
 };
 
+struct DcViaResult {
+    std::string id;
+    Vec2 pos_um;
+    double drill_um = 0.0;
+    double diameter_um = 0.0;
+    double plating_um = 0.0;
+    int top_layer = 0;
+    int bot_layer = 0;
+    double current_a = 0.0;
+    double current_density_a_mm2 = 0.0;
+    double voltage_drop_v = 0.0;
+};
+
 struct DcNetSolveResult {
     bool ok = false;
     std::string error;
@@ -321,6 +334,7 @@ struct DcNetSolveResult {
     int active_cells = 0;
 
     std::vector<DcPadResult> pads;
+    std::vector<DcViaResult> vias;
     // Full L * nx * ny grids indexed as (layer * ny + iy) * nx + ix.
     std::vector<std::uint8_t> cell_active;
     std::vector<double> cell_voltage_v;

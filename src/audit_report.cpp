@@ -1884,6 +1884,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
 
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
+    if (!res.board_audit.vmin_signoff.empty())
+        o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
@@ -2307,6 +2309,14 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
                   << (check.passed ? "PASS" : "FAIL") << "</td></tr>\n";
             }
             o << "</tbody></table>\n";
+        }
+        o << "</div>\n";
+    }
+
+    if (!res.board_audit.vmin_signoff.empty()) {
+        o << "<h2>Power-Rail V_min Sign-Off</h2>\n<div class=\"panel\">\n";
+        for (const auto& vc : res.board_audit.vmin_signoff) {
+            o << render_vmin_signoff_html(vc) << "\n";
         }
         o << "</div>\n";
     }

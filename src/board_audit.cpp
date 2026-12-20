@@ -4680,6 +4680,17 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.vmin_signoff_cases.empty()) {
+        const auto dc_board = ThermalDcBoard::from_kicad_pcb(pcb);
+        std::map<std::string, double> part_vmin;
+        if (options.vmin_part_cache != nullptr) {
+            part_vmin = resolve_part_vmin_map(pcb, *options.vmin_part_cache);
+        }
+        for (const auto& vc : options.vmin_signoff_cases) {
+            report.vmin_signoff.push_back(evaluate_vmin_signoff_case(
+                dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr));
+        }
+    }
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
@@ -4907,6 +4918,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (!report.vmin_signoff.empty())
+        o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";
