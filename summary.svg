@@ -6,7 +6,7 @@
 <rect x="0" y="0" width="1040.00" height="80" rx="4" fill="#112e43"/>
 <text x="26" y="36" font-size="26" fill="#ffffff" font-weight="700" text-anchor="start">Autorouter comparison</text>
 <text x="27" y="61" font-size="16" fill="#c9dde6" font-weight="400" text-anchor="start">KiCad connectivity and design rule checks</text>
-<text x="1012" y="48" font-size="17" fill="#76ead7" font-weight="700" text-anchor="end">HyperRoute  /  60414292</text>
+<text x="1012" y="48" font-size="17" fill="#76ead7" font-weight="700" text-anchor="end">HyperRoute  /  e59f0390</text>
 <text x="26" y="112" font-size="21" fill="#152e43" font-weight="700" text-anchor="start">KiCad demos</text>
 <text x="1012" y="111" font-size="15" fill="#486076" font-weight="400" text-anchor="end">8 boards   ·   40 off-board connections excluded</text>
 <text x="27" y="144" font-size="15" fill="#486076" font-weight="700" text-anchor="start">Router</text>
@@ -25,16 +25,16 @@
 <text x="718" y="182" font-size="16" fill="#006859" font-weight="700" text-anchor="end">0</text>
 <text x="808" y="182" font-size="16" fill="#006859" font-weight="700" text-anchor="end">8/8</text>
 <text x="904" y="182" font-size="16" fill="#006859" font-weight="700" text-anchor="end">0</text>
-<text x="1011" y="182" font-size="16" fill="#006859" font-weight="700" text-anchor="end">203.3</text>
+<text x="1011" y="182" font-size="16" fill="#006859" font-weight="700" text-anchor="end">342.0</text>
 <text x="27" y="224" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">Freerouting</text>
 <rect x="230" y="212" width="137.00" height="12" rx="4" fill="#dce4ed"/>
-<rect x="230" y="212" width="33.01" height="12" rx="4" fill="#6987a6"/>
-<text x="551" y="224" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">683/2,835  24.1%</text>
+<rect x="230" y="212" width="40.21" height="12" rx="4" fill="#6987a6"/>
+<text x="551" y="224" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">832/2,835  29.3%</text>
 <text x="613" y="224" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">3</text>
 <text x="718" y="224" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">39</text>
-<text x="808" y="224" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">5/8</text>
-<text x="904" y="224" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">3</text>
-<text x="1011" y="224" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">3,794.0</text>
+<text x="808" y="224" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">6/8</text>
+<text x="904" y="224" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">2</text>
+<text x="1011" y="224" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">3,451.6</text>
 <rect x="14" y="240" width="1012.00" height="40" rx="4" fill="#f2f6fa"/>
 <text x="27" y="266" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">fastroute</text>
 <rect x="230" y="254" width="137.00" height="12" rx="4" fill="#dce4ed"/>
@@ -44,26 +44,26 @@
 <text x="718" y="266" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">31</text>
 <text x="808" y="266" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">2/8</text>
 <text x="904" y="266" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
-<text x="1011" y="266" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">58.0</text>
+<text x="1011" y="266" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">56.3</text>
 <text x="27" y="308" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">AutoRoute</text>
 <rect x="230" y="296" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="296" width="119.51" height="12" rx="4" fill="#6987a6"/>
 <text x="551" y="308" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">2,473/2,835  87.2%</text>
 <text x="613" y="308" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1</text>
-<text x="718" y="308" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">977</text>
+<text x="718" y="308" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">981</text>
 <text x="808" y="308" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">8/8</text>
 <text x="904" y="308" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
-<text x="1011" y="308" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">462.1</text>
+<text x="1011" y="308" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">462.4</text>
 <rect x="14" y="324" width="1012.00" height="40" rx="4" fill="#f2f6fa"/>
 <text x="27" y="350" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">KiCad Routing Tools</text>
 <rect x="230" y="338" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="338" width="66.54" height="12" rx="4" fill="#6987a6"/>
 <text x="551" y="350" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">1,377/2,835  48.6%</text>
 <text x="613" y="350" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
-<text x="718" y="350" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">2,773</text>
+<text x="718" y="350" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">2,799</text>
 <text x="808" y="350" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">7/8</text>
 <text x="904" y="350" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1</text>
-<text x="1011" y="350" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1,706.9</text>
+<text x="1011" y="350" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1,791.1</text>
 <text x="27" y="392" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">pcb-routing</text>
 <rect x="230" y="380" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="380" width="40.69" height="12" rx="4" fill="#6987a6"/>
@@ -72,25 +72,25 @@
 <text x="718" y="392" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
 <text x="808" y="392" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">6/8</text>
 <text x="904" y="392" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1</text>
-<text x="1011" y="392" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1,797.0</text>
+<text x="1011" y="392" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1,579.8</text>
 <rect x="14" y="408" width="1012.00" height="40" rx="4" fill="#f2f6fa"/>
 <text x="27" y="434" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">tscircuit</text>
 <rect x="230" y="422" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="422" width="47.89" height="12" rx="4" fill="#6987a6"/>
 <text x="551" y="434" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">991/2,835  35.0%</text>
 <text x="613" y="434" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
-<text x="718" y="434" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">1,767</text>
+<text x="718" y="434" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">1,761</text>
 <text x="808" y="434" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">8/8</text>
 <text x="904" y="434" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
-<text x="1011" y="434" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1,863.7</text>
+<text x="1011" y="434" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1,803.1</text>
 <text x="27" y="476" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">TraceMaker</text>
 <rect x="230" y="464" width="137.00" height="12" rx="4" fill="#dce4ed"/>
-<rect x="230" y="464" width="26.97" height="12" rx="4" fill="#6987a6"/>
-<text x="551" y="476" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">558/2,835  19.7%</text>
+<rect x="230" y="464" width="40.16" height="12" rx="4" fill="#6987a6"/>
+<text x="551" y="476" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">831/2,835  29.3%</text>
 <text x="613" y="476" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">4</text>
 <text x="718" y="476" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
-<text x="808" y="476" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">4/8</text>
-<text x="904" y="476" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">2</text>
+<text x="808" y="476" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">6/8</text>
+<text x="904" y="476" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
 <text x="1011" y="476" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">—</text>
 <text x="26" y="531" font-size="21" fill="#152e43" font-weight="700" text-anchor="start">KiCad Routing Tools corpus</text>
 <text x="1012" y="530" font-size="15" fill="#486076" font-weight="400" text-anchor="end">21 boards   ·   0 off-board connections excluded</text>
@@ -110,7 +110,7 @@
 <text x="718" y="601" font-size="16" fill="#006859" font-weight="700" text-anchor="end">0</text>
 <text x="808" y="601" font-size="16" fill="#006859" font-weight="700" text-anchor="end">21/21</text>
 <text x="904" y="601" font-size="16" fill="#006859" font-weight="700" text-anchor="end">0</text>
-<text x="1011" y="601" font-size="16" fill="#006859" font-weight="700" text-anchor="end">1,000.0</text>
+<text x="1011" y="601" font-size="16" fill="#006859" font-weight="700" text-anchor="end">672.2</text>
 <text x="27" y="643" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">Freerouting</text>
 <rect x="230" y="631" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="631" width="23.26" height="12" rx="4" fill="#6987a6"/>
@@ -119,36 +119,36 @@
 <text x="718" y="643" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">33</text>
 <text x="808" y="643" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">11/21</text>
 <text x="904" y="643" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">10</text>
-<text x="1011" y="643" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">12,584.7</text>
+<text x="1011" y="643" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">12,581.4</text>
 <rect x="14" y="659" width="1012.00" height="40" rx="4" fill="#f2f6fa"/>
 <text x="27" y="685" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">fastroute</text>
 <rect x="230" y="673" width="137.00" height="12" rx="4" fill="#dce4ed"/>
-<rect x="230" y="673" width="36.35" height="12" rx="4" fill="#6987a6"/>
-<text x="551" y="685" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">1,244/4,688  26.5%</text>
+<rect x="230" y="673" width="36.12" height="12" rx="4" fill="#6987a6"/>
+<text x="551" y="685" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">1,236/4,688  26.4%</text>
 <text x="613" y="685" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">4</text>
-<text x="718" y="685" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">636</text>
+<text x="718" y="685" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">617</text>
 <text x="808" y="685" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">13/21</text>
 <text x="904" y="685" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
-<text x="1011" y="685" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">3,626.9</text>
+<text x="1011" y="685" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">3,148.5</text>
 <text x="27" y="727" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">AutoRoute</text>
 <rect x="230" y="715" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="715" width="75.54" height="12" rx="4" fill="#6987a6"/>
 <text x="551" y="727" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">2,585/4,688  55.1%</text>
 <text x="613" y="727" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">5</text>
-<text x="718" y="727" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">2,017</text>
+<text x="718" y="727" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">2,036</text>
 <text x="808" y="727" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">20/21</text>
 <text x="904" y="727" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1</text>
-<text x="1011" y="727" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1,463.9</text>
+<text x="1011" y="727" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1,498.5</text>
 <rect x="14" y="743" width="1012.00" height="40" rx="4" fill="#f2f6fa"/>
 <text x="27" y="769" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">KiCad Routing Tools</text>
 <rect x="230" y="757" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="757" width="66.28" height="12" rx="4" fill="#6987a6"/>
 <text x="551" y="769" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">2,268/4,688  48.4%</text>
 <text x="613" y="769" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">1</text>
-<text x="718" y="769" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">6,920</text>
+<text x="718" y="769" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">6,890</text>
 <text x="808" y="769" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">18/21</text>
 <text x="904" y="769" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">3</text>
-<text x="1011" y="769" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">8,310.0</text>
+<text x="1011" y="769" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">8,670.7</text>
 <text x="27" y="811" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">pcb-routing</text>
 <rect x="230" y="799" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="799" width="31.85" height="12" rx="4" fill="#6987a6"/>
@@ -157,26 +157,26 @@
 <text x="718" y="811" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
 <text x="808" y="811" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">13/21</text>
 <text x="904" y="811" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">7</text>
-<text x="1011" y="811" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">9,090.2</text>
+<text x="1011" y="811" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">9,458.5</text>
 <rect x="14" y="827" width="1012.00" height="40" rx="4" fill="#f2f6fa"/>
 <text x="27" y="853" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">tscircuit</text>
 <rect x="230" y="841" width="137.00" height="12" rx="4" fill="#dce4ed"/>
 <rect x="230" y="841" width="32.70" height="12" rx="4" fill="#6987a6"/>
 <text x="551" y="853" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">1,119/4,688  23.9%</text>
 <text x="613" y="853" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">5</text>
-<text x="718" y="853" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">2,805</text>
-<text x="808" y="853" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">17/21</text>
-<text x="904" y="853" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">4</text>
-<text x="1011" y="853" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">8,359.0</text>
+<text x="718" y="853" font-size="16" fill="#a43216" font-weight="400" text-anchor="end">2,817</text>
+<text x="808" y="853" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">15/21</text>
+<text x="904" y="853" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">6</text>
+<text x="1011" y="853" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">8,582.2</text>
 <text x="27" y="895" font-size="17" fill="#152e43" font-weight="400" text-anchor="start">TraceMaker</text>
 <rect x="230" y="883" width="137.00" height="12" rx="4" fill="#dce4ed"/>
-<rect x="230" y="883" width="37.58" height="12" rx="4" fill="#6987a6"/>
-<text x="551" y="895" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">1,286/4,688  27.4%</text>
+<rect x="230" y="883" width="23.20" height="12" rx="4" fill="#6987a6"/>
+<text x="551" y="895" font-size="15" fill="#152e43" font-weight="400" text-anchor="end">794/4,688  16.9%</text>
 <text x="613" y="895" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">10</text>
 <text x="718" y="895" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">0</text>
-<text x="808" y="895" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">12/21</text>
-<text x="904" y="895" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">9</text>
-<text x="1011" y="895" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">14,247.9</text>
+<text x="808" y="895" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">11/21</text>
+<text x="904" y="895" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">10</text>
+<text x="1011" y="895" font-size="16" fill="#152e43" font-weight="400" text-anchor="end">14,333.3</text>
 <text x="26" y="944" font-size="15" fill="#42586d" font-weight="400" text-anchor="start">Clean boards have all connections and no new DRC errors. DRC counts cover scored boards only.</text>
 <text x="26" y="967" font-size="15" fill="#42586d" font-weight="400" text-anchor="start">Missing boards add no connections. Times include failed attempts and timeouts (1,200 s cap per board).</text>
 <text x="26" y="990" font-size="15" fill="#42586d" font-weight="400" text-anchor="start">Each router ran on separate shared GitHub runners. A dash means the measurement is incomplete.</text>
