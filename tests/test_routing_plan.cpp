@@ -11,6 +11,7 @@
 
 #include "fixtures.hpp"
 #include "route_checks.hpp"
+#include "native_plan.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_writer.hpp"
@@ -2574,4 +2575,294 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
         CHECK(rep.result.connections == rep.final_metrics.connections);
         CHECK(rep.result.connections_routed == rep.final_metrics.connections_routed);
     }
+}
+
+TEST_CASE("Saved escape lanes reach the next route and refill needs a backend", "[plan_contract]") {
+    RoutingPlan plan;
+    EscapeStageParams escape;
+    escape.escape_lanes = true;
+    plan.stages = {
+        {"escape", PlanStageKind::Escape, true, true, false, escape},
+        {"route", PlanStageKind::Route, true, true, false, RouteStageParams{}},
+        {"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{}},
+    };
+    RoutingPlanRunner runner;
+    bool received = false;
+    runner.set_stage_handler(PlanStageKind::Route, [&](const PlanStage&, PlanStageContext& ctx) {
+        received = ctx.options.escape_lanes;
+        return PlanStageOutcome{};
+    });
+    const auto accepted = runner.run_json(Board{}, serialize_routing_plan_json(plan));
+    REQUIRE(accepted.validation_errors.empty());
+    CHECK(received);
+    CHECK_THAT(accepted.stages.at(0).note, ContainsSubstring("escape_lanes=on"));
+
+    std::get<VerifyStageParams>(plan.stages.back().params).refill_zones = true;
+    received = false;
+    const auto refused = runner.run_json(Board{}, serialize_routing_plan_json(plan));
+    CHECK(has_error_at(refused.validation_errors, "stages[2].params.refill_zones", "backend"));
+    CHECK_FALSE(received);
+    CHECK(refused.stages_executed == 0);
+}
+
+namespace {
+const char* bare_native_board = R"pcb((kicad_pcb (version 20260101) (generator "test")
+    (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+    (net 1 "DATA") (net 2 "CLK")))pcb";
+
+Board bare_plan_board() {
+    Board board;
+    board.layers = {{"F.Cu"}, {"B.Cu"}};
+    board.nets.resize(2);
+    board.nets[0].name = "DATA";
+    board.nets[1].name = "CLK";
+    return board;
+}
+
+LengthMatchStageParams match_data() {
+    LengthMatchStageParams p;
+    PlanLengthMatchGroupSpec group;
+    group.name = "bus";
+    group.net_patterns = {"DATA", "CLK"};
+    group.target_mm = 10;
+    group.tolerance_mm = 0.01;
+    p.groups.push_back(group);
+    return p;
+}
+}  // namespace
+
+TEST_CASE("A native plan refuses unsupported DSN copper before the first handler", "[plan_contract]") {
+    BoardSpec spec;
+    spec.wiring = "(arc (layer F.Cu))";
+    const auto board = read_dsn(make_dsn(spec));
+    REQUIRE(board.fixed_wires.empty());
+    REQUIRE(board.fixed_vias.empty());
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    RoutingPlanRunner runner(options);
+    bool started = false;
+    runner.set_stage_id_handler("start", [&](const PlanStage&, PlanStageContext&) {
+        started = true;
+        return PlanStageOutcome{};
+    });
+    RoutingPlan plan;
+    plan.stages = {
+        {"start", PlanStageKind::Verify, true, false, false, VerifyStageParams{}},
+        {"match", PlanStageKind::LengthMatch, true, false, false, match_data()},
+    };
+    CHECK_THROWS_WITH(runner.run_json(board, serialize_routing_plan_json(plan)),
+                      ContainsSubstring("input.geometry: arc: Unsupported wiring record"));
+    CHECK_FALSE(started);
+}
+
+TEST_CASE("Native plans validate stage order, units and input identity before execution", "[plan_contract]") {
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    const RoutingPlanRunner runner(options);
+    auto board = bare_plan_board();
+    RoutingPlan plan;
+    plan.stages = {
+        {"match", PlanStageKind::LengthMatch, true, true, false, match_data()},
+        {"finish", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{false, false, true}},
+        {"route", PlanStageKind::Route, true, true, false, RouteStageParams{}},
+        {"pairs", PlanStageKind::DiffPairs, true, true, false, DiffPairsStageParams{}},
+        {"planes", PlanStageKind::AutoPlanes, true, true, false, AutoPlanesStageParams{}},
+    };
+    auto& p = std::get<LengthMatchStageParams>(plan.stages[0].params);
+    p.time_matching = true;
+    p.tolerance_mm = 0.5;
+    auto bad = runner.run_json(board, serialize_routing_plan_json(plan));
+    CHECK(bad.stages_executed == 0);
+    CHECK(has_error_at(bad.validation_errors, "stages[0].params", "tolerance"));
+    CHECK(has_error_at(bad.validation_errors, "stages[0].params.groups[0]", "target"));
+    CHECK(has_error_at(bad.validation_errors, "stages[2]", "teardrops"));
+    CHECK(has_error_at(bad.validation_errors, "stages[2]", "before length"));
+    CHECK(has_error_at(bad.validation_errors, "stages[3]", "pair stage"));
+    CHECK(has_error_at(bad.validation_errors, "stages[4]", "planes"));
+
+    plan.stages.resize(1);
+    plan.stages[0].params = match_data();
+    board.layers.pop_back();
+    CHECK(has_error_at(runner.run(board, plan).validation_errors, "stages", "layer counts"));
+    board = bare_plan_board();
+    board.fixed_wires.emplace_back();
+    CHECK(has_error_at(runner.run(board, plan).validation_errors, "stages", "tracks"));
+    board = bare_plan_board();
+    board.pads.emplace_back();
+    board.pads.back().net = 0;
+    CHECK(has_error_at(runner.run(board, plan).validation_errors, "stages", "PCB pad"));
+    plan.stages[0].enabled = false;
+    CHECK_FALSE(needs_native_board(plan));
+}
+
+TEST_CASE("Native matching receives the accepted tracks and protects them from cleanup", "[plan_contract]") {
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    auto board = bare_plan_board();
+    RouterOptions options;
+    RouteResult copper;
+    copper.nets.resize(2);
+    copper.nets[0].wires.push_back({0, 250, {{1000, -2000}, {11000, -2000}}});
+    copper.nets[1].wires.push_back({1, 250, {{1000, -4000}, {11000, -4000}}});
+    PlanStageContext ctx{board, options, copper, true, 0};
+    std::string text = pcb.raw_text;
+    std::set<std::string> keep;
+    PlanStageOutcome out;
+    apply_native_stage({"route", PlanStageKind::Route, true, true, false, RouteStageParams{}},
+                       ctx, inputs, keep, text, out);
+    auto accepted = read_kicad_pcb(text);
+    REQUIRE(accepted.segments.size() == 2);
+    CHECK(accepted.segments[0].start_um.y == 2000);
+    CHECK(accepted.segments[1].layer == "B.Cu");
+    auto group = match_data();
+    apply_native_stage({"match", PlanStageKind::LengthMatch, true, true, false, group},
+                       ctx, inputs, keep, text, out);
+    CHECK_THAT(out.note, ContainsSubstring("bus meanders=0"));
+    CHECK(keep == std::set<std::string>{"CLK", "DATA"});
+    const auto matched = text;
+    apply_native_stage({"finish", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{}},
+                       ctx, inputs, keep, text, out);
+    CHECK(text == matched);
+
+    group.groups[0].target_mm.reset();
+    group.groups[0].tolerance_mm.reset();
+    group.time_matching = true;
+    group.tolerance_ps = 2;
+    apply_native_stage({"delay", PlanStageKind::LengthMatch, true, true, false, group},
+                       ctx, inputs, keep, text, out);
+    CHECK(text == matched);
+}
+
+TEST_CASE("Native refusal rolls back a middle stage even with the optional gate off", "[plan_contract]") {
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    const auto board = bare_plan_board();
+    RoutingPlan plan;
+    auto group = match_data();
+    group.groups[0].net_patterns = {"MISSING"};
+    plan.stages = {
+        {"before", PlanStageKind::Verify, true, false, false, VerifyStageParams{}},
+        {"bad", PlanStageKind::LengthMatch, true, false, false, group},
+        {"finish", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{false, false, true}},
+    };
+    auto execute = [&] { return RoutingPlanRunner(options).run_json(board, serialize_routing_plan_json(plan)); };
+    const auto report = execute();
+    REQUIRE(report.validation_errors.empty());
+    REQUIRE(report.stages.size() == 3);
+    CHECK_FALSE(report.ok);
+    CHECK(report.stages[1].rolled_back);
+    CHECK(report.stages[1].kept == report.stages[1].before);
+    CHECK_THAT(report.stages[1].error, ContainsSubstring("bus"));
+    CHECK_THAT(report.stages[2].note, ContainsSubstring("teardrops=0"));
+    CHECK(read_kicad_pcb(report.native_pcb_text).segments.empty());
+    CHECK_THAT(format_plan_report_json(report, false), ContainsSubstring("No members"));
+    plan.fail_fast = true;
+    auto stopped = execute();
+    CHECK(stopped.stages[2].skipped);
+    CHECK(stopped.native_pcb_text == pcb.raw_text);
+
+    DiffPairsStageParams pairs;
+    pairs.pair_rules.emplace_back();
+    pairs.pair_rules.back().name = "MISSING";
+    plan.stages[1] = {"pairs", PlanStageKind::DiffPairs, true, false, false, pairs};
+    const auto refused = execute();
+    CHECK_THAT(refused.stages.at(1).error, ContainsSubstring("Unknown differential pair MISSING"));
+    CHECK(refused.native_pcb_text == pcb.raw_text);
+    pairs.pair_rules.clear();
+    plan.stages[1].params = pairs;
+    CHECK_THAT(execute().stages.at(1).error, ContainsSubstring("no differential pairs"));
+}
+
+TEST_CASE("Saved pair requests keep the tighter board limits and both units", "[plan_contract]") {
+    auto pcb = read_kicad_pcb(R"pcb((kicad_pcb (version 20260101) (generator "test")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 1 "USB_P") (net 2 "USB_N")))pcb");
+    auto board = bare_plan_board();
+    board.nets[0].name = "USB_P";
+    board.nets[1].name = "USB_N";
+    DiffPairsStageParams p;
+    p.skew_budget_mm = 0.125;
+    p.skew_budget_ps = 5;
+    auto pairs = native_pair_requests(p, board, pcb, {});
+    REQUIRE(pairs.size() == 1);
+    CHECK(pairs.front().budgets.skew_limit_um == 125);
+    CHECK(pairs.front().budgets.skew_limit_ps == 5);
+    pairs.front().budgets.skew_limit_um = 75;
+    KiCadEditSet edit;
+    edit.upsert_properties.push_back(encode_pair_intent_property(pairs.front()));
+    pcb = read_kicad_pcb(pcb.write_with_edits(edit));
+    p.pair_rules = {{"USB", 170, 190, 0.1, 0.0}};
+    pairs = native_pair_requests(p, board, pcb, {});
+    REQUIRE(pairs.size() == 1);
+    CHECK(pairs.front().preferred_width_um == 170);
+    CHECK(pairs.front().preferred_gap_um == 190);
+    CHECK(pairs.front().budgets.skew_limit_um == 75);
+    CHECK(pairs.front().budgets.skew_limit_ps == 0);
+    CHECK_THROWS_WITH(native_pair_requests(p, board, pcb, {"USB_N"}), ContainsSubstring("USB_N"));
+    p.pair_rules[0].skew_budget_mm = 1e300;
+    CHECK_THROWS_WITH(native_pair_requests(p, board, pcb, {}), ContainsSubstring("board limit"));
+}
+
+TEST_CASE("The native gate restores PCB bytes and options after it rejects candidate copper", "[plan_contract]") {
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    RoutingPlanRunner runner(options);
+    RoutingPlan plan;
+    plan.stages = {
+        {"accepted", PlanStageKind::Verify, true, false, false, VerifyStageParams{}},
+        {"longer", PlanStageKind::Route, true, false, true, RouteStageParams{}},
+        {"finish", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{false, false, true}},
+    };
+    runner.set_stage_id_handler("longer", [](const PlanStage&, PlanStageContext& ctx) {
+        ctx.result.nets.resize(2);
+        ctx.result.nets[0].wires.push_back({0, 250, {{1000, -2000}, {11000, -2000}}});
+        ctx.options.cleanup = false;
+        ctx.has_routed = true;
+        return PlanStageOutcome{};
+    });
+    plan.fail_fast = true;
+    const auto rejected = runner.run_json(bare_plan_board(), serialize_routing_plan_json(plan));
+    REQUIRE(rejected.validation_errors.empty());
+    const auto& stage = rejected.stages.at(1);
+    CHECK(stage.after.track_um_quantized == 10000);
+    CHECK(stage.kept.track_um_quantized == 0);
+    CHECK(stage.rolled_back);
+    CHECK(rejected.native_pcb_text == pcb.raw_text);
+    CHECK(rejected.result.nets.at(0).wires.empty());
+    CHECK(rejected.stages.at(2).skipped);
+    CHECK_FALSE(rejected.ok);
+}
+
+TEST_CASE("Via reduction and native output reject incompatible requests before routing", "[plan_contract]") {
+    const auto pcb = read_kicad_pcb(bare_native_board);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    options.use_route_via_reduction = true;
+    options.base_options.cleanup = false;
+    options.base_options.skip_nets = {"CLK"};
+    RouteStageParams route;
+    route.protect_nets = {"DATA"};
+    RoutingPlan plan;
+    plan.stages = {
+        {"route", PlanStageKind::Route, true, true, false, route},
+        {"finish", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{true, true, true}},
+    };
+    const auto report = RoutingPlanRunner(options).run(bare_plan_board(), plan);
+    CHECK(report.stages_executed == 0);
+    CHECK(has_error_at(report.validation_errors, "stages", "net filters"));
+    CHECK(has_error_at(report.validation_errors, "stages[1]", "protected"));
+    CHECK(has_error_at(report.validation_errors, "stages[1].params.via_reduce", "cleanup"));
+    options.base_options.cleanup = true;
+    const auto with_pass = RoutingPlanRunner(options).run(bare_plan_board(), plan);
+    CHECK_FALSE(has_error_at(with_pass.validation_errors, "stages[1].params.via_reduce"));
+    CHECK(with_pass.stages_executed == 0);
 }
