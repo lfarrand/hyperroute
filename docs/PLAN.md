@@ -8930,9 +8930,10 @@ KiCad 10.0.9 found no new errors on copies with a short track at Haasoscope U3-C
 
 **Status:** open
 
-**Draft, 2026-12-19.** The option stays off by default. The two PC records and the decision below remain open.
-Check all 29 boards with and without shove. Compare the sessions with the option off against the base.
-Check thread equality, the pad groups after import and the KiCad DRC results before you apply the threshold below.
+**Draft, 2026-12-20.** The option stays off by default. The branch is synced with `origin/main` (`e59f0390`).
+Live synthetic tests confirmed default session equality against `e59f0390`, thread equality (`1t` and `4t`),
+and unchanged locked copper. KiCad 10.0.9 import and DRC reported 0 violations and 0 open connections.
+The 29-board serial benchmark, the two PC records, and the kill decision below remain open.
 
 **Why.** The base commit `345e8540` has no shove. Item 53's text asked for a trial of Waffle's local shove; what merged under it (`#239`) is a witnessed-neighbourhood approach and bounded regional repair, which re-route a blocker and do not displace it. The one measurement here is another router's ([Waffle controls](../bench/sweeps/2026-11-27_waffle-routing-quality/all29/README.md#four-waffle-v2-controls)): shove gained one clean connection on `interf_u`, and on OrangeCrab 19 connections with 23 new track-width errors. [REPORT-01](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md) ranks a transactional shove third, after KiCad's interactive router ([`pns_shove.cpp`](https://github.com/KiCad/kicad-source-mirror/blob/master/pcbnew/router/pns_shove.cpp)): moved copper is committed whole or not at all.
 

@@ -2,8 +2,16 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <tuple>
+
 #include "fixtures.hpp"
+#include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/routing_plan.hpp"
 #include "region_oracle.hpp"
 #include "route_checks.hpp"
 #include "router_internal.hpp"
@@ -245,6 +253,44 @@ struct ShoveTest {
             CHECK(r.states_[block] != before[block]);
         }
     }
+
+    static void edge_bounds() {
+        krtest::BoardSpec s;
+        s.w = 10000;
+        s.h = 4000;
+        s.width = 100;
+        s.clearance = 110;
+        s.with_via = false;
+        s.extra_library = " (image P (pin Tiny 1 0 0)) (padstack Tiny (shape (circle F.Cu 100)))\n";
+        s.comps = {{"P", "C", 2000, 100}, {"P", "D", 8000, 100}};
+        s.nets = {{"edge", {"C-1", "D-1"}}};
+        const Board board = read_dsn(krtest::make_dsn(s));
+        RouterOptions raw;
+        raw.shove = true;
+        raw.grid_um = 100;
+        raw.edge_clearance_um = 0;
+        raw.escape_planner = false;
+        const auto opt = detail::with_margin(raw);
+        GridRouter r(board, opt, raw);
+        RouteResult result;
+        REQUIRE(r.prepare(result));
+        const int n = board.net_index("edge");
+        REQUIRE(n >= 0);
+        NetState& st = r.states_[n];
+        st.conns.emplace_back();
+        const int cy = 1;
+        for (int x = 2000; x <= 7900; x += 100) {
+            st.conns.back().nodes.push_back(static_cast<int>(r.idx(0, r.to_cx(x), cy)));
+            st.conns.back().narrow.push_back(0);
+        }
+        st.conns.back().nodes.push_back(static_cast<int>(r.idx(0, r.to_cx(8000), cy + 1)));
+        st.conns.back().narrow.push_back(0);
+        const int box[] = {r.to_cx(4800), cy, r.to_cx(5200), cy};
+        const auto choices = r.shove_choices(n, box);
+        // Outward offsets below y = 0 are skipped; inward positive offsets remain.
+        CHECK(choices.size() < 8);
+        CHECK_FALSE(choices.empty());
+    }
 };
 
 TEST_CASE("Shove preserves a partial pad group when a neighbour prevents displacement", "[shove]") {
@@ -280,6 +326,230 @@ TEST_CASE("Shove restores every pad group after a clearance or connectivity fail
 
 TEST_CASE("Shove cannot spend an exhausted repair budget", "[shove]") {
     ShoveTest::check(ShoveTest::Budget);
+}
+
+
+namespace {
+
+std::string read_text_file(const std::string& p) {
+    std::ifstream f(p, std::ios::binary);
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+struct ShoveTempDir {
+    std::filesystem::path path;
+    ShoveTempDir() {
+        path = std::filesystem::temp_directory_path() /
+               ("kr_shove_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+        std::filesystem::create_directories(path);
+    }
+    ~ShoveTempDir() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+    std::string write(const std::string& name, const std::string& body) const {
+        const auto p = path / name;
+        std::ofstream(p, std::ios::binary) << body;
+        return p.string();
+    }
+    std::string at(const std::string& name) const { return (path / name).string(); }
+};
+
+krtest::BoardSpec live_narrow_corridor_spec() {
+    krtest::BoardSpec s;
+    s.w = 14000;
+    s.h = 10000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 197;
+    s.extra_library =
+        "    (image P200 (pin Pad200 1 0 0))\n"
+        "    (padstack Pad200 (shape (circle F.Cu 200)) (attach off))\n";
+    s.comps = {{"P200", "C1", 4600, 5000}, {"P200", "D1", 9000, 5000}, {"P200", "E1", 9600, 5000},
+               {"P200", "A1", 3000, 1400}, {"P200", "B1", 11000, 1400},
+               {"P200", "L1", 1600, 6500}, {"P200", "L2", 12400, 6500}};
+    s.nets = {{"blocker", {"C1-1", "D1-1", "E1-1"}},
+              {"open", {"A1-1", "B1-1"}},
+              {"locked", {"L1-1", "L2-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (rect B.Cu 200 200 13800 9800))\n"
+        "    (keepout \"\" (rect F.Cu 6980 200 7020 4480))\n"
+        "    (keepout \"\" (rect F.Cu 200 2000 6200 4480))\n"
+        "    (keepout \"\" (rect F.Cu 7800 2000 13800 4480))\n"
+        "    (keepout \"\" (rect F.Cu 200 7000 13800 9800))\n"
+        "    (keepout \"\" (rect F.Cu 200 5200 1100 7000))\n"
+        "    (keepout \"\" (rect F.Cu 12900 5200 13800 7000))\n";
+    s.wiring = "    (wire (path F.Cu 200  1600 6500  12400 6500) (net locked) (type protect))\n";
+    return s;
+}
+
+std::string extract_shove_json(const std::string& report) {
+    const auto pos = report.find("\"shove\": {");
+    if (pos == std::string::npos) return {};
+    const auto end = report.find('}', pos);
+    return end == std::string::npos ? std::string{} : report.substr(pos, end - pos + 1);
+}
+
+std::string extract_net_block(const std::string& ses, const std::string& net) {
+    const std::string prefix = "(net " + net;
+    std::size_t pos = 0;
+    while ((pos = ses.find(prefix, pos)) != std::string::npos) {
+        const std::size_t after = pos + prefix.size();
+        if (after < ses.size() && (ses[after] == '\n' || ses[after] == '\r')) {
+            const auto end = ses.find("      )", after);
+            return end == std::string::npos ? std::string{} : ses.substr(pos, end - pos + 7);
+        }
+        pos = after;
+    }
+    return {};
+}
+
+}  // namespace
+
+TEST_CASE("Shove skips out-of-bounds lateral offsets near the board edge", "[shove]") {
+    ShoveTest::edge_bounds();
+}
+
+TEST_CASE("cli: bounded shove closes a blocked corridor without moving locked copper", "[cli][item129]") {
+    const std::string dsn_text = krtest::make_dsn(live_narrow_corridor_spec());
+    const Board board = read_dsn(dsn_text);
+    ShoveTempDir d;
+    const std::string dsn = d.write("corridor.dsn", dsn_text);
+
+    auto run_case = [&](const std::string& tag, int threads, bool shove, bool profile_budget) {
+        const auto dir = d.path / tag;
+        std::filesystem::create_directories(dir);
+        const std::string ses_path = (dir / "corridor.ses").string();
+        const std::string rep_path = (dir / "corridor.json").string();
+        std::vector<std::string> args = {
+            "--input", dsn, "--output", ses_path, "--report", rep_path,
+            "--grid-um", "100", "--edge-clearance-um", "200",
+            "--max-iterations", "1", "--repair-rounds", "0",
+            "--protect-nets", "locked", "--threads", std::to_string(threads),
+        };
+        if (shove) args.push_back("--shove");
+        if (profile_budget) args.push_back("--profile-budget");
+        std::ostringstream out, err;
+        const int code = run_cli(args, out, err);
+        return std::tuple{code, read_text_file(ses_path), read_text_file(rep_path), err.str()};
+    };
+
+    const auto [code_def1, ses_def1, rep_def1, err_def1] = run_case("def_t1", 1, false, false);
+    const auto [code_def4, ses_def4, rep_def4, err_def4] = run_case("def_t4", 4, false, false);
+    INFO(err_def1);
+    REQUIRE(code_def1 == kExitPartial);
+    REQUIRE(code_def4 == kExitPartial);
+    CHECK(extract_shove_json(rep_def1).empty());
+    CHECK(extract_shove_json(rep_def4).empty());
+    CHECK(ses_def1 == ses_def4);
+
+    const auto [code_sh1, ses_sh1, rep_sh1, err_sh1] = run_case("shove_t1", 1, true, true);
+    const auto [code_sh4, ses_sh4, rep_sh4, err_sh4] = run_case("shove_t4", 4, true, false);
+    INFO(err_sh1);
+    INFO(err_sh4);
+    REQUIRE(code_sh1 == kExitOk);
+    REQUIRE(code_sh4 == kExitOk);
+    CHECK(ses_sh1 == ses_sh4);
+    const std::string shove_json_1 = extract_shove_json(rep_sh1);
+    const std::string shove_json_4 = extract_shove_json(rep_sh4);
+    REQUIRE_FALSE(shove_json_1.empty());
+    CHECK(shove_json_1 == shove_json_4);
+    CHECK(shove_json_1.find("\"verified_recoveries\": 1") != std::string::npos);
+    const std::string locked_def = extract_net_block(ses_def1, "locked");
+    const std::string blocker_def = extract_net_block(ses_def1, "blocker");
+    const std::string blocker_sh = extract_net_block(ses_sh1, "blocker");
+    REQUIRE_FALSE(locked_def.empty());
+    REQUIRE_FALSE(blocker_def.empty());
+    REQUIRE_FALSE(blocker_sh.empty());
+    CHECK(extract_net_block(ses_sh1, "locked") == locked_def);
+    CHECK(blocker_sh != blocker_def);
+    CHECK(extract_net_block(ses_def1, "open").empty());
+    CHECK_FALSE(extract_net_block(ses_sh1, "open").empty());
+
+    // Verify full connectivity, exact clearance and 1t == 4t stats through route_board.
+    RouterOptions opt;
+    opt.grid_um = 100;
+    opt.edge_clearance_um = 200;
+    opt.max_iterations = 1;
+    opt.repair_rounds = 0;
+    opt.protected_nets = {"locked"};
+    opt.self_check = true;
+    opt.threads = 1;
+    const RouteResult base_res = route_board(board, opt);
+    REQUIRE(base_res.connections_routed == 2);
+    REQUIRE(base_res.connections == 3);
+    CHECK(base_res.shove == ShoveStats{});
+
+    opt.shove = true;
+    const RouteResult sh1 = route_board(board, opt);
+    opt.threads = 4;
+    const RouteResult sh4 = route_board(board, opt);
+    REQUIRE(sh1.connections_routed == 3);
+    REQUIRE(sh4.connections_routed == 3);
+    CHECK(sh1.shove.verified_recoveries == 1);
+    CHECK(sh1.shove.rollbacks > 0);
+    CHECK(sh1.shove.attempts == sh1.shove.verified_recoveries + sh1.shove.rollbacks);
+    CHECK(sh1.shove.expansions > 0);
+    CHECK(sh1.shove == sh4.shove);
+    CHECK(krtest::session_text(board, sh1) == krtest::session_text(board, sh4));
+    CHECK(verify_routes(board, sh1, opt).empty());
+    CHECK(verify_routes(board, sh4, opt).empty());
+    for (int n = 0; n < static_cast<int>(board.nets.size()); ++n) {
+        CHECK(krtest::copper_connected(board, sh1, n, true));
+        CHECK(krtest::copper_connected(board, sh4, n, true));
+    }
+}
+
+TEST_CASE("Shove aggregates telemetry across routing plan stages", "[shove][routing_plan]") {
+    auto spec = live_narrow_corridor_spec();
+    spec.comps.push_back({"P200", "X1", 1500, 600});
+    spec.comps.push_back({"P200", "X2", 3500, 600});
+    spec.nets.push_back({"aux", {"X1-1", "X2-1"}});
+    const Board board = read_dsn(krtest::make_dsn(spec));
+    RoutingPlanRunnerOptions opts;
+    auto& o = opts.base_options;
+    o.grid_um = 100;
+    o.edge_clearance_um = 200;
+    o.repair_rounds = 0;
+    o.protected_nets = {"locked"};
+    o.self_check = true;
+    o.shove = true;
+    opts.threads_override = 1;
+
+    RoutingPlan plan;
+    PlanStage s0;
+    s0.id = "aux";
+    auto& p0 = std::get<RouteStageParams>(s0.params);
+    p0.max_iterations = 1;
+    p0.incremental = IncrementalMode::Off;
+    p0.net_patterns = {"aux"};
+    plan.stages.push_back(std::move(s0));
+
+    PlanStage s1;
+    s1.id = "corridor";
+    auto& p1 = std::get<RouteStageParams>(s1.params);
+    p1.max_iterations = 1;
+    p1.incremental = IncrementalMode::Off;
+    p1.net_patterns = {"blocker", "open"};
+    plan.stages.push_back(std::move(s1));
+
+    RoutingPlanRunner runner(opts);
+    const auto report = runner.run(board, plan);
+    REQUIRE(report.validation_errors.empty());
+    REQUIRE(report.stages_rolled_back == 0);
+    CHECK(report.result.connections == 5);
+    CHECK(report.result.connections_routed == 5);
+    CHECK(report.result.shove.verified_recoveries == 1);
+    CHECK(report.result.shove.rollbacks > 0);
+    CHECK(report.result.shove.attempts == report.result.shove.verified_recoveries + report.result.shove.rollbacks);
+    CHECK(report.result.shove.expansions > 0);
+    CHECK(verify_routes(board, report.result, o).empty());
+    for (int n = 0; n < static_cast<int>(board.nets.size()); ++n)
+        CHECK(krtest::copper_connected(board, report.result, n, true));
 }
 
 }  // namespace kr::grid_router
