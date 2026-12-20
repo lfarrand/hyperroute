@@ -415,6 +415,67 @@ kept and listed in the report's `existing_violations`: move the track or the par
 KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
 100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
 
+## Native stages in a saved plan
+
+Use `hyperroute --save-plan plan.json` to write the default sequence. Pair routing and
+length matching are off. Enable only the stages that you need. To save a canonical copy
+without routing, use `hyperroute --plan plan.json --save-plan copy.json`.
+Specify `--plan` only once. Run pair inspection, standalone length matching and
+placement in separate commands.
+
+For pairs, length matching or teardrops, export the DSN from the same board before you add tracks.
+Use the same copper layer order, pad references, pad numbers and nets. Keep the project
+and custom rule files beside the PCB. Specify separate output paths.
+
+```text
+hyperroute --input board.dsn --output routed.ses --pcb-in board.kicad_pcb --pcb-out routed.kicad_pcb --plan plan.json --plan-report stages.json
+```
+
+For example, this plan routes the pairs that the board identifies, checks their skew,
+routes the other nets and adds teardrops. Change the example limit to the design limit.
+
+```json
+{
+  "schema_version": 1,
+  "fail_fast": true,
+  "stages": [
+    {"stage": "diff_pairs", "params": {"skew_budget_mm": 0.25}},
+    {"stage": "route"},
+    {"stage": "cleanup_hygiene", "params": {"teardrops": true}},
+    {"stage": "verify"}
+  ]
+}
+```
+
+- Put one `diff_pairs` stage before routing. Select `joint` or `lead_and_follow` with
+  `mode`. To limit the selection, set `pair_rules` to an array of objects with a pair
+  `name` and optional `width_um` and `gap_um` preferences. A zero uses the board preference.
+  The tuner checks `skew_budget_mm` and `skew_budget_ps` when specified. A pair value
+  overrides the stage value for that unit. The board limit still applies.
+- Put `length_match` after routing and before cleanup. Each entry in `groups` needs
+  `name` and `net_patterns`. Use `target_mm` and `tolerance_mm` for length.
+  For delay, set `time_matching` to true and use `target_ps` and `tolerance_ps`.
+  Omit the target to match the longest or slowest member. Omit groups to use the
+  project profiles and automatic DDR groups. An empty group or an unmet limit
+  rejects the stage. The matcher cannot change a protected pair.
+- Set `via_reduce` in `cleanup_hygiene` to require the via reduction pass of the
+  preceding route. Keep route cleanup on. The report rejects the request if the
+  router skipped the pass. Only verification can follow teardrops.
+- The CLI has no zone refill backend. It rejects `refill_zones` before execution.
+  Refill zones and check DRC in KiCad. Use the PCB output for teardrop zones,
+  locks and tuning properties. The SES file carries the tracks and vias.
+
+Use inputs without tracks, arcs or vias. Do not combine native board stages with
+generated planes, CLI net filters, current sizing, a starting session, checkpoints,
+normalization, fab escalation or separate board repairs. Use route stage patterns
+to select nets. Do not combine explicit net protection with teardrops.
+
+The native board and session change together at each accepted stage. Native plans
+always roll back a failed or regressive stage, even if `rollback_on_regression`
+is false. A rollback makes the result incomplete. Set `fail_fast` to true to skip
+the remaining stages after a rollback. Inspect the stage notes, errors and kept
+metrics in the report. Check the imported copper before use.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.
