@@ -396,32 +396,78 @@ def _resolve_net_from_node(net_node, id_to_name):
     return rt.plain_net_name(raw), True
 
 
+def _tessellate_arc_3pt(p0, pm, p1, steps=8):
+    """Tessellate a 3-point KiCad `(gr_arc (start ...) (mid ...) (end ...))` into segments."""
+    x0, y0 = p0
+    xm, ym = pm
+    x1, y1 = p1
+    d = 2.0 * (x0 * (ym - y1) + xm * (y1 - y0) + x1 * (y0 - ym))
+    if abs(d) < 1e-9:
+        return [(p0, pm), (pm, p1)]
+    ux = ((x0 * x0 + y0 * y0) * (ym - y1) + (xm * xm + ym * ym) * (y1 - y0) + (x1 * x1 + y1 * y1) * (y0 - ym)) / d
+    uy = ((x0 * x0 + y0 * y0) * (x1 - xm) + (xm * xm + ym * ym) * (x0 - x1) + (x1 * x1 + y1 * y1) * (xm - x0)) / d
+    r = math.hypot(x0 - ux, y0 - uy)
+    if r <= 1e-9:
+        return [(p0, pm), (pm, p1)]
+    a0 = math.atan2(y0 - uy, x0 - ux)
+    am = math.atan2(ym - uy, xm - ux)
+    a1 = math.atan2(y1 - uy, x1 - ux)
+
+    def _ccw_delta(a, b):
+        return (b - a) % (2.0 * math.pi)
+
+    ccw_01 = _ccw_delta(a0, a1)
+    ccw_0m = _ccw_delta(a0, am)
+    sweep = ccw_01 if ccw_0m <= ccw_01 + 1e-9 else -(2.0 * math.pi - ccw_01)
+    pts = [p0]
+    for k in range(1, steps):
+        ang = a0 + sweep * (k / float(steps))
+        pts.append((ux + r * math.cos(ang), uy + r * math.sin(ang)))
+    pts.append(p1)
+    return [(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
+
+
+def _ring_abs_area(ring):
+    if len(ring) < 3:
+        return 0.0
+    area2 = 0.0
+    n = len(ring)
+    for i in range(n):
+        x0, y0 = ring[i]
+        x1, y1 = ring[(i + 1) % n]
+        area2 += x0 * y1 - x1 * y0
+    return abs(0.5 * area2)
+
+
 def _chain_edge_segments(edge_segments, tol=0.05):
-    """Order Edge.Cuts segments into a closed polygon ring."""
+    """Order Edge.Cuts segments into closed rings and return the largest outer ring."""
     if not edge_segments:
         return []
     unused = list(edge_segments)
-    a, b = unused.pop(0)
-    ring = [a, b]
+    rings = []
     while unused:
-        cur = ring[-1]
-        best_idx = None
-        best_dist = float("inf")
-        best_pt = None
-        for i, (p0, p1) in enumerate(unused):
-            d0 = math.hypot(cur[0] - p0[0], cur[1] - p0[1])
-            if d0 < best_dist:
-                best_dist, best_idx, best_pt = d0, i, p1
-            d1 = math.hypot(cur[0] - p1[0], cur[1] - p1[1])
-            if d1 < best_dist:
-                best_dist, best_idx, best_pt = d1, i, p0
-        if best_idx is None or best_dist > tol:
-            break
-        unused.pop(best_idx)
-        if math.hypot(best_pt[0] - ring[0][0], best_pt[1] - ring[0][1]) <= tol:
-            break
-        ring.append(best_pt)
-    return ring
+        a, b = unused.pop(0)
+        ring = [a, b]
+        while unused:
+            cur = ring[-1]
+            best_idx = None
+            best_dist = float("inf")
+            best_pt = None
+            for i, (p0, p1) in enumerate(unused):
+                d0 = math.hypot(cur[0] - p0[0], cur[1] - p0[1])
+                if d0 < best_dist:
+                    best_dist, best_idx, best_pt = d0, i, p1
+                d1 = math.hypot(cur[0] - p1[0], cur[1] - p1[1])
+                if d1 < best_dist:
+                    best_dist, best_idx, best_pt = d1, i, p0
+            if best_idx is None or best_dist > tol:
+                break
+            unused.pop(best_idx)
+            if math.hypot(best_pt[0] - ring[0][0], best_pt[1] - ring[0][1]) <= tol:
+                break
+            ring.append(best_pt)
+        rings.append(ring)
+    return max(rings, key=lambda r: (_ring_abs_area(r), len(r)))
 
 
 def _footprint_reference(fp_node):
@@ -501,6 +547,18 @@ def parse_kicad_pcb(pcb_text):
             st = gr.find("start")
             en = gr.find("end")
             if st and en:
+                edge_segments.append(((st.float_at(1), st.float_at(2)), (en.float_at(1), en.float_at(2))))
+        elif gr.head == "gr_arc":
+            st = gr.find("start")
+            md = gr.find("mid")
+            en = gr.find("end")
+            if st and md and en:
+                edge_segments.extend(_tessellate_arc_3pt(
+                    (st.float_at(1), st.float_at(2)),
+                    (md.float_at(1), md.float_at(2)),
+                    (en.float_at(1), en.float_at(2)),
+                ))
+            elif st and en:
                 edge_segments.append(((st.float_at(1), st.float_at(2)), (en.float_at(1), en.float_at(2))))
         elif gr.head == "gr_rect":
             st = gr.find("start")
@@ -719,6 +777,7 @@ def transform_footprint_pose(
     angle_deg=None,
     delta_angle_deg=None,
     allow_locked=False,
+    canonicalize_pads=False,
 ):
     """Losslessly move and/or rotate one footprint in `.kicad_pcb`.
 
@@ -771,7 +830,7 @@ def transform_footprint_pose(
     affected_pads = []
     affected_nets = set()
     for pad in fp.pads:
-        if abs(delta_angle) > 1e-9:
+        if canonicalize_pads or abs(delta_angle) > 1e-9:
             new_pad_angle = _norm_angle(pad.pad_angle_deg + delta_angle)
             edits.append((pad.at_span[0], pad.at_span[1], _format_at(pad.local_x_mm, pad.local_y_mm, new_pad_angle)))
         rx, ry = kicad_rotate_point(pad.local_x_mm, pad.local_y_mm, target_angle)
@@ -802,7 +861,7 @@ def transform_footprint_pose(
     }
 
 
-def apply_placement_moves(pcb_text, moves, *, allow_locked=False):
+def apply_placement_moves(pcb_text, moves, *, allow_locked=False, canonicalize_pads=False):
     """Apply a list of footprint pose moves atomically; refuses the entire batch if any target is locked."""
     board = parse_kicad_pcb(pcb_text)
     locked_refs = []
@@ -835,6 +894,59 @@ def apply_placement_moves(pcb_text, moves, *, allow_locked=False):
             "pcb_text": pcb_text,
         }
 
+    # If every ref appears at most once, collect all span edits in one pass (fast on large boards).
+    ref_list = [mv["ref"] for mv in moves]
+    if len(ref_list) == len(set(ref_list)):
+        edits = []
+        moved_parts = []
+        for mv in moves:
+            fp = board.footprints_by_ref[mv["ref"]]
+            old_pose = {"x_mm": round(fp.x_mm, 4), "y_mm": round(fp.y_mm, 4), "angle_deg": round(fp.angle_deg, 4)}
+            target_x = fp.x_mm if mv.get("x_mm") is None else float(mv["x_mm"])
+            target_y = fp.y_mm if mv.get("y_mm") is None else float(mv["y_mm"])
+            ang = mv.get("angle_deg")
+            dang = mv.get("delta_angle_deg")
+            if ang is not None and dang is not None:
+                raise PlacementEvalError("specify either angle_deg or delta_angle_deg, not both")
+            if ang is not None:
+                target_angle = _norm_angle(ang)
+            elif dang is not None:
+                target_angle = _norm_angle(fp.angle_deg + float(dang))
+            else:
+                target_angle = fp.angle_deg
+            delta_angle = _norm_angle(target_angle - fp.angle_deg)
+            edits.append((fp.at_span[0], fp.at_span[1], _format_at(target_x, target_y, target_angle)))
+            affected_pads = []
+            for pad in fp.pads:
+                if canonicalize_pads or abs(delta_angle) > 1e-9:
+                    new_pad_angle = _norm_angle(pad.pad_angle_deg + delta_angle)
+                    edits.append((pad.at_span[0], pad.at_span[1], _format_at(pad.local_x_mm, pad.local_y_mm, new_pad_angle)))
+                rx, ry = kicad_rotate_point(pad.local_x_mm, pad.local_y_mm, target_angle)
+                nx, ny = target_x + rx, target_y + ry
+                if pad.pad_type != "np_thru_hole":
+                    affected_pads.append({
+                        "pad": f"{fp.ref}-{pad.pad_number}",
+                        "pad_number": pad.pad_number,
+                        "net": pad.net,
+                        "old_pos_mm": [round(pad.board_x_mm, 4), round(pad.board_y_mm, 4)],
+                        "new_pos_mm": [round(nx, 4), round(ny, 4)],
+                    })
+            moved_parts.append({
+                "ref": fp.ref,
+                "old_pose": old_pose,
+                "new_pose": {"x_mm": round(target_x, 4), "y_mm": round(target_y, 4), "angle_deg": round(target_angle, 4)},
+                "affected_pads": affected_pads,
+            })
+        return {
+            "ok": True,
+            "refused": False,
+            "reason": "",
+            "missing_refs": [],
+            "locked_refs": [],
+            "moved_parts": moved_parts,
+            "pcb_text": _apply_span_edits(pcb_text, edits),
+        }
+
     cur_text = pcb_text
     moved_parts = []
     for mv in moves:
@@ -846,6 +958,7 @@ def apply_placement_moves(pcb_text, moves, *, allow_locked=False):
             angle_deg=mv.get("angle_deg"),
             delta_angle_deg=mv.get("delta_angle_deg"),
             allow_locked=allow_locked,
+            canonicalize_pads=canonicalize_pads,
         )
         cur_text = res["pcb_text"]
         moved_parts.append({
@@ -865,8 +978,9 @@ def apply_placement_moves(pcb_text, moves, *, allow_locked=False):
     }
 
 
-def strip_copper_from_pcb(pcb_text, *, only_nets=None):
-    """Remove `(segment ...)` and `(via ...)` nodes (all, or restricted to `only_nets`)."""
+def strip_copper_from_pcb(pcb_text, *, only_nets=None, strip_filled_polygons=False):
+    """Remove `(segment ...)` and `(via ...)` nodes (all, or restricted to `only_nets`),
+    and optionally remove cached `(filled_polygon ...)` nodes inside `(zone ...)` blocks."""
     board = parse_kicad_pcb(pcb_text)
     net_filter = None if only_nets is None else {rt.plain_net_name(n) for n in only_nets}
     edits = []
@@ -890,18 +1004,36 @@ def strip_copper_from_pcb(pcb_text, *, only_nets=None):
                 end += 1
             edits.append((start, end, ""))
             stripped_vias += 1
+    if strip_filled_polygons:
+        for z_node, _fx, _fy, _frot in board.zones:
+            for fp_poly in z_node.find_all("filled_polygon"):
+                start, end = fp_poly.start, fp_poly.end
+                while start > 0 and pcb_text[start - 1] in " \t":
+                    start -= 1
+                if end < len(pcb_text) and pcb_text[end] == "\n":
+                    end += 1
+                edits.append((start, end, ""))
     return _apply_span_edits(pcb_text, edits), stripped_segments, stripped_vias
 
 
-def build_reference_free_board(pcb_text, *, fixed_refs=None, staging_pitch_mm=10.0, staging_margin_mm=15.0):
+def build_reference_free_board(
+    pcb_text,
+    *,
+    fixed_refs=None,
+    staging_pitch_mm=10.0,
+    staging_margin_mm=15.0,
+    strip_filled_polygons=False,
+):
     """Prepare a reference-free board with zero leakage of movable designer coordinates.
 
     - Keeps locked footprints and any explicitly named `fixed_refs` at exact coordinates.
-    - Strips ALL designer copper tracks and vias.
+    - Strips ALL designer copper tracks and vias (and cached zone fills when requested).
     - Discards movable footprints' original coordinates & angles completely, staging them
       deterministically by natural refdes order on an off-board grid to the right of Edge.Cuts.
     """
-    stripped_text, stripped_segs, stripped_vias = strip_copper_from_pcb(pcb_text)
+    stripped_text, stripped_segs, stripped_vias = strip_copper_from_pcb(
+        pcb_text, strip_filled_polygons=strip_filled_polygons
+    )
     board = parse_kicad_pcb(stripped_text)
     explicit_fixed = set(fixed_refs or ())
 
@@ -927,7 +1059,7 @@ def build_reference_free_board(pcb_text, *, fixed_refs=None, staging_pitch_mm=10
         sy = round(origin_y + row * float(staging_pitch_mm), 4)
         moves.append({"ref": fp.ref, "x_mm": sx, "y_mm": sy, "angle_deg": 0.0})
 
-    res = apply_placement_moves(stripped_text, moves, allow_locked=False)
+    res = apply_placement_moves(stripped_text, moves, allow_locked=False, canonicalize_pads=True)
     if not res["ok"]:
         raise PlacementEvalError(f"reference-free staging failed: {res['reason']}")
 
