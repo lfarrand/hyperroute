@@ -165,6 +165,12 @@ struct PartDeratingPoint {
     double derating_factor = 1.0;  // strictly in [0.0, 1.0]
 };
 
+struct PartLayoutRuleNote {
+    std::string text;
+    int page_number = 0;  // 1-based datasheet page citation (0 = uncited)
+    std::string section_ref;
+};
+
 struct PartThermalElectricalRecord {
     PartQueryKey key;
     PartRole role = PartRole::Unknown;
@@ -201,6 +207,9 @@ struct PartThermalElectricalRecord {
 
     // Deterministic pin-number -> role map (e.g. "1" -> "VIN", "2" -> "SW", "3" -> "GND").
     std::map<std::string, std::string> pin_roles;
+
+    // Optional datasheet layout guidance notes with page citations (Plan item 115).
+    std::vector<PartLayoutRuleNote> layout_rules;
 
     // Piecewise-linear derating factor in [0, 1] at `temp_c` from validated `derating_curve`.
     // Returns std::nullopt if `derating_curve` is empty, invalid, or `temp_c` is non-finite.

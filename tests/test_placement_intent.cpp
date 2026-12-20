@@ -316,3 +316,294 @@ TEST_CASE("Both report formats keep skipped checks separate from measured failur
     CHECK(html.find("chain_detour") != std::string::npos);
     CHECK(html.find("skipped") != std::string::npos);
 }
+
+
+TEST_CASE("DNP inductors and drivers do not supply switch-node topology evidence", "[placement_intent]") {
+    InferBoard board;
+    InferPart driver, choke, cap;
+    driver.refdes = "U1";
+    driver.value = "Buck";
+    driver.pins = {{"1", "N1", "BST", ""}, {"2", "N2", "SW", ""}};
+    choke.refdes = "L1";
+    choke.value = "1uH";
+    choke.pins = {{"1", "N2", "", ""}, {"2", "OUT", "", ""}};
+    cap.refdes = "C1";
+    cap.value = "100n";
+    cap.pins = {{"1", "N1", "", ""}, {"2", "N2", "", ""}};
+    board.parts = {driver, choke, cap};
+    for (const char* name : {"N1", "N2", "OUT"}) {
+        InferNet n;
+        n.name = name;
+        board.nets.push_back(n);
+    }
+
+    auto rep = discover_functional_regions(board);
+    REQUIRE(rep.find_net("N2"));
+    CHECK(rep.find_net("N2")->role == RegionNetRole::SwitchingNode);
+    CHECK(rep.bootstrap.size() == 1);
+
+    // Exclude DNP inductor pads from switch topology evidence.
+    board.parts[1].is_dnp = true;
+    rep = discover_functional_regions(board);
+    REQUIRE(rep.find_net("N2"));
+    CHECK(rep.find_net("N2")->role != RegionNetRole::SwitchingNode);
+    CHECK(rep.bootstrap.empty());
+
+    // Exclude DNP driver pads from switch topology evidence.
+    board.parts[1].is_dnp = false;
+    board.parts[0].is_dnp = true;
+    rep = discover_functional_regions(board);
+    REQUIRE(rep.find_net("N2"));
+    CHECK(rep.find_net("N2")->role != RegionNetRole::SwitchingNode);
+    CHECK(rep.bootstrap.empty());
+}
+
+TEST_CASE("Bootstrap detects channelized tokens, PHASE returns, and fitted series resistors", "[placement_intent]") {
+    // 1. Numbered BOOT_23 / CH_BOOT and Kelvin PHASE_24 return with separate SW inductor.
+    {
+        InferBoard board;
+        InferPart drv, cap, choke;
+        drv.refdes = "U1";
+        drv.value = "Converter";
+        drv.pins = {{"23", "/A/CH_BOOT", "BOOT_23", ""},
+                    {"24", "N2", "PHASE_24", ""},
+                    {"5", "OUT_SW", "SW_5", ""}};
+        cap.refdes = "C1";
+        cap.value = "100n";
+        cap.pins = {{"1", "/A/CH_BOOT", "", ""}, {"2", "N2", "", ""}};
+        choke.refdes = "L1";
+        choke.value = "1uH";
+        choke.pins = {{"1", "OUT_SW", "", ""}, {"2", "+3V3", "", ""}};
+        board.parts = {drv, cap, choke};
+        for (const char* name : {"/A/CH_BOOT", "N2", "OUT_SW", "+3V3"}) {
+            InferNet n;
+            n.name = name;
+            board.nets.push_back(n);
+        }
+        const auto rep = discover_functional_regions(board);
+        REQUIRE(rep.bootstrap.size() == 1);
+        CHECK(rep.bootstrap[0].cap_ref == "C1");
+        CHECK(rep.bootstrap[0].driver_ref == "U1");
+        CHECK(rep.bootstrap[0].supply_net == "/A/CH_BOOT");
+        CHECK(rep.bootstrap[0].switch_net == "N2");
+
+        // Channelized BST_A / VBST1 / VBOOT1 tokens also match.
+        board.parts[0].pins[0] = {"1", "NET_A", "BST_A", ""};
+        board.parts[1].pins[0].net_name = "NET_A";
+        board.nets[0].name = "NET_A";
+        CHECK(discover_functional_regions(board).bootstrap.size() == 1);
+
+        board.parts[0].pins[0].pin_function = "BST1";
+        CHECK(discover_functional_regions(board).bootstrap.size() == 1);
+        board.parts[0].pins[0].pin_function = "VBST1";
+        CHECK(discover_functional_regions(board).bootstrap.size() == 1);
+        board.parts[0].pins[0].pin_function = "VBOOT1";
+        CHECK(discover_functional_regions(board).bootstrap.size() == 1);
+
+        // Multiplexed GPIO/BOOT and MCU boot-mode straps must not match.
+        for (const char* bad_fn : {"GPIO0/BOOT", "BOOT0", "BOOT1", "BOOT_BTN", "BOOT_MODE", "DBSTR+"}) {
+            board.parts[0].pins[0].pin_function = bad_fn;
+            CHECK(discover_functional_regions(board).bootstrap.empty());
+        }
+    }
+
+    // 2. Two-hop series bootstrap resistor (<= 100 ohm) fitted vs DNP vs high resistance.
+    {
+        InferBoard board;
+        InferPart drv, res, cap, choke;
+        drv.refdes = "U2";
+        drv.value = "TPS65295";
+        drv.pins = {{"18", "Net-(U2-BST)", "BST", ""}, {"17", "Net-(U2-SW)", "SW", ""}};
+        res.refdes = "R35";
+        res.value = "R_5R1_0402";
+        res.pins = {{"1", "Net-(U2-BST)", "", ""}, {"2", "Net-(C35-Pad1)", "", ""}};
+        cap.refdes = "C35";
+        cap.value = "100n";
+        cap.pins = {{"1", "Net-(C35-Pad1)", "", ""}, {"2", "Net-(U2-SW)", "", ""}};
+        choke.refdes = "L2";
+        choke.value = "1uH";
+        choke.pins = {{"1", "Net-(U2-SW)", "", ""}, {"2", "+1V2", "", ""}};
+        board.parts = {drv, res, cap, choke};
+        for (const char* name : {"Net-(U2-BST)", "Net-(C35-Pad1)", "Net-(U2-SW)", "+1V2"}) {
+            InferNet n;
+            n.name = name;
+            board.nets.push_back(n);
+        }
+
+        for (const char* ok_val : {"R_5R1_0402", "5.1", "0R", "R47", "10ohm", "100R", "100", "500m", "22\xCE\xA9", "4.7\xE2\x84\xA6"}) {
+            CAPTURE(ok_val);
+            board.parts[1].value = ok_val;
+            board.parts[1].is_dnp = false;
+            const auto rep = discover_functional_regions(board);
+            REQUIRE(rep.bootstrap.size() == 1);
+            CHECK(rep.bootstrap[0].cap_ref == "C35");
+            CHECK(rep.bootstrap[0].driver_ref == "U2");
+            CHECK(rep.bootstrap[0].supply_net == "Net-(U2-BST)");
+            CHECK(rep.bootstrap[0].switch_net == "Net-(U2-SW)");
+        }
+
+        // Unfitted resistor breaks the 2-hop path.
+        board.parts[1].value = "R_5R1_0402";
+        board.parts[1].is_dnp = true;
+        CHECK(discover_functional_regions(board).bootstrap.empty());
+        board.parts[1].is_dnp = false;
+
+        // Values above 100 ohm or invalid/DNP text must not match.
+        for (const char* bad_val : {"101", "4K7", "10k", "1M2", "1M", "DNP", "NM", "10uF", ""}) {
+            CAPTURE(bad_val);
+            board.parts[1].value = bad_val;
+            CHECK(discover_functional_regions(board).bootstrap.empty());
+        }
+
+        // Reversed resistor pin order still matches cleanly.
+        board.parts[1].value = "5.1";
+        std::swap(board.parts[1].pins[0], board.parts[1].pins[1]);
+        CHECK(discover_functional_regions(board).bootstrap.size() == 1);
+    }
+}
+
+TEST_CASE("General switch-node topology handles Vsw suffixes, unnamed regulators, and rejects LC filters",
+          "[placement_intent]") {
+    // 1. Vsw_8 pin function with fitted inductor.
+    {
+        InferBoard board;
+        InferPart ic, choke, diode;
+        ic.refdes = "U4";
+        ic.value = "UNKNOWN_REG";
+        ic.pins = {{"8", "Net-(D10-A)", "Vsw_8", ""}};
+        choke.refdes = "L1";
+        choke.value = "22uH";
+        choke.pins = {{"1", "Net-(D10-A)", "", ""}, {"2", "VCC", "", ""}};
+        diode.refdes = "D10";
+        diode.value = "SCHOTTKY";
+        diode.pins = {{"2", "Net-(D10-A)", "A_2", ""}};
+        board.parts = {ic, choke, diode};
+        InferNet n;
+        n.name = "Net-(D10-A)";
+        board.nets.push_back(n);
+        CHECK(classify_infer_net(board, 0).role == RegionNetRole::SwitchingNode);
+    }
+
+    // 2. Unnamed multi-pad buck IC with bulk output capacitor (no part-number match or pin functions).
+    {
+        InferBoard board;
+        InferPart ic, choke, cout_cap;
+        ic.refdes = "U1";
+        ic.value = "MYSTERY_CHIP";
+        ic.pad_count = 20;
+        ic.pins = {{"D3", "Net-(L1-Pad1)", "", ""},
+                   {"D4", "Net-(L1-Pad1)", "", ""},
+                   {"E3", "Net-(L1-Pad1)", "", ""},
+                   {"E4", "Net-(L1-Pad1)", "", ""},
+                   {"A1", "VIN", "", ""},
+                   {"B1", "GND", "", ""}};
+        choke.refdes = "L1";
+        choke.value = "0.47uH";
+        choke.pins = {{"1", "Net-(L1-Pad1)", "", ""}, {"2", "OUT_CORE", "", ""}};
+        cout_cap.refdes = "C15";
+        cout_cap.value = "10uF";
+        cout_cap.pins = {{"1", "OUT_CORE", "", ""}, {"2", "GND", "", ""}};
+        board.parts = {ic, choke, cout_cap};
+        for (const char* name : {"Net-(L1-Pad1)", "OUT_CORE", "VIN", "GND"}) {
+            InferNet n;
+            n.name = name;
+            board.nets.push_back(n);
+        }
+        CHECK(classify_infer_net(board, 0).role == RegionNetRole::SwitchingNode);
+
+        // Adding a shunt capacitor to ground turns the node into an LC filter, not a switch node.
+        InferPart shunt;
+        shunt.refdes = "C54";
+        shunt.value = "4.7uF";
+        shunt.pins = {{"1", "Net-(L1-Pad1)", "", ""}, {"2", "GND", "", ""}};
+        board.parts.push_back(shunt);
+        CHECK(classify_infer_net(board, 0).role != RegionNetRole::SwitchingNode);
+    }
+
+    // 3. Single-pad unnamed buck IC with output feedback sense pin.
+    {
+        InferBoard board;
+        InferPart ic, choke, cout_cap;
+        ic.refdes = "U1";
+        ic.value = "MYSTERY_SO8";
+        ic.pad_count = 8;
+        ic.pins = {{"1", "Net-(L1-Pad1)", "", ""},
+                   {"2", "OUT_3V3", "", ""},
+                   {"3", "VIN", "", ""},
+                   {"4", "GND", "", ""}};
+        choke.refdes = "L1";
+        choke.value = "4.7uH";
+        choke.pins = {{"1", "Net-(L1-Pad1)", "", ""}, {"2", "OUT_3V3", "", ""}};
+        cout_cap.refdes = "C2";
+        cout_cap.value = "10uF";
+        cout_cap.pins = {{"1", "OUT_3V3", "", ""}, {"2", "GND", "", ""}};
+        board.parts = {ic, choke, cout_cap};
+        for (const char* name : {"Net-(L1-Pad1)", "OUT_3V3", "VIN", "GND"}) {
+            InferNet n;
+            n.name = name;
+            board.nets.push_back(n);
+        }
+        CHECK(classify_infer_net(board, 0).role == RegionNetRole::SwitchingNode);
+
+        // Explicit non-switch pin function (such as VCC_8) rejects switch-node topology.
+        board.parts[0].pins[0].pin_function = "VCC_8";
+        CHECK(classify_infer_net(board, 0).role != RegionNetRole::SwitchingNode);
+    }
+}
+
+TEST_CASE("Motor phase logic control inputs stay separate from switched phase outputs", "[placement_intent]") {
+    InferBoard board;
+    InferPart shift_reg, driver, header;
+    shift_reg.refdes = "U1";
+    shift_reg.value = "74HC595";
+    shift_reg.pad_count = 16;
+    shift_reg.pins = {{"15", "/MOTOR_A_PHASE_A", "", ""}, {"12", "/LATCH_IN", "", ""}};
+    driver.refdes = "U2";
+    driver.value = "TPL7407L";
+    driver.pad_count = 16;
+    driver.pins = {{"6", "/MOTOR_A_PHASE_A", "", ""}, {"11", "/OUT_A_PHASE_A", "", ""}};
+    header.refdes = "J3";
+    header.value = "Motor";
+    header.pad_count = 5;
+    header.pins = {{"1", "/OUT_A_PHASE_A", "", ""}};
+    board.parts = {shift_reg, driver, header};
+    for (const char* name : {"/MOTOR_A_PHASE_A", "/OUT_A_PHASE_A", "/LATCH_IN"}) {
+        InferNet n;
+        n.name = name;
+        board.nets.push_back(n);
+    }
+    const auto rep = discover_functional_regions(board);
+    REQUIRE(rep.find_net("/MOTOR_A_PHASE_A"));
+    REQUIRE(rep.find_net("/OUT_A_PHASE_A"));
+    REQUIRE(rep.find_net("/LATCH_IN"));
+    CHECK(rep.find_net("/MOTOR_A_PHASE_A")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("/OUT_A_PHASE_A")->role == RegionNetRole::SwitchingNode);
+    CHECK(rep.find_net("/LATCH_IN")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.bootstrap.empty());
+}
+
+TEST_CASE("Calibration boards recognize unnamed FAN53541 switches and motor phase control inputs",
+          "[placement_intent]") {
+    const auto root = std::filesystem::path(KR_SOURCE_DIR) / "bench/corpus/krt";
+    {
+        const auto pcb = read_kicad_pcb_file((root / "orangecrab_ext_pll.kicad_pcb").string());
+        const auto rep = discover_functional_regions(build_infer_board_from_kicad_pcb(pcb));
+        for (const char* net : {"Net-(L1-Pad1)", "Net-(L2-Pad1)", "Net-(L3-Pad1)"}) {
+            CAPTURE(net);
+            REQUIRE(rep.find_net(net));
+            CHECK(rep.find_net(net)->role == RegionNetRole::SwitchingNode);
+        }
+        CHECK(rep.bootstrap.empty());
+    }
+    {
+        const auto pcb = read_kicad_pcb_file((root / "splitflap_driver.kicad_pcb").string());
+        const auto rep = discover_functional_regions(build_infer_board_from_kicad_pcb(pcb));
+        REQUIRE(rep.find_net("/MOTOR_A_PHASE_A"));
+        REQUIRE(rep.find_net("/OUT_A_PHASE_A"));
+        REQUIRE(rep.find_net("/LATCH_IN"));
+        CHECK(rep.find_net("/MOTOR_A_PHASE_A")->role == RegionNetRole::ControlOrEnable);
+        CHECK(rep.find_net("/OUT_A_PHASE_A")->role == RegionNetRole::SwitchingNode);
+        CHECK(rep.find_net("/LATCH_IN")->role == RegionNetRole::ControlOrEnable);
+        CHECK(rep.bootstrap.empty());
+    }
+}

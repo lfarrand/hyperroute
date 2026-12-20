@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board_audit.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/placement_io.hpp"
 
 #include <algorithm>
@@ -4870,6 +4871,104 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
 
 namespace {
 
+using Points = std::vector<Vec2>;
+
+bool valid_position(Vec2 p) {
+    return std::isfinite(p.x) && std::isfinite(p.y);
+}
+
+// Return the area only for a simple loop. A crossing can cancel part of the
+// signed area. Do not treat this as a small loop.
+std::optional<double> simple_loop_area(const Points& points) {
+    double twice_area = 0;
+    const auto n = points.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto a = points[i], b = points[(i + 1) % n];
+        if (norm(b - a) == 0) return std::nullopt;
+        for (std::size_t j = i + 2; j < n; ++j) {
+            if (i == 0 && j == n - 1) continue;
+            if (segments_intersect(a, b, points[j], points[(j + 1) % n])) return std::nullopt;
+        }
+        twice_area += cross(a - points[0], b - points[0]);
+    }
+    if (twice_area == 0 || !std::isfinite(twice_area)) return std::nullopt;
+    return std::abs(twice_area) / 2e6;
+}
+
+using Footprints = std::map<std::string, const KiCadFootprint*>;
+
+const KiCadFootprint* lookup_part(const Footprints& parts, const std::string& ref) {
+    const auto it = parts.find(ref);
+    return it == parts.end() ? nullptr : it->second;
+}
+
+void measure_loop(const Footprints& parts, const HotLoopIntent& loop, PlacementMeasurement& row) {
+    // Limit both the number of segments and the complete Cartesian product.
+    // Never use a partial search to report a minimum.
+    if (loop.contacts.size() < 3 || loop.contacts.size() > 32) {
+        row.reason = "A loop needs 3 to 32 contacts";
+        return;
+    }
+    std::vector<Points> choices;
+    std::size_t count = 1;
+    for (const auto& contact : loop.contacts) {
+        const auto* part = lookup_part(parts, contact.reference);
+        Points pads;
+        if (part && !contact.net.empty()) {
+            for (const auto& pad : part->pads) {
+                if (pad.net_name != contact.net) continue;
+                if (!valid_position(pad.position_um)) {
+                    row.reason = "Invalid pad position";
+                    return;
+                }
+                pads.push_back(pad.position_um);
+            }
+        }
+        if (pads.empty()) {
+            row.reason = "Missing or ambiguous loop contact";
+            return;
+        }
+        if (pads.size() > 4096 / count) {
+            row.reason = "More than 4096 pad combinations";
+            return;
+        }
+        count *= pads.size();
+        choices.push_back(std::move(pads));
+    }
+
+    Points vertices(choices.size());
+    for (std::size_t k = 0; k < count; ++k) {
+        auto index = k;
+        for (std::size_t i = 0; i < choices.size(); ++i) {
+            vertices[i] = choices[i][index % choices[i].size()];
+            index /= choices[i].size();
+        }
+        const auto area = simple_loop_area(vertices);
+        if (area && (!row.measured || *area < *row.measured)) row.measured = area;
+    }
+    if (!row.measured) row.reason = "No simple loop with positive area";
+}
+
+// Andrew's monotone chain. Collinear sets have no interior.
+Points block_hull(Points points) {
+    std::sort(points.begin(), points.end(), [](Vec2 a, Vec2 b) {
+        return std::tie(a.x, a.y) < std::tie(b.x, b.y);
+    });
+    Points hull;
+    for (int pass = 0; pass < 2; ++pass) {
+        const auto start = hull.size();
+        for (Vec2 p : points) {
+            while (hull.size() >= start + 2 &&
+                   cross(hull.back() - hull[hull.size() - 2], p - hull.back()) <= 0)
+                hull.pop_back();
+            hull.push_back(p);
+        }
+        if (!hull.empty()) hull.pop_back();
+        std::reverse(points.begin(), points.end());
+    }
+    return hull;
+}
+
 // Use chords only for contour orientation and nesting. The original arc gives
 // the radius and the two tangents, so a smooth join has no artificial corner.
 struct OutlineEdge {
@@ -4988,166 +5087,6 @@ std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, in
         }
     }
     return loops;
-}
-
-}  // namespace
-
-InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_um) {
-    InsideCornerReport report;
-    report.min_radius_um = min_radius_um;
-    auto observe = [&](Vec2 p, double r) {
-        ++report.checked;
-        if (!report.smallest_um || r < *report.smallest_um) report.smallest_um = r;
-        if (r + 0.001 < min_radius_um) report.findings.push_back({p, r});
-    };
-
-    std::vector<OutlineEdge> edges;
-    collect_outline(pcb.root, {}, 0, edges, report.skipped);
-    for (const auto& fp : pcb.footprints) {
-        if (!fp.top_level_index || fp.top_level_index >= pcb.root.size()) continue;
-        const auto& node = pcb.root.items[fp.top_level_index];
-        collect_outline(node, fp.position_um, fp.rotation_deg, edges, report.skipped);
-        const auto pads = node.find_all("pad");
-        for (std::size_t i = 0; i < std::min(pads.size(), fp.pads.size()); ++i) {
-            const auto* drill = pads[i]->find("drill");
-            if (!drill || drill->size() < 4 || drill->atom_at(1) != "oval") continue;
-            const double w = drill->number_at(2) * 1000, h = drill->number_at(3) * 1000;
-            if (w == h || std::min(w, h) <= 0) continue;
-            const auto& pad = fp.pads[i];
-            const Vec2 axis = kicad_rotate(w > h ? Vec2{w / 2, 0} : Vec2{0, h / 2}, pad.rotation_deg);
-            observe(pad.position_um - axis, std::min(w, h) / 2);
-            observe(pad.position_um + axis, std::min(w, h) / 2);
-        }
-    }
-    const auto loops = outline_loops(edges, report.skipped);
-    for (const auto& loop : loops) {
-        const auto& pts = loop.polygon;
-        double area = 0;
-        for (std::size_t i = 0; i < pts.size(); ++i) {
-            area += cross(pts[i] - pts.front(), pts[(i + 1) % pts.size()] - pts.front());
-        }
-        if (area == 0) {
-            ++report.skipped;
-            continue;
-        }
-        ++report.contours;
-        bool positive = area > 0;
-        for (const auto& other : loops) {
-            if (&other != &loop && point_in_polygon(pts.front(), other.polygon)) positive = !positive;
-        }
-        const double side = positive ? 1 : -1;
-        const auto* prev = &loop.edges.back();
-        for (const auto& edge : loop.edges) {
-            const Vec2 u = prev->outgoing(), v = edge.incoming();
-            // Ignore rounding at tangent joins (about 0.006 degrees).
-            if (side * cross(u, v) < -1e-4 * norm(u) * norm(v)) observe(edge.a, 0);
-            if (edge.mid && side * cross(*edge.mid - edge.a, edge.b - edge.a) < 0) {
-                observe(*edge.mid, norm(v));
-            }
-            prev = &edge;
-        }
-    }
-    return report;
-}
-
-namespace {
-
-using Points = std::vector<Vec2>;
-
-bool valid_position(Vec2 p) {
-    return std::isfinite(p.x) && std::isfinite(p.y);
-}
-
-// Return the area only for a simple loop. A crossing can cancel part of the
-// signed area. Do not treat this as a small loop.
-std::optional<double> simple_loop_area(const Points& points) {
-    double twice_area = 0;
-    const auto n = points.size();
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto a = points[i], b = points[(i + 1) % n];
-        if (norm(b - a) == 0) return std::nullopt;
-        for (std::size_t j = i + 2; j < n; ++j) {
-            if (i == 0 && j == n - 1) continue;
-            if (segments_intersect(a, b, points[j], points[(j + 1) % n])) return std::nullopt;
-        }
-        twice_area += cross(a - points[0], b - points[0]);
-    }
-    if (twice_area == 0 || !std::isfinite(twice_area)) return std::nullopt;
-    return std::abs(twice_area) / 2e6;
-}
-
-using Footprints = std::map<std::string, const KiCadFootprint*>;
-
-const KiCadFootprint* lookup_part(const Footprints& parts, const std::string& ref) {
-    const auto it = parts.find(ref);
-    return it == parts.end() ? nullptr : it->second;
-}
-
-void measure_loop(const Footprints& parts, const HotLoopIntent& loop, PlacementMeasurement& row) {
-    // Limit both the number of segments and the complete Cartesian product.
-    // Never use a partial search to report a minimum.
-    if (loop.contacts.size() < 3 || loop.contacts.size() > 32) {
-        row.reason = "A loop needs 3 to 32 contacts";
-        return;
-    }
-    std::vector<Points> choices;
-    std::size_t count = 1;
-    for (const auto& contact : loop.contacts) {
-        const auto* part = lookup_part(parts, contact.reference);
-        Points pads;
-        if (part && !contact.net.empty()) {
-            for (const auto& pad : part->pads) {
-                if (pad.net_name != contact.net) continue;
-                if (!valid_position(pad.position_um)) {
-                    row.reason = "Invalid pad position";
-                    return;
-                }
-                pads.push_back(pad.position_um);
-            }
-        }
-        if (pads.empty()) {
-            row.reason = "Missing or ambiguous loop contact";
-            return;
-        }
-        if (pads.size() > 4096 / count) {
-            row.reason = "More than 4096 pad combinations";
-            return;
-        }
-        count *= pads.size();
-        choices.push_back(std::move(pads));
-    }
-
-    Points vertices(choices.size());
-    for (std::size_t k = 0; k < count; ++k) {
-        auto index = k;
-        for (std::size_t i = 0; i < choices.size(); ++i) {
-            vertices[i] = choices[i][index % choices[i].size()];
-            index /= choices[i].size();
-        }
-        const auto area = simple_loop_area(vertices);
-        if (area && (!row.measured || *area < *row.measured)) row.measured = area;
-    }
-    if (!row.measured) row.reason = "No simple loop with positive area";
-}
-
-// Andrew's monotone chain. Collinear sets have no interior.
-Points block_hull(Points points) {
-    std::sort(points.begin(), points.end(), [](Vec2 a, Vec2 b) {
-        return std::tie(a.x, a.y) < std::tie(b.x, b.y);
-    });
-    Points hull;
-    for (int pass = 0; pass < 2; ++pass) {
-        const auto start = hull.size();
-        for (Vec2 p : points) {
-            while (hull.size() >= start + 2 &&
-                   cross(hull.back() - hull[hull.size() - 2], p - hull.back()) <= 0)
-                hull.pop_back();
-            hull.push_back(p);
-        }
-        if (!hull.empty()) hull.pop_back();
-        std::reverse(points.begin(), points.end());
-    }
-    return hull;
 }
 
 }  // namespace
@@ -5272,6 +5211,73 @@ std::string format_placement_audit_json(const PlacementAudit& audit) {
     return o.str() + "]";
 }
 
+InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_um) {
+    InsideCornerReport report;
+    report.min_radius_um = min_radius_um;
+    auto observe = [&](Vec2 p, double r, std::string source_kind, std::string reference = {}) {
+        ++report.checked;
+        if (!report.smallest_um || r < *report.smallest_um) report.smallest_um = r;
+        if (r + 0.001 < min_radius_um) {
+            InsideCornerFinding f;
+            f.position_um = p;
+            f.radius_um = r;
+            f.layer = "Edge.Cuts";
+            f.source_kind = std::move(source_kind);
+            f.reference = std::move(reference);
+            f.object_id = make_outline_corner_object_id(f.source_kind, f.layer, p, r, f.reference);
+            report.findings.push_back(std::move(f));
+        }
+    };
+
+    std::vector<OutlineEdge> edges;
+    collect_outline(pcb.root, {}, 0, edges, report.skipped);
+    for (const auto& fp : pcb.footprints) {
+        if (!fp.top_level_index || fp.top_level_index >= pcb.root.size()) continue;
+        const auto& node = pcb.root.items[fp.top_level_index];
+        collect_outline(node, fp.position_um, fp.rotation_deg, edges, report.skipped);
+        const auto pads = node.find_all("pad");
+        for (std::size_t i = 0; i < std::min(pads.size(), fp.pads.size()); ++i) {
+            const auto* drill = pads[i]->find("drill");
+            if (!drill || drill->size() < 4 || drill->atom_at(1) != "oval") continue;
+            const double w = drill->number_at(2) * 1000, h = drill->number_at(3) * 1000;
+            if (w == h || std::min(w, h) <= 0) continue;
+            const auto& pad = fp.pads[i];
+            const Vec2 axis = kicad_rotate(w > h ? Vec2{w / 2, 0} : Vec2{0, h / 2}, pad.rotation_deg);
+            const std::string ref_pad = fp.reference + ":" + pad.pad_number;
+            observe(pad.position_um - axis, std::min(w, h) / 2, "oval_slot", ref_pad);
+            observe(pad.position_um + axis, std::min(w, h) / 2, "oval_slot", ref_pad);
+        }
+    }
+    const auto loops = outline_loops(edges, report.skipped);
+    for (const auto& loop : loops) {
+        const auto& pts = loop.polygon;
+        double area = 0;
+        for (std::size_t i = 0; i < pts.size(); ++i) {
+            area += cross(pts[i] - pts.front(), pts[(i + 1) % pts.size()] - pts.front());
+        }
+        if (area == 0) {
+            ++report.skipped;
+            continue;
+        }
+        ++report.contours;
+        bool positive = area > 0;
+        for (const auto& other : loops) {
+            if (&other != &loop && point_in_polygon(pts.front(), other.polygon)) positive = !positive;
+        }
+        const double side = positive ? 1 : -1;
+        const auto* prev = &loop.edges.back();
+        for (const auto& edge : loop.edges) {
+            const Vec2 u = prev->outgoing(), v = edge.incoming();
+            // Ignore rounding at tangent joins (about 0.006 degrees).
+            if (side * cross(u, v) < -1e-4 * norm(u) * norm(v)) observe(edge.a, 0, "outline_corner");
+            if (edge.mid && side * cross(*edge.mid - edge.a, edge.b - edge.a) < 0) {
+                observe(*edge.mid, norm(v), "outline_arc");
+            }
+            prev = &edge;
+        }
+    }
+    return report;
+}
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
                              const KiCadDesignRules* rules,
@@ -5281,15 +5287,38 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.read_only = true;
     report.stackup_impedances = solve_stackup_impedances(pcb.stackup, options.impedance_request);
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
+    {
+        const TwoLayerReturnPathMetrics tlrp = audit_two_layer_return_path(pcb, options.si.reference_nets);
+        if (tlrp.applicable) {
+            report.si.two_layer_return_path = tlrp;
+        }
+    }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
-    report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
+    report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
+    report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
+    report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
+    report.finding_witnesses =
+        build_finding_witness_bundle(pcb, report, nullptr, nullptr, options.witness_options);
     return report;
+}
+
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb) {
+    ZoneComparisonOptions opt;
+    opt.check_filled_parity = true;
+    return compare_pcb_zones(before_pcb, after_pcb, opt);
+}
+
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb,
+                                                  const ZoneComparisonOptions& options) {
+    return compare_pcb_zones(before_pcb, after_pcb, options);
 }
 
 namespace {
@@ -5377,7 +5406,11 @@ std::string format_inside_corners_json(const InsideCornerReport& report) {
         if (i) o << ",";
         o << "{\"position_mm\":[" << json_num(f.position_um.x / 1000, 6) << ","
           << json_num(f.position_um.y / 1000, 6) << "],\"radius_mm\":"
-          << json_num(f.radius_um / 1000, 6) << "}";
+          << json_num(f.radius_um / 1000, 6)
+          << ",\"object_id\":" << json_escape(f.object_id)
+          << ",\"layer\":" << json_escape(f.layer)
+          << ",\"source_kind\":" << json_escape(f.source_kind)
+          << ",\"units\":\"mm\"}";
     }
     o << "]}";
     return o.str();
@@ -5510,7 +5543,32 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"reason\":" << json_escape(r.reason)
           << "}" << (i + 1 < report.si.return_via_findings.size() ? "," : "") << "\n";
     }
-    o << "    ]\n";
+    o << "    ]";
+    if (report.si.two_layer_return_path.has_value()) {
+        const auto& tl = *report.si.two_layer_return_path;
+        o << ",\n    \"two_layer_return_path\": {"
+          << "\"applicable\": " << (tl.applicable ? "true" : "false") << ", "
+          << "\"bottom_layer_signal_length_mm\": " << json_num(tl.bottom_layer_signal_length_mm, 4) << ", "
+          << "\"total_signal_length_mm\": " << json_num(tl.total_signal_length_mm, 4) << ", "
+          << "\"bottom_signal_ratio\": " << json_num(tl.bottom_signal_ratio, 4) << ", "
+          << "\"bottom_signal_segment_count\": " << tl.bottom_signal_segment_count << ", "
+          << "\"connector_radius_mm\": " << json_num(tl.connector_radius_mm, 3) << ", "
+          << "\"total_connectors\": " << tl.total_connectors << ", "
+          << "\"connectors_with_stitching\": " << tl.connectors_with_stitching << ", "
+          << "\"connectors_missing_stitching\": " << tl.connectors_missing_stitching << ", "
+          << "\"connectors\": [";
+        for (std::size_t ci = 0; ci < tl.connectors.size(); ++ci) {
+            const auto& cm = tl.connectors[ci];
+            if (ci) o << ", ";
+            o << "{\"ref\": " << json_escape(cm.ref)
+              << ", \"stitching_vias_within_radius\": " << cm.stitching_vias_within_radius
+              << ", \"nearest_stitch_via_mm\": " << json_opt_num(cm.nearest_stitch_via_mm, 1.0, 4)
+              << ", \"meets_minimum\": " << (cm.meets_minimum ? "true" : "false") << "}";
+        }
+        o << "]}\n";
+    } else {
+        o << "\n";
+    }
     o << "  },\n";
 
     // Hygiene audit.
@@ -5566,11 +5624,16 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
-    o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
     if (!report.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(report.placement_intent) << ",\n";
+    o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
+    o << "  \"fab_profile\": " << format_fab_profile_audit_json(report.fab_profile) << ",\n";
+    o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+
+    if (!report.zone_signature.zones.empty())
+        o << "  \"zone_signature\": " << report.zone_signature.to_json() << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";

@@ -1,0 +1,60 @@
+{
+  "Header": {
+    "GenerationSoftware": {
+      "Vendor": "HyperRoute",
+      "Application": "cross_format_fixture",
+      "Version": "1.0"
+    },
+    "CreationDate": "2026-12-20T00:00:00+00:00"
+  },
+  "GeneralSpecs": {
+    "ProjectId": {
+      "Name": "hr_crossfmt_4l",
+      "GUID": "60000000-0000-4000-8000-000000000001",
+      "Revision": "1"
+    },
+    "Size": {
+      "X": 24.0,
+      "Y": 16.0
+    },
+    "LayerNumber": 4,
+    "BoardThickness": 1.6
+  },
+  "FilesAttributes": [
+    {
+      "Path": "hr_crossfmt_4l-F_Cu.gtl",
+      "FileFunction": "Copper,L1,Top",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "hr_crossfmt_4l-In1_Cu.g1",
+      "FileFunction": "Copper,L2,Inr",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "hr_crossfmt_4l-In2_Cu.g2",
+      "FileFunction": "Copper,L3,Inr",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "hr_crossfmt_4l-B_Cu.gbl",
+      "FileFunction": "Copper,L4,Bot",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "hr_crossfmt_4l-Edge_Cuts.gm1",
+      "FileFunction": "Profile",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "hr_crossfmt_4l-PTH.drl",
+      "FileFunction": "Plated,1,4,PTH",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "hr_crossfmt_4l-Blind_1_2.drl",
+      "FileFunction": "Plated,1,2,Blind",
+      "FilePolarity": "Positive"
+    }
+  ]
+}
