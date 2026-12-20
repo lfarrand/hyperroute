@@ -22,6 +22,7 @@
 
 #include "kr/board.hpp"
 #include "kr/geometry.hpp"
+#include "kr/operating_power.hpp"
 #include "kr/kicad_pcb.hpp"
 
 namespace kr {
@@ -109,6 +110,7 @@ struct PlacementPart {
     std::string sheetfile;
     std::string sheet_path;                 // schematic sheet path from (path "...")
     std::map<std::string, std::string> fields;
+    FootprintPower operating_power;
 
     // KiCad (group ...) memberships containing this footprint's UUID
     std::vector<std::string> group_ids;
@@ -117,6 +119,8 @@ struct PlacementPart {
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
+
+    Box local_body_um;  // Fabrication outline in footprint coordinates (KiCad Y-down).
 
     const PlacementCourtyard& active_courtyard() const {
         return side == PlacementSide::Front ? front_courtyard : back_courtyard;

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Offline checks for the item 146 mutation runner."""
+"""Unit tests for the mutation reporter and code quality workflow config."""
 
 import contextlib
 import io
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mutation
 
 
-class MutationTest(unittest.TestCase):
-    def test_only_an_assertion_can_kill_a_mutant(self):
+class MutationRunnerTest(unittest.TestCase):
+    def test_outcome_requires_assertion_failure(self):
         xml = ('<Catch2TestRun><TestCase name="check"><Section name="scalar">'
                '<Expression success="false"/></Section></TestCase>'
                '<OverallResults successes="0" failures="1" skips="0"/></Catch2TestRun>')
@@ -42,11 +43,17 @@ class MutationTest(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.source = Path(work.name)
         (self.source / "src").mkdir()
-        self.originals = {}
+        grouped = {}
         for name, old, *_ in mutation.MUTATIONS:
+            snippets = grouped.setdefault(name, [])
+            if old not in snippets:
+                snippets.append(old)
+        self.originals = {}
+        for name, snippets in grouped.items():
             path = self.source / "src" / name
-            path.write_text(old, encoding="utf-8")
-            self.originals[path] = old
+            text = "\n".join(snippets)
+            path.write_text(text, encoding="utf-8")
+            self.originals[path] = text
 
     def changed(self):
         return [p.name for p, text in self.originals.items() if p.read_text(encoding="utf-8") != text]
@@ -64,10 +71,13 @@ class MutationTest(unittest.TestCase):
 
         log = io.StringIO()
         with patch.object(mutation, "check", check), contextlib.redirect_stdout(log):
-            self.assertEqual(mutation.measure(self.source, self.source), 3)
-        self.assertEqual(changes, [["geometry.cpp"], ["verify.cpp"], ["verify.cpp"],
-                                   ["exact_copper_simd.cpp"]])
-        self.assertIn("Detected 1/4 faults. Survived: 3. Not tested: 2.", log.getvalue())
+            self.assertEqual(mutation.measure(self.source, self.source), 4)
+        self.assertEqual(changes, [
+            ["geometry.cpp"], ["geometry.cpp"], ["geometry.cpp"],
+            ["verify.cpp"], ["verify.cpp"], ["verify.cpp"],
+            ["exact_copper_simd.cpp"],
+        ])
+        self.assertIn("Detected 3/7 faults. Survived: 4. Not tested: 2.", log.getvalue())
         self.assertEqual(self.changed(), [])
 
     @patch.object(mutation, "check", return_value=("passed", {"scalar"}))
@@ -111,6 +121,22 @@ class QualityWorkflowTest(unittest.TestCase):
         self.assertIn("upload: never", text)
         self.assertIn("-D_GLIBCXX_ASSERTIONS", text)
         self.assertIn("tests/mutation.py", text)
+
+    def test_clang_tidy_header_filter_excludes_fetched_catch2_headers(self):
+        config = (Path(__file__).resolve().parents[2] / ".clang-tidy").read_text(encoding="utf-8")
+        match = re.search(r"HeaderFilterRegex:\s*'([^']+)'", config)
+        self.assertIsNotNone(match)
+        pattern = re.compile(match.group(1))
+        for header in (
+            "/repo/include/kr/router.hpp",
+            "/repo/src/exact_copper_simd.hpp",
+            "/repo/tests/route_checks.hpp",
+        ):
+            with self.subTest(header=header):
+                self.assertIsNotNone(pattern.search(header))
+        self.assertIsNone(
+            pattern.search("/repo/build/_deps/catch2-src/src/catch2/catch_tostring.hpp")
+        )
 
 
 if __name__ == "__main__":

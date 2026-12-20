@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Measure a fixed sample of faults with HyperRoute's own Catch2 tests."""
+"""Measure a fixed sample of faults with HyperRoute Catch2 tests."""
 
 from pathlib import Path
 import shutil
@@ -10,13 +10,23 @@ import xml.etree.ElementTree as ET
 
 VIA = "Via scans include the squared distance limit"
 MARGIN = "routed copper keeps the routed margin from routed copper, the full margin from pads"
+ZERO_GAP = "verifier rejects touching copper even at zero clearance"
+SEG_INTERSECT = "segments_intersect agrees in all eight orders and rejects disjoint boxes"
 VIA_PREFIX = "qy0 - ay) : 0);\n            box_d2 = gx * gx + gy * gy;\n            "
 # File in src, unique expression, replacement, Catch2 case, required CPU section.
 MUTATIONS = (
     ("geometry.cpp", "return norm(p - (a + ab * t));",
      "return norm(p - (a - ab * t));", "point and segment distances", None),
-    ("verify.cpp", "d < need - tol || d <= kZeroGap", "d > need - tol || d <= kZeroGap", MARGIN, None),
-    ("verify.cpp", "d < need - tol || d <= kZeroGap", "d < need || d <= kZeroGap", MARGIN, None),
+    ("geometry.cpp", "if (o1 != o2 && o3 != o4) return true;",
+     "if (o1 != o2 || o3 != o4) return true;", SEG_INTERSECT, None),
+    ("geometry.cpp", "if (p.x < x) inside = !inside;",
+     "if (p.x < x) inside = true;", "polygon containment", None),
+    ("verify.cpp", "d < need - tol || d <= kZeroGap",
+     "d > need - tol || d <= kZeroGap", MARGIN, None),
+    ("verify.cpp", "d < need - tol || d <= kZeroGap",
+     "d < need || d <= kZeroGap", MARGIN, None),
+    ("verify.cpp", "d < need - tol || d <= kZeroGap",
+     "d < need - tol", ZERO_GAP, None),
     ("exact_copper_simd.cpp", VIA_PREFIX + "if (box_d2 > q.hi_box_d2)",
      VIA_PREFIX + "if (box_d2 >= q.hi_box_d2)", VIA, "scalar"),
     ("exact_copper_simd_avx2.cpp", "_mm256_cmpgt_epi32(d2, _mm256_set1_epi32(q.hi_box_d2_32))",

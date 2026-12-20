@@ -1,0 +1,11 @@
+M48
+;#@! TF.FileFunction,NonPlated,1,4,NPTH
+;#@! TF.SameCoordinates,REG1
+INCH,TZ,00.0000
+T01C0.0400
+%
+G90
+G05
+T01
+X12000Y6000
+M30

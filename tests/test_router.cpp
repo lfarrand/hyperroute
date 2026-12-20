@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -262,6 +263,8 @@ TEST_CASE("router: output does not depend on the thread count", "[router]") {
         }
     s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
     Board b = read_dsn(make_dsn(s));
+    // Clear import facts: this legacy synthetic fixture reuses A0-1 and B11-1 in LONG.
+    b.input.reset();
     auto run = [&](int threads, int batch) {
         RouterOptions o = opts();
         o.threads = threads;
@@ -411,16 +414,21 @@ TEST_CASE("router: degenerate boards", "[router]") {
     CHECK(has_note(r, "no copper layers"));
 
     Board nopads = read_dsn("(pcb x (structure (layer a)))");
+    CHECK_THROWS_WITH(route_board(nopads, opts()), Catch::Matchers::ContainsSubstring("preflight.outline"));
+    // Clear import facts to test the synthetic empty-net fallback in GridRouter.
+    nopads.input.reset();
     RouteResult r2 = route_board(nopads, opts());
     CHECK(has_note(r2, "nothing to route"));
 
-    // no outline: area comes from the pads
+    // no outline: imported DSN refuses routing; a synthetic board derives area from pads
     Board b = read_dsn(
         "(pcb x (structure (layer F.Cu) (layer B.Cu) (via V) (rule (width 200) (clearance 200)))"
         " (placement (component I (place A 0 0) (place B 5000 0)))"
         " (library (image I (pin P 1 0 0)) (padstack P (shape (circle signal 1000)))"
         "   (padstack V (shape (circle F.Cu 500)) (shape (circle B.Cu 500))))"
         " (network (net N (pins A-1 B-1))))");
+    CHECK_THROWS_WITH(route_board(b, opts()), Catch::Matchers::ContainsSubstring("preflight.outline"));
+    b.input.reset();
     RouteResult r3 = route_board(b, opts());
     CHECK(r3.nets[0].complete());
     CHECK(verify_routes(b, r3, opts()).empty());
@@ -592,6 +600,11 @@ TEST_CASE("verifier rejects touching copper even at zero clearance", "[verify]")
     r.nets[0].wires.push_back({0, 250, {{6000, 3000}, {6000, 7000}}});
     r.nets[1].wires.push_back({0, 250, {{5000, 6000}, {7000, 6000}}});
     CHECK(has(r));  // crossing tracks of different nets
+    {
+        RouterOptions zero_margin = o;
+        zero_margin.clearance_margin_um = 0;
+        CHECK_FALSE(verify_routes(b, r, zero_margin).empty());  // Touching copper still fails at zero margin.
+    }
     r.nets[1].wires.clear();
     CHECK_FALSE(has(r));
     r.nets[0].wires.push_back({0, 250, {{8000, 8500}, {12000, 8500}}});

@@ -5,4 +5,4 @@ Checks: >
   bugprone-integer-division,
   bugprone-sizeof-expression,
   performance-for-range-copy
-HeaderFilterRegex: '(^|/)(include/kr|src|tests)/'
+HeaderFilterRegex: '(^|/)(include/kr/|src/[^/]+\.hpp$|tests/[^/]+\.hpp$)'
