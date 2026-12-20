@@ -28,6 +28,62 @@
 namespace kr {
 
 struct InitialSessionStats;
+struct MisConflictGraph;
+struct GpuAdvisory;
+
+// Hardware capability descriptor for one discovered GPU adapter (plan item 83, Phase 2).
+struct GpuAdapterInfo {
+    int ordinal = -1;                  // backend device ordinal (never assumed to be 0)
+    std::string name;                  // device product name (e.g. "AMD Radeon RX 9070 XT")
+    std::string arch;                  // gcnArchName / ISA target (e.g. "gfx1201")
+    int compute_units = 0;             // multiProcessorCount
+    std::uint64_t vram_bytes = 0;      // totalGlobalMem (dedicated VRAM for discrete adapters)
+    bool integrated = false;           // true for APU / iGPU
+    int pci_bus_id = -1;               // PCIe bus ID (>= 0 when present)
+    int pci_device_id = -1;            // PCIe device ID (>= 0 when present)
+    bool supports_int64_atomics = true;
+    bool operator==(const GpuAdapterInfo&) const = default;
+};
+
+// Capability-based adapter selection outcome recorded in report telemetry (plan item 83, Phase 2).
+struct GpuAdapterSelection {
+    bool gpu_selected = false;
+    bool cpu_fallback = true;
+    int ordinal = -1;
+    std::string name;
+    std::string arch;
+    int compute_units = 0;
+    std::uint64_t vram_bytes = 0;
+    bool integrated = false;
+    std::string selection_reason = "cpu_fallback:not_probed";
+    int adapters_probed = 0;
+    bool operator==(const GpuAdapterSelection&) const = default;
+};
+
+// Aggregate telemetry for the opt-in --gpu-mis negotiation advisory hook (plan item 83, Phase 2).
+struct GpuMisNegotiateStats {
+    bool enabled = false;
+    bool hip_compiled = false;
+    bool hip_dispatched = false;
+    int hip_chunks_dispatched = 0;
+    int min_candidates_threshold = 2048;
+    int waves_evaluated = 0;
+    int waves_below_threshold = 0;
+    long long candidates_evaluated = 0;
+    long long edges_evaluated = 0;
+    long long chunks_planned = 0;
+    int max_chunk_candidates_observed = 0;
+    int max_chunk_edges_observed = 0;
+    int max_chunk_estimated_ms = 0;
+    bool tdr_guard_satisfied = true;
+    long long selected_candidates = 0;
+    long long kept_previous_routes = 0;
+    long long sanitized_non_finite_scores = 0;
+    long long advisory_conflicts_rejected = 0;
+    long long advisory_invalid_indices_rejected = 0;
+    int advisory_fallbacks = 0;
+    GpuAdapterSelection selected_device;
+};
 class LiveViewServer;
 
 // Progress report, delivered through RouterOptions::progress.
@@ -413,6 +469,19 @@ struct RouterOptions {
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
     EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
+    // Plan item 83 (Step GPU1, Phase 2): opt-in CPU-authoritative bulk GPU MIS and
+    // fixed-point candidate scoring hook inside --wide-batch negotiation waves.
+    // Off by default so default routing stays 100% byte-identical ([golden]).
+    bool gpu_mis_advisory = false;
+    // Tests only (no command-line option): minimum candidates per wave to activate
+    // the bulk MIS hook (default kGpuMisMinBatchGate = 2048).
+    int gpu_mis_min_candidates = 2048;
+    // Tests only (no command-line option): optional advisory injector for testing
+    // adversarial or permuted GPU scores and proposed independent sets.
+    std::function<void(const MisConflictGraph&, GpuAdvisory&)> gpu_mis_advisory_hook;
+    // Tests only (no command-line option): optional injected adapter list to test
+    // multi-adapter capability selection during live negotiation.
+    const std::vector<GpuAdapterInfo>* gpu_mis_adapters_override = nullptr;
 };
 
 struct RoutedWire {
@@ -1058,6 +1127,8 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    // Plan item 83 (Step GPU1, Phase 2): opt-in --gpu-mis negotiation telemetry.
+    GpuMisNegotiateStats gpu_mis;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`

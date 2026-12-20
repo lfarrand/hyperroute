@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Step GPU1 (plan item 83, Phase 1): CPU-authoritative / GPU-advisory bulk
-// conflict-graph Maximum Independent Set (MIS) corridor/track assignment and
-// deterministic fixed-point candidate scoring.
+// Step GPU1 (plan item 83, Phase 1 & Phase 2): CPU-authoritative / GPU-advisory
+// bulk conflict-graph Maximum Independent Set (MIS) corridor/track assignment,
+// capability-based discrete gfx1201 adapter selection, optional HIP dispatch,
+// and deterministic fixed-point candidate scoring.
 //
 // Architectural contract (strictly obeying closed plan item 19's ban on
 // fine-grid GPU maze search):
@@ -140,6 +141,38 @@ struct MisOptions {
     bool use_chunked_dispatch = true;
 };
 
+// Capability selector policy for choosing a discrete GPU adapter without ever
+// assuming HIP device ordinal 0 (plan item 83, Phase 2).
+struct AdapterSelectorOptions {
+    std::string preferred_arch = "gfx1201";
+    int min_compute_units = 8;
+    std::uint64_t min_vram_bytes = 1ULL << 30;  // 1 GiB minimum dedicated VRAM
+    bool require_discrete = true;
+};
+
+// Returns true when built with -DKR_ENABLE_GPU_MIS_HIP=ON.
+bool gpu_mis_hip_compiled();
+
+// Enumerate discovered GPU adapters via HIP (empty on CPU-only builds).
+std::vector<GpuAdapterInfo> probe_gpu_mis_adapters();
+
+// Deterministically select the highest-capability discrete adapter from
+// `adapters`, preferring `opt.preferred_arch` (e.g. gfx1201), discrete PCIe
+// devices over integrated GPUs, higher compute units, and larger VRAM. Never
+// assumes ordinal 0 and returns CPU fallback when no adapter qualifies.
+GpuAdapterSelection select_gpu_mis_adapter(const std::vector<GpuAdapterInfo>& adapters,
+                                           const AdapterSelectorOptions& opt = {});
+
+// Outcome of running optional HIP advisory scoring/MIS dispatch (or CPU fallback).
+struct GpuBackendDispatchResult {
+    GpuAdapterSelection device;
+    bool hip_compiled = false;
+    bool hip_dispatched = false;
+    int hip_chunks_dispatched = 0;
+    std::string fallback_reason;
+    GpuAdvisory advisory;
+};
+
 // Deterministic telemetry report for bulk MIS selection and exact commit.
 struct GpuMisReport {
     int candidate_count = 0;
@@ -163,6 +196,9 @@ struct GpuMisReport {
     int clearance_rejected_count = 0;
     int final_violations = 0;
     std::uint64_t selection_hash = 0;
+    bool hip_dispatched = false;
+    int hip_chunks_dispatched = 0;
+    GpuAdapterSelection selected_device;
 
     std::string to_json() const;
 };
@@ -193,6 +229,29 @@ bool verify_mis_maximal(const MisConflictGraph& graph, const std::vector<int>& s
 MisResult select_conflict_mis(const MisConflictGraph& graph,
                               const std::vector<std::int64_t>& cpu_baseline_scores,
                               const GpuAdvisory& advisory = {}, const MisOptions& opt = {});
+
+// Run capability-based adapter selection and optional HIP advisory scoring/MIS
+// dispatch in WDDM-TDR-bounded chunks, falling back cleanly to CPU when HIP is
+// absent, no discrete adapter qualifies, or a TDR guard triggers.
+GpuBackendDispatchResult dispatch_gpu_mis_advisory(
+    const MisConflictGraph& graph,
+    const std::vector<CandidateMetrics>& metrics,
+    const FixedPointWeights& weights = {},
+    const MisOptions& opt = {},
+    const AdapterSelectorOptions& adapter_opt = {},
+    const std::vector<GpuAdapterInfo>* injected_adapters = nullptr);
+
+// Convenience end-to-end entry point: compute CPU fixed-point baseline scores,
+// dispatch optional HIP advisory scoring/MIS on the capability-selected discrete
+// adapter, and run CPU-authoritative select_conflict_mis() with device metadata
+// recorded in `MisResult::report.selected_device`.
+MisResult select_conflict_mis_with_backend(
+    const MisConflictGraph& graph,
+    const std::vector<CandidateMetrics>& metrics,
+    const FixedPointWeights& weights = {},
+    const MisOptions& opt = {},
+    const AdapterSelectorOptions& adapter_opt = {},
+    const std::vector<GpuAdapterInfo>* injected_adapters = nullptr);
 
 // Candidate route payload for exact continuous clearance commit gating.
 struct MisCandidateRoute {

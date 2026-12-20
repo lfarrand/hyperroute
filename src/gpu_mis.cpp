@@ -19,6 +19,9 @@
 #include "kr/geometry.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
+#ifdef KR_ENABLE_GPU_MIS_HIP
+#include "gpu_mis_hip.hpp"
+#endif
 
 namespace kr {
 namespace {
@@ -1002,7 +1005,201 @@ struct ScopedThreadPool {
     }
 };
 
+std::string escape_json_str(const std::string& raw) {
+    std::string out;
+    out.reserve(raw.size() + 2);
+    out.push_back('"');
+    for (unsigned char ch : raw) {
+        switch (ch) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (ch < 0x20) {
+                    static constexpr char kHex[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out.push_back(kHex[(ch >> 4) & 0x0f]);
+                    out.push_back(kHex[ch & 0x0f]);
+                } else {
+                    out.push_back(static_cast<char>(ch));
+                }
+                break;
+        }
+    }
+    out.push_back('"');
+    return out;
+}
+
+bool arch_matches_prefix(const std::string& arch, const std::string& preferred) {
+    if (preferred.empty()) return false;
+    if (arch.size() < preferred.size()) return false;
+    if (arch.compare(0, preferred.size(), preferred) != 0) return false;
+    if (arch.size() == preferred.size()) return true;
+    const char next = arch[preferred.size()];
+    return next == ':' || next == '-' || next == '_' || next == ' ';
+}
+
 }  // namespace
+
+bool gpu_mis_hip_compiled() {
+#ifdef KR_ENABLE_GPU_MIS_HIP
+    return true;
+#else
+    return false;
+#endif
+}
+
+std::vector<GpuAdapterInfo> probe_gpu_mis_adapters() {
+#ifdef KR_ENABLE_GPU_MIS_HIP
+    return detail::gpu_mis_hip_probe_adapters();
+#else
+    return {};
+#endif
+}
+
+GpuAdapterSelection select_gpu_mis_adapter(const std::vector<GpuAdapterInfo>& adapters,
+                                           const AdapterSelectorOptions& opt) {
+    GpuAdapterSelection sel;
+    sel.adapters_probed = static_cast<int>(adapters.size());
+    if (adapters.empty()) {
+        sel.selection_reason = "cpu_fallback:no_adapters";
+        return sel;
+    }
+
+    bool saw_valid_adapter = false;
+    bool saw_discrete_adapter = false;
+    const GpuAdapterInfo* best = nullptr;
+
+    auto better_adapter = [&](const GpuAdapterInfo& a, const GpuAdapterInfo& b) -> bool {
+        const bool a_pref = arch_matches_prefix(a.arch, opt.preferred_arch);
+        const bool b_pref = arch_matches_prefix(b.arch, opt.preferred_arch);
+        if (a_pref != b_pref) return a_pref;
+        if (a.integrated != b.integrated) return !a.integrated;
+        if (a.compute_units != b.compute_units) return a.compute_units > b.compute_units;
+        if (a.vram_bytes != b.vram_bytes) return a.vram_bytes > b.vram_bytes;
+        const bool a_pcie = a.pci_bus_id >= 0;
+        const bool b_pcie = b.pci_bus_id >= 0;
+        if (a_pcie != b_pcie) return a_pcie;
+        return a.ordinal < b.ordinal;
+    };
+
+    for (const GpuAdapterInfo& ad : adapters) {
+        if (ad.ordinal < 0) continue;
+        saw_valid_adapter = true;
+        if (!ad.integrated) saw_discrete_adapter = true;
+        if (opt.require_discrete && ad.integrated) continue;
+        if (!ad.supports_int64_atomics) continue;
+        if (ad.compute_units < std::max(1, opt.min_compute_units)) continue;
+        if (ad.vram_bytes < opt.min_vram_bytes) continue;
+        if (!best || better_adapter(ad, *best)) {
+            best = &ad;
+        }
+    }
+
+    if (!best) {
+        if (!saw_valid_adapter) {
+            sel.selection_reason = "cpu_fallback:no_valid_adapter";
+        } else if (opt.require_discrete && !saw_discrete_adapter) {
+            sel.selection_reason = "cpu_fallback:no_discrete_adapter";
+        } else {
+            sel.selection_reason = "cpu_fallback:below_capability_threshold";
+        }
+        return sel;
+    }
+
+    sel.gpu_selected = true;
+    sel.cpu_fallback = false;
+    sel.ordinal = best->ordinal;
+    sel.name = best->name;
+    sel.arch = best->arch;
+    sel.compute_units = best->compute_units;
+    sel.vram_bytes = best->vram_bytes;
+    sel.integrated = best->integrated;
+    const bool pref = arch_matches_prefix(best->arch, opt.preferred_arch);
+    if (!best->integrated && pref) {
+        sel.selection_reason = "discrete_preferred_arch";
+    } else if (!best->integrated) {
+        sel.selection_reason = "discrete_capability_rank";
+    } else if (pref) {
+        sel.selection_reason = "integrated_preferred_arch";
+    } else {
+        sel.selection_reason = "integrated_capability_rank";
+    }
+    return sel;
+}
+
+GpuBackendDispatchResult dispatch_gpu_mis_advisory(
+    const MisConflictGraph& graph,
+    const std::vector<CandidateMetrics>& metrics,
+    const FixedPointWeights& weights,
+    const MisOptions& opt,
+    const AdapterSelectorOptions& adapter_opt,
+    const std::vector<GpuAdapterInfo>* injected_adapters) {
+    GpuBackendDispatchResult out;
+    out.hip_compiled = gpu_mis_hip_compiled();
+    const std::vector<GpuAdapterInfo> probed =
+        injected_adapters ? *injected_adapters : probe_gpu_mis_adapters();
+    out.device = select_gpu_mis_adapter(probed, adapter_opt);
+
+    if (!out.device.gpu_selected) {
+        out.fallback_reason = out.device.selection_reason;
+        return out;
+    }
+    if (!out.hip_compiled) {
+        out.fallback_reason = "cpu_fallback:hip_not_compiled";
+        return out;
+    }
+    if (injected_adapters != nullptr) {
+        // Injected virtual adapter lists exercise selector telemetry without issuing
+        // live HIP calls against arbitrary synthetic ordinals.
+        out.fallback_reason = "cpu_fallback:injected_adapters";
+        return out;
+    }
+#ifdef KR_ENABLE_GPU_MIS_HIP
+    const std::vector<DispatchChunk> chunks =
+        opt.use_chunked_dispatch ? plan_tdr_chunks(graph, opt.chunking) : std::vector<DispatchChunk>{};
+    const int tdr_ms = clamp_tdr_limit_ms(opt.chunking.tdr_limit_ms);
+    std::string hip_err;
+    if (detail::gpu_mis_hip_score_and_propose(out.device.ordinal, graph, metrics, weights, chunks,
+                                              tdr_ms, out.advisory, out.hip_chunks_dispatched,
+                                              hip_err)) {
+        out.hip_dispatched = true;
+        return out;
+    }
+    out.advisory.fixed_scores.clear();
+    out.advisory.proposed_mis.clear();
+    out.fallback_reason = hip_err.empty() ? "cpu_fallback:hip_dispatch_failed"
+                                          : ("cpu_fallback:" + hip_err);
+#else
+    (void)graph;
+    (void)metrics;
+    (void)weights;
+    (void)opt;
+    out.fallback_reason = "cpu_fallback:hip_not_compiled";
+#endif
+    return out;
+}
+
+MisResult select_conflict_mis_with_backend(
+    const MisConflictGraph& graph,
+    const std::vector<CandidateMetrics>& metrics,
+    const FixedPointWeights& weights,
+    const MisOptions& opt,
+    const AdapterSelectorOptions& adapter_opt,
+    const std::vector<GpuAdapterInfo>* injected_adapters) {
+    const std::vector<std::int64_t> baseline = score_candidates_fixed_point(metrics, weights);
+    const GpuBackendDispatchResult dispatch =
+        dispatch_gpu_mis_advisory(graph, metrics, weights, opt, adapter_opt, injected_adapters);
+    MisResult res = select_conflict_mis(graph, baseline, dispatch.advisory, opt);
+    res.report.selected_device = dispatch.device;
+    res.report.hip_dispatched = dispatch.hip_dispatched;
+    res.report.hip_chunks_dispatched = dispatch.hip_chunks_dispatched;
+    return res;
+}
 
 std::int64_t score_candidate_fixed_point(const CandidateMetrics& m, const FixedPointWeights& w) {
     std::int64_t acc = 0;
@@ -1108,6 +1305,19 @@ std::string GpuMisReport::to_json() const {
     os << "\"committed_count\":" << committed_count << ",";
     os << "\"clearance_rejected_count\":" << clearance_rejected_count << ",";
     os << "\"final_violations\":" << final_violations << ",";
+    os << "\"hip_dispatched\":" << hip_dispatched << ",";
+    os << "\"hip_chunks_dispatched\":" << hip_chunks_dispatched << ",";
+    os << "\"selected_device\":{";
+    os << "\"gpu_selected\":" << selected_device.gpu_selected << ",";
+    os << "\"cpu_fallback\":" << selected_device.cpu_fallback << ",";
+    os << "\"ordinal\":" << selected_device.ordinal << ",";
+    os << "\"name\":" << escape_json_str(selected_device.name) << ",";
+    os << "\"arch\":" << escape_json_str(selected_device.arch) << ",";
+    os << "\"compute_units\":" << selected_device.compute_units << ",";
+    os << "\"vram_bytes\":" << selected_device.vram_bytes << ",";
+    os << "\"integrated\":" << selected_device.integrated << ",";
+    os << "\"selection_reason\":" << escape_json_str(selected_device.selection_reason) << ",";
+    os << "\"adapters_probed\":" << selected_device.adapters_probed << "},";
     os << "\"selection_hash\":\"0x" << std::hex << std::setw(16) << std::setfill('0')
        << selection_hash << std::dec << "\"";
     os << "}";
