@@ -1895,6 +1895,42 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+def _provenance_prefix_forms(raw):
+    """Return slash-normalized prefix candidates (without trailing slash) for `raw`."""
+    s = str(raw)
+    if not s:
+        return ()
+    forms = []
+    lit = s.replace("\\", "/").rstrip("/")
+    if lit:
+        forms.append(lit)
+    has_win_drive = len(s) >= 2 and s[0].isalpha() and s[1] == ":"
+    if not (os.name != "nt" and has_win_drive):
+        resolved = os.path.abspath(s).replace("\\", "/").rstrip("/")
+        if resolved and resolved not in forms:
+            forms.append(resolved)
+    return tuple(forms)
+
+
+def _match_provenance_prefix(text, prefix):
+    """Return the remaining suffix if slash-normalized `text` matches `prefix` on a path boundary."""
+    if not prefix:
+        return None
+    if text.startswith(prefix):
+        rest = text[len(prefix):]
+    elif (len(text) >= 2 and len(prefix) >= 2
+          and text[0].isalpha() and text[1] == ":"
+          and prefix[0].isalpha() and prefix[1] == ":"
+          and text[0].lower() == prefix[0].lower()
+          and text[2:].startswith(prefix[2:])):
+        rest = text[len(prefix):]
+    else:
+        return None
+    if not rest or rest.startswith("/"):
+        return rest
+    return None
+
+
 def sanitize_provenance_path(value, replacements=()):
     """Normalize local user-home and temporary paths in provenance records."""
     if value is None:
@@ -1907,15 +1943,15 @@ def sanitize_provenance_path(value, replacements=()):
     for raw, token in replacements:
         if not raw:
             continue
-        norm = os.path.abspath(raw).replace("\\", "/").rstrip("/")
-        if norm and text.startswith(norm):
-            rest = text[len(norm):]
-            if not rest or rest.startswith("/"):
+        for norm in _provenance_prefix_forms(raw):
+            rest = _match_provenance_prefix(text, norm)
+            if rest is not None:
                 text = token + rest
+                break
     home = os.path.expanduser("~").replace("\\", "/").rstrip("/")
-    if home and home != "~" and text.startswith(home):
-        rest = text[len(home):]
-        if not rest or rest.startswith("/"):
+    if home and home != "~":
+        rest = _match_provenance_prefix(text, home)
+        if rest is not None:
             text = "~" + rest
     return text
 

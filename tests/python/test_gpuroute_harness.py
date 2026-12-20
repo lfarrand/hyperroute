@@ -494,6 +494,10 @@ class ExternalProvenanceSerializationTests(unittest.TestCase):
         self.assertEqual(kr._external_binary_path("template", ["definitely_not_a_real_binary_xyz"]), "definitely_not_a_real_binary_xyz")
         self.assertIsNone(kr._external_binary_path("template", []))
         self.assertEqual(kr.sanitize_provenance_path("/a/b", (("", "<empty>"), ("/a", "<root>"))), "<root>/b")
+        self.assertEqual(kr.sanitize_provenance_path("/ab", (("/a", "<root>"),)), "/ab")
+        self.assertEqual(kr.sanitize_provenance_path(r"C:\Temp\work\sub\p.json", ((r"C:\Temp\work", "<work>"),)), "<work>/sub/p.json")
+        self.assertEqual(kr.sanitize_provenance_path("c:/Temp/work/p.json", (("C:/Temp/work/", "<work>"),)), "<work>/p.json")
+        self.assertEqual(kr.sanitize_provenance_path(r"--report=C:\Temp\work\r.json", ((r"C:\Temp\work", "<work>"),)), "--report=<work>/r.json")
 
         with tempfile.TemporaryDirectory() as d:
             bad_json = os.path.join(d, "bad.json")
