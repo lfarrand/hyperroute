@@ -1613,3 +1613,194 @@ TEST_CASE("Connector clearance includes the cutout rim and the full outline", "[
         CHECK(result.board.parts.front().angle_deg == 90);
     }
 }
+
+TEST_CASE("Local swap passes preserve connector mating faces and edge clearance",
+          "[placer][connector]") {
+    const auto make_socket = [](const std::string& ref, const std::string& bus_net, Vec2 pos,
+                                double angle_deg, double half_x = 850.0, double half_y = 850.0) {
+        PlacerPart p;
+        p.ref = ref;
+        p.footprint = "Connector_USB:USB_C_Receptacle";
+        p.local_courtyard_um = {-1000.0, -1000.0, 4000.0, 1000.0};
+        p.local_body_um = {-1000.0, -1000.0, 4000.0, 1000.0};
+        p.local_copper_um = {-half_x, -half_y, half_x, half_y};
+        p.pos_um = pos;
+        p.angle_deg = angle_deg;
+        // Put the bus net on the outer pin so an inward turn would shorten the bus.
+        p.pins.push_back({"1", "", {-half_x + 150.0, 0.0}, 150.0, false});
+        p.pins.push_back({"2", bus_net, {half_x - 150.0, 0.0}, 150.0, false});
+        return p;
+    };
+
+    PlacerOptions opt;
+    opt.mode = PlacerMode::All;
+    opt.max_swap_passes = 8;
+    opt.copper_to_edge_um = 500.0;
+    opt.allow_side_flip = true;
+
+    SECTION("Same-edge bus swaps exchange sockets and keep outward faces and gap") {
+        PlacerBoard board;
+        board.outline_um = rect_outline(0, 0, 30000, 20000);
+        // Right edge normal position = 30000 - (500 + 250) - 850 = 28400.
+        board.parts = {
+            make_socket("J1", "BUS_A", {28400.0, 15000.0}, 0.0),
+            make_socket("J2", "BUS_B", {28400.0, 5000.0}, 0.0),
+            make_two_pin_part("U1", 2000.0, 2000.0, "BUS_A", "", {5000.0, 5000.0}, true),
+            make_two_pin_part("U2", 2000.0, 2000.0, "BUS_B", "", {5000.0, 15000.0}, true),
+        };
+        board.nets = {{"BUS_A", 10.0, 0.0}, {"BUS_B", 10.0, 0.0}};
+        FloorplanSpec fp;
+        fp.connectors.push_back({"J1", "right", std::nullopt});
+        fp.connectors.push_back({"J2", "right", std::nullopt});
+
+        REQUIRE(verify_placement_legality(board, fp, opt).ok);
+        const auto stats = refine_placement(board, fp, opt);
+        CHECK(stats.swaps_improved >= 1);
+        CHECK(board.parts[0].pos_um.y < board.parts[1].pos_um.y);
+        for (std::size_t idx : {std::size_t{0}, std::size_t{1}}) {
+            const auto& p = board.parts[idx];
+            CHECK(p.side == PlacerSide::Front);
+            CHECK(p.angle_deg == 0.0);
+            CHECK(p.pos_um.x == Approx(28400.0));
+            const Vec2 outer_pad = placer_part_pin_world(p, p.pins.back());
+            CHECK(30000.0 - outer_pad.x - 150.0 == Approx(750.0));
+        }
+        CHECK(verify_placement_legality(board, fp, opt).ok);
+    }
+
+    SECTION("Cross-edge bus pull cannot swap connectors between opposite or adjacent edges") {
+        PlacerBoard opp;
+        opp.outline_um = rect_outline(0, 0, 30000, 20000);
+        // Left edge normal = 750 + 850 = 1600 (angle 180). Right edge normal = 28400 (angle 0).
+        opp.parts = {
+            make_socket("J1", "BUS_R", {1600.0, 10000.0}, 180.0),
+            make_socket("J2", "BUS_L", {28400.0, 10000.0}, 0.0),
+            make_two_pin_part("U1", 2000.0, 2000.0, "BUS_R", "", {24000.0, 10000.0}, true),
+            make_two_pin_part("U2", 2000.0, 2000.0, "BUS_L", "", {6000.0, 10000.0}, true),
+        };
+        opp.nets = {{"BUS_R", 10.0, 0.0}, {"BUS_L", 10.0, 0.0}};
+        FloorplanSpec fp_opp;
+        fp_opp.connectors.push_back({"J1", "left", std::nullopt});
+        fp_opp.connectors.push_back({"J2", "right", std::nullopt});
+
+        REQUIRE(verify_placement_legality(opp, fp_opp, opt).ok);
+        const auto opp_stats = refine_placement(opp, fp_opp, opt);
+        CHECK(opp_stats.swaps_improved == 0);
+        CHECK(opp.parts[0].pos_um.x == Approx(1600.0));
+        CHECK(opp.parts[0].angle_deg == 180.0);
+        CHECK(opp.parts[1].pos_um.x == Approx(28400.0));
+        CHECK(opp.parts[1].angle_deg == 0.0);
+        CHECK(verify_placement_legality(opp, fp_opp, opt).ok);
+
+        PlacerBoard adj;
+        adj.outline_um = rect_outline(0, 0, 30000, 20000);
+        // Top edge normal = 20000 - 750 - 850 = 18400 (angle 90).
+        adj.parts = {
+            make_socket("J1", "BUS_T", {1600.0, 10000.0}, 180.0),
+            make_socket("J2", "BUS_L", {15000.0, 18400.0}, 90.0),
+            make_two_pin_part("U1", 2000.0, 2000.0, "BUS_T", "", {15000.0, 15000.0}, true),
+            make_two_pin_part("U2", 2000.0, 2000.0, "BUS_L", "", {5000.0, 10000.0}, true),
+        };
+        adj.nets = {{"BUS_T", 10.0, 0.0}, {"BUS_L", 10.0, 0.0}};
+        FloorplanSpec fp_adj;
+        fp_adj.connectors.push_back({"J1", "left", std::nullopt});
+        fp_adj.connectors.push_back({"J2", "top", std::nullopt});
+
+        REQUIRE(verify_placement_legality(adj, fp_adj, opt).ok);
+        const auto adj_stats = refine_placement(adj, fp_adj, opt);
+        CHECK(adj_stats.swaps_improved == 0);
+        CHECK(adj.parts[0].pos_um.x == Approx(1600.0));
+        CHECK(adj.parts[0].angle_deg == 180.0);
+        CHECK(adj.parts[1].pos_um.y == Approx(18400.0));
+        CHECK(adj.parts[1].angle_deg == 90.0);
+        CHECK(verify_placement_legality(adj, fp_adj, opt).ok);
+    }
+
+    SECTION("Same-edge swaps cannot violate edge or cutout clearance for deeper or wider copper") {
+        PlacerBoard depth_board;
+        depth_board.outline_um = rect_outline(0, 0, 30000, 20000);
+        // J1 needs x = 27750 (half_x = 1500); J2 needs x = 28650 (half_x = 600).
+        auto j1 = make_socket("J1", "BUS_A", {27750.0, 15000.0}, 0.0, 1500.0, 800.0);
+        j1.local_courtyard_um = {-1600.0, -1000.0, 4500.0, 1000.0};
+        j1.local_body_um = j1.local_courtyard_um;
+        auto j2 = make_socket("J2", "BUS_B", {28650.0, 5000.0}, 0.0, 600.0, 800.0);
+        depth_board.parts = {
+            j1,
+            j2,
+            make_two_pin_part("U1", 2000.0, 2000.0, "BUS_A", "", {5000.0, 5000.0}, true),
+            make_two_pin_part("U2", 2000.0, 2000.0, "BUS_B", "", {5000.0, 15000.0}, true),
+        };
+        depth_board.nets = {{"BUS_A", 10.0, 0.0}, {"BUS_B", 10.0, 0.0}};
+        FloorplanSpec fp;
+        fp.connectors.push_back({"J1", "right", std::nullopt});
+        fp.connectors.push_back({"J2", "right", std::nullopt});
+
+        REQUIRE(verify_placement_legality(depth_board, fp, opt).ok);
+        const auto depth_stats = refine_placement(depth_board, fp, opt);
+        CHECK(depth_stats.swaps_improved == 0);
+        CHECK(depth_board.parts[0].pos_um.x == Approx(27750.0));
+        CHECK(depth_board.parts[0].angle_deg == 0.0);
+        CHECK(depth_board.parts[1].pos_um.x == Approx(28650.0));
+        CHECK(depth_board.parts[1].angle_deg == 0.0);
+        CHECK(verify_placement_legality(depth_board, fp, opt).ok);
+
+        PlacerBoard cut_board;
+        cut_board.outline_um = rect_outline(0, 0, 30000, 20000);
+        // Two cutouts bracket J2 at y = 5000 with exactly 750 um to J2 copper (half_y = 400).
+        // Taller J1 copper (half_y = 1000) needs 3500 um between cutouts and cannot fit.
+        cut_board.cutouts_um.push_back(rect_outline(26000.0, 2000.0, 29900.0, 3850.0));
+        cut_board.cutouts_um.push_back(rect_outline(26000.0, 6150.0, 29900.0, 7500.0));
+        auto wide = make_socket("J1", "BUS_A", {28400.0, 15000.0}, 0.0, 850.0, 1000.0);
+        wide.local_courtyard_um = {-1000.0, -1100.0, 4000.0, 1100.0};
+        wide.local_body_um = wide.local_courtyard_um;
+        auto narrow = make_socket("J2", "BUS_B", {28400.0, 5000.0}, 0.0, 850.0, 400.0);
+        narrow.local_courtyard_um = {-1000.0, -500.0, 4000.0, 500.0};
+        narrow.local_body_um = narrow.local_courtyard_um;
+        cut_board.parts = {
+            wide,
+            narrow,
+            make_two_pin_part("U1", 2000.0, 2000.0, "BUS_A", "", {5000.0, 5000.0}, true),
+            make_two_pin_part("U2", 2000.0, 2000.0, "BUS_B", "", {5000.0, 15000.0}, true),
+        };
+        cut_board.nets = {{"BUS_A", 10.0, 0.0}, {"BUS_B", 10.0, 0.0}};
+
+        REQUIRE(verify_placement_legality(cut_board, fp, opt).ok);
+        const auto cut_stats = refine_placement(cut_board, fp, opt);
+        CHECK(cut_stats.swaps_improved == 0);
+        CHECK(cut_board.parts[0].pos_um.y > cut_board.parts[1].pos_um.y);
+        CHECK(cut_board.parts[0].angle_deg == 0.0);
+        CHECK(cut_board.parts[1].angle_deg == 0.0);
+        CHECK(verify_placement_legality(cut_board, fp, opt).ok);
+    }
+
+    SECTION("Full placement with swap passes keeps derived connectors outward and clear") {
+        PlacerBoard board;
+        board.outline_um = rect_outline(0, 0, 30000, 20000);
+        board.parts = {
+            make_socket("J1", "BUS_R", {35000.0, 15000.0}, 90.0),
+            make_socket("J2", "BUS_L", {35000.0, 5000.0}, 270.0),
+            make_two_pin_part("U1", 2000.0, 2000.0, "BUS_R", "", {24000.0, 15000.0}, true),
+            make_two_pin_part("U2", 2000.0, 2000.0, "BUS_L", "", {6000.0, 5000.0}, true),
+        };
+        board.nets = {{"BUS_R", 10.0, 0.0}, {"BUS_L", 10.0, 0.0}};
+        FloorplanSpec fp;
+        FloorplanBlock left_blk;
+        left_blk.name = "west";
+        left_blk.refs = {"J1"};
+        left_blk.target_box_um = FloorplanBox{0.0, 4000.0, 4000.0, 16000.0};
+        FloorplanBlock right_blk;
+        right_blk.name = "east";
+        right_blk.refs = {"J2"};
+        right_blk.target_box_um = FloorplanBox{26000.0, 4000.0, 30000.0, 16000.0};
+        fp.blocks = {left_blk, right_blk};
+
+        const auto placed = place_board(board, fp, opt);
+        INFO(placed.report.to_json());
+        REQUIRE(placed.ok);
+        CHECK(placed.board.parts[0].pos_um.x == Approx(1600.0));
+        CHECK(placed.board.parts[0].angle_deg == 180.0);
+        CHECK(placed.board.parts[1].pos_um.x == Approx(28400.0));
+        CHECK(placed.board.parts[1].angle_deg == 0.0);
+        CHECK(verify_placement_legality(placed.board, fp, opt, &board).ok);
+    }
+}
