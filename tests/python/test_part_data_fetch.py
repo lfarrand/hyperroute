@@ -160,6 +160,661 @@ def start_mock_server(state: MockProviderState) -> tuple[ThreadingHTTPServer, st
     return server, f"http://127.0.0.1:{port}"
 
 
+class TestThermalTables(unittest.TestCase):
+    def test_select_package_and_pin_count(self) -> None:
+        text = "Metric QFN-16 QFN-32 Unit\nRθJA 42.5 31 °C/W\nTJmax 125 150 °C"
+        rows = list(pdf._thermal_rows(text, "QFN-32"))
+        self.assertEqual([row[:3] for row in rows], [
+            ("theta_ja_c_per_w", 31, "nominal"), ("t_j_max_c", 150, "exact_max")])
+        self.assertEqual(rows[0][3], "Metric QFN-16 QFN-32 Unit\nRθJA 42.5 31 °C/W")
+        for package in ("", "QFN", "QFN-3", "QFN-24"):
+            self.assertEqual(list(pdf._thermal_rows(text, package)), [])
+        self.assertEqual(list(pdf._thermal_rows(text.replace("QFN-16", "QFN-32"), "QFN-32")), [])
+
+    def test_multi_domain_tables_and_typical_rejection(self) -> None:
+        text = (
+            "Document: AO3400A Rev. 8.0\n"
+            "Table 1 Electrical Characteristics (SOT-23-3)\n"
+            "Parameter Min Typ Max Unit Conditions\n"
+            "VDS - - 30 V TA=25C\n"
+            "ID - - 5.7 A TA=25C,VGS=10V\n"
+            "RDS(ON) - 18 26.5 mOhm VGS=10V,ID=5.7A,TJ=25C\n"
+            "PD - - 1.4 W TA=25C\n"
+            "Table 2 Trap Typical Only\n"
+            "Parameter Typ Unit\n"
+            "RDS(ON) 18 mOhm\n"
+            "IMAX 5.7 A\n"
+            "PMAX 1.4 W\n"
+            "VF 0.35 V\n"
+            "VDS 30 V\n"
+            "DCRMAX 115 mOhm\n"
+            "Table 3 Missing Max Cell\n"
+            "Parameter Typ Max Unit\n"
+            "RDS(ON) 18 - mOhm\n"
+            "VF 0.35 - V\n"
+            "VIN 3.3 - V\n"
+            "Table 4 Unit Prefix Case Sensitivity\n"
+            "Parameter Value Unit\n"
+            "Rnom 10 kOhm\n"
+            "Cnom 22 uF\n"
+            "Lnom 3.3 uH\n"
+            "Table 5 Megaohm Check\n"
+            "Parameter Value Unit\n"
+            "Rnom 1 MOhm\n"
+        )
+        rows = list(pdf._thermal_rows(text, "SOT-23-3"))
+        by_name = [(r[0], r[1], r[2]) for r in rows]
+        self.assertIn(("v_in_max_v", 30.0, "exact_max"), by_name)
+        self.assertIn(("max_current_a", 5.7, "exact_max"), by_name)
+        self.assertIn(("rds_on_max_ohm", 0.0265, "exact_max"), by_name)
+        self.assertIn(("max_power_w", 1.4, "exact_max"), by_name)
+        self.assertIn(("nominal_resistance_ohm", 10000.0, "nominal"), by_name)
+        self.assertIn(("nominal_resistance_ohm", 1000000.0, "nominal"), by_name)
+        self.assertIn(("nominal_capacitance_f", 2.2e-5, "nominal"), by_name)
+        self.assertIn(("nominal_inductance_h", 3.3e-6, "nominal"), by_name)
+        # Ensure zero typical-only max fields leaked from Table 2 or Table 3.
+        self.assertNotIn("dropout_v", [r[0] for r in rows])
+        self.assertNotIn("dc_resistance_ohm", [r[0] for r in rows])
+        self.assertEqual([r for r in rows if r[0] == "rds_on_max_ohm"], [r for r in rows if r[0] == "rds_on_max_ohm" and r[1] == 0.0265])
+        # Verify Table 1 header and conditions are preserved in the excerpt.
+        rds_row = next(r for r in rows if r[0] == "rds_on_max_ohm")
+        self.assertIn("Table 1 Electrical Characteristics (SOT-23-3)", rds_row[3])
+        self.assertIn("VGS=10V,ID=5.7A,TJ=25C", rds_row[3])
+        # Verify MIN MAX header yields both v_in_min_v and v_in_max_v, and rejects malformed headers/units.
+        dual = "Parameter Min Max Unit\nVIN 3.0 17.0 V\nUnknownSym 5 10 V\nParameter Min Max Unit\nBadUnit 5 10 bogus\n"
+        self.assertEqual([r[:3] for r in pdf._thermal_rows(dual, "")], [
+            ("v_in_min_v", 3.0, "min_guaranteed"),
+            ("v_in_max_v", 17.0, "exact_max"),
+        ])
+        bad_hdr = "Parameter Min Max BadCol\nVIN 3.0 17.0 V\n"
+        self.assertEqual(list(pdf._thermal_rows(bad_hdr, "")), [])
+        # Verify malformed row with wrong token count is ignored without crashing.
+        bad_row = "Parameter Max Unit\nTJmax 125 extra C\nTAmax 85 C\n"
+        self.assertEqual([r[:3] for r in pdf._thermal_rows(bad_row, "")], [("t_ambient_max_c", 85.0, "exact_max")])
+
+    def test_only_explicit_limits(self) -> None:
+        text = ("Parameter Typ Unit\nTheta_JB 12 C/W\nTJmax 95 C\n"
+                "Symbol Min Typ Max Unit\nTJ -40 85 135 C\n\nTJ -40 Typ 99 C\nTJ -40 85 - C\nTJ 75 110 C\n"
+                "Parameter Value Unit\nTJ 80 C\nRthJC -2 C/W\nThetaJA 50 K/W\nTJmax 180 C")
+        self.assertEqual([row[:3] for row in pdf._thermal_rows(text, "")], [
+            ("theta_jb_c_per_w", 12, "typical_only"), ("t_j_max_c", 135, "exact_max")])
+
+
+    def test_orders_and_package_aliases(self) -> None:
+        header = "Ordering Information (Note 3)\nPart Number Compliance Marking Reel Quantity\n"
+        row = "B17-XY Standard ZZ 4 200/Tape & Reel"
+        self.assertEqual(list(pdf._order_rows(header + row, "B17-XY"))[0][0], ())
+        for text in (row, header + "Notes:\n" + row, header + row + " spare"):
+            self.assertEqual(list(pdf._order_rows(text, "B17-XY")), [])
+        for hint, footprint, package in (
+                ("DFN-9-1", "", ("EX", "WSON", "9")),
+                ("SOP50P400X100-11N", "", ("EZ", "TSSOP", "11")),
+                ("SOP-13", "", ("ES", "SSOP", "13")),
+                ("ALT", "Lib:ALT_X-Z-7", ("EK", "XZ", "7"))):
+            self.assertTrue(pdf._package_matches(hint, footprint, package))
+            self.assertFalse(pdf._package_matches(hint, footprint, (*package[:2], "19")))
+
+    def test_inline_metric_header(self) -> None:
+        text = ("Y123\nTHERMAL METRIC(1)(2) Z (SOP) XY (QFN) UNIT\n9 PINS 8 PINS\n"
+                "RθJA Junction-to-ambient thermal resistance 37 43 °C/W\n"
+                "RθJC(top) Junction-to-case (top) thermal resistance 6 N/A °C/W\n"
+                "RθJB Junction-to-board thermal resistance 19 23 °C/W")
+        def parse(s):
+            return list(pdf._metric_rows(s, "Y123XY", ("XY", "QFN", "8")))
+
+        self.assertEqual([r[1] for r in parse(text)], [43, 23])
+        for old, new in (("9 PINS", "9"), ("Z (SOP)", "XY (SOP)"), ("(SOP)", "SOP"),
+                         ("XY (QFN)", "(QFN) XY"), ("Z (SOP)", "Z (SOP) A (QFN)"),
+                         ("XY (QFN)", "XY (QFN) X"), ("37 43", "37 typo"),
+                         ("°C/W", "K/W"), ("8 PINS", "8 PINS 12 PINS")):
+            self.assertEqual(parse(text.replace(old, new)), [], old)
+        self.assertEqual(parse(text.rsplit("\n", 1)[0]), [])
+
+    def test_thermal_metric_groups(self) -> None:
+        rows = ("2.1 Thermal Information\nY09\nPCB THERMAL METRIC(2) ABC DEF UNIT\n"
+                "(QFN) (BGA)\n8 PINS 12 PINS\n"
+                "RθJA Junction-to-ambient thermal resistance 44 31\n"
+                "EVM ψJT Junction-to-top characterization parameter 1 2 °C/W\n"
+                "ψJB Junction-to-board characterization parameter 5 6\n"
+                "RθJA Junction-to-ambient thermal resistance N/A 53\n"
+                "RθJC(top) Junction-to-case (top) thermal resistance 7 9\n"
+                "JEDEC RθJB Junction-to-board thermal resistance 16 17 °C/W\n"
+                "RθJC(bot) Junction-to-case (bottom) thermal resistance 11 12 °C/W")
+        def parse(text):
+            return list(pdf._metric_rows(text, "Y09AA", ("DEF", "BGA", "12")))
+
+        found = parse(rows)
+        self.assertEqual([r[1] for r in found], [53, 9, 17])
+        self.assertNotIn("JC(top)", found[0][3])
+        self.assertNotIn("JA ", found[1][3])
+        for r in found:
+            self.assertIn("JEDEC", r[3])
+            self.assertIn("°C/W", r[3])
+            self.assertNotIn("44 31", r[3])
+        for old, new in (("JEDEC", "EVM"), ("°C/W", "K/W"), ("12 PINS", "13 PINS"),
+                         ("Y09", "Y08"), ("ABC DEF", "DEF DEF"), ("BGA", "QFN"),
+                         ("N/A 53", "53"), ("7 9", "7 9 2"), ("(top)", "(bot)")):
+            self.assertEqual(parse(rows.replace(old, new)), [], old)
+
+    def test_maximum_must_align_with_header(self) -> None:
+        text = ("3.1 Recommended Operating Conditions\n"
+                "                             MIN    NOM    MAX   UNIT\n"
+                "TJ Junction temperature      -20           116   °C")
+        self.assertEqual([r[1] for r in pdf._junction_rows(text)], [116])
+        for old, new in (("MAX", "TYP"), ("NOM", "TYP"), ("116", "typ"), ("°C", "°F"),
+                         ("           116", "    116       "), ("TJ", "TA"), ("3.1", "Note"),
+                         ("-20", "139"), ("-20", "    -20")):
+            self.assertEqual(list(pdf._junction_rows(text.replace(old, new))), [], old)
+        for label in ("TJ Junction temperature", "Maximum junction temperature, TJ"):
+            absolute = "2.1 Absolute Maximum Ratings\n" + " " * 36 + "MIN    MAX   UNIT\n"
+            self.assertEqual([r[1] for r in pdf._junction_rows(absolute + label.ljust(43) + "161   °C")], [161])
+        pair = ("Thermal Characteristics\nCharacteristic Symbol Value Unit\n"
+                "Operating and Storage Temperature Range TJ, TSTG -10 to +112 °C")
+        self.assertEqual([r[1] for r in pdf._junction_rows(pair)], [112])
+        for old, new in (("TJ, ", ""), ("Value", "Typ"), ("-10", "120")):
+            self.assertEqual(list(pdf._junction_rows(pair.replace(old, new))), [])
+        self.assertEqual(list(pdf._junction_rows(pair.replace("Unit", "Unit\n\nCharacteristic Symbol Typ Unit"))), [])
+
+
+class TestLocalSheets(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.cache_path = self.folder / "parts.json"
+        self.key = {"mpn": "X1", "package_hint": "QFN-16"}
+
+    def sheet(self, name: str, *pages: str) -> None:
+        # Only synthetic text. Do not copy a manufacturer's PDF into the tests.
+        try:
+            from pypdf import PdfWriter
+            from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+        except ImportError:
+            self.skipTest("PDF tests need pypdf")
+        writer = PdfWriter()
+        font = DictionaryObject({NameObject(k): NameObject(v) for k, v in (
+            ("/Type", "/Font"), ("/Subtype", "/Type1"), ("/BaseFont", "/Courier"))})
+        for text in pages:
+            page = writer.add_blank_page(width=600, height=800)
+            page["/Resources"][NameObject("/Font")] = DictionaryObject({NameObject("/F1"): font})
+            stream = DecodedStreamObject()
+            commands = ["BT /F1 12 Tf 16 TL 30 750 Td"]
+            commands.extend(f"({line}) Tj T*" for line in text.splitlines())
+            stream.set_data(("\n".join(commands) + "\nET").encode("ascii"))
+            page[NameObject("/Contents")] = stream
+        writer.write(str(self.folder / name))
+
+    def fetch(self, keys, *options):
+        queries = self.folder / "queries.json"
+        queries.write_text(json.dumps(keys), encoding="utf-8")
+        out = io.StringIO()
+        with (mock.patch.object(pdf, "PcbPartsClient") as pcb,
+              mock.patch.object(pdf, "ZenodeClient") as zen,
+              redirect_stdout(out)):
+            rc = pdf.main(["--queries", str(queries), "--cache", str(self.cache_path),
+                           "--datasheet-dir", str(self.folder), "--json", *options])
+            pcb.assert_not_called()
+            zen.assert_not_called()
+        return rc, json.loads(out.getvalue())
+
+    def test_plain_text_leader_needs_order_and_absolute_section(self) -> None:
+        self.sheet("P58.pdf", "Placeholder")
+        order = ("Ordering Information(3)\nPart Number Operating Temperature Range Package\n"
+                 "P58Q 1 to 58 Reel")
+        plain = "Absolute Maximum Ratings\nSupply ........ 8V\nJunction temperature ........ 128°C\nOperating Conditions"
+        reader = pdf.LocalDatasheets(self.folder)
+        page = mock.Mock()
+        reader.reader = mock.Mock(return_value=mock.Mock(pages=[page]))
+
+        def lookup(block, table=order):
+            page.extract_text.side_effect = [table + "\nJunction temperature ....Other column128°C", block]
+            return reader.lookup({"mpn": "P58Q"}, None)
+
+        result = lookup(plain)["ratings"]["t_j_max_c"]
+        self.assertEqual((result["value"], result["qualification"]), (128, "exact_max"))
+        self.assertIn("Junction temperature ........ 128°C", result["conditions"])
+        self.assertNotIn("Other column", result["conditions"])
+        self.assertIsNone(lookup(plain, order.replace("P58Q", "P58QR")))
+        for old, new in (("Absolute", "Typical"), ("Supply", "Typical"), ("128", "ref 128"),
+                         ("Operating Conditions", "Other"), ("°C", "°F")):
+            self.assertIsNone(lookup(plain.replace(old, new)))
+        with self.assertRaisesRegex(pdf.ProviderError, "multiple order rows"):
+            lookup(plain, order + "\nP58Q 2 to 61 Tray")
+
+    def test_recommended_limit_preserves_its_section(self) -> None:
+        self.sheet("K28.pdf", "Placeholder")
+        page = mock.Mock()
+        page.extract_text.return_value = (
+            "Orderable part number Status Material type Package | Pins Package qty | Carrier\n"
+            "K28M Active Production QFN (BC) | 7 200 | TAPE\n"
+            "2.1 Absolute Maximum Ratings\n"
+            "                                  MIN    MAX   UNIT\n"
+            "Operating junction temperature TJ -20    164   °C\n"
+            "2.2 Recommended Operating Conditions\n"
+            "                             MIN    NOM    MAX   UNIT\n"
+            "TJ Junction temperature      -20           116   °C")
+        reader = pdf.LocalDatasheets(self.folder)
+        reader.reader = mock.Mock(return_value=mock.Mock(pages=[page]))
+        part = reader.lookup({"mpn": "K28M"}, None)
+        rating = part["ratings"]["t_j_max_c"]
+        self.assertEqual(rating["value"], 116)
+        self.assertIn("Recommended Operating Conditions", rating["conditions"])
+        self.assertNotIn("164", rating["conditions"])
+
+    def test_order_table_selects_exact_part_and_column(self) -> None:
+        order = ("Orderable part number  Status  Material type  Package | Pins  Package qty | Carrier\n"
+                 "Z42AB/R  Active  Production  QFN (AB) | 12  90 | TAPE\n"
+                 "Z42AB/R.A  Active  Production  QFN (AA) | 12  20 | TAPE")
+        table = ("3.2 Thermal Information\nZ42\nTHERMAL METRIC(1) AA AB AC UNIT\n"
+                 "(QFN) (QFN) (SO) \n12 PINS\n"
+                 "RthJA Junction-to-ambient thermal resistance 33 24.5 68 C/W\n"
+                 "RthJC(top) Junction-to-case (top) thermal resistance 8 6 9 C/W\n"
+                 "RthJB Junction-to-board thermal resistance 10 11 12 C/W")
+        self.sheet("z42.pdf", table, order)
+        key = {"mpn": "Z42AB/R", "package_hint": "QFN-12"}
+        self.assertEqual(self.fetch([key], "--offline")[0], 0)
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        ratings = cache.peek(key)["ratings"]
+        self.assertEqual({k: v["value"] for k, v in ratings.items()},
+                         {"theta_ja_c_per_w": 24.5, "theta_jc_c_per_w": 6, "theta_jb_c_per_w": 11})
+        for rating in ratings.values():
+            self.assertEqual(rating["qualification"], "nominal")
+            for token in ("z42.pdf p. 1", "AA AB AC", "12 PINS", "p. 2", "Z42AB/R ", "QFN (AB)"):
+                self.assertIn(token, rating["conditions"])
+        for bad in ({"mpn": "Z42AB"}, dict(key, package_hint="QFN-8"), dict(key, package_hint="SO-12")):
+            self.assertEqual(self.fetch([bad])[0], 1)
+        self.assertEqual(list(pdf._order_rows(order.replace("Active", "Inactive"), key["mpn"])), [])
+        self.sheet("Z42AB.pdf", table, order)
+        self.assertEqual(self.fetch([{"mpn": "Z42AB"}])[0], 1)
+        self.sheet("Z42A.pdf", table, order)
+        self.assertIn("multiple PDF", self.fetch([key])[1]["errors"][0])
+
+    def test_optional_dependency(self) -> None:
+        with (mock.patch.dict(sys.modules, {"pypdf": None}),
+              redirect_stderr(io.StringIO()) as err, redirect_stdout(io.StringIO())):
+            query = self.folder / "q.json"
+            query.write_text("[]", encoding="utf-8")
+            self.assertEqual(pdf.main(["--offline", "--queries", str(query), "--json"]), 0)
+            self.assertEqual(pdf.main(["--queries", str(query), "--datasheet-dir", str(self.folder)]), 2)
+            self.assertIn("pypdf", err.getvalue())
+
+    def test_offline_import_and_replay(self) -> None:
+        self.sheet("x1.PDF", "Cover", "Parameter QFN-8 QFN-16 Unit\nThetaJA 52 41 C/W\n"
+                   "ThetaJC 7 4.5 C/W\nThetaJB 12 9 C/W\nTJmax 130 150 C")
+        self.sheet("X10.pdf", "Symbol Value Unit\nRthJA 62 C/W\nTJ_max 125 C")
+        self.sheet("X2.pdf", "Advertising\nThetaJA 45 C/W\nTJmax 199 C")
+        keys = [self.key, {"mpn": "X10"}, self.key]
+        rc, report = self.fetch(keys, "--offline")
+        self.assertEqual((rc, report["provider_calls"], len(report["fetched_keys"])), (0, 0, 2))
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        rec = cache.peek(self.key)
+        self.assertEqual(rec["provenance"]["provider"], "local_pdf")
+        self.assertEqual({k: v["value"] for k, v in rec["ratings"].items()}, {
+            "theta_ja_c_per_w": 41, "theta_jc_c_per_w": 4.5, "theta_jb_c_per_w": 9, "t_j_max_c": 150})
+        for field, source in zip(("theta_ja_c_per_w", "theta_jc_c_per_w", "theta_jb_c_per_w", "t_j_max_c"),
+                                 ("ThetaJA 52 41", "ThetaJC 7 4.5", "ThetaJB 12 9", "TJmax 130 150")):
+            citation = rec["ratings"][field]["conditions"]
+            self.assertIn("local_pdf: x1.PDF p. 2", citation)
+            self.assertIn("QFN-16", citation)
+            self.assertIn(source, citation)
+        self.assertEqual(cache.peek(keys[1])["ratings"]["theta_ja_c_per_w"]["value"], 62)
+        before = self.cache_path.read_bytes()
+        self.assertNotIn(str(self.folder), before.decode())
+        self.assertEqual(self.fetch(keys, "--refresh")[1]["fetched_keys"], [])
+        self.assertEqual(self.cache_path.read_bytes(), before)
+        self.assertEqual(self.fetch([{"mpn": m} for m in ("X2", "X", "../X10", "")])[0], 1)
+        self.assertEqual(self.cache_path.read_bytes(), before)
+
+    def test_fill_gaps_and_reject_conflicts(self) -> None:
+        self.sheet("X1.pdf", "Parameter Value Unit\nThetaJA 45 C/W\nTJmax 150 C")
+        cache = pdf.PartDataCache()
+        rec = {"key": self.key, "provenance": {"provider": "catalogue"},
+               "ratings": {"theta_ja_c_per_w": {"value": 44, "qualification": "nominal"}}}
+        for corrected in (False, True):
+            rec["provenance"]["user_corrected"] = corrected
+            self.assertTrue(cache.put(rec))
+            cache.save_to_file(self.cache_path)
+            before = self.cache_path.read_bytes()
+            rc, report = self.fetch([self.key], "--refresh")
+            self.assertEqual(rc, 1)
+            for token in ("44", "45", "theta_ja_c_per_w", "X1.pdf"):
+                self.assertIn(token, report["errors"][0])
+            self.assertEqual(self.cache_path.read_bytes(), before)
+        rec["ratings"]["theta_ja_c_per_w"]["value"] = 45
+        self.assertTrue(cache.put(rec, force_overwrite_user=True))
+        cache.save_to_file(self.cache_path)
+        self.assertFalse(self.fetch([self.key])[1]["fetched_keys"])
+        rec["provenance"]["user_corrected"] = False
+        for negative in (False, True):
+            rec["not_found"] = negative
+            if negative:
+                rec["ratings"] = {}
+            self.assertTrue(cache.put(rec, force_overwrite_user=True))
+            cache.save_to_file(self.cache_path)
+            self.assertEqual(self.fetch([self.key], "--offline")[0], 0)
+            cache.load_from_file(self.cache_path)
+            result = cache.peek(self.key)
+            self.assertFalse(result["not_found"])
+            self.assertEqual(result["ratings"]["t_j_max_c"]["value"], 150)
+            if not negative:
+                self.assertEqual(result["provenance"]["provider"], "catalogue")
+                self.assertEqual(result["secondary_provenances"][0]["provider"], "local_pdf")
+                self.assertEqual(result["ratings"]["theta_ja_c_per_w"]["conditions"], "")
+
+    def test_plain_conflict_report_and_footprint_fallback(self) -> None:
+        self.sheet("X1.pdf", "Symbol QFN-8 QFN-16 Unit\nThetaJA 38 40 C/W\nThetaJA 38 40 C/W")
+        key = {"mpn": "X1", "footprint_name": "Package_DFN_QFN:QFN-16_3x3mm"}
+        self.assertEqual(self.fetch([key])[0], 0)
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        self.assertEqual(cache.peek(key)["ratings"]["theta_ja_c_per_w"]["value"], 40)
+        self.sheet("X1.pdf", "Symbol Value Unit\nThetaJA 51 C/W")
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            rc = pdf.main(["--datasheet-dir", str(self.folder), "--cache", str(self.cache_path),
+                           "--queries", str(self.folder / "queries.json")])
+        self.assertEqual(rc, 1)
+        self.assertIn("cached 40.0 C/W", err.getvalue())
+        self.assertIn("51.0 C/W", err.getvalue())
+
+    def test_synthetic_fifty_field_audit(self) -> None:
+        keys, reference = [], []
+        for i in range(12):
+            key = {"mpn": f"DEV-{i}", "package_hint": "QFN-24"}
+            self.sheet(key["mpn"] + ".pdf", f"Symbol QFN-16 QFN-24 Unit\nRthJA 65 {40+i} C/W\n"
+                       f"RthJC 8 {2+i} C/W\nRthJB 14 {6+i} C/W\nTJmax 115 {135+i} C")
+            keys.append(key)
+            for name, value in (("theta_ja_c_per_w", 40+i), ("theta_jc_c_per_w", 2+i),
+                                ("theta_jb_c_per_w", 6+i), ("t_j_max_c", 135+i)):
+                reference.append({"key": key, "field_name": name, "expected_value": value,
+                                  "expected_qualification": "exact_max" if name == "t_j_max_c" else "nominal",
+                                  "rel_tol": 0})
+        self.sheet("LAST.pdf", "Parameter Typ Max Unit\nThetaJA 50 61 C/W\nTJ 100 155 C")
+        keys.append({"mpn": "LAST"})
+        for name, value in (("theta_ja_c_per_w", 61), ("t_j_max_c", 155)):
+            reference.append({"key": keys[-1], "field_name": name, "expected_value": value})
+        self.assertEqual(self.fetch(keys, "--offline")[0], 0)
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        audit = pdf.audit_cache_against_reference(cache, reference)
+        self.assertTrue(audit["passed"], audit["details"])
+        self.assertEqual((audit["exact_matches"], audit["typical_as_max_violations"]), (50, 0))
+        for item in reference:
+            value = cache.peek(item["key"])["ratings"][item["field_name"]]
+            self.assertEqual(value["qualification"], item.get("expected_qualification", "exact_max"))
+        first = self.cache_path.read_bytes()
+        self.cache_path = self.folder / "reverse.json"
+        self.assertEqual(self.fetch(keys[::-1])[0], 0)
+        self.assertEqual(first, self.cache_path.read_bytes())
+
+    def test_item176_fifty_field_multi_type_datasheet_audit(self) -> None:
+        audit_path = Path(__file__).resolve().parents[2] / "bench" / "part-data" / "2026-12-20_datasheet-audit" / "audit_50_fields.json"
+        audit_rows = json.loads(audit_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(audit_rows), 50)
+        self.assertEqual(len({(r["key"]["mpn"], r["field_name"]) for r in audit_rows}), 50)
+        self.assertEqual(len({r["part_type"] for r in audit_rows}), 8)
+
+        # Clean-room excerpted primary-source datasheet tables for 15 parts on the 29 boards.
+        # Every max-bound table includes explicit Typ columns and trap rows to verify zero Typ-as-Max leakage.
+        sheets = {
+            "TLV75533PDRVR.pdf": (
+                "Document: Texas Instruments SBVS320D (DRV, WSON-6)\n"
+                "Section 6.3 Recommended Operating Conditions\n"
+                "Parameter Min Typ Max Unit Conditions\n"
+                "VIN 1.45 - 5.5 V IOUT<=500mA\n"
+                "TJ -40 - 125 C Operating\n"
+                "Table 6.4 Thermal Information\n"
+                "Metric WSON-6 SOT-23-5 Unit\n"
+                "RthJA 100.2 180.4 C/W\n"
+                "RthJC 108.5 85.0 C/W\n"
+                "Table 6.9 Typical Only Trap\n"
+                "Parameter Typ Unit\n"
+                "TJ 85 C\n"
+                "IMAX 0.6 A\n",
+            ),
+            "TPS73101DBVR.pdf": (
+                "Document: Texas Instruments SBVS034P (DBV, SOT-23-5)\n"
+                "Section 6.3 Recommended Operating Conditions\n"
+                "Parameter Min Typ Max Unit Conditions\n"
+                "VIN 1.7 - 5.5 V DBV\n"
+                "IOUT 0 - 150 mA Continuous\n"
+                "TJ -40 - 125 C Operating\n",
+            ),
+            "TPS62162DSGR.pdf": (
+                "Document: Texas Instruments SLVSAB7F (DSG, WSON-8)\n"
+                "Section 6.3 Recommended Operating Conditions\n"
+                "Parameter Min Typ Max Unit Conditions\n"
+                "VIN 3.0 - 17.0 V DSG\n"
+                "IOUT 0 - 1.0 A Continuous\n"
+                "TJ -40 - 125 C Operating\n"
+                "Section 6.5 Electrical Characteristics\n"
+                "Parameter Value Unit Conditions\n"
+                "VOUT 3.3 V Fixed-3.3V\n"
+                "Section 6.4 Thermal Information\n"
+                "Metric WSON-8 VSSOP-8 Unit\n"
+                "RthJA 61.8 184.3 C/W\n",
+            ),
+            "AO3400A.pdf": (
+                "Document: Alpha & Omega Semiconductor AO3400A Rev. 8.0 (SOT-23-3)\n"
+                "Table 1 Absolute Maximum Ratings\n"
+                "Parameter Max Unit Conditions\n"
+                "VDS 30 V TA=25C\n"
+                "ID 5.7 A TA=25C,VGS=10V\n"
+                "PD 1.4 W TA=25C\n"
+                "TJ 150 C Operating\n"
+                "Table 2 Thermal Characteristics\n"
+                "Metric SOT-23-3 Unit\n"
+                "RthJA 70.0 C/W\n",
+                "Table 2 Electrical Characteristics\n"
+                "Parameter Min Typ Max Unit Conditions\n"
+                "RDS(ON) - 18 26.5 mOhm VGS=10V,ID=5.7A,TJ=25C\n"
+                "Table 3 Typical Only Trap\n"
+                "Parameter Typ Unit\n"
+                "RDS(ON) 18 mOhm\n",
+            ),
+            "MBR0530.pdf": (
+                "Document: onsemi MBR0530T1/D Rev. 12 (SOD-123)\n"
+                "Table 1 Maximum Ratings\n"
+                "Parameter Max Unit Conditions\n"
+                "VRRM 30 V Repetitive\n"
+                "IF(AV) 0.5 A Average\n"
+                "Table 2 Thermal Characteristics\n"
+                "Metric Value Unit Conditions\n"
+                "RthJA 206.0 C/W FR4-1in2\n",
+                "Table 3 Electrical Characteristics\n"
+                "Parameter Typ Max Unit Conditions\n"
+                "VF 0.38 0.43 V IF=500mA,TJ=25C\n",
+            ),
+            "BAT54AW-7-F.pdf": (
+                "Document: Diodes Incorporated DS30064 Rev. 26-2 (SOT-323)\n"
+                "Table 1 Maximum Ratings\n"
+                "Parameter Max Unit Conditions\n"
+                "VRRM 30 V TA=25C\n"
+                "TJ 125 C Operating\n"
+                "Table 2 Electrical Characteristics\n"
+                "Parameter Typ Max Unit Conditions\n"
+                "VF 0.65 0.8 V IF=100mA,TA=25C\n",
+            ),
+            "AOTA-B201610S3R3-101-T.pdf": (
+                "Document: Abracon LLC AOTA-B201610S Rev. 04-2024 (201610)\n"
+                "Table 1 Electrical Specifications\n"
+                "Parameter Value Unit Conditions\n"
+                "Lnom 3.3 uH 1MHz,1V,+/-20%\n"
+                "Table 1 Electrical Limits\n"
+                "Parameter Typ Max Unit Conditions\n"
+                "Isat 2.8 2.4 A dL/L=-30%\n"
+                "Irms 2.3 2.1 A dT=40C\n"
+                "DCR 115 140 mOhm TA=25C\n",
+            ),
+            "WIP201610P-2R2ML.pdf": (
+                "Document: INPAQ WIP201610P Rev. B (201610)\n"
+                "Table 2 Electrical Specifications\n"
+                "Parameter Value Unit Conditions\n"
+                "Lnom 2.2 uH 1MHz,1V,+/-20%\n"
+                "Table 2 Electrical Limits\n"
+                "Parameter Typ Max Unit Conditions\n"
+                "Isat 1.9 1.71 A dL/L=-30%\n"
+                "Irms 1.7 1.5 A dT=40C\n"
+                "DCR 135 150 mOhm TA=25C\n",
+            ),
+            "TL072CD.pdf": (
+                "Document: Texas Instruments SLOS080W (D, SOIC-8)\n"
+                "Section 6.3 Recommended Operating Conditions\n"
+                "Parameter Min Max Unit Conditions\n"
+                "TA 0 70 C TL072C-commercial\n"
+                "Section 6.4 Thermal Information\n"
+                "Metric SOIC-8 TSSOP-8 Unit\n"
+                "RthJA 147.8 189.2 C/W\n"
+                "RthJC 88.2 74.1 C/W\n",
+            ),
+            "INA233AIDGSR.pdf": (
+                "Document: Texas Instruments SBOS790A (DGS, VSSOP-10)\n"
+                "Section 6.3 Recommended Operating Conditions\n"
+                "Parameter Min Max Unit Conditions\n"
+                "VIN 2.7 5.5 V VS-supply\n"
+                "Section 6.4 Thermal Information\n"
+                "Metric VSSOP-10 Unit\n"
+                "RthJA 171.4 C/W\n",
+            ),
+            "SN74LVC1T45DCKR.pdf": (
+                "Document: Texas Instruments SCES515N (DCK, SC70-6)\n"
+                "Section 6.1 Absolute Maximum Ratings\n"
+                "Parameter Max Unit Conditions\n"
+                "TJ 150 C AbsMax\n"
+                "Section 6.4 Thermal Information\n"
+                "Metric SC70-6 SOT-23-6 Unit\n"
+                "RthJA 210.9 195.0 C/W\n"
+                "RthJC 139.2 120.0 C/W\n",
+            ),
+            "XR22417CV48TR-F.pdf": (
+                "Document: MaxLinear XR22417 Rev. 1A (LQFP-48)\n"
+                "Section 1 Absolute Maximum Ratings\n"
+                "Parameter Max Unit Conditions\n"
+                "TJ 125 C AbsMax\n"
+                "Section 2 Operating Conditions\n"
+                "Parameter Min Max Unit Conditions\n"
+                "VIN 4.4 5.5 V VCC\n",
+            ),
+            "KDV06FR150ET.pdf": (
+                "Document: Ohmite KDV06 Rev. 2023 (0603)\n"
+                "Table 1 Electrical Specifications\n"
+                "Parameter Value Unit Conditions\n"
+                "Rnom 150 mOhm +/-1%,TCR50ppm/C\n"
+                "Table 1 Power Rating\n"
+                "Parameter Max Unit Conditions\n"
+                "Pmax 200 mW TA=70C\n",
+            ),
+            "RC0402FR-1310KL.pdf": (
+                "Document: Yageo PYu-RC_Group_51_RoHS_L_12 (0402)\n"
+                "Table 4 Electrical Characteristics\n"
+                "Parameter Value Unit Conditions\n"
+                "Rnom 10 kOhm +/-1%\n"
+                "Table 4 Power Rating\n"
+                "Parameter Max Unit Conditions\n"
+                "Pmax 62.5 mW TA=70C\n",
+            ),
+            "GRM188R61A226ME15D.pdf": (
+                "Document: Murata Electronics GRM188R61A226ME15D-01A (0603)\n"
+                "Table 1 Specifications\n"
+                "Parameter Value Unit Conditions\n"
+                "Cnom 22 uF X5R,+/-20%,120Hz\n"
+                "Table 1 Voltage Rating\n"
+                "Parameter Max Unit Conditions\n"
+                "Vmax 10 V TA<=85C\n",
+            ),
+        }
+        for name, pages in sheets.items():
+            self.sheet(name, *pages)
+
+        # Deduplicated ordered query list covering all 15 parts.
+        keys = []
+        seen = set()
+        for row in audit_rows:
+            k = row["key"]
+            if k["mpn"] not in seen:
+                seen.add(k["mpn"])
+                keys.append(k)
+        self.assertEqual(len(keys), 15)
+
+        rc, report = self.fetch(keys, "--offline")
+        self.assertEqual(rc, 0, report)
+        self.assertEqual(report["provider_calls"], 0)
+        self.assertEqual(report["unresolved"], [])
+        self.assertEqual(len(report["fetched_keys"]), 15)
+
+        # Run CLI audit gate against the tracked 50-field independent reference file.
+        out = io.StringIO()
+        with redirect_stdout(out):
+            audit_rc = pdf.main([
+                "--offline", "--cache", str(self.cache_path),
+                "--audit", str(audit_path), "--json",
+            ])
+        self.assertEqual(audit_rc, 0, out.getvalue())
+        audit_res = json.loads(out.getvalue())
+        self.assertTrue(audit_res["passed"], audit_res)
+        self.assertEqual(audit_res["total_checked"], 50)
+        self.assertEqual(audit_res["exact_matches"], 50)
+        self.assertEqual(audit_res["mismatches"], 0)
+        self.assertEqual(audit_res["typical_as_max_violations"], 0)
+
+        # Verify every audited field carries a local_pdf citation and zero private paths.
+        cache_bytes = self.cache_path.read_bytes()
+        cache_text = cache_bytes.decode("utf-8")
+        self.assertNotIn(str(self.folder), cache_text)
+        self.assertNotIn("/home/", cache_text)
+        self.assertNotIn("C:\\Users", cache_text)
+        cache = pdf.PartDataCache()
+        cache.load_from_file(self.cache_path)
+        for row in audit_rows:
+            rec = cache.peek(row["key"])
+            self.assertIsNotNone(rec)
+            rating = rec["ratings"][row["field_name"]]
+            self.assertIn("local_pdf:", rating["conditions"])
+            self.assertIn(f"{row['key']['mpn']}.pdf p.", rating["conditions"])
+
+        # Reversed query order produces byte-identical canonical JSON.
+        self.cache_path = self.folder / "reverse_50.json"
+        self.assertEqual(self.fetch(keys[::-1], "--offline")[0], 0)
+        self.assertEqual(cache_bytes, self.cache_path.read_bytes())
+
+        # Repeated offline replay without --datasheet-dir makes zero provider calls and 15 cache hits.
+        qpath = self.folder / "replay_queries.json"
+        qpath.write_text(json.dumps(keys), encoding="utf-8")
+        out2 = io.StringIO()
+        with redirect_stdout(out2):
+            rep_rc = pdf.main(["--offline", "--cache", str(self.cache_path), "--queries", str(qpath), "--json"])
+        self.assertEqual(rep_rc, 0)
+        rep2 = json.loads(out2.getvalue())
+        self.assertEqual(rep2["cache_hits"], 15)
+        self.assertEqual(rep2["provider_calls"], 0)
+        self.assertEqual(rep2["unresolved"], [])
+        self.assertEqual(self.cache_path.read_bytes(), cache_bytes)
+
+    def test_ambiguous_names_and_missing_folder(self) -> None:
+        # Distinct filenames can map to the same canonical part number.
+        self.sheet("A  B.pdf", "Symbol Value Unit\nThetaJA 22 C/W")
+        self.sheet("A B.pdf", "Symbol Value Unit\nThetaJA 28 C/W")
+        rc, report = self.fetch([{"mpn": "A B"}])
+        self.assertEqual(rc, 1)
+        self.assertIn("multiple PDF", report["errors"][0])
+        with redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(pdf.main(["--datasheet-dir", str(self.folder / "missing"),
+                                       "--queries", str(self.folder / "queries.json")]), 2)
+        self.assertIn("missing", err.getvalue())
+
+    def test_conflicting_pages_and_unreadable_sheet(self) -> None:
+        self.sheet("X1.pdf", "Parameter Value Unit\nThetaJA 45 C/W",
+                   "Parameter Value Unit\nThetaJA 48 C/W")
+        (self.folder / "Z.pdf").write_bytes(b"broken")
+        rc, report = self.fetch([self.key, {"mpn": "Z"}], "--offline")
+        self.assertEqual(rc, 1)
+        self.assertIn("45", report["errors"][0])
+        self.assertIn("48", report["errors"][0])
+        self.assertIn("Z.pdf", report["errors"][1])
+        self.assertFalse(self.cache_path.exists())
+
+
 class TestPartDataFetch(unittest.TestCase):
     def setUp(self) -> None:
         self.state = MockProviderState()

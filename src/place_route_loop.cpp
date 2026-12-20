@@ -11,8 +11,10 @@
 #include <limits>
 #include <locale>
 #include <map>
+#include <numbers>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,6 +55,15 @@ std::string json_escape(std::string_view s) {
         }
     }
     return out;
+}
+
+// Keep small positive loads distinct from a specified zero in the heat budget.
+std::string fmt_watts(double watts) {
+    if (!std::isfinite(watts)) return "null";
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << std::setprecision(std::numeric_limits<double>::max_digits10) << watts;
+    return os.str();
 }
 
 std::string fmt_num(double v, int prec = 4) {
@@ -103,6 +114,40 @@ Shape flip_shape_y(const Shape& s) {
         out.holes.push_back(flip_shape_y(h));
     }
     return out;
+}
+
+// Use one outline per pad. Separate bars and disks can report one short several times.
+// The intersections of adjacent tangents enclose the copper. The largest excess is
+// r * (sec(pi/256) - 1), less than 0.038 um for a 500 um corner radius.
+Shape verifier_pad_shape(const KiCadPad& pad, const KiCadSExpr& node) {
+    const auto* ratio = node.find("roundrect_rratio");
+    const double fraction = ratio && ratio->size() == 2 ? ratio->number_at(1) : -1;
+    if (node.byte_start != pad.byte_start || node.find("padstack") || node.find("chamfer") ||
+        !(fraction >= 0 && fraction <= 0.5) || !(pad.size_um.x > 0 && pad.size_um.y > 0))
+        throw std::invalid_argument("Unsupported rounded pad " + pad.footprint_ref + "." + pad.pad_number);
+    if (fraction == 0) return pad.copper_shape_world();
+    if (fraction == 0.5) {
+        auto oval = pad;
+        oval.pad_shape = "oval";
+        return oval.copper_shape_world();
+    }
+
+    constexpr int steps = 64;
+    constexpr double angle = std::numbers::pi / (2 * steps);
+    const double r = fraction * std::min(pad.size_um.x, pad.size_um.y);
+    const double radius = r / std::cos(angle / 2);
+    const double x = pad.size_um.x / 2 - r;
+    const double y = pad.size_um.y / 2 - r;
+    std::vector<Vec2> vertices;
+    vertices.reserve(4 * steps);
+    for (const Vec2 center : {Vec2{x, y}, Vec2{-x, y}, Vec2{-x, -y}, Vec2{x, -y}}) {
+        for (int i = 0; i < steps; ++i) {
+            const double a = (static_cast<double>(vertices.size()) + 0.5) * angle;
+            const Vec2 offset = center + Vec2{std::cos(a), std::sin(a)} * radius;
+            vertices.push_back(pad.position_um + rotate(pad.drill_offset_um + offset, -pad.rotation_deg));
+        }
+    }
+    return Shape::polygon(std::move(vertices));
 }
 
 // KiCad board-frame inverse rotation (CW on screen) for extracting footprint-local
@@ -487,10 +532,20 @@ std::vector<NetCurrentSpec> merge_net_currents(
 
 }  // namespace
 
-std::vector<ThermalPartSpec> placement_part_thermal_specs(
-    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
-    const CurrentInferReport* infer_report, std::string& provenance_summary) {
-    const auto* cache = options.part_data_cache;
+std::vector<ThermalPartSpec> merge_part_thermal_specs(
+    const KiCadPcb& pcb,
+    const PlacementBoard& placement,
+    const PartDataCache* cache,
+    const CurrentInferReport* infer_report,
+    const std::vector<ThermalPartSpec>& explicit_specs,
+    double ambient_c,
+    PlaceRouteLoopAssumptions& assumptions) {
+    assumptions.operating_power.clear();
+    auto& provenance_summary = assumptions.part_data_provenance;
+    std::map<std::string, PowerInputs> loads;
+    for (const auto& part : placement.parts) {
+        if (!part.reference.empty()) loads[part.reference].footprint = part.operating_power;
+    }
     std::map<std::string, ThermalPartSpec> by_ref;
     std::set<std::string> prov_sources;
 
@@ -504,7 +559,7 @@ std::vector<ThermalPartSpec> placement_part_thermal_specs(
                 ThermalPartSpec& sp = by_ref[ref];
                 sp.ref = ref;
                 if (rec->max_power_w.is_usable_as_max_bound() && *rec->max_power_w.value > 0.0) {
-                    sp.power_w = std::max(sp.power_w, *rec->max_power_w.value);
+                    loads[ref].rating_w = *rec->max_power_w.value;
                 }
                 if (rec->t_case_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_case_max_c.value;
@@ -525,21 +580,22 @@ std::vector<ThermalPartSpec> placement_part_thermal_specs(
     // 2. Circuit-inferred part powers (Item 44).
     if (infer_report != nullptr) {
         for (const auto& pp : infer_report->part_powers) {
-            if (pp.power_max_w && *pp.power_max_w > 0.0 && std::isfinite(*pp.power_max_w)) {
-                ThermalPartSpec& sp = by_ref[pp.part_ref];
-                sp.ref = pp.part_ref;
-                sp.power_w = std::max(sp.power_w, *pp.power_max_w);
+            if (pp.confidence == InferConfidenceKind::UserOverride) {
+                loads[pp.part_ref].caller_w = pp.power_max_w;
+                prov_sources.insert("explicit_override");
+            } else if (pp.power_max_w && *pp.power_max_w > 0.0 && std::isfinite(*pp.power_max_w)) {
+                loads[pp.part_ref].inferred_max_w = pp.power_max_w;
                 prov_sources.insert("current_infer");
             }
         }
     }
 
     // 3. Explicit caller overrides.
-    for (const auto& ex : options.part_thermal_specs) {
+    for (const auto& ex : explicit_specs) {
         if (ex.ref.empty()) continue;
         ThermalPartSpec& sp = by_ref[ex.ref];
         sp.ref = ex.ref;
-        sp.power_w = ex.power_w;
+        loads[ex.ref].caller_w = ex.power_w;
         if (ex.ambient_temp_c) sp.ambient_temp_c = ex.ambient_temp_c;
         if (ex.temp_limit_c) sp.temp_limit_c = ex.temp_limit_c;
         sp.margin_c = ex.margin_c;
@@ -548,11 +604,25 @@ std::vector<ThermalPartSpec> placement_part_thermal_specs(
         prov_sources.insert("explicit_override");
     }
 
+    for (auto& [ref, inputs] : loads) {
+        auto power = resolve_operating_power(ref, std::move(inputs));
+        if (power.inputs.footprint.dnp) {
+            by_ref.erase(ref);
+        } else if (power.watts) {
+            auto& sp = by_ref[ref];
+            sp.ref = ref;
+            sp.power_w = *power.watts;
+            sp.power_specified = true;
+            if (power.source == "footprint") prov_sources.insert("footprint");
+        }
+        assumptions.operating_power.push_back(std::move(power));
+    }
+
     // Ensure every spec has a sane ambient temperature.
     std::vector<ThermalPartSpec> out;
     out.reserve(by_ref.size());
     for (auto& [ref, sp] : by_ref) {
-        if (!sp.ambient_temp_c) sp.ambient_temp_c = options.thermal_materials.ambient_c;
+        if (!sp.ambient_temp_c) sp.ambient_temp_c = ambient_c;
         out.push_back(std::move(sp));
     }
 
@@ -565,6 +635,23 @@ std::vector<ThermalPartSpec> placement_part_thermal_specs(
             provenance_summary += s;
         }
     }
+    return out;
+}
+
+std::vector<ThermalPartSpec> placement_part_thermal_specs(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+    const CurrentInferReport* infer_report, std::string& provenance_summary) {
+    const PlacementBoard initial_placement = extract_placement_board(pcb);
+    PlaceRouteLoopAssumptions tmp_assumptions;
+    auto out = merge_part_thermal_specs(
+        pcb,
+        initial_placement,
+        options.part_data_cache,
+        infer_report,
+        options.part_thermal_specs,
+        options.thermal_materials.ambient_c,
+        tmp_assumptions);
+    provenance_summary = std::move(tmp_assumptions.part_data_provenance);
     return out;
 }
 
@@ -750,6 +837,7 @@ const char* correction_action_name(CorrectionAction action) {
         case CorrectionAction::WidenAndReroute: return "widen_and_reroute";
         case CorrectionAction::RePlaceThermal: return "replace_thermal";
         case CorrectionAction::WidenAndRePlace: return "widen_and_replace";
+        case CorrectionAction::StitchViasAndReroute: return "stitch_vias_and_reroute";
     }
     return "none";
 }
@@ -834,6 +922,13 @@ PlacerBoard build_placer_board_from_placement(
         const auto& src = placement.parts[idx];
         PlacerPart dst;
         dst.ref = src.reference;
+        dst.footprint = src.footprint;
+        dst.value = src.value;
+        if (!src.local_body_um.empty()) {
+            const auto& b = src.local_body_um;
+            dst.local_body_um = src.side == PlacementSide::Back
+                ? Box{-b.x1, -b.y1, -b.x0, -b.y0} : flip_box_y(b);
+        }
         dst.sheet_name = src.sheetname;
         dst.group_names = src.group_names;
         dst.local_courtyard_um = compute_local_courtyard_yup(src);
@@ -852,6 +947,12 @@ PlacerBoard build_placer_board_from_placement(
             const double lx = (src.side == PlacementSide::Back) ? -pad.local_position_um.x
                                                                 : pad.local_position_um.x;
             pin.local_pos_um = {lx, -pad.local_position_um.y};
+            // Pad angles are absolute in the board file. Bound the pad in the local frame.
+            const Vec2 axis = kicad_unrotate_point({1, 0}, pad.rotation_deg - src.angle_deg);
+            const double hx = 0.5 * (std::abs(axis.x) * pad.size_um.x + std::abs(axis.y) * pad.size_um.y);
+            const double hy = 0.5 * (std::abs(axis.y) * pad.size_um.x + std::abs(axis.x) * pad.size_um.y);
+            dst.local_copper_um.add(pin.local_pos_um - Vec2{hx, hy});
+            dst.local_copper_um.add(pin.local_pos_um + Vec2{hx, hy});
             pin.pad_radius_um = std::max(50.0, 0.5 * std::max(pad.size_um.x, pad.size_um.y));
             pin.through_hole = (pad.pad_type == "thru_hole");
             if (!pin.net_name.empty()) net_names.insert(pin.net_name);
@@ -929,14 +1030,15 @@ std::vector<PlacementMove> extract_placement_moves(
     return moves;
 }
 
-Board build_router_board_from_kicad_pcb(
+static Board build_native_board(
     const KiCadPcb& pcb,
     const PlacementBoard& placement,
     const KiCadDesignRules* rules,
     double default_width_um,
     double default_clearance_um,
     double default_via_diameter_um,
-    double default_via_drill_um) {
+    double default_via_drill_um,
+    bool verify_import) {
     const ResolvedBoardDesignRules br = resolve_board_design_rules(
         rules, default_width_um, default_clearance_um, default_via_diameter_um, default_via_drill_um);
 
@@ -1101,7 +1203,10 @@ Board build_router_board_from_kicad_pcb(
 
     for (std::size_t fi : fp_order) {
         const auto& fp = pcb.footprints[fi];
-        for (const auto& kpad : fp.pads) {
+        const auto nodes = verify_import ? pcb.root.items.at(fp.top_level_index).find_all("pad")
+                                         : std::vector<const KiCadSExpr*>{};
+        for (std::size_t i = 0; i < fp.pads.size(); ++i) {
+            const auto& kpad = fp.pads[i];
             if (kpad.pad_type == "np_thru_hole") {
                 if (kpad.drill_um > 0.0) {
                     PadClearance pc;
@@ -1122,7 +1227,9 @@ Board build_router_board_from_kicad_pcb(
             const auto nit = net_idx_map.find(kpad.net_name);
             pad.net = (nit != net_idx_map.end()) ? nit->second : -1;
 
-            const Shape world_yup = flip_shape_y(kpad.copper_shape_world());
+            // Pad numbers can repeat. The parser preserves the source order.
+            const Shape world_yup = flip_shape_y(verify_import && kpad.pad_shape == "roundrect"
+                ? verifier_pad_shape(kpad, *nodes.at(i)) : kpad.copper_shape_world());
             for (const auto& ln : kpad.copper_layers) {
                 const auto lit = layer_idx_map.find(ln);
                 if (lit != layer_idx_map.end()) {
@@ -1140,6 +1247,19 @@ Board build_router_board_from_kicad_pcb(
     }
 
     return board;
+}
+
+Board build_router_board_from_kicad_pcb(
+    const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules,
+    double width, double clearance, double diameter, double drill) {
+    return build_native_board(pcb, placement, rules, width, clearance, diameter, drill, false);
+}
+
+Board build_verifier_board_from_kicad_pcb(
+    const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules) {
+    const ResolvedBoardDesignRules defaults;
+    return build_native_board(pcb, placement, rules, defaults.default_width_um, defaults.default_clearance_um,
+                              defaults.default_via_dia_um, defaults.default_via_drill_um, true);
 }
 
 ThermalDcBoard build_thermal_dc_board_from_routed(
@@ -1274,7 +1394,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         tdc.pours.push_back(std::move(pour));
     }
 
-    // 4. Part heat sources (include all parts with power_w > 0 OR an explicit temp_limit_c
+    // 4. Include specified loads (also zero) and parts with an explicit temp_limit_c
     // so solve_coupled_thermal_dc evaluates exact real-copper temperatures for both heaters
     // and temperature-sensitive neighbors like capacitors).
     std::map<std::string, const PlacementPart*> part_by_ref;
@@ -1284,7 +1404,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
 
     std::vector<const ThermalPartSpec*> sorted_specs;
     for (const auto& sp : part_specs) {
-        if (sp.power_w > 0.0 || sp.temp_limit_c.has_value()) {
+        if (sp.power_specified || sp.power_w > 0.0 || sp.temp_limit_c.has_value()) {
             sorted_specs.push_back(&sp);
         }
     }
@@ -1465,6 +1585,15 @@ std::string write_placed_routed_kicad_pcb(
         pe.position_um = flip_y(ov.pos_dsn);
         edits.set_pad_zone_connect.push_back(std::move(pe));
     }
+    for (const auto& tp : route_result.power_planes.thermal_pad_overrides) {
+        KiCadPadThermalEdit te;
+        te.footprint_ref = tp.ref;
+        te.pad_number = tp.pin;
+        te.thermal_gap_um = tp.thermal_gap_um;
+        te.thermal_bridge_width_um = tp.thermal_bridge_width_um;
+        te.position_um = flip_y(tp.pos_dsn);
+        edits.set_pad_thermal_relief.push_back(std::move(te));
+    }
 
     return placed_pcb.write_with_edits(edits);
 }
@@ -1492,6 +1621,260 @@ std::vector<PlaceRouteLoopLayerCopper> resolve_loop_copper_weights(
         entry.thickness_oz = entry.thickness_um / kCopperOzToUm;
         entry.source = lct.source;
         out.push_back(std::move(entry));
+    }
+    return out;
+}
+
+ParallelViaEscalationResult escalate_parallel_transition_vias(
+    const Board& board,
+    const RouterOptions& route_opt,
+    const std::map<std::string, int>& net_required_vias,
+    RouteResult& route_result,
+    int max_vias_per_transition) {
+    ParallelViaEscalationResult out;
+    if (net_required_vias.empty() || max_vias_per_transition <= 1) return out;
+
+    const int nl = static_cast<int>(board.layers.size());
+    if (nl < 2) return out;
+    const std::size_t baseline_viols = verify_routes(board, route_result, route_opt).size();
+    const double edge_clr = std::max(route_opt.edge_clearance_um, 150.0);
+
+    for (const auto& [net_name, req_raw] : net_required_vias) {
+        const int target_vias = std::min(req_raw, max_vias_per_transition);
+        if (target_vias <= 1) continue;
+        const int ni = board.net_index(net_name);
+        if (ni < 0 || static_cast<std::size_t>(ni) >= route_result.nets.size()) continue;
+
+        const Net& bn = board.nets[static_cast<std::size_t>(ni)];
+        NetRoute& nr = route_result.nets[static_cast<std::size_t>(ni)];
+        if (nr.vias.empty()) continue;
+
+        const std::vector<RoutedVia> base_vias = nr.vias;
+        const std::size_t nv = base_vias.size();
+
+        // Compute per-layer copper components touching each base via so already-parallel vias
+        // share one transition group while separate transitions escalate independently.
+        std::vector<std::vector<int>> via_comp(nv, std::vector<int>(static_cast<std::size_t>(nl), -1));
+        std::vector<std::vector<int>> via_layers(nv);
+        std::vector<std::map<int, double>> via_layer_wire_w(nv);
+
+        for (int l = 0; l < nl; ++l) {
+            struct Obj {
+                Shape sh;
+                Box bb;
+                int via_idx = -1;
+            };
+            std::vector<Obj> objs;
+            for (int pi : bn.pads) {
+                if (pi < 0 || static_cast<std::size_t>(pi) >= board.pads.size()) continue;
+                for (const auto& cs : board.pads[static_cast<std::size_t>(pi)].copper) {
+                    if (cs.layer == -1 || cs.layer == l) {
+                        objs.push_back({cs.shape, cs.shape.bbox(), -1});
+                    }
+                }
+            }
+            for (const RoutedWire& w : nr.wires) {
+                if (w.layer != l) continue;
+                const double hw = 0.5 * std::max(w.width, 1.0);
+                for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                    Shape s = Shape::capsule(w.pts[k], w.pts[k + 1], hw);
+                    objs.push_back({s, s.bbox(), -1});
+                }
+            }
+            const std::size_t non_via_cnt = objs.size();
+            for (std::size_t vi = 0; vi < nv; ++vi) {
+                const RoutedVia& rv = base_vias[vi];
+                if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= board.vias.size()) continue;
+                const ViaPadstack& vps = board.vias[static_cast<std::size_t>(rv.padstack)];
+                const LayerSpan sp = effective_via_span(board, vps);
+                if (!via_touches_layer(sp, l)) continue;
+                const double vr = 0.5 * std::max(vps.diameter, 1.0);
+                Shape s = Shape::circle(rv.pos, vr);
+                objs.push_back({s, s.bbox(), static_cast<int>(vi)});
+                // Track widest touching same-net wire width on this layer for jumper sizing.
+                for (const RoutedWire& w : nr.wires) {
+                    if (w.layer != l) continue;
+                    for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                        if (dist_point_segment(rv.pos, w.pts[k], w.pts[k + 1]) <= vr + 0.5 * w.width + 2.0) {
+                            via_layer_wire_w[vi][l] = std::max(via_layer_wire_w[vi][l], w.width);
+                        }
+                    }
+                }
+            }
+            if (non_via_cnt == 0 || objs.size() == non_via_cnt) continue;
+
+            std::vector<int> parent(objs.size());
+            for (std::size_t i = 0; i < objs.size(); ++i) parent[i] = static_cast<int>(i);
+            auto uf_find = [&](int x) {
+                while (parent[static_cast<std::size_t>(x)] != x) {
+                    parent[static_cast<std::size_t>(x)] =
+                        parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(x)])];
+                    x = parent[static_cast<std::size_t>(x)];
+                }
+                return x;
+            };
+            for (std::size_t i = 0; i < objs.size(); ++i) {
+                for (std::size_t j = i + 1; j < objs.size(); ++j) {
+                    if (objs[i].bb.x1 + 2.0 < objs[j].bb.x0 || objs[j].bb.x1 + 2.0 < objs[i].bb.x0 ||
+                        objs[i].bb.y1 + 2.0 < objs[j].bb.y0 || objs[j].bb.y1 + 2.0 < objs[i].bb.y0) {
+                        continue;
+                    }
+                    if (dist_shape_shape(objs[i].sh, objs[j].sh) <= 2.0) {
+                        const int ra = uf_find(static_cast<int>(i));
+                        const int rb = uf_find(static_cast<int>(j));
+                        if (ra != rb) parent[static_cast<std::size_t>(rb)] = ra;
+                    }
+                }
+            }
+            std::set<int> non_via_roots;
+            for (std::size_t i = 0; i < non_via_cnt; ++i) non_via_roots.insert(uf_find(static_cast<int>(i)));
+            for (std::size_t i = non_via_cnt; i < objs.size(); ++i) {
+                const int r = uf_find(static_cast<int>(i));
+                if (non_via_roots.count(r)) {
+                    const std::size_t vi = static_cast<std::size_t>(objs[i].via_idx);
+                    via_comp[vi][static_cast<std::size_t>(l)] = r;
+                    via_layers[vi].push_back(l);
+                }
+            }
+        }
+
+        // Group parallel vias by identical (layer, component) signature across >= 2 layers.
+        std::vector<std::vector<std::size_t>> groups;
+        std::map<std::vector<std::pair<int, int>>, std::vector<std::size_t>> by_sig;
+        for (std::size_t vi = 0; vi < nv; ++vi) {
+            std::vector<std::pair<int, int>> sig;
+            for (int l = 0; l < nl; ++l) {
+                if (via_comp[vi][static_cast<std::size_t>(l)] >= 0) {
+                    sig.emplace_back(l, via_comp[vi][static_cast<std::size_t>(l)]);
+                }
+            }
+            if (sig.size() >= 2) {
+                by_sig[sig].push_back(vi);
+            } else {
+                groups.push_back({vi});
+            }
+        }
+        for (auto& [sig, grp] : by_sig) {
+            (void)sig;
+            groups.push_back(std::move(grp));
+        }
+
+        int added_for_net = 0;
+        for (const auto& grp : groups) {
+            int local_count = static_cast<int>(grp.size());
+            if (local_count >= target_vias) continue;
+
+            const std::size_t anchor_vi = grp.front();
+            const RoutedVia& anchor = base_vias[anchor_vi];
+            if (anchor.padstack < 0 || static_cast<std::size_t>(anchor.padstack) >= board.vias.size()) continue;
+            const ViaPadstack& vps = board.vias[static_cast<std::size_t>(anchor.padstack)];
+            const double vr = 0.5 * vps.diameter;
+            const double dr = resolve_via_drill_um(vps);
+            const double min_pitch = std::max({
+                vps.diameter + 50.0,
+                dr + std::max(route_opt.hole_to_hole_um, 200.0) + 50.0,
+            });
+
+            std::vector<int> touch_layers = via_layers[anchor_vi];
+            if (touch_layers.size() < 2) {
+                const LayerSpan sp = effective_via_span(board, vps);
+                touch_layers.clear();
+                touch_layers.push_back(std::clamp(sp.from, 0, nl - 1));
+                const int bot = std::clamp(sp.to, 0, nl - 1);
+                if (bot != touch_layers.front()) touch_layers.push_back(bot);
+            }
+
+            // Deterministic candidate lattice around anchor.pos (rings 1..3).
+            std::vector<std::pair<double, Vec2>> cands;
+            constexpr int kMaxRing = 3;
+            for (int ry = -kMaxRing; ry <= kMaxRing; ++ry) {
+                for (int rx = -kMaxRing; rx <= kMaxRing; ++rx) {
+                    if (rx == 0 && ry == 0) continue;
+                    const Vec2 pos{anchor.pos.x + static_cast<double>(rx) * min_pitch,
+                                   anchor.pos.y + static_cast<double>(ry) * min_pitch};
+                    const double d = norm(pos - anchor.pos);
+                    if (d > std::max(3000.0, 3.2 * min_pitch)) continue;
+                    cands.push_back({d, pos});
+                }
+            }
+            std::sort(cands.begin(), cands.end(), [](const auto& a, const auto& b) {
+                const long long da = std::llround(a.first * 1e3);
+                const long long db = std::llround(b.first * 1e3);
+                if (da != db) return da < db;
+                const long long ya = std::llround(a.second.y * 1e3);
+                const long long yb = std::llround(b.second.y * 1e3);
+                if (ya != yb) return ya < yb;
+                return a.second.x < b.second.x;
+            });
+
+            const double base_w = std::max(bn.width > 0.0 ? bn.width : board.default_width, board.default_width);
+            for (const auto& [dist, cand] : cands) {
+                (void)dist;
+                if (local_count >= target_vias) break;
+
+                // Board outline margin pre-check.
+                if (!board.boundaries.empty()) {
+                    if (!board.inside_outline(cand) || board.dist_to_outline(cand) < edge_clr + vr + 5.0) {
+                        continue;
+                    }
+                }
+                // Same-net via spacing pre-check.
+                bool too_close_same = false;
+                for (const RoutedVia& ov : nr.vias) {
+                    if (norm(cand - ov.pos) < min_pitch - 1e-3) {
+                        too_close_same = true;
+                        break;
+                    }
+                }
+                if (too_close_same) continue;
+
+                // Try full touching-wire width first, then via-diameter fallback width for jumpers.
+                bool placed = false;
+                for (int w_pass = 0; w_pass < 2 && !placed; ++w_pass) {
+                    const std::size_t old_v = nr.vias.size();
+                    const std::size_t old_w = nr.wires.size();
+                    nr.vias.push_back({anchor.padstack, cand});
+                    for (int l : touch_layers) {
+                        double jw = base_w;
+                        if (const auto wit = via_layer_wire_w[anchor_vi].find(l);
+                            wit != via_layer_wire_w[anchor_vi].end() && wit->second > 0.0) {
+                            jw = std::max(jw, wit->second);
+                        }
+                        if (w_pass == 1) {
+                            const double fallback_w = std::max(board.default_width, std::min(jw, vps.diameter));
+                            if (std::abs(fallback_w - jw) <= 1e-3) {
+                                nr.vias.resize(old_v);
+                                nr.wires.resize(old_w);
+                                jw = -1.0;
+                                break;
+                            }
+                            jw = fallback_w;
+                        }
+                        nr.wires.push_back({l, jw, {anchor.pos, cand}});
+                    }
+                    if (nr.vias.size() == old_v) continue;
+
+                    const std::vector<Violation> viols = verify_routes(board, route_result, route_opt);
+                    if (viols.size() <= baseline_viols) {
+                        ++local_count;
+                        ++added_for_net;
+                        ++out.vias_added;
+                        out.jumper_wires_added += static_cast<int>(nr.wires.size() - old_w);
+                        placed = true;
+                    } else {
+                        nr.vias.resize(old_v);
+                        nr.wires.resize(old_w);
+                    }
+                }
+            }
+        }
+
+        if (added_for_net > 0) {
+            ++out.nets_stitched;
+            out.stitched_nets.push_back(net_name);
+            out.notes.push_back("parallel via escalation added " + std::to_string(added_for_net) +
+                                " DRC-verified transition via(s) on net '" + net_name + "'");
+        }
     }
     return out;
 }
@@ -1856,8 +2239,14 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         options.current_sizing_config.delta_t_c,
         options.thermal_materials.ambient_c);
 
-    std::vector<ThermalPartSpec> base_part_specs = placement_part_thermal_specs(
-        pcb, options, infer_report ? &(*infer_report) : nullptr, res.assumptions.part_data_provenance);
+    std::vector<ThermalPartSpec> base_part_specs = merge_part_thermal_specs(
+        pcb,
+        initial_placement,
+        options.part_data_cache,
+        infer_report ? &(*infer_report) : nullptr,
+        options.part_thermal_specs,
+        options.thermal_materials.ambient_c,
+        res.assumptions);
 
     // 3. Functional region inference (Item 47) when placement is active.
     std::optional<RegionInferReport> region_report;
@@ -1867,8 +2256,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         ib.floorplan = to_infer_floorplan_hint(options.floorplan);
         // Enrich InferBoard with resolved part powers and net currents.
         std::map<std::string, double> pwr_map;
-        for (const auto& sp : base_part_specs) {
-            if (sp.power_w > 0.0) pwr_map[sp.ref] = sp.power_w;
+        for (const auto& power : res.assumptions.operating_power) {
+            if (power.watts) pwr_map[power.ref] = *power.watts;
         }
         for (auto& part : ib.parts) {
             if (const auto it = pwr_map.find(part.refdes); it != pwr_map.end()) {
@@ -1940,6 +2329,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
     // 4. Loop state carried across rounds.
     std::map<std::string, double> escalated_net_widths_um;
+    std::map<std::string, int> escalated_net_required_vias;
     std::vector<ThermalPartSpec> working_part_specs = base_part_specs;
     ThermalPlacementOptions working_thermal_opt = options.thermal_placement_options;
     working_thermal_opt.ambient_temp_c = options.thermal_materials.ambient_c;
@@ -2115,6 +2505,13 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         }
 
         RouteResult route_res = route_board(router_board, route_opt);
+        if (options.enable_parallel_via_escalation && !escalated_net_required_vias.empty()) {
+            const ParallelViaEscalationResult pvr = escalate_parallel_transition_vias(
+                router_board, route_opt, escalated_net_required_vias, route_res,
+                options.max_parallel_vias_per_transition);
+            rec.parallel_vias_added = pvr.vias_added;
+            rec.via_stitched_nets = pvr.stitched_nets;
+        }
         const std::vector<Violation> ver_violations = verify_routes(router_board, route_res, route_opt);
 
         rec.connections = route_res.connections;
@@ -2312,22 +2709,53 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
         if (round < options.max_rounds) {
             bool did_widen = false;
+            bool did_stitch_vias = false;
             bool did_replace = false;
 
-            // Policy step 1: Widen-and-reroute FIRST for failing copper-current nets.
+            // Policy step 1: Widen-and-reroute and/or parallel via-stitching FIRST for failing copper-current nets.
             if (copper_failed) {
                 for (const auto& ce : rec.copper_checks.entries) {
                     if (ce.passed) continue;
-                    const double cur_w =
-                        std::max({ce.target_width_um, ce.min_routed_width_um, options.default_width_um});
-                    const double escalated = std::min(
-                        options.max_trace_width_um,
-                        std::max(cur_w * options.width_escalation_factor, ce.recommended_width_um));
-                    const double prev = escalated_net_widths_um[ce.net];
-                    if (escalated > prev + 1.0) {
-                        escalated_net_widths_um[ce.net] = escalated;
-                        rec.widened_nets.push_back(ce.net);
-                        did_widen = true;
+                    const bool is_via_kind =
+                        (ce.bottleneck_kind == "via" || ce.bottleneck_kind == "via_barrel");
+                    const bool via_bottleneck =
+                        (ce.via_count > 0 && ce.required_via_count > ce.via_count) ||
+                        (is_via_kind && ce.bottleneck_ampacity_a > 0.0 &&
+                         ce.bottleneck_ampacity_a + 1e-6 < ce.design_current_a);
+                    const bool trace_or_thermal_fail =
+                        (ce.min_routed_width_um > 0.0 && ce.min_segment_ampacity_a + 1e-6 < ce.design_current_a) ||
+                        (!is_via_kind && ce.bottleneck_ampacity_a > 0.0 &&
+                         ce.bottleneck_ampacity_a + 1e-6 < ce.design_current_a) ||
+                        (ce.copper_temp_rise_c > ce.allowed_temp_rise_c + 1e-4) ||
+                        (ce.max_ir_drop_v && ce.voltage_drop_v > *ce.max_ir_drop_v + 1e-9);
+
+                    if (options.enable_parallel_via_escalation && via_bottleneck) {
+                        const int prev_req = escalated_net_required_vias[ce.net];
+                        const int next_req = std::min(
+                            options.max_parallel_vias_per_transition,
+                            std::max({ce.required_via_count, ce.via_count + 1, prev_req + 1}));
+                        if (next_req > prev_req) {
+                            escalated_net_required_vias[ce.net] = next_req;
+                            if (std::find(rec.via_stitched_nets.begin(), rec.via_stitched_nets.end(), ce.net) ==
+                                rec.via_stitched_nets.end()) {
+                                rec.via_stitched_nets.push_back(ce.net);
+                            }
+                            did_stitch_vias = true;
+                        }
+                    }
+
+                    if (trace_or_thermal_fail || !via_bottleneck) {
+                        const double cur_w =
+                            std::max({ce.target_width_um, ce.min_routed_width_um, options.default_width_um});
+                        const double escalated = std::min(
+                            options.max_trace_width_um,
+                            std::max(cur_w * options.width_escalation_factor, ce.recommended_width_um));
+                        const double prev = escalated_net_widths_um[ce.net];
+                        if (escalated > prev + 1.0) {
+                            escalated_net_widths_um[ce.net] = escalated;
+                            rec.widened_nets.push_back(ce.net);
+                            did_widen = true;
+                        }
                     }
                 }
             }
@@ -2397,16 +2825,22 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 }
             }
 
-            if (did_widen && did_replace) {
+            if ((did_widen || did_stitch_vias) && did_replace) {
                 rec.correction_action = CorrectionAction::WidenAndRePlace;
                 rec.correction_reason =
-                    "escalated failing net width floor(s) and triggered thermal re-placement with "
+                    "escalated failing net width/via floor(s) and triggered thermal re-placement with "
                     "real-copper feedback and strengthened hotspot repulsion";
                 need_place = true;
             } else if (did_widen) {
                 rec.correction_action = CorrectionAction::WidenAndReroute;
+                rec.correction_reason = did_stitch_vias
+                    ? "surgical widen-and-reroute plus parallel transition via stitching on failing copper net(s); preserved legal placement"
+                    : "surgical widen-and-reroute on failing copper net(s); preserved legal placement";
+                need_place = false;
+            } else if (did_stitch_vias) {
+                rec.correction_action = CorrectionAction::StitchViasAndReroute;
                 rec.correction_reason =
-                    "surgical widen-and-reroute on failing copper net(s); preserved legal placement";
+                    "surgical parallel via-stitching escalation for single-via ampacity bottleneck(s); preserved legal placement";
                 need_place = false;
             } else if (did_replace) {
                 rec.correction_action = CorrectionAction::RePlaceThermal;
@@ -2538,6 +2972,12 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
     os << "\"default_temp_rise_c\":" << fmt_num(result.assumptions.default_temp_rise_c, 2) << ",";
     os << "\"via_plating_um\":" << fmt_num(result.assumptions.via_plating_um, 2) << ",";
     os << "\"part_data_provenance\":\"" << json_escape(result.assumptions.part_data_provenance) << "\",";
+    os << "\"operating_power\":[";
+    for (std::size_t i = 0; i < result.assumptions.operating_power.size(); ++i) {
+        if (i) os << ',';
+        os << operating_power_json(result.assumptions.operating_power[i]);
+    }
+    os << "],";
     os << "\"correction_policy\":\"" << json_escape(result.assumptions.correction_policy) << "\",";
     os << "\"correction_policy_rationale\":\""
        << json_escape(result.assumptions.correction_policy_rationale) << "\",";
@@ -2577,15 +3017,23 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
         os << "\"max_predicted_vs_solved_residual_c\":"
            << fmt_num(r.max_predicted_vs_solved_residual_c, 3) << ",";
         os << "\"max_copper_temp_c\":" << fmt_num(r.max_copper_temp_c, 3) << ",";
-        os << "\"total_joule_w\":" << fmt_num(r.total_joule_w, 5) << ",";
-        os << "\"total_part_power_w\":" << fmt_num(r.total_part_power_w, 5) << ",";
+        os << "\"total_joule_w\":" << fmt_watts(r.total_joule_w) << ",";
+        os << "\"total_part_power_w\":" << fmt_watts(r.total_part_power_w) << ",";
+        os << "\"total_heat_w\":" << fmt_watts(r.total_part_power_w + r.total_joule_w) << ",";
         os << "\"correction_action\":\"" << correction_action_name(r.correction_action) << "\",";
         os << "\"correction_reason\":\"" << json_escape(r.correction_reason) << "\",";
 
+        os << "\"parallel_vias_added\":" << r.parallel_vias_added << ",";
         os << "\"widened_nets\":[";
         for (std::size_t i = 0; i < r.widened_nets.size(); ++i) {
             if (i > 0) os << ",";
             os << "\"" << json_escape(r.widened_nets[i]) << "\"";
+        }
+        os << "],";
+        os << "\"via_stitched_nets\":[";
+        for (std::size_t i = 0; i < r.via_stitched_nets.size(); ++i) {
+            if (i > 0) os << ",";
+            os << "\"" << json_escape(r.via_stitched_nets[i]) << "\"";
         }
         os << "],";
 
@@ -2617,6 +3065,9 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
                << "\"narrowest_layer\":\"" << json_escape(e.narrowest_layer) << "\","
                << "\"narrowest_layer_thickness_um\":" << fmt_num(e.narrowest_layer_thickness_um, 2) << ","
                << "\"min_segment_ampacity_a\":" << fmt_num(e.min_segment_ampacity_a, 4) << ","
+               << "\"via_count\":" << e.via_count << ","
+               << "\"required_via_count\":" << e.required_via_count << ","
+               << "\"per_via_ampacity_a\":" << fmt_num(e.per_via_ampacity_a, 4) << ","
                << "\"equivalent_width_um\":" << fmt_num(e.equivalent_width_um, 2) << ","
                << "\"bottleneck_ampacity_a\":" << fmt_num(e.bottleneck_ampacity_a, 4) << ","
                << "\"voltage_drop_mv\":" << fmt_num(e.voltage_drop_v * 1000.0, 3) << ","
@@ -2632,7 +3083,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
             if (pi > 0) os << ",";
             const auto& pt = r.part_thermals[pi];
             os << "{\"ref\":\"" << json_escape(pt.ref) << "\","
-               << "\"power_w\":" << fmt_num(pt.power_w, 4) << ","
+               << "\"power_w\":" << fmt_watts(pt.power_w) << ","
                << "\"predicted_rise_c\":" << fmt_num(pt.predicted_rise_c, 3) << ","
                << "\"solved_rise_c\":" << fmt_num(pt.solved_rise_c, 3) << ","
                << "\"solved_temp_c\":" << fmt_num(pt.solved_temp_c, 3) << ","
