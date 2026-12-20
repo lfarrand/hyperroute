@@ -387,19 +387,19 @@ TEST_CASE("Controlled buck layout ranking: tight In1.Cu-shielded (<2 nH) < wide 
         kr::read_kicad_pcb(build_pcb_text(false, 1.065, 1.065, nets, fps_b, segs_b, {}, {}));
 
     // Layout C: Return-plane-slot-crossing + via-broken pulsed path on a 4-layer board!
-    // /VIN drops to B.Cu through full-board vias AND crosses an Item 191 merged antipad slot
-    // (row of tightly pitched foreign /SIG vias merging their In1.Cu antipads into a 6 mm slot),
-    // and the In1.Cu GND plane is split by a wide vertical slot underneath the loop!
+    // /VIN crosses an Item 191 merged antipad slot on F.Cu (row of tightly pitched foreign /SIG
+    // vias merging their In1.Cu antipads into a 7.2 mm slot), AND /SW drops through full-board
+    // vias to B.Cu and back!
     const std::vector<TestSegSpec> segs_c = {
-        {6.0, 8.0, 9.0, 8.0, 0.6, "F.Cu", 1},
-        {9.0, 8.0, 17.0, 8.0, 0.6, "B.Cu", 1},     // via-broken pulsed forward path on B.Cu!
-        {17.0, 8.0, 20.0, 8.0, 0.6, "F.Cu", 1},
-        {20.0, 11.0, 20.0, 13.0, 0.6, "F.Cu", 2},
+        {6.0, 8.0, 20.0, 8.0, 0.6, "F.Cu", 1},     // /VIN crosses Item 191 In1.Cu antipad slot at x=13
+        {20.0, 11.0, 22.0, 11.0, 0.6, "F.Cu", 2},
+        {22.0, 11.0, 22.0, 13.0, 0.6, "B.Cu", 2},  // via-broken pulsed /SW path on B.Cu!
+        {22.0, 13.0, 20.0, 13.0, 0.6, "F.Cu", 2},
         {20.0, 16.0, 6.0, 16.0, 0.6, "F.Cu", 3},
     };
     std::vector<TestViaSpec> vias_c = {
-        {9.0, 8.0, 0.6, 0.3, "F.Cu", "B.Cu", 1},   // pulsed forward via down
-        {17.0, 8.0, 0.6, 0.3, "F.Cu", "B.Cu", 1},  // pulsed forward via up
+        {22.0, 11.0, 0.6, 0.3, "F.Cu", "B.Cu", 2},  // pulsed forward via down
+        {22.0, 13.0, 0.6, 0.3, "F.Cu", "B.Cu", 2},  // pulsed forward via up
         {6.0, 16.0, 0.6, 0.3, "F.Cu", "B.Cu", 3},
         {20.0, 16.0, 0.6, 0.3, "F.Cu", "B.Cu", 3},
     };
@@ -433,7 +433,7 @@ TEST_CASE("Controlled buck layout ranking: tight In1.Cu-shielded (<2 nH) < wide 
     REQUIRE(la.geometry_ok);
     REQUIRE(lb.geometry_ok);
     REQUIRE(lc.geometry_ok);
-    CHECK(la.source == "topology_inferred");
+    CHECK(la.source == "topology_discovered");
     CHECK(la.topology == "buck_discrete");
     CHECK(la.return_plane_continuous);
     CHECK(la.pulsed_forward_via_count == 0);
@@ -444,6 +444,11 @@ TEST_CASE("Controlled buck layout ranking: tight In1.Cu-shielded (<2 nH) < wide 
 
     CHECK(lc.pulsed_forward_via_count == 2);
     CHECK_FALSE(lc.slot_crossings.empty());
+    bool has_item191_link = false;
+    for (const auto& sc : lc.slot_crossings) {
+        if (sc.source == "item191_merged_plane_antipad_slot") has_item191_link = true;
+    }
+    CHECK(has_item191_link);
     CHECK(ba_c.commutation_loops.loops_with_slot_crossings == 1);
     CHECK(ba_c.commutation_loops.loops_with_pulsed_vias == 1);
 
@@ -454,6 +459,213 @@ TEST_CASE("Controlled buck layout ranking: tight In1.Cu-shielded (<2 nH) < wide 
     CHECK(*la.l_pcb_nh < 2.0);
     CHECK(*la.l_pcb_nh < *lb.l_pcb_nh);
     CHECK(*lb.l_pcb_nh < *lc.l_pcb_nh);
+}
+
+TEST_CASE("Commutation loop covers boost/half-bridge inference, concave pours, plane voids, TH pads, and fallbacks",
+          "[commutation_loop]") {
+    // 1. Boost discrete (FET + catch diode on /SW -> /VOUT) + U-shaped concave pour + TH cap + plane void.
+    const std::vector<std::pair<int, std::string>> nets = {
+        {1, "/VOUT"}, {2, "/SW"}, {3, "GND"}, {4, "/VIN"},
+    };
+    const std::vector<TestFpSpec> fps = {
+        {"Capacitor_THT:CP_Radial", "C1", "47uF", 8.0, 12.0, {
+            {"1", 8.0, 8.0, 1.8, 1.8, 1, "/VOUT", "", "thru_hole", 0.8},
+            {"2", 8.0, 16.0, 1.8, 1.8, 3, "GND", "", "thru_hole", 0.8},
+        }},
+        {"Diode_SMD:D_SMB", "D1", "SS34", 20.0, 9.0, {
+            {"1", 20.0, 8.0, 1.2, 1.2, 1, "/VOUT", "K"},
+            {"2", 20.0, 11.0, 1.2, 1.2, 2, "/SW", "A"},
+        }},
+        {"Package_TO_SOT_SMD:TDSON-8", "Q1", "NMOS", 20.0, 15.0, {
+            {"1", 20.0, 13.0, 1.2, 1.2, 2, "/SW", "D"},
+            {"2", 20.0, 16.0, 1.2, 1.2, 3, "GND", "S"},
+        }},
+        {"Inductor_SMD:L_6.3x6.3", "L1", "10uH", 26.0, 12.0, {
+            {"1", 25.0, 12.0, 1.5, 1.5, 2, "/SW", ""},
+            {"2", 29.0, 12.0, 1.5, 1.5, 4, "/VIN", ""},
+        }},
+    };
+    // Concave U-shaped refilled pour on F.Cu for /VOUT forcing visibility waypoint detour around notch!
+    const std::vector<std::pair<double, double>> u_pour = {
+        {6.5, 4.0}, {21.5, 4.0}, {21.5, 9.5}, {18.5, 9.5},
+        {18.5, 6.0}, {10.0, 6.0}, {10.0, 9.5}, {6.5, 9.5},
+    };
+    const std::vector<TestSegSpec> segs = {
+        {20.0, 11.0, 20.0, 13.0, 0.8, "F.Cu", 2},
+        {20.0, 16.0, 8.0, 16.0, 0.8, "F.Cu", 3},
+    };
+    // Pure refilled plane void (no antipad holes) on In1.Cu at x=13..15 mm under the /VOUT path,
+    // plus an unrefilled zone on B.Cu to verify unrefilled_zone_ignored handling.
+    const std::vector<TestZoneSpec> zones = {
+        {1, "/VOUT", "F.Cu", u_pour, {u_pour}},
+        {3, "GND", "In1.Cu", rect_pts(2.0, 2.0, 45.0, 35.0),
+         {rect_pts(2.0, 2.0, 13.0, 35.0), rect_pts(15.0, 2.0, 45.0, 35.0)}},
+        {3, "GND", "B.Cu", rect_pts(2.0, 2.0, 45.0, 35.0), {}},
+    };
+    const kr::KiCadPcb pcb_boost =
+        kr::read_kicad_pcb(build_pcb_text(true, 0.21, 1.065, nets, fps, segs, {}, zones));
+
+    const auto rep_boost = kr::audit_commutation_loops(pcb_boost);
+    REQUIRE(rep_boost.loops.size() == 1);
+    const auto& lb = rep_boost.loops[0];
+    CHECK(lb.topology == "boost_discrete");
+    CHECK(lb.geometry_ok);
+    CHECK(lb.inductance_ok);
+    CHECK_FALSE(lb.slot_crossings.empty());
+    bool saw_void = false;
+    for (const auto& sc : lb.slot_crossings) {
+        if (sc.source == "refilled_plane_void") saw_void = true;
+    }
+    CHECK(saw_void);
+
+    // 2. Disconnected copper branch refuses geometry cleanly.
+    const kr::KiCadPcb pcb_open =
+        kr::read_kicad_pcb(build_pcb_text(true, 0.21, 1.065, nets, fps, {}, {}, {}));
+    const auto rep_open = kr::audit_commutation_loops(pcb_open);
+    REQUIRE(rep_open.loops.size() == 1);
+    CHECK_FALSE(rep_open.loops[0].geometry_ok);
+    CHECK_FALSE(rep_open.loops[0].inductance_ok);
+
+    // 3. Board without dielectric plies uses board_thickness_fallback cleanly.
+    const std::string no_stackup_pcb = R"((kicad_pcb (version 20240108) (generator "test")
+  (general (thickness 1.6))
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "VIN") (net 2 "SW") (net 3 "GND")
+  (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1)) (layer "Edge.Cuts"))
+  (footprint "Capacitor_SMD:C_0805" (layer "F.Cu") (at 10 10)
+    (property "Reference" "C1") (property "Value" "10uF")
+    (pad "1" smd rect (at 0 -1) (size 1.2 1.2) (layers "F.Cu") (net 1 "VIN"))
+    (pad "2" smd rect (at 0 1) (size 1.2 1.2) (layers "F.Cu") (net 3 "GND")))
+  (footprint "Package_SO:SOIC-8" (layer "F.Cu") (at 18 10)
+    (property "Reference" "U1") (property "Value" "LM2596")
+    (pad "1" smd rect (at 0 -1) (size 1.2 1.2) (layers "F.Cu") (net 1 "VIN") (pinfunction "VIN"))
+    (pad "2" smd rect (at 0 0) (size 1.2 1.2) (layers "F.Cu") (net 2 "SW") (pinfunction "SW"))
+    (pad "3" smd rect (at 0 1) (size 1.2 1.2) (layers "F.Cu") (net 3 "GND") (pinfunction "GND")))
+  (segment (start 10 9) (end 18 9) (width 2.0) (layer "F.Cu") (net 1))
+  (via (at 10 11) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 3))
+  (via (at 18 11) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 3))
+  (zone (net 3) (net_name "GND") (layer "B.Cu") (min_thickness 0.2)
+    (connect_pads yes (clearance 0.2))
+    (polygon (pts (xy 2 2) (xy 38 2) (xy 38 28) (xy 2 28)))
+    (filled_polygon (layer "B.Cu") (pts (xy 2 2) (xy 38 2) (xy 38 28) (xy 2 28))))
+))";
+    const auto rep_fb = kr::audit_commutation_loops(kr::read_kicad_pcb(no_stackup_pcb));
+    REQUIRE(rep_fb.loops.size() == 1);
+    CHECK(rep_fb.loops[0].geometry_ok);
+    CHECK(rep_fb.loops[0].inductance_ok);
+    CHECK(rep_fb.loops[0].stackup_height_source == "board_thickness_fallback");
+    CHECK(rep_fb.loops[0].return_plane_height_mm.value() == Approx(1.53).margin(0.05));
+}
+
+TEST_CASE("Commutation loop covers hybrid slot+via JSON/HTML, escaping, T-junctions, arcs, and parser errors",
+          "[commutation_loop]") {
+    // 1. Connected In1.Cu plane (return_path uses In1.Cu!) WITH a local Item 191 antipad slot
+    //    AND a pulsed forward segment dropping through vias to B.Cu -> exercises hybrid regime,
+    //    slot_crossings JSON, via_transitions JSON, T-junction segment split, and special escaping!
+    const std::vector<std::pair<int, std::string>> nets = {
+        {1, "/VIN"}, {2, "/SW"}, {3, "GND"}, {4, "/SIG"},
+    };
+    const std::vector<TestFpSpec> fps = {
+        {"Capacitor_SMD:C_0805", "C1", "10uF", 6.0, 12.0, {
+            {"1", 6.0, 8.0, 1.2, 1.2, 1, "/VIN", ""},
+            {"2", 6.0, 16.0, 1.2, 1.2, 3, "GND", ""},
+        }},
+        {"Package_TO_SOT_SMD:TDSON-8", "Q1", "NMOS", 20.0, 9.0, {
+            {"1", 20.0, 8.0, 1.2, 1.2, 1, "/VIN", "D"},
+            {"2", 20.0, 11.0, 1.2, 1.2, 2, "/SW", "S"},
+        }},
+        {"Package_TO_SOT_SMD:TDSON-8", "Q2", "NMOS", 20.0, 15.0, {
+            {"1", 20.0, 13.0, 1.2, 1.2, 2, "/SW", "D"},
+            {"2", 20.0, 16.0, 1.2, 1.2, 3, "GND", "S"},
+        }},
+    };
+    const std::vector<TestSegSpec> segs = {
+        {6.0, 8.0, 14.0, 8.0, 0.6, "F.Cu", 1},     // /VIN crosses Item 191 antipad slot at x=12
+        {12.0, 7.0, 12.0, 9.0, 0.4, "F.Cu", 1},    // T-junction intersecting segment on /VIN
+        {14.0, 8.0, 20.0, 8.0, 0.6, "F.Cu", 1},
+        {20.0, 11.0, 22.0, 11.0, 0.6, "F.Cu", 2},
+        {22.0, 11.0, 22.0, 13.0, 0.6, "B.Cu", 2},  // via-broken /SW on B.Cu
+        {22.0, 13.0, 20.0, 13.0, 0.6, "F.Cu", 2},
+    };
+    std::vector<TestViaSpec> vias = {
+        {22.0, 11.0, 0.6, 0.3, "F.Cu", "B.Cu", 2},
+        {22.0, 13.0, 0.6, 0.3, "F.Cu", "B.Cu", 2},
+        {6.0, 16.0, 0.6, 0.3, "F.Cu", "In1.Cu", 3},
+        {20.0, 16.0, 0.6, 0.3, "F.Cu", "In1.Cu", 3},
+    };
+    for (int k = 0; k < 5; ++k) {
+        vias.push_back({12.0, 6.4 + 0.8 * static_cast<double>(k), 0.7, 0.4, "F.Cu", "B.Cu", 4});
+    }
+    // Single continuous In1.Cu polygon (so return_path uses In1.Cu!) while Item 191 detects the
+    // 5-via antipad slot directly under /VIN.
+    const std::vector<TestZoneSpec> zones = {
+        {3, "GND", "In1.Cu", rect_pts(2.0, 2.0, 45.0, 35.0), {rect_pts(2.0, 2.0, 45.0, 35.0)}},
+    };
+    const kr::KiCadPcb pcb_hybrid =
+        kr::read_kicad_pcb(build_pcb_text(true, 0.21, 1.065, nets, fps, segs, vias, zones));
+
+    kr::CommutationLoopSpec spec;
+    spec.name = "loop<A>&'\"\\\t\n\r\b\f\x01";
+    spec.topology = "half_bridge";
+    spec.input_cap_ref = "C1";
+    spec.high_switch_ref = "Q1";
+    spec.low_switch_ref = "Q2";
+    spec.supply_net = "/VIN";
+    spec.switch_net = "/SW";
+    spec.return_net = "GND";
+
+    kr::CommutationLoopAuditOptions opt;
+    opt.auto_infer_loops = false;
+    opt.declared_loops = {spec};
+    const auto rep = kr::audit_commutation_loops(pcb_hybrid, nullptr, opt);
+    REQUIRE(rep.loops.size() == 1);
+    const auto& r = rep.loops[0];
+    REQUIRE(r.geometry_ok);
+    REQUIRE(r.inductance_ok);
+    CHECK(r.equation_family == "hybrid_microstrip_slot_detour_via_v1");
+    CHECK(r.pulsed_forward_via_count == 2);
+    CHECK(r.return_path_via_count == 2);
+    CHECK_FALSE(r.slot_crossings.empty());
+
+    const std::string json = kr::format_commutation_loop_audit_json(rep, 0);
+    CHECK_THAT(json, ContainsSubstring("\"item191_merged_plane_antipad_slot\""));
+    CHECK_THAT(json, ContainsSubstring("\"pulsed_forward\""));
+    CHECK_THAT(json, ContainsSubstring("\\u0001"));
+    const std::string html = kr::render_commutation_loop_audit_html(rep);
+    CHECK_THAT(html, ContainsSubstring("&lt;A&gt;&amp;&#39;&quot;"));
+
+    // 2. Disconnected return path (supply and switch connected, return open) -> refuses cleanly.
+    const kr::KiCadPcb pcb_ret_open =
+        kr::read_kicad_pcb(build_pcb_text(true, 0.21, 1.065, nets, fps, segs,
+                                          {{22.0, 11.0, 0.6, 0.3, "F.Cu", "B.Cu", 2},
+                                           {22.0, 13.0, 0.6, 0.3, "F.Cu", "B.Cu", 2}},
+                                          {}));
+    const auto rep_open = kr::audit_commutation_loops(pcb_ret_open, nullptr, opt);
+    REQUIRE(rep_open.loops.size() == 1);
+    CHECK_FALSE(rep_open.loops[0].geometry_ok);
+    CHECK_THAT(rep_open.loops[0].geometry_refusal_reason, ContainsSubstring("GND"));
+
+    // 3. Extra analytical bounds, status string, and parser error branches.
+    const auto wide_oob = kr::estimate_microstrip_image_inductance_nh(10.0, 50.0, 0.2, 0.035);
+    REQUIRE(wide_oob.ok);
+    CHECK_FALSE(wide_oob.within_bounds);
+    CHECK(std::string(kr::commutation_overshoot_status_name(
+              kr::CommutationOvershootStatus::UnassessedMissingPcbInductance)) ==
+          "unassessed_missing_pcb_inductance");
+    CHECK_THROWS_AS(kr::parse_commutation_loops_json("[123]"), std::invalid_argument);
+    CHECK_THROWS_AS(kr::parse_commutation_loops_json(R"([{"input_cap_ref":""}])"), std::invalid_argument);
+    CHECK_THROWS_AS(kr::parse_commutation_loops_json(
+                        R"([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"VIN","return_net":"GND","name":42}])"),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(kr::parse_commutation_loops_json(
+                        R"([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"VIN","return_net":"GND","l_pkg_nh":"bad"}])"),
+                    std::invalid_argument);
+
+    // 4. Empty commutation report HTML and JSON.
+    kr::CommutationLoopAuditReport empty_rep;
+    empty_rep.decision_39_disclaimer = kr::commutation_decision_39_disclaimer();
+    CHECK_THAT(kr::render_commutation_loop_audit_html(empty_rep),
+               ContainsSubstring("No declared or topology-inferred switching commutation loops found."));
 }
 
 TEST_CASE("Strict Decision 39 package separation and overshoot refusal", "[commutation_loop]") {
@@ -730,18 +942,18 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
     const std::vector<std::pair<int, std::string>> nets = {{1, "VIN"}, {2, "SW"}, {3, "GND"}};
     const std::vector<TestFpSpec> fps = {
         {"Capacitor_SMD:C_0805", "C1", "10uF", 10.0, 10.0, {
-            {"1", 10.0, 9.0, 1.2, 1.2, 1, "VIN", ""},
-            {"2", 10.0, 11.0, 1.2, 1.2, 3, "GND", ""},
+            {"1", 10.0, 8.0, 1.0, 1.0, 1, "VIN", ""},
+            {"2", 10.0, 12.0, 1.0, 1.0, 3, "GND", ""},
         }},
         {"Package_SO:SOIC-8", "U1", "TPS54331", 16.0, 10.0, {
-            {"1", 16.0, 9.0, 1.2, 1.2, 1, "VIN", "VIN"},
-            {"2", 16.0, 10.0, 1.2, 1.2, 2, "SW", "SW"},
-            {"3", 16.0, 11.0, 1.2, 1.2, 3, "GND", "GND"},
+            {"1", 16.0, 8.0, 1.0, 1.0, 1, "VIN", "VIN"},
+            {"2", 16.0, 10.0, 1.0, 1.0, 2, "SW", "SW"},
+            {"3", 16.0, 12.0, 1.0, 1.0, 3, "GND", "GND"},
         }},
     };
     const std::vector<TestSegSpec> segs = {
-        {10.0, 9.0, 16.0, 9.0, 1.5, "F.Cu", 1},
-        {16.0, 11.0, 10.0, 11.0, 1.5, "F.Cu", 3},
+        {10.0, 8.0, 16.0, 8.0, 1.0, "F.Cu", 1},
+        {16.0, 12.0, 10.0, 12.0, 1.0, "F.Cu", 3},
     };
     const std::vector<TestZoneSpec> zones = {
         {3, "GND", "In1.Cu", rect_pts(2.0, 2.0, 40.0, 30.0), {rect_pts(2.0, 2.0, 40.0, 30.0)}},
@@ -761,13 +973,13 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
     };
 
     std::ostringstream out1, err1, out4, err4;
-    const int rc1 = kr::run_cli({"hyperroute", "--pcb-in", pcb_path.string(),
+    const int rc1 = kr::run_cli({"--pcb-in", pcb_path.string(),
                                  "--commutation-loops", loops_path.string(),
                                  "--threads", "1",
                                  "--audit-json", json_1t.string(),
                                  "--report-html", html_1t.string()},
                                 out1, err1);
-    const int rc4 = kr::run_cli({"hyperroute", "--pcb-in", pcb_path.string(),
+    const int rc4 = kr::run_cli({"--pcb-in", pcb_path.string(),
                                  "--commutation-loops", loops_path.string(),
                                  "--threads", "4",
                                  "--audit-json", json_4t.string(),
@@ -789,8 +1001,20 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
 
     // CLI error handling for bad --commutation-loops invocations.
     std::ostringstream oerr, eerr;
-    CHECK(kr::run_cli({"hyperroute", "--commutation-loops"}, oerr, eerr) != 0);
-    CHECK(kr::run_cli({"hyperroute", "--commutation-loops", loops_path.string()}, oerr, eerr) != 0);
+    CHECK(kr::run_cli({"--commutation-loops"}, oerr, eerr) != 0);
+    CHECK(kr::run_cli({"--commutation-loops", loops_path.string()}, oerr, eerr) != 0);
+    CHECK(kr::run_cli({"--pcb-in", pcb_path.string(),
+                       "--commutation-loops", loops_path.string(),
+                       "--audit-json", loops_path.string()}, oerr, eerr) != 0);
+    CHECK(kr::run_cli({"--pcb-in", pcb_path.string(),
+                       "--commutation-loops", (tmp_dir / "missing.json").string()}, oerr, eerr) != 0);
+    const fs::path bad_json_path = tmp_dir / "bad_loops.json";
+    {
+        std::ofstream bf(bad_json_path);
+        bf << "{invalid json}";
+    }
+    CHECK(kr::run_cli({"--pcb-in", pcb_path.string(),
+                       "--commutation-loops", bad_json_path.string()}, oerr, eerr) != 0);
 
     // Concurrent multi-thread invocation determinism check (4 threads reading same PCB).
     const kr::KiCadPcb pcb_doc = kr::read_kicad_pcb_file(pcb_path.string());

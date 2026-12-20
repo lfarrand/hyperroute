@@ -1325,8 +1325,12 @@ CommutationLoopResult evaluate_single_loop(
     auto append_branch_to_loop = [&](const CopperBranchPath& bp, const std::string& net,
                                      const std::string& via_role, bool is_forward) {
         push_poly_pt(bp.start_pad_um);
-        for (const auto& s : bp.segments) {
+        std::size_t si = 0;
+        while (si < bp.segments.size()) {
+            const auto& s = bp.segments[si];
             if (s.kind == "via") {
+                // Coalesce consecutive vertical barrel segments of the same physical via
+                // (e.g. F.Cu -> In1.Cu -> In2.Cu -> B.Cu) into one physical via transition.
                 CommutationViaTransition vt;
                 vt.net_name = net;
                 vt.role = via_role;
@@ -1336,43 +1340,53 @@ CommutationLoopResult evaluate_single_loop(
                 vt.height_mm = s.via_height_mm;
                 vt.drill_mm = s.drill_um * 1e-3;
                 vt.size_mm = s.via_size_um * 1e-3;
+                std::size_t sj = si + 1;
+                while (sj < bp.segments.size() && bp.segments[sj].kind == "via" &&
+                       norm(bp.segments[sj].start_um - vt.pos_um) <= 1.0) {
+                    vt.to_layer = bp.segments[sj].to_layer;
+                    vt.height_mm += bp.segments[sj].via_height_mm;
+                    ++sj;
+                }
                 res.via_transitions.push_back(vt);
                 if (is_forward) ++res.pulsed_forward_via_count;
                 else ++res.return_path_via_count;
 
                 LoopFilamentSegment fs;
-                fs.start_mm = s.start_um * 1e-3;
-                fs.end_mm = s.end_um * 1e-3;
-                fs.z_start_mm = layer_z_coord_mm(pcb, s.layer, options.default_copper_thickness_um);
-                fs.z_end_mm = layer_z_coord_mm(pcb, s.to_layer, options.default_copper_thickness_um);
-                fs.width_mm = std::max(s.drill_um * 1e-3, 0.15);
+                fs.start_mm = vt.pos_um * 1e-3;
+                fs.end_mm = vt.pos_um * 1e-3;
+                fs.z_start_mm = layer_z_coord_mm(pcb, vt.from_layer, options.default_copper_thickness_um);
+                fs.z_end_mm = layer_z_coord_mm(pcb, vt.to_layer, options.default_copper_thickness_um);
+                fs.width_mm = std::max(vt.drill_mm, 0.15);
                 fs.thickness_mm = fs.width_mm;
-                fs.layer = s.layer + "->" + s.to_layer;
+                fs.layer = vt.from_layer + "->" + vt.to_layer;
                 fs.net_name = net;
                 fs.kind = "via";
                 res.copper_segments.push_back(std::move(fs));
+                si = sj;
             } else {
                 const double l_mm = norm(s.end_um - s.start_um) * 1e-3;
-                if (l_mm <= 1e-6) continue;
-                const double w_mm = std::max(s.width_um * 1e-3, 0.05);
-                if (is_forward) res.forward_path_length_mm += l_mm;
-                else res.return_path_length_mm += l_mm;
-                planar_len_sum_mm += l_mm;
-                weighted_width_sum += l_mm * w_mm;
-                push_poly_pt(s.start_um);
-                push_poly_pt(s.end_um);
+                if (l_mm > 1e-6) {
+                    const double w_mm = std::max(s.width_um * 1e-3, 0.05);
+                    if (is_forward) res.forward_path_length_mm += l_mm;
+                    else res.return_path_length_mm += l_mm;
+                    planar_len_sum_mm += l_mm;
+                    weighted_width_sum += l_mm * w_mm;
+                    push_poly_pt(s.start_um);
+                    push_poly_pt(s.end_um);
 
-                LoopFilamentSegment fs;
-                fs.start_mm = s.start_um * 1e-3;
-                fs.end_mm = s.end_um * 1e-3;
-                fs.z_start_mm = layer_z_coord_mm(pcb, s.layer, options.default_copper_thickness_um);
-                fs.z_end_mm = fs.z_start_mm;
-                fs.width_mm = w_mm;
-                fs.thickness_mm = copper_thickness_for_layer_mm(pcb, s.layer, options.default_copper_thickness_um);
-                fs.layer = s.layer;
-                fs.net_name = net;
-                fs.kind = s.kind;
-                res.copper_segments.push_back(std::move(fs));
+                    LoopFilamentSegment fs;
+                    fs.start_mm = s.start_um * 1e-3;
+                    fs.end_mm = s.end_um * 1e-3;
+                    fs.z_start_mm = layer_z_coord_mm(pcb, s.layer, options.default_copper_thickness_um);
+                    fs.z_end_mm = fs.z_start_mm;
+                    fs.width_mm = w_mm;
+                    fs.thickness_mm = copper_thickness_for_layer_mm(pcb, s.layer, options.default_copper_thickness_um);
+                    fs.layer = s.layer;
+                    fs.net_name = net;
+                    fs.kind = s.kind;
+                    res.copper_segments.push_back(std::move(fs));
+                }
+                ++si;
             }
         }
         push_poly_pt(bp.end_pad_um);
@@ -1496,8 +1510,21 @@ CommutationLoopResult evaluate_single_loop(
         is_clean_rect ? estimate_rectangular_loop_inductance_nh(rect_a, rect_b, rect_w, rect_t)
                       : estimate_polygonal_loop_inductance_nh(merged_neumann);
 
+    // Check whether the return plane is split completely across the loop (preventing image
+    // current from closing on the plane: slot crossing present AND return_path could not use plane).
+    bool return_path_uses_plane = false;
+    if (plane.found) {
+        for (const auto& s : return_path.segments) {
+            if (s.kind != "via" && s.layer == plane.layer) {
+                return_path_uses_plane = true;
+                break;
+            }
+        }
+    }
+    const bool plane_split_broken = !res.slot_crossings.empty() && !return_path_uses_plane;
+
     if (plane.found && plane.height_mm.has_value() && *plane.height_mm > 0.0 &&
-        res.shielded_fraction >= 0.50) {
+        res.shielded_fraction >= 0.50 && !plane_split_broken) {
         // Shielded microstrip image-return regime (possibly degraded by slot crossings or pulsed vias).
         const double h_mm = *plane.height_mm;
         double l_ms = 0.0;
@@ -2053,8 +2080,8 @@ CommutationLoopAuditReport audit_commutation_loops(
             spec.return_net = inf.return_net;
 
             report.loops.push_back(evaluate_single_loop(
-                pcb, all_arc_segs, spec, "topology_inferred", options, effective_antipad));
-            ++report.inferred_loops_evaluated;
+                pcb, all_arc_segs, spec, "topology_discovered", options, effective_antipad));
+            ++report.topology_loops_evaluated;
         }
     }
 
@@ -2087,7 +2114,6 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
     o << "{\n";
     o << p1 << "\"decision_39_disclaimer\": " << json_escape(report.decision_39_disclaimer) << ",\n";
     o << p1 << "\"declared_loops_evaluated\": " << report.declared_loops_evaluated << ",\n";
-    o << p1 << "\"inferred_loops_evaluated\": " << report.inferred_loops_evaluated << ",\n";
     o << p1 << "\"loops\": [";
     for (std::size_t i = 0; i < report.loops.size(); ++i) {
         const auto& r = report.loops[i];
@@ -2193,6 +2219,7 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
     o << p1 << "\"loops_with_slot_crossings\": " << report.loops_with_slot_crossings << ",\n";
     o << p1 << "\"overshoot_refusals\": " << report.overshoot_refusals << ",\n";
     o << p1 << "\"schema_version\": " << report.schema_version << ",\n";
+    o << p1 << "\"topology_loops_evaluated\": " << report.topology_loops_evaluated << ",\n";
     o << p1 << "\"validation_status\": " << json_escape(report.validation_status) << "\n";
     o << p0 << "}";
     return o.str();
@@ -2204,7 +2231,7 @@ std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport&
     o << "<h2>Switching Commutation-Loop Audit (Unvalidated Closed-Form Estimate)</h2>\n"
       << "<div class=\"panel\">\n"
       << "<p class=\"meta\">Declared: " << report.declared_loops_evaluated
-      << " &middot; Inferred: " << report.inferred_loops_evaluated
+      << " &middot; Topology: " << report.topology_loops_evaluated
       << " &middot; Slot Crossings: " << report.loops_with_slot_crossings
       << " &middot; Pulsed-Path Vias: " << report.loops_with_pulsed_vias
       << " &middot; Overshoot Refusals: " << report.overshoot_refusals << "</p>\n"

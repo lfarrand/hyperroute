@@ -222,7 +222,7 @@ struct CommutationLoopAuditReport {
     std::string validation_status = "unvalidated_closed_form_estimate";
     std::string decision_39_disclaimer;
     int declared_loops_evaluated = 0;
-    int inferred_loops_evaluated = 0;
+    int topology_loops_evaluated = 0;
     int loops_with_slot_crossings = 0;
     int loops_with_pulsed_vias = 0;
     int overshoot_refusals = 0;
