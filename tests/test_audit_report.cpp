@@ -222,6 +222,89 @@ std::string make_matching_dsn_and_pcb(std::string& out_pcb,
 
 }  // namespace
 
+TEST_CASE("Inside corners use the material side and original radii", "[fab158][board_audit]") {
+    const auto check = [](std::string shapes) {
+        return audit_inside_corners(read_kicad_pcb(
+            "(kicad_pcb (version 20260206) (generator pcbnew) "
+            "(gr_rect (start 0 0) (end 20 20) (layer Edge.Cuts)) " + shapes + ")"), 250);
+    };
+    const auto square = check("(gr_rect (start 2 2) (end 6 6) (layer Edge.Cuts))");
+    REQUIRE(square.findings.size() == 4);
+    CHECK(square.findings.front().radius_um == 0);
+    CHECK(square.min_radius_um == 250);
+    CHECK(square.contours == 2);
+    CHECK(square.skipped == 0);
+
+    const auto slot = check(R"(
+        (gr_line (start 2 4) (end 8 4) (layer Edge.Cuts))
+        (gr_arc (start 2 4) (mid 1.5 4.5) (end 2 5) (layer Edge.Cuts))
+        (gr_line (start 2 5) (end 8 5) (layer Edge.Cuts))
+        (gr_arc (start 8 5) (mid 8.5 4.5) (end 8 4) (layer Edge.Cuts))
+        (gr_circle (center 12 12) (end 12.25 12) (layer Edge.Cuts)))");
+    CHECK(slot.checked == 4);
+    CHECK(slot.smallest_um == 250);
+    CHECK(slot.findings.empty());
+    CHECK(slot.skipped == 0);
+
+    const auto notch = check(R"(
+        (gr_poly (pts (xy 40 0) (xy 30 0) (xy 30 5) (xy 35 5) (xy 35 10) (xy 40 10))
+          (layer Edge.Cuts))
+        (gr_line (start 50 0) (end 50 1) (layer Edge.Cuts)))");
+    REQUIRE(notch.findings.size() == 1);
+    CHECK(notch.findings[0].position_um.x == 35000);
+    CHECK(notch.findings[0].position_um.y == 5000);
+    CHECK(std::string(notch.status()) == "partial");
+
+    const auto fp = check(R"(
+        (footprint "Slot" (layer "F.Cu") (at 10 10 90)
+          (fp_rect (start 1 1) (end 2 2) (layer "Edge.Cuts"))
+          (pad "" np_thru_hole oval (at 0 0 90) (size 1 0.4) (drill oval 1 0.4) (layers "*.Cu"))))");
+    REQUIRE(fp.findings.size() == 6);
+    CHECK(fp.findings[0].radius_um == 200);
+    CHECK(fp.findings[0].position_um.y == 10500);
+}
+
+TEST_CASE("Fabrication advice reports measurements and missing depth", "[fab158][audit_report]") {
+    auto pcb = read_kicad_pcb(R"(
+        (kicad_pcb (version 20260206) (generator pcbnew) (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (setup (stackup (layer "F.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))
+          (gr_rect (start 0 0) (end 10 10) (layer Edge.Cuts))
+          (gr_circle (center 2 2) (end 2.125 2) (layer Edge.Cuts))
+          (via (at 5 5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu")
+            (tenting (front none) (back none)))
+          (via (at 7 7) (size 0.6) (drill 0.4) (layers "F.Cu" "B.Cu")
+            (tenting (front yes) (back yes)))))");
+    UnifiedAuditOptions opt;
+    opt.fab_drills.max_aspect_ratio = 7;
+    opt.board_audit.min_inside_radius_um = 300;
+    const auto res = run_unified_board_audit(pcb, nullptr, opt);
+    const auto json = format_unified_audit_json(res);
+    const auto html = render_unified_audit_html(res);
+    CHECK_THAT(json, ContainsSubstring("\"limit\":7.000000,\"worst_ratio\":8.000000"));
+    CHECK_THAT(json, ContainsSubstring("\"depth_mm\":1.600000,\"diameter_mm\":0.200000,\"ratio\":8.000000"));
+    CHECK_THAT(json, ContainsSubstring("\"limit_mm\":0.3"));
+    CHECK_THAT(json, ContainsSubstring("\"radius_mm\":0.125"));
+    CHECK_THAT(html, ContainsSubstring("mm = 8.000000</td><td>7.000000"));
+    CHECK_THAT(html, ContainsSubstring("0.125000 mm</td><td>0.300000 mm"));
+    CHECK(res.read_only);
+    TempDir dir("fab158");
+    const auto path = dir.write("input.kicad_pcb", pcb.raw_text);
+    const auto output = dir.at("advice.json");
+    const auto cli = run_cli_capture({"--pcb-in", path, "--audit-json", output,
+                                      "--max-drill-aspect", "6", "--min-inside-radius-mm", "0.2"});
+    REQUIRE(cli.code == kExitOk);
+    CHECK_THAT(read_text(output), ContainsSubstring("\"limit\":6.000000"));
+    CHECK_THAT(read_text(output), ContainsSubstring("\"limit_mm\":0.2"));
+    CHECK(read_text(path) == pcb.raw_text);
+    CHECK(run_cli_capture({"--max-drill-aspect", "0"}).code == kExitUsage);
+    CHECK(run_cli_capture({"--min-inside-radius-mm", "nan"}).code == kExitUsage);
+    pcb.stackup.has_stackup = false;
+    const auto skipped = run_unified_board_audit(pcb, nullptr, opt);
+    CHECK_THAT(format_unified_audit_json(skipped), ContainsSubstring("\"status\":\"not_run\",\"checked\":0"));
+    CHECK_THAT(render_unified_audit_html(skipped), ContainsSubstring("Drill aspect ratio (not_run)"));
+}
+
 TEST_CASE("audit_report: read-only unified audit, strict escalations, and real connectivity verdicts",
           "[audit_report]") {
     SECTION("fully-connected board reports complete-clean with real connection counts") {

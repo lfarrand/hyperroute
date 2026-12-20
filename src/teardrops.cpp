@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/teardrops.hpp"
+#include "kr/via_spans.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +10,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <iomanip>
 #include <limits>
+#include <locale>
 #include <map>
 #include <queue>
 #include <set>
@@ -2464,6 +2467,39 @@ std::string apply_teardrops_to_pcb_text(const KiCadPcb& pcb,
 // 2. Copperhead `fab-rules.max-drill` & `min-drill` Audit
 // ---------------------------------------------------------------------------
 
+namespace {
+
+// For a partial span, include both end foils and all material between them.
+// An absent layer thickness must not make a hole appear easier to plate.
+std::optional<double> via_depth_um(const KiCadStackup& stack,
+                                   const std::vector<std::string>& layers, const KiCadVia& via) {
+    if (!stack.has_stackup) return std::nullopt;
+    const auto index = [&](const std::string& name) {
+        return static_cast<int>(std::find(layers.begin(), layers.end(), name) - layers.begin());
+    };
+    const LayerSpan span = normalize_span(index(via.start_layer), index(via.end_layer));
+    const int count = static_cast<int>(layers.size());
+    if (!span.valid(count) || span.from == span.to) return std::nullopt;
+    if (span.is_full_through(count)) return stack.board_thickness_um;
+
+    double depth = 0.0;
+    for (int i = span.from; i <= span.to; ++i) {
+        const auto* copper = stack.find_copper(layers[i]);
+        if (!copper || !(copper->thickness_um.value_or(0) > 0)) return std::nullopt;
+        depth += *copper->thickness_um;
+        if (i == span.to) break;
+        const auto gap = stack.dielectrics_between(layers[i], layers[i + 1]);
+        if (gap.empty()) return std::nullopt;
+        for (const auto* dielectric : gap) {
+            if (!(dielectric->thickness_um.value_or(0) > 0)) return std::nullopt;
+            depth += *dielectric->thickness_um;
+        }
+    }
+    return depth;
+}
+
+}  // namespace
+
 FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
                                      const FabDrillAuditOptions& opt) {
     FabDrillAuditReport rep;
@@ -2480,10 +2516,22 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
     auto check_limits = [&](DrillEntityKind kind, const std::string& fp_ref,
                             const std::string& pad_num, const std::string& net_name,
                             const std::string& uuid, Vec2 pos,
-                            double d_primary, double d_secondary) {
+                            double d_primary, double d_secondary, std::optional<double> depth) {
         const double d_min = (d_secondary > 0.0) ? std::min(d_primary, d_secondary) : d_primary;
         const double d_max = (d_secondary > 0.0) ? std::max(d_primary, d_secondary) : d_primary;
         observe_drill(d_min, d_max);
+
+        if (!pcb.stackup.has_stackup || !depth || !std::isfinite(*depth) || *depth <= 0 ||
+            !std::isfinite(d_min) || d_min <= 0) {
+            ++rep.aspect_skipped;
+        } else {
+            ++rep.aspect_checked;
+            const double ratio = *depth / d_min;
+            rep.worst_aspect_ratio = std::max(rep.worst_aspect_ratio.value_or(0), ratio);
+            if (ratio > opt.max_aspect_ratio + 1e-9) {
+                rep.aspect_findings.push_back({kind, pos, *depth, d_min, ratio});
+            }
+        }
 
         if (opt.min_drill_um > 0.0 && d_min < opt.min_drill_um - kEpsUm) {
             FabDrillViolation v;
@@ -2569,17 +2617,21 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
             else ++rep.pth_pad_drills_checked;
 
             check_limits(kind, fp.reference, pad.pad_number, pad.net_name,
-                         pad.uuid, pad.position_um, d1, d2);
+                         pad.uuid, pad.position_um, d1, d2, pcb.stackup.board_thickness_um);
         }
     }
 
     // Inspect all vias.
+    const auto layers = pcb.copper_layer_names();
     for (const auto& via : pcb.vias) {
-        if (via.drill_um <= 0.0) continue;
+        if (via.drill_um <= 0.0) {
+            ++rep.aspect_skipped;
+            continue;
+        }
         ++rep.total_drills_checked;
         ++rep.via_drills_checked;
         check_limits(DrillEntityKind::Via, "", "", via.net_name, via.uuid,
-                     via.position_um, via.drill_um, 0.0);
+                     via.position_um, via.drill_um, 0.0, via_depth_um(pcb.stackup, layers, via));
     }
 
     if (std::isfinite(min_seen)) rep.observed_min_drill_um = min_seen;
@@ -2917,6 +2969,35 @@ DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
 // 4. Deterministic schema_version = 1 JSON report serializer
 // ---------------------------------------------------------------------------
 
+std::string format_drill_aspect_json(const FabDrillAuditReport& drills) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto number = [](double value) {
+        if (!std::isfinite(value)) return std::string("null");
+        std::ostringstream text;
+        text.imbue(std::locale::classic());
+        text << std::fixed << std::setprecision(6) << value;
+        return text.str();
+    };
+    o << "{\"rule_id\":\"fab-rules.max-drill-aspect\","
+      << "\"status\":" << json_escape(drills.aspect_status())
+      << ",\"checked\":" << drills.aspect_checked << ",\"skipped\":" << drills.aspect_skipped
+      << ",\"limit\":" << number(drills.options.max_aspect_ratio)
+      << ",\"worst_ratio\":" << (drills.worst_aspect_ratio ? number(*drills.worst_aspect_ratio) : "null")
+      << ",\"findings\":[";
+    for (std::size_t i = 0; i < drills.aspect_findings.size(); ++i) {
+        const auto& f = drills.aspect_findings[i];
+        if (i) o << ",";
+        o << "{\"entity_kind\":" << json_escape(drill_entity_kind_name(f.kind))
+          << ",\"position_mm\":[" << number(f.position_um.x / 1000) << ","
+          << number(f.position_um.y / 1000) << "],\"depth_mm\":" << number(f.depth_um / 1000)
+          << ",\"diameter_mm\":" << number(f.diameter_um / 1000)
+          << ",\"ratio\":" << number(f.ratio) << "}";
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string format_teardrop_and_pi_report_json(const TeardropPlanResult* teardrops,
                                                const FabDrillAuditReport* fab_drills,
                                                const DecouplingAuditReport* decoupling,
@@ -2983,6 +3064,8 @@ std::string format_teardrop_and_pi_report_json(const TeardropPlanResult* teardro
         os << "]\n";
         os << "  },\n";
     }
+
+    if (fab_drills) os << "  \"drill_aspect\": " << format_drill_aspect_json(*fab_drills) << ",\n";
 
     // Fab drills section
     os << "  \"fab_drills\": ";
