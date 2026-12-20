@@ -1,0 +1,582 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <cmath>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "kr/audit_report.hpp"
+#include "kr/board_audit.hpp"
+#include "kr/cli.hpp"
+#include "kr/fab_profile_audit.hpp"
+#include "kr/gerber_reader.hpp"
+#include "kr/kicad_pcb.hpp"
+
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+kr::GerberReadResult build_sliver_gerber(double bridge_width_mm,
+                                         bool redundant_bcu_track = false,
+                                         bool add_large_pour_neck = false) {
+    kr::GerberPackage pkg;
+    pkg.job_path = "manifest.json";
+    pkg.job_text = R"({
+      "manifest_version": 1,
+      "unit": "mm",
+      "copper_layers": ["F.Cu", "B.Cu"],
+      "files": [
+        {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+        {"path": "b.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 1},
+        {"path": "prof.gm1", "role": "profile"},
+        {"path": "board-PTH.drl", "role": "drill", "plating": "plated", "span": [0, 1]}
+      ]
+    })";
+    pkg.files["prof.gm1"] =
+        "%FSLAX46Y46*%\n"
+        "%MOMM*%\n"
+        "%TF.SameCoordinates,SLIV190*%\n"
+        "%TF.FileFunction,Profile,NP*%\n"
+        "%ADD10C,0.100000*%\n"
+        "D10*\nG01*\n"
+        "X0Y0D02*\nX20000000Y0D01*\nX20000000Y20000000D01*\nX0Y20000000D01*\nX0Y0D01*\n"
+        "M02*\n";
+
+    std::ostringstream f;
+    f << "%FSLAX46Y46*%\n"
+      << "%MOMM*%\n"
+      << "%TF.SameCoordinates,SLIV190*%\n"
+      << "%TF.FileFunction,Copper,L1,Top*%\n"
+      << "%TA.AperFunction,ComponentPad*%\n"
+      << "%ADD10C,1.600000*%\n"
+      << "%TA.AperFunction,Conductor*%\n"
+      << "%ADD11C," << std::fixed << bridge_width_mm << "*%\n"
+      << "%LPD*%\n"
+      << "%TO.N,SIG_A*%\n"
+      << "D10*\n"
+      << "X5000000Y5000000D03*\n"
+      << "X15000000Y5000000D03*\n"
+      << "D11*\n"
+      << "G01*\n"
+      << "X5000000Y5000000D02*\n"
+      << "X15000000Y5000000D01*\n";
+    if (add_large_pour_neck) {
+        // Add a multi-edge pour with clear cutouts leaving a 0.04 mm neck at (10, 14 mm).
+        f << "%TO.N,POUR_N*%\n"
+          << "G36*\nG01*\n"
+          << "X2000000Y11000000D02*\n"
+          << "X18000000Y11000000D01*\n"
+          << "X18000000Y17000000D01*\n"
+          << "X2000000Y17000000D01*\n"
+          << "X2000000Y11000000D01*\n"
+          << "G37*\n"
+          << "%LPC*%\n"
+          << "G36*\nG01*\n"
+          << "X9500000Y10500000D02*\n"
+          << "X10500000Y10500000D01*\n"
+          << "X10500000Y13980000D01*\n"
+          << "X9500000Y13980000D01*\n"
+          << "X9500000Y10500000D01*\n"
+          << "G37*\n"
+          << "G36*\nG01*\n"
+          << "X9500000Y14020000D02*\n"
+          << "X10500000Y14020000D01*\n"
+          << "X10500000Y17500000D01*\n"
+          << "X9500000Y17500000D01*\n"
+          << "X9500000Y14020000D01*\n"
+          << "G37*\n"
+          << "%LPD*%\n";
+    }
+    f << "M02*\n";
+    pkg.files["f.gtl"] = f.str();
+
+    std::ostringstream b;
+    b << "%FSLAX46Y46*%\n"
+      << "%MOMM*%\n"
+      << "%TF.SameCoordinates,SLIV190*%\n"
+      << "%TF.FileFunction,Copper,L2,Bot*%\n"
+      << "%ADD10C,1.600000*%\n"
+      << "%ADD11C,0.200000*%\n"
+      << "%LPD*%\n"
+      << "%TO.N,SIG_A*%\n"
+      << "D10*\n"
+      << "X5000000Y5000000D03*\n"
+      << "X15000000Y5000000D03*\n";
+    if (redundant_bcu_track) {
+        b << "D11*\nG01*\nX5000000Y5000000D02*\nX15000000Y5000000D01*\n";
+    }
+    b << "M02*\n";
+    pkg.files["b.gbl"] = b.str();
+
+    pkg.files["board-PTH.drl"] =
+        "M48\n"
+        ";#@! TF.SameCoordinates,SLIV190\n"
+        ";#@! TF.FileFunction,Plated,1,2,PTH\n"
+        "FMAT,2\nMETRIC\nT1C0.800\n%\nG90\nG05\nT1\n"
+        "X5.000Y5.000\n"
+        "X15.000Y5.000\n"
+        "M30\n";
+
+    return kr::read_gerber_package(pkg);
+}
+
+std::string make_4layer_kicad_pcb(const std::string& extra_body) {
+    return
+        "(kicad_pcb (version 20241229) (generator \"test\")\n"
+        "  (layers\n"
+        "    (0 \"F.Cu\" signal)\n"
+        "    (1 \"In1.Cu\" power)\n"
+        "    (2 \"In2.Cu\" signal)\n"
+        "    (31 \"B.Cu\" signal)\n"
+        "    (36 \"B.Paste\" user)\n"
+        "    (37 \"F.Paste\" user)\n"
+        "    (44 \"Edge.Cuts\" user)\n"
+        "  )\n"
+        "  (net 0 \"\")\n"
+        "  (net 1 \"SIG_A\")\n"
+        "  (net 2 \"SIG_B\")\n"
+        "  (net 3 \"GND\")\n"
+        "  (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n"
+        + extra_body +
+        ")\n";
+}
+
+}  // namespace
+
+TEST_CASE("fab_profile_audit: profile catalog and disclaimer metadata", "[fab_profile_audit]") {
+    const auto ml = kr::lookup_fab_capability_profile("2026-standard-multilayer");
+    REQUIRE(ml.has_value());
+    CHECK(ml->id == "2026-standard-multilayer");
+    CHECK(ml->effective_date == "2026-12-16");
+    CHECK(ml->min_track_width_um == Approx(90.0));
+    CHECK(ml->pth_to_copper_outer_um == Approx(280.0));
+    CHECK(ml->pth_to_copper_inner_um == Approx(300.0));
+    CHECK(ml->npth_to_copper_um == Approx(200.0));
+    CHECK(ml->pth_to_hole_um == Approx(450.0));
+    CHECK(ml->via_to_via_um == Approx(200.0));
+    CHECK(ml->via_to_copper_um == Approx(200.0));
+
+    const auto two_l = kr::lookup_fab_capability_profile("2026-standard-2layer");
+    REQUIRE(two_l.has_value());
+    CHECK(two_l->min_track_width_um == Approx(127.0));
+    CHECK(!kr::lookup_fab_capability_profile("nonexistent-profile").has_value());
+
+    CHECK(std::string(kr::fab_hole_class_name(kr::FabHoleClass::Pth)) == "pth");
+    CHECK(std::string(kr::fab_hole_class_name(kr::FabHoleClass::Via)) == "via");
+    CHECK(std::string(kr::fab_hole_class_name(kr::FabHoleClass::Npth)) == "npth");
+}
+
+TEST_CASE("fab_profile_audit: 0.04 mm sliver bridge fails width-eroded connectivity while 0.15 mm track passes",
+          "[fab_profile_audit]") {
+    SECTION("0.04 mm (40 um) sliver bridge fails with exact bottleneck coordinates") {
+        const auto res = build_sliver_gerber(0.040);
+        const auto er = kr::evaluate_gerber_eroded_connectivity(res, 90.0);
+        CHECK_FALSE(er.passed());
+        REQUIRE(er.sliver_findings.size() == 1);
+        const auto& sf = er.sliver_findings[0];
+        CHECK(sf.code == "fragile_sliver_connection");
+        CHECK(sf.layer == "F.Cu");
+        CHECK(sf.layer_index == 0);
+        CHECK(sf.min_track_width_um == Approx(90.0));
+        CHECK(sf.measured_width_um == Approx(40.0).margin(4.0));
+        CHECK(sf.x_um >= 5800.0);
+        CHECK(sf.x_um <= 14200.0);
+        CHECK(sf.y_um == Approx(5000.0).margin(15.0));
+        CHECK(sf.eroded_group_a != sf.eroded_group_b);
+    }
+
+    SECTION("0.15 mm (150 um) track passes width-eroded connectivity") {
+        const auto res = build_sliver_gerber(0.150);
+        const auto er = kr::evaluate_gerber_eroded_connectivity(res, 90.0);
+        CHECK(er.passed());
+        CHECK(er.sliver_findings.empty());
+        CHECK(er.eroded_groups.size() == 1);
+    }
+
+    SECTION("redundant B.Cu track keeps eroded connectivity intact across layers") {
+        const auto res = build_sliver_gerber(0.040, true);
+        const auto er = kr::evaluate_gerber_eroded_connectivity(res, 90.0);
+        CHECK(er.passed());
+        CHECK(er.sliver_findings.empty());
+        CHECK(er.eroded_groups.size() == 1);
+    }
+
+    SECTION("ultra-thin 4 um sliver and pinched pour neck both report exact bottlenecks") {
+        const auto res_thin = build_sliver_gerber(0.004);
+        const auto er_thin = kr::evaluate_gerber_eroded_connectivity(res_thin, 90.0);
+        CHECK_FALSE(er_thin.passed());
+        REQUIRE(er_thin.sliver_findings.size() == 1);
+        CHECK(er_thin.sliver_findings[0].code == "fragile_sliver_connection");
+        CHECK(er_thin.sliver_findings[0].measured_width_um < 20.0);
+
+        const auto res_neck = build_sliver_gerber(0.150, false, true);
+        const auto er_neck = kr::evaluate_gerber_eroded_connectivity(res_neck, 90.0);
+        CHECK_FALSE(er_neck.passed());
+        REQUIRE(er_neck.sliver_findings.size() == 1);
+        CHECK(er_neck.sliver_findings[0].x_um == Approx(10000.0).margin(150.0));
+        CHECK(er_neck.sliver_findings[0].y_um == Approx(14000.0).margin(25.0));
+        CHECK(er_neck.sliver_findings[0].measured_width_um == Approx(40.0).margin(6.0));
+    }
+
+    SECTION("zero erosion radius mirrors nominal islands cleanly") {
+        const auto res = build_sliver_gerber(0.040);
+        const auto er = kr::evaluate_gerber_eroded_connectivity(res, 0.0);
+        CHECK(er.passed());
+        CHECK(er.eroded_islands.size() == res.islands.size());
+    }
+}
+
+TEST_CASE("fab_profile_audit: native KiCad hole-class clearances (PTH outer/inner, NPTH inner pour, PTH-to-hole, via-to-via)",
+          "[fab_profile_audit]") {
+    // 4-layer board containing targeted violations for every hole-class clearance rule:
+    //  1) U1-1 PTH at (5, 5), drill 0.80 mm (r=0.40), pad 1.20 mm (annular 0.20 mm >= 0.15):
+    //     - Foreign F.Cu track SIG_B at y=5.72 mm (width 0.20 -> edge at 5.62, wall at 5.40 -> gap = 0.22 mm < 0.28 mm)
+    //     - Foreign In1.Cu filled zone GND leaving edge at x=5.65 mm (wall at 5.40 -> gap = 0.25 mm < 0.30 mm)
+    //  2) H1 NPTH at (20, 20), drill 2.00 mm (r=1.00):
+    //     - In1.Cu GND filled zone edge at x=21.15 mm (wall at 21.00 -> gap = 0.15 mm < 0.20 mm)
+    //  3) U2-1 PTH at (5, 6.15), drill 0.80 mm (r=0.40):
+    //     - Wall-to-wall to U1-1 (5, 5): 1.15 - 0.80 = 0.35 mm < 0.45 mm (pth_to_hole)
+    //  4) Two vias at (30, 10) and (30.45, 10), drill 0.30 mm, pad 0.60 mm:
+    //     - Wall-to-wall: 0.45 - 0.30 = 0.15 mm < 0.20 mm (via_to_via)
+    //     - Foreign F.Cu track SIG_B at y=10.35 (width 0.10 -> edge 10.30, via wall 10.15 -> gap 0.15 < 0.20 via_to_copper)
+    const std::string body = R"(
+  (footprint "Test:PTH" (layer "F.Cu") (at 5 5)
+    (property "Reference" "U1")
+    (pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.8) (layers "*.Cu" "*.Mask") (net 1 "SIG_A"))
+  )
+  (footprint "Test:PTH" (layer "F.Cu") (at 5 6.15)
+    (property "Reference" "U2")
+    (pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.8) (layers "*.Cu" "*.Mask") (net 2 "SIG_B"))
+  )
+  (footprint "Test:NPTH" (layer "F.Cu") (at 20 20)
+    (property "Reference" "H1")
+    (pad "1" np_thru_hole circle (at 0 0) (size 2.0 2.0) (drill 2.0) (layers "*.Cu" "*.Mask"))
+  )
+  (segment (start 3 5.72) (end 7 5.72) (width 0.20) (layer "F.Cu") (net 2))
+  (zone (net 3) (net_name "GND") (layer "In1.Cu")
+    (polygon (pts (xy 5.65 3) (xy 9 3) (xy 9 7) (xy 5.65 7)))
+    (filled_polygon (layer "In1.Cu") (pts (xy 5.65 3) (xy 9 3) (xy 9 7) (xy 5.65 7)))
+  )
+  (zone (net 3) (net_name "GND") (layer "In1.Cu")
+    (polygon (pts (xy 21.15 18) (xy 25 18) (xy 25 22) (xy 21.15 22)))
+    (filled_polygon (layer "In1.Cu") (pts (xy 21.15 18) (xy 25 18) (xy 25 22) (xy 21.15 22)))
+  )
+  (via (at 30 10) (size 0.60) (drill 0.30) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 30.45 10) (size 0.60) (drill 0.30) (layers "F.Cu" "B.Cu") (net 1))
+  (segment (start 29 10.35) (end 31 10.35) (width 0.10) (layer "F.Cu") (net 2))
+)";
+    const auto pcb = kr::read_kicad_pcb(make_4layer_kicad_pcb(body));
+    const auto rep = kr::audit_board_fab_profile(pcb);
+
+    CHECK(rep.pth_holes_checked == 2);
+    CHECK(rep.npth_holes_checked == 1);
+    CHECK(rep.via_holes_checked == 2);
+    CHECK_FALSE(rep.hard_limits_passed());
+    CHECK_FALSE(rep.has_surcharges());
+
+    auto has_code = [&](const std::string& code, const std::string& layer_filter = "") {
+        for (const auto& f : rep.hard_limit_findings) {
+            if (f.code == code && (layer_filter.empty() || f.layer == layer_filter)) return true;
+        }
+        return false;
+    };
+    CHECK(has_code("pth_to_copper_outer", "F.Cu"));
+    CHECK(has_code("pth_to_copper_inner", "In1.Cu"));
+    CHECK(has_code("npth_to_copper", "In1.Cu"));
+    CHECK(has_code("pth_to_hole"));
+    CHECK(has_code("via_to_via"));
+    CHECK(has_code("via_to_copper", "F.Cu"));
+
+    // Clean fixture where all clearances sit safely above profile limits passes with zero findings.
+    const std::string clean_body = R"(
+  (footprint "Test:PTH" (layer "F.Cu") (at 5 5)
+    (property "Reference" "U1")
+    (pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.8) (layers "*.Cu" "*.Mask") (net 1 "SIG_A"))
+  )
+  (footprint "Test:PTH" (layer "F.Cu") (at 5 7.0)
+    (property "Reference" "U2")
+    (pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.8) (layers "*.Cu" "*.Mask") (net 2 "SIG_B"))
+  )
+  (footprint "Test:NPTH" (layer "F.Cu") (at 20 20)
+    (property "Reference" "H1")
+    (pad "1" np_thru_hole circle (at 0 0) (size 2.0 2.0) (drill 2.0) (layers "*.Cu" "*.Mask"))
+  )
+  (segment (start 3 5.85) (end 7 5.85) (width 0.20) (layer "F.Cu") (net 2))
+  (zone (net 3) (net_name "GND") (layer "In1.Cu")
+    (polygon (pts (xy 5.80 3) (xy 9 3) (xy 9 7) (xy 5.80 7)))
+    (filled_polygon (layer "In1.Cu") (pts (xy 5.80 3) (xy 9 3) (xy 9 7) (xy 5.80 7)))
+  )
+  (zone (net 3) (net_name "GND") (layer "In1.Cu")
+    (polygon (pts (xy 21.30 18) (xy 25 18) (xy 25 22) (xy 21.30 22)))
+    (filled_polygon (layer "In1.Cu") (pts (xy 21.30 18) (xy 25 18) (xy 25 22) (xy 21.30 22)))
+  )
+  (via (at 30 10) (size 0.60) (drill 0.30) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 31.0 10) (size 0.60) (drill 0.30) (layers "F.Cu" "B.Cu") (net 1))
+)";
+    const auto clean_pcb = kr::read_kicad_pcb(make_4layer_kicad_pcb(clean_body));
+    const auto clean_rep = kr::audit_board_fab_profile(clean_pcb);
+    CHECK(clean_rep.hard_limits_passed());
+    CHECK_FALSE(clean_rep.has_surcharges());
+}
+
+TEST_CASE("fab_profile_audit: small_via_surcharge and filled_capped_via_required separate from hard limits",
+          "[fab_profile_audit]") {
+    // 1) Small via (0.18 mm drill, 0.35 mm pad): passes hard limit (>= 0.15/0.25), triggers small_via_surcharge.
+    // 2) Mid via (0.22 mm drill, 0.40 mm pad): passes hard limit, triggers small_via_surcharge (< 0.45 mm pad).
+    // 3) Control via (0.30 mm drill, 0.60 mm pad): clean, zero surcharges, zero hard limits.
+    // 4) Via-in-pad on SMD pad U1-1 (untented): triggers filled_capped_via_required (declared_in_board=false).
+    // 5) Via-in-pad on B.Paste SMD pad U2-1 with KiCad 10 filling+capping: triggers filled_capped_via_required (declared_in_board=true).
+    const std::string body = R"(
+  (footprint "Test:SMD" (layer "F.Cu") (at 10 10)
+    (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 1.2 1.2) (layers "F.Cu" "F.Mask" "F.Paste") (net 1 "SIG_A"))
+  )
+  (footprint "Test:SMD" (layer "B.Cu") (at 15 10)
+    (property "Reference" "U2")
+    (pad "1" smd rect (at 0 0) (size 1.2 1.2) (layers "B.Cu" "B.Mask" "B.Paste") (net 1 "SIG_A"))
+  )
+  (via (at 5 5) (size 0.35) (drill 0.18) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 8 5) (size 0.40) (drill 0.22) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 20 5) (size 0.60) (drill 0.30) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 10 10) (size 0.50) (drill 0.30) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 15 10) (size 0.50) (drill 0.30) (layers "F.Cu" "B.Cu") (filling yes) (capping yes) (tenting (front yes) (back no)) (net 1))
+)";
+    const auto pcb = kr::read_kicad_pcb(make_4layer_kicad_pcb(body));
+    const auto rep = kr::audit_board_fab_profile(pcb);
+
+    CHECK(rep.hard_limits_passed());
+    CHECK(rep.has_surcharges());
+
+    int small_via_count = 0;
+    int vip_bare_count = 0;
+    int vip_declared_count = 0;
+    for (const auto& s : rep.surcharge_findings) {
+        CHECK(s.category == "process_surcharge");
+        if (s.code == "small_via_surcharge") ++small_via_count;
+        if (s.code == "filled_capped_via_required") {
+            if (s.declared_in_board) ++vip_declared_count;
+            else ++vip_bare_count;
+        }
+    }
+    CHECK(small_via_count == 2);
+    CHECK(vip_bare_count == 1);
+    CHECK(vip_declared_count == 1);
+
+    // Verify unified audit JSON and HTML include dated profile, non-quote disclaimer, and separated sections.
+    const auto ba = kr::audit_board(pcb);
+    const std::string ba_json = kr::format_board_audit_json(ba);
+    CHECK_THAT(ba_json, ContainsSubstring("\"fab_profile\":"));
+    CHECK_THAT(ba_json, ContainsSubstring("\"is_live_price_quote\":false"));
+    CHECK_THAT(ba_json, ContainsSubstring("\"small_via_surcharge\""));
+    CHECK_THAT(ba_json, ContainsSubstring("\"filled_capped_via_required\""));
+
+    kr::UnifiedAuditOptions uopt;
+    uopt.board_name = "vip_test";
+    const auto ures = kr::run_unified_board_audit(pcb, nullptr, uopt);
+    const std::string ujson = kr::format_unified_audit_json(ures);
+    const std::string uhtml = kr::render_unified_audit_html(ures);
+    CHECK_THAT(ujson, ContainsSubstring("\"fab_profile\":"));
+    CHECK_THAT(uhtml, ContainsSubstring("Fabrication Profile Audit"));
+    CHECK_THAT(uhtml, ContainsSubstring("small_via_surcharge"));
+    CHECK_THAT(uhtml, ContainsSubstring("filled_capped_via_required"));
+}
+
+TEST_CASE("fab_profile_audit: native hard drill/pad/annular limits and Gerber hole-class + paste surcharge audit",
+          "[fab_profile_audit]") {
+    // Hard-limit violations on KiCadPcb: < 0.15 mm via drill, < 0.25 mm via pad, < 0.15 mm PTH annular ring.
+    const std::string bad_drills = R"(
+  (footprint "Test:PTH" (layer "F.Cu") (at 5 5)
+    (property "Reference" "U1")
+    (pad "1" thru_hole circle (at 0 0) (size 1.0 1.0) (drill 0.8) (layers "*.Cu" "*.Mask") (net 1 "SIG_A"))
+  )
+  (via (at 20 20) (size 0.22) (drill 0.12) (layers "F.Cu" "B.Cu") (net 1))
+)";
+    const auto pcb = kr::read_kicad_pcb(make_4layer_kicad_pcb(bad_drills));
+    const auto rep = kr::audit_board_fab_profile(pcb);
+    CHECK_FALSE(rep.hard_limits_passed());
+    bool saw_annular = false, saw_drill = false, saw_pad = false;
+    for (const auto& f : rep.hard_limit_findings) {
+        if (f.code == "below_min_pth_annular_ring") saw_annular = true;
+        if (f.code == "below_min_via_drill") saw_drill = true;
+        if (f.code == "below_min_via_pad") saw_pad = true;
+    }
+    CHECK(saw_annular);
+    CHECK(saw_drill);
+    CHECK(saw_pad);
+
+    // Gerber/drill package testing:
+    //  - NPTH hole at (15, 15) inside In1.Cu pour with 0.15 mm gap -> npth_to_copper
+    //  - Small via at (10, 5) with 0.18 mm drill / 0.35 mm pad overlapping F.Paste aperture -> small_via_surcharge + filled_capped_via_required
+    //  - Neighboring via at (10.30, 5) with 0.18 mm drill -> wall gap 0.12 mm < 0.20 mm -> via_to_via
+    //  - Two F.Cu pads at 0.05 mm spacing -> copper_spacing_violation
+    kr::GerberPackage pkg;
+    pkg.job_path = "manifest.json";
+    pkg.job_text = R"({
+      "manifest_version": 1,
+      "unit": "mm",
+      "copper_layers": ["F.Cu", "In1.Cu", "B.Cu"],
+      "files": [
+        {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+        {"path": "in1.g2", "role": "copper", "layer": "In1.Cu", "copper_index": 1},
+        {"path": "b.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 2},
+        {"path": "f.gtp", "role": "paste", "layer": "F.Paste"},
+        {"path": "prof.gm1", "role": "profile"},
+        {"path": "pth.drl", "role": "drill", "plating": "plated", "span": [0, 2]},
+        {"path": "npth.drl", "role": "drill", "plating": "non_plated", "span": [0, 2]}
+      ]
+    })";
+    pkg.files["prof.gm1"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GFAB190*%\n%TF.FileFunction,Profile,NP*%\n"
+        "%ADD10C,0.100000*%\nD10*\nG01*\nX0Y0D02*\nX25000000Y0D01*\nX25000000Y25000000D01*\nX0Y25000000D01*\nX0Y0D01*\nM02*\n";
+    pkg.files["f.gtl"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GFAB190*%\n%TF.FileFunction,Copper,L1,Top*%\n"
+        "%TA.AperFunction,ViaPad*%\n%ADD10C,0.350000*%\n"
+        "%TA.AperFunction,SMDPad,CuDef*%\n%ADD11R,0.800000X0.800000*%\n"
+        "%TA.AperFunction,ComponentPad*%\n%ADD12C,1.200000*%\n"
+        "%LPD*%\n"
+        "D10*\nX10000000Y5000000D03*\nX10300000Y5000000D03*\n"
+        "D11*\nX5000000Y10000000D03*\nX5850000Y10000000D03*\n"
+        "D12*\nX5000000Y5000000D03*\nX5950000Y5000000D03*\nM02*\n";
+    pkg.files["in1.g2"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GFAB190*%\n%TF.FileFunction,Copper,L2,Inr*%\n"
+        "%ADD10C,1.300000*%\n%LPD*%\n"
+        "G36*\nG01*\nX12000000Y12000000D02*\nX20000000Y12000000D01*\nX20000000Y20000000D01*\nX12000000Y20000000D01*\nX12000000Y12000000D01*\nG37*\n"
+        "%LPC*%\nD10*\nX15000000Y15000000D03*\n%LPD*%\nM02*\n";
+    pkg.files["b.gbl"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GFAB190*%\n%TF.FileFunction,Copper,L3,Bot*%\n"
+        "%ADD10C,0.350000*%\n%ADD12C,1.200000*%\n%LPD*%\n"
+        "D10*\nX10000000Y5000000D03*\nX10300000Y5000000D03*\n"
+        "D12*\nX5000000Y5000000D03*\nX5950000Y5000000D03*\nM02*\n";
+    pkg.files["f.gtp"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GFAB190*%\n%TF.FileFunction,Paste,Top*%\n"
+        "%ADD10R,1.000000X1.000000*%\n%LPD*%\nD10*\nX10000000Y5000000D03*\nM02*\n";
+    pkg.files["pth.drl"] =
+        "M48\n;#@! TF.SameCoordinates,GFAB190\n;#@! TF.FileFunction,Plated,1,3,PTH\n"
+        "FMAT,2\nMETRIC\nT1C0.180\nT2C0.600\n%\nG90\nG05\n"
+        "T1\nX10.000Y5.000\nX10.300Y5.000\n"
+        "T2\nX5.000Y5.000\nX5.950Y5.000\nM30\n";
+    pkg.files["npth.drl"] =
+        "M48\n;#@! TF.SameCoordinates,GFAB190\n;#@! TF.FileFunction,NonPlated,1,3,NPTH\n"
+        "FMAT,2\nMETRIC\nT1C1.000\n%\nG90\nG05\nT1\nX15.000Y15.000\nM30\n";
+
+    const auto gres = kr::read_gerber_package(pkg);
+    const auto grep = kr::audit_gerber_fab_profile(gres);
+
+    CHECK(grep.pth_holes_checked == 2);
+    CHECK(grep.via_holes_checked == 2);
+    CHECK(grep.npth_holes_checked == 1);
+
+    auto has_hard = [&](const std::string& code) {
+        for (const auto& f : grep.hard_limit_findings) {
+            if (f.code == code) return true;
+        }
+        return false;
+    };
+    auto has_surcharge = [&](const std::string& code) {
+        for (const auto& s : grep.surcharge_findings) {
+            if (s.code == code) return true;
+        }
+        return false;
+    };
+    CHECK(has_hard("npth_to_copper"));
+    CHECK(has_hard("pth_to_hole"));
+    CHECK(has_hard("via_to_via"));
+    CHECK(has_hard("copper_spacing_violation"));
+    CHECK(has_surcharge("small_via_surcharge"));
+    CHECK(has_surcharge("filled_capped_via_required"));
+
+    const std::string json = kr::gerber_inspect_json(gres);
+    CHECK_THAT(json, ContainsSubstring("\"fab_profile_audit\":"));
+    CHECK_THAT(json, ContainsSubstring("\"npth_to_copper\""));
+    CHECK_THAT(json, ContainsSubstring("\"small_via_surcharge\""));
+    CHECK_THAT(json, ContainsSubstring("\"filled_capped_via_required\""));
+    CHECK_THAT(json, ContainsSubstring("\"is_live_price_quote\":false"));
+
+    // Additional Gerber fixture covering PTH outer/inner copper, via-to-copper, hard drill/pad/annular
+    // limits, and SMDPad flash via-in-pad without a Paste file.
+    kr::GerberPackage pkg2;
+    pkg2.job_path = "manifest.json";
+    pkg2.job_text = R"({
+      "manifest_version": 1,
+      "unit": "mm",
+      "copper_layers": ["F.Cu", "In1.Cu", "B.Cu"],
+      "files": [
+        {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+        {"path": "in1.g2", "role": "copper", "layer": "In1.Cu", "copper_index": 1},
+        {"path": "b.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 2},
+        {"path": "prof.gm1", "role": "profile"},
+        {"path": "pth.drl", "role": "drill", "plating": "plated", "span": [0, 2]}
+      ]
+    })";
+    pkg2.files["prof.gm1"] = pkg.files["prof.gm1"];
+    pkg2.files["f.gtl"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GFAB2*%\n%TF.FileFunction,Copper,L1,Top*%\n"
+        "%TA.AperFunction,ComponentPad*%\n%ADD10C,1.000000*%\n"
+        "%TA.AperFunction,ViaPad*%\n%ADD11C,0.220000*%\n"
+        "%TA.AperFunction,Conductor*%\n%ADD12C,0.200000*%\n"
+        "%TA.AperFunction,SMDPad,CuDef*%\n%ADD13R,1.200000X1.200000*%\n"
+        "%LPD*%\n"
+        // PTH pad at (5,5) with 0.80 mm drill (annular 0.10 < 0.15) and foreign F.Cu track at y=5.72 (gap 0.22 < 0.28)
+        "D10*\nX5000000Y5000000D03*\n"
+        "D12*\nG01*\nX3000000Y5720000D02*\nX7000000Y5720000D01*\n"
+        // Micro-via at (15,5) with 0.12 mm drill (< 0.15) and 0.22 mm pad (< 0.25) + foreign F.Cu track at y=5.31 (gap 0.15 < 0.20)
+        "D11*\nX15000000Y5000000D03*\n"
+        "D12*\nG01*\nX13000000Y5310000D02*\nX17000000Y5310000D01*\n"
+        // Via at (10,15) overlapping SMDPad flash without Paste file -> filled_capped_via_required
+        "D13*\nX10000000Y15000000D03*\n"
+        "M02*\n";
+    pkg2.files["in1.g2"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GFAB2*%\n%TF.FileFunction,Copper,L2,Inr*%\n"
+        "%ADD10C,1.300000*%\n%LPD*%\n"
+        "G36*\nG01*\nX2000000Y2000000D02*\nX9000000Y2000000D01*\nX9000000Y9000000D01*\nX2000000Y9000000D01*\nX2000000Y2000000D01*\nG37*\n"
+        "%LPC*%\nD10*\nX5000000Y5000000D03*\n%LPD*%\nM02*\n";
+    pkg2.files["b.gbl"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GFAB2*%\n%TF.FileFunction,Copper,L3,Bot*%\n"
+        "%ADD10C,1.000000*%\n%ADD11C,0.220000*%\n%ADD14C,0.600000*%\n%LPD*%\n"
+        "D10*\nX5000000Y5000000D03*\n"
+        "D11*\nX15000000Y5000000D03*\n"
+        "D14*\nX10000000Y15000000D03*\nM02*\n";
+    pkg2.files["pth.drl"] =
+        "M48\n;#@! TF.SameCoordinates,GFAB2\n;#@! TF.FileFunction,Plated,1,3,PTH\n"
+        "FMAT,2\nMETRIC\nT1C0.800\nT2C0.120\nT3C0.300\n%\nG90\nG05\n"
+        "T1\nX5.000Y5.000\n"
+        "T2\nX15.000Y5.000\n"
+        "T3\nX10.000Y15.000\nM30\n";
+
+    const auto gres2 = kr::read_gerber_package(pkg2);
+    const auto grep2 = kr::audit_gerber_fab_profile(gres2);
+    auto has_hard2 = [&](const std::string& code) {
+        for (const auto& f : grep2.hard_limit_findings) {
+            if (f.code == code) return true;
+        }
+        return false;
+    };
+    auto has_sc2 = [&](const std::string& code) {
+        for (const auto& s : grep2.surcharge_findings) {
+            if (s.code == code) return true;
+        }
+        return false;
+    };
+    CHECK(has_hard2("below_min_pth_annular_ring"));
+    CHECK(has_hard2("below_min_via_drill"));
+    CHECK(has_hard2("below_min_via_pad"));
+    CHECK(has_hard2("pth_to_copper_outer"));
+    CHECK(has_hard2("pth_to_copper_inner"));
+    CHECK(has_hard2("via_to_copper"));
+    CHECK(has_sc2("filled_capped_via_required"));
+}
+
+TEST_CASE("fab_profile_audit: CLI --fab-profile validation", "[fab_profile_audit]") {
+    std::ostringstream out, err;
+    CHECK(kr::run_cli({"--fab-profile"}, out, err) == kr::kExitUsage);
+
+    out.str("");
+    err.str("");
+    CHECK(kr::run_cli({"--fab-profile", "unknown-profile"}, out, err) == kr::kExitUsage);
+    CHECK_THAT(err.str(), ContainsSubstring("unknown --fab-profile"));
+}

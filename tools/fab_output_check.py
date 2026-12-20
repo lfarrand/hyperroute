@@ -24,6 +24,8 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from dataclasses import dataclass
+import importlib
+import importlib.util
 import json
 import math
 import os
@@ -234,6 +236,22 @@ def prepare_gerber_manifest(gerber_dir: str, work_dir: str) -> str:
                 "role": "profile",
             })
             referenced.add(rel)
+        elif func.lower().startswith("paste"):
+            side = "B.Paste" if "bot" in func.lower() else "F.Paste"
+            manifest_files.append({
+                "path": rel,
+                "role": "paste",
+                "layer": side,
+            })
+            referenced.add(rel)
+        elif func.lower().startswith("soldermask"):
+            side = "B.Mask" if "bot" in func.lower() else "F.Mask"
+            manifest_files.append({
+                "path": rel,
+                "role": "solder_mask",
+                "layer": side,
+            })
+            referenced.add(rel)
 
     if copper_count <= 0:
         copper_count = max_copper_idx + 1
@@ -338,7 +356,12 @@ def export_board_ipcd356(board_path: str, out_file: str, kicad_cli: str) -> str:
     return out_file
 
 
-def reconstruct_physical_islands(gerber_dir: str, hyperroute_bin: str, work_dir: str) -> dict[str, Any]:
+def reconstruct_physical_islands(
+    gerber_dir: str,
+    hyperroute_bin: str,
+    work_dir: str,
+    fab_profile: str | None = None,
+) -> dict[str, Any]:
     """Phase 1: reconstruct physical copper islands and plated-drill groups via Item 167.
 
     This function receives NO IPC-D-356 netlist and NO expected net names.
@@ -346,6 +369,8 @@ def reconstruct_physical_islands(gerber_dir: str, hyperroute_bin: str, work_dir:
     manifest_path = prepare_gerber_manifest(gerber_dir, work_dir)
     report_path = os.path.join(work_dir, "gerber_islands.json")
     cmd = [hyperroute_bin, "--inspect-gerber", manifest_path, "--report", report_path]
+    if fab_profile:
+        cmd.extend(["--fab-profile", fab_profile])
     proc = _run_cmd(cmd)
     if proc.returncode != 0 or not os.path.isfile(report_path):
         raise RuntimeError(
@@ -579,6 +604,7 @@ def compare_physical_against_ipcd356(
 
     unmatched_test_points: list[dict[str, Any]] = []
     missing_plated_drills: list[dict[str, Any]] = []
+    stacked_pads_without_plated_hole: list[dict[str, Any]] = []
     # Map group_id -> list of (tp, island_ids) for short detection & label checking
     group_hits: dict[int, list[IpcTestPoint]] = defaultdict(list)
     island_hits: dict[int, list[IpcTestPoint]] = defaultdict(list)
@@ -592,12 +618,14 @@ def compare_physical_against_ipcd356(
             allowed_layers = [tp.layer_index]
 
         hit_island_ids: list[int] = []
+        hit_layers: set[int] = set()
         copper_group_ids: set[int] = set()
         for li in allowed_layers:
             for isl in islands_by_layer.get(li, ()):
                 if point_hits_island(tp.x_um, tp.y_um, isl, tol_um):
                     iid = int(isl["id"])
                     hit_island_ids.append(iid)
+                    hit_layers.add(li)
                     gid = int(isl["group_id"])
                     if gid >= 0:
                         copper_group_ids.add(gid)
@@ -623,6 +651,19 @@ def compare_physical_against_ipcd356(
 
         hit_island_ids.sort()
         all_group_ids = sorted(copper_group_ids | barrel_group_ids)
+
+        if tp.is_via and tp.record_type == "317" and tp.plating == "P" and len(matched_hole_indices) == 0:
+            if len(hit_layers) >= 2:
+                stacked_pads_without_plated_hole.append({
+                    "code": "stacked_pads_without_plated_hole",
+                    "pad": tp.pad_id(),
+                    "net": tp.net,
+                    "access_code": tp.access_code,
+                    "x_um": round(tp.x_um, 4),
+                    "y_um": round(tp.y_um, 4),
+                    "layers": sorted(hit_layers),
+                    "expected_drill_dia_um": round(tp.drill_dia_um, 4),
+                })
 
         for gid in all_group_ids:
             group_hits[gid].append(tp)
@@ -801,12 +842,85 @@ def compare_physical_against_ipcd356(
                     ),
                 })
 
+    # 4. Width-eroded connectivity check (Item 190): never consult net labels to join islands.
+    fab_audit_raw = physical_state.get("fab_profile_audit")
+    eroded_raw = fab_audit_raw.get("eroded_connectivity") if isinstance(fab_audit_raw, dict) else None
+    sliver_findings: list[dict[str, Any]] = []
+    eroded_opens: list[dict[str, Any]] = []
+    if isinstance(eroded_raw, dict):
+        sliver_findings = list(eroded_raw.get("sliver_findings", []))
+        eroded_islands: list[dict[str, Any]] = eroded_raw.get("eroded_islands", [])
+        eroded_by_layer: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for eisl in eroded_islands:
+            eroded_by_layer[int(eisl["layer_index"])].append(eisl)
+        eroded_tol = max(tol_um, float(eroded_raw.get("erosion_radius_um", 45.0)) * 0.25)
+
+        for net in sorted(net_pad_matches.keys()):
+            entries = net_pad_matches[net]
+            if len(entries) < 2:
+                continue
+            pad_eroded_groups: list[tuple[IpcTestPoint, list[int]]] = []
+            for tp, _, _, _ in entries:
+                allowed = list(range(copper_count)) if tp.layer_index is None else [tp.layer_index]
+                egids: set[int] = set()
+                for li in allowed:
+                    for eisl in eroded_by_layer.get(li, ()):
+                        if point_hits_island(tp.x_um, tp.y_um, eisl, eroded_tol):
+                            egid = int(eisl["eroded_group_id"])
+                            if egid >= 0:
+                                egids.add(egid)
+                pad_eroded_groups.append((tp, sorted(egids)))
+            distinct_egids = sorted({g for _, gs in pad_eroded_groups for g in gs})
+            missing_eroded = [tp.pad_id() for tp, gs in pad_eroded_groups if not gs]
+            if missing_eroded or len(distinct_egids) != 1:
+                eroded_opens.append({
+                    "code": "fragile_sliver_connection",
+                    "net": net,
+                    "eroded_group_ids": distinct_egids,
+                    "missing_eroded_pads": missing_eroded,
+                    "pads": [
+                        {
+                            "pad": tp.pad_id(),
+                            "x_um": round(tp.x_um, 4),
+                            "y_um": round(tp.y_um, 4),
+                            "eroded_group_ids": gs,
+                        }
+                        for tp, gs in pad_eroded_groups
+                    ],
+                })
+
+    hard_limit_findings = (
+        list(fab_audit_raw.get("hard_limit_findings", [])) if isinstance(fab_audit_raw, dict) else []
+    )
+    surcharge_findings = (
+        list(fab_audit_raw.get("surcharge_findings", [])) if isinstance(fab_audit_raw, dict) else []
+    )
+    fab_profile_summary = None
+    if isinstance(fab_audit_raw, dict):
+        fab_profile_summary = {
+            "profile": fab_audit_raw.get("profile"),
+            "summary": fab_audit_raw.get("summary"),
+            "hard_limit_findings": hard_limit_findings,
+            "surcharge_findings": surcharge_findings,
+            "eroded_connectivity": {
+                "min_track_width_um": eroded_raw.get("min_track_width_um"),
+                "erosion_radius_um": eroded_raw.get("erosion_radius_um"),
+                "passed": bool(eroded_raw.get("passed", True)) and len(eroded_opens) == 0,
+                "eroded_island_count": eroded_raw.get("eroded_island_count", 0),
+                "eroded_group_count": eroded_raw.get("eroded_group_count", 0),
+                "sliver_findings": sliver_findings,
+            } if isinstance(eroded_raw, dict) else None,
+        }
+
     geometry_ok = (
         file_reg_ok
         and len(opens) == 0
         and len(shorts) == 0
         and len(unmatched_test_points) == 0
         and len(missing_plated_drills) == 0
+        and len(stacked_pads_without_plated_hole) == 0
+        and len(sliver_findings) == 0
+        and len(eroded_opens) == 0
     )
     attributes_ok = len(label_mismatches) == 0
 
@@ -838,6 +952,11 @@ def compare_physical_against_ipcd356(
             "shorts": len(shorts),
             "unmatched_test_points": len(unmatched_test_points),
             "missing_plated_drills": len(missing_plated_drills),
+            "stacked_pads_without_plated_hole": len(stacked_pads_without_plated_hole),
+            "fragile_sliver_connections": len(sliver_findings),
+            "eroded_opens": len(eroded_opens),
+            "hard_limit_findings": len(hard_limit_findings),
+            "surcharge_findings": len(surcharge_findings),
             "label_mismatches": len(label_mismatches),
             "attribute_conflicts": len(physical_state.get("attribute_conflicts", [])),
         },
@@ -845,6 +964,10 @@ def compare_physical_against_ipcd356(
         "shorts": shorts,
         "unmatched_test_points": unmatched_test_points,
         "missing_plated_drills": missing_plated_drills,
+        "stacked_pads_without_plated_hole": stacked_pads_without_plated_hole,
+        "fragile_sliver_connections": sliver_findings,
+        "eroded_opens": eroded_opens,
+        "fab_profile_audit": fab_profile_summary,
         "label_mismatches": label_mismatches,
         "attribute_conflicts": physical_state.get("attribute_conflicts", []),
     }
@@ -925,6 +1048,533 @@ def run_second_checker(
     }
 
 
+def _gerbonara_layer_area_mm2(gerber_obj: Any) -> float | None:
+    """Extract total rendered/object copper area in mm^2 from a gerbonara GerberFile."""
+    if hasattr(gerber_obj, "copper_area_mm2"):
+        return float(gerber_obj.copper_area_mm2())
+    if hasattr(gerber_obj, "area_mm2"):
+        val = gerber_obj.area_mm2
+        return float(val() if callable(val) else val)
+    if hasattr(gerber_obj, "objects"):
+        total = 0.0
+        saw = False
+        for obj in gerber_obj.objects:
+            if hasattr(obj, "area"):
+                a = obj.area() if callable(obj.area) else obj.area
+                pol = getattr(obj, "polarity_dark", True)
+                total += float(a) if pol else -float(a)
+                saw = True
+        if saw:
+            return max(0.0, total)
+    return None
+
+
+def run_gerbonara_area_check(
+    gerber_dir: str,
+    physical_state: dict[str, Any],
+    rel_tol: float = 0.02,
+    abs_tol_mm2: float = 0.05,
+) -> dict[str, Any]:
+    """Run an optional differential rendered copper-area cross-check via Python `gerbonara`."""
+    if importlib.util.find_spec("gerbonara") is None:
+        return {
+            "available": False,
+            "tool": "gerbonara",
+            "version": None,
+            "verdict": "unavailable",
+            "reason": "Python package 'gerbonara' is not installed.",
+            "layers": [],
+        }
+
+    try:
+        gerbonara = importlib.import_module("gerbonara")
+    except Exception as exc:
+        return {
+            "available": False,
+            "tool": "gerbonara",
+            "version": None,
+            "verdict": "error",
+            "reason": f"Failed to import gerbonara: {exc}",
+            "layers": [],
+        }
+
+    version = str(getattr(gerbonara, "__version__", "") or "")
+    islands_area_by_layer: dict[int, float] = defaultdict(float)
+    for isl in physical_state.get("islands", []):
+        islands_area_by_layer[int(isl["layer_index"])] += float(isl.get("area_um2", 0.0)) / 1e6
+
+    layer_results: list[dict[str, Any]] = []
+    all_ok = True
+    any_error = False
+
+    for layer in physical_state.get("layers", []):
+        if layer.get("role") != "copper":
+            continue
+        li = int(layer.get("copper_index", -1))
+        rel_path = str(layer.get("path", ""))
+        full_path = os.path.join(os.path.abspath(gerber_dir), rel_path)
+        hr_area = round(islands_area_by_layer.get(li, 0.0), 6)
+        if not os.path.isfile(full_path):
+            any_error = True
+            all_ok = False
+            layer_results.append({
+                "layer": layer.get("name", f"L{li + 1}"),
+                "path": rel_path,
+                "hyperroute_area_mm2": hr_area,
+                "gerbonara_area_mm2": None,
+                "verdict": "error",
+                "reason": f"Gerber file not found: {rel_path}",
+            })
+            continue
+        try:
+            gfile = gerbonara.GerberFile.open(full_path)
+            gb_area = _gerbonara_layer_area_mm2(gfile)
+            if gb_area is None:
+                any_error = True
+                all_ok = False
+                layer_results.append({
+                    "layer": layer.get("name", f"L{li + 1}"),
+                    "path": rel_path,
+                    "hyperroute_area_mm2": hr_area,
+                    "gerbonara_area_mm2": None,
+                    "verdict": "unsupported",
+                    "reason": "gerbonara GerberFile did not expose an area method.",
+                })
+                continue
+            delta = abs(hr_area - gb_area)
+            rel_delta = delta / max(hr_area, gb_area, 1e-9)
+            matched = delta <= abs_tol_mm2 or rel_delta <= rel_tol
+            if not matched:
+                all_ok = False
+            layer_results.append({
+                "layer": layer.get("name", f"L{li + 1}"),
+                "path": rel_path,
+                "hyperroute_area_mm2": hr_area,
+                "gerbonara_area_mm2": round(gb_area, 6),
+                "delta_mm2": round(delta, 6),
+                "relative_delta": round(rel_delta, 6),
+                "verdict": "pass" if matched else "mismatch",
+            })
+        except Exception as exc:
+            any_error = True
+            all_ok = False
+            layer_results.append({
+                "layer": layer.get("name", f"L{li + 1}"),
+                "path": rel_path,
+                "hyperroute_area_mm2": hr_area,
+                "gerbonara_area_mm2": None,
+                "verdict": "error",
+                "reason": str(exc),
+            })
+
+    verdict = "error" if any_error else ("pass" if all_ok else "mismatch")
+    return {
+        "available": True,
+        "tool": "gerbonara",
+        "version": version or None,
+        "verdict": verdict,
+        "layers": layer_results,
+    }
+
+
+def _fmt_self_test_ipc(
+    rec_type: str,
+    net: str,
+    ref: str,
+    pin: str,
+    x_um: float,
+    y_um: float,
+    *,
+    access: str = "A00",
+    drill_um: float = 600.0,
+    plating: str = "P",
+    midpoint: bool = False,
+) -> str:
+    x_u = int(round(x_um))
+    y_u = int(round(y_um))
+    dash = "-" if pin else " "
+    mid = "M" if midpoint else " "
+    drill_col = f"D{int(round(drill_um)):04d}" if drill_um > 0 else "     "
+    plat = plating if plating else " "
+    return (
+        f"{rec_type:<3}{net:<14}   {ref:<6}{dash}{pin:<4}{mid}"
+        f"{drill_col}{plat}{access}X{x_u:+07d}Y{y_u:+07d}X0120Y0120R000 S0      "
+    )
+
+
+def _write_self_test_fixture(directory: str, mutation: str = "baseline") -> tuple[str, str]:
+    """Generate a clean-room 4-layer Gerber/Excellon/IPC-D-356 fixture with an optional mutation.
+
+    Mutations:
+      - baseline: clean 4-layer board with zero opens, zero shorts, and zero spacing failures.
+      - cut_track: clear gap breaks SIG_A on F.Cu while preserving %TO.N,SIG_A.
+      - two_net_bridge: dark copper bridge shorts SIG_A to SIG_B on F.Cu.
+      - pad_gap_shift_50um: shifts R2-1 (SIG_C) to a 50 um gap from R1-1 (SIG_B) on F.Cu.
+      - deleted_plated_via_drill: deletes the plated via drill at (10, 5 mm) leaving stacked pads.
+      - inner_plane_island_short: bridges the In2.Cu GND island to the SIG_A plated via barrel.
+    """
+    os.makedirs(directory, exist_ok=True)
+    r2_1_x_mm = 10.85 if mutation == "pad_gap_shift_50um" else 11.50
+    r2_1_x_gerb = int(round(r2_1_x_mm * 1_000_000))
+
+    prof = (
+        "%FSLAX46Y46*%\n"
+        "%MOMM*%\n"
+        "%TF.SameCoordinates,SELFTEST190*%\n"
+        "%TF.FileFunction,Profile,NP*%\n"
+        "%ADD10C,0.100000*%\n"
+        "D10*\nG01*\n"
+        "X0Y0D02*\nX20000000Y0D01*\nX20000000Y20000000D01*\nX0Y20000000D01*\nX0Y0D01*\n"
+        "M02*\n"
+    )
+
+    f_lines = [
+        "%FSLAX46Y46*%",
+        "%MOMM*%",
+        "%TF.SameCoordinates,SELFTEST190*%",
+        "%TF.FileFunction,Copper,L1,Top*%",
+        "%TA.AperFunction,ComponentPad*%",
+        "%ADD10C,1.200000*%",
+        "%TA.AperFunction,ViaPad*%",
+        "%ADD11C,0.600000*%",
+        "%TA.AperFunction,Conductor*%",
+        "%ADD12C,0.250000*%",
+        "%TA.AperFunction,SMDPad,CuDef*%",
+        "%ADD13R,0.800000X0.800000*%",
+        "%TD*%",
+        "%ADD14C,0.800000*%",
+        "%LPD*%",
+        # SIG_A on F.Cu: U1-1 (4,5) -> Via (10,5), plus U2-1 pad (16,5)
+        "%TO.N,SIG_A*%",
+        "D10*",
+        "X4000000Y5000000D03*",
+        "X16000000Y5000000D03*",
+        "D11*",
+        "X10000000Y5000000D03*",
+        "D12*",
+        "G01*",
+        "X4000000Y5000000D02*",
+        "X10000000Y5000000D01*",
+    ]
+    if mutation == "cut_track":
+        f_lines.extend([
+            "%LPC*%",
+            "D14*",
+            "X7000000Y5000000D03*",
+            "%LPD*%",
+        ])
+    f_lines.extend([
+        # SIG_B on F.Cu: U1-2 (4,12) -> U2-2 (16,12) + R1-1 SMD (10,15)
+        "%TO.N,SIG_B*%",
+        "D10*",
+        "X4000000Y12000000D03*",
+        "X16000000Y12000000D03*",
+        "D13*",
+        "X10000000Y15000000D03*",
+        "D12*",
+        "G01*",
+        "X4000000Y12000000D02*",
+        "X16000000Y12000000D01*",
+        "X10000000Y12000000D02*",
+        "X10000000Y15000000D01*",
+        # SIG_C on F.Cu: R2-1 SMD (r2_1_x_mm, 15) -> R2-2 SMD (16, 15)
+        "%TO.N,SIG_C*%",
+        "D13*",
+        f"X{r2_1_x_gerb}Y15000000D03*",
+        "X16000000Y15000000D03*",
+        "D12*",
+        "G01*",
+        f"X{r2_1_x_gerb}Y15000000D02*",
+        "X16000000Y15000000D01*",
+        # GND PTH pads J1-1 (8,9) and J1-2 (12,9)
+        "%TO.N,GND*%",
+        "D10*",
+        "X8000000Y9000000D03*",
+        "X12000000Y9000000D03*",
+    ])
+    if mutation == "two_net_bridge":
+        f_lines.extend([
+            "%TO.N,SIG_A*%",
+            "D12*",
+            "G01*",
+            "X4000000Y5000000D02*",
+            "X4000000Y12000000D01*",
+        ])
+    f_lines.append("M02*")
+
+    # In1.Cu: solid GND plane with 2.0 mm antipads around all signal holes.
+    in1_lines = [
+        "%FSLAX46Y46*%",
+        "%MOMM*%",
+        "%TF.SameCoordinates,SELFTEST190*%",
+        "%TF.FileFunction,Copper,L2,Inr*%",
+        "%ADD10C,2.000000*%",
+        "%LPD*%",
+        "%TO.N,GND*%",
+        "G36*",
+        "G01*",
+        "X2000000Y2000000D02*",
+        "X18000000Y2000000D01*",
+        "X18000000Y18000000D01*",
+        "X2000000Y18000000D01*",
+        "X2000000Y2000000D01*",
+        "G37*",
+        "%LPC*%",
+        "D10*",
+        "X4000000Y5000000D03*",
+        "X10000000Y5000000D03*",
+        "X16000000Y5000000D03*",
+        "X4000000Y12000000D03*",
+        "X16000000Y12000000D03*",
+        "%LPD*%",
+        "M02*",
+    ]
+
+    # In2.Cu: GND island connecting J1-1 (8,9) and J1-2 (12,9), isolated from SIG_A via (10,5).
+    in2_lines = [
+        "%FSLAX46Y46*%",
+        "%MOMM*%",
+        "%TF.SameCoordinates,SELFTEST190*%",
+        "%TF.FileFunction,Copper,L3,Inr*%",
+        "%ADD12C,0.400000*%",
+        "%LPD*%",
+        "%TO.N,GND*%",
+        "G36*",
+        "G01*",
+        "X7000000Y8000000D02*",
+        "X13000000Y8000000D01*",
+        "X13000000Y10000000D01*",
+        "X7000000Y10000000D01*",
+        "X7000000Y8000000D01*",
+        "G37*",
+    ]
+    if mutation == "inner_plane_island_short":
+        in2_lines.extend([
+            "D12*",
+            "G01*",
+            "X10000000Y9000000D02*",
+            "X10000000Y5000000D01*",
+        ])
+    in2_lines.append("M02*")
+
+    # B.Cu: SIG_A via (10,5) -> U2-1 (16,5), plus PTH pads.
+    b_lines = [
+        "%FSLAX46Y46*%",
+        "%MOMM*%",
+        "%TF.SameCoordinates,SELFTEST190*%",
+        "%TF.FileFunction,Copper,L4,Bot*%",
+        "%TA.AperFunction,ComponentPad*%",
+        "%ADD10C,1.200000*%",
+        "%TA.AperFunction,ViaPad*%",
+        "%ADD11C,0.600000*%",
+        "%TA.AperFunction,Conductor*%",
+        "%ADD12C,0.250000*%",
+        "%LPD*%",
+        "%TO.N,SIG_A*%",
+        "D10*",
+        "X4000000Y5000000D03*",
+        "X16000000Y5000000D03*",
+        "D11*",
+        "X10000000Y5000000D03*",
+        "D12*",
+        "G01*",
+        "X10000000Y5000000D02*",
+        "X16000000Y5000000D01*",
+        "%TO.N,SIG_B*%",
+        "D10*",
+        "X4000000Y12000000D03*",
+        "X16000000Y12000000D03*",
+        "%TO.N,GND*%",
+        "D10*",
+        "X8000000Y9000000D03*",
+        "X12000000Y9000000D03*",
+        "M02*",
+    ]
+
+    pth_lines = [
+        "M48",
+        ";#@! TF.SameCoordinates,SELFTEST190",
+        ";#@! TF.FileFunction,Plated,1,4,PTH",
+        "FMAT,2",
+        "METRIC",
+        "T1C0.600",
+        "T2C0.300",
+        "%",
+        "G90",
+        "G05",
+        "T1",
+        "X4.000Y5.000",
+        "X16.000Y5.000",
+        "X4.000Y12.000",
+        "X16.000Y12.000",
+        "X8.000Y9.000",
+        "X12.000Y9.000",
+    ]
+    if mutation != "deleted_plated_via_drill":
+        pth_lines.extend([
+            "T2",
+            "X10.000Y5.000",
+        ])
+    pth_lines.append("M30")
+
+    for name, content in (
+        ("prof.gm1", prof),
+        ("f.gtl", "\n".join(f_lines) + "\n"),
+        ("in1.g2", "\n".join(in1_lines) + "\n"),
+        ("in2.g3", "\n".join(in2_lines) + "\n"),
+        ("b.gbl", "\n".join(b_lines) + "\n"),
+        ("board-PTH.drl", "\n".join(pth_lines) + "\n"),
+    ):
+        with open(os.path.join(directory, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(content)
+
+    manifest = {
+        "manifest_version": 1,
+        "unit": "mm",
+        "copper_layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+        "files": [
+            {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+            {"path": "in1.g2", "role": "copper", "layer": "In1.Cu", "copper_index": 1},
+            {"path": "in2.g3", "role": "copper", "layer": "In2.Cu", "copper_index": 2},
+            {"path": "b.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 3},
+            {"path": "prof.gm1", "role": "profile"},
+            {"path": "board-PTH.drl", "role": "drill", "plating": "plated", "span": [0, 3]},
+        ],
+    }
+    with open(os.path.join(directory, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
+
+    ipc_lines = [
+        "P  JOB   self_test_190",
+        "P  UNITS CUST 1",
+        _fmt_self_test_ipc("317", "SIG_A", "U1", "1", 4000.0, 5000.0, access="A00", drill_um=600.0),
+        _fmt_self_test_ipc("317", "SIG_A", "VIA", "", 10000.0, 5000.0, access="A00", drill_um=300.0, midpoint=True),
+        _fmt_self_test_ipc("317", "SIG_A", "U2", "1", 16000.0, 5000.0, access="A00", drill_um=600.0),
+        _fmt_self_test_ipc("317", "SIG_B", "U1", "2", 4000.0, 12000.0, access="A00", drill_um=600.0),
+        _fmt_self_test_ipc("317", "SIG_B", "U2", "2", 16000.0, 12000.0, access="A00", drill_um=600.0),
+        _fmt_self_test_ipc("327", "SIG_B", "R1", "1", 10000.0, 15000.0, access="A01", drill_um=0.0, plating=" "),
+        _fmt_self_test_ipc("327", "SIG_C", "R2", "1", r2_1_x_mm * 1000.0, 15000.0, access="A01", drill_um=0.0, plating=" "),
+        _fmt_self_test_ipc("327", "SIG_C", "R2", "2", 16000.0, 15000.0, access="A01", drill_um=0.0, plating=" "),
+        _fmt_self_test_ipc("317", "GND", "J1", "1", 8000.0, 9000.0, access="A00", drill_um=600.0),
+        _fmt_self_test_ipc("317", "GND", "J1", "2", 12000.0, 9000.0, access="A00", drill_um=600.0),
+        "999",
+    ]
+    ipc_path = os.path.join(directory, "oracle.d356")
+    with open(ipc_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(ipc_lines) + "\n")
+    return directory, ipc_path
+
+
+def run_self_test(
+    hyperroute_bin: str | None = None,
+    fab_profile: str | None = None,
+) -> dict[str, Any]:
+    """Run the clean-room baseline plus five seeded Gerber/drill fault mutations (Plan Item 190)."""
+    hr = find_hyperroute(hyperroute_bin)
+    if not hr:
+        raise FileNotFoundError("hyperroute executable not found (pass --hyperroute PATH)")
+
+    with tempfile.TemporaryDirectory(prefix="hr_fab_selftest_") as tmpdir:
+        base_dir, base_ipc = _write_self_test_fixture(os.path.join(tmpdir, "baseline"), "baseline")
+        base_rep = check_fabrication_outputs(
+            gerber_dir=base_dir,
+            ipcd356_path=base_ipc,
+            hyperroute_bin=hr,
+            second_checker_mode="none",
+            fab_profile=fab_profile,
+        )
+        base_hard = (base_rep.get("fab_profile_audit") or {}).get("hard_limit_findings", [])
+        baseline_passed = bool(base_rep["geometry_ok"]) and len(base_hard) == 0
+
+        mutation_specs = [
+            ("cut_track", "open_circuit"),
+            ("two_net_bridge", "short_circuit"),
+            ("pad_gap_shift_50um", "copper_spacing_violation"),
+            ("deleted_plated_via_drill", "stacked_pads_without_plated_hole"),
+            ("inner_plane_island_short", "inner_plane_short"),
+        ]
+        results: list[dict[str, Any]] = []
+        passed_count = 0
+
+        for mut_name, expected_code in mutation_specs:
+            mdir, mipc = _write_self_test_fixture(os.path.join(tmpdir, mut_name), mut_name)
+            rep = check_fabrication_outputs(
+                gerber_dir=mdir,
+                ipcd356_path=mipc,
+                hyperroute_bin=hr,
+                second_checker_mode="none",
+                fab_profile=fab_profile,
+            )
+            hard = (rep.get("fab_profile_audit") or {}).get("hard_limit_findings", [])
+            detected_codes: list[str] = []
+            location: dict[str, Any] | None = None
+
+            if mut_name == "cut_track":
+                if any(o["net"] == "SIG_A" and "disconnected_groups" in o["reasons"] for o in rep["opens"]):
+                    detected_codes.append("open_circuit")
+                    location = {"net": "SIG_A", "layer": "F.Cu"}
+            elif mut_name == "two_net_bridge":
+                for s in rep["shorts"]:
+                    if "SIG_A" in s["nets"] and "SIG_B" in s["nets"]:
+                        detected_codes.append("short_circuit")
+                        location = {"nets": s["nets"], "layer_indices": s["layer_indices"]}
+                        break
+            elif mut_name == "pad_gap_shift_50um":
+                for f in hard:
+                    if f.get("code") == "copper_spacing_violation" and f.get("layer") == "F.Cu":
+                        if 45.0 <= float(f.get("measured_um", -1.0)) <= 55.0:
+                            detected_codes.append("copper_spacing_violation")
+                            location = {
+                                "layer": f["layer"],
+                                "x_um": f["x_um"],
+                                "y_um": f["y_um"],
+                                "measured_um": f["measured_um"],
+                                "limit_um": f["limit_um"],
+                            }
+                            break
+            elif mut_name == "deleted_plated_via_drill":
+                for sp in rep.get("stacked_pads_without_plated_hole", []):
+                    if sp.get("code") == "stacked_pads_without_plated_hole" and abs(sp["x_um"] - 10000.0) <= 5.0:
+                        detected_codes.append("stacked_pads_without_plated_hole")
+                        location = {
+                            "x_um": sp["x_um"],
+                            "y_um": sp["y_um"],
+                            "layers": sp["layers"],
+                        }
+                        break
+            elif mut_name == "inner_plane_island_short":
+                for s in rep["shorts"]:
+                    if "GND" in s["nets"] and "SIG_A" in s["nets"] and 2 in s["layer_indices"]:
+                        detected_codes.append("inner_plane_short")
+                        location = {"nets": s["nets"], "layer_indices": s["layer_indices"]}
+                        break
+
+            caught = expected_code in detected_codes
+            if caught:
+                passed_count += 1
+            results.append({
+                "mutation": mut_name,
+                "expected_code": expected_code,
+                "detected_codes": detected_codes,
+                "caught": caught,
+                "location": location,
+                "geometry_ok": rep["geometry_ok"],
+            })
+
+        all_passed = baseline_passed and passed_count == len(mutation_specs)
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "mode": "self_test",
+            "passed": all_passed,
+            "baseline_passed": baseline_passed,
+            "mutations_passed": passed_count,
+            "mutations_total": len(mutation_specs),
+            "mutations": results,
+            "gerbonara_check": base_rep.get("gerbonara_check"),
+        }
+
+
 def check_fabrication_outputs(
     *,
     board_path: str | None = None,
@@ -937,8 +1587,9 @@ def check_fabrication_outputs(
     second_checker_mode: str = "auto",
     klayout_bin: str | None = None,
     pcbrnd_bin: str | None = None,
+    fab_profile: str | None = None,
 ) -> dict[str, Any]:
-    """Run the full Item 147 fabrication-output connectivity check."""
+    """Run the full Item 147 / Item 190 fabrication-output connectivity and profile check."""
     if bool(board_path) == bool(gerber_dir):
         raise ValueError("Specify exactly one of --pcb or --gerber-dir")
     if gerber_dir and not ipcd356_path:
@@ -960,7 +1611,7 @@ def check_fabrication_outputs(
             actual_gerber_dir = os.path.abspath(gerber_dir or "")
 
         # Phase 1: Reconstruct physical copper-and-plated-drill islands BEFORE loading IPC-D-356.
-        physical_state = reconstruct_physical_islands(actual_gerber_dir, hr, tmpdir)
+        physical_state = reconstruct_physical_islands(actual_gerber_dir, hr, tmpdir, fab_profile=fab_profile)
 
         # Phase 2: Only now export/load Item 107's IPC-D-356 pad oracle.
         if board_path:
@@ -980,6 +1631,7 @@ def check_fabrication_outputs(
             "gerber_job": physical_state.get("job", {}).get("source_name"),
             "ipc_cust_mode": ipc_data["cust_mode"],
             "hit_tol_um": tol_um,
+            "fab_profile": fab_profile or "2026-standard-multilayer",
         }
         report["second_checker"] = run_second_checker(
             actual_gerber_dir,
@@ -987,6 +1639,7 @@ def check_fabrication_outputs(
             klayout_bin=klayout_bin,
             pcbrnd_bin=pcbrnd_bin,
         )
+        report["gerbonara_check"] = run_gerbonara_area_check(actual_gerber_dir, physical_state)
         return report
 
 
@@ -1001,6 +1654,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hyperroute", help="Path to the hyperroute CLI executable")
     ap.add_argument("--kicad-cli", help="Path to the kicad-cli executable (default: on PATH)")
     ap.add_argument("--plot-dir", help="Optional folder to keep plotted Gerber and drill files")
+    ap.add_argument(
+        "--fab-profile",
+        help="Dated fabrication capability profile (e.g. 2026-standard-multilayer or 2026-standard-2layer)",
+    )
+    ap.add_argument(
+        "--self-test",
+        action="store_true",
+        help="Run the clean-room five-mutation Gerber/drill self-test suite (Plan Item 190)",
+    )
     ap.add_argument(
         "--tol-um",
         type=float,
@@ -1024,6 +1686,19 @@ def main(argv: list[str] | None = None) -> int:
         return 64
 
     try:
+        if args.self_test:
+            report = run_self_test(
+                hyperroute_bin=args.hyperroute,
+                fab_profile=args.fab_profile,
+            )
+            text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+            if args.json_out:
+                with open(args.json_out, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(text)
+            else:
+                sys.stdout.write(text)
+            return 0 if report["passed"] else 2
+
         report = check_fabrication_outputs(
             board_path=args.pcb,
             gerber_dir=args.gerber_dir,
@@ -1035,6 +1710,7 @@ def main(argv: list[str] | None = None) -> int:
             second_checker_mode=args.second_checker,
             klayout_bin=args.klayout,
             pcbrnd_bin=args.pcb_rnd,
+            fab_profile=args.fab_profile,
         )
     except ValueError as exc:
         print(f"fab_output_check: {exc}", file=sys.stderr)

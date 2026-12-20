@@ -24,6 +24,7 @@
 
 #include "kr/board.hpp"
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/fab_profile_audit.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
@@ -555,6 +556,7 @@ struct BoardAuditOptions {
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
     double min_inside_radius_um = 250.0;
+    FabCapabilityProfile fab_profile = standard_multilayer_fab_profile_2026();
 };
 
 struct BoardAuditReport {
@@ -567,6 +569,7 @@ struct BoardAuditReport {
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
     InsideCornerReport inside_corners;
+    FabProfileAuditReport fab_profile;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
