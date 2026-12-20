@@ -203,4 +203,6 @@ if(Python3_Interpreter_FOUND)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 131: 29-board KiCad 10.0.9 bus lane-order sweep evidence and kill-gate check.
+  add_test(NAME python_bus_lane_orders_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bus_lane_orders_sweep.py)
 endif()

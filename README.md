@@ -228,13 +228,17 @@ hyperroute --input board.dsn --output profile.ses --threads 4 --profile-searches
 
 Use `--autoroute` for the built-in sequence or edit the saved plan. For example,
 set `clearance_scale` to `1.5` in a route stage's `params` to try more space.
+Pair routing and length matching are off by default. For native pair routing, skew
+tuning, length matching or teardrops, add `--pcb-in board.kicad_pcb --pcb-out routed.kicad_pcb`.
+Use the same board without tracks or vias for both inputs. See the saved plan
+instructions in docs/USER_GUIDE.md for stage order and limits.
 Review skipped stages, rollbacks and the final verdict in `stages.json`.
 An internal clean verdict can still show `original_kicad_drc` as `unchecked`.
 
 | Goal | What to try and what to check |
 |---|---|
 | Escape dense parts | The fine-pitch planner is on by default. Try `--qfn-escape` for QFN pads. For BGAs, inspect `escape_lanes.regions` to see which guides can move. Confirm blind, buried and microvia spans with the fabricator before using `--via-span`. |
-| Steer a bus | Use `--bus-corridors` for automatic grouping. For drawn guides, supply the matching native board, `--guide-layer User.Drawings` and `--guide-mode soft`. Hard mode can exclude otherwise legal paths. |
+| Steer a bus | Use `--bus-corridors` for automatic grouping. On dense two-layer buses, use `--bus-lane-orders` to try five deterministic lane orders within the expansion limit. For drawn guides, supply the matching native board, `--guide-layer User.Drawings` and `--guide-mode soft`. Hard mode can exclude otherwise legal paths. |
 | Recover connections | Compare joint repair with a default route. Inspect `conflict_repair` and the open nets. Try `--pass-rollback`, `--prune-unroutable` or `--via-renegotiate` separately to isolate changes. |
 | Investigate cost | Read the largest searches and expansion budget in `profile.json`. Use `--threads` and `--max-scratch-mb` for resource limits. Compare `--global-route`, `--parallel-astar` or `--portfolio 2` one at a time. Avoid time limits when checking reproducibility. |
 
@@ -430,6 +434,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--escape-lanes`, `--no-escape-lanes` | off | Plan directional escape lanes for regular BGA arrays and ordered fan-outs for connectors. For a BGA with a pitch of 0.5 mm or less on both axes, the first pass uses the lanes as guides. If the planner finds at least two such lanes on one BGA, all connector lanes on the board also become guides. Other BGA arrays keep fixed lanes. Add `--allow-partial-vias` to include permitted blind vias and microvias in the BGA guides. The `escape_lanes` report marks each region with guides as `negotiable`. |
 | `--allow-partial-vias` | off | Allow span-aware blind, buried, micro-via and via-in-pad routing when the board's padstacks permit partial spans (plan item 66). Default off so through-via routing stays unchanged. |
 | `--bus-corridors` | off | Plan endpoint-clustered parallel bus corridors with middle-out routing order, neighbour attraction and pre-route stub layer swapping (plan item 70), emitting `bus_clusters_planned`, `bus_nets_guided` and `bus_stub_layer_swaps` in `--report`. |
+| `--bus-lane-orders` | off | Try five deterministic lane orders per bus cluster (`default`, `middle-out`, `reversed`, `outside-in` and `pad-row-position`) within the expansion limit. Keep the best verified result (plan item 131). Write `bus_lane_orders` in `--report`. |
 | `--guide-layer LAYER` | | Parse KiCad `User.*` guide polylines (`User.Drawings`, `User.Comments`, `User.Eco1`, `User.Eco2`, `User.1`..`User.9`) from `--pcb-in` (repeatable; requires `--pcb-in`) and steer matched nets along those corridors, emitting `guide_polylines_applied` in `--report`. |
 | `--guide-mode MODE` | `soft` | Corridor adherence mode for `--guide-layer` polylines: `soft` (penalise deviation outside the corridor) or `hard` (reject paths beyond the corridor hard limit). |
 | `--qfn-escape` | off | Enable QFN under-pad and paired-channel escape parity (plan item 70). |

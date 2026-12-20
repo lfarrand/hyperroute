@@ -19,6 +19,7 @@
 #include "fixtures.hpp"
 #include "global_router.hpp"
 #include "kr/bus_router.hpp"
+#include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
@@ -1243,6 +1244,331 @@ TEST_CASE("bus_router: BusRouteOptions::optimize_stub_layers=false and guide_end
         REQUIRE(res_wide.guide_metrics.size() == 1);
         CHECK(res_wide.guide_metrics[0].net_name == "SIG_DETOUR");
     }
+}
+
+namespace {
+
+// 2-layer bus fixture (4 parallel nets BUS0..BUS3, 5 connections) whose default order strands
+// its last member (BUS3) while the reversed lane order completes all 5 connections cleanly.
+Board make_stranded_last_bus_member_board() {
+    BoardSpec s;
+    s.w = 18000;
+    s.h = 12000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library = smd_pad_lib(2, 500.0);
+
+    // 4 parallel bus nets BUS0..BUS3 clustered as one bus (1200 um endpoint spacing).
+    // BUS2 has a small tap pad right next to BL2 (connections = 2), while BUS3 has connections = 1.
+    // On default wide-batch pass 0, both BUS2 and BUS3 greedily claim the single-track F.Cu upper
+    // corridor (y=8600) and its 1-track gates at x=5400 and x=12600. During endgame settlement,
+    // BUS3 (connections=1 < BUS2's 2) is settled first while BUS2 still seals both gates and the
+    // slot, leaving BUS3 stranded (4/5 routed). With --bus-lane-orders, Reversed routes BUS3 first
+    // on pass 0 with pres=0.5; BUS2 sees BUS3 stamped along the entire upper corridor and cleanly
+    // takes the lower bypass on pass 0, completing all 5/5 connections with zero violations.
+    const double ys[4] = {4800.0, 6000.0, 7200.0, 8600.0};
+    const double xl[4] = {2800.0, 2900.0, 3000.0, 3400.0};
+    const double xr[4] = {15200.0, 15100.0, 15000.0, 14600.0};
+    for (int i = 0; i < 4; ++i) {
+        const std::string rl = "BL" + std::to_string(i);
+        const std::string rr = "BR" + std::to_string(i);
+        s.comps.push_back({"S1", rl, xl[i], ys[i]});
+        s.comps.push_back({"S1", rr, xr[i], ys[i]});
+        if (i == 2) {
+            s.comps.push_back({"S1", "BT2", 4200.0, 7200.0});
+            s.nets.push_back({"BUS2", {rl + "-1", "BT2-1", rr + "-1"}});
+        } else {
+            s.nets.push_back({"BUS" + std::to_string(i), {rl + "-1", rr + "-1"}});
+        }
+    }
+
+    // Upper corridor at y in [8200, 9000] (800 um tall: fits 1 track on F.Cu; B.Cu blocked inside).
+    // Two 1-track gates at x in [5000, 5800] and x in [12200, 13000] connect the upper corridor
+    // to the lower half (y < 7800), where a wide lower bypass at y in [600, 2800] crosses the
+    // center barrier at x in [8400, 9600].
+    s.extra_structure =
+        // Top cap above upper corridor across whole board (y: 9000..12000) on both layers
+        "    (keepout \"\" (polygon F.Cu 0 0 9000 18000 9000 18000 12000 0 12000))\n"
+        "    (keepout \"\" (polygon B.Cu 0 0 9000 18000 9000 18000 12000 0 12000))\n"
+        // Block B.Cu throughout upper corridor (y: 7800..9000) so only 1 F.Cu track fits
+        "    (keepout \"\" (polygon B.Cu 0 0 7800 18000 7800 18000 9000 0 9000))\n"
+        // F.Cu divider at y in [7800, 8200] with 1-track gates at x in [5000, 5800] and [12200, 13000]
+        "    (keepout \"\" (polygon F.Cu 0 0 7800 5000 7800 5000 8200 0 8200))\n"
+        "    (keepout \"\" (polygon F.Cu 0 5800 7800 12200 7800 12200 8200 5800 8200))\n"
+        "    (keepout \"\" (polygon F.Cu 0 13000 7800 18000 7800 18000 8200 13000 8200))\n"
+        // Center barrier at x in [8400, 9600], y in [2800, 7800] on both layers (leaves lower bypass y=600..2800)
+        "    (keepout \"\" (polygon F.Cu 0 8400 2800 9600 2800 9600 7800 8400 7800))\n"
+        "    (keepout \"\" (polygon B.Cu 0 8400 2800 9600 2800 9600 7800 8400 7800))\n"
+        // Bottom cap (y: 0..600) across center barrier on both layers
+        "    (keepout \"\" (polygon F.Cu 0 8400 0 9600 0 9600 600 8400 600))\n"
+        "    (keepout \"\" (polygon B.Cu 0 8400 0 9600 0 9600 600 8400 600))\n";
+    return read_dsn(make_dsn(s));
+}
+
+}  // namespace
+
+TEST_CASE("bus_lane_orders: deterministic lane-order permutations and ranking", "[bus_router][bus_guidance]") {
+    BusCluster empty;
+    CHECK(compute_bus_lane_order(empty, BusLaneOrder::Default).empty());
+    CHECK(compute_bus_lane_order(empty, BusLaneOrder::Reversed).empty());
+    CHECK(compute_bus_lane_order(empty, BusLaneOrder::OutsideIn).empty());
+    CHECK(compute_bus_lane_order(empty, BusLaneOrder::PadRowPosition).empty());
+
+    CHECK(std::string(bus_lane_order_name(BusLaneOrder::Default)) == "middle-out");
+    CHECK(std::string(bus_lane_order_name(BusLaneOrder::Reversed)) == "reversed");
+    CHECK(std::string(bus_lane_order_name(BusLaneOrder::OutsideIn)) == "outside-in");
+    CHECK(std::string(bus_lane_order_name(BusLaneOrder::PadRowPosition)) == "pad-row-position");
+
+    // 5-member bus with staggered start pads so PadRowPosition differs from transverse mean order.
+    BusCluster cl;
+    cl.start_centroid_um = {0.0, 0.0};
+    cl.end_centroid_um = {10000.0, 0.0};
+    cl.axis = {1.0, 0.0};
+    cl.perp = {0.0, 1.0};
+    const double sy[5] = {2000.0, -2000.0, 0.0, 0.0, 1000.0};
+    const double sx[5] = {0.0, 0.0, 500.0, -500.0, 0.0};
+    for (int i = 0; i < 5; ++i) {
+        BusMember m;
+        m.net_id = i;
+        m.net_name = "D" + std::to_string(i);
+        m.start_pad.pos_um = {sx[i], sy[i]};
+        m.end_pad.pos_um = {10000.0, static_cast<double>(i) * 1000.0};
+        cl.members.push_back(std::move(m));
+    }
+
+    // Default fallback when middle_out_order is empty.
+    const auto def_ord = compute_bus_lane_order(cl, BusLaneOrder::Default);
+    CHECK(def_ord == std::vector<std::size_t>{2, 3, 1, 4, 0});
+    cl.middle_out_order = def_ord;
+    CHECK(compute_bus_lane_order(cl, BusLaneOrder::Default) == def_ord);
+
+    CHECK(compute_bus_lane_order(cl, BusLaneOrder::Reversed) == std::vector<std::size_t>{4, 3, 2, 1, 0});
+    CHECK(compute_bus_lane_order(cl, BusLaneOrder::OutsideIn) == std::vector<std::size_t>{0, 4, 1, 3, 2});
+    // PadRowPosition: sy = {-2000 (1), 0 with sx=500 (2), 0 with sx=-500 (3), 1000 (4), 2000 (0)}.
+    CHECK(compute_bus_lane_order(cl, BusLaneOrder::PadRowPosition) == std::vector<std::size_t>{1, 2, 3, 4, 0});
+
+    // Exact coordinate tie-breaks in PadRowPosition fall through to net_name, net_id, then index.
+    BusCluster tie_cl = cl;
+    tie_cl.members.resize(4);
+    for (int i = 0; i < 4; ++i) {
+        tie_cl.members[static_cast<std::size_t>(i)].start_pad.pos_um = {0.0, 0.0};
+    }
+    tie_cl.members[0].net_name = "B";
+    tie_cl.members[0].net_id = 10;
+    tie_cl.members[1].net_name = "A";
+    tie_cl.members[1].net_id = 5;
+    tie_cl.members[2].net_name = "A";
+    tie_cl.members[2].net_id = 2;
+    tie_cl.members[3].net_name = "A";
+    tie_cl.members[3].net_id = 2;
+    CHECK(compute_bus_lane_order(tie_cl, BusLaneOrder::PadRowPosition) == std::vector<std::size_t>{2, 3, 1, 0});
+
+    // Fixed deterministic ranking: violations -> routed -> vias -> quantized track_mm -> index.
+    BusLaneOrderAttemptReport a{0, "default", 10, 12, 0, 4, 100.0, 5000, false};
+    BusLaneOrderAttemptReport b{1, "reversed", 11, 12, 1, 2, 50.0, 5000, false};
+    CHECK(bus_lane_order_better(a, b));   // 0 violations beats 1 violation
+    CHECK_FALSE(bus_lane_order_better(b, a));
+
+    b.violations = 0;
+    CHECK(bus_lane_order_better(b, a));   // 11 routed beats 10 routed
+    b.routed = 10;
+    CHECK(bus_lane_order_better(b, a));   // 2 vias beats 4 vias
+    b.vias = 4;
+    CHECK(bus_lane_order_better(b, a));   // 50 mm beats 100 mm
+    b.track_mm = 100.0;
+    CHECK(bus_lane_order_better(a, b));   // lower index wins exact tie
+    b.track_mm = std::numeric_limits<double>::quiet_NaN();
+    CHECK(bus_lane_order_better(a, b));   // finite track_mm beats non-finite
+}
+
+TEST_CASE("bus_lane_orders: opt-in alternatives, 1t == 4t determinism, no-bus passthrough, and CLI report",
+          "[bus_router][router]") {
+    const Board b = make_stranded_last_bus_member_board();
+
+    // 1. Flag off stays 100% byte-identical across repeated calls and thread counts, and under
+    //    single-pass negotiation strands the last bus member (BUS3: 4/5 routed).
+    RouterOptions off1;
+    off1.edge_clearance_um = 300.0;
+    off1.grid_um = 200.0;
+    off1.threads = 1;
+    off1.max_iterations = 1;
+    off1.repair_rounds = 0;
+    off1.bus_lane_orders = false;
+    const RouteResult r_off1 = route_board(b, off1);
+    RouterOptions off4 = off1;
+    off4.threads = 4;
+    const RouteResult r_off4 = route_board(b, off4);
+    check_bit_identical(b, r_off1, r_off4);
+    CHECK_FALSE(r_off1.bus_lane_orders.enabled);
+    CHECK(r_off1.connections == 5);
+    CHECK(r_off1.connections_routed < r_off1.connections);
+
+    // 2. Opt-in --bus-lane-orders: reversed lane order completes all 5/5 connections, 1t == 4t
+    //    byte-identical, zero verifier violations, and every net copper-connected.
+    RouterOptions on1 = off1;
+    on1.bus_lane_orders = true;
+    const RouteResult r_on1 = route_board(b, on1);
+    RouterOptions on4 = on1;
+    on4.threads = 4;
+    const RouteResult r_on4 = route_board(b, on4);
+
+    check_clean_and_connected(b, r_on1);
+    check_bit_identical(b, r_on1, r_on4);
+    CHECK(r_on1.bus_lane_orders.enabled);
+    CHECK(r_on1.bus_lane_orders.clusters >= 1);
+    CHECK(r_on1.connections_routed == r_on1.connections);
+    CHECK(r_on1.connections_routed > r_off1.connections_routed);
+    CHECK(r_on1.bus_lane_orders.winner_index == 2);
+    CHECK(r_on1.bus_lane_orders.winner_label == "reversed");
+    CHECK(r_on1.bus_lane_orders.attempts.size() == 5);
+    CHECK(r_on1.bus_lane_orders.winner_index == r_on4.bus_lane_orders.winner_index);
+    CHECK(r_on1.bus_lane_orders.winner_label == r_on4.bus_lane_orders.winner_label);
+    CHECK(r_on1.bus_lane_orders.attempts.size() == r_on4.bus_lane_orders.attempts.size());
+
+    // 3. Pass-boundary expansion limit is deterministic across 1t == 4t, stays false when a pass
+    //    converges with zero remaining conflicts, and fires when conflicts remain.
+    RouterOptions bud1 = off1;
+    bud1.max_iterations = 5;
+    bud1.bus_lane_order_override_active = true;
+    bud1.bus_lane_order = BusLaneOrder::Reversed;
+    bud1.bus_serial_pass0 = true;
+    bud1.pass_expansions_budget = 1;  // Reversed converges on pass 1 with 0 conflicts
+    const RouteResult rb1 = route_board(b, bud1);
+    RouterOptions bud4 = bud1;
+    bud4.threads = 4;
+    const RouteResult rb4 = route_board(b, bud4);
+    check_bit_identical(b, rb1, rb4);
+    check_clean_and_connected(b, rb1);
+    CHECK_FALSE(rb1.pass_budget_stopped);
+
+    // On a conflicting pass, pass_expansions_budget stops negotiation cleanly and deterministically.
+    RouterOptions stop1 = off1;
+    stop1.max_iterations = 5;
+    stop1.bus_lane_order_override_active = true;
+    stop1.bus_lane_order = BusLaneOrder::Default;
+    stop1.bus_serial_pass0 = true;
+    stop1.pass_expansions_budget = 1;
+    const RouteResult rs1 = route_board(b, stop1);
+    RouterOptions stop4 = stop1;
+    stop4.threads = 4;
+    const RouteResult rs4 = route_board(b, stop4);
+    check_bit_identical(b, rs1, rs4);
+    CHECK(rs1.pass_budget_stopped);
+    CHECK(rs1.iterations == 1);
+
+    // 4. Board with no bus cluster (< 3 nets) takes zero-overhead passthrough.
+    BoardSpec small_spec;
+    small_spec.w = 12000;
+    small_spec.h = 8000;
+    small_spec.layers = 2;
+    small_spec.width = 200;
+    small_spec.clearance = 200;
+    small_spec.extra_library = smd_pad_lib(2, 500.0);
+    small_spec.comps = {{"S1", "A0", 2000, 4000}, {"S1", "A1", 10000, 4000}};
+    small_spec.nets = {{"SIG0", {"A0-1", "A1-1"}}};
+    const Board small_board = read_dsn(make_dsn(small_spec));
+    RouterOptions small_off;
+    small_off.edge_clearance_um = 300.0;
+    small_off.grid_um = 200.0;
+    small_off.threads = 1;
+    const RouteResult small_r0 = route_board(small_board, small_off);
+    RouterOptions small_on = small_off;
+    small_on.bus_lane_orders = true;
+    const RouteResult small_r1 = route_board(small_board, small_on);
+    check_bit_identical(small_board, small_r0, small_r1);
+    CHECK(small_r1.bus_lane_orders.enabled);
+    CHECK(small_r1.bus_lane_orders.clusters == 0);
+    CHECK(small_r1.bus_lane_orders.attempts.empty());
+
+    // 5. CLI --bus-lane-orders emits bus_lane_orders JSON report cleanly.
+    const std::filesystem::path tmp =
+        std::filesystem::temp_directory_path() / "kr_test_bus_lane_orders_cli";
+    std::filesystem::create_directories(tmp);
+    const std::filesystem::path dsn_p = tmp / "bus.dsn";
+    const std::filesystem::path ses_p = tmp / "bus.ses";
+    const std::filesystem::path rep_p = tmp / "bus.json";
+    {
+        BoardSpec s;
+        s.w = 18000;
+        s.h = 14000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_library = smd_pad_lib(2, 500.0);
+        for (int i = 0; i < 4; ++i) {
+            s.comps.push_back({"S1", "L" + std::to_string(i), 3000.0, 4000.0 + i * 1200.0});
+            s.comps.push_back({"S1", "R" + std::to_string(i), 15000.0, 4000.0 + i * 1200.0});
+            s.nets.push_back({"B" + std::to_string(i), {"L" + std::to_string(i) + "-1", "R" + std::to_string(i) + "-1"}});
+        }
+        std::ofstream f(dsn_p, std::ios::binary);
+        f << make_dsn(s);
+    }
+    std::ostringstream out_s, err_s;
+    const int rc = run_cli(
+        {"--input", dsn_p.string(), "--output", ses_p.string(), "--report", rep_p.string(),
+         "--bus-lane-orders", "--grid-um", "200", "--threads", "1"},
+        out_s, err_s);
+    CHECK(rc == 0);
+    std::ifstream rf(rep_p);
+    std::ostringstream rep_buf;
+    rep_buf << rf.rdbuf();
+    const std::string rep_json = rep_buf.str();
+    CHECK(rep_json.find("\"bus_lane_orders\"") != std::string::npos);
+    CHECK(rep_json.find("\"winner_label\"") != std::string::npos);
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
+
+    // 6. Cooperative cancel stops before running extra alternatives, and mid-loop cancel stops cleanly.
+    RouterOptions cancel_opt = on1;
+    cancel_opt.cancel = []() { return true; };
+    cancel_opt.cancel_poll_ms = 0;
+    const RouteResult r_cancel = route_board(b, cancel_opt);
+    CHECK(r_cancel.bus_lane_orders.enabled);
+    CHECK(r_cancel.bus_lane_orders.attempts.size() == 1);
+
+    int base_polls = 0;
+    RouterOptions probe_opt = off1;
+    probe_opt.cancel_poll_ms = 0;
+    probe_opt.cancel = [&]() {
+        ++base_polls;
+        return false;
+    };
+    (void)route_board(b, probe_opt);
+    int mid_polls = 0;
+    RouterOptions mid_cancel = on1;
+    mid_cancel.cancel_poll_ms = 0;
+    mid_cancel.cancel = [&]() { return ++mid_polls > base_polls + 2; };
+    const RouteResult r_mid = route_board(b, mid_cancel);
+    CHECK(r_mid.bus_lane_orders.enabled);
+    CHECK(r_mid.stopped_early);
+    CHECK(r_mid.bus_lane_orders.attempts.size() >= 1);
+    CHECK(r_mid.bus_lane_orders.attempts.size() < 5);
+
+    // Non-bus net alongside a bus cluster exercises mixed wave batching in bus_serial_pass0.
+    BoardSpec mixed;
+    mixed.w = 18000;
+    mixed.h = 12000;
+    mixed.layers = 2;
+    mixed.width = 200;
+    mixed.clearance = 200;
+    mixed.extra_library = smd_pad_lib(2, 500.0);
+    for (int i = 0; i < 4; ++i) {
+        mixed.comps.push_back({"S1", "ML" + std::to_string(i), 2800.0, 4800.0 + i * 1200.0});
+        mixed.comps.push_back({"S1", "MR" + std::to_string(i), 15200.0, 4800.0 + i * 1200.0});
+        mixed.nets.push_back({"MB" + std::to_string(i), {"ML" + std::to_string(i) + "-1", "MR" + std::to_string(i) + "-1"}});
+    }
+    mixed.comps.push_back({"S1", "AUX0", 2800.0, 1400.0});
+    mixed.comps.push_back({"S1", "AUX1", 15200.0, 1400.0});
+    mixed.nets.push_back({"AUX_SIG", {"AUX0-1", "AUX1-1"}});
+    const Board mixed_board = read_dsn(make_dsn(mixed));
+    RouterOptions mixed_opt = off1;
+    mixed_opt.bus_lane_order_override_active = true;
+    mixed_opt.bus_lane_order = BusLaneOrder::Reversed;
+    mixed_opt.bus_serial_pass0 = true;
+    const RouteResult mixed_res = route_board(mixed_board, mixed_opt);
+    check_clean_and_connected(mixed_board, mixed_res);
+    CHECK(mixed_res.connections_routed == 5);
 }
 
 

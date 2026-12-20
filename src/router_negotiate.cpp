@@ -1246,7 +1246,7 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
     res.guide_polylines_applied = 0;
     res.bus_stub_layer_swaps = 0;
 
-    if (opt_.bus_corridors) {
+    if (opt_.bus_corridors || opt_.bus_lane_order_override_active) {
         bus_plan_ = cluster_buses(b_, opt_.bus_options);
         std::vector<int> sig_layers;
         for (int l = 0; l < nl_; ++l) {
@@ -1257,7 +1257,7 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
         }
         for (std::size_t ci = 0; ci < bus_plan_.clusters.size(); ++ci) {
             BusCluster& cl = bus_plan_.clusters[ci];
-            if (opt_.bus_optimize_stub_layers && sig_layers.size() >= 2) {
+            if (opt_.bus_corridors && opt_.bus_optimize_stub_layers && sig_layers.size() >= 2) {
                 optimize_bus_stub_layers(cl, sig_layers);
                 res.bus_stub_layer_swaps += static_cast<int>(cl.stub_layer_swaps.size());
             }
@@ -1276,7 +1276,7 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
                 res.bus_nets_guided += routable_in_cluster;
             }
         }
-        if (res.bus_clusters_planned > 0) {
+        if (res.bus_clusters_planned > 0 && opt_.bus_corridors) {
             note(res, "bus corridors: planned " + std::to_string(res.bus_clusters_planned) + " cluster(s), " +
                           std::to_string(res.bus_nets_guided) + " guided net(s), " +
                           std::to_string(res.bus_stub_layer_swaps) + " stub layer swap(s)");
@@ -1384,14 +1384,17 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
             if (!placed[static_cast<std::size_t>(n)]) reordered.push_back(n);
         }
         order.swap(reordered);
-    } else if (opt_.bus_corridors && !bus_plan_.clusters.empty()) {
+    } else if ((opt_.bus_corridors || opt_.bus_lane_order_override_active) && !bus_plan_.clusters.empty()) {
         std::vector<uint8_t> in_order(plans_.size(), 0);
         for (int n : order) in_order[static_cast<std::size_t>(n)] = 1;
         std::vector<uint8_t> placed(plans_.size(), 0);
         std::vector<int> reordered;
         reordered.reserve(order.size());
         for (const auto& cl : bus_plan_.clusters) {
-            for (std::size_t mi : cl.middle_out_order) {
+            const std::vector<std::size_t> lane_order =
+                opt_.bus_lane_order_override_active ? compute_bus_lane_order(cl, opt_.bus_lane_order)
+                                                    : cl.middle_out_order;
+            for (std::size_t mi : lane_order) {
                 if (mi >= cl.members.size()) continue;
                 const int nid = cl.members[mi].net_id;
                 if (nid >= 0 && static_cast<std::size_t>(nid) < plans_.size() &&
@@ -1733,7 +1736,7 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
                 }
             }
         }
-        if (clear && opt_.bus_corridors && pass_index_ == 0 && !net_bus_ref_.empty()) {
+        if (clear && (opt_.bus_corridors || opt_.bus_serial_pass0) && pass_index_ == 0 && !net_bus_ref_.empty()) {
             const int cid = net_bus_ref_[static_cast<std::size_t>(todo[k])].first;
             if (cid >= 0) {
                 for (int existing : b.nets) {
@@ -2003,10 +2006,31 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
         constexpr int kWideBatchMinNets = 16;
         if (pass_index_ == 0 || static_cast<int>(todo.size()) >= kWideBatchMinNets) {
             const int waves_n = pass_index_ == 0 ? 1 : std::min(kWideBatchWaves, static_cast<int>(todo.size()));
-            std::vector<std::vector<int>> waves(static_cast<std::size_t>(waves_n));
+            std::vector<std::vector<int>> waves;
             if (waves_n == 1) {
-                waves[0] = todo;
+                if (opt_.bus_serial_pass0 && !net_bus_ref_.empty()) {
+                    // Route bus cluster members sequentially in the candidate lane order so each
+                    // member sees the copper stamped by earlier members of its bus; batch non-bus nets.
+                    std::vector<int> non_bus;
+                    for (int n : todo) {
+                        const std::size_t un = static_cast<std::size_t>(n);
+                        if (un < net_bus_ref_.size() && net_bus_ref_[un].first >= 0) {
+                            if (!non_bus.empty()) {
+                                waves.push_back(std::move(non_bus));
+                                non_bus.clear();
+                            }
+                            waves.push_back({n});
+                        } else {
+                            non_bus.push_back(n);
+                        }
+                    }
+                    if (!non_bus.empty()) waves.push_back(std::move(non_bus));
+                } else {
+                    waves.resize(1);
+                    waves[0] = todo;
+                }
             } else {
+                waves.resize(static_cast<std::size_t>(waves_n));
                 // Co-schedule the top kWideBatchCoPower largest nets together in wave 0 so high-fanout
                 // power nets run concurrently on separate cores rather than stalling consecutive waves.
                 std::vector<uint8_t> pinned0(todo.size(), 0);
@@ -2880,7 +2904,8 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     for (std::size_t i = 0; i < plans_.size(); ++i)
         if (plans_[i].routable) order.push_back(static_cast<int>(i));
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return plans_[a].hpwl < plans_[b].hpwl; });
-    if (opt_.bus_corridors || !opt_.guide_polylines.empty() || !opt_.bus_net_order_override.empty()) {
+    if (opt_.bus_corridors || opt_.bus_lane_order_override_active || !opt_.guide_polylines.empty() ||
+        !opt_.bus_net_order_override.empty()) {
         plan_bus_and_guides(res, order);
     }
     res.nets_to_route = static_cast<int>(order.size());
@@ -2944,7 +2969,8 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::vector<long long> cum_neg_exp;
     std::vector<std::size_t> best_history;
     for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
-        pres_ = (iter == 0) ? ((opt_.bus_corridors && res.bus_clusters_planned > 0) ? 0.5f : 0.0f) : pres;
+        const bool bus_ordered_pass0 = (opt_.bus_corridors || opt_.bus_serial_pass0) && res.bus_clusters_planned > 0;
+        pres_ = (iter == 0) ? (bus_ordered_pass0 ? 0.5f : 0.0f) : pres;
         hard_ = false;
         soft_margin_on_ = cv.soft_margin;
         phase("negotiate " + std::to_string(iter + 1));
@@ -3207,6 +3233,13 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         const double growth =
             (cv.two_phase && slow_phase) || rolled_back_this_pass ? std::sqrt(opt_.pres_growth) : opt_.pres_growth;
         pres = std::min(pres * static_cast<float>(growth), 1e9f);
+        if (opt_.pass_expansions_budget > 0 && expansions >= opt_.pass_expansions_budget && !todo.empty()) {
+            res.pass_budget_stopped = true;
+            note(res, "negotiation stopped after " + std::to_string(iter + 1) +
+                          " passes at the lane-order expansion limit");
+            ++iter;
+            break;
+        }
         if (check_live_stop()) {
             ++iter;
             break;

@@ -405,6 +405,13 @@ struct RouterOptions {
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
     EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
+    // Plan item 131: opt-in deterministic per-bus lane-order alternatives tried within an
+    // expansion budget, keeping the best by fixed ranking. Off by default (byte-identical).
+    bool bus_lane_orders = false;
+    bool bus_lane_order_override_active = false;
+    BusLaneOrder bus_lane_order = BusLaneOrder::Default;
+    bool bus_serial_pass0 = false;
+    long long pass_expansions_budget = 0;
 };
 
 struct RoutedWire {
@@ -955,6 +962,31 @@ struct PortfolioReport {
 // shorter total track length (quantized to 1 um / 1e-3 mm) -> lower attempt index.
 bool portfolio_better(const PortfolioAttemptReport& a, const PortfolioAttemptReport& b);
 
+// Plan item 131: one candidate lane-order attempt and summary report.
+struct BusLaneOrderAttemptReport {
+    int index = 0;
+    std::string label;
+    int routed = 0;
+    int connections = 0;
+    int violations = 0;
+    int vias = 0;
+    double track_mm = 0.0;
+    long long expansions = 0;
+    bool budget_stopped = false;
+};
+
+struct BusLaneOrderReport {
+    bool enabled = false;
+    int clusters = 0;
+    int winner_index = 0;
+    std::string winner_label;
+    long long budget_per_order = 0;
+    std::vector<BusLaneOrderAttemptReport> attempts;
+};
+
+// Strict deterministic total order for bus lane-order candidates.
+bool bus_lane_order_better(const BusLaneOrderAttemptReport& a, const BusLaneOrderAttemptReport& b);
+
 struct ConflictRepairStats {
     int probes = 0;
     int zones = 0;
@@ -1050,6 +1082,9 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    // Plan item 131: opt-in per-bus lane-order alternatives report and pass-budget flag.
+    BusLaneOrderReport bus_lane_orders;
+    bool pass_budget_stopped = false;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
