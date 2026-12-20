@@ -609,5 +609,188 @@ class TestLiveKiCadDemoBoards(unittest.TestCase):
         self._run_demo("/usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb")
 
 
+class TestDrcComparisonAndLedger(unittest.TestCase):
+    def test_normalize_net_label_handles_gerber_ipcd356_and_drc_escapes(self):
+        self.assertEqual(
+            foc._normalize_net_label("/DDR3 16x1/SZQ"),
+            foc._normalize_net_label("/DDR3?16X1/SZQ"),
+        )
+        self.assertEqual(
+            foc._normalize_net_label("/{slash}PCRD"),
+            foc._normalize_net_label("/{SLASH}PCRD"),
+        )
+        self.assertEqual(
+            foc._normalize_net_label("Net-(U4-U0RXD{slash}PROG)"),
+            foc._normalize_net_label("Net-(U4-U0RXD/PROG)"),
+        )
+        self.assertEqual(
+            foc._normalize_net_label("SIG\\u002CA"),
+            foc._normalize_net_label("SIG,A"),
+        )
+        self.assertNotEqual(
+            foc._normalize_net_label("VCC"),
+            foc._normalize_net_label("GND"),
+        )
+
+    def test_compare_with_kicad_drc_matches_and_classifies_disagreements(self):
+        fab_report = {
+            "opens": [
+                {"net": "/DDR3?16X1/SA0", "reasons": ["disconnected_groups"]},
+                {"net": "ONLY_FAB_OPEN", "reasons": ["disconnected_groups"]},
+            ],
+            "shorts": [
+                {
+                    "group_id": 1,
+                    "nets": ["VREF", "VTARGET"],
+                    "pads": [{"pad": "JP1-1", "is_via": False}, {"pad": "JP1-2", "is_via": False}],
+                },
+                {
+                    "group_id": 2,
+                    "nets": ["unconnected-(U8-VBAT-Pad15)", "unconnected-(U8-VBAT-Pad15)_1"],
+                    "pads": [
+                        {"pad": "U8-15", "is_via": False},
+                        {"pad": "U8-15", "is_via": False},
+                    ],
+                },
+                {
+                    "group_id": 3,
+                    "nets": ["+3V3", "/POWER/P3V3"],
+                    "pads": [{"pad": "RP3-1", "is_via": False}, {"pad": "RP3-2", "is_via": False}],
+                },
+                {
+                    "group_id": 4,
+                    "nets": ["NET_X", "NET_Y"],
+                    "pads": [{"pad": "R1-1", "is_via": False}, {"pad": "R2-1", "is_via": False}],
+                },
+            ],
+        }
+        drc_data = {
+            "unconnected_items": [
+                {"items": [{"description": "Pad 1 [/DDR3 16x1/SA0] of U1 on F.Cu"}]},
+                {"items": [{"description": "Pad 2 [ONLY_KICAD_OPEN] of U2 on F.Cu"}]},
+            ],
+            "violations": [
+                {
+                    "type": "shorting_items",
+                    "description": "Items shorting two nets (nets <no net> and VREF)",
+                    "items": [
+                        {"description": "Polygon [<no net>] of JP1 on B.Cu"},
+                        {"description": "Pad 2 [VREF] of JP1 on B.Cu"},
+                    ],
+                },
+                {
+                    "type": "shorting_items",
+                    "description": "Items shorting two nets (nets NET_P and NET_Q)",
+                    "items": [
+                        {"description": "Pad 1 [NET_P] of U3 on F.Cu"},
+                        {"description": "Pad 2 [NET_Q] of U3 on F.Cu"},
+                    ],
+                },
+                {
+                    "type": "clearance",
+                    "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+                    "items": [
+                        {"description": "Pad 1 [/power/P3V3] of RP3 on B.Cu"},
+                        {"description": "Polygon [<no net>] of RP3 on B.Cu"},
+                    ],
+                },
+                {
+                    "type": "clearance",
+                    "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+                    "items": [
+                        {"description": "Pad 2 [+3V3] of RP3 on B.Cu"},
+                        {"description": "Polygon [<no net>] of RP3 on B.Cu"},
+                    ],
+                },
+            ],
+        }
+        comp = foc.compare_with_kicad_drc(fab_report, drc_data)
+        self.assertEqual(comp["open_matched"], 1)
+        self.assertEqual(comp["short_matched"], 1)
+        self.assertEqual(comp["matched"], 2)
+        self.assertEqual(comp["uncompared"], [])
+        self.assertEqual(comp["unattributed_disagreements"], 4)
+
+        by_key = {(d["kind"], d["reason"], d["classification"]) for d in comp["disagreements"]}
+        self.assertIn(("open", "fab_only", "unattributed"), by_key)
+        self.assertIn(("open", "kicad_only", "unattributed"), by_key)
+        self.assertIn(("short", "fab_only", "same_footprint_duplicate_pad_unconnected_net"), by_key)
+        self.assertIn(("short", "fab_only", "footprint_copper_bridge_zero_gap_clearance"), by_key)
+        self.assertIn(("short", "fab_only", "unattributed"), by_key)
+        self.assertIn(("short", "kicad_only", "unattributed"), by_key)
+
+    def test_cli_drc_json_integration_and_error_handling(self):
+        hr = _find_hyperroute_for_tests()
+        if not hr:
+            self.skipTest("hyperroute binary not built")
+        with tempfile.TemporaryDirectory(prefix="hr_fab_drc_cli_") as tmp:
+            gdir, ipc = _write_two_net_fixture(tmp)
+            drc_path = os.path.join(tmp, "drc.json")
+            with open(drc_path, "w", encoding="utf-8") as f:
+                json.dump({"unconnected_items": [], "violations": []}, f)
+            out_json = os.path.join(tmp, "out.json")
+            rc = foc.main([
+                "--gerber-dir", gdir,
+                "--ipcd356", ipc,
+                "--hyperroute", hr,
+                "--second-checker", "none",
+                "--drc-json", drc_path,
+                "--json", out_json,
+            ])
+            self.assertEqual(rc, 0)
+            with open(out_json, encoding="utf-8") as f:
+                rep = json.load(f)
+            self.assertEqual(rep["drc_comparison"]["unattributed_disagreements"], 0)
+
+            rc_bad = foc.main([
+                "--gerber-dir", gdir,
+                "--ipcd356", ipc,
+                "--hyperroute", hr,
+                "--second-checker", "none",
+                "--drc-json", os.path.join(tmp, "missing.json"),
+            ])
+            self.assertEqual(rc_bad, 1)
+
+    def test_committed_29_board_ledger_invariants(self):
+        ledger_path = os.path.join(
+            REPO_ROOT, "bench", "sweeps", "2026-12-20_item147-29boards", "results.json"
+        )
+        readme_path = os.path.join(
+            REPO_ROOT, "bench", "sweeps", "2026-12-20_item147-29boards", "README.md"
+        )
+        self.assertTrue(os.path.isfile(ledger_path))
+        self.assertTrue(os.path.isfile(readme_path))
+        with open(ledger_path, encoding="utf-8") as f:
+            raw = f.read()
+        self.assertNotIn("/home/", raw)
+        self.assertNotIn("C:\\Users\\", raw)
+        data = json.loads(raw)
+        self.assertEqual(data["plan_item"], 147)
+        self.assertEqual(data["environment"]["slot"], "in use")
+        self.assertFalse(data["environment"]["timing_claims"])
+        self.assertEqual(data["environment"]["second_checker"], "unavailable")
+
+        totals = data["totals"]
+        self.assertEqual(totals["boards"], 29)
+        self.assertEqual(totals["demos"], 8)
+        self.assertEqual(totals["krt"], 21)
+        self.assertEqual(totals["open_nets_matched"], totals["kicad_open_nets"])
+        self.assertEqual(totals["open_nets_matched"], totals["fab_open_nets"])
+        self.assertEqual(totals["unattributed_disagreements"], 0)
+        self.assertEqual(totals["uncompared"], 0)
+        self.assertEqual(totals["unmatched_test_points"], 0)
+        self.assertEqual(totals["missing_plated_drills"], 0)
+        self.assertEqual(len(data["boards"]), 29)
+
+        for row in data["boards"]:
+            comp = row["drc_comparison"]
+            self.assertEqual(comp["unattributed_disagreements"], 0, row["board"])
+            self.assertEqual(comp["open_matched"], comp["kicad_open_nets"], row["board"])
+            self.assertEqual(comp["open_matched"], comp["fab_open_nets"], row["board"])
+            self.assertEqual(row["unmatched_test_points"], 0, row["board"])
+            self.assertEqual(row["missing_plated_drills"], 0, row["board"])
+            self.assertEqual(row["second_checker"]["verdict"], "unavailable", row["board"])
+
+
 if __name__ == "__main__":
     unittest.main()

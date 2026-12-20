@@ -190,6 +190,53 @@ TEST_CASE("cli: native operations reject net bounds before opening outputs", "[c
     CHECK(read_file(input) == native_board);
 }
 
+TEST_CASE("cli: named DC simulations give identical JSON and HTML across thread counts", "[dc-cases][cli]") {
+    TempDir d;
+    const auto pcb = d.file("bank.kicad_pcb", native_board);
+    const auto cases = d.file("cases.json", R"({"schema_version":1,"cases":[
+        {"name":"A<&>","net":"DP_P","reference":{"ref":"U1","pin":"1"},"power_w":{"U1":0.001},
+         "terminals":[{"ref":"U2","pin":"1","current_a":-0.1}]}]})");
+    auto run = [&](const std::string& threads, const std::string& html) {
+        return cli({"--pcb-in", pcb, "--dc-cases", cases, "--threads", threads, "--report-html", html});
+    };
+    const auto one = run("1", d.at("one.html"));
+    INFO(one.err);
+    REQUIRE(one.code == kExitOk);
+    const auto many = run("8", d.at("many.html"));
+    REQUIRE(many.code == kExitOk);
+    CHECK(one.out == many.out);
+    const auto html = read_file(d.at("one.html"));
+    CHECK(html == read_file(d.at("many.html")));
+    CHECK_THAT(html, ContainsSubstring("A&lt;&amp;&gt;"));
+    CHECK_THAT(html, ContainsSubstring("F.Cu current"));
+    CHECK_THAT(html, ContainsSubstring("B.Cu temperature"));
+    CHECK_THAT(html, ContainsSubstring("<path fill="));
+    CHECK_THAT(html, ContainsSubstring("simulation, not validated against a measurement"));
+    CHECK_THAT(one.out, ContainsSubstring("\"copper_source\":\"default_fallback\""));
+    CHECK_THAT(one.out, ContainsSubstring("\"a_mm\":3.7"));
+    CHECK_THAT(one.out, ContainsSubstring("\"a_mm\":7"));
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--report", d.at("out.json")}).code == kExitOk);
+    CHECK(read_file(d.at("out.json")) == one.out);
+    CHECK(run("1", cases).code == kExitUsage);
+    CHECK(run("1", pcb).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--pcb-out", d.at("new.kicad_pcb")}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--report", d.at("a"), "--report-html", d.at("a")}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--dc-cases", cases, "--pcb-in", pcb}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases}).code == kExitUsage);
+    CHECK(cli({"--dc-cases"}).code == kExitUsage);
+
+    const auto disconnected = d.file("open.json", R"({"schema_version":1,"cases":[
+        {"name":"open","net":"D1","reference":{"ref":"U1","pin":"3"},
+         "terminals":[{"ref":"U2","pin":"4","current_a":0}]}]})");
+    const auto prior = d.file("prior.json", "previous");
+    const auto fail = cli({"--dc-cases", disconnected, "--pcb-in", pcb, "--report", prior});
+    CHECK(fail.code == kExitSimulationFailed);
+    CHECK_THAT(fail.err, ContainsSubstring("case open"));
+    CHECK_THAT(fail.err, ContainsSubstring("U2-4"));
+    CHECK_THAT(fail.err, ContainsSubstring("U1-3"));
+    CHECK(read_file(prior) == "previous");
+}
+
 TEST_CASE("cli: native commands reject ambiguous paths before writing", "[cli][item91]") {
     TempDir d;
     struct ScopedDirectory {
@@ -2739,4 +2786,27 @@ TEST_CASE("cli: preflight accepts named nets and checks explicit stack order", "
     const auto bad = cli(args);
     REQUIRE(bad.code == kExitError);
     CHECK(check_json(bad.out).obj_val.at("code").str_val == "preflight.stack");
+}
+
+TEST_CASE("cli: report operating watts and refuse a conflicting alias", "[operating_power]") {
+    TempDir d;
+    const std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+        (footprint "Resistor" (layer "F.Cu") (at 1 1) (property "Reference" "R1")
+          (property "MPN" "A") (property "PowerDissipation" "500 mW") (property "FYTA_POWER" "0.5"))
+        (footprint "Resistor" (layer "F.Cu") (at 2 2) (property "Reference" "R2")
+          (property "MPN" "A") (property "PowerDissipation" "0 W"))))";
+    const auto input = d.file("power.kicad_pcb", pcb);
+    const auto r = cli({"--input", input, "--infer-currents"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("Power counts describe estimates"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("ref":"R1","source":"footprint","watts":0.5)"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("ref":"R2","source":"footprint","watts":0,)"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("text":"0.5","unit":"W","implicit_watts":true)"));
+    std::string bad = pcb;
+    bad.replace(bad.find("0.5"), 3, "0.4");
+    const auto failed = cli({"--input", d.file("bad.kicad_pcb", bad), "--infer-currents"});
+    CHECK(failed.code == kExitError);
+    CHECK_THAT(failed.err, ContainsSubstring("R1: conflicting PowerDissipation '500 mW' and FYTA_POWER '0.4'"));
 }

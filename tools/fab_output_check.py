@@ -59,11 +59,21 @@ _DRILL_FILEFUNC_RE = re.compile(
 )
 _COPPER_FILEFUNC_RE = re.compile(r"^Copper\s*,\s*L([0-9]+)\b", re.IGNORECASE)
 _GERBER_UNICODE_RE = re.compile(r"\\u([0-9A-Fa-f]{4})")
+_DRC_BRACKET_NET_RE = re.compile(r"\[([^\]]+)\]")
+_DRC_ACTUAL_MM_RE = re.compile(r"\bactual\s+(\d+(?:\.\d+)?)\s*mm\b")
 
 
 def _normalize_net_label(name: str) -> str:
-    """Decode Gerber X2 \\uXXXX escapes (e.g. \\u002C for comma) and fold case for IPC-D-356 comparison."""
-    return _GERBER_UNICODE_RE.sub(lambda m: chr(int(m.group(1), 16)), name).casefold()
+    """Normalize Gerber X2, IPC-D-356, and KiCad DRC net labels for comparison.
+
+    Decodes Gerber X2 \\uXXXX escapes, replaces KiCad {slash} escapes with `/`,
+    maps spaces to `?` (matching KiCad IPC-D-356 export, which forbids spaces
+    in net names), and folds case.
+    """
+    decoded = _GERBER_UNICODE_RE.sub(lambda m: chr(int(m.group(1), 16)), name)
+    decoded = decoded.casefold().replace("{slash}", "/")
+    decoded = re.sub(r"\s", "?", decoded)
+    return decoded
 
 
 @dataclass(frozen=True)
@@ -850,6 +860,181 @@ def compare_physical_against_ipcd356(
     }
 
 
+def _extract_drc_nets(items: list[dict[str, Any]]) -> list[str]:
+    nets: list[str] = []
+    seen: set[str] = set()
+    for sub in items:
+        m = _DRC_BRACKET_NET_RE.search(str(sub.get("description", "")))
+        if m:
+            net = m.group(1)
+            if net not in seen:
+                seen.add(net)
+                nets.append(net)
+    return nets
+
+
+def compare_with_kicad_drc(
+    fab_report: dict[str, Any],
+    drc_data: dict[str, Any],
+) -> dict[str, Any]:
+    """Compare fabrication connectivity opens and shorts against KiCad DRC.
+
+    Follows Plan Item 108 ledger structure (`matched`, `disagreements`, `uncompared`),
+    recording every legitimate checker representation difference explicitly rather
+    than hiding it.
+    """
+    # 1. Opens comparison by normalized net name.
+    kicad_open_by_norm: dict[str, list[str]] = defaultdict(list)
+    for item in drc_data.get("unconnected_items", []):
+        for net in _extract_drc_nets(item.get("items", [])):
+            if net and net != "<no net>":
+                norm = _normalize_net_label(net)
+                if net not in kicad_open_by_norm[norm]:
+                    kicad_open_by_norm[norm].append(net)
+
+    fab_open_by_norm: dict[str, dict[str, Any]] = {}
+    for op in fab_report.get("opens", []):
+        norm = _normalize_net_label(str(op.get("net", "")))
+        fab_open_by_norm[norm] = op
+
+    open_matched = 0
+    disagreements: list[dict[str, Any]] = []
+    uncompared: list[dict[str, Any]] = []
+
+    all_open_norms = sorted(set(kicad_open_by_norm.keys()) | set(fab_open_by_norm.keys()))
+    for norm in all_open_norms:
+        in_fab = norm in fab_open_by_norm
+        in_kicad = norm in kicad_open_by_norm
+        if in_fab and in_kicad:
+            open_matched += 1
+        elif in_fab:
+            op = fab_open_by_norm[norm]
+            disagreements.append({
+                "kind": "open",
+                "reason": "fab_only",
+                "classification": "unattributed",
+                "net": op.get("net"),
+                "fab_reasons": op.get("reasons", []),
+                "kicad_nets": [],
+            })
+        else:
+            disagreements.append({
+                "kind": "open",
+                "reason": "kicad_only",
+                "classification": "unattributed",
+                "net": kicad_open_by_norm[norm][0],
+                "fab_reasons": [],
+                "kicad_nets": kicad_open_by_norm[norm],
+            })
+
+    # 2. Shorts comparison against KiCad `shorting_items` and 0.0000 mm `<no net>` bridges.
+    kicad_short_entries: list[dict[str, Any]] = []
+    zero_gap_nonet_nets: set[str] = set()
+    for v in drc_data.get("violations", []):
+        vtype = str(v.get("type", ""))
+        items = v.get("items", [])
+        nets = _extract_drc_nets(items)
+        if vtype == "shorting_items":
+            kicad_short_entries.append({
+                "description": str(v.get("description", "")),
+                "nets": nets,
+                "norm_nets": {_normalize_net_label(n) for n in nets if n != "<no net>"},
+                "items": [str(i.get("description", "")) for i in items],
+            })
+        elif vtype == "clearance" and "<no net>" in nets:
+            m_act = _DRC_ACTUAL_MM_RE.search(str(v.get("description", "")))
+            if m_act and float(m_act.group(1)) == 0.0:
+                for n in nets:
+                    if n != "<no net>":
+                        zero_gap_nonet_nets.add(_normalize_net_label(n))
+
+    short_matched = 0
+    matched_kicad_short_indices: set[int] = set()
+    for sh in fab_report.get("shorts", []):
+        fab_nets = [str(n) for n in sh.get("nets", [])]
+        fab_norms = {_normalize_net_label(n) for n in fab_nets}
+        pads = sh.get("pads", [])
+
+        # Check if KiCad DRC reported `shorting_items` touching any net in this physical group.
+        hit_indices = [
+            idx for idx, ks in enumerate(kicad_short_entries)
+            if ks["norm_nets"] & fab_norms
+        ]
+        if hit_indices:
+            short_matched += 1
+            matched_kicad_short_indices.update(hit_indices)
+            continue
+
+        # Classify known KiCad vs fabrication representation differences explicitly:
+        pad_ids = {str(p.get("pad", "")) for p in pads if not p.get("is_via")}
+        if (
+            len(pad_ids) == 1
+            and all(n.casefold().startswith("unconnected-(") for n in fab_nets)
+        ):
+            disagreements.append({
+                "kind": "short",
+                "reason": "fab_only",
+                "classification": "same_footprint_duplicate_pad_unconnected_net",
+                "group_id": sh.get("group_id"),
+                "nets": fab_nets,
+                "pad": next(iter(pad_ids)),
+                "detail": (
+                    "Overlapping pads with the same pad number on one footprint carry distinct "
+                    "KiCad auto-generated unconnected net names in IPC-D-356 and Gerber X2, "
+                    "while KiCad DRC exempts same-footprint same-pad-number overlap from shorting_items."
+                ),
+            })
+            continue
+
+        if fab_norms and fab_norms.issubset(zero_gap_nonet_nets):
+            disagreements.append({
+                "kind": "short",
+                "reason": "fab_only",
+                "classification": "footprint_copper_bridge_zero_gap_clearance",
+                "group_id": sh.get("group_id"),
+                "nets": fab_nets,
+                "detail": (
+                    "A padless <no net> footprint copper bridge touches both nets at 0.0000 mm; "
+                    "KiCad DRC records clearance (actual 0.0000 mm) rather than shorting_items, "
+                    "while physical Gerber island reconstruction merges the zero-gap copper."
+                ),
+            })
+            continue
+
+        disagreements.append({
+            "kind": "short",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "group_id": sh.get("group_id"),
+            "nets": fab_nets,
+        })
+
+    for idx, ks in enumerate(kicad_short_entries):
+        if idx not in matched_kicad_short_indices:
+            disagreements.append({
+                "kind": "short",
+                "reason": "kicad_only",
+                "classification": "unattributed",
+                "nets": ks["nets"],
+                "description": ks["description"],
+                "items": ks["items"],
+            })
+
+    unattributed = [d for d in disagreements if d.get("classification") == "unattributed"]
+    return {
+        "matched": open_matched + short_matched,
+        "open_matched": open_matched,
+        "short_matched": short_matched,
+        "kicad_open_nets": len(kicad_open_by_norm),
+        "fab_open_nets": len(fab_open_by_norm),
+        "kicad_shorting_items": len(kicad_short_entries),
+        "fab_short_groups": len(fab_report.get("shorts", [])),
+        "disagreements": disagreements,
+        "unattributed_disagreements": len(unattributed),
+        "uncompared": uncompared,
+    }
+
+
 def run_second_checker(
     gerber_dir: str,
     mode: str = "auto",
@@ -1015,6 +1200,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--klayout", help="Optional explicit path to klayout executable")
     ap.add_argument("--pcb-rnd", dest="pcb_rnd", help="Optional explicit path to pcb-rnd executable")
+    ap.add_argument("--drc-json", help="Optional KiCad DRC JSON file to compare opens and shorts against")
     ap.add_argument("--strict-labels", action="store_true", help="Exit nonzero on X2/X3 label mismatches")
     ap.add_argument("--json", dest="json_out", help="Write the JSON report to this file")
 
@@ -1042,6 +1228,15 @@ def main(argv: list[str] | None = None) -> int:
     except (FileNotFoundError, RuntimeError, OSError) as exc:
         print(f"fab_output_check: {exc}", file=sys.stderr)
         return 1
+
+    if args.drc_json:
+        try:
+            with open(args.drc_json, "r", encoding="utf-8") as f:
+                drc_data = json.load(f)
+            report["drc_comparison"] = compare_with_kicad_drc(report, drc_data)
+        except (OSError, ValueError) as exc:
+            print(f"fab_output_check: failed to read --drc-json: {exc}", file=sys.stderr)
+            return 1
 
     text = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.json_out:

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/region_infer.hpp"
+#include "kr/operating_power.hpp"
 
 #include <algorithm>
 #include <array>
@@ -969,20 +970,11 @@ void extract_footprint_hierarchy(const KiCadPcb& pcb, const KiCadFootprint& fp,
             if (out_part.sheet_name.empty()) out_part.sheet_name = trim_ws(child.atom_at(1));
         } else if (head == "tstamp" && child.items.size() >= 2) {
             out_tstamp = trim_ws(child.atom_at(1));
-        } else if (head == "attr") {
-            for (std::size_t k = 1; k < child.items.size(); ++k) {
-                if (to_lower_ascii(child.atom_at(k)) == "dnp") {
-                    out_part.is_dnp = true;
-                }
-            }
         } else if (head == "property" && child.items.size() >= 3) {
             const std::string key = to_lower_ascii(trim_ws(child.atom_at(1)));
             const std::string val = trim_ws(child.atom_at(2));
             if (key == "sheetname" && out_part.sheet_name.empty()) {
                 out_part.sheet_name = val;
-            } else if (key == "dnp" && !val.empty() && val != "0" && to_lower_ascii(val) != "no" &&
-                       to_lower_ascii(val) != "false") {
-                out_part.is_dnp = true;
             }
         }
     }
@@ -1136,6 +1128,10 @@ InferBoard build_infer_board_from_kicad_pcb(const KiCadPcb& pcb,
 
         std::string tstamp;
         extract_footprint_hierarchy(pcb, fp, part, tstamp);
+        PowerInputs inputs;
+        inputs.footprint = read_footprint_power(pcb, fp);
+        part.is_dnp = inputs.footprint.dnp;
+        part.power_diss_w = resolve_operating_power(part.refdes, std::move(inputs)).watts;
 
         auto attach_groups = [&](const std::string& id) {
             if (id.empty()) return;

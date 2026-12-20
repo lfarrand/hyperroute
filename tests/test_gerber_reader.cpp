@@ -929,6 +929,10 @@ TEST_CASE("gerber: physical connectivity and --inspect-gerber JSON export (item 
         out.str(""); err.str("");
         CHECK(run_cli({"--inspect-gerber", fixture_dir("gerber_metric"), "--input", "a.dsn"}, out, err) == 64);
         out.str(""); err.str("");
+        CHECK(run_cli({"--inspect-gerber", fixture_dir("gerber_metric"), "--dc-cases", "cases.json"}, out, err) == 64);
+        out.str(""); err.str("");
+        CHECK(run_cli({"--inspect-gerber", fixture_dir("gerber_metric"), "--cross-format-report", "cf.json"}, out, err) == 64);
+        out.str(""); err.str("");
         CHECK(run_cli({"--inspect-gerber", fixture_dir("gerber_metric") + "/does_not_exist"}, out, err) == 1);
         const std::string job_file = fixture_dir("gerber_metric") + "/board.gbrjob";
         out.str(""); err.str("");
@@ -937,5 +941,28 @@ TEST_CASE("gerber: physical connectivity and --inspect-gerber JSON export (item 
         CHECK(run_cli({"--inspect-gerber", job_file, "--report",
                        (std::filesystem::temp_directory_path() / "kr_no_such_dir_147" / "rep.json").string()},
                       out, err) == 1);
+    }
+
+    SECTION("45-degree track grazing a 225 um circular pad by 0.368 um merges into one copper island") {
+        // Reproduces the orangecrab_ext_pll U7-D4 geometry: r=112.5 um pad at (18.44, 17.33) mm
+        // and w=200 um 45-degree track from (18.74, 17.33) to (18.54, 17.13) mm.
+        // Centerline distance is 300/sqrt(2) = 212.132 um < 212.5 um (0.368 um copper overlap).
+        auto pkg = make_minimal_2layer_pkg();
+        pkg.files["prof.gm1"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Profile,NP*%\n%ADD10C,0.100000*%\n"
+            "D10*\nG01*\nX0Y0D02*\nX30000000Y0D01*\nX30000000Y30000000D01*\nX0Y30000000D01*\nX0Y0D01*\nM02*\n";
+        pkg.files["f.gtl"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n"
+            "%ADD10C,0.225000*%\n%ADD11C,0.200000*%\n%LPD*%\n"
+            "D10*\nX18439999Y17329999D03*\n"
+            "D11*\nG01*\nX18740000Y17330000D02*\nX18540000Y17130000D01*\nM02*\n";
+        pkg.files["b.gbl"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L2,Bot*%\nM02*\n";
+        pkg.files["pth.drl"] =
+            "M48\n;#@! TF.FileFunction,Plated,1,2,PTH\nMETRIC,TZ\nT01C0.3000\n%\nG90\nG05\nM30\n";
+        const auto res = read_gerber_package(pkg);
+        const auto phys = build_gerber_physical_connectivity(res);
+        REQUIRE(res.islands.size() == 1);
+        CHECK(phys.physical_groups.size() == 1);
     }
 }

@@ -61,7 +61,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kTwoPi = 2.0 * kPi;
-constexpr double kArcSagittaUm = 0.5;
+constexpr double kArcSagittaUm = 0.2;
 constexpr double kWeldEpsUm = 1e-4;
 constexpr double kAreaEpsUm2 = 1e-5;
 
@@ -287,8 +287,8 @@ int circle_segments(double radius_um) {
     const double dtheta = 2.0 * std::acos(c);
     int n = static_cast<int>(std::ceil(kTwoPi / std::max(dtheta, 1e-4)));
     n = std::clamp(n, 24, 128);
-    // Round up to a multiple of 4 so cardinal points are exact.
-    return ((n + 3) / 4) * 4;
+    // Round up to a multiple of 8 so cardinal and 45-degree points are exact.
+    return ((n + 7) / 8) * 8;
 }
 
 int arc_segments(double radius_um, double abs_sweep) {

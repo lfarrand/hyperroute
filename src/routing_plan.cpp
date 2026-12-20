@@ -13,6 +13,7 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 #include "existing.hpp"
@@ -22,6 +23,7 @@
 #include "kr/power_planes.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
+#include "pin_audit.hpp"
 
 namespace kr {
 
@@ -699,6 +701,97 @@ bool read_string_array(const JsonValue& v, const std::string& path, std::vector<
         }
     }
     return ok;
+}
+
+void parse_pin_constraints(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    using Kind = JsonValue::Kind;
+    if (array.kind != Kind::Array) {
+        push_err(errors, "pin_constraints", "expected an array", &array);
+        return;
+    }
+    for (const auto& obj : array.arr_val) {
+        const auto path = index_path("pin_constraints", plan.pin_constraints.size());
+        auto& c = plan.pin_constraints.emplace_back();
+        if (obj.kind != Kind::Object) {
+            push_err(errors, path, "expected a constraint object", &obj);
+            continue;
+        }
+        for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+            const auto& key = obj.obj_keys[i];
+            const auto& v = obj.obj_vals[i];
+            const auto kp = join_path(path, key);
+            if ((key == "net" || key == "class" || key == "hub") && v.kind == Kind::String &&
+                v.str_val.find_first_not_of(" \t\r\n") == std::string::npos) {
+                push_err(errors, kp, "expected a non-empty name", &v);
+                continue;
+            }
+            if (key == "net") read_string(v, kp, c.net, errors);
+            else if (key == "class") read_string(v, kp, c.class_name, errors);
+            else if (key == "topology") read_string(v, kp, c.topology, errors);
+            else if (key == "hub") read_string(v, kp, c.hub, errors);
+            else if (key == "order") read_string_array(v, kp, c.order, errors);
+            else if (key == "max_stub_mm") {
+                double n = 0;
+                if (read_double(v, kp, n, errors)) c.max_stub_mm = n;
+            } else if (key == "delays") {
+                if (v.kind != Kind::Array) {
+                    push_err(errors, kp, "expected an array", &v);
+                    continue;
+                }
+                for (const auto& entry : v.arr_val) {
+                    const auto dp = index_path(kp, c.delays.size());
+                    auto& d = c.delays.emplace_back();
+                    if (entry.kind != Kind::Object) {
+                        push_err(errors, dp, "expected a delay window", &entry);
+                        continue;
+                    }
+                    bool has_min = false, has_max = false;
+                    for (std::size_t j = 0; j < entry.obj_keys.size(); ++j) {
+                        const auto& k = entry.obj_keys[j];
+                        const auto& value = entry.obj_vals[j];
+                        const auto field = join_path(dp, k);
+                        if (k == "from") read_string(value, field, d.from, errors);
+                        else if (k == "to") read_string(value, field, d.to, errors);
+                        else if (k == "min_ps") has_min = read_double(value, field, d.min_ps, errors);
+                        else if (k == "max_ps") has_max = read_double(value, field, d.max_ps, errors);
+                        else push_err(errors, field, "unknown delay field", &value);
+                    }
+                    if (!has_min || !has_max) push_err(errors, dp, "specify min_ps and max_ps", &entry);
+                }
+            } else push_err(errors, kp, "unknown constraint field", &v);
+        }
+    }
+}
+
+void validate_pin_constraints(const RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    std::set<std::pair<std::string, std::string>> targets;
+    for (std::size_t i = 0; i < plan.pin_constraints.size(); ++i) {
+        const auto& c = plan.pin_constraints[i];
+        const auto path = index_path("pin_constraints", i);
+        const auto name = c.net.empty() ? "class " + c.class_name : "net " + c.net;
+        auto reject = [&](const std::string& msg) { push_err(errors, path, name + ": " + msg); };
+        if (c.net.empty() == c.class_name.empty()) reject("specify one net or class");
+        if (!targets.emplace(c.net, c.class_name).second) reject("duplicate constraint");
+        const std::set<std::string> pins(c.order.begin(), c.order.end());
+        if (c.topology == "star") {
+            if (c.hub.empty() || !pins.empty()) reject("a star requires a hub and no order");
+        } else if (c.topology == "chain" || c.topology == "tee") {
+            if (!c.hub.empty() || pins.size() != c.order.size() || pins.count("") || pins.size() < 2)
+                reject("specify distinct pins in order and no hub");
+            if (c.topology == "tee" && pins.size() != 3) reject("a tee requires a source and two loads");
+        } else reject("specify chain, star or tee");
+        if (c.max_stub_mm && (!std::isfinite(*c.max_stub_mm) || *c.max_stub_mm < 0))
+            reject("max_stub_mm must be finite and non-negative");
+        std::set<std::pair<std::string, std::string>> pairs;
+        for (std::size_t j = 0; j < c.delays.size(); ++j) {
+            const auto& d = c.delays[j];
+            if (d.from.empty() || d.to.empty() || d.from == d.to ||
+                (!pins.empty() && (!pins.count(d.from) || !pins.count(d.to))) ||
+                !pairs.insert(std::minmax(d.from, d.to)).second ||
+                !std::isfinite(d.min_ps) || !std::isfinite(d.max_ps) || d.min_ps < 0 || d.max_ps < d.min_ps)
+                push_err(errors, index_path(path + ".delays", j), name + ": invalid or duplicate pin pair or delay window");
+        }
+    }
 }
 
 void parse_auto_planes_params(const JsonValue& obj, const std::string& path, AutoPlanesStageParams& out,
@@ -2308,6 +2401,7 @@ void write_metrics_json(std::ostringstream& os, const StageMetrics& m, int depth
 
 std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) {
     std::vector<PlanValidationError> errors;
+    validate_pin_constraints(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
                  "unsupported schema_version " + std::to_string(plan.schema_version) +
@@ -3072,6 +3166,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             std::string tier;
             if (read_choice_str(v, k, {"none", "standard", "advanced", "hdi"}, tier, res.errors))
                 res.plan.fab_tier = parse_fab_tier(tier);
+        } else if (k == "pin_constraints") {
+            parse_pin_constraints(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
             read_trimmed_non_empty_array(v, k, res.plan.no_neckdown_classes, res.errors);
         } else if (k == "fail_fast") {
@@ -3202,6 +3298,31 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
     os << "  \"description\": " << json_escape(plan.description) << ",\n";
     os << "  \"fail_fast\": " << (plan.fail_fast ? "true" : "false") << ",\n";
     if (plan.fab_tier) os << "  \"fab_tier\": " << json_escape(fab_tier_name(*plan.fab_tier)) << ",\n";
+    if (!plan.pin_constraints.empty()) {
+        os << "  \"pin_constraints\": [\n";
+        for (std::size_t i = 0; i < plan.pin_constraints.size(); ++i) {
+            const auto& c = plan.pin_constraints[i];
+            if (i) os << ",\n";
+            os << "    {\"topology\": " << json_escape(c.topology);
+            if (!c.net.empty()) os << ", \"net\": " << json_escape(c.net);
+            else os << ", \"class\": " << json_escape(c.class_name);
+            if (!c.hub.empty()) os << ", \"hub\": " << json_escape(c.hub);
+            else {
+                os << ", \"order\": ";
+                write_string_array(os, c.order);
+            }
+            if (c.max_stub_mm) os << ", \"max_stub_mm\": " << json_double(*c.max_stub_mm);
+            os << ", \"delays\": [";
+            for (std::size_t j = 0; j < c.delays.size(); ++j) {
+                const auto& d = c.delays[j];
+                if (j) os << ", ";
+                os << "{\"from\": " << json_escape(d.from) << ", \"to\": " << json_escape(d.to)
+                   << ", \"min_ps\": " << json_double(d.min_ps) << ", \"max_ps\": " << json_double(d.max_ps) << "}";
+            }
+            os << "]}";
+        }
+        os << "\n  ],\n";
+    }
     if (!plan.no_neckdown_classes.empty()) {
         os << "  \"no_neckdown_classes\": ";
         write_string_array(os, plan.no_neckdown_classes);
@@ -3340,6 +3461,8 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
 }
 
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
+    if (!plan.pin_constraints.empty())
+        throw std::invalid_argument("the plugin plan cannot represent pin_constraints");
     AutoPlanesStageParams ap;
     ap.auto_detect = false;
     bool planes_enabled = false;
@@ -3730,6 +3853,9 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     report.plan_name = plan.name;
     report.validation_errors = validate_routing_plan(plan);
     RouterOptions active_options = options_.base_options;
+    const auto bound = detail::bind_pins(board, plan, active_options, report.validation_errors);
+    // Stage handlers can replace the options. Audit against the original requirement.
+    const auto pin_trees = active_options.pin_trees;
     if (plan.fab_tier) {
         auto& policy = active_options.escalation;
         if (policy.mode == EscalationMode::Disclosed && policy.fab_tier != *plan.fab_tier)
@@ -4057,10 +4183,20 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             ? (static_cast<double>(current_metrics.connections_routed) / current_metrics.connections)
             : 1.0;
 
+    bool pin_failure = false;
+    if (!bound.empty()) {
+        const auto written = detail::board_as_written(board, report.result);
+        for (const auto& pins : bound) {
+            auto audit = detail::audit_pins(written, report.result, plan.pin_constraints[pins.constraint],
+                                            pin_trees[pins.net], pins);
+            if (!audit.violations.empty()) pin_failure = true;
+            report.pin_audits.push_back(std::move(audit));
+        }
+    }
     report.rule_checks = check_fab_rules(board, report.result, active_options);
     if (current_metrics.drc_violations > 0 || report.rule_checks.failed()) {
         report.verdict = PlanVerdict::DrcFailed;
-    } else if (report.rule_checks.pending()) {
+    } else if (pin_failure || report.rule_checks.pending()) {
         report.verdict = PlanVerdict::Incomplete;
     } else if (current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 ||
                any_verify_failed || any_stage_failed_unrecovered || aborted_early || report.stopped_early ||
@@ -4120,6 +4256,30 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     write_metrics_json(os, report.final_metrics, 1);
     os << ",\n";
 
+    if (!report.pin_audits.empty()) {
+        os << "  \"pin_audits\": [\n";
+        for (std::size_t i = 0; i < report.pin_audits.size(); ++i) {
+            const auto& a = report.pin_audits[i];
+            if (i) os << ",\n";
+            os << "    {\"net\": " << json_escape(a.net) << ", \"delay_model\": \"estimated_fr4\", \"violations\": ";
+            write_string_array(os, a.violations);
+            os << ", \"stubs\": [";
+            for (std::size_t j = 0; j < a.stubs_mm.size(); ++j) {
+                if (j) os << ", ";
+                const auto& [pin, mm] = a.stubs_mm[j];
+                os << "{\"pin\": " << json_escape(pin) << ", \"mm\": " << json_double(mm) << "}";
+            }
+            os << "], \"delays\": [";
+            for (std::size_t j = 0; j < a.delays.size(); ++j) {
+                if (j) os << ", ";
+                const auto& d = a.delays[j];
+                os << "{\"from\": " << json_escape(d.from) << ", \"to\": " << json_escape(d.to)
+                   << ", \"ps\": " << json_double(d.ps) << "}";
+            }
+            os << "]}";
+        }
+        os << "\n  ],\n";
+    }
     os << "  \"validation_errors\": [";
     if (!report.validation_errors.empty()) os << "\n";
     for (std::size_t i = 0; i < report.validation_errors.size(); ++i) {
