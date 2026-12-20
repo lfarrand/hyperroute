@@ -355,6 +355,11 @@ Board build_router_board_from_kicad_pcb(
     double default_via_diameter_um = 600.0,
     double default_via_drill_um = 300.0);
 
+// Use the native corner radii for clearance checks on imported copper.
+// The router keeps its conservative pad envelopes.
+Board build_verifier_board_from_kicad_pcb(
+    const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules);
+
 // Build a real-copper ThermalDcBoard from routed (Board, RouteResult), KiCadStackup,
 // placement courtyards, part heat sources, and design currents.
 ThermalDcBoard build_thermal_dc_board_from_routed(
