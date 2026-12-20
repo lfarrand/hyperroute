@@ -1433,6 +1433,18 @@ double KiCadArc::distance_um(Vec2 point) const {
     return norm(point - g.point_at(*this, g.nearest_fraction(*this, point)));
 }
 
+std::vector<Vec2> KiCadArc::probe_points_um(Vec2 point, double reach_um) const {
+    const auto g = arc_geometry(*this);
+    const double length = g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();
+    if (length <= 0.0 || reach_um <= 0.0) return {};
+    const double at = g.nearest_fraction(*this, point);
+    const double step = reach_um / length;
+    std::vector<Vec2> points;
+    if (at > 0.0) points.push_back(g.point_at(*this, std::max(0.0, at - step)));
+    if (at < 1.0) points.push_back(g.point_at(*this, std::min(1.0, at + step)));
+    return points;
+}
+
 namespace {
 std::vector<KiCadSegment> arc_chords(const KiCadArc& arc, double from, double to, bool enclose_copper) {
     const auto g = arc_geometry(arc);
