@@ -369,6 +369,9 @@ Drills appear as circles. Use KiCad to check the actual hole shape.
 
 Add `--place missing` or `--place all` to run the placement loop as well.
 The SVG still shows the input positions. The report then describes the loop.
+Add `--place-only` to run placement and legality checks without routing or thermal
+simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
+using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
 ## Use a layout from an earlier revision
 

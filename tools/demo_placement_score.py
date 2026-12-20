@@ -922,6 +922,8 @@ def evaluate_item47_weight_comparison(uniform_cand, inferred_cand):
             misses.append(f"decoupling_distance_not_smaller ({i_dec:.2f} vs {u_dec:.2f} mm)")
     if not i_legal:
         misses.append("inferred_placement_illegal")
+    if not inferred_cand["route"].get("ok", True):
+        misses.append("inferred_routing_failed")
     if i_drc != 0:
         misses.append(f"inferred_new_drc={i_drc}")
     if i_routed < u_routed:
@@ -1551,6 +1553,35 @@ def format_ste_report(payload):
         f"{_fmt_corr(pc['smooth_vs_routed_spearman'])} | "
         f"{_fmt_corr(pc['hpwl_vs_track_spearman'])} | {pc['rank_inversion_count']} |"
     )
+
+    lines.extend([
+        "",
+        "## Hard Constraints and KiCad 10.0.9 Verification Checks",
+        "",
+        "Each candidate checks fixed parts (zero drift), floorplan fences, same-side movable courtyard overlaps (zero allowed), preserved copper zones with KiCad 10.0.9 refill, on-board movable parts, and zero new KiCad 10.0.9 DRC violations.",
+        "",
+        "| Board | Trial | Candidate | Fixed drift | Movable overlaps | Fences ok | Zones kept/refilled | Off-board movable | Pre-existing fixed viols | New DRC |",
+        "|---|---|---|---:|---:|---|---|---:|---:|---:|",
+    ])
+    for b in payload["boards"]:
+        for tkey in ("native_missing", "synthetic_missing", "all"):
+            tr = b["trials"].get(tkey)
+            if not tr:
+                continue
+            for key in ("uniform_s1", "inferred_s1"):
+                c = tr["candidates"][key]
+                ch = c["checks"]
+                ps = c["placer_summary"]
+                rr = c["route"]
+                z = ch["zones"]
+                z_txt = f"{z['candidate_zone_count']}/{z['source_zone_count']} ({'refill' if rr['refill_used'] else 'none'})"
+                lines.append(
+                    f"| {b['board']} | {tkey} | {key} | {ch['fixed_parts']['drift_count']} | "
+                    f"{ch['courtyard_overlaps']['movable_overlap_count']} | "
+                    f"{'yes' if ch['fences']['ok'] else 'no'} | {z_txt} | "
+                    f"{ch['on_board_movable']['off_board_count']} | "
+                    f"{ps.get('preexisting_fixed_violation_count', 0)} | {rr['new_drc_violations']} |"
+                )
 
     lines.extend([
         "",
