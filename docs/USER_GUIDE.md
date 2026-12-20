@@ -456,6 +456,28 @@ The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 
 with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
 The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
 
+## Whole-channel differential-pair audit
+
+Use `--inspect-channel` to check a multi-span differential channel on a native `.kicad_pcb` board.
+Define each channel in the `channels` array of a version 1 pipeline plan or in a standalone channel JSON file.
+Each channel links ordered P/N legs across series two-pin passives, common-mode chokes, and multi-state mux mappings such as USB-C `plug_a` and `plug_b`.
+
+```bash
+hyperroute --input board.kicad_pcb --inspect-channel USB3_TX --plan plan.json --report channel.json
+hyperroute --input board.kicad_pcb --inspect-channel all --plan plan.json --report all_channels.json
+hyperroute --pcb-in board.kicad_pcb --audit-board --plan plan.json --audit-json audit.json
+```
+
+The command does not modify the board. For each channel and mux state, the JSON report (`schema_version: 1`) gives:
+
+- End-to-end planar length mismatch, via-barrel-included length mismatch, via counts (`vias_p`, `vias_n`, `via_asymmetry`), and cumulative signed delay skew (`P - N`).
+- Explicit `"unmodeled_package_delay"` records for every IC, series passive, mux, or connector whose internal package delay is not supplied. The tool does not assume zero package delay.
+- P/N polarity inversions across series components, mux mappings, or connector pins.
+- Inline T-stub lengths to ESD or test pads against `max_stub_mm` (default `1.5 mm`), separating `0 mm` flow-through pads from T-branches.
+- Uncoupled pad-launch spans that keep narrow coupled trace width beyond `uncoupled_launch_limit_mm` (default `1.0 mm`) without single-ended width compensation, and per-leg reference-plane coverage against refilled zone copper.
+
+The plugin plan format cannot store `channels`.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.

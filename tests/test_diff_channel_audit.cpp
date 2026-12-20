@@ -865,3 +865,126 @@ TEST_CASE("RoutingPlan channels schema round-trips, validates strictly, and inte
         CHECK(c4 == kExitUsage);
     }
 }
+
+TEST_CASE("Channel audit edge cases: default state, implicit passives, missing stackup, open leg and delay failure",
+          "[diff_channel_audit]") {
+    SECTION("empty legs channel reports unavailable with warning") {
+        DiffChannelSpec empty_spec;
+        empty_spec.name = "EMPTY";
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board({}));
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, empty_spec);
+        CHECK(rep.overall_status == CheckStatus::Unavailable);
+        CHECK_FALSE(rep.warnings.empty());
+    }
+
+    SECTION("default state with implicit two-pin passives, colon/hyphen pins, and delay-only budget failure") {
+        UsbcFixtureConfig cfg;
+        cfg.leg0_p_extra_mm = 0.60;  // 0.60 mm <= 1.0 mm length budget, ~3.6 ps > 1.0 ps delay budget!
+        const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+
+        DiffChannelSpec spec;
+        spec.name = "IMPLICIT_CAPS";
+        spec.skew_budget_mm = 1.0;
+        spec.skew_budget_ps = 1.0;
+        spec.target_impedance_ohm = 90.0;
+        spec.legs = {
+            {"leg0", "SS_TX_P", "SS_TX_N", "U1:1", "C1:1", "U1-2", "C2-1", {}, {}},
+            {"leg1", "SS_TX_AC_P", "SS_TX_AC_N", "C1.2", "U2.1", "C2.2", "U2.2", {}, {}},
+        };
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+        REQUIRE(rep.states.size() == 1);
+        CHECK(rep.states[0].state == "default");
+        CHECK(rep.states[0].check_length_skew.status == CheckStatus::Pass);
+        CHECK(rep.states[0].check_delay_skew.status == CheckStatus::Fail);
+        CHECK(rep.states[0].has_unmodeled_package_delay);
+    }
+
+    SECTION("missing stackup marks delay unavailable and uses geometric fallback for uncoupled launch") {
+        ChannelBoardBuilder b;
+        b.include_stackup = false;
+        b.pads = {
+            {"U1", "1", 5.0, 10.0, "F.Cu", "P", std::nullopt},
+            {"U1", "2", 5.0, 10.317, "F.Cu", "N", std::nullopt},
+            {"J1", "1", 20.0, 10.0, "F.Cu", "P", std::nullopt},
+            {"J1", "2", 20.0, 12.5, "F.Cu", "N", std::nullopt},
+        };
+        b.segs = {
+            {5.0, 10.0, 17.0, 10.0, 0.19, "F.Cu", "P"},
+            {17.0, 10.0, 20.0, 10.0, 0.19, "F.Cu", "P"},
+            {5.0, 10.317, 17.0, 10.317, 0.19, "F.Cu", "N"},
+            {17.0, 10.317, 17.0, 12.5, 0.19, "F.Cu", "N"},
+            {17.0, 12.5, 20.0, 12.5, 0.19, "F.Cu", "N"},
+        };
+        DiffChannelSpec spec;
+        spec.name = "NO_STACKUP";
+        spec.coupled_width_um = 190.0;
+        spec.uncoupled_launch_limit_mm = 1.0;
+        spec.legs = {{"l0", "P", "N", "U1.1", "J1.1", "U1.2", "J1.2", {}, {}}};
+        const DiffChannelAuditReport rep = inspect_diff_channel(read_kicad_pcb(b.build()), spec);
+        REQUIRE(rep.states.size() == 1);
+        CHECK_FALSE(rep.states[0].delay_available);
+        CHECK(rep.states[0].check_delay_skew.status == CheckStatus::Unavailable);
+        CHECK(rep.states[0].check_length_skew.status == CheckStatus::Unavailable);
+        CHECK(rep.states[0].check_uncoupled_launch.status == CheckStatus::Fail);
+    }
+
+    SECTION("open leg and missing pad produce connectivity failure and unavailable downstream checks") {
+        ChannelBoardBuilder b;
+        b.pads = {
+            {"U1", "1", 5.0, 10.0, "F.Cu", "P", std::nullopt},
+            {"U1", "2", 5.0, 10.317, "F.Cu", "N", std::nullopt},
+            {"J1", "1", 20.0, 10.0, "F.Cu", "P", std::nullopt},
+            {"J1", "2", 20.0, 10.317, "F.Cu", "N", std::nullopt},
+        };
+        b.segs = {{5.0, 10.317, 20.0, 10.317, 0.19, "F.Cu", "N"}};  // P is open!
+        DiffChannelSpec spec;
+        spec.name = "OPEN_LEG";
+        spec.legs = {{"l0", "P", "N", "U1.1", "J1.1", "U1.2", "J1.2", {}, {}}};
+        const DiffChannelAuditReport rep = inspect_diff_channel(read_kicad_pcb(b.build()), spec);
+        REQUIRE(rep.states.size() == 1);
+        CHECK_FALSE(rep.states[0].complete);
+        CHECK(rep.states[0].check_connectivity.status == CheckStatus::Fail);
+        CHECK(rep.states[0].check_length_skew.status == CheckStatus::Unavailable);
+        CHECK(rep.states[0].check_via_balance.status == CheckStatus::Unavailable);
+        CHECK(rep.states[0].check_esd_stubs.status == CheckStatus::Unavailable);
+        CHECK(rep.states[0].check_uncoupled_launch.status == CheckStatus::Unavailable);
+
+        // Missing pad and missing leg id handling.
+        spec.legs[0].load_p = "NO_PART.9";
+        const DiffChannelAuditReport miss = inspect_diff_channel(read_kicad_pcb(b.build()), spec);
+        CHECK_FALSE(miss.states[0].complete);
+        CHECK_FALSE(miss.states[0].legs[0].errors.empty());
+    }
+
+    SECTION("standalone single-channel and wrapper JSON parsing") {
+        const std::string single_json = R"({
+            "name": "PCIE_TX0",
+            "net_class": "PCIE",
+            "max_stub_mm": 1.2,
+            "legs": [
+                {"id": "l0", "net_p": "P", "net_n": "N", "source_p": "U1.1", "load_p": "C1.1",
+                 "source_n": "U1.2", "load_n": "C2.1", "esd_pads_p": ["D1.1"], "esd_pads_n": ["D1.2"]}
+            ],
+            "series_components": [
+                {"id": "caps", "kind": "common_mode_choke", "p_in": "C1.1", "p_out": "C1.2",
+                 "n_in": "C2.1", "n_out": "C2.2"}
+            ]
+        })";
+        std::vector<DiffChannelSpec> chs;
+        std::vector<std::string> errs;
+        REQUIRE(parse_diff_channel_specs_json(single_json, chs, errs));
+        REQUIRE(chs.size() == 1);
+        CHECK(chs[0].name == "PCIE_TX0");
+        CHECK(chs[0].legs[0].esd_pads_p.size() == 1);
+        CHECK(chs[0].series_components[0].kind == "common_mode_choke");
+
+        const std::string wrap_json = "{\"schema_version\": 1, \"channels\": [" + single_json + "]}";
+        REQUIRE(parse_diff_channel_specs_json(wrap_json, chs, errs));
+        REQUIRE(chs.size() == 1);
+
+        // Reject bad schema version and non-object JSON.
+        CHECK_FALSE(parse_diff_channel_specs_json("{\"schema_version\": 9, \"channels\": []}", chs, errs));
+        CHECK_FALSE(parse_diff_channel_specs_json("[]", chs, errs));
+        CHECK_FALSE(parse_diff_channel_specs_json("{bad json", chs, errs));
+    }
+}

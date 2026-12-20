@@ -822,7 +822,8 @@ void analyze_leg(const KiCadPcb& pcb, const RoutedPairLeg& leg, const RoutedPair
             }
 
             // Electrical model evaluation for delay and impedance.
-            std::optional<double> model_gap = pc.coupled ? pc.edge_gap_um : std::nullopt;
+            std::optional<double> model_gap;
+            if (pc.coupled && pc.edge_gap_um) model_gap = *pc.edge_gap_um;
             if (di.stackup_ready) {
                 const LineElectricalEstimate est = eval_span_line(di, pc.width_um, model_gap, options.model_solder_mask);
                 if (!pc.in_reference_gap) {
