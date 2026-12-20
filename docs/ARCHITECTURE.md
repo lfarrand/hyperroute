@@ -91,7 +91,10 @@ and cells held at a fixed temperature. It uses half the change for the next roun
 Both differences must be at most 10⁻⁶ K. The solve fails after 64 unsuccessful rounds.
 The report gives the final coefficients, temperatures and residual under `surface_loss`.
 The top and bottom film values include radiation. The heat balance lists radiation
-separately from convection and heat transfer to fixed temperatures.
+separately from convection and heat transfer to fixed temperatures. If the solver
+rejects or cancels a run before the first valid film, the report keeps `surface_loss`
+with `rounds: 0`, sets the face films, residual and coefficients to `null`, and omits
+the fixed film constants.
 
 This model estimates the loss from flat faces. It ignores edges, shielding, fans and
 local variations of the film. The plate tests check the equations only.

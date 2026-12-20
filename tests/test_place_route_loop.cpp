@@ -1149,3 +1149,68 @@ TEST_CASE("PlaceRouteLoop: placed and routed board exports clean KiCad PCB for l
         REQUIRE(ofs.good());
     }
 }
+
+TEST_CASE("PlaceRouteLoop: natural surface loss runs cleanly and keeps model on early rejection",
+          "[place_route_loop][item153]") {
+    const std::vector<TestNetDecl> nets = {{1, "+5V_PWR"}, {2, "SIG_OUT"}, {3, "GND"}};
+    std::vector<TestPartDecl> parts;
+    {
+        TestPartDecl p;
+        p.ref = "J1"; p.value = "PWR_IN"; p.uuid_num = 10;
+        p.x_mm = 10.0; p.y_mm = 14.0; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.2;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 3; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "R1"; p.value = "10k"; p.uuid_num = 20;
+        p.x_mm = 36.0; p.y_mm = 14.0; p.layer = "F.Cu"; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.2;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "SIG_OUT";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "C1"; p.value = "100nF"; p.uuid_num = 30;
+        p.x_mm = 60.0; p.y_mm = 14.0; p.layer = "B.Cu"; p.locked = false;
+        p.pad_dx_mm = 1.6; p.pad_w_mm = 1.2; p.pad_h_mm = 1.6;
+        p.crtyd_hx_mm = 2.8; p.crtyd_hy_mm = 1.6;
+        p.net1_id = 2; p.net1_name = "SIG_OUT";
+        p.net2_id = 3; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+
+    const std::string pcb_text = make_kicad_board(46.0, 28.0, nets, parts, 0.035);
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::Missing;
+    opt.max_rounds = 4;
+    opt.net_currents.push_back({"+5V_PWR", 1.8, 10.0, 25.0, "", ""});
+    opt.part_thermal_specs = {{"J1", 0.1, 25.0, 100.0, 5.0, std::nullopt, std::nullopt}};
+    opt.thermal_dc_options.cell_size_um = 500.0;
+    opt.thermal_dc_options.surface_loss = NaturalSurfaceLoss{BoardOrientation::TopUp, 0.9, 0.0};
+
+    const PlaceRouteLoopResult res = run_place_route_verify_loop_from_text(pcb_text, opt);
+    REQUIRE(res.verdict == LoopVerdict::Converged);
+    REQUIRE(res.final_thermal_dc.assumptions.surface_loss);
+    CHECK(res.final_thermal_dc.assumptions.surface_loss->rounds > 0);
+    const std::string json = format_place_route_loop_json(res);
+    CHECK(json.find("\"surface_loss\":") != std::string::npos);
+    CHECK(json.find("\"film_coeff_w_m2k\":") == std::string::npos);
+
+    // An early invalid-input rejection keeps the requested surface model without fixed films.
+    PlaceRouteLoopOptions bad = opt;
+    bad.max_rounds = 0;
+    const PlaceRouteLoopResult rejected = run_place_route_verify_loop_from_text(pcb_text, bad);
+    REQUIRE(rejected.verdict == LoopVerdict::InvalidInput);
+    REQUIRE(rejected.final_thermal_dc.assumptions.surface_loss);
+    CHECK(rejected.final_thermal_dc.assumptions.surface_loss->rounds == 0);
+    const std::string bad_json = format_place_route_loop_json(rejected);
+    CHECK(bad_json.find("\"surface_loss\":") != std::string::npos);
+    CHECK(bad_json.find("\"top\":null,\"bottom\":null") != std::string::npos);
+    CHECK(bad_json.find("\"film_coeff_w_m2k\":") == std::string::npos);
+}

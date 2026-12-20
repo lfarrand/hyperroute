@@ -1790,6 +1790,20 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     const PlaceRouteLoopOptions& options) {
     PlaceRouteLoopResult res;
     res.max_rounds = options.max_rounds;
+    if (options.thermal_dc_options.surface_loss) {
+        constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+        auto& a = res.final_thermal_dc.assumptions;
+        a.film_coeff_w_m2k = kNaN;
+        a.film_coeff_top_w_m2k = kNaN;
+        a.film_coeff_bot_w_m2k = kNaN;
+        auto& loss = a.surface_loss.emplace();
+        loss.model = *options.thermal_dc_options.surface_loss;
+        loss.length_m = kNaN;
+        loss.top = {kNaN, kNaN, kNaN};
+        loss.bottom = {kNaN, kNaN, kNaN};
+        loss.rounds = 0;
+        loss.residual_c = kNaN;
+    }
 
     // 0. Validate inputs up front.
     if (options.max_rounds < 1) {

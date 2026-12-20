@@ -66,3 +66,37 @@ report. Emissivity 1.1 failed before the surface calculation. Its error report
 still lists the default 10 W/(m²·K). Check `ok` and `converged` before using
 any coefficients. Neither failure produced a successful fixed-film result.
 Keep the fixed default until the gate boards have been compared.
+
+## Update after the refusal-report fix and additional board comparisons (20 December 2026)
+
+A follow-up fix removes the misleading default film on rejected runs. Invalid emissivity,
+invalid orientation, invalid temperature, coefficient overflow, cancellation before the
+first film, invalid coupling limits and early loop rejections now keep `surface_loss` with
+`rounds: 0`, emit `null` for `top`, `bottom`, `residual_c`, `film_coeff_top_w_m2k` and
+`film_coeff_bot_w_m2k`, and omit fixed film constants from `materials`. Valid solutions
+matched byte for byte across all tested fixed and variable cases.
+
+Three additional checks ran in native WSL Ubuntu with KiCad 10.0.9 (`clang++-18`, Release):
+
+1. **Live `multichannel_mixer --place missing --place-rounds 1`**: the loop routed 200 of
+   200 connections (30 vias) and ended `uncorrectable` with 45 unmet constraints, 469 KiCad
+   10.0.9 DRC violations, 2 unconnected items and zero inferred part powers or currents.
+2. **Routed KiCad 10.0.9 demo `pic_programmer`** (no re-routing; circuit-inferred upper-bound
+   resistor power of 0.0646 W on an 80 × 50 × 2 grid): fixed peak rise was 4.4994 K (10 / 10
+   W/(m²·K)); vertical was 4.6780 K (+0.1786 K, 7.1875 / 7.1828 W/(m²·K)); top-up was
+   4.6667 K (+0.1673 K, 7.8380 / 6.6251 W/(m²·K)); top-down was 4.6823 K (+0.1829 K,
+   6.6291 / 7.8316 W/(m²·K)).
+3. **Item 49 Test 10 closed-loop power board fixture** (46 mm × 28 mm, 2-layer 35 µm copper,
+   `Missing` mode, `+5V_PWR` at 1.8 A, emissivity 0.9):
+   - At 0.1 W on `J1`: all four models converged in 1 round; peak rise was 19.9178 K fixed,
+     19.4259 K vertical (-0.4919 K, 10.65 / 10.59 W/(m²·K)), 19.3288 K top-up (-0.5890 K,
+     12.33 / 8.90 W/(m²·K)) and 19.5453 K top-down (-0.3724 K, 8.96 / 12.26 W/(m²·K)).
+   - At 0.6 W on `J1` and 0.4 W on `R1` (125 °C limit): fixed ended `uncorrectable` in 4
+     rounds at 113.3803 K peak rise (`q_joule = 0.0424 W`), while vertical (98.6854 K,
+     -14.6949 K, 13.86 / 13.71 W/(m²·K)), top-up (97.1861 K, -16.1942 K, 16.71 / 11.38
+     W/(m²·K)) and top-down (98.7726 K, -14.6077 K, 11.54 / 16.55 W/(m²·K)) each converged
+     in 1 round (`q_joule = 0.0406–0.0407 W`).
+
+All temperatures are simulated. No real power board with independently known operating
+currents is in the repository (awaits item 5). Keep the fixed 10 W/(m²·K) default until
+item 155 hardware validation and Lee's decision.
