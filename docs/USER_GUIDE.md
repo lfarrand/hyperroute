@@ -736,6 +736,43 @@ This strips a copy of the board, routes it, imports the result and runs `kicad-c
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
 
+### Check the return path at a signal via
+
+Use a native board with a copper stackup and saved zone fills. For example, run
+`hyperroute --pcb-in board.kicad_pcb --return-via-mm 1 --audit-json audit.json --report-html audit.html`.
+This command reads the existing copper. It does not route the board or fill zones.
+
+Read `signal_integrity.reference_transitions` in the JSON report or **Reference transitions**
+in the HTML report. The audit checks consecutive signal layers in stack order at each connected
+group of vias or plated pins. It omits a change that uses the same continuous reference island.
+The two reference fields give the layer and net on each side.
+
+- `pass` means the nearest connected return is at or below the limit (default 2.5 mm).
+- `fail` means the return is too far away or the audit found no connected return.
+  A missing distance is `null`. It does not mean zero.
+- `unknown` means the stackup is incomplete, a probe found no reference fill on
+  one side, or the probes found more than one possible reference. Read the reason.
+  Check the layer order and saved fills. If there are several possible planes or
+  islands, examine each return path.
+
+The advisory checks the barrel group centre and the tracks at the transition.
+It starts at the nearest point on a straight segment or arc. It follows the track
+in both directions to the end or the probe limit, whichever comes first.
+The limit is the barrel diameter plus 0.25 mm, with a minimum of 0.5 mm.
+On an arc, the distance follows the curve. A nearby fill beside the track does
+not establish the reference.
+
+For one reference net, the distance is to the nearest via or plated pin that connects
+both islands. For different nets, it is to the midpoint of the two pads of a capacitor.
+The audit checks two-pad parts with a C reference followed by digits. It excludes parts
+marked DNP. Each pad must reach its reference island directly or through copper on the
+pad layer and a connected group of barrels. Check the part value, assembly and return
+impedance separately.
+
+These results are advisory. The existing via-only check uses its own limit and can still
+flag a change between different nets when a capacitor connects them. The advisory does
+not change the routing score, board verdict or exit code.
+
 ### Check limits for a net
 
 Supply a UTF-8 JSON file with `--net-bounds`. Use `--pcb-in` for the native board.
