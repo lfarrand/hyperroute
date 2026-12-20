@@ -534,6 +534,57 @@ The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 
 with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
 The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
 
+## Kelvin sense-tap and quiet-zone contracts
+
+Add `sense_taps` and `decoupling_loops` to a version 1 pipeline plan (`--plan`) when a feedback or
+sense trace must join a regulated power rail at a specific capacitor pad instead of an inductor pad
+or noisy load copper.
+
+```json
+{
+  "schema_version": 1,
+  "sense_taps": [{
+    "name": "vout_fb_tap",
+    "net": "/VOUT",
+    "sense_pin": "U1:FB",
+    "allowed_tap_pads": ["C6:1"],
+    "forbidden_shared_load_pads": ["L1:2"],
+    "tap_radius_um": 750,
+    "quiet_sense_nets": ["/FB"],
+    "quiet_keep_away": [{
+      "net": "/SW",
+      "min_clearance_um": 600,
+      "adjacent_layer_guard": true,
+      "hard": true
+    }]
+  }],
+  "decoupling_loops": [{
+    "name": "u1_driver_vcc_c7",
+    "role": "driver_vcc",
+    "ic_supply_pin": "U1:VCC",
+    "cap_supply_pad": "C7:1",
+    "cap_return_pad": "C7:2",
+    "ic_return_pin": "U1:GND",
+    "max_loop_mm": 6.0,
+    "max_detour_ratio": 2.5
+  }],
+  "stages": [{"stage": "route", "id": "route"}]
+}
+```
+
+- During routing, HyperRoute restricts the `sense_pin` connection to `allowed_tap_pads`, bars
+  `forbidden_shared_load_pads` and main load copper outside `allowed_tap_pads`, and keeps sense
+  copper out of `quiet_keep_away` envelopes on the same layer and adjacent layers.
+- During verification and board audit, HyperRoute builds the copper graph over tracks, routed arcs,
+  vias, pads, and refilled zone polygons. It emits `SenseTapViolation` when the first physical
+  junction with main load copper lies outside `tap_radius_um` of `allowed_tap_pads` or touches a
+  forbidden pad, and `QuietZoneViolation` when sense copper enters a switching keep-away envelope.
+- Each `decoupling_loops` row measures the shortest routed copper and via-barrel loop length
+  (`IC_supply_pin -> cap_supply_pad | cap_return_pad -> IC_return_pin`) in millimetres and compares
+  it against the Euclidean pad distance to detect slotted-pour detours.
+- Leave `sense_taps` and `decoupling_loops` empty to keep default routing byte-identical with zero
+  overhead.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.

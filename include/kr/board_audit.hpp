@@ -28,6 +28,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/sense_tap.hpp"
 #include "kr/vmin_signoff.hpp"
 
 namespace kr {
@@ -535,6 +536,8 @@ struct BoardAuditOptions {
     NetBoundsMap net_bounds;
     std::vector<VminCaseSpec> vmin_signoff_cases;
     const PartDataCache* vmin_part_cache = nullptr;
+    std::vector<SenseTapContract> sense_taps;
+    std::vector<DecouplingLoopSpec> decoupling_loops;
 };
 
 struct BoardAuditReport {
@@ -547,6 +550,7 @@ struct BoardAuditReport {
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
     std::vector<VminCaseSignoffResult> vmin_signoff;
+    SenseTapBoardAuditReport sense_tap_audit;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

@@ -45,6 +45,12 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**20 December 2026, against `main` = `016b98fa` ([#333](https://github.com/lfarrand/hyperroute/pull/333)) and [#364](https://github.com/lfarrand/hyperroute/pull/364), item 194.**
+[Item 194](#194-physical-kelvin-sense-tap-and-quiet-zone-copper-topology-contracts)
+([PR #371](https://github.com/lfarrand/hyperroute/pull/371)) is `done 2026-12-20`. Of **198 items,
+105 are done, 10 are in progress, 82 are open and 1 is blocked** (the twenty-six items marked done
+since #266 are `89–91, 97, 99–101, 104, 105, 107, 114, 117, 125, 127, 140, 141, 163, 164, 165, 166, 167, 172, 173, 174, 188` and `194`).
+
 **20 December 2026, against `main` = `016b98fa` ([#333](https://github.com/lfarrand/hyperroute/pull/333)) and [#364](https://github.com/lfarrand/hyperroute/pull/364), items 163 and 188.**
 [Item 188](#188-per-pin-loaded-power-rail-v_min-sign-off-and-sense-branch-separation)
 ([PR #364](https://github.com/lfarrand/hyperroute/pull/364)) is `done 2026-12-20`. Of **198 items,
@@ -1333,7 +1339,7 @@ item's work can be done on a cloud machine.
 | 191 | Post-refill via-antipad plane-slot and same-net etching-sliver audit | CI, VM | board_audit, audit_report, teardrops, CLI, tests | 71 | open |
 | 192 | Terminal-aware power-stage polygon bridges and priority-nested multilayer zone families | CI, VM, PC | power_planes, kicad_pcb, routing_plan, board_audit, CLI, tests | 17, 68, 93 | open |
 | 193 | Gate-drive and switching-return loop routing and audit | CI, VM, PC | routing_plan, router, board_audit, audit_report, CLI, tests | 57, 71, 140 | open |
-| 194 | Physical Kelvin sense-tap and quiet-zone copper topology contracts | CI, VM | routing_plan, router, board_audit, verify, CLI, tests | 67, 71, 188 | open |
+| 194 | Physical Kelvin sense-tap and quiet-zone copper topology contracts | CI, VM | routing_plan, router, board_audit, verify, CLI, tests | 67, 71, 188 | done 2026-12-20 |
 | 195 | Ordered repeated-channel placement macros with routed wirelength comparison | CI, VM, PC | placer, region_infer, placement_io, placement_eval, CLI, tests | 46, 61, 125 | open |
 | 196 | Switching commutation-loop copper geometry and calibrated partial-inductance audit | CI, VM | board_audit, audit_report, region_infer, CLI, tests | 71, 102 | open |
 | 197 | Semantic pin-1 orientation and connector-polarity silkscreen audit | CI, VM | board_audit, audit_report, kicad_pcb, CLI, tests | 65, 71 | open |
@@ -1403,8 +1409,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 188 is done. Start 184, 185, 186, 187, 189 and 191 independently.
     Item 190 follows 147 and 158.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
-    **192**, **193**, **194**, **195**, **196**, **197** and **198**.
-    Start 193, 194, 195 and 197 independently. Item 192 follows 17 and 93.
+    **192**, **193**, **195**, **196**, **197** and **198**.
+    Item 194 is done. Start 193, 195 and 197 independently. Item 192 follows 17 and 93.
     Item 196 follows 102. Item 198 follows 186.
 
 
@@ -1536,7 +1542,6 @@ flowchart LR
   subgraph power_intent [Lane: power intent and channels]
     i192["192 Power-stage polygon bridges and nested zone families"]
     i193["193 Gate-drive and switching-return loop routing and audit"]
-    i194["194 Physical Kelvin sense-tap and quiet-zone contracts"]
     i195["195 Ordered repeated-channel placement macros"]
     i196["196 Commutation-loop geometry and partial inductance"]
     i197["197 Semantic pin-1 and connector-polarity silkscreen audit"]
@@ -1592,6 +1597,8 @@ flowchart LR
   i102 --> i196
   i186 --> i198
 ```
+
+**20 December 2026, item 194.** The graph shows 93 unfinished items and 42 dependencies after closing item 194.
 
 **20 December 2026, item 188.** The graph shows 94 unfinished items and 42 dependencies after closing items 163 and 188 and removing `i163 --> i168` and `i188 --> i194`. Items 168 and 194 now have no open dependency and can start.
 
@@ -1731,7 +1738,7 @@ item 27.
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **168**, **169**, **170**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **186**, **187**, **189**, **190**, **191** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
-| power intent and channels | `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **192**, **193**, **194**, **195**, **196**, **197**, **198** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
+| power intent and channels | `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **192**, **193**, **195**, **196**, **197**, **198** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -10542,7 +10549,9 @@ Seven items (**192 to 198**) from the Parallel CLI `ultra` deep-research report 
 
 ### 194. Physical Kelvin sense-tap and quiet-zone copper topology contracts
 
-**Status:** open
+**Status:** done 2026-12-20
+
+**Result.** [PR #371](https://github.com/lfarrand/hyperroute/pull/371) adds physical Kelvin sense-tap contracts, switching quiet-zone keep-away checks, and role-aware local decoupling-loop copper-path audits in `include/kr/sense_tap.hpp` and `src/sense_tap.cpp`, wired into `src/routing_plan.cpp`, `src/obstacles.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/router.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, and `src/audit_report.cpp`. `RoutingPlan` parses, validates, and serializes `sense_taps` and `decoupling_loops`. During routing, `sense_pin` attaches strictly to `allowed_tap_pads`, avoids `forbidden_shared_load_pads` and main load copper outside `allowed_tap_pads`, and stays clear of `quiet_keep_away` envelopes on the same layer and adjacent layers with zero overhead when `sense_taps` is empty. On finished boards, the copper graph covers tracks, routed arcs, vias, pads, and refilled zone `filled_polygon` regions to emit `SenseTapViolation`, `QuietZoneViolation`, and routed copper plus via-barrel decoupling-loop results. Catch2 (`tests/test_sense_tap.cpp`, `139` assertions across `8` test cases), `[golden]`, `[vmin_signoff]`, `[routing_plan]`, `[board_audit]`, and `[audit_report]` pass (`1t == 4t` byte-identical SES output). Live KiCad `10.0.9` DRC reports `0` errors and `0` unconnected items on the routed sense-tap buck fixture. Both `clang++-18 -O3 -Wshadow -Werror` and `g++ -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Wsequence-point -Werror` compile all touched files with `0` warnings, and `llvm-cov-18` reports `95.50%` line coverage on `src/sense_tap.cpp` (`97.24%` changed-line coverage across all modified C++ files).
 
 **Why.** Item 188 separates high-impedance sense branches from load branches in DC voltage-drop calculations, and item 67 supports net-tie rules, yet a single-net feedback or current-sense trace (`/FB` or `/VOUT` sense) can pass `0` DRC, `0` opens, and `< 50 mΩ` trace resistance while physically tapping `/VOUT` right at the noisy inductor pad (`L1`) instead of downstream at the output filter capacitor (`C6`) away from `/SW`. Netlist connectivity cannot tell those two same-net copper attachment points apart.
 

@@ -449,6 +449,11 @@ RouteResult GridRouter::run(long long test_budget) {
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);
+    if (!opt_.sense_taps.empty()) {
+        const SenseTapBoardAuditReport st_rep = audit_sense_taps_board(b_, res, opt_.sense_taps);
+        res.sense_tap_violations = st_rep.total_tap_violations();
+        res.quiet_zone_violations = st_rep.total_quiet_violations();
+    }
     if (plane_plan_.enabled) finalize_power_plane_report(res);
     if (opt_.allow_partial_vias) tally_partial_vias(res);
     if (opt_.escape_lanes) finalize_escape_lanes_report(res);

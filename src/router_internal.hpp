@@ -824,6 +824,11 @@ private:
     struct Ctx;
     float soft_keep_away_penalty(int net, int layer, int x, int y, Ctx& cx) const;
     void route_kelvin_net_work(Ctx& cx, int net);
+    void bar_quiet_keep_away_envelopes(Ctx& cx, int net,
+                                       const std::vector<detail::PolicyContext::QuietRuleResolved>& rules,
+                                       const std::vector<int>& exempt_nodes,
+                                       std::vector<int>& temp_barred, bool had_forbid) const;
+    void route_sense_tap_net_work(Ctx& cx, int net);
     bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
                                     const Ctx* cx = nullptr) const;
     bool partial_via_only_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,

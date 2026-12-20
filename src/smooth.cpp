@@ -354,7 +354,9 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
         NetRoute& nr = r.nets[ni];
         const int net = static_cast<int>(ni);
         // Preserve Kelvin star-point branch isolation and soft keep-away detours untouched.
-        if (pol_on && (pol.is_kelvin_net(net) || pol.net_has_soft_keep_away(net))) continue;
+        if (pol_on && (pol.is_kelvin_net(net) || pol.is_sense_tap_net(net) || pol.net_has_quiet_rules(net) ||
+                       pol.net_has_soft_keep_away(net)))
+            continue;
         // Same-net attachment points: wire ends on each layer, and vias on every layer.
         std::set<PtKey> via_pts;
         for (const auto& v : nr.vias) via_pts.insert(key(v.pos));
@@ -592,7 +594,9 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
         if (is_skipped(ni)) continue;
         NetRoute& nr = r.nets[ni];
         const int net = static_cast<int>(ni);
-        if (pol_on && (pol.is_kelvin_net(net) || pol.net_has_soft_keep_away(net))) continue;
+        if (pol_on && (pol.is_kelvin_net(net) || pol.is_sense_tap_net(net) || pol.net_has_quiet_rules(net) ||
+                       pol.net_has_soft_keep_away(net)))
+            continue;
         std::set<PtKey> via_pts;
         for (const auto& v : nr.vias) via_pts.insert(key(v.pos));
         std::vector<const LayerShape*> pads;

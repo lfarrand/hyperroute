@@ -47,6 +47,7 @@ struct UnifiedAuditOptions {
     // escalate the final verdict to DrcFailed.
     bool strict_fab_drills = false;
     bool strict_decoupling = false;
+    bool strict_sense_taps = false;
 
     // Optional raw .kicad_dru text (preserves full priority/disallow/via_span
     // constraints for DruRuleEngine candidate verification inside ImprovementGate).

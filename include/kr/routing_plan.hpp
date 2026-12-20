@@ -30,6 +30,7 @@
 
 #include "kr/board.hpp"
 #include "kr/router.hpp"
+#include "kr/sense_tap.hpp"
 
 namespace kr {
 
@@ -222,6 +223,8 @@ struct RoutingPlan {
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
     std::vector<std::string> no_neckdown_classes;
     std::vector<PinConstraint> pin_constraints;
+    std::vector<SenseTapContract> sense_taps;
+    std::vector<DecouplingLoopSpec> decoupling_loops;
 
     bool operator==(const RoutingPlan&) const = default;
 };
@@ -380,6 +383,7 @@ struct PlanExecutionReport {
     std::vector<Violation> violations;
     FabRuleCheck rule_checks;
     std::vector<PinAudit> pin_audits;
+    SenseTapBoardAuditReport sense_tap_audit;
     std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
 };
 
