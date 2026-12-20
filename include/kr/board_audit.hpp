@@ -561,6 +561,7 @@ struct BoardAuditOptions {
     NetBoundsMap net_bounds;
     double min_inside_radius_um = 250.0;
     FindingWitnessOptions witness_options;
+    std::vector<ZoneFamilySpec> zone_families;
 };
 
 struct BoardAuditReport {
@@ -574,6 +575,7 @@ struct BoardAuditReport {
     NetBoundsReport net_bounds;
     InsideCornerReport inside_corners;
     FindingWitnessBundle finding_witnesses;
+    PowerStageAuditReport power_stage_pours;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

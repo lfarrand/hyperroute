@@ -1,10 +1,15 @@
 # HyperRoute: status
 
-**2026-12-20, after [#368](https://github.com/lfarrand/hyperroute/pull/368) (`d6c0b563`) and [#370](https://github.com/lfarrand/hyperroute/pull/370) (`14730493`), items 168 and 93.**
-The [plan](docs/PLAN.md#4-the-items) has **108 completed items out of 198**.
-Of the remaining 90, 10 are in progress, 79 are open and item 5 is blocked.
+**2026-12-20, after [#381](https://github.com/lfarrand/hyperroute/pull/381), item 192.**
+The [plan](docs/PLAN.md#4-the-items) has **109 completed items out of 198**.
+Of the remaining 89, 10 are in progress, 78 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**20 December 2026.** [PR #381](https://github.com/lfarrand/hyperroute/pull/381) completes item 192 (`done 2026-12-20`).
+`include/kr/power_stage_pours.hpp` and `src/power_stage_pours.cpp` add declarative `zone_families` in `RoutingPlan`, opt-in `--power-stage-pours` switching-stage synthesis (`SW` priority 4 with `max_load_vias = 0`, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0), deterministic IPC-2152 multi-via parallel output transfer clusters at `L1`, and post-refill surviving-neck verification with rollback in `audit_board` (`8` new `power_stage.*` codes in `docs/USER_GUIDE.md`).
+Live KiCad 10.0.9 refill and DRC on the 4-layer buck fixture pass with `0` violations and `0` unconnected items (`0` vias on `/SW`, `5` transfer vias at `L1-2`, `1t == 4t` exact, `[golden]` unchanged).
+Default routing did not change.
 
 **20 December 2026.** [PR #370](https://github.com/lfarrand/hyperroute/pull/370) completes item 93 (`done 2026-12-20`), unblocking item 115 and leaving only item 17 before item 192.
 HyperRoute adds geodesic multi-component split planes with castellated edge-pin snapping and bridge-channel records, bounded outer-layer starved-thermal local clearance relaxation before solid fallback, per-branch and per-layer width stepping, automatic parallel via-stitching escalation in the place-route loop, opt-in IPC-2152 adjacent-plane thermal coupling via `KiCadStackup::dielectrics_between`, and exact segment-to-pour intersection in `--drop-dangling`.
@@ -545,8 +550,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 90 items remain
-(`10` in progress, `79` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 89 items remain
+(`10` in progress, `78` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -559,7 +564,7 @@ The plan's section 4 gives the reasons and dependencies. 90 items remain
 9. Wave 9 (Phase W plus fabrication verification) covers **147**, **169** and **171**. Items 163, 164, 165, 166, 167, 168 and 170 are done. Start 147 and 171 independently. Item 169 follows 152 and 153.
 10. Wave 10 (Phase X) covers **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Item 174 is done. Start 175, 176 and 180–182 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 183 can use the item 127 ledger.
 11. Wave 11 (Phase Y) covers **184**, **185**, **186**, **187**, **188**, **189**, **190** and **191**. Start 184, 185, 186, 187, 188, 189 and 191 independently. Item 190 now waits for 147.
-12. Wave 12 (Phase Z) covers **192**, **193**, **194**, **195**, **196**, **197** and **198**. Start 193, 195 and 197 independently. Item 192 now waits only for 17. Item 194 follows 188. Item 196 follows 102. Item 198 follows 186.
+12. Wave 12 (Phase Z) covers **193**, **194**, **195**, **196**, **197** and **198** (item 192 is done). Start 193, 195 and 197 independently. Item 194 follows 188. Item 196 follows 102. Item 198 follows 186.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
 KiCad counts 2,805 of 2,835 connections in `pc/0034`. Five of the eight demos are complete.
@@ -593,7 +598,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **98.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds an optional cost for inner layers with at least 80% pour cover. All 29 standard sessions match the reference. The separate tests with pours found a new open on `/X_IRQ` and different power net counts. The [records](bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md) are filed. The [replay](bench/sweeps/2026-12-19_item98-refill/README.md) accounts for the power groups. Check a local track adjustment at U24-11.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (79 plan items, `20, 92, 95, 102, 103, 106, 108–113, 115, 116, 118–124, 126, 128–139, 142–157, 160–162, 169, 171, 175–198`)**
+- **Open (78 plan items, `20, 92, 95, 102, 103, 106, 108–113, 115, 116, 118–124, 126, 128–139, 142–157, 160–162, 169, 171, 175–191, 193–198`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`102, 103, 106, 108–113, 115`) and `kicad-pcb-workflow` features (`116, 118–124, 126`).
   - **Phase U (`128–139, 142–149`) and decision 42 (`162`).** Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.

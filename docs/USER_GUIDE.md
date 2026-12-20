@@ -923,6 +923,14 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `overfull_hard_fence` | The assigned parts need more area than the fence provides. | Total courtyard area against fence area. | Enlarge the fence or assign fewer parts. |
 | `fixed_part_fence_conflict` | A fixed part conflicts with a fence. | Member containment or intrusion by a non-member. | Adjust the fence or correct the membership. |
 | `contradictory_hard_fences` | Two mandatory block constraints cannot both hold. | Shared members, exclusive areas or maximum possible separation. | Reconcile the fences, assignments and distance limits. |
+| `power_stage.missing_zone` | A declared power-stage zone is absent from the board. | Presence of each zone family member and linked parallel zone in the PCB. | Synthesize or restore the missing zone and refill copper before sign-off. |
+| `power_stage.unfilled_zone` | A power-stage zone has no saved copper fill on a required layer. | Saved non-island filled polygons for each required layer of the zone. | Refill zones in KiCad and save the board before running the audit. |
+| `power_stage.terminal_unconnected` | A required terminal pad does not touch the refilled copper polygon. | Overlap between the pad copper shape and the refilled zone polygon on allowed layers. | Expand the zone outline or clear nearby obstacles so copper reaches the pad. |
+| `power_stage.terminal_disconnected` | Required terminal pads sit in separate copper islands. | Single-component connectivity between all required pads in the refilled polygon. | Widen the bridge corridor or move obstacles that split the pour. |
+| `power_stage.neck_too_narrow` | The surviving copper neck between required terminals is narrower than `min_neck_um`. | Exact widest-path inscribed copper width between each terminal pair after refill. | Move obstacles or increase clearance margin so the neck meets `min_neck_um`. |
+| `power_stage.priority_order` | Zone priorities violate the declared nesting order (`SW > VIN/VOUT > GND`). | Zone priority values across members that share a copper layer. | Set higher priority on `SW`, intermediate priority on `VIN` and `VOUT`, and lower priority on `GND`. |
+| `power_stage.load_via_exceeded` | A power-stage net uses more load-current vias than `max_load_vias` permits. | Total via count on the net against `max_load_vias`. | Keep the bridge on one layer so the net stays within `max_load_vias`. |
+| `power_stage.transfer_via_shortfall` | The parallel output transfer cluster has fewer vias than required at the anchor pad. | Same-net vias spanning source and parallel layers near the anchor pad against the IPC-2152 count. | Add clearance around the inductor pad so the full transfer via cluster fits. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
@@ -1040,3 +1048,16 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+## Power-stage polygon bridges and nested zone families
+
+Use `--power-stage-pours` or top-level `zone_families` in `--plan` to synthesize
+priority-nested power-stage pours for switching stages.
+Each family binds required terminal pads, allowed layers, `connect_pads` mode
+(`yes`, `thermal`, or `thru_hole_only`), explicit priority nesting
+(`SW` priority 4, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0),
+optional `max_load_vias` limits, and linked parallel output zones fed by a
+deterministic IPC-2152 multi-via cluster at the inductor pad.
+After zone refill, the audit measures surviving copper neck width between required
+terminals against `min_neck_um` and rolls back to the pre-pour board on failure.
+Default routes do not change when `--power-stage-pours` is off and `zone_families` is empty.

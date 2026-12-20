@@ -129,6 +129,8 @@ Options:
                          layer a stub and via into the pour within N (default 3000, 0 = off)
   --auto-planes          auto-detect power/GND rails (4+ layer inner whole/split/local planes,
                          and safe island-verified 2-layer B.Cu GND pours; default off)
+  --power-stage-pours    Synthesize priority-nested switching power-stage polygon bridges
+                         (SW, VIN, VOUT, GND) and linked parallel output zones (default off).
   --plane SPEC           explicit plane assignment NET:LAYER (repeatable or comma-separated,
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
@@ -488,7 +490,7 @@ bool load_currents_json_into_options(const std::string& currents_file,
 RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
     RoutingPlan plan;
     plan.schema_version = kRoutingPlanSchemaVersion;
-    const bool has_planes = opt.auto_planes || !opt.plane_specs.empty();
+    const bool has_planes = opt.auto_planes || !opt.plane_specs.empty() || opt.power_stage_pours || !opt.zone_families.empty();
     plan.name = has_planes ? "power-plane-autoroute" : "default-autoroute";
     plan.fab_tier = opt.escalation.fab_tier;
     plan.no_neckdown_classes = opt.no_neckdown_classes;
@@ -500,7 +502,8 @@ RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
         ap.plane_share_um = opt.plane_share_um;
         ap.solid_nets = opt.plane_solid_nets;
         ap.allow_split_planes = opt.allow_split_planes;
-        ap.auto_detect = opt.auto_planes || opt.plane_specs.empty();
+        ap.auto_detect = opt.auto_planes || (opt.plane_specs.empty() && !opt.power_stage_pours && opt.zone_families.empty());
+        ap.power_stage_pours = opt.power_stage_pours;
         PlanStage st;
         st.id = "auto_planes";
         st.kind = PlanStageKind::AutoPlanes;
@@ -2161,6 +2164,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.plane_fanout_um = v;
         } else if (a == "--auto-planes") {
             opt.auto_planes = true;
+        } else if (a == "--power-stage-pours") {
+            opt.power_stage_pours = true;
         } else if (a == "--plane") {
             if (i + 1 >= args.size()) {
                 err << "error: --plane needs NET:LAYER (e.g. GND:In1.Cu,+3V3:In2.Cu)\n";
@@ -3680,6 +3685,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
+        if (parsed_plan && !parsed_plan->zone_families.empty()) {
+            uopt.board_audit.zone_families = parsed_plan->zone_families;
+        }
         uopt.apply_hygiene_repairs = repair_hygiene;
         uopt.apply_teardrops = add_teardrops;
         uopt.raw_dru_text = std::move(raw_dru_text);
@@ -4209,6 +4217,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
         const bool needs_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled || opt.auto_planes ||
+                                            opt.power_stage_pours || !opt.zone_families.empty() ||
                                             !opt.plane_specs.empty() || !opt.net_currents.empty();
         auto restore_checkpoint = [&](RouteResult best, const std::string& stage) {
             res.nets = std::move(best.nets);
@@ -4572,7 +4581,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (std::size_t zi = 0; zi < res.power_planes.zones.size(); ++zi) {
             KiCadZone kz = planned_zone_to_kicad(res.power_planes.zones[zi], zi);
             const auto& pz = res.power_planes.zones[zi];
-            kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
+            if (pz.layer_names.size() > 1 && pz.layers.size() == pz.layer_names.size()) {
+                kz.layers.clear();
+                for (std::size_t li = 0; li < pz.layers.size(); ++li) {
+                    kz.layers.push_back(canonical_layer(pz.layers[li], pz.layer_names[li]));
+                }
+            } else {
+                kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
+            }
             edits.add_zones.push_back(std::move(kz));
         }
         auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
@@ -4699,6 +4715,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
+                if (!res.power_planes.resolved_zone_families.empty()) {
+                    uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;
+                } else if (parsed_plan && !parsed_plan->zone_families.empty()) {
+                    uopt.board_audit.zone_families = parsed_plan->zone_families;
+                }
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;

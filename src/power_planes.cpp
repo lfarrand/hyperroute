@@ -1138,7 +1138,7 @@ PowerRailKind classify_power_rail(const Board& board, int net_idx, int on_board_
 
 PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& opt) {
     PowerPlanePlanReport report;
-    if (!opt.auto_planes && opt.plane_specs.empty()) return report;
+    if (!opt.auto_planes && opt.plane_specs.empty() && !opt.power_stage_pours && opt.zone_families.empty()) return report;
     report.enabled = true;
 
     const int nl = static_cast<int>(board.layers.size());
@@ -1335,7 +1335,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
         }
     }
 
-    if (layer_nets.empty()) {
+    if (layer_nets.empty() && !opt.power_stage_pours && opt.zone_families.empty()) {
         report.notes.push_back("power planes: no eligible power/GND rails assigned");
         return report;
     }
@@ -1619,15 +1619,53 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
         pz.served_pads = pz.direct_pads;
     }
 
+    // 5. Terminal-aware power-stage polygon bridges & priority-nested zone families (Item 192).
+    if (opt.power_stage_pours || !opt.zone_families.empty()) {
+        PowerStageSynthesisReport ps = synthesize_power_stage_pours(board, opt, opt.zone_families);
+        for (const auto& msg : ps.notes) report.notes.push_back(msg);
+        for (const auto& ref : ps.refusals) report.notes.push_back("power stage refusal: " + ref);
+        if (!ps.zones.empty()) {
+            // Remove any auto-generated whole-board zone on a (net, layer) superseded by a zone family.
+            std::set<std::pair<int, int>> covered;
+            for (const auto& pz : ps.zones) {
+                if (!pz.layers.empty()) {
+                    for (int li : pz.layers) covered.insert({pz.net, li});
+                } else {
+                    covered.insert({pz.net, pz.layer});
+                }
+            }
+            report.zones.erase(
+                std::remove_if(report.zones.begin(), report.zones.end(), [&](const PlannedPlaneZone& ez) {
+                    return ez.family_id.empty() && covered.count({ez.net, ez.layer}) > 0;
+                }),
+                report.zones.end());
+            for (auto& pz : ps.zones) report.zones.push_back(std::move(pz));
+            for (auto& cl : ps.transfer_clusters) report.transfer_clusters.push_back(std::move(cl));
+            report.resolved_zone_families = std::move(ps.families);
+        }
+    }
+
     return report;
 }
 
 KiCadZone planned_zone_to_kicad(const PlannedPlaneZone& pz, std::size_t index) {
     KiCadZone z;
-    z.name = "hyperroute_" + std::string(plane_topology_name(pz.topology)) + "_" + pz.net_name;
+    z.name = pz.zone_name.empty()
+                 ? ("hyperroute_" + std::string(plane_topology_name(pz.topology)) + "_" + pz.net_name)
+                 : pz.zone_name;
     z.net_name = pz.net_name;
-    z.layers = {pz.layer_name};
-    z.uuid = deterministic_zone_uuid(pz.net_name, pz.layer_name, index);
+    if (pz.layer_names.size() > 1) {
+        z.layers = pz.layer_names;
+        std::string joined;
+        for (std::size_t li = 0; li < pz.layer_names.size(); ++li) {
+            if (li > 0) joined.push_back(',');
+            joined += pz.layer_names[li];
+        }
+        z.uuid = deterministic_zone_uuid(pz.net_name, joined, index);
+    } else {
+        z.layers = {pz.layer_name};
+        z.uuid = deterministic_zone_uuid(pz.net_name, pz.layer_name, index);
+    }
     z.is_keepout = false;
     z.priority = pz.priority;
     z.clearance_um = pz.clearance_um;
@@ -2403,6 +2441,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
     std::map<int, std::vector<std::size_t>> zones_by_net;
     for (std::size_t zi = 0; zi < report.zones.size(); ++zi) {
         const auto& pz = report.zones[zi];
+        if (!pz.family_id.empty()) continue;
         if (pz.net < 0 || static_cast<std::size_t>(pz.net) >= board.nets.size()) continue;
         if (pz.layer < 0 || pz.layer >= nl || pz.outline_dsn.size() < 3) continue;
         zones_by_net[pz.net].push_back(zi);

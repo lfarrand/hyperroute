@@ -794,6 +794,248 @@ void validate_pin_constraints(const RoutingPlan& plan, std::vector<PlanValidatio
     }
 }
 
+void parse_zone_families(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    using Kind = JsonValue::Kind;
+    if (array.kind != Kind::Array) {
+        push_err(errors, "zone_families", "expected an array", &array);
+        return;
+    }
+    for (const auto& fobj : array.arr_val) {
+        const auto fpath = index_path("zone_families", plan.zone_families.size());
+        auto& fam = plan.zone_families.emplace_back();
+        if (fobj.kind != Kind::Object) {
+            push_err(errors, fpath, "expected a zone family object", &fobj);
+            continue;
+        }
+        for (std::size_t fi = 0; fi < fobj.obj_keys.size(); ++fi) {
+            const auto& fk = fobj.obj_keys[fi];
+            const auto& fv = fobj.obj_vals[fi];
+            const auto fkp = join_path(fpath, fk);
+            if (fk == "id") {
+                read_string(fv, fkp, fam.id, errors);
+            } else if (fk == "emit_multilayer") {
+                read_bool(fv, fkp, fam.emit_multilayer, errors);
+            } else if (fk == "default_min_neck_um") {
+                read_double(fv, fkp, fam.default_min_neck_um, errors);
+            } else if (fk == "members") {
+                if (fv.kind != Kind::Array) {
+                    push_err(errors, fkp, "expected an array of zone family members", &fv);
+                    continue;
+                }
+                for (const auto& mobj : fv.arr_val) {
+                    const auto mpath = index_path(fkp, fam.members.size());
+                    auto& mem = fam.members.emplace_back();
+                    if (mobj.kind != Kind::Object) {
+                        push_err(errors, mpath, "expected a zone family member object", &mobj);
+                        continue;
+                    }
+                    for (std::size_t mi = 0; mi < mobj.obj_keys.size(); ++mi) {
+                        const auto& mk = mobj.obj_keys[mi];
+                        const auto& mv = mobj.obj_vals[mi];
+                        const auto mkp = join_path(mpath, mk);
+                        if (mk == "name") {
+                            read_string(mv, mkp, mem.name, errors);
+                        } else if (mk == "net") {
+                            read_string(mv, mkp, mem.net, errors);
+                        } else if (mk == "role") {
+                            std::string role_s;
+                            if (read_string(mv, mkp, role_s, errors)) {
+                                if (auto parsed_role = parse_power_stage_role(role_s)) {
+                                    mem.role = *parsed_role;
+                                } else {
+                                    push_err(errors, mkp, "unknown power-stage role '" + role_s + "'", &mv);
+                                }
+                            }
+                        } else if (mk == "layers") {
+                            read_string_array(mv, mkp, mem.layers, errors);
+                        } else if (mk == "required_pads") {
+                            read_string_array(mv, mkp, mem.required_pads, errors);
+                        } else if (mk == "connect_pads") {
+                            read_string(mv, mkp, mem.connect_pads_mode, errors);
+                        } else if (mk == "priority") {
+                            read_int(mv, mkp, mem.priority, errors);
+                        } else if (mk == "clearance_um") {
+                            read_double(mv, mkp, mem.clearance_um, errors);
+                        } else if (mk == "min_thickness_um") {
+                            read_double(mv, mkp, mem.min_thickness_um, errors);
+                        } else if (mk == "min_neck_um") {
+                            read_double(mv, mkp, mem.min_neck_um, errors);
+                        } else if (mk == "pad_margin_um") {
+                            read_double(mv, mkp, mem.pad_margin_um, errors);
+                        } else if (mk == "whole_board") {
+                            read_bool(mv, mkp, mem.whole_board, errors);
+                        } else if (mk == "max_load_vias") {
+                            int v_lim = 0;
+                            if (read_int(mv, mkp, v_lim, errors)) mem.max_load_vias = v_lim;
+                        } else if (mk == "parallel_transfer") {
+                            if (mv.kind != Kind::Object) {
+                                push_err(errors, mkp, "expected a parallel_transfer object", &mv);
+                                continue;
+                            }
+                            ParallelTransferSpec pt;
+                            for (std::size_t pi = 0; pi < mv.obj_keys.size(); ++pi) {
+                                const auto& pk = mv.obj_keys[pi];
+                                const auto& pv = mv.obj_vals[pi];
+                                const auto pkp = join_path(mkp, pk);
+                                if (pk == "target_zone_name") read_string(pv, pkp, pt.target_zone_name, errors);
+                                else if (pk == "target_layers") read_string_array(pv, pkp, pt.target_layers, errors);
+                                else if (pk == "anchor_pad") read_string(pv, pkp, pt.anchor_pad, errors);
+                                else if (pk == "declared_current_a") read_double(pv, pkp, pt.declared_current_a, errors);
+                                else if (pk == "temp_rise_c") read_double(pv, pkp, pt.temp_rise_c, errors);
+                                else if (pk == "via_diameter_um") read_double(pv, pkp, pt.via_diameter_um, errors);
+                                else if (pk == "via_drill_um") read_double(pv, pkp, pt.via_drill_um, errors);
+                                else if (pk == "via_plating_um") read_double(pv, pkp, pt.via_plating_um, errors);
+                                else if (pk == "via_pitch_um") read_double(pv, pkp, pt.via_pitch_um, errors);
+                                else if (pk == "min_vias") read_int(pv, pkp, pt.min_vias, errors);
+                                else if (pk == "parallel_sharing_factor") read_double(pv, pkp, pt.parallel_sharing_factor, errors);
+                                else push_err(errors, pkp, "unknown parallel_transfer field '" + pk + "'", &pv);
+                            }
+                            mem.parallel_transfer = std::move(pt);
+                        } else {
+                            push_err(errors, mkp, "unknown zone family member field '" + mk + "'", &mv);
+                        }
+                    }
+                }
+            } else {
+                push_err(errors, fkp, "unknown zone family field '" + fk + "'", &fv);
+            }
+        }
+    }
+}
+
+void check_non_empty_strings(const std::vector<std::string>& items, const std::string& path,
+                             std::vector<PlanValidationError>& errors);
+
+void validate_zone_families(const RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    std::set<std::string> seen_fam_ids;
+    for (std::size_t fi = 0; fi < plan.zone_families.size(); ++fi) {
+        const auto& fam = plan.zone_families[fi];
+        const auto fpath = index_path("zone_families", fi);
+        if (fam.id.empty()) {
+            push_err(errors, join_path(fpath, "id"), "zone family id must be non-empty");
+        } else if (!seen_fam_ids.insert(fam.id).second) {
+            push_err(errors, join_path(fpath, "id"), "duplicate zone family id '" + fam.id + "'");
+        }
+        if (!std::isfinite(fam.default_min_neck_um) || fam.default_min_neck_um <= 0.0) {
+            push_err(errors, join_path(fpath, "default_min_neck_um"), "default_min_neck_um must be positive");
+        }
+        if (fam.members.empty()) {
+            push_err(errors, join_path(fpath, "members"), "zone family must contain at least one member");
+            continue;
+        }
+        std::set<std::string> seen_mem_names;
+        for (std::size_t mi = 0; mi < fam.members.size(); ++mi) {
+            const auto& mem = fam.members[mi];
+            const auto mpath = index_path(join_path(fpath, "members"), mi);
+            if (mem.name.empty()) {
+                push_err(errors, join_path(mpath, "name"), "member name must be non-empty");
+            } else if (!seen_mem_names.insert(mem.name).second) {
+                push_err(errors, join_path(mpath, "name"), "duplicate member name '" + mem.name + "'");
+            }
+            if (mem.net.empty()) {
+                push_err(errors, join_path(mpath, "net"), "member net must be non-empty");
+            }
+            if (mem.layers.empty()) {
+                push_err(errors, join_path(mpath, "layers"), "member layers must be non-empty");
+            } else {
+                check_non_empty_strings(mem.layers, join_path(mpath, "layers"), errors);
+            }
+            check_non_empty_strings(mem.required_pads, join_path(mpath, "required_pads"), errors);
+            if (mem.connect_pads_mode != "yes" && mem.connect_pads_mode != "thermal" &&
+                mem.connect_pads_mode != "thru_hole_only") {
+                push_err(errors, join_path(mpath, "connect_pads"),
+                         "connect_pads must be 'yes', 'thermal', or 'thru_hole_only'");
+            }
+            if (mem.priority < 0 || mem.priority > 100) {
+                push_err(errors, join_path(mpath, "priority"), "priority must be within [0, 100]");
+            }
+            if (!std::isfinite(mem.clearance_um) || mem.clearance_um < 0.0) {
+                push_err(errors, join_path(mpath, "clearance_um"), "clearance_um must be finite and non-negative");
+            }
+            if (!std::isfinite(mem.min_thickness_um) || mem.min_thickness_um <= 0.0) {
+                push_err(errors, join_path(mpath, "min_thickness_um"), "min_thickness_um must be positive");
+            }
+            if (!std::isfinite(mem.min_neck_um) || mem.min_neck_um < 0.0) {
+                push_err(errors, join_path(mpath, "min_neck_um"), "min_neck_um must be finite and non-negative");
+            }
+            if (!std::isfinite(mem.pad_margin_um) || mem.pad_margin_um < 0.0) {
+                push_err(errors, join_path(mpath, "pad_margin_um"), "pad_margin_um must be finite and non-negative");
+            }
+            if (mem.max_load_vias && *mem.max_load_vias < 0) {
+                push_err(errors, join_path(mpath, "max_load_vias"), "max_load_vias must be non-negative");
+            }
+            if (mem.parallel_transfer) {
+                const auto& pt = *mem.parallel_transfer;
+                const auto ppath = join_path(mpath, "parallel_transfer");
+                if (pt.target_zone_name.empty()) {
+                    push_err(errors, join_path(ppath, "target_zone_name"), "target_zone_name must be non-empty");
+                }
+                if (pt.target_layers.empty()) {
+                    push_err(errors, join_path(ppath, "target_layers"), "target_layers must be non-empty");
+                } else {
+                    check_non_empty_strings(pt.target_layers, join_path(ppath, "target_layers"), errors);
+                }
+                if (pt.anchor_pad.empty()) {
+                    push_err(errors, join_path(ppath, "anchor_pad"), "anchor_pad must be non-empty");
+                }
+                if (!std::isfinite(pt.declared_current_a) || pt.declared_current_a < 0.0) {
+                    push_err(errors, join_path(ppath, "declared_current_a"), "declared_current_a must be >= 0");
+                }
+                if (!std::isfinite(pt.temp_rise_c) || pt.temp_rise_c <= 0.0) {
+                    push_err(errors, join_path(ppath, "temp_rise_c"), "temp_rise_c must be > 0");
+                }
+                if (!std::isfinite(pt.via_diameter_um) || pt.via_diameter_um <= 0.0 ||
+                    !std::isfinite(pt.via_drill_um) || pt.via_drill_um <= 0.0 ||
+                    pt.via_drill_um >= pt.via_diameter_um) {
+                    push_err(errors, join_path(ppath, "via_drill_um"), "require 0 < via_drill_um < via_diameter_um");
+                }
+                if (!std::isfinite(pt.via_plating_um) || pt.via_plating_um <= 0.0) {
+                    push_err(errors, join_path(ppath, "via_plating_um"), "via_plating_um must be > 0");
+                }
+                if (!std::isfinite(pt.via_pitch_um) || pt.via_pitch_um <= 0.0) {
+                    push_err(errors, join_path(ppath, "via_pitch_um"), "via_pitch_um must be > 0");
+                }
+                if (pt.min_vias < 0) {
+                    push_err(errors, join_path(ppath, "min_vias"), "min_vias must be >= 0");
+                }
+                if (!std::isfinite(pt.parallel_sharing_factor) ||
+                    pt.parallel_sharing_factor <= 0.0 || pt.parallel_sharing_factor > 1.0) {
+                    push_err(errors, join_path(ppath, "parallel_sharing_factor"),
+                             "parallel_sharing_factor must be in (0, 1]");
+                }
+            }
+        }
+        auto rank_of = [](PowerStageRole r) -> int {
+            if (r == PowerStageRole::SwitchNode) return 3;
+            if (r == PowerStageRole::InputBus || r == PowerStageRole::OutputBus) return 2;
+            if (r == PowerStageRole::GroundPlane) return 1;
+            return 0;
+        };
+        for (std::size_t a = 0; a < fam.members.size(); ++a) {
+            for (std::size_t b = a + 1; b < fam.members.size(); ++b) {
+                const int ra = rank_of(fam.members[a].role);
+                const int rb = rank_of(fam.members[b].role);
+                if (ra == 0 || rb == 0 || ra == rb) continue;
+                bool shared = false;
+                for (const auto& la : fam.members[a].layers) {
+                    if (std::find(fam.members[b].layers.begin(), fam.members[b].layers.end(), la) !=
+                        fam.members[b].layers.end()) {
+                        shared = true;
+                        break;
+                    }
+                }
+                if (!shared) continue;
+                const bool bad = (ra > rb) ? (fam.members[a].priority <= fam.members[b].priority)
+                                           : (fam.members[b].priority <= fam.members[a].priority);
+                if (bad) {
+                    push_err(errors, join_path(fpath, "members"),
+                             "member priorities must satisfy switch_node > input_bus/output_bus > ground_plane on shared layers");
+                }
+            }
+        }
+    }
+}
+
 void parse_auto_planes_params(const JsonValue& obj, const std::string& path, AutoPlanesStageParams& out,
                               std::vector<PlanValidationError>& errors) {
     for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
@@ -810,6 +1052,8 @@ void parse_auto_planes_params(const JsonValue& obj, const std::string& path, Aut
             read_bool(v, kp, out.allow_split_planes, errors);
         } else if (k == "auto_detect") {
             read_bool(v, kp, out.auto_detect, errors);
+        } else if (k == "power_stage_pours") {
+            read_bool(v, kp, out.power_stage_pours, errors);
         } else {
             push_err(errors, kp, "unknown auto_planes parameter '" + k + "'", &v);
         }
@@ -2000,6 +2244,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             ctx.options.plane_solid_nets = p.solid_nets;
             ctx.options.allow_split_planes = p.allow_split_planes;
             ctx.options.auto_planes = p.auto_detect && p.plane_specs.empty();
+            ctx.options.power_stage_pours = ctx.options.power_stage_pours || p.power_stage_pours;
             PowerPlanePlanReport plan_report = plan_power_planes(ctx.board, ctx.options);
             std::ostringstream note;
             note << "planned " << plan_report.zones.size() << " power plane zone(s)";
@@ -2402,6 +2647,7 @@ void write_metrics_json(std::ostringstream& os, const StageMetrics& m, int depth
 std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) {
     std::vector<PlanValidationError> errors;
     validate_pin_constraints(plan, errors);
+    validate_zone_families(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
                  "unsupported schema_version " + std::to_string(plan.schema_version) +
@@ -3168,6 +3414,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
                 res.plan.fab_tier = parse_fab_tier(tier);
         } else if (k == "pin_constraints") {
             parse_pin_constraints(v, res.plan, res.errors);
+        } else if (k == "zone_families") {
+            parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
             read_trimmed_non_empty_array(v, k, res.plan.no_neckdown_classes, res.errors);
         } else if (k == "fail_fast") {
@@ -3328,6 +3576,64 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         write_string_array(os, plan.no_neckdown_classes);
         os << ",\n";
     }
+    if (!plan.zone_families.empty()) {
+        os << "  \"zone_families\": [\n";
+        for (std::size_t fi = 0; fi < plan.zone_families.size(); ++fi) {
+            const auto& fam = plan.zone_families[fi];
+            os << "    {\n";
+            os << "      \"id\": " << json_escape(fam.id) << ",\n";
+            os << "      \"emit_multilayer\": " << (fam.emit_multilayer ? "true" : "false") << ",\n";
+            os << "      \"default_min_neck_um\": " << json_double(fam.default_min_neck_um) << ",\n";
+            os << "      \"members\": [\n";
+            for (std::size_t mi = 0; mi < fam.members.size(); ++mi) {
+                const auto& m = fam.members[mi];
+                os << "        {\n";
+                os << "          \"name\": " << json_escape(m.name) << ",\n";
+                os << "          \"net\": " << json_escape(m.net) << ",\n";
+                os << "          \"role\": " << json_escape(power_stage_role_name(m.role)) << ",\n";
+                os << "          \"layers\": ";
+                write_string_array(os, m.layers);
+                os << ",\n";
+                if (!m.required_pads.empty()) {
+                    os << "          \"required_pads\": ";
+                    write_string_array(os, m.required_pads);
+                    os << ",\n";
+                }
+                os << "          \"connect_pads\": " << json_escape(m.connect_pads_mode) << ",\n";
+                os << "          \"priority\": " << m.priority << ",\n";
+                os << "          \"clearance_um\": " << json_double(m.clearance_um) << ",\n";
+                os << "          \"min_thickness_um\": " << json_double(m.min_thickness_um) << ",\n";
+                os << "          \"min_neck_um\": " << json_double(m.min_neck_um) << ",\n";
+                os << "          \"pad_margin_um\": " << json_double(m.pad_margin_um) << ",\n";
+                if (m.max_load_vias) {
+                    os << "          \"max_load_vias\": " << *m.max_load_vias << ",\n";
+                }
+                if (m.parallel_transfer) {
+                    const auto& pt = *m.parallel_transfer;
+                    os << "          \"parallel_transfer\": {\n";
+                    os << "            \"target_zone_name\": " << json_escape(pt.target_zone_name) << ",\n";
+                    os << "            \"target_layers\": ";
+                    write_string_array(os, pt.target_layers);
+                    os << ",\n";
+                    os << "            \"anchor_pad\": " << json_escape(pt.anchor_pad) << ",\n";
+                    os << "            \"declared_current_a\": " << json_double(pt.declared_current_a) << ",\n";
+                    os << "            \"temp_rise_c\": " << json_double(pt.temp_rise_c) << ",\n";
+                    os << "            \"via_diameter_um\": " << json_double(pt.via_diameter_um) << ",\n";
+                    os << "            \"via_drill_um\": " << json_double(pt.via_drill_um) << ",\n";
+                    os << "            \"via_plating_um\": " << json_double(pt.via_plating_um) << ",\n";
+                    os << "            \"via_pitch_um\": " << json_double(pt.via_pitch_um) << ",\n";
+                    os << "            \"min_vias\": " << pt.min_vias << ",\n";
+                    os << "            \"parallel_sharing_factor\": " << json_double(pt.parallel_sharing_factor) << "\n";
+                    os << "          },\n";
+                }
+                os << "          \"whole_board\": " << (m.whole_board ? "true" : "false") << "\n";
+                os << "        }" << (mi + 1 < fam.members.size() ? ",\n" : "\n");
+            }
+            os << "      ]\n";
+            os << "    }" << (fi + 1 < plan.zone_families.size() ? ",\n" : "\n");
+        }
+        os << "  ],\n";
+    }
     os << "  \"stages\": [";
     if (!plan.stages.empty()) os << "\n";
     for (std::size_t i = 0; i < plan.stages.size(); ++i) {
@@ -3350,7 +3656,12 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 write_string_array(os, p.solid_nets);
                 os << ",\n";
                 os << "        \"allow_split_planes\": " << (p.allow_split_planes ? "true" : "false") << ",\n";
-                os << "        \"auto_detect\": " << (p.auto_detect ? "true" : "false") << "\n";
+                if (p.power_stage_pours) {
+                    os << "        \"auto_detect\": " << (p.auto_detect ? "true" : "false") << ",\n";
+                    os << "        \"power_stage_pours\": true\n";
+                } else {
+                    os << "        \"auto_detect\": " << (p.auto_detect ? "true" : "false") << "\n";
+                }
                 break;
             }
             case PlanStageKind::Escape: {
@@ -3463,6 +3774,8 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     if (!plan.pin_constraints.empty())
         throw std::invalid_argument("the plugin plan cannot represent pin_constraints");
+    if (!plan.zone_families.empty())
+        throw std::invalid_argument("the plugin plan cannot represent zone_families");
     AutoPlanesStageParams ap;
     ap.auto_detect = false;
     bool planes_enabled = false;
@@ -3865,6 +4178,9 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             policy.fab_tier = *plan.fab_tier;
             policy.max_step = EscalationStep::FabFloorStepDown;
         }
+    }
+    for (const auto& fam : plan.zone_families) {
+        active_options.zone_families.push_back(fam);
     }
     for (const auto& pattern : plan.no_neckdown_classes) {
         auto& classes = active_options.no_neckdown_classes;
