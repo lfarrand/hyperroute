@@ -202,4 +202,6 @@ if(Python3_Interpreter_FOUND)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 183: historical KRT connection losses traced by physical pad.
+  add_test(NAME python_item183_krt_losses COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item183_krt_losses.py)
 endif()

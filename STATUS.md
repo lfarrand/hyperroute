@@ -1,10 +1,16 @@
 # HyperRoute: status
 
-**2026-12-20, after [#314](https://github.com/lfarrand/hyperroute/pull/314) (`60414292`).**
-The [plan](docs/PLAN.md#4-the-items) has **91 completed items out of 183**.
-Of the remaining 92, 11 are in progress, 80 are open and item 5 is blocked.
+**2026-12-20, after item 183 against `e59f0390`.**
+The [plan](docs/PLAN.md#4-the-items) has **92 completed items out of 183**.
+Of the remaining 91, 11 are in progress, 79 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**20 December 2026.** [Item 183](bench/sweeps/2026-12-20_item183-krt-pad-losses/README.md)
+traced 50 historical KRT loss records from `#100`, `#104` and `#98` against item 127 by physical
+pad: 29 recovered, 19 stay open (17 distinct physical pads) and 2 are unmatchable. All clearance,
+mask and pad-membership rules remain in force, and `src/dsn_reader.cpp` now deduplicates repeated
+pad tokens per physical pad while keeping distinct shared-number pads separate.
 
 **19 December 2026.** The [IPC-D-356 check](bench/sweeps/2026-12-19_item107-ipcd356/README.md)
 verified 13,041 native pad centres on 29 boards. The largest upper bound was
@@ -424,8 +430,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 92 items remain
-(`11` in progress, `80` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 91 items remain
+(`11` in progress, `79` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -436,7 +442,7 @@ The plan's section 4 gives the reasons and dependencies. 92 items remain
 7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; sixteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other nine wait for nothing).
 9. Wave 9 (Phase W plus fabrication verification) covers **163**, **164**, **165**, **166**, **167**, **147**, **168**, **169**, **170** and **171**. Start 163, 164 and 171 independently. The three readers follow 164. Item 147 still needs 167. Item 168 needs 163 and all three readers, 169 follows 152 and 153, and 170 follows 158 and 159.
-10. Wave 10 (Phase X) covers **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174. Item 183 can use the item 127 ledger.
+10. Wave 10 (Phase X) covers **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181** and **182**. Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
 KiCad counts 2,805 of 2,835 connections in `pc/0034`. Five of the eight demos are complete.
@@ -471,13 +477,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **98.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds an optional cost for inner layers with at least 80% pour cover. All 29 standard sessions match the reference. The separate tests with pours found a new open on `/X_IRQ` and different power net counts. The [records](bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md) are filed. The [replay](bench/sweeps/2026-12-19_item98-refill/README.md) accounts for the power groups. Check a local track adjustment at U24-11.
   - **105 (Copperhead microboards).** All three routing cases passed. The [verifier results](bench/sweeps/2026-12-17_item105-copperhead/README.md) show which checks still differ.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (80 plan items, `20, 92, 93, 95, 102–104, 106, 108–113, 115–126, 128–171, 174–183`)**
+- **Open (79 plan items, `20, 92, 93, 95, 102–104, 106, 108–113, 115–126, 128–171, 174–182`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 93, 95`), Copperhead features (`102–104, 106, 108–113, 115`) and `kicad-pcb-workflow` features (`116–126`).
   - **Phase U (`128–149`) and decision 42 (`162`).** Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase V (`150–161`).** FYTA suggested eight thermal items. Sculta suggested four items on fabrication checks, diagnostics and repository hygiene.
   - **Phase W (`163–171`).** Footprint dissipation and the common board model can start now. The three readers share their acceptance fixtures. The remaining tasks cover headless cross-format routing, rated sinks and chassis contacts, locating fabrication defects and replaying preview actions.
-  - **Phase X (`174–183`).** Check native routing stages. Check the placement and current models against independent references. Limit the memory that the profiler uses. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
+  - **Phase X (`174–182`).** Check native routing stages. Check the placement and current models against independent references. Limit the memory that the profiler uses. Test the sequential stop rule at scale. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
 - **Blocked (1 plan item, `5`).** `W4` awaits Lee's remaining private boards, corpus permission and independently known currents.
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.
