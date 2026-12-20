@@ -3013,4 +3013,28 @@ TEST_CASE("cli: --place-only supports uniform and inferred weights and determini
     const auto r_bad = cli({"--pcb-in", input, "--place", "missing", "--place-only", "--floorplan", bad_fp});
     CHECK(r_bad.code == kExitError);
     CHECK_THAT(r_bad.err, ContainsSubstring("placement:"));
+
+    // Board without Edge.Cuts fails classification cleanly.
+    const std::string no_edge = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal))
+        (footprint "Cap" (layer "F.Cu") (at 60 15) (property "Reference" "C1")
+          (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))))";
+    CHECK(cli({"--pcb-in", d.file("no_edge.kicad_pcb", no_edge), "--place", "missing", "--place-only"}).code == kExitError);
+
+    // Overfull board leaves part unplaced and returns kExitDrcFailed.
+    const std::string tiny = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (39 "F.CrtYd" user) (44 "Edge.Cuts" user))
+        (gr_rect (start 0 0) (end 4 4) (stroke (width 0.1)) (layer "Edge.Cuts"))
+        (footprint "Huge" (layer "F.Cu") (at 30 10) (property "Reference" "U1")
+          (fp_rect (start -10 -10) (end 10 10) (layer "F.CrtYd"))
+          (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))))";
+    CHECK(cli({"--pcb-in", d.file("tiny.kicad_pcb", tiny), "--place", "missing", "--place-only"}).code == kExitDrcFailed);
+
+    // Unwritable output paths report output.write cleanly.
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-only",
+               "--pcb-out", d.at("absent/out.kicad_pcb")}).code == kExitError);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-only",
+               "--place-report", d.at("absent/rep.json")}).code == kExitError);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-only",
+               "--report", d.at("absent/rep2.json")}).code == kExitError);
 }
