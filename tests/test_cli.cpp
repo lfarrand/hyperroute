@@ -2941,3 +2941,76 @@ TEST_CASE("cli: report operating watts and refuse a conflicting alias", "[operat
     CHECK(failed.code == kExitError);
     CHECK_THAT(failed.err, ContainsSubstring("R1: conflicting PowerDissipation '500 mW' and FYTA_POWER '0.4'"));
 }
+
+TEST_CASE("cli: --place-only supports uniform and inferred weights and deterministic seeds", "[cli][item178]") {
+    TempDir d;
+    const std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user) (39 "F.CrtYd" user))
+        (net 0 "")
+        (net 1 "SW")
+        (net 2 "GND")
+        (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1)) (layer "Edge.Cuts"))
+        (footprint "Inductor" (locked yes) (layer "F.Cu") (at 10 15)
+          (property "Reference" "L1") (property "Value" "4.7uH")
+          (fp_rect (start -2 -2) (end 2 2) (layer "F.CrtYd"))
+          (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (net 1 "SW"))
+          (pad "2" smd rect (at 1 0) (size 1 1) (layers "F.Cu") (net 2 "GND")))
+        (footprint "Cap" (layer "F.Cu") (at 60 15)
+          (property "Reference" "C1") (property "Value" "10uF")
+          (fp_rect (start -1.5 -1.0) (end 1.5 1.0) (layer "F.CrtYd"))
+          (pad "1" smd rect (at -0.8 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SW"))
+          (pad "2" smd rect (at 0.8 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "GND")))))";
+    const auto input = d.file("place.kicad_pcb", pcb);
+    const auto out_u1 = d.at("u1.kicad_pcb");
+    const auto rep_u1 = d.at("u1.json");
+    const auto out_u2 = d.at("u2.kicad_pcb");
+    const auto rep_u2 = d.at("u2.json");
+    const auto out_inf = d.at("inf.kicad_pcb");
+    const auto rep_inf = d.at("inf.json");
+
+    // Validation errors.
+    CHECK(cli({"--pcb-in", input, "--place-only"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-weights"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-weights", "bogus"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-seed", "0"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-seed", "1.5"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-only", "--place-weights", "uniform",
+               "--floorplan-svg", d.at("bad.svg")}).code == kExitUsage);
+
+    // Uniform weights, seed 2: repeatable byte-for-byte.
+    const auto r_u1 = cli({"--pcb-in", input, "--place", "missing", "--place-only",
+                           "--place-weights", "uniform", "--place-seed", "2",
+                           "--pcb-out", out_u1, "--place-report", rep_u1});
+    INFO(r_u1.err);
+    REQUIRE(r_u1.code == kExitOk);
+    CHECK_THAT(r_u1.out, ContainsSubstring("weights=uniform"));
+    CHECK_THAT(r_u1.out, ContainsSubstring("seed=2"));
+
+    const auto r_u2 = cli({"--pcb-in", input, "--place", "missing", "--place-only",
+                           "--place-weights", "uniform", "--place-seed", "2",
+                           "--pcb-out", out_u2, "--report", rep_u2});
+    REQUIRE(r_u2.code == kExitOk);
+    CHECK(read_file(out_u1) == read_file(out_u2));
+    CHECK(read_file(rep_u1) == read_file(rep_u2));
+    CHECK_THAT(read_file(rep_u1), ContainsSubstring("\"seed\": 2"));
+    CHECK_THAT(read_file(rep_u1), ContainsSubstring("\"final_objective\":"));
+
+    // Inferred weights, full placement, with floorplan SVG.
+    const auto svg_inf = d.at("inf.svg");
+    const auto r_inf = cli({"--pcb-in", input, "--place", "all", "--place-only",
+                            "--place-weights", "inferred", "--place-seed", "1",
+                            "--floorplan-svg", svg_inf, "--pcb-out", out_inf, "--place-report", rep_inf});
+    INFO(r_inf.err);
+    REQUIRE(r_inf.code == kExitOk);
+    CHECK_THAT(r_inf.out, ContainsSubstring("weights=inferred"));
+    CHECK_FALSE(read_file(svg_inf).empty());
+
+    // Infeasible floorplan returns input.invalid error.
+    const auto bad_fp = d.file("bad_fp.json", R"({
+        "schema_version": 1,
+        "blocks": [{"name": "b1", "refs": ["L1"], "hard_fence_mm": {"x0": 25, "y0": 2, "x1": 35, "y1": 10}}]
+    })");
+    const auto r_bad = cli({"--pcb-in", input, "--place", "missing", "--place-only", "--floorplan", bad_fp});
+    CHECK(r_bad.code == kExitError);
+    CHECK_THAT(r_bad.err, ContainsSubstring("placement:"));
+}

@@ -1961,6 +1961,93 @@ FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOpti
     return {std::move(*data.regions), std::move(data.svg)};
 }
 
+PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
+    PlaceOnlyResult res;
+    const PlacementBoard initial_placement = extract_placement_board(pcb);
+    const PlacementClassification cls =
+        classify_placement_parts(initial_placement, options.placement_mode);
+
+    const KiCadDesignRules* rules_ptr = options.design_rules ? &(*options.design_rules) : nullptr;
+    const BoardRules br = rules_ptr ? extract_board_rules(*rules_ptr) : BoardRules{};
+
+    PlaceRouteLoopAssumptions assumptions;
+    auto data = prepare_placement(
+        pcb, initial_placement, options, assumptions,
+        options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off);
+    res.floorplan_svg = std::move(data.svg);
+
+    FloorplanSpec base_floorplan = options.floorplan;
+    if (data.regions) {
+        res.region_count = static_cast<int>(data.regions->regions.size());
+        res.region_other_parts = data.regions->other_parts;
+        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *data.regions);
+    }
+
+    PlacerBoard initial_placer_board = build_placer_board_from_placement(
+        initial_placement, pcb, rules_ptr, data.regions ? &(*data.regions) : nullptr);
+
+    PlacerOptions base_placer_opt = options.placer_options;
+    base_placer_opt.threads = options.threads;
+    if (options.placement_mode == PlacementMode::Missing) {
+        const std::set<std::string> movable_set(cls.movable_refs.begin(), cls.movable_refs.end());
+        for (auto& pp : initial_placer_board.parts) {
+            if (movable_set.find(pp.ref) == movable_set.end()) {
+                pp.locked = true;
+            }
+        }
+        base_placer_opt.mode = movable_set.empty() ? PlacerMode::Off : PlacerMode::All;
+    } else {
+        base_placer_opt.mode = to_placer_mode(options.placement_mode);
+    }
+
+    if (initial_placer_board.has_valid_outline()) {
+        const Box ob = initial_placer_board.outline_bbox();
+        const double min_dim = std::min(ob.x1 - ob.x0, ob.y1 - ob.y0);
+        const double desired_margin =
+            std::max(br.edge_clearance_um, options.router_options.edge_clearance_um) + 100.0;
+        if (min_dim > desired_margin * 4.0) {
+            base_placer_opt.outline_margin_um =
+                std::max(base_placer_opt.outline_margin_um, desired_margin);
+        }
+    }
+
+    if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
+        const FloorplanFeasibilityResult feas =
+            check_floorplan_feasibility(initial_placer_board, options.floorplan, base_placer_opt);
+        if (!feas.ok) {
+            res.invalid_input = true;
+            res.error = feas.diagnostics.empty() ? "floorplan feasibility check failed"
+                                                 : feas.diagnostics.front().detail;
+            return res;
+        }
+    }
+
+    res.placer = place_board(initial_placer_board, base_floorplan, base_placer_opt);
+    const std::vector<PlacementMove> moves =
+        extract_placement_moves(initial_placement, res.placer.board);
+    const PlacementWriteResult pwr = apply_placement_moves_to_pcb_text(pcb.raw_text, moves);
+    if (pwr.ok) {
+        res.placed_pcb_text = pwr.pcb_text;
+        const KiCadPcb placed_pcb = read_kicad_pcb(pwr.pcb_text);
+        res.kicad_legality = check_placement_legality(extract_placement_board(placed_pcb));
+    } else {
+        res.placed_pcb_text = pcb.raw_text;
+        res.error = pwr.errors.empty() ? "failed to apply placement moves" : pwr.errors.front();
+    }
+
+    res.ok = pwr.ok && res.placer.ok && res.placer.report.legality.ok && res.kicad_legality.legal;
+    if (!res.ok && res.error.empty()) {
+        if (!res.placer.report.error.empty()) {
+            res.error = res.placer.report.error;
+        } else if (!res.placer.report.legality.violations.empty()) {
+            res.error = res.placer.report.legality.violations.front().detail;
+        } else if (!res.kicad_legality.violations.empty()) {
+            res.error = res.kicad_legality.violations.front().detail;
+        }
+    }
+    return res;
+}
+
 PlaceRouteLoopResult run_place_route_verify_loop(
     const KiCadPcb& pcb,
     const PlaceRouteLoopOptions& options) {
