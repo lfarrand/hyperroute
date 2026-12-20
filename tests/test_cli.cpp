@@ -3008,7 +3008,7 @@ TEST_CASE("cli: --place-only supports uniform and inferred weights and determini
     // Infeasible floorplan returns input.invalid error.
     const auto bad_fp = d.file("bad_fp.json", R"({
         "schema_version": 1,
-        "blocks": [{"name": "b1", "refs": ["L1"], "hard_fence_mm": {"x0": 25, "y0": 2, "x1": 35, "y1": 10}}]
+        "blocks": [{"name": "b1", "refs": ["L1"], "hard_fence_um": {"x0": 25000, "y0": -10000, "x1": 35000, "y1": -2000}}]
     })");
     const auto r_bad = cli({"--pcb-in", input, "--place", "missing", "--place-only", "--floorplan", bad_fp});
     CHECK(r_bad.code == kExitError);
