@@ -286,3 +286,143 @@ TEST_CASE("Ordered routing keeps the fly-by, hub and tee across thread counts", 
         }
     }
 }
+
+TEST_CASE("Ordered routing enforces non-natural chain order, 4-load star and limit failures", "[pin_route]") {
+    SECTION("non-natural chain order") {
+        BoardSpec spec;
+        spec.w = 24000;
+        spec.h = 14000;
+        spec.comps = {{"SMD1", "S", 2000, 7000},  {"SMD1", "A", 6000, 4000},
+                      {"SMD1", "B", 10000, 10000}, {"SMD1", "C", 14000, 4000},
+                      {"SMD1", "D", 18000, 7000}};
+        spec.nets = {{"CLK", {"S-1", "A-1", "B-1", "C-1", "D-1"}}};
+        const auto board = read_dsn(make_dsn(spec));
+        RoutingPlan plan;
+        plan.stages.push_back({"route", PlanStageKind::Route, true, false, false, RouteStageParams{}});
+        plan.pin_constraints.push_back({"CLK", "", "chain", {"S", "B", "A", "C", "D"}, "", 0.5, {}});
+        std::string session;
+        for (int threads : {1, 4}) {
+            RoutingPlanRunnerOptions options;
+            options.threads_override = threads;
+            const auto report = RoutingPlanRunner(options).run(board, plan);
+            INFO(format_plan_report_json(report, false));
+            REQUIRE(report.ok);
+            CHECK(report.verdict == PlanVerdict::CompleteClean);
+            CHECK(report.final_metrics.drc_violations == 0);
+            CHECK(copper_connected(board, report.result, 0));
+            REQUIRE(report.pin_audits.size() == 1);
+            CHECK(report.pin_audits[0].violations.empty());
+            std::ostringstream os;
+            write_ses(os, board, report.result, "pins.ses", "pins.dsn");
+            if (threads == 1) session = os.str();
+            else CHECK(session == os.str());
+        }
+    }
+    SECTION("four-load star around central hub") {
+        BoardSpec spec;
+        spec.w = 24000;
+        spec.h = 14000;
+        spec.comps = {{"SMD1", "S", 12000, 7000}, {"SMD1", "A", 4000, 3000},
+                      {"SMD1", "B", 20000, 3000}, {"SMD1", "C", 4000, 11000},
+                      {"SMD1", "D", 20000, 11000}};
+        spec.nets = {{"CLK", {"S-1", "A-1", "B-1", "C-1", "D-1"}}};
+        const auto board = read_dsn(make_dsn(spec));
+        RoutingPlan plan;
+        plan.stages.push_back({"route", PlanStageKind::Route, true, false, false, RouteStageParams{}});
+        plan.pin_constraints.push_back({"CLK", "", "star", {}, "S", 15.0, {}});
+        std::string session;
+        for (int threads : {1, 4}) {
+            RoutingPlanRunnerOptions options;
+            options.threads_override = threads;
+            const auto report = RoutingPlanRunner(options).run(board, plan);
+            INFO(format_plan_report_json(report, false));
+            REQUIRE(report.ok);
+            CHECK(report.verdict == PlanVerdict::CompleteClean);
+            CHECK(report.final_metrics.drc_violations == 0);
+            CHECK(copper_connected(board, report.result, 0));
+            REQUIRE(report.pin_audits.size() == 1);
+            CHECK(report.pin_audits[0].violations.empty());
+            CHECK(report.pin_audits[0].stubs_mm.size() == 4);
+            std::ostringstream os;
+            write_ses(os, board, report.result, "pins.ses", "pins.dsn");
+            if (threads == 1) session = os.str();
+            else CHECK(session == os.str());
+        }
+    }
+    SECTION("live delay failure and stub failure prevent clean verdict") {
+        const auto board = bus_board(true);
+        auto plan = bus_plan();
+        plan.pin_constraints.front() = {"CLK", "", "tee", {"S", "A", "B"}, "", 1.0, {{"A", "B", 1, 2}}};
+        RoutingPlanRunnerOptions options;
+        options.threads_override = 1;
+        const auto report = RoutingPlanRunner(options).run(board, plan);
+        REQUIRE_FALSE(report.ok);
+        CHECK(report.verdict == PlanVerdict::Incomplete);
+        CHECK(report.final_metrics.drc_violations == 0);
+        CHECK(copper_connected(board, report.result, 0));
+        REQUIRE(report.pin_audits.size() == 1);
+        CHECK(report.pin_audits[0].violations.size() >= 2);
+    }
+}
+
+TEST_CASE("Pin audit checks final copper after stage rollback", "[pin_route]") {
+    const auto board = bus_board();
+    auto plan = bus_plan();
+    plan.pin_constraints.front().delays.front().min_ps = 30;
+    plan.stages.push_back({"second", PlanStageKind::CleanupHygiene, true, true, false, CleanupHygieneStageParams{}});
+
+    SECTION("rolled-back stage restores valid constrained copper") {
+        std::string session;
+        for (int threads : {1, 4}) {
+            RoutingPlanRunnerOptions options;
+            options.threads_override = threads;
+            RoutingPlanRunner runner(options);
+            runner.set_stage_id_handler("second", [](const PlanStage&, PlanStageContext& ctx) {
+                ctx.result.nets.at(0).wires.clear();
+                ctx.result.nets.at(0).vias.clear();
+                PlanStageOutcome out;
+                out.ok = false;
+                out.error = "simulated cleanup failure";
+                return out;
+            });
+            const auto report = runner.run(board, plan);
+            INFO(format_plan_report_json(report, false));
+            REQUIRE(report.ok);
+            CHECK(report.verdict == PlanVerdict::CompleteEscalated);
+            CHECK(report.stages_rolled_back == 1);
+            CHECK(report.final_metrics.drc_violations == 0);
+            CHECK(copper_connected(board, report.result, 0));
+            REQUIRE(report.pin_audits.size() == 1);
+            CHECK(report.pin_audits[0].violations.empty());
+            std::ostringstream os;
+            write_ses(os, board, report.result, "pins.ses", "pins.dsn");
+            if (threads == 1) session = os.str();
+            else CHECK(session == os.str());
+        }
+    }
+    SECTION("unrolled-back stage that breaks order fails the final audit") {
+        plan.stages.back().rollback_on_regression = false;
+        RoutingPlanRunnerOptions options;
+        options.threads_override = 1;
+        RoutingPlanRunner runner(options);
+        runner.set_stage_id_handler("second", [](const PlanStage&, PlanStageContext& ctx) {
+            // Reconnect in wrong order S -> B -> A -> C -> D (still connected, 0 DRC, wrong order).
+            NetRoute bad;
+            bad.wires = {{0, 250, {{2000, 5000}, {2000, 7000}, {10000, 7000}, {10000, 5000}}},
+                         {0, 250, {{10000, 5000}, {6000, 5000}}},
+                         {0, 250, {{6000, 5000}, {6000, 3000}, {14000, 3000}, {14000, 5000}}},
+                         {0, 250, {{14000, 5000}, {18000, 5000}}}};
+            ctx.result.nets.at(0) = bad;
+            return PlanStageOutcome{};
+        });
+        const auto report = runner.run(board, plan);
+        INFO(format_plan_report_json(report, false));
+        REQUIRE_FALSE(report.ok);
+        CHECK(report.verdict == PlanVerdict::Incomplete);
+        CHECK(report.stages_rolled_back == 0);
+        CHECK(report.final_metrics.drc_violations == 0);
+        CHECK(copper_connected(board, report.result, 0));
+        REQUIRE(report.pin_audits.size() == 1);
+        CHECK_FALSE(report.pin_audits[0].violations.empty());
+    }
+}

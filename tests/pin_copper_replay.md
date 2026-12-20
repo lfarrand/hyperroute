@@ -59,7 +59,7 @@ module both report 10.0.9.
 $k = "C:/Program Files/KiCad/10.0"
 $build = "D:/hr-build-pin-audit"
 & "$k/bin/kicad-cli.exe" version
-& "$k/bin/python.exe" -c "import pcbnew; print(pcbnew.GetBuildVersion())"
+& "$k/bin/python.exe" -c "import pcbnew; print(pcbnew.Version())"
 cmake -S . -B $build -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS_DEBUG=-O0 -DKR_BUILD_TESTS=OFF
 cmake --build $build --target kr_core --parallel 2
 g++ -std=c++20 -ffp-contract=off -Iinclude -Isrc "-I$build/generated" tests/pin_copper_audit.cpp "$build/libkr_core.a" -lws2_32 -o "$build/pin_copper_audit.exe"

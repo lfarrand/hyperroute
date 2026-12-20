@@ -185,7 +185,7 @@ def main():
     parser.add_argument("demos", type=Path)
     parser.add_argument("driver", type=Path)
     args = parser.parse_args()
-    check(k.GetBuildVersion() == "10.0.9", k.GetBuildVersion())
+    check(k.Version() == "10.0.9", k.Version())
     with tempfile.TemporaryDirectory() as tmp:
         for name, net, kind, sequence, limit, vias in CASES:
             path = args.demos / (name + ".kicad_pcb")
