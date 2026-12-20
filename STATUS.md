@@ -1,10 +1,16 @@
 # HyperRoute: status
 
-**2026-12-20, after [#298](https://github.com/lfarrand/hyperroute/pull/298) (`98494f77`), item 164.**
-The [plan](docs/PLAN.md#4-the-items) has **94 completed items out of 198**.
-Of the remaining 104, 10 are in progress, 93 are open and item 5 is blocked.
+**2026-12-20, after [#349](https://github.com/lfarrand/hyperroute/pull/349) (`c8f9b877`), item 167.**
+The [plan](docs/PLAN.md#4-the-items) has **95 completed items out of 198**.
+Of the remaining 103, 10 are in progress, 92 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**20 December 2026.** [Item 167](https://github.com/lfarrand/hyperroute/pull/349) is done.
+The clean-room Gerber, `.gbrjob` / manifest, and XNC / Excellon drill reader computes exact
+surviving dark-minus-clear copper islands, checks registration, reports conflicts, keeps
+artwork-only sets inspectable while refusing design connectivity and routing, and routes
+complete supplemented packages without KiCad.
 
 **20 December 2026.** [Item 164](https://github.com/lfarrand/hyperroute/pull/334) defines
 one versioned board input model and eligibility check for DSN and native KiCad inputs.
@@ -460,8 +466,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 104 items remain
-(`10` in progress, `93` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 103 items remain
+(`10` in progress, `92` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -471,9 +477,9 @@ The plan's section 4 gives the reasons and dependencies. 104 items remain
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and **126** (118 follows 17; 124 follows 102; 126 follows 92, 93, 98, 102, 108, 112, 115).
 7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; sixteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other nine wait for nothing).
-9. Wave 9 (Phase W plus fabrication verification) covers **163**, **165**, **166**, **167**, **147**, **168**, **169**, **170** and **171**. Item 164 is done. Start 163, 165, 166, 167 and 171 independently. Item 147 still needs 167. Item 168 needs 163 and all three readers, 169 follows 152 and 153, and 170 follows 158 and 159.
+9. Wave 9 (Phase W plus fabrication verification) covers **163**, **165**, **166**, **147**, **168**, **169**, **170** and **171**. Items 164 and 167 are done. Start 163, 165, 166, 147 and 171 independently. Item 168 needs 163 and the remaining readers, 169 follows 152 and 153, and 170 follows 158 and 159.
 10. Wave 10 (Phase X) covers **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174. Item 183 can use the item 127 ledger.
-11. Wave 11 (Phase Y) covers **184**, **185**, **186**, **187**, **188**, **189**, **190** and **191**. Start 184, 185, 186, 187 and 191 independently. Item 188 follows 117. Item 189 follows 141. Item 190 follows 147, 158 and 167.
+11. Wave 11 (Phase Y) covers **184**, **185**, **186**, **187**, **188**, **189**, **190** and **191**. Start 184, 185, 186, 187 and 191 independently. Item 188 follows 117. Item 189 follows 141. Item 190 follows 147 and 158.
 12. Wave 12 (Phase Z) covers **192**, **193**, **194**, **195**, **196**, **197** and **198**. Start 197 independently. Item 192 follows 17 and 93. Item 193 follows 140. Item 194 follows 188. Item 195 follows 125. Item 196 follows 102. Item 198 follows 186.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
