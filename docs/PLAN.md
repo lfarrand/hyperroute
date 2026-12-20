@@ -45,11 +45,17 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**20 December 2026, against `main` = `5b77f97a` ([#380](https://github.com/lfarrand/hyperroute/pull/380)), item 175.**
+**20 December 2026, against `main` = `2807a63d` ([#389](https://github.com/lfarrand/hyperroute/pull/389)), item 175.**
 [Item 175](#175-check-inferred-regions-against-labels-and-draw-the-floorplan)
 ([PR #307](https://github.com/lfarrand/hyperroute/pull/307)) is `done 2026-12-20`. Of **198 items,
+116 are done, 9 are in progress, 72 are open and 1 is blocked** (the thirty-seven items marked done
+since #266 are `89–91, 93, 97–101, 104, 105, 107, 114, 115, 117, 125, 127, 140, 141, 147, 158, 159, 163, 164, 165, 166, 167, 168, 170, 172, 173, 174, 175, 182, 186, 190` and `198`).
+
+**20 December 2026, against `main` = `5b77f97a` ([#380](https://github.com/lfarrand/hyperroute/pull/380)), item 182.**
+[Item 182](#182-qualify-optional-routing-modes-and-audit-verdicts-on-all-29-boards)
+([PR #389](https://github.com/lfarrand/hyperroute/pull/389)) is `done 2026-12-20`. Of **198 items,
 115 are done, 9 are in progress, 73 are open and 1 is blocked** (the thirty-six items marked done
-since #266 are `89–91, 93, 97–101, 104, 105, 107, 114, 115, 117, 125, 127, 140, 141, 147, 158, 159, 163, 164, 165, 166, 167, 168, 170, 172, 173, 174, 175, 186, 190` and `198`).
+since #266 are `89–91, 93, 97–101, 104, 105, 107, 114, 115, 117, 125, 127, 140, 141, 147, 158, 159, 163, 164, 165, 166, 167, 168, 170, 172, 173, 174, 182, 186, 190` and `198`).
 
 **20 December 2026, against `main` = `5db29eb5` ([#370](https://github.com/lfarrand/hyperroute/pull/370)), item 115.**
 [Item 115](#115-copperhead-parity-gaps-on-existing-placement-plane-audit-plan-and-corpus-modules)
@@ -1387,7 +1393,7 @@ item's work can be done on a cloud machine.
 | 179 | Validate thermal placement and the closed loop on routed copper | PC, Lee | thermal_placement, place_route_loop, current and placement evidence | 17, 48, 49, 150, 177, 178 | open |
 | 180 | Bound memory for the corridor overlap profile | CI, PC | corridor_profile, profile tests | 12, 31 | open |
 | 181 | Check the sequential stop rule on tiled video | CI, PC | router_negotiate, tail_pricing, tiled video | 31, 40, 91 | open |
-| 182 | Qualify optional routing modes and audit verdicts on all 29 boards | PC | CLI, routing plans, audit, KiCad round trip | 66, 67, 70, 71, 91, 173, 174 | open |
+| 182 | Qualify optional routing modes and audit verdicts on all 29 boards | PC | CLI, routing plans, audit, KiCad round trip | 66, 67, 70, 71, 91, 173, 174 | done 2026-12-20 |
 | 183 | Trace earlier KRT connection losses by physical pad | CI, PC | DSN reader, settlement, connectivity_diff, KRT ledger | 37, 52, 127 | open |
 | 184 | External end-to-end layout benchmark adapter for `ai-pcb-layout-boards` | VM, PC | tools, bench sweeps, OTHER_ROUTERS | 49, 65, 68 | open |
 | 185 | Add `gpuroute` to the cross-router benchmark harness with backend provenance | VM, PC | other_routers, bench, OTHER_ROUTERS, tests | | open |
@@ -1459,8 +1465,8 @@ than a wave has items, take them in the order the wave lists them.
    Item 169 follows 152 and
    153. Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
-    **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**.
-    Items 174 and 175 are done. Start 176, 178 and 180–182 independently. Item 177 needs 5 and 176.
+    **176**, **177**, **178**, **179**, **180**, **181** and **183**.
+    Items 174, 175 and 182 are done. Start 176, 178, 180 and 181 independently. Item 177 needs 5 and 176.
     Item 179 follows 17, 150, 177 and 178.
     Item 183 uses the current pad ledger from 127.
 11. **Wave 11 (Phase Y, AI layout benchmark research).**
@@ -1576,7 +1582,6 @@ flowchart LR
     i179["179 Thermal placement on copper"]
     i180["180 Bound corridor profile memory"]
     i181["181 Sequential stop rule at scale"]
-    i182["182 Optional modes and audit verdicts"]
     i183["183 KRT losses by pad"]
   end
   subgraph layout_gates [Lane: layout gates and benchmarks]
@@ -1635,7 +1640,9 @@ flowchart LR
   i102 --> i196
 ```
 
-**20 December 2026, item 175.** The graph shows 83 unfinished items and 31 dependencies after closing item 175 and removing `i175 --> i178`. Item 178 now has no open dependency and can start.
+**20 December 2026, item 175.** The graph shows 82 unfinished items and 31 dependencies after closing item 175 and removing `i175 --> i178`. Item 178 now has no open dependency and can start.
+
+**20 December 2026, item 182.** The graph shows 83 unfinished items and 32 dependencies after closing item 182 (which had no remaining open dependency or dependent item).
 
 **20 December 2026, item 115.** The graph shows 84 unfinished items and 32 dependencies after closing item 115 and removing `i115 --> i126`. Item 126 now waits on `92`, `102`, `108` and `112`.
 
@@ -1793,7 +1800,7 @@ item 27.
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, a third part-data source, two fabrication checks, and three small command-line and repository practices |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **169**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
-| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Coordinate shared CLI and report edits. |
+| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **176**, **177**, **178**, **179**, **180**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **188**, **189**, **191** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, per-pin `V_min` sign-off, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
 | power intent and channels | `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **192**, **193**, **194**, **195**, **196**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
 
@@ -1841,7 +1848,7 @@ The longest chains, which set how soon each gap can close:
 - The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. 82, then 130; 134, then 135; 138, then 139; 148, then 149; 147 is done; 20 and 7, then 137; 136, then 162 (decision 42). Fourteen Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): 150, then 151; 153, then 154; 152 and 153, then 155. Items 158 and 159 are done; the other seven wait for nothing.
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168 and 170 are done. Start 171 independently. Items 152 and 153 enable 169.
-- PR follow-ups (Phase X). Items 174 and 175 are done (unblocking 178 and 182). The current and placement checks meet at 179. Item 177 needs 5 and 176. Items 89 and 91 are complete. Item 179 also needs 17 and 150.
+- PR follow-ups (Phase X). Items 174, 175 and 182 are done (unblocking 178). The current and placement checks meet at 179. Item 177 needs 5 and 176. Items 89 and 91 are complete. Item 179 also needs 17 and 150.
 - Layout gates and benchmarks (Phase Y). Items 186 and 190 are done. Start 184, 185, 187, 188, 189 and 191 independently.
 - Power intent and channels (Phase Z). Item 198 is done. Start 193, 195 and 197 independently. Item 17 enables 192 (93 is done). Item 188 enables 194. Item 102 enables 196.
 
@@ -10443,7 +10450,9 @@ control must ignore this rule. Qualify a proposed change on all 29 real boards b
 
 ### 182. Qualify optional routing modes and audit verdicts on all 29 boards
 
-**Status:** open
+**Status:** done 2026-12-20
+
+**20 December 2026, PR #389.** [PR #389](https://github.com/lfarrand/hyperroute/pull/389) adds `tools/qualify_optional_modes.py`, `tests/python/test_qualify_optional_modes.py`, `tests/test_optional_modes_182.cpp`, and additive partial-via report counters in `src/cli.cpp`. All 29 benchmark boards (8 KiCad demos and 21 KRT boards, including all four `fb_t2q` variants, QFN cases, and multilayer BGA span rules) are recorded in [bench/sweeps/2026-12-20_item182-optional-modes/README.md](../bench/sweeps/2026-12-20_item182-optional-modes/README.md) and [results.json](../bench/sweeps/2026-12-20_item182-optional-modes/results.json) without SWIG (`pcbnew`) under KiCad 10.0.9. Every discrepancy (Item 164 duplicate-reference refusals on five KRT boards, multi-pad pin offsets on `tigard` and `rp2350_fpga_eensy_prePlane`, zero-SWIG `B.Cu` import delta on `multichannel_mixer-unrouted`, dense-board `--pcb-in` rule-engine timeouts, and Item 173 escalated `--fab-tier standard` failures) is accounted for, and zero optional modes are promoted to default.
 
 **Why.** [#246](https://github.com/lfarrand/hyperroute/pull/246),
 [#247](https://github.com/lfarrand/hyperroute/pull/247),

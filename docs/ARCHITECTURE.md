@@ -1367,3 +1367,7 @@ can provide track destination prices for that window. CPU A* still tests legalit
 parents, breaks ties and applies the expansion budget. Other workers and windows outside the
 experimental size range use the scalar cost function. The runtime drops unused results at
 window boundaries.
+
+## Optional mode qualification (item 182)
+
+`tools/qualify_optional_modes.py` qualifies optional routing modes (partial vias, native rules, bus corridors, layer guides, QFN escape, permitted swaps, audit repairs, and saved plan replay) and audit verdicts across all 29 boards without SWIG (`pcbnew`). `tests/test_optional_modes_182.cpp` and `tests/python/test_qualify_optional_modes.py` verify negative checks, ECO membership, thread-count equality, disabled-mode byte identity, rollback, and Item 173 strict versus escalated separation.
