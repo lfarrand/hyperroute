@@ -181,6 +181,188 @@ class VariantMatrix(unittest.TestCase):
         with self.assertRaises(ValueError):
             vm.check_kicad()
 
+    def test_reject_duplicate_json_keys(self):
+        samples = [
+            '{"new_violations": ["short"], "new_violations": []}',
+            '{"drc": {"violations": 1, "violations": 0}}',
+            '{"commit": "' + "a" * 40 + '", "commit": "' + "b" * 40 + '"}',
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx, text in enumerate(samples):
+                path = Path(tmp) / f"dup_{idx}.json"
+                path.write_text(text, encoding="utf-8")
+                with self.subTest(idx=idx), self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+                    vm.load(path)
+
+    @mock.patch.object(vm, "check_kicad")
+    @mock.patch.object(vm, "inputs", return_value=[])
+    @mock.patch.object(vm.kr, "run_hidden")
+    def test_collect_rejects_duplicate_keys_and_mixed_commits(self, run, _inputs, _check):
+        boards = vm.development_boards()
+        with self.assertRaisesRegex(ValueError, "40-character"):
+            vm.collect(Path(__file__), Path("unused"), "short")
+
+        def write_dup(cmd, check):
+            path = Path(cmd[cmd.index("--json") + 1])
+            row = json.dumps(dict(raw(0), board=next(iter(boards))))
+            path.write_text("[" + row.replace('"new_violations": []', '"new_violations": ["short"], "new_violations": []', 1) + "]",
+                            encoding="utf-8")
+
+        run.side_effect = write_dup
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+            vm.collect(Path(__file__), Path(tmp) / "dup", "a" * 40)
+
+        def write_mixed_commit(cmd, check):
+            path = Path(cmd[cmd.index("--json") + 1])
+            rows = [dict(raw(0), board=board, commit="a" * 40) for board in boards]
+            if path.stem == "portfolio":
+                rows[0] = dict(raw(20), board=rows[0]["board"], commit="b" * 40)
+            path.write_text(json.dumps(rows), encoding="utf-8")
+
+        run.side_effect = write_mixed_commit
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            out = Path(tmp) / "mixed"
+            code = vm.main(["--router", __file__, "--commit", "a" * 40, "--out", str(out)])
+            result = vm.load(out / "matrix.json")
+        self.assertEqual(code, 1)
+        self.assertEqual(result["item_135"], "pending")
+        self.assertEqual(result["summary"]["compared"], 28)
+        self.assertEqual(result["summary"]["attempts"]["unverified"], 1)
+
+    def test_reject_mixed_commits_and_unexpected_boards(self):
+        boards = dict.fromkeys("ab", "demos")
+        commit_a, commit_b = "a" * 40, "b" * 40
+        runs = {"default": {"a": score(10, commit=commit_a), "b": score(10, commit=commit_a)},
+                "other": {"a": score(15, commit=commit_b), "b": score(12, commit=commit_a)}}
+        result = vm.compare(boards, runs)
+        self.assertEqual(result["summary"]["compared"], 1)
+        self.assertEqual(result["summary"]["totals"], {"default": 10, "other": 12})
+        self.assertEqual(result["boards"]["a"]["attempts"]["other"]["status"], "unverified")
+        self.assertEqual(result["boards"]["a"]["attempts"]["other"]["reason"], "different source commit")
+
+        mixed_boards = {"default": {"a": score(10, commit=commit_a), "b": score(10, commit=commit_b)},
+                        "other": {"a": score(12, commit=commit_a), "b": score(12, commit=commit_b)}}
+        with self.assertRaisesRegex(ValueError, "Mixed source commits"):
+            vm.compare(boards, mixed_boards)
+
+        partial_commit = {"default": {"a": score(10, commit=commit_a), "b": score(10)},
+                          "other": {"a": score(12, commit=commit_a), "b": score(12)}}
+        with self.assertRaisesRegex(ValueError, "Mixed source commits"):
+            vm.compare(boards, partial_commit)
+
+        with self.assertRaisesRegex(ValueError, "Unexpected boards"):
+            vm.compare({"a": "demos"}, {"default": {"a": score(10), "heldout_1": score(10)}})
+        with self.assertRaisesRegex(ValueError, "board map"):
+            vm.compare({"a": "demos"}, {"default": []})
+        self.assertEqual(vm.attempt(score(10, commit="not-a-sha"))["status"], "unverified")
+
+    def test_reject_malformed_and_unverified_drc_inputs(self):
+        self.assertEqual(vm.attempt("bad")["status"], "unverified")
+        self.assertEqual(vm.attempt(vm.from_bench("bad"))["status"], "unverified")
+        self.assertEqual(vm.attempt(score(10, new_violations=0, violation_types={"short": 1}))["status"], "unverified")
+        self.assertEqual(vm.attempt(score(10, new_violations=vm.DRC_TYPE_CAP,
+                                          violation_types={"short": vm.DRC_TYPE_CAP}))["status"], "unverified")
+        self.assertEqual(vm.attempt(score(10, new_violations=1, violation_types={"short": 1}))["status"], "dirty")
+
+        for bad_index in ({}, ["bad"], [{"board": 7}]):
+            with self.subTest(bad_index=bad_index), self.assertRaises(ValueError):
+                vm.index(bad_index, {"a"})
+
+        ok_row = raw(4)
+        ok_row["off_board"] = {"router_agrees": True}
+        ok_row["router"]["large_pages"] = {"status": "off"}
+        ok_row["pour_nets"] = []
+        ok_row["refill_baseline"] = False
+        ok_row["refill_routed"] = False
+        self.assertEqual(vm.attempt(vm.from_bench(ok_row))["status"], "valid")
+
+        unverified_cases = [
+            dict(drc={"signatures": [], "violations": False, "violation_types": {}}),
+            dict(unrouted_baseline={"signatures": [], "violations": False, "violation_types": {}}),
+            dict(drc={"signatures": ["clearance|u1"], "violations": 1, "violation_types": {"short": 1}},
+                 unrouted_baseline={"signatures": ["clearance|u1"], "violations": 1, "violation_types": {"short": 1}}),
+            dict(drc={"signatures": [{"bad": 1}], "violations": 1, "violation_types": {"short": 1}}),
+            dict(drc={"signatures": [123], "violations": 1, "violation_types": {"short": 1}},
+                 unrouted_baseline={"signatures": [123], "violations": 1, "violation_types": {"short": 1}}),
+            dict(drc={"signatures": [""], "violations": 1, "violation_types": {"": 1}},
+                 unrouted_baseline={"signatures": [""], "violations": 1, "violation_types": {"": 1}}),
+            dict(score=["bad"]),
+            dict(router=["bad"]),
+            dict(drc=["bad"]),
+            dict(unrouted_baseline=["bad"]),
+            dict(copper=["bad"]),
+            dict(off_board=["bad"]),
+            dict(off_board={"router_agrees": 0}),
+            dict(off_board={"router_agrees": 1}),
+            dict(router=dict(raw(4)["router"], large_pages={"status": "partial"})),
+            dict(pour_nets=["GND"]),
+            dict(refill_baseline=True),
+            dict(refill_routed=True),
+            dict(score={"connections": False, "routed": 0, "unconnected": 0}),
+            dict(commit="a" * 40, router=dict(raw(4)["router"], commit="b" * 40)),
+        ]
+        for idx, changes in enumerate(unverified_cases):
+            with self.subTest(idx=idx):
+                self.assertEqual(vm.attempt(vm.from_bench(dict(raw(4), **changes)))["status"], "unverified")
+
+        self.assertEqual(vm.attempt(vm.from_bench(dict(raw(4), router_exit=False)))["status"], "failed")
+
+    def test_screen_rejects_mixed_control_commits_and_unverified_or_incomplete_rows(self):
+        boards = vm.development_boards()
+        orig_load = vm.load
+
+        def mixed_control(path):
+            data = orig_load(path)
+            if path == vm.ROOT / vm.CONTROLS["krt"]:
+                data["commit"] = "69c26b7" + "f" * 33
+            return data
+
+        with mock.patch.object(vm, "load", side_effect=mixed_control), self.assertRaisesRegex(ValueError, "Wrong C12 control"):
+            vm.screen(boards)
+
+        def bool_delta(path):
+            data = orig_load(path)
+            if path == vm.ROOT / vm.C12:
+                data["configs"]["pass_rollback"]["boards"][0]["delta_routed"] = False
+            return data
+
+        with mock.patch.object(vm, "load", side_effect=bool_delta), self.assertRaisesRegex(ValueError, "control mismatch"):
+            vm.screen(boards)
+
+        for label, mutate in [
+            ("router_measure", lambda r: r.__setitem__("measure", "router")),
+            ("large_pages_partial", lambda r: r.__setitem__("large_pages_status", "partial")),
+            ("missing_new_drc", lambda r: r.pop("new_drc")),
+        ]:
+            def altered(path, fn=mutate):
+                data = orig_load(path)
+                if path == vm.ROOT / vm.C12:
+                    fn(data["configs"]["pass_rollback"]["boards"][0])
+                return data
+
+            with self.subTest(label=label), mock.patch.object(vm, "load", side_effect=altered):
+                result = vm.screen(boards)
+                self.assertEqual(result["summary"]["compared"], 28)
+                self.assertEqual(result["summary"]["excluded"], 1)
+                self.assertEqual(result["boards"]["ecc83-pp"]["attempts"]["pass_rollback"]["status"], "unverified")
+
+        def missing_board(path):
+            data = orig_load(path)
+            if path == vm.ROOT / vm.C12:
+                data["configs"]["prune_unroutable"]["boards"].pop()
+            return data
+
+        with mock.patch.object(vm, "load", side_effect=missing_board), tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "incomplete"
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = vm.main(["--screen", "--out", str(out)])
+            result = vm.load(out / "matrix.json")
+        self.assertEqual(code, 1)
+        self.assertEqual(result["item_135"], "pending")
+        self.assertEqual(result["summary"]["compared"], 28)
+        self.assertEqual(result["summary"]["excluded"], 1)
+        self.assertEqual(result["summary"]["attempts"]["skipped"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

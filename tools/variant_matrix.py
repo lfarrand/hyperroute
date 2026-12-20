@@ -15,6 +15,7 @@ import kicad_roundtrip as kr
 
 ROOT = Path(__file__).resolve().parents[1]
 KICAD = "10.0.9"
+CONTROL_COMMIT = "69c26b7a708ae7c5e928396534eb8dd8b1f13684"
 FLAGS = {
     "default": [],
     "portfolio": ["--portfolio", "8"],
@@ -30,8 +31,18 @@ CONTROLS = {
 C12 = "bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/c12_29boards_summary.json"
 
 
+def unique_object(pairs):
+    """Reject duplicate JSON keys before the decoder drops an earlier value."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key {key}")
+        result[key] = value
+    return result
+
+
 def load(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
 
 
 def development_boards():
@@ -46,18 +57,56 @@ def count(value):
     return type(value) is int and value >= 0
 
 
+def valid_commit(value):
+    return isinstance(value, str) and len(value) == 40 and all(c in "0123456789abcdef" for c in value)
+
+
+def valid_violation_types(types):
+    return (isinstance(types, dict)
+            and all(isinstance(k, str) and bool(k) and count(n) and n < DRC_TYPE_CAP
+                    for k, n in types.items()))
+
+
+def valid_drc(report):
+    if not isinstance(report, dict):
+        return False
+    sigs = report.get("signatures")
+    types = report.get("violation_types")
+    total = report.get("violations")
+    if (not count(total) or not isinstance(sigs, list) or len(sigs) != total
+            or not all(isinstance(s, str) and bool(s) for s in sigs)
+            or not valid_violation_types(types) or sum(types.values()) != total):
+        return False
+    counted = {}
+    for sig in sigs:
+        kind = sig.split("|", 1)[0]
+        counted[kind] = counted.get(kind, 0) + 1
+    return counted == types
+
+
+def as_dict(value):
+    return value if isinstance(value, dict) else {}
+
+
 def attempt(row):
     """Input is a KiCad count record. Never replace a missing score with a router count."""
     if row is None:
         return {"status": "skipped"}
+    if not isinstance(row, dict):
+        return {"status": "unverified"}
     cell = {key: row.get(key) for key in ("routed", "connections", "new_violations", "vias", "expansions", "seconds")}
     seconds = cell["seconds"]
+    vtypes = row.get("violation_types")
+    commit = row.get("commit")
     if row.get("error") or row.get("timed_out") or row.get("stopped_early"):
         cell.update(status="failed", reason=row.get("error") or "incomplete run")
     elif (row.get("measure") != "kicad" or row.get("drc_truncated")
           or not all(count(cell[k]) for k in ("routed", "connections", "new_violations", "vias", "expansions"))
           or cell["routed"] > cell["connections"] or type(seconds) not in (float, int)
-          or not math.isfinite(seconds) or seconds < 0):
+          or not math.isfinite(seconds) or seconds < 0
+          or (vtypes is not None and (not valid_violation_types(vtypes)
+                                      or sum(vtypes.values()) != cell["new_violations"]))
+          or (commit is not None and not valid_commit(commit))):
         cell["status"] = "unverified"
     elif cell["new_violations"]:
         cell["status"] = "dirty"
@@ -66,39 +115,64 @@ def attempt(row):
     return cell
 
 
-def from_bench(row):
+def from_bench(row, expected_commit=None):
     """Require a completed round trip and both DRC reports, including for exit 2."""
-    score = row.get("score") or {}
-    report = row.get("router") or {}
-    baseline, routed = row.get("unrouted_baseline") or {}, row.get("drc") or {}
+    if not isinstance(row, dict):
+        return {"measure": None}
+    score = as_dict(row.get("score"))
+    report = as_dict(row.get("router"))
+    baseline, routed = row.get("unrouted_baseline"), row.get("drc")
     fresh = row.get("new_violations")
-    verified = (row.get("router_kind") == "hyperroute" and type(row.get("router_exit")) is int
-                and row["router_exit"] in (0, 2) and row.get("timed_out") is False
+    off_board = row.get("off_board")
+    copper = row.get("copper")
+    large_pages = report.get("large_pages")
+    exit_code = row.get("router_exit")
+    row_commit = row.get("commit") if "commit" in row else report.get("commit")
+    if "commit" in row and "commit" in report and row["commit"] != report["commit"]:
+        commit_ok = False
+    elif expected_commit is not None and row_commit is not None:
+        commit_ok = row_commit == expected_commit
+    else:
+        commit_ok = row_commit is None or valid_commit(row_commit)
+    verified = (row.get("router_kind") == "hyperroute" and type(exit_code) is int
+                and exit_code in (0, 2) and row.get("timed_out") is False
                 and report.get("stopped_early") is False and row.get("class_width_issues") == []
-                and (row.get("off_board") or {}).get("router_agrees") is not False
-                and all(isinstance(d.get("signatures"), list) and d.get("violations") == len(d["signatures"])
-                        and isinstance(d.get("violation_types"), dict)
-                        and all(count(n) and n < DRC_TYPE_CAP for n in d["violation_types"].values())
-                        and sum(d["violation_types"].values()) == d["violations"]
-                        for d in (baseline, routed))
+                and (off_board is None or (isinstance(off_board, dict)
+                                           and (off_board.get("router_agrees") is None
+                                                or off_board.get("router_agrees") is True)))
+                and isinstance(copper, dict)
+                and (large_pages is None or (isinstance(large_pages, dict)
+                                             and large_pages.get("status") == "off"))
+                and row.get("pour_nets") in (None, [])
+                and (row.get("refill_baseline") is None or row.get("refill_baseline") is False)
+                and (row.get("refill_routed") is None or row.get("refill_routed") is False)
+                and commit_ok
+                and valid_drc(baseline) and valid_drc(routed)
                 and fresh == kr.new_violations(routed, baseline)
-                and count(score.get("unconnected")) and count(score.get("routed"))
-                and score["routed"] + score["unconnected"] == score.get("connections"))
+                and count(score.get("connections")) and count(score.get("unconnected")) and count(score.get("routed"))
+                and score["routed"] + score["unconnected"] == score["connections"])
     error = row.get("error")
-    if row.get("router_exit") not in (None, 0, 2):
-        error = error or f"router exit {row['router_exit']}"
-    return dict(measure="kicad" if verified else None, error=error, timed_out=row.get("timed_out"),
-                stopped_early=report.get("stopped_early"), routed=score.get("routed"),
-                connections=score.get("connections"), seconds=row.get("route_seconds"),
-                new_violations=len(fresh) if isinstance(fresh, list) else None,
-                vias=(row.get("copper") or {}).get("vias"), expansions=report.get("expansions"))
+    if exit_code is not None and (type(exit_code) is not int or exit_code not in (0, 2)):
+        error = error or f"router exit {exit_code}"
+    out = dict(measure="kicad" if verified else None, error=error, timed_out=row.get("timed_out"),
+               stopped_early=report.get("stopped_early"), routed=score.get("routed"),
+               connections=score.get("connections"), seconds=row.get("route_seconds"),
+               new_violations=len(fresh) if isinstance(fresh, list) else None,
+               vias=as_dict(copper).get("vias"), expansions=report.get("expansions"))
+    if row_commit is not None:
+        out["commit"] = row_commit
+    return out
 
 
 def index(rows, boards):
+    if not isinstance(rows, list):
+        raise ValueError("Expected a list of board results")
     result = {}
     for row in rows:
-        name = row["board"]
-        if name not in boards or name in result:
+        if not isinstance(row, dict):
+            raise ValueError("Expected a mapping for each board result")
+        name = row.get("board")
+        if not isinstance(name, str) or name not in boards or name in result:
             raise ValueError(f"Unexpected or repeated board {name}")
         result[name] = row
     return result
@@ -108,23 +182,39 @@ def compare(boards, runs):
     """Use a common set of boards. The first option wins ties, with the default first."""
     if next(iter(runs), None) != "default":
         raise ValueError("Put the default first")
+    for arm, results in runs.items():
+        if not isinstance(results, dict):
+            raise ValueError(f"Expected a board map for {arm}")
+        unexpected = set(results) - set(boards)
+        if unexpected:
+            raise ValueError(f"Unexpected boards for {arm}: {', '.join(sorted(map(str, unexpected)))}")
     counts = dict.fromkeys(("valid", "dirty", "skipped", "failed", "unverified"), 0)
     totals = dict.fromkeys(runs, 0)
     oracle = compared = 0
     rows = {}
+    commits = set()
     for board, suite in boards.items():
-        cells = {arm: attempt(results.get(board)) for arm, results in runs.items()}
+        raw_cells = {arm: results.get(board) for arm, results in runs.items()}
+        cells = {arm: attempt(raw_row) for arm, raw_row in raw_cells.items()}
         control = cells["default"]
-        for cell in cells.values():
+        control_commit = raw_cells["default"].get("commit") if isinstance(raw_cells["default"], dict) else None
+        for arm, cell in cells.items():
+            raw_row = raw_cells[arm]
+            cell_commit = raw_row.get("commit") if isinstance(raw_row, dict) else None
             if control["status"] == cell["status"] == "valid":
                 if control["connections"] != cell["connections"]:
                     cell.update(status="unverified", reason="different KiCad connection total")
+                elif control_commit != cell_commit:
+                    cell.update(status="unverified", reason="different source commit")
                 else:
                     cell["delta"] = cell["routed"] - control["routed"]
             counts[cell["status"]] += 1
         row = {"suite": suite, "group": "fb_t2q" if board.startswith("fb_t2q_") else board, "attempts": cells}
         rows[board] = row
         if all(c["status"] == "valid" for c in cells.values()):
+            commits.add(control_commit)
+            if len(commits) > 1:
+                raise ValueError("Mixed source commits across boards")
             compared += 1
             for arm, cell in cells.items():
                 totals[arm] += cell["routed"]
@@ -144,7 +234,7 @@ def screen(boards):
     controls = {}
     for suite, path in CONTROLS.items():
         record = load(ROOT / path)
-        if record["kicad"] != KICAD or not record["commit"].startswith("69c26b7"):
+        if record.get("kicad") != KICAD or record.get("commit") != CONTROL_COMMIT:
             raise ValueError("Wrong C12 control")
         names = {b for b in boards if boards[b] == suite}
         rows = index(record["routers"]["hyperroute"], names)
@@ -152,20 +242,27 @@ def screen(boards):
             raise ValueError(f"Incomplete C12 control for {suite}")
         controls.update(rows)
     source = load(ROOT / C12)
-    if source["baseline_records"] != {"demos": "pc/0026", "krt": "krt-boards/0019"}:
+    if source.get("baseline_records") != {"demos": "pc/0026", "krt": "krt-boards/0019"}:
         raise ValueError("Different C12 baseline")
     runs = {"default": controls}
     for arm in ("pass_rollback", "prune_unroutable"):
         config = source["configs"][arm]
-        if config["flags"] != FLAGS[arm]:
+        if config.get("flags") != FLAGS[arm]:
             raise ValueError(f"Wrong flags for {arm}")
         runs[arm] = {}
         for board, row in index(config["boards"], boards).items():
             control = controls[board]
-            if (row["suite"] != boards[board] or row["connections"] != control["connections"]
-                    or any(row[k] - row["delta_" + k] != control[k] for k in ("routed", "vias", "expansions"))):
+            if (row.get("suite") != boards[board] or type(row.get("connections")) is not int
+                    or row["connections"] != control["connections"]
+                    or any(type(row.get(k)) is not int or type(row.get("delta_" + k)) is not int
+                           or row[k] - row["delta_" + k] != control[k]
+                           for k in ("routed", "vias", "expansions"))):
                 raise ValueError(f"C12 control mismatch for {board}")
-            runs[arm][board] = dict(row, measure="kicad", new_violations=row["new_drc"], seconds=row["route_seconds"])
+            measure = row.get("measure", "kicad")
+            if row.get("large_pages_status") not in (None, "off"):
+                measure = None
+            runs[arm][board] = dict(row, measure=measure, new_violations=row.get("new_drc"),
+                                    seconds=row.get("route_seconds"))
     return dict(compare(boards, runs), scope="historical screen", item_135="pending", kicad=KICAD,
                 sources=[*CONTROLS.values(), C12], flags={arm: FLAGS[arm] for arm in runs},
                 omitted=[arm for arm in FLAGS if arm not in runs])
@@ -203,6 +300,8 @@ def fingerprint(router, paths):
 
 def collect(router, out, commit):
     """Call bench.py serially. Keep the raw data for each option in a new directory."""
+    if not valid_commit(commit):
+        raise ValueError("Specify the full 40-character lowercase hex commit SHA")
     check_kicad()
     boards = development_boards()
     paths = inputs(boards)
@@ -216,11 +315,11 @@ def collect(router, out, commit):
                        *map(str, paths), "--", "--threads", "32", *flags], check=True)
         if fingerprint(router, paths) != hashes:
             raise ValueError(f"Inputs changed during {arm}")
-        runs[arm] = {name: from_bench(row) for name, row in index(load(raw), boards).items()}
+        runs[arm] = {name: from_bench(row, expected_commit=commit) for name, row in index(load(raw), boards).items()}
     result = compare(boards, runs)
     summary = result["summary"]
     decision = "pending"
-    if summary["compared"] == 29:
+    if summary["compared"] == len(boards):
         decision = "stop" if summary["gain_over_default"] < 15 else "study"
     return dict(result, scope="development", item_135=decision, kicad=KICAD, flags=FLAGS,
                 commit=commit, sha256=hashes, threads=32, page_mode="ordinary", route_timeout_s=3600)
@@ -238,7 +337,7 @@ def main(argv=None):
         result = screen(development_boards())
         args.out.mkdir(parents=True, exist_ok=False)
     else:
-        if not args.commit or len(args.commit) != 40 or any(c not in "0123456789abcdef" for c in args.commit):
+        if not valid_commit(args.commit):
             parser.error("Specify the full source SHA with --commit")
         result = collect(args.router.resolve(strict=True), args.out, args.commit)
     bench.write_json(str(args.out / "matrix.json"), result)
