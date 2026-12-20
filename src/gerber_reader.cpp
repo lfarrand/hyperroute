@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <limits>
+#include <locale>
 #include <map>
 #include <numeric>
 #include <set>
@@ -59,7 +61,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kTwoPi = 2.0 * kPi;
-constexpr double kArcSagittaUm = 0.5;
+constexpr double kArcSagittaUm = 0.2;
 constexpr double kWeldEpsUm = 1e-4;
 constexpr double kAreaEpsUm2 = 1e-5;
 
@@ -285,8 +287,8 @@ int circle_segments(double radius_um) {
     const double dtheta = 2.0 * std::acos(c);
     int n = static_cast<int>(std::ceil(kTwoPi / std::max(dtheta, 1e-4)));
     n = std::clamp(n, 24, 128);
-    // Round up to a multiple of 4 so cardinal points are exact.
-    return ((n + 3) / 4) * 4;
+    // Round up to a multiple of 8 so cardinal and 45-degree points are exact.
+    return ((n + 7) / 8) * 8;
 }
 
 int arc_segments(double radius_um, double abs_sweep) {
@@ -538,16 +540,29 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         splits[i].push_back(1.0);
     }
 
-    // Compute all pairwise segment intersections, T-junctions, and collinear overlaps.
+    // Compute all pairwise segment intersections, T-junctions, and collinear overlaps
+    // using a deterministic X-sweep over segment bounding boxes.
+    std::vector<std::size_t> seg_order(ns);
+    std::iota(seg_order.begin(), seg_order.end(), 0);
+    std::sort(seg_order.begin(), seg_order.end(), [&](std::size_t a, std::size_t b) {
+        if (raw_segs[a].bbox.x0 != raw_segs[b].bbox.x0) return raw_segs[a].bbox.x0 < raw_segs[b].bbox.x0;
+        return a < b;
+    });
     std::size_t extra_splits = 0;
-    for (std::size_t i = 0; i < ns; ++i) {
+    for (std::size_t oi = 0; oi < ns; ++oi) {
+        const std::size_t i = seg_order[oi];
         const Vec2 a = raw_segs[i].a;
         const Vec2 b = raw_segs[i].b;
         const Vec2 ab = b - a;
         const double len_ab = norm(ab);
         const double len_ab2 = dot(ab, ab);
-        for (std::size_t j = i + 1; j < ns; ++j) {
-            if (!boxes_touch(raw_segs[i].bbox, raw_segs[j].bbox, kWeldEpsUm)) continue;
+        const double max_x = raw_segs[i].bbox.x1 + kWeldEpsUm;
+        for (std::size_t oj = oi + 1; oj < ns; ++oj) {
+            const std::size_t j = seg_order[oj];
+            if (raw_segs[j].bbox.x0 > max_x) break;
+            if (raw_segs[i].bbox.y1 + kWeldEpsUm < raw_segs[j].bbox.y0 ||
+                raw_segs[j].bbox.y1 + kWeldEpsUm < raw_segs[i].bbox.y0)
+                continue;
             const Vec2 c = raw_segs[j].a;
             const Vec2 d = raw_segs[j].b;
             const Vec2 cd = d - c;
@@ -757,6 +772,10 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
             faces.push_back(std::move(f));
         }
     }
+    auto box_contains_box = [](const Box& outer, const Box& inner, double eps) {
+        return outer.x0 <= inner.x0 + eps && outer.x1 >= inner.x1 - eps && outer.y0 <= inner.y0 + eps &&
+               outer.y1 >= inner.y1 - eps;
+    };
     for (std::size_t c = 0; c < cycles.size(); ++c) {
         if (cycles[c].area >= -kAreaEpsUm2) continue;
         int best_face = -1;
@@ -764,8 +783,9 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         for (std::size_t f = 0; f < faces.size(); ++f) {
             const Cycle& oc = cycles[static_cast<std::size_t>(faces[f].outer_cycle)];
             if (oc.area <= -cycles[c].area + kAreaEpsUm2) continue;
-            if (!boxes_touch(oc.bbox, cycles[c].bbox, kWeldEpsUm)) continue;
-            if (ring_strictly_inside_ring(cycles[c].pts, oc.pts) && oc.area < best_area) {
+            if (oc.area >= best_area) continue;
+            if (!box_contains_box(oc.bbox, cycles[c].bbox, kWeldEpsUm)) continue;
+            if (ring_strictly_inside_ring(cycles[c].pts, oc.pts)) {
                 best_area = oc.area;
                 best_face = static_cast<int>(f);
             }
@@ -884,28 +904,35 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
 
     // Build islands and pair each CW hole with its smallest strictly enclosing CCW outer loop.
     std::vector<IslandResult> result;
+    std::vector<double> outer_areas;
+    std::vector<std::vector<Box>> hole_bboxes;
     result.reserve(outers.size());
+    outer_areas.reserve(outers.size());
+    hole_bboxes.resize(outers.size());
     for (auto& o : outers) {
         IslandResult isl;
         isl.outer = std::move(o.pts);
         isl.area = o.area;
         isl.bbox = o.bbox;
+        outer_areas.push_back(o.area);
         result.push_back(std::move(isl));
     }
     for (auto& h : holes) {
         int best_isl = -1;
         double best_area = 1e300;
         for (std::size_t i = 0; i < result.size(); ++i) {
-            const double oa = signed_area(result[i].outer);
+            const double oa = outer_areas[i];
             if (oa <= -h.area + kAreaEpsUm2) continue;
-            if (!boxes_touch(result[i].bbox, h.bbox, kWeldEpsUm)) continue;
-            if (ring_strictly_inside_ring(h.pts, result[i].outer) && oa < best_area) {
+            if (oa >= best_area) continue;
+            if (!box_contains_box(result[i].bbox, h.bbox, kWeldEpsUm)) continue;
+            if (ring_strictly_inside_ring(h.pts, result[i].outer)) {
                 best_area = oa;
                 best_isl = static_cast<int>(i);
             }
         }
         if (best_isl >= 0) {
             result[static_cast<std::size_t>(best_isl)].area += h.area;  // h.area is negative
+            hole_bboxes[static_cast<std::size_t>(best_isl)].push_back(h.bbox);
             result[static_cast<std::size_t>(best_isl)].holes.push_back(std::move(h.pts));
         }
     }
@@ -916,16 +943,19 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         int best_isl = -1;
         double best_area = 1e300;
         for (std::size_t i = 0; i < result.size(); ++i) {
+            if (result[i].area >= best_area) continue;
             if (!result[i].bbox.inflated(kWeldEpsUm).contains(f.probe)) continue;
             if (!point_in_polygon(f.probe, result[i].outer)) continue;
             bool in_hole = false;
-            for (const auto& h : result[i].holes) {
-                if (point_in_polygon(f.probe, h)) {
+            const auto& hbs = hole_bboxes[i];
+            for (std::size_t hi = 0; hi < result[i].holes.size(); ++hi) {
+                if (!hbs[hi].inflated(kWeldEpsUm).contains(f.probe)) continue;
+                if (point_in_polygon(f.probe, result[i].holes[hi])) {
                     in_hole = true;
                     break;
                 }
             }
-            if (!in_hole && result[i].area < best_area) {
+            if (!in_hole) {
                 best_area = result[i].area;
                 best_isl = static_cast<int>(i);
             }
@@ -943,6 +973,122 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
     return result;
 }
 
+bool poly_ops_touch(const PolyOp& a, const PolyOp& b) {
+    if (!boxes_touch(a.bbox, b.bbox, kWeldEpsUm)) return false;
+    if (!a.outer.empty() && point_in_poly_op(a.outer[0], b)) return true;
+    if (!b.outer.empty() && point_in_poly_op(b.outer[0], a)) return true;
+    struct Edge {
+        Vec2 p, q;
+        Box bb;
+    };
+    auto collect_edges = [](const PolyOp& op, const Box& filter, std::vector<Edge>& out) {
+        auto add_ring = [&](const std::vector<Vec2>& r) {
+            const std::size_t m = r.size();
+            for (std::size_t k = 0; k < m; ++k) {
+                const Vec2 p = r[k];
+                const Vec2 q = r[(k + 1) % m];
+                Box bb;
+                bb.add(p);
+                bb.add(q);
+                if (boxes_touch(bb, filter, kWeldEpsUm)) out.push_back({p, q, bb});
+            }
+        };
+        add_ring(op.outer);
+        for (const auto& h : op.holes) add_ring(h);
+    };
+    std::vector<Edge> ea, eb;
+    collect_edges(a, b.bbox, ea);
+    if (ea.empty()) return false;
+    collect_edges(b, a.bbox, eb);
+    if (eb.empty()) return false;
+    for (const auto& s1 : ea) {
+        for (const auto& s2 : eb) {
+            if (!boxes_touch(s1.bb, s2.bb, kWeldEpsUm)) continue;
+            if (dist_segment_segment(s1.p, s1.q, s2.p, s2.q) <= kWeldEpsUm) return true;
+        }
+    }
+    return false;
+}
+
+bool point_in_gerber_island(Vec2 p, const GerberCopperIsland& isl) {
+    if (!isl.bbox_um.inflated(kZeroGap).contains(p)) return false;
+    if (!point_in_polygon(p, isl.outer_um)) return false;
+    for (const auto& h : isl.holes_um) {
+        if (point_in_polygon(p, h)) return false;
+    }
+    return true;
+}
+
+bool islands_touch_exact(const GerberCopperIsland& a, const GerberCopperIsland& b) {
+    if (!boxes_touch(a.bbox_um, b.bbox_um, kZeroGap)) return false;
+    if (!a.outer_um.empty() && point_in_gerber_island(a.outer_um[0], b)) return true;
+    if (!b.outer_um.empty() && point_in_gerber_island(b.outer_um[0], a)) return true;
+    struct Edge {
+        Vec2 p, q;
+        Box bb;
+    };
+    auto collect_edges = [](const GerberCopperIsland& isl, const Box& filter, std::vector<Edge>& out) {
+        auto add_ring = [&](const std::vector<Vec2>& r) {
+            const std::size_t m = r.size();
+            for (std::size_t k = 0; k < m; ++k) {
+                const Vec2 p = r[k];
+                const Vec2 q = r[(k + 1) % m];
+                Box bb;
+                bb.add(p);
+                bb.add(q);
+                if (boxes_touch(bb, filter, kZeroGap)) out.push_back({p, q, bb});
+            }
+        };
+        add_ring(isl.outer_um);
+        for (const auto& h : isl.holes_um) add_ring(h);
+    };
+    std::vector<Edge> ea, eb;
+    collect_edges(a, b.bbox_um, ea);
+    if (ea.empty()) return false;
+    collect_edges(b, a.bbox_um, eb);
+    if (eb.empty()) return false;
+    for (const auto& s1 : ea) {
+        for (const auto& s2 : eb) {
+            if (!boxes_touch(s1.bb, s2.bb, kZeroGap)) continue;
+            if (dist_segment_segment(s1.p, s1.q, s2.p, s2.q) <= kZeroGap) return true;
+        }
+    }
+    return false;
+}
+
+bool hole_touches_island_exact(const GerberHole& h, const Box& hbox, const GerberCopperIsland& isl) {
+    if (!boxes_touch(hbox, isl.bbox_um, kZeroGap)) return false;
+    const double r = h.diameter_um * 0.5;
+    const bool is_cap = h.is_slot && norm(h.end_um - h.start_um) > kZeroGap;
+    if (point_in_gerber_island(h.start_um, isl)) return true;
+    if (is_cap && point_in_gerber_island(h.end_um, isl)) return true;
+    if (!isl.outer_um.empty()) {
+        const double d = is_cap ? dist_point_segment(isl.outer_um[0], h.start_um, h.end_um)
+                                : norm(isl.outer_um[0] - h.start_um);
+        if (d <= r + kZeroGap) return true;
+    }
+    auto ring_hit = [&](const std::vector<Vec2>& ring) -> bool {
+        const std::size_t m = ring.size();
+        for (std::size_t k = 0; k < m; ++k) {
+            const Vec2 p = ring[k];
+            const Vec2 q = ring[(k + 1) % m];
+            Box ebb;
+            ebb.add(p);
+            ebb.add(q);
+            if (!boxes_touch(ebb, hbox, kZeroGap)) continue;
+            const double d = is_cap ? dist_segment_segment(h.start_um, h.end_um, p, q)
+                                    : dist_point_segment(h.start_um, p, q);
+            if (d <= r + kZeroGap) return true;
+        }
+        return false;
+    };
+    if (ring_hit(isl.outer_um)) return true;
+    for (const auto& hr : isl.holes_um) {
+        if (ring_hit(hr)) return true;
+    }
+    return false;
+}
+
 std::vector<IslandResult> compute_surviving_islands(const std::vector<PolyOp>& ops, InputBudget& budget) {
     if (ops.empty()) return {};
     const std::size_t n = ops.size();
@@ -958,9 +1104,20 @@ std::vector<IslandResult> compute_surviving_islands(const std::vector<PolyOp>& o
         b = find(find, b);
         if (a != b) parent[static_cast<std::size_t>(a)] = b;
     };
-    for (std::size_t i = 0; i < n; ++i) {
-        for (std::size_t j = i + 1; j < n; ++j) {
-            if (boxes_touch(ops[i].bbox, ops[j].bbox, kWeldEpsUm)) unite(static_cast<int>(i), static_cast<int>(j));
+    std::vector<std::size_t> order(n);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        if (ops[a].bbox.x0 != ops[b].bbox.x0) return ops[a].bbox.x0 < ops[b].bbox.x0;
+        return a < b;
+    });
+    for (std::size_t oi = 0; oi < n; ++oi) {
+        const std::size_t i = order[oi];
+        const double max_x = ops[i].bbox.x1 + kWeldEpsUm;
+        for (std::size_t oj = oi + 1; oj < n; ++oj) {
+            const std::size_t j = order[oj];
+            if (ops[j].bbox.x0 > max_x) break;
+            if (find(find, static_cast<int>(i)) == find(find, static_cast<int>(j))) continue;
+            if (poly_ops_touch(ops[i], ops[j])) unite(static_cast<int>(i), static_cast<int>(j));
         }
     }
     std::map<int, std::vector<PolyOp>> clusters;
@@ -3355,14 +3512,12 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
             }
         }
         if (h.plating == GerberDrillPlating::Plated && h.span_from >= 0 && h.span_to >= h.span_from) {
-            const Shape hshape = h.shape();
-            const Box hbox = hshape.bbox();
+            const Box hbox = h.shape().bbox();
             std::set<int> touched_layers;
             for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
                 const auto& isl = res.islands[ii];
                 if (isl.layer_index < h.span_from || isl.layer_index > h.span_to) continue;
-                if (!boxes_touch(hbox, isl.bbox_um, kZeroGap)) continue;
-                if (dist_shape_shape(hshape, island_shapes[ii]) <= kZeroGap)
+                if (hole_touches_island_exact(h, hbox, isl))
                     touched_layers.insert(isl.layer_index);
             }
             const std::size_t min_layers = (h.span_to > h.span_from) ? 2u : 1u;
@@ -3395,8 +3550,8 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
     for (std::size_t i = 0; i < ni; ++i) {
         for (std::size_t j = i + 1; j < ni; ++j) {
             if (res.islands[i].layer_index != res.islands[j].layer_index) continue;
-            if (!boxes_touch(res.islands[i].bbox_um, res.islands[j].bbox_um, kZeroGap)) continue;
-            if (dist_shape_shape(island_shapes[i], island_shapes[j]) <= kZeroGap)
+            if (dsu_find(dsu_find, static_cast<int>(i)) == dsu_find(dsu_find, static_cast<int>(j))) continue;
+            if (islands_touch_exact(res.islands[i], res.islands[j]))
                 dsu_unite(static_cast<int>(i), static_cast<int>(j));
         }
     }
@@ -3408,13 +3563,11 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
             const auto& h = res.holes[hi];
             if (!hole_registration_ok[hi] || h.plating != GerberDrillPlating::Plated) continue;
             if (h.span_from < 0 || h.span_to < h.span_from) continue;
-            const Shape hshape = h.shape();
-            const Box hbox = hshape.bbox();
+            const Box hbox = h.shape().bbox();
             for (std::size_t ii = 0; ii < ni; ++ii) {
                 const auto& isl = res.islands[ii];
                 if (isl.layer_index < h.span_from || isl.layer_index > h.span_to) continue;
-                if (!boxes_touch(hbox, isl.bbox_um, kZeroGap)) continue;
-                if (dist_shape_shape(hshape, island_shapes[ii]) <= kZeroGap)
+                if (hole_touches_island_exact(h, hbox, isl))
                     hole_touched_islands[hi].push_back(static_cast<int>(ii));
             }
             for (std::size_t k = 1; k < hole_touched_islands[hi].size(); ++k)
@@ -3788,6 +3941,472 @@ GerberReadResult read_gerber_directory(const std::string& dir_path, const std::s
         pkg.supplement = parse_gerber_supplement(sup_text, supplement_filename);
     }
     return read_gerber_package(pkg);
+}
+
+// ---------------------------------------------------------------------------
+// 7. Physical copper-and-plated-drill connectivity and JSON export (item 147)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+const char* gerber_role_name(GerberFileRole role) {
+    switch (role) {
+        case GerberFileRole::Copper: return "copper";
+        case GerberFileRole::Profile: return "profile";
+        case GerberFileRole::Drill: return "drill";
+        case GerberFileRole::SolderMask: return "solder_mask";
+        case GerberFileRole::Silkscreen: return "silkscreen";
+        case GerberFileRole::Paste: return "paste";
+        case GerberFileRole::Other: return "other";
+    }
+    return "other";
+}
+
+const char* gerber_plating_name(GerberDrillPlating plating) {
+    switch (plating) {
+        case GerberDrillPlating::Plated: return "plated";
+        case GerberDrillPlating::NonPlated: return "non_plated";
+        case GerberDrillPlating::Unknown: return "unknown";
+    }
+    return "unknown";
+}
+
+const char* input_fact_name(InputFact fact) {
+    switch (fact) {
+        case InputFact::Units: return "units";
+        case InputFact::Layers: return "layers";
+        case InputFact::Geometry: return "geometry";
+        case InputFact::Outline: return "outline";
+        case InputFact::Nets: return "nets";
+        case InputFact::Spans: return "spans";
+        case InputFact::Locks: return "locks";
+        case InputFact::Rules: return "rules";
+        case InputFact::Fills: return "fills";
+        case InputFact::Materials: return "materials";
+    }
+    return "geometry";
+}
+
+const char* input_state_name(InputState state) {
+    switch (state) {
+        case InputState::Absent: return "absent";
+        case InputState::Unknown: return "unknown";
+        case InputState::Unsupported: return "unsupported";
+        case InputState::Supplied: return "supplied";
+        case InputState::Defaulted: return "defaulted";
+    }
+    return "unknown";
+}
+
+void write_json_string(std::ostringstream& os, std::string_view s) {
+    os << '"';
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': os << "\\\""; break;
+            case '\\': os << "\\\\"; break;
+            case '\b': os << "\\b"; break;
+            case '\f': os << "\\f"; break;
+            case '\n': os << "\\n"; break;
+            case '\r': os << "\\r"; break;
+            case '\t': os << "\\t"; break;
+            default:
+                if (c < 0x20u) {
+                    static constexpr char kHex[] = "0123456789abcdef";
+                    os << "\\u00" << kHex[(c >> 4) & 0xfu] << kHex[c & 0xfu];
+                } else {
+                    os << static_cast<char>(c);
+                }
+                break;
+        }
+    }
+    os << '"';
+}
+
+void write_json_num(std::ostringstream& os, double v) {
+    if (!std::isfinite(v) || std::fabs(v) < 0.00005) v = 0.0;
+    os << v;
+}
+
+void write_json_box(std::ostringstream& os, const Box& b) {
+    if (b.empty()) {
+        os << "null";
+        return;
+    }
+    os << '[';
+    write_json_num(os, b.x0);
+    os << ',';
+    write_json_num(os, b.y0);
+    os << ',';
+    write_json_num(os, b.x1);
+    os << ',';
+    write_json_num(os, b.y1);
+    os << ']';
+}
+
+void write_json_str_list(std::ostringstream& os, const std::vector<std::string>& vals) {
+    os << '[';
+    for (std::size_t i = 0; i < vals.size(); ++i) {
+        if (i) os << ',';
+        write_json_string(os, vals[i]);
+    }
+    os << ']';
+}
+
+void write_json_int_list(std::ostringstream& os, const std::vector<int>& vals) {
+    os << '[';
+    for (std::size_t i = 0; i < vals.size(); ++i) {
+        if (i) os << ',';
+        os << vals[i];
+    }
+    os << ']';
+}
+
+void write_json_ring(std::ostringstream& os, const std::vector<Vec2>& ring) {
+    os << '[';
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        if (i) os << ',';
+        os << '[';
+        write_json_num(os, ring[i].x);
+        os << ',';
+        write_json_num(os, ring[i].y);
+        os << ']';
+    }
+    os << ']';
+}
+
+void write_json_groups(std::ostringstream& os, const std::vector<GerberConnectedGroup>& groups) {
+    os << '[';
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        const auto& g = groups[i];
+        if (i) os << ',';
+        os << "{\"id\":" << g.id << ",\"island_ids\":";
+        write_json_int_list(os, g.island_ids);
+        os << ",\"hole_indices\":";
+        write_json_int_list(os, g.hole_indices);
+        os << ",\"layer_indices\":";
+        write_json_int_list(os, g.layer_indices);
+        os << ",\"total_area_um2\":";
+        write_json_num(os, g.total_area_um2);
+        os << ",\"bbox_um\":";
+        write_json_box(os, g.bbox_um);
+        os << ",\"observed_nets\":";
+        write_json_str_list(os, g.observed_nets);
+        os << ",\"observed_components\":";
+        write_json_str_list(os, g.observed_components);
+        os << ",\"observed_pins\":";
+        write_json_str_list(os, g.observed_pins);
+        os << ",\"has_net_conflict\":" << (g.has_net_conflict ? "true" : "false") << '}';
+    }
+    os << ']';
+}
+
+void write_json_eligibility(std::ostringstream& os, const InputEligibility& el) {
+    os << "{\"allowed\":" << (el.allowed() ? "true" : "false") << ",\"reasons\":[";
+    for (std::size_t i = 0; i < el.reasons.size(); ++i) {
+        const auto& r = el.reasons[i];
+        if (i) os << ',';
+        os << "{\"code\":";
+        write_json_string(os, refusal_code(r.fact));
+        os << ",\"fact\":";
+        write_json_string(os, input_fact_name(r.fact));
+        os << ",\"state\":";
+        write_json_string(os, input_state_name(r.state));
+        os << ",\"object\":";
+        write_json_string(os, r.object);
+        os << ",\"message\":";
+        write_json_string(os, r.message);
+        os << '}';
+    }
+    os << "]}";
+}
+
+}  // namespace
+
+GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadResult& res) {
+    GerberPhysicalConnectivity out;
+    if (res.board.input) {
+        for (const auto& iss : res.board.input->issues) {
+            const std::string_view m = iss.message;
+            if (m.find("SameCoordinates mismatch") != std::string_view::npos ||
+                m.find("Copper layer falls outside board profile") != std::string_view::npos ||
+                m.find("Missing required drill file") != std::string_view::npos ||
+                m.find("Conflicting drill plating") != std::string_view::npos ||
+                m.find("Conflicting drill span") != std::string_view::npos ||
+                m.find("Unknown drill plating") != std::string_view::npos ||
+                m.find("Invalid drill layer span") != std::string_view::npos ||
+                m.find("Duplicate copper layer index") != std::string_view::npos) {
+                out.file_registration_ok = false;
+            }
+            if (m.find("Drill hole outside board profile") != std::string_view::npos ||
+                m.find("Plated drill does not register with copper") != std::string_view::npos) {
+                out.drill_registration_ok = false;
+            }
+        }
+    }
+
+    const std::size_t ni = res.islands.size();
+
+    out.hole_touched_islands.assign(res.holes.size(), {});
+    for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
+        const auto& h = res.holes[hi];
+        if (h.plating != GerberDrillPlating::Plated) continue;
+        if (h.span_from < 0 || h.span_to < h.span_from) continue;
+        const Box hbox = h.shape().bbox();
+        for (std::size_t ii = 0; ii < ni; ++ii) {
+            const auto& isl = res.islands[ii];
+            if (isl.layer_index < h.span_from || isl.layer_index > h.span_to) continue;
+            if (hole_touches_island_exact(h, hbox, isl))
+                out.hole_touched_islands[hi].push_back(static_cast<int>(ii));
+        }
+    }
+
+    std::vector<int> dsu(ni);
+    std::iota(dsu.begin(), dsu.end(), 0);
+    auto dsu_find = [&](auto& self, int x) -> int {
+        return dsu[static_cast<std::size_t>(x)] == x
+                   ? x
+                   : dsu[static_cast<std::size_t>(x)] = self(self, dsu[static_cast<std::size_t>(x)]);
+    };
+    auto dsu_unite = [&](int a, int b) {
+        a = dsu_find(dsu_find, a);
+        b = dsu_find(dsu_find, b);
+        if (a != b) dsu[static_cast<std::size_t>(a)] = b;
+    };
+
+    // Same-layer touching islands.
+    for (std::size_t i = 0; i < ni; ++i) {
+        for (std::size_t j = i + 1; j < ni; ++j) {
+            if (res.islands[i].layer_index != res.islands[j].layer_index) continue;
+            if (dsu_find(dsu_find, static_cast<int>(i)) == dsu_find(dsu_find, static_cast<int>(j))) continue;
+            if (islands_touch_exact(res.islands[i], res.islands[j]))
+                dsu_unite(static_cast<int>(i), static_cast<int>(j));
+        }
+    }
+
+    // Cross-layer joins via plated drills/slots touching surviving copper islands.
+    // Never consult expected net names or X2/X3 labels.
+    if (out.file_registration_ok) {
+        for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
+            const auto& touched = out.hole_touched_islands[hi];
+            for (std::size_t k = 1; k < touched.size(); ++k) dsu_unite(touched[0], touched[k]);
+        }
+    }
+
+    std::map<int, std::vector<int>> group_members;
+    for (std::size_t i = 0; i < ni; ++i)
+        group_members[dsu_find(dsu_find, static_cast<int>(i))].push_back(static_cast<int>(i));
+
+    std::vector<GerberConnectedGroup> groups;
+    groups.reserve(group_members.size());
+    for (auto& [root, members] : group_members) {
+        GerberConnectedGroup grp;
+        grp.island_ids = members;
+        std::set<int> layers_set;
+        std::set<std::string> nets, comps, pins;
+        for (int iid : members) {
+            const auto& isl = res.islands[static_cast<std::size_t>(iid)];
+            layers_set.insert(isl.layer_index);
+            grp.total_area_um2 += isl.area_um2;
+            grp.bbox_um.add(isl.bbox_um);
+            nets.insert(isl.observed_nets.begin(), isl.observed_nets.end());
+            comps.insert(isl.observed_components.begin(), isl.observed_components.end());
+            pins.insert(isl.observed_pins.begin(), isl.observed_pins.end());
+        }
+        if (out.file_registration_ok) {
+            for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
+                const auto& touched = out.hole_touched_islands[hi];
+                if (touched.empty()) continue;
+                if (dsu_find(dsu_find, touched[0]) == root) {
+                    grp.hole_indices.push_back(static_cast<int>(hi));
+                    const auto& h = res.holes[hi];
+                    if (!h.net_attr.empty() && h.net_attr != "N/C") nets.insert(h.net_attr);
+                    if (!h.component_attr.empty()) comps.insert(h.component_attr);
+                    if (!h.pin_attr.empty()) pins.insert(h.pin_attr);
+                }
+            }
+        }
+        grp.layer_indices.assign(layers_set.begin(), layers_set.end());
+        grp.observed_nets.assign(nets.begin(), nets.end());
+        grp.observed_components.assign(comps.begin(), comps.end());
+        grp.observed_pins.assign(pins.begin(), pins.end());
+        if (grp.observed_nets.size() > 1) grp.has_net_conflict = true;
+        groups.push_back(std::move(grp));
+    }
+
+    std::sort(groups.begin(), groups.end(), [](const GerberConnectedGroup& a, const GerberConnectedGroup& b) {
+        const int la = a.layer_indices.empty() ? -1 : a.layer_indices.front();
+        const int lb = b.layer_indices.empty() ? -1 : b.layer_indices.front();
+        if (la != lb) return la < lb;
+        if (std::fabs(a.bbox_um.x0 - b.bbox_um.x0) > kWeldEpsUm) return a.bbox_um.x0 < b.bbox_um.x0;
+        if (std::fabs(a.bbox_um.y0 - b.bbox_um.y0) > kWeldEpsUm) return a.bbox_um.y0 < b.bbox_um.y0;
+        return a.total_area_um2 > b.total_area_um2;
+    });
+    for (std::size_t gi = 0; gi < groups.size(); ++gi) groups[gi].id = static_cast<int>(gi);
+    out.physical_groups = std::move(groups);
+    return out;
+}
+
+std::string gerber_inspect_json(const GerberReadResult& res) {
+    const GerberPhysicalConnectivity phys = build_gerber_physical_connectivity(res);
+
+    std::vector<int> island_to_group(res.islands.size(), -1);
+    for (const auto& g : phys.physical_groups) {
+        for (int iid : g.island_ids) {
+            if (iid >= 0 && static_cast<std::size_t>(iid) < island_to_group.size())
+                island_to_group[static_cast<std::size_t>(iid)] = g.id;
+        }
+    }
+    std::vector<int> island_to_strict_group(res.islands.size(), -1);
+    for (const auto& g : res.groups) {
+        for (int iid : g.island_ids) {
+            if (iid >= 0 && static_cast<std::size_t>(iid) < island_to_strict_group.size())
+                island_to_strict_group[static_cast<std::size_t>(iid)] = g.id;
+        }
+    }
+
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << std::fixed << std::setprecision(4);
+
+    os << "{\"schema_version\":1,\"coord_frame\":\"gerber_um_y_up\"";
+
+    os << ",\"job\":{\"source_name\":";
+    write_json_string(os, res.job.source_name);
+    os << ",\"source_sha256\":";
+    write_json_string(os, res.job.source_sha256);
+    os << ",\"copper_layer_count\":" << res.job.copper_layer_count;
+    os << ",\"copper_layer_names\":";
+    write_json_str_list(os, res.job.copper_layer_names);
+    os << ",\"registration_tolerance_um\":";
+    write_json_num(os, res.job.registration_tolerance_um);
+    os << '}';
+
+    os << ",\"registration\":{\"file_registration_ok\":" << (phys.file_registration_ok ? "true" : "false")
+       << ",\"drill_registration_ok\":" << (phys.drill_registration_ok ? "true" : "false") << ",\"issues\":[";
+    if (res.board.input) {
+        for (std::size_t i = 0; i < res.board.input->issues.size(); ++i) {
+            const auto& iss = res.board.input->issues[i];
+            if (i) os << ',';
+            os << "{\"fact\":";
+            write_json_string(os, input_fact_name(iss.fact));
+            os << ",\"state\":";
+            write_json_string(os, input_state_name(iss.state));
+            os << ",\"object\":";
+            write_json_string(os, iss.object);
+            os << ",\"message\":";
+            write_json_string(os, iss.message);
+            os << '}';
+        }
+    }
+    os << "]}";
+
+    os << ",\"eligibility\":{\"inspect\":";
+    write_json_eligibility(os, res.check(InputOperation::Inspect));
+    os << ",\"connectivity\":";
+    write_json_eligibility(os, res.check(InputOperation::Connectivity));
+    os << ",\"route\":";
+    write_json_eligibility(os, res.check(InputOperation::Route));
+    os << '}';
+
+    os << ",\"layers\":[";
+    for (std::size_t i = 0; i < res.layers.size(); ++i) {
+        const auto& l = res.layers[i];
+        if (i) os << ',';
+        os << "{\"name\":";
+        write_json_string(os, l.name);
+        os << ",\"path\":";
+        write_json_string(os, l.path);
+        os << ",\"role\":";
+        write_json_string(os, gerber_role_name(l.role));
+        os << ",\"copper_index\":" << l.copper_index << ",\"unit\":";
+        write_json_string(os, l.unit);
+        os << ",\"precision_um\":";
+        write_json_num(os, l.precision_um);
+        os << ",\"op_count\":" << l.ops.size() << ",\"bbox_um\":";
+        write_json_box(os, l.bbox_um);
+        os << '}';
+    }
+    os << ']';
+
+    os << ",\"holes\":[";
+    for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
+        const auto& h = res.holes[hi];
+        if (hi) os << ',';
+        os << "{\"index\":" << hi << ",\"source_file\":";
+        write_json_string(os, h.source_file);
+        os << ",\"tool_id\":" << h.tool_id << ",\"start_um\":[";
+        write_json_num(os, h.start_um.x);
+        os << ',';
+        write_json_num(os, h.start_um.y);
+        os << "],\"end_um\":[";
+        write_json_num(os, h.end_um.x);
+        os << ',';
+        write_json_num(os, h.end_um.y);
+        os << "],\"diameter_um\":";
+        write_json_num(os, h.diameter_um);
+        os << ",\"is_slot\":" << (h.is_slot ? "true" : "false") << ",\"plating\":";
+        write_json_string(os, gerber_plating_name(h.plating));
+        os << ",\"span_from\":" << h.span_from << ",\"span_to\":" << h.span_to << ",\"net_attr\":";
+        write_json_string(os, h.net_attr);
+        os << ",\"component_attr\":";
+        write_json_string(os, h.component_attr);
+        os << ",\"pin_attr\":";
+        write_json_string(os, h.pin_attr);
+        os << ",\"touched_island_ids\":";
+        write_json_int_list(os, phys.hole_touched_islands[hi]);
+        os << '}';
+    }
+    os << ']';
+
+    os << ",\"islands\":[";
+    for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
+        const auto& isl = res.islands[ii];
+        if (ii) os << ',';
+        os << "{\"id\":" << isl.id << ",\"layer_index\":" << isl.layer_index << ",\"layer_name\":";
+        write_json_string(os, isl.layer_name);
+        os << ",\"group_id\":" << island_to_group[ii] << ",\"strict_group_id\":" << island_to_strict_group[ii]
+           << ",\"area_um2\":";
+        write_json_num(os, isl.area_um2);
+        os << ",\"bbox_um\":";
+        write_json_box(os, isl.bbox_um);
+        os << ",\"outer_um\":";
+        write_json_ring(os, isl.outer_um);
+        os << ",\"holes_um\":[";
+        for (std::size_t hi = 0; hi < isl.holes_um.size(); ++hi) {
+            if (hi) os << ',';
+            write_json_ring(os, isl.holes_um[hi]);
+        }
+        os << "],\"observed_nets\":";
+        write_json_str_list(os, isl.observed_nets);
+        os << ",\"observed_components\":";
+        write_json_str_list(os, isl.observed_components);
+        os << ",\"observed_pins\":";
+        write_json_str_list(os, isl.observed_pins);
+        os << ",\"has_net_conflict\":" << (isl.has_net_conflict ? "true" : "false")
+           << ",\"has_component_conflict\":" << (isl.has_component_conflict ? "true" : "false") << '}';
+    }
+    os << ']';
+
+    os << ",\"groups\":";
+    write_json_groups(os, phys.physical_groups);
+    os << ",\"strict_groups\":";
+    write_json_groups(os, res.groups);
+
+    os << ",\"attribute_conflicts\":[";
+    for (std::size_t i = 0; i < res.attribute_conflicts.size(); ++i) {
+        const auto& c = res.attribute_conflicts[i];
+        if (i) os << ',';
+        os << "{\"kind\":";
+        write_json_string(os, c.kind);
+        os << ",\"group_id\":" << c.group_id << ",\"island_id\":" << c.island_id
+           << ",\"layer_index\":" << c.layer_index << ",\"values\":";
+        write_json_str_list(os, c.values);
+        os << ",\"message\":";
+        write_json_string(os, c.message);
+        os << '}';
+    }
+    os << "]}";
+    return os.str();
 }
 
 }  // namespace kr
