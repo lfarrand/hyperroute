@@ -4638,7 +4638,13 @@ bool parse_diff_channel_specs_json(std::string_view json_text,
         out_errors.push_back("$: expected a JSON object");
         return false;
     }
-    if (root.find("stages") || root.find("kind")) {
+    auto find_key = [](const JsonValue& obj, std::string_view key) -> const JsonValue* {
+        for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+            if (obj.obj_keys[i] == key) return &obj.obj_vals[i];
+        }
+        return nullptr;
+    };
+    if (find_key(root, "stages") || find_key(root, "kind")) {
         const auto parsed = parse_routing_plan_json(json_text);
         if (!parsed.ok) {
             for (const auto& e : parsed.errors) out_errors.push_back(e.format());
@@ -4647,7 +4653,7 @@ bool parse_diff_channel_specs_json(std::string_view json_text,
         out_channels = parsed.plan.channels;
         return true;
     }
-    if (const JsonValue* chs = root.find("channels")) {
+    if (const JsonValue* chs = find_key(root, "channels")) {
         for (std::size_t i = 0; i < root.obj_keys.size(); ++i) {
             const auto& k = root.obj_keys[i];
             const auto& v = root.obj_vals[i];
