@@ -8077,13 +8077,20 @@ Keep `--escape-lanes` off by default. The separate escape planner already connec
    on 19 December 2026. Glasgow lost 13 connections with fixed connector lanes.
    OrangeCrab lost eight with guides and through vias. Both lost connections
    on nets outside the set common to the connector and BGA regions.
-   [PR #288](https://github.com/lfarrand/hyperroute/pull/288) tests rejection
-   of the full plan when the regions share a routable net, the connector has
-   lanes and the BGA proposed exits, but no BGA reached half coverage.
-   The [planner check](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#planner-check-for-pr-288)
-   rejected both plans on saved inputs. Compare routed sessions with the
-   default on both boards. Check the other 27 boards. The blind via and
-   microvia results below are from synthetic boards.
+   [PR #288](https://github.com/lfarrand/hyperroute/pull/288) rejects the full
+   plan when the regions share a routable net, the connector has lanes and the
+   BGA proposed exits, but no BGA reached half coverage.
+   On 20 December 2026, the [live check](../bench/sweeps/2026-12-20_item94-escape-lane-guard/README.md)
+   ran with KiCad 10.0.9 while the PC was in use (no speed claims).
+   With `--escape-lanes`, Glasgow recovers all 13 connections (732 to 745 of
+   811, 318 to 279 vias) and OrangeCrab recovers all 8 (540 to 548 of 735,
+   127 to 146 vias). Both sessions match the default session byte for byte.
+   The active-lane control `splitflap_driver` stays byte-identical (201 of
+   201, 132 vias, 119 planned lanes). One and eight threads produce identical
+   session SHA-256 hashes on all three boards. KiCad 10.0.9 finds zero new
+   DRC violations after session import. Offline planner checks showed identical
+   plans on all 27 other boards. A full 29-board live replay stays in bullet 4.
+   The blind via and microvia results below are from synthetic boards.
 2. Test recovery of clear paths after smoothing. Separate its effect from the recovery
    after via removal in item 41. Test bounded `B.Cu` GND co-negotiation on `StickHub`
    and `interf_u` separately from the joint repair in item 82.
