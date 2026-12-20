@@ -190,6 +190,9 @@ struct RegionInferOptions {
     double linear_power_to_analog_keep_away_mm = 5.0;
     double switching_to_clock_keep_away_mm = 5.0;
     double high_speed_digital_to_analog_keep_away_mm = 5.0;
+
+    // Opt-in partition competition across intent, sheet, nearest_anchor, and louvain (Plan item 115).
+    bool compete_partition_sources = false;
 };
 
 struct InferNetClassification {
@@ -297,6 +300,17 @@ struct BootstrapRelation {
     std::string switch_net;
 };
 
+struct PartitionVariantSummary {
+    std::string source;
+    bool available = false;
+    int region_count = 0;
+    double domain_purity = 0.0;
+    double net_cohesion = 0.0;
+    double modularity = 0.0;
+    double composite_purity_score = 0.0;
+    std::string reason;
+};
+
 struct RegionInferReport {
     int schema_version = kRegionInferSchemaVersion;
     std::string board_name;
@@ -308,6 +322,8 @@ struct RegionInferReport {
     std::vector<DiscoveredRegion> regions;
     PlacementRuleSet placement_rules;
     std::vector<BootstrapRelation> bootstrap;
+    std::string winning_partition_source;
+    std::vector<PartitionVariantSummary> partition_competition;
 
     // Lookup helpers (return nullptr if not found).
     const DiscoveredRegion* find_region(std::string_view name) const;
