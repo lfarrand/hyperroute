@@ -659,12 +659,13 @@ void measure_leg_uncoupled_launches(const KiCadPcb& pcb,
                 if (inv_res.ok) m.recommended_se_width_um = inv_res.solved_width_um;
                 m.width_compensated = (std::abs(*m.uncoupled_z_diff_ohm - *target_zdiff) <= *tol_ohm + 1e-3);
             }
-        } else if (coupled_w && *coupled_w > kEpsUm && m.launch_width_um > kEpsUm) {
-            // Stackup unavailable: fall back to width ratio only (do not invent impedance).
+        }
+        if (!m.impedance_evaluated && coupled_w && *coupled_w > kEpsUm && m.launch_width_um > kEpsUm) {
+            // Stackup unavailable or outside equation bounds: fall back to width ratio only.
             m.width_compensated = (m.launch_width_um >= (*coupled_w) * 1.15);
         }
 
-        m.exceeds_limit = (m.length_um > limit_um + 1e-3) && !m.width_compensated;
+        m.exceeds_limit = m.near_fine_pitch_or_series && (m.length_um > limit_um + 1e-3) && !m.width_compensated;
         if (m.exceeds_limit) {
             std::ostringstream rs;
             rs << "leg " << m.leg << " uncoupled launch of " << format_clean_num(m.length_um / 1000.0, 3)

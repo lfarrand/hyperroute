@@ -107,11 +107,11 @@ struct ChannelBoardBuilder {
         if (include_stackup) {
             os << "    (stackup\n"
                   "      (layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
-                  "      (layer \"dielectric 1\" (type \"prepreg\") (thickness 0.10) (epsilon_r 4.1))\n"
+                  "      (layer \"dielectric 1\" (type \"prepreg\") (thickness 0.20) (epsilon_r 4.4))\n"
                   "      (layer \"In1.Cu\" (type \"copper\") (thickness 0.0175))\n"
-                  "      (layer \"dielectric 2\" (type \"core\") (thickness 1.20) (epsilon_r 4.4))\n"
+                  "      (layer \"dielectric 2\" (type \"core\") (thickness 1.10) (epsilon_r 4.4))\n"
                   "      (layer \"In2.Cu\" (type \"copper\") (thickness 0.0175))\n"
-                  "      (layer \"dielectric 3\" (type \"prepreg\") (thickness 0.10) (epsilon_r 4.1))\n"
+                  "      (layer \"dielectric 3\" (type \"prepreg\") (thickness 0.20) (epsilon_r 4.4))\n"
                   "      (layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
                   "    )\n";
         }
@@ -549,6 +549,15 @@ TEST_CASE("Plug-A vs Plug-B mux asymmetry, via barrels and explicit unmodeled pa
         CHECK(rep.states[0].package_delay_status == "complete");
         CHECK(rep.states[0].delay_scope == "pcb_plus_full_package");
         CHECK(rep.states[0].unmodeled_package_delays.empty());
+
+        // Also test KiCad pad die_delay resolution without explicit spec endpoint delays.
+        DiffChannelSpec die_spec = full_spec;
+        die_spec.source_package_delay_p_ps.reset();
+        die_spec.source_package_delay_n_ps.reset();
+        die_spec.load_package_delay_p_ps.reset();
+        die_spec.load_package_delay_n_ps.reset();
+        const DiffChannelAuditReport die_rep = inspect_diff_channel(clean_pcb, die_spec);
+        CHECK(die_rep.states[0].package_delay_status == "complete");
     }
 }
 
@@ -619,7 +628,9 @@ TEST_CASE("ESD T-stub 2.2 mm fails while 0 mm flow-through ESD pad passes", "[di
         cfg.esd_stub_t_branch = true;
         cfg.esd_stub_mm = 2.2;
         const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
-        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, spec);
+        DiffChannelSpec esd_spec = spec;
+        esd_spec.legs[2].esd_pads_p = {"D1.1"};
+        const DiffChannelAuditReport rep = inspect_diff_channel(pcb, esd_spec);
 
         const auto& st_a = rep.states[0];
         CHECK(st_a.check_esd_stubs.status == CheckStatus::Fail);
@@ -831,6 +842,11 @@ TEST_CASE("RoutingPlan channels schema round-trips, validates strictly, and inte
     {
         const DiffChannelAuditReport file_rep = inspect_diff_channel_file(pcb_path, plan.channels[0]);
         CHECK(file_rep.overall_status == CheckStatus::Pass);
+        DiffPairInspectOptions no_rules_opt;
+        no_rules_opt.load_companion_rules = false;
+        const DiffChannelAuditReport no_rules_rep =
+            inspect_diff_channel_file(pcb_path, plan.channels[0], no_rules_opt);
+        CHECK(no_rules_rep.overall_status == CheckStatus::Pass);
         CHECK(read_text(pcb_path) == pcb_bytes);
     }
 
@@ -954,6 +970,12 @@ TEST_CASE("Channel audit edge cases: default state, implicit passives, missing s
         const DiffChannelAuditReport miss = inspect_diff_channel(read_kicad_pcb(b.build()), spec);
         CHECK_FALSE(miss.states[0].complete);
         CHECK_FALSE(miss.states[0].legs[0].errors.empty());
+
+        DiffChannelSpec bad_leg_ref = spec;
+        bad_leg_ref.mux_states.push_back({"bad", {"no_such_leg"}, {}});
+        const DiffChannelAuditReport miss_leg = inspect_diff_channel(read_kicad_pcb(b.build()), bad_leg_ref);
+        CHECK_FALSE(miss_leg.states[0].complete);
+        CHECK_FALSE(miss_leg.states[0].legs[0].errors.empty());
     }
 
     SECTION("standalone single-channel and wrapper JSON parsing") {

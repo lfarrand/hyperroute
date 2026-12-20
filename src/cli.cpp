@@ -4525,7 +4525,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
-        if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
+                if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;
