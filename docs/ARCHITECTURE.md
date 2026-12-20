@@ -61,6 +61,11 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 The optional `net_bounds` audit reads the final native copper for each specified net.
+The verification adapter for native boards reads the corner radius of each rounded pad.
+It uses one polygon with sides tangent to the corner arcs. This keeps all the copper
+inside the outline and gives one clearance check per pad and layer.
+The adapter uses file order because two pads can have the same number.
+The routing adapter keeps the rectangular envelope.
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
