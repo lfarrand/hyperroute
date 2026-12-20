@@ -33,7 +33,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
 | [Sprocket](https://github.com/spikonado/sprocket) | FSL-1.1 (Apache-2.0 future) | AI hardware agent with desktop, CLI and server modes; writes KiCad 10.99 (`20261031`) boards | agent session | no: see below |
 | [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT workspace (GPL-3.0 KiCad fork) | AI hardware workspace over a forked KiCad 10.99 IPC server | agent session | no: see below |
-| [Cathode](https://cathode.ai) | commercial | cloud AI circuit and PCB layout service; exports KiCad 10.99 (`20261031`) boards | cloud service | no: needs an account |
+| [Cathode](https://cathode.ai) | commercial (GPL-3.0 KiCad 10.99 component) | desktop app (macOS, Windows, Linux beta) connected to hosted `Cathode Pro` / `Lite` models; no headless CLI | `.kicad_sch` + `.kicad_pcb` (`20261031` → `20260206` via `kicad-cli pcb downgrade`) | no: see below |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
 | [Quilter](https://www.quilter.ai) | commercial | cloud service | uploads the board | no: needs an account |
 | TopoR, Allegro/Specctra, Altium | commercial | desktop, mostly Windows | own formats or DSN | no: licences |
@@ -47,13 +47,29 @@ Not benchmarked here:
   three small adjustments (`GetDoNotAllowZoneFills` on rule areas, `--no-drc` and `--no-fill` on
   import followed by external zone refill). Plan item 185 adds its out-of-process CPU (and optional
   ROCm HIP) adapter to `tools/other_routers.py` with stage provenance logging.
-- **Sprocket, Backplane and Cathode** (reviewed 2026-12-20 from
+- **Sprocket and Backplane** (reviewed 2026-12-20 from
   [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards)):
   agent-driven design products rather than deterministic single-command batch autorouters. Sprocket
   uses the Functional Source License (`FSL-1.1`, source-available with competitive-use limits until
   its Apache-2.0 conversion date); Backplane combines an MIT Rust workspace with a GPL-3.0-or-later
-  KiCad fork; Cathode is a commercial cloud service. All three exported KiCad 10.99
-  (`(version 20261031)`) files requiring `kicad-cli pcb downgrade` before KiCad 10.0 checks.
+  KiCad fork. Both exported KiCad 10.99 (`(version 20261031)`) files requiring
+  `kicad-cli pcb downgrade` before KiCad 10.0 checks.
+- **Cathode** ([`cathode.ai`](https://cathode.ai), Cathode Labs, Inc.; reviewed 2026-12-20, see
+  [`docs/research/cathode-2026-12-20/NOTES.md`](research/cathode-2026-12-20/NOTES.md)): commercial
+  desktop schematic and PCB editor (`0.1.1185` tested in `ai-pcb-layout-boards`; live installer
+  `0.1.1577` observed 2026-12-20 for Windows x64 and macOS arm64, plus a Linux x64 AppImage). It
+  embeds a modified KiCad 10.99 desktop component (corresponding source offered under GPL-3.0-or-later
+  at `https://cathode.ai/api/desktop-source`) and sends AI agent requests through its hosted gateway
+  (`Hobby` `$24/month`, `Pro` `$100/month`, `Teams & Enterprise` custom; no headless batch CLI). Under
+  its consumer terms (`2026-11-18`), hosted chats and opened project files may be retained for
+  evaluation and model training without a fixed expiration. On `ai-pcb-layout-boards` (`0` DRC and
+  `0` opens on both runs after `kicad-cli pcb downgrade` from `20261031` to `20260206`), `Cathode Pro`
+  finished `buck` in `7.7 min` (`$2.39` reported Pro credit estimate, `85` segments, `29` vias with
+  `0` vias on `/SW`, `5` priority-nested and multilayer zones; switching-loop inductance and `5 A`
+  temperature rise were not simulated) and `iox32` in `11.7 min` (`$3.75`, `449` segments, `35` vias,
+  `2` ground zones, `954.4 mm` track length — the longest of the ten runs, trading wirelength for 32
+  collinear channel-ordered LEDs). Clean-room deterministic capabilities inspired by those artifacts
+  are tracked in Phase Z (plan items 192 to 198).
 - **route-rnd**: the Ubuntu packages (pcb-rnd 3.1.4, route-rnd 0.9.2) can't read KiCad 10
   boards ("unexpected layout version number"). pcb-rnd's DSN import loads the board with
   broken padstacks, and route-rnd then routes nothing.
