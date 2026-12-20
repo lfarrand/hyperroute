@@ -1,0 +1,228 @@
+{
+  "rows": [
+    {
+      "board": "complex_hierarchy",
+      "source_sha256": "57a823e92859fd6246e2d1fc19b8589019581f5e2ca93fa8f40263cb75b2d8e3",
+      "threads": 32,
+      "router_args": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "runs": [
+        {
+          "seed": 0,
+          "dsn_sha256": "2108c937166f32aaa41a8ec5e57895f97448fdcdf5afe5412673b7bfcebf2810"
+        },
+        {
+          "seed": 1,
+          "dsn_sha256": "0e8a75e85761027100697fe63c2cc02a60d0ed8d9196f14d82a6754155c14307"
+        },
+        {
+          "seed": 2,
+          "dsn_sha256": "10419c4eaebae44e5e61e8f6e3f06e09fbcd7f1c5f8a02998c8fee29f74461a1"
+        }
+      ]
+    },
+    {
+      "board": "ecc83-pp",
+      "source_sha256": "d3e3c261d28bdd6ac36a650a97a14c58c537b8eee81a651db199bef4b130b12a",
+      "threads": 32,
+      "router_args": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "runs": [
+        {
+          "seed": 0,
+          "dsn_sha256": "5b62b0b0067a8e9ccf9047204b3db2695d082920e639a625dbc5081e6c0c7487"
+        },
+        {
+          "seed": 1,
+          "dsn_sha256": "4a427d07e13e14d882cfc942d488a564d2ff1257ae311992f46daea0a6d08be8"
+        },
+        {
+          "seed": 2,
+          "dsn_sha256": "29d2b3377d6a50284894aa2457aec1c1b86ce63d0cfd1015b29d56bf34761ce7"
+        }
+      ]
+    },
+    {
+      "board": "interf_u",
+      "source_sha256": "43afca5e355a1a94184e66e5e0cc7fd6eebfcf33a359a1cc0b46108a201b5705",
+      "threads": 32,
+      "router_args": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "runs": [
+        {
+          "seed": 0,
+          "dsn_sha256": "bdec8bbe7ebb366e9e5e2469daa9644bfcc658595a2f843262dc536900502261"
+        },
+        {
+          "seed": 1,
+          "dsn_sha256": "72797aa92bdd5c28dd47307fc7cf4a02ef23628902b8a9e41e006f9b9258ec2f"
+        },
+        {
+          "seed": 2,
+          "dsn_sha256": "90959aa58a522038b4ec6e3084211a69813f3d756ac3883a9c494e6b1392a6f7"
+        }
+      ]
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "source_sha256": "5930e286642e493c50ab3cb5e4eccad2571ba72b8e618b08244a8c89ff2df959",
+      "threads": 32,
+      "router_args": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "runs": [
+        {
+          "seed": 0,
+          "dsn_sha256": "f08ddea68d0d824e9ed0550b4bb5d18f5ef446308c17ce229b7d0d77668335dd"
+        },
+        {
+          "seed": 1,
+          "dsn_sha256": "30c579615ba7557887f28787d6311e13530eb095949206906014a24d1c414554"
+        },
+        {
+          "seed": 2,
+          "dsn_sha256": "edd03b2aeb9bb16edbe70ce929d73a3660d2c412d691953152ab19a08088c200"
+        }
+      ]
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "source_sha256": "dae90a87771f3452862c6e32155f0e8088cf70463fdc820059bbb782ba926f4d",
+      "threads": 32,
+      "router_args": [],
+      "runs": [
+        {
+          "seed": 0,
+          "dsn_sha256": "4d9726ce5cea08b22219799e372f78f562676d9cb768398aee535d14510550d9"
+        },
+        {
+          "seed": 1,
+          "dsn_sha256": "4d246c8e777f6781e8102af115c85c0ad15ff6f002acb5073ae1a8218ec92743"
+        },
+        {
+          "seed": 2,
+          "dsn_sha256": "79d426a3e57632f3602489f458ecb9fedbc201c5d3021a375d61f492be6537be"
+        }
+      ]
+    },
+    {
+      "board": "pic_programmer",
+      "source_sha256": "1f7c0c9341cdf93e0e173afe8f99a4fef4a5554e874ab0a008a91d88c733b981",
+      "threads": 32,
+      "router_args": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "runs": [
+        {
+          "seed": 0,
+          "dsn_sha256": "98fc3c746b3e10efc7645a8ecd655d842b17efb5f3d682474d144cea2b7b45cf"
+        },
+        {
+          "seed": 1,
+          "dsn_sha256": "ea722e2deb765b5196ea5a78a01cd4650a48c1ac94f229511ba950100ef53009"
+        },
+        {
+          "seed": 2,
+          "dsn_sha256": "05746b84184708a949da9acae1ee5270bcf380b3858f3de6de7b70b5dda1c0bc"
+        }
+      ]
+    },
+    {
+      "board": "StickHub",
+      "source_sha256": "0d290af9d01fb493a5ae9399816fd8712ce499b202b18d5698626502da9555f8",
+      "threads": 32,
+      "router_args": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "runs": [
+        {
+          "seed": 0,
+          "dsn_sha256": "f3d6175c592d51868c5262c44b3ff0bf9b4c4ce20d8f0cd4d46c11cc14ff3012"
+        },
+        {
+          "seed": 1,
+          "dsn_sha256": "4b88591e31f1e6ece92cf2b7c0ed7125b47e4199a63a0958fe8c9777a4d5fbd3"
+        },
+        {
+          "seed": 2,
+          "dsn_sha256": "b632d1a61678110f2be92e157fe8e49bf4346d59292b7daa3d9d55b6341b32db"
+        }
+      ]
+    },
+    {
+      "board": "video",
+      "source_sha256": "a6e1a1ef2d252fc539449e11f81017db5b3639ffd1583f3b2769998904ba94c7",
+      "threads": 32,
+      "router_args": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "runs": [
+        {
+          "seed": 0,
+          "dsn_sha256": "80af8349b2af9d66950be5b3dac863a2cf0b14a2c6b569331d968d19b1546991"
+        },
+        {
+          "seed": 1,
+          "dsn_sha256": "b208a8b16eed526202d28b7d9ce8880b573d2654d43d333d4d82062c785474d5"
+        },
+        {
+          "seed": 2,
+          "dsn_sha256": "587602f929e77b49934cae417a72a10b3278ee0c96501c3fd43e02e66ef158f1"
+        }
+      ]
+    }
+  ],
+  "failures": []
+}
