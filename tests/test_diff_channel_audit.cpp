@@ -1009,4 +1009,78 @@ TEST_CASE("Channel audit edge cases: default state, implicit passives, missing s
         CHECK_FALSE(parse_diff_channel_specs_json("[]", chs, errs));
         CHECK_FALSE(parse_diff_channel_specs_json("{bad json", chs, errs));
     }
+
+    SECTION("JSON serialization of findings, stubs, polarity events, warnings and strict parser errors") {
+        // Format reports containing stubs, polarity events, warnings and partial package delays.
+        UsbcFixtureConfig stub_cfg;
+        stub_cfg.esd_stub_t_branch = true;
+        stub_cfg.esd_stub_mm = 2.2;
+        stub_cfg.swap_after_ac_caps = true;
+        DiffChannelSpec partial_spec = make_usbc_channel_spec(/*model_all_pkg_delays=*/false);
+        partial_spec.source_package_delay_p_ps = 5.0;
+        partial_spec.source_package_delay_n_ps = 5.0;
+        partial_spec.skew_budget_ps.reset();
+        const DiffChannelAuditReport rep =
+            inspect_diff_channel(read_kicad_pcb(build_usbc_channel_board(stub_cfg)), partial_spec);
+        CHECK(rep.states[0].delay_scope == "pcb_plus_partial_package");
+        CHECK(rep.states[0].check_delay_skew.status == CheckStatus::Unavailable);
+        const std::string rep_json = format_diff_channel_report_json(rep);
+        CHECK_THAT(rep_json, ContainsSubstring("\"pad_ref\":\"D1.1\""));
+        CHECK_THAT(rep_json, ContainsSubstring("\"kind\":\"series_component_swap\""));
+        CHECK_THAT(rep_json, ContainsSubstring("\"pos_mm\":["));
+
+        DiffChannelSpec empty_spec;
+        empty_spec.name = "WARN_EMPTY";
+        const std::string empty_json =
+            format_diff_channel_report_json(inspect_diff_channel(read_kicad_pcb(build_usbc_channel_board({})), empty_spec));
+        CHECK_THAT(empty_json, ContainsSubstring("defines no legs"));
+
+        // Full modeled package-delay RoutingPlan round-trip.
+        RoutingPlan full_plan = make_default_autoroute_plan();
+        full_plan.channels.push_back(make_usbc_channel_spec(/*model_all_pkg_delays=*/true));
+        full_plan.channels[0].legs[2].esd_pads_p = {"D1.1"};
+        full_plan.channels[0].legs[2].esd_pads_n = {"D1.2"};
+        const std::string full_json = serialize_routing_plan_json(full_plan);
+        const PlanParseResult fp = parse_routing_plan_json(full_json);
+        REQUIRE(fp.ok);
+        CHECK(fp.plan == full_plan);
+
+        // Strict JSON parser error paths for channels schema.
+        const std::vector<std::string> bad_jsons = {
+            R"({"schema_version":1,"channels":"not-array","stages":[{"stage":"route"}]})",
+            R"({"schema_version":1,"channels":[123],"stages":[{"stage":"route"}]})",
+            R"({"schema_version":1,"channels":[{"name":"C","bad_key":1,"legs":"x","series_components":"x","mux_states":"x"}],"stages":[{"stage":"route"}]})",
+            R"({"schema_version":1,"channels":[{"name":"C","legs":[1,{"id":"a","bad":1}],"series_components":[1,{"bad":1}],"mux_states":[1,{"state":"s","bad":1,"mux_mappings":"x"}]}],"stages":[{"stage":"route"}]})",
+            R"({"schema_version":1,"channels":[{"name":"C","legs":[{"id":"a","source_p":"U1.1","load_p":"C1.1","source_n":"U1.2","load_n":"C2.1"}],"mux_states":[{"state":"s","leg_ids":["a"],"mux_mappings":[1,{"bad":1}]}]}],"stages":[{"stage":"route"}]})",
+            R"({"schema_version":1,"channels":[{"name":"","skew_budget_mm":-1,"skew_budget_ps":-1,"uncoupled_launch_limit_mm":-1,"target_impedance_ohm":0,"impedance_tolerance_ohm":0,"coupled_width_um":0,"coupled_gap_um":0,"gap_tolerance_um":0,"legs":[]}],"stages":[{"stage":"route"}]})",
+            R"({"schema_version":1,"channels":[{"name":"DUP","legs":[{"id":"a","source_p":"bad","load_p":"bad","source_n":"bad","load_n":"bad"},{"id":"a","source_p":"U1.1","load_p":"C1.1","source_n":"U1.2","load_n":"C2.1"}],"series_components":[{"kind":"bogus","p_in":"bad"}],"mux_states":[{"state":"","leg_ids":[]},{"state":"s","leg_ids":["a"],"mux_mappings":[{"p_in":"bad"}]},{"state":"s","leg_ids":["a"]}]},{"name":"DUP","legs":[{"id":"x","source_p":"U1.1","load_p":"C1.1","source_n":"U1.2","load_n":"C2.1"}]}],"stages":[{"stage":"route"}]})",
+        };
+        for (const auto& bj : bad_jsons) {
+            const auto r = parse_routing_plan_json(bj);
+            CHECK_FALSE(r.ok);
+            CHECK_FALSE(r.errors.empty());
+        }
+
+        // Additional CLI --inspect-channel paths (single --report, non-pcb, missing file, bad json).
+        TempDir td("cli_extra");
+        const std::string pcb_path = td.write("u.kicad_pcb", build_usbc_channel_board({}));
+        const std::string plan_path = td.write("p.json", full_json);
+        const std::string rep_path = td.at("single.json");
+        const std::string bad_file = td.write("bad.json", "{bad");
+        auto run_args = [](const std::vector<std::string>& args) {
+            std::ostringstream o, e;
+            const int code = run_cli(args, o, e);
+            return std::tuple<int, std::string, std::string>{code, o.str(), e.str()};
+        };
+        auto [c1, o1, e1] =
+            run_args({"--input", pcb_path, "--inspect-channel", "USB3_TX", "--plan", plan_path, "--report", rep_path});
+        CHECK(c1 == kExitOk);
+        CHECK_THAT(o1, ContainsSubstring("inspected channel USB3_TX"));
+        auto [c2, o2, e2] = run_args({"--input", td.write("x.dsn", ""), "--inspect-channel", "USB3_TX", "--plan", plan_path});
+        CHECK(c2 == kExitUsage);
+        auto [c3, o3, e3] = run_args({"--input", pcb_path, "--inspect-channel", td.at("missing.json")});
+        CHECK(c3 == kExitError);
+        auto [c4, o4, e4] = run_args({"--input", pcb_path, "--inspect-channel", bad_file});
+        CHECK(c4 == kExitUsage);
+    }
 }

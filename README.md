@@ -228,6 +228,10 @@ hyperroute --input board.dsn --output profile.ses --threads 4 --profile-searches
 
 Use `--autoroute` for the built-in sequence or edit the saved plan. For example,
 set `clearance_scale` to `1.5` in a route stage's `params` to try more space.
+Pair routing and length matching are off by default. For native pair routing, skew
+tuning, length matching or teardrops, add `--pcb-in board.kicad_pcb --pcb-out routed.kicad_pcb`.
+Use the same board without tracks or vias for both inputs. See the saved plan
+instructions in docs/USER_GUIDE.md for stage order and limits.
 Review skipped stages, rollbacks and the final verdict in `stages.json`.
 For a chain, star or tee, add `pin_constraints` to the pipeline plan.
 Check `pin_audits` in the plan report for stub lengths, estimated delays and violations.

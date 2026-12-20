@@ -17,6 +17,8 @@
 #include <utility>
 
 #include "existing.hpp"
+#include "native_plan.hpp"
+#include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/via_spans.hpp"
@@ -2214,8 +2216,12 @@ RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const
 
 PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx,
                                    const RoutingPlanRunnerOptions& runner_opt,
-                                   std::set<std::string>& protected_nets) {
+                                   std::set<std::string>& protected_nets, bool& via_pass) {
     PlanStageOutcome out;
+    auto ran_via_pass = [](const RouteResult& result) {
+        return std::any_of(result.phases.begin(), result.phases.end(),
+                           [](const PhaseProfile& p) { return p.name == "layer-change reroute"; });
+    };
     switch (stage.kind) {
         case PlanStageKind::AutoPlanes: {
             const auto& p = std::get<AutoPlanesStageParams>(stage.params);
@@ -2264,13 +2270,14 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             const auto& p = std::get<EscapeStageParams>(stage.params);
             ctx.options.escape_planner = p.escape_planner;
             out.note = std::string("escape_planner=") + (p.escape_planner ? "on" : "off");
+            if (p.escape_lanes) {
+                ctx.options.escape_lanes = true;
+                out.note += ", escape_lanes=on";
+            }
             break;
         }
-        case PlanStageKind::DiffPairs: {
-            out.ok = false;
-            out.error = "built-in runner has no diff_pairs adapter; register a custom stage handler";
-            break;
-        }
+        case PlanStageKind::DiffPairs:
+            break;  // The native adapter runs after this switch.
         case PlanStageKind::Route: {
             const auto& p = std::get<RouteStageParams>(stage.params);
             // Expand and accumulate protected nets so no mutating operation touches them.
@@ -2280,6 +2287,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 protected_nets.insert(expanded_prot.begin(), expanded_prot.end());
             }
 
+            via_pass = false;
             RouterOptions stage_opt = ctx.options;
             stage_opt.wide_batch = p.wide_batch;
             stage_opt.parallel_astar = p.parallel_astar;
@@ -2455,6 +2463,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             if (!has_prior_route_state(ctx)) {
                 PowerPlanePlanReport prev_planes = std::move(ctx.result.power_planes);
                 RouteResult routed = route_with_scale(ctx.board, stage_opt, p);
+                via_pass = ran_via_pass(routed);
                 out.expansions = routed.expansions;
                 out.searches = routed.searches;
                 out.escalated = routed.used_fab_floor_escalation ||
@@ -2490,6 +2499,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 working_opt.drop_dangling = false;
 
                 RouteResult step = route_with_scale(wmap.working, working_opt, p);
+                via_pass = ran_via_pass(step);
                 out.expansions = step.expansions;
                 out.searches = step.searches;
                 out.escalated = (p.portfolio > 1 && step.portfolio.winner_index > 0);
@@ -2526,13 +2536,15 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             }
             break;
         }
-        case PlanStageKind::LengthMatch: {
-            out.ok = false;
-            out.error = "built-in runner has no length_match adapter; register a custom stage handler";
-            break;
-        }
+        case PlanStageKind::LengthMatch:
+            break;  // The native adapter runs after this switch.
         case PlanStageKind::CleanupHygiene: {
             const auto& p = std::get<CleanupHygieneStageParams>(stage.params);
+            if (p.via_reduce && !via_pass) {
+                out.ok = false;
+                out.error = "The last accepted route did not run via reduction.";
+                break;
+            }
             ctx.options.cleanup = p.cleanup;
             ctx.options.drop_dangling = p.drop_dangling;
 
@@ -2573,6 +2585,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             note << "cleanup=" << (p.cleanup ? "on" : "off")
                  << ", wires_pulled=" << wires_pulled
                  << ", drop_dangling=" << (p.drop_dangling ? "on" : "off");
+            if (p.via_reduce) note << ", via reduction ran in the route stage";
             if (p.drop_dangling) note << " (removed=" << dangling_removed << ")";
             out.note = note.str();
             break;
@@ -4219,6 +4232,22 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         return report;
     }
 
+    const auto* native = needs_native_board(plan) ? options_.native : nullptr;
+    if (native) {
+        // Native stages can edit copper before a route or session write checks the DSN.
+        require_routing_input(board);
+        validate_native_plan(board, plan, *native, report.validation_errors);
+        if (!active_options.skip_nets.empty() || !active_options.only_nets.empty() ||
+            !active_options.only_parts.empty() || !active_options.reroute_nets.empty() ||
+            !active_options.net_currents.empty())
+            push_err(report.validation_errors, "stages", "Native stages cannot use CLI net filters or current sizing.");
+        for (const auto& stage : plan.stages) {
+            const auto* cleanup = std::get_if<CleanupHygieneStageParams>(&stage.params);
+            if (stage.enabled && cleanup && cleanup->teardrops && !active_options.protected_nets.empty())
+                push_err(report.validation_errors, "stages", "Teardrops cannot edit protected nets.");
+        }
+    }
+    bool route_available = false;
     auto find_handler = [&](const PlanStage& st) -> const PlanStageHandler* {
         for (const auto& [id, h] : id_handlers_) {
             if (id == st.id && h) return &h;
@@ -4233,7 +4262,14 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     // runner cannot enforce unless a custom handler is registered for that stage.
     for (std::size_t i = 0; i < plan.stages.size(); ++i) {
         const PlanStage& st = plan.stages[i];
-        if (!st.enabled || find_handler(st) != nullptr) continue;
+        if (!st.enabled) continue;
+        if (find_handler(st)) {
+            if (native && st.kind != PlanStageKind::Route && st.kind != PlanStageKind::Verify)
+                push_err(report.validation_errors, index_path("stages", i),
+                         "A custom handler cannot replace a native board operation.");
+            if (st.kind == PlanStageKind::Route) route_available = false;
+            continue;
+        }
         const std::string sp = index_path("stages", i);
         const std::string pp = join_path(sp, "params");
         switch (st.kind) {
@@ -4241,10 +4277,6 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                 break;
             case PlanStageKind::Escape: {
                 const auto& p = std::get<EscapeStageParams>(st.params);
-                if (p.escape_lanes) {
-                    push_err(report.validation_errors, join_path(pp, "escape_lanes"),
-                             "escape_lanes=true requires a registered escape stage handler");
-                }
                 if (!p.target_refs.empty()) {
                     push_err(report.validation_errors, join_path(pp, "target_refs"),
                              "escape target_refs requires a registered escape stage handler");
@@ -4253,7 +4285,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                     push_err(report.validation_errors, join_path(pp, "target_classes"),
                              "escape target_classes requires a registered escape stage handler");
                 }
-                if (p.escape_planner) {
+                if (p.escape_planner || p.escape_lanes) {
                     bool has_later_route = false;
                     for (std::size_t j = i + 1; j < plan.stages.size(); ++j) {
                         if (plan.stages[j].enabled && plan.stages[j].kind == PlanStageKind::Route) {
@@ -4262,32 +4294,31 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                         }
                     }
                     if (!has_later_route) {
-                        push_err(report.validation_errors, sp,
-                                 "built-in escape stage with escape_planner=true requires a later enabled route "
+                        push_err(report.validation_errors, p.escape_lanes ? join_path(pp, "escape_lanes") : sp,
+                                 "built-in escape stage requires a later enabled route "
                                  "stage or a registered escape stage handler");
                     }
                 }
                 break;
             }
             case PlanStageKind::DiffPairs:
-                push_err(report.validation_errors, sp,
-                         "diff_pairs stage requires a registered custom stage handler");
+            case PlanStageKind::LengthMatch:
+                if (!native)
+                    push_err(report.validation_errors, sp, std::string(plan_stage_kind_name(st.kind)) +
+                             " requires a native board or a registered custom stage handler");
                 break;
             case PlanStageKind::Route:
-                break;
-            case PlanStageKind::LengthMatch:
-                push_err(report.validation_errors, sp,
-                         "length_match stage requires a registered custom stage handler");
+                route_available = options_.use_route_via_reduction && active_options.cleanup;
                 break;
             case PlanStageKind::CleanupHygiene: {
                 const auto& p = std::get<CleanupHygieneStageParams>(st.params);
-                if (p.teardrops) {
+                if (p.teardrops && !native) {
                     push_err(report.validation_errors, join_path(pp, "teardrops"),
                              "teardrops=true requires a registered cleanup_hygiene stage handler");
                 }
-                if (p.via_reduce) {
+                if (p.via_reduce && !route_available) {
                     push_err(report.validation_errors, join_path(pp, "via_reduce"),
-                             "via_reduce=true requires a registered cleanup_hygiene stage handler");
+                             "via_reduce=true requires a preceding route with cleanup or a registered handler");
                 }
                 break;
             }
@@ -4295,7 +4326,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                 const auto& p = std::get<VerifyStageParams>(st.params);
                 if (p.refill_zones) {
                     push_err(report.validation_errors, join_path(pp, "refill_zones"),
-                             "refill_zones=true requires a registered verify stage handler");
+                             "refill_zones=true requires a zone refill backend. Register a verify stage handler.");
                 }
                 break;
             }
@@ -4308,6 +4339,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         return report;
     }
 
+    if (native) report.native_pcb_text = native->pcb.raw_text;
+    bool via_pass = false;
     RouteResult active_result;
     bool has_routed = false;
     std::set<std::string> protected_nets(active_options.protected_nets.begin(), active_options.protected_nets.end());
@@ -4330,7 +4363,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         srep.id = st.id;
         srep.kind = st.kind;
         srep.enabled = st.enabled;
-        srep.rollback_on_regression = st.rollback_on_regression;
+        srep.rollback_on_regression = native || st.rollback_on_regression;
         srep.strict_objective = st.strict_objective;
         srep.before = current_metrics;
 
@@ -4359,10 +4392,33 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         PlanStageContext ctx{board, active_options, active_result, has_routed, static_cast<int>(i)};
         const auto st_start = std::chrono::steady_clock::now();
         PlanStageOutcome outcome;
-        if (const PlanStageHandler* handler = find_handler(st)) {
+        std::string candidate = report.native_pcb_text;
+        bool candidate_via_pass = via_pass;
+        const auto* handler = find_handler(st);
+        if (handler) {
             outcome = (*handler)(st, ctx);
         } else {
-            outcome = run_builtin_stage(st, ctx, options_, protected_nets);
+            outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass);
+        }
+        if (native && outcome.ok) {
+            try {
+                apply_native_stage(st, ctx, *native, protected_nets, candidate, outcome);
+                if (st.kind == PlanStageKind::DiffPairs || st.kind == PlanStageKind::LengthMatch) {
+                    sync_result_connectivity_counts(board, active_result);
+                    for (const auto& name : protected_nets) {
+                        if (snapshot_protected.count(name)) continue;
+                        const auto& net = active_result.nets.at(board.net_index(name));
+                        if (net.connections_routed < net.connections) {
+                            outcome.ok = false;
+                            outcome.error = "Incomplete native connection on " + name;
+                            break;
+                        }
+                    }
+                }
+            } catch (const std::exception& e) {
+                outcome.ok = false;
+                outcome.error = e.what();
+            }
         }
         const double st_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - st_start).count();
         has_routed = ctx.has_routed;
@@ -4392,7 +4448,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
         const int new_drc_count = count_new_violations(current_violations, after_violations);
         std::string rollback_reason;
-        if (st.rollback_on_regression) {
+        if (srep.rollback_on_regression) {
             if (!outcome.ok) {
                 rollback_reason = outcome.error.empty() ? "stage returned failure" : ("stage failed: " + outcome.error);
             } else if (after_metrics.drc_violations > srep.before.drc_violations) {
@@ -4423,6 +4479,9 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         }
 
         if (!rollback_reason.empty()) {
+            if (native || (st.kind == PlanStageKind::CleanupHygiene &&
+                           std::get<CleanupHygieneStageParams>(st.params).via_reduce))
+                any_stage_failed_unrecovered = true;
             active_result = std::move(snapshot_result);
             active_options = std::move(snapshot_options);
             has_routed = snapshot_has_routed;
@@ -4434,6 +4493,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             ++report.stages_rolled_back;
             if (plan.fail_fast) halted_fast = true;
         } else {
+            report.native_pcb_text = std::move(candidate);
+            via_pass = candidate_via_pass;
             current_metrics = after_metrics;
             current_violations = std::move(after_violations);
             srep.kept = after_metrics;
