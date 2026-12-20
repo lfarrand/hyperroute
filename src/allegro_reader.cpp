@@ -1334,8 +1334,10 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
             sh.fixed = (ent.flags & kAllegroFlagFixed) != 0;
             sh.outline_um.reserve(vcount);
             for (std::uint32_t k = 0; k < vcount; ++k) {
+                const std::int64_t vx_dbu = c.i64();
+                const std::int64_t vy_dbu = c.i64();
                 Vec2 pt{};
-                if (!to_src_pt(c.i64(), c.i64(), pt)) {
+                if (!to_src_pt(vx_dbu, vy_dbu, pt)) {
                     add_issue(F::Geometry, S::Unknown, "shape:" + std::to_string(ent.id), "Shape vertex out of range");
                 }
                 sh.outline_um.push_back(pt);
@@ -1351,8 +1353,10 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                 sv.object_id = vent.id;
                 sv.outline_um.reserve(vvcount);
                 for (std::uint32_t k = 0; k < vvcount; ++k) {
+                    const std::int64_t vx_dbu = vc.i64();
+                    const std::int64_t vy_dbu = vc.i64();
                     Vec2 pt{};
-                    if (!to_src_pt(vc.i64(), vc.i64(), pt)) {
+                    if (!to_src_pt(vx_dbu, vy_dbu, pt)) {
                         add_issue(F::Geometry, S::Unknown, "void:" + std::to_string(vent.id), "Void vertex out of range");
                     }
                     sv.outline_um.push_back(pt);
@@ -1509,7 +1513,9 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                 if (sent.type == AllegroRecordType::ArcSeg) {
                     seg.is_arc = true;
                     seg.clockwise = (sent.flags & kAllegroFlagClockwise) != 0;
-                    if (!to_src_pt(sc.i64(), sc.i64(), seg.center_um)) {
+                    const std::int64_t cx_dbu = sc.i64();
+                    const std::int64_t cy_dbu = sc.i64();
+                    if (!to_src_pt(cx_dbu, cy_dbu, seg.center_um)) {
                         add_issue(F::Geometry, S::Unknown, "seg:" + std::to_string(sent.id), "Arc center out of range");
                     }
                 }

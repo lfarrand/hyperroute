@@ -207,6 +207,23 @@ TEST_CASE("allegro: committed multilayer binary fixture matches reference listin
     CHECK(ref_pins == 8);
     CHECK(ref_nets == 4);
 
+    // Regression check: X and Y cursor reads for shape outlines, plane voids, and arc centers
+    // must decode in fixed X-then-Y order across compilers with different argument evaluation order.
+    REQUIRE(board.boundaries.size() == 1);
+    REQUIRE(board.boundaries[0].size() == 4);
+    CHECK_THAT(board.boundaries[0][1].x, WithinAbs(21000.0, 1e-6));
+    CHECK_THAT(board.boundaries[0][1].y, WithinAbs(500.0, 1e-6));
+    REQUIRE(board.planes.size() == 1);
+    REQUIRE(board.planes[0].windows.size() == 1);
+    REQUIRE(board.planes[0].windows[0].size() == 4);
+    CHECK_THAT(board.planes[0].windows[0][0].x, WithinAbs(10000.0, 1e-6));
+    CHECK_THAT(board.planes[0].windows[0][0].y, WithinAbs(6000.0, 1e-6));
+    auto arc_it = std::find_if(rec.segments.begin(), rec.segments.end(),
+                               [](const AllegroClineSeg& sg) { return sg.is_arc; });
+    REQUIRE(arc_it != rec.segments.end());
+    CHECK_THAT(arc_it->center_um.x, WithinAbs(7200.0, 1e-6));
+    CHECK_THAT(arc_it->center_um.y, WithinAbs(5300.0, 1e-6));
+
     // Check asymmetric per-layer pad/thermal/antipad preservation on TH_ASYM_PAD.
     auto th_it = std::find_if(rec.padstacks.begin(), rec.padstacks.end(),
                               [](const AllegroPadstack& p) { return p.name == "TH_ASYM_PAD"; });
