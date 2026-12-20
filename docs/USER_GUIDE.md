@@ -802,6 +802,35 @@ The peaks and areas include inner layers. The maps show simulations without meas
 Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
 
+### Power-rail V_min sign-off and sense-branch separation
+
+Add optional fields to `--dc-cases` to check supplied pin voltages against minimum operating limits.
+You can also pass `--part-data CACHE` with `--dc-cases` so parts without an explicit `v_min` use
+cached `v_in_min_v` values when present.
+
+- `via_wall_um` (top-level or per-case): plated via barrel wall thickness in micrometers (default `25`).
+- `ambient_c` (top-level or per-case): reference temperature in degrees Celsius (default `25`).
+- `v_source_nom` and `v_source_min`: nominal and worst-case minimum source voltages in volts.
+- `return_net`, `include_return_drop`, `return_reference`, `return_terminals`, and terminal `return_pin`:
+  solve the return network and include return voltage rise in `V_pin = V_source_min - dV_supply - dV_return`.
+- `v_min` (per-terminal number, per-case number, or per-case object keyed by reference or `REF-PIN`) and `device_v_min`:
+  minimum required supply voltage at participating load pins.
+- `sense_pins` (array of `{"ref", "pin", "current_a", "max_sense_mohm", "kelvin_reference"}`), terminal `sense`,
+  `max_sense_mohm`, and `sense_current_threshold_a` (default `0.001` A): separate high-impedance sense, feedback,
+  and bias branches from power-delivery tracks and parallel stitching-via clusters so sense traces are not charged
+  with full rail current. Parallel stitching vias within `via_cluster_pitch_um` (default `2500` um) or bridging the
+  same pour pair share cluster current.
+
+When a case uses these fields, the JSON report includes a `vmin_signoff` object and the HTML report adds a
+`V_min sign-off` section. Both carry the Decision 39 simulation disclaimer, copper layer thicknesses and sources,
+via wall thickness, temperature, and solver grid pitch. Finding codes:
+
+- `vmin.pin_undervoltage`: a power load pin voltage falls below `v_min`.
+- `vmin.series_pour_neck`: a thin series track bridges split pours or a pour constriction falls below required width.
+- `vmin.power_track_ampacity`: a power-delivery track exceeds its IPC-2152 current limit.
+- `vmin.via_cluster_ampacity`: a parallel via cluster or its peak via exceeds its IPC-2152 barrel current limit.
+- `vmin.kelvin_sense_resistance`: a declared Kelvin-sense leg exceeds `max_sense_mohm`.
+
 ## Checking a result yourself
 
 ```bash

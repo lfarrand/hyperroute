@@ -458,7 +458,7 @@ RasterizedCopper rasterize_copper(
                         grid.domain_um.x0 + static_cast<double>(ix + 1) * grid.dx_um,
                         grid.domain_um.y0 + static_cast<double>(iy + 1) * grid.dy_um,
                     };
-                    if (segment_hits_box(tr.start_um, tr.end_um, cell_box, half_w)) {
+                    if (segment_hits_box(tr.start_um, tr.end_um, cell_box, 0.0)) {
                         min_fill[idx] = std::max(min_fill[idx], thin_floor);
                         out.prim_mask[idx] |= kPrimTrack;
                         if (out.track_idx[idx] < 0) out.track_idx[idx] = static_cast<int>(ti);
@@ -1154,6 +1154,7 @@ DcNetSolveResult solve_dc_net_impl(
         double area_mm2 = 0.0;
         Vec2 pos_um;
         int layer = 0;
+        int via_result_idx = -1;
     };
     std::vector<ViaCondEdge> via_edges;
 
@@ -1202,7 +1203,7 @@ DcNetSolveResult solve_dc_net_impl(
 
     // Vertical barrel edges from vias of this net.
     auto add_barrel_edges = [&](Vec2 pos_um, double drill_um, double plating_override,
-                                int top_l, int bot_l) {
+                                int top_l, int bot_l, int via_res_idx) {
         if (!grid.domain_um.contains(pos_um)) return;
         const int lo = std::clamp(std::min(top_l, bot_l), 0, L - 1);
         const int hi = std::clamp(std::max(top_l, bot_l), 0, L - 1);
@@ -1225,18 +1226,26 @@ DcNetSolveResult solve_dc_net_impl(
             const double g_via = sigma * area_m2 / len_m;
             edges.push_back({static_cast<std::size_t>(a0), static_cast<std::size_t>(a1), g_via});
             via_edges.push_back({static_cast<std::size_t>(a0), static_cast<std::size_t>(a1),
-                                 g_via, area_mm2, pos_um, l});
+                                 g_via, area_mm2, pos_um, l, via_res_idx});
         }
     };
 
-    for (const auto& via : board.vias) {
+    for (std::size_t vi = 0; vi < board.vias.size(); ++vi) {
+        const auto& via = board.vias[vi];
         if (via.net != net_name) continue;
-        add_barrel_edges(via.pos_um, via.drill_um, via.plating_um, via.top_layer, via.bot_layer);
+        const int lo = std::clamp(std::min(via.top_layer, via.bot_layer), 0, L - 1);
+        const int hi = std::clamp(std::max(via.top_layer, via.bot_layer), 0, L - 1);
+        const double plating = (via.plating_um > 0.0) ? via.plating_um : board.materials.via_plating_um;
+        const int vidx = static_cast<int>(res.vias.size());
+        res.vias.push_back({
+            via.id.empty() ? ("via_" + std::to_string(vi)) : via.id,
+            via.pos_um, via.drill_um, via.diameter_um, plating, lo, hi, 0.0, 0.0, 0.0});
+        add_barrel_edges(via.pos_um, via.drill_um, via.plating_um, via.top_layer, via.bot_layer, vidx);
     }
     for (const auto& pad : board.pads) {
         if (pad.net != net_name) continue;
         if (pad.top_layer >= 0 && pad.bot_layer > pad.top_layer && pad.drill_um > 0.0) {
-            add_barrel_edges(pad.center_um, pad.drill_um, pad.plating_um, pad.top_layer, pad.bot_layer);
+            add_barrel_edges(pad.center_um, pad.drill_um, pad.plating_um, pad.top_layer, pad.bot_layer, -1);
         }
     }
 
@@ -1549,8 +1558,15 @@ DcNetSolveResult solve_dc_net_impl(
     }
 
     for (const auto& ve : via_edges) {
-        const double i_via = std::abs(ve.g * (v_act[ve.u_act] - v_act[ve.v_act]));
+        const double dv = std::abs(v_act[ve.u_act] - v_act[ve.v_act]);
+        const double i_via = ve.g * dv;
         const double j_via = (ve.area_mm2 > 0.0) ? (i_via / ve.area_mm2) : 0.0;
+        if (ve.via_result_idx >= 0) {
+            auto& vr = res.vias[static_cast<std::size_t>(ve.via_result_idx)];
+            if (i_via > vr.current_a) vr.current_a = i_via;
+            if (j_via > vr.current_density_a_mm2) vr.current_density_a_mm2 = j_via;
+            vr.voltage_drop_v += dv;
+        }
         if (j_via > max_j) {
             max_j = j_via;
             max_j_pos = ve.pos_um;

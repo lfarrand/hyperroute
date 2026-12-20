@@ -28,6 +28,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/vmin_signoff.hpp"
 
 namespace kr {
 
@@ -532,6 +533,8 @@ struct BoardAuditOptions {
     HygieneAuditOptions hygiene;
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
+    std::vector<VminCaseSpec> vmin_signoff_cases;
+    const PartDataCache* vmin_part_cache = nullptr;
 };
 
 struct BoardAuditReport {
@@ -543,6 +546,7 @@ struct BoardAuditReport {
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    std::vector<VminCaseSignoffResult> vmin_signoff;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
