@@ -1,10 +1,16 @@
 # HyperRoute: status
 
 **2026-12-20, after [#314](https://github.com/lfarrand/hyperroute/pull/314) (`60414292`).**
-The [plan](docs/PLAN.md#4-the-items) has **91 completed items out of 183**.
-Of the remaining 92, 11 are in progress, 80 are open and item 5 is blocked.
+The [plan](docs/PLAN.md#4-the-items) has **92 completed items out of 183**.
+Of the remaining 91, 11 are in progress, 79 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**20 December 2026.** [Item 165](https://github.com/lfarrand/hyperroute/pull/351) is done.
+The clean-room Altium reader decodes binary `.PcbDoc` containers and `.PrjPcb` project
+variants directly into `BoardInput`, keeps polygon boundaries separate from poured copper,
+enforces priority-ordered rules and path confinement, and supplies deterministic headless
+routing without Altium or KiCad.
 
 **20 December 2026.** [Item 164](https://github.com/lfarrand/hyperroute/pull/334) is done.
 The versioned board input model and eligibility checks now gate inspection, connectivity,
@@ -424,8 +430,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 92 items remain
-(`11` in progress, `80` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 91 items remain
+(`11` in progress, `79` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -435,7 +441,7 @@ The plan's section 4 gives the reasons and dependencies. 92 items remain
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125** and **126** (118 follows 17; 124 follows 102; 126 follows 92, 93, 98, 102, 104, 108, 112, 115).
 7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; sixteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other nine wait for nothing).
-9. Wave 9 (Phase W plus fabrication verification) covers **163**, **165**, **166**, **167**, **147**, **168**, **169**, **170** and **171**. Item 164 is done. Start 163, 165, 166, 167 and 171 independently. Item 147 follows 107 and 167. Item 168 needs 163 and all three readers, 169 follows 152 and 153, and 170 follows 158 and 159.
+9. Wave 9 (Phase W plus fabrication verification) covers **163**, **166**, **167**, **147**, **168**, **169**, **170** and **171**. Items 164 and 165 are done. Start 163, 166, 167 and 171 independently. Item 147 follows 107 and 167. Item 168 needs 163 and all three readers, 169 follows 152 and 153, and 170 follows 158 and 159.
 10. Wave 10 (Phase X) covers **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Start 174–176, 180 and 181 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 182 needs 174. Item 183 can use the item 127 ledger.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
@@ -471,7 +477,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **98.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds an optional cost for inner layers with at least 80% pour cover. All 29 standard sessions match the reference. The separate tests with pours found a new open on `/X_IRQ` and different power net counts. The [records](bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md) are filed. The [replay](bench/sweeps/2026-12-19_item98-refill/README.md) accounts for the power groups. Check a local track adjustment at U24-11.
   - **105 (Copperhead microboards).** All three routing cases passed. The [verifier results](bench/sweeps/2026-12-17_item105-copperhead/README.md) show which checks still differ.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (80 plan items, `20, 92, 93, 95, 102–104, 106–113, 115–126, 128–163, 165–171, 174–183`)**
+- **Open (79 plan items, `20, 92, 93, 95, 102–104, 106–113, 115–126, 128–163, 166–171, 174–183`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 93, 95`), Copperhead features (`102–104, 106–113, 115`) and `kicad-pcb-workflow` features (`116–126`).
   - **Phase U (`128–149`) and decision 42 (`162`).** Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
