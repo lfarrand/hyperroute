@@ -190,6 +190,53 @@ TEST_CASE("cli: native operations reject net bounds before opening outputs", "[c
     CHECK(read_file(input) == native_board);
 }
 
+TEST_CASE("cli: named DC simulations give identical JSON and HTML across thread counts", "[dc-cases][cli]") {
+    TempDir d;
+    const auto pcb = d.file("bank.kicad_pcb", native_board);
+    const auto cases = d.file("cases.json", R"({"schema_version":1,"cases":[
+        {"name":"A<&>","net":"DP_P","reference":{"ref":"U1","pin":"1"},"power_w":{"U1":0.001},
+         "terminals":[{"ref":"U2","pin":"1","current_a":-0.1}]}]})");
+    auto run = [&](const std::string& threads, const std::string& html) {
+        return cli({"--pcb-in", pcb, "--dc-cases", cases, "--threads", threads, "--report-html", html});
+    };
+    const auto one = run("1", d.at("one.html"));
+    INFO(one.err);
+    REQUIRE(one.code == kExitOk);
+    const auto many = run("8", d.at("many.html"));
+    REQUIRE(many.code == kExitOk);
+    CHECK(one.out == many.out);
+    const auto html = read_file(d.at("one.html"));
+    CHECK(html == read_file(d.at("many.html")));
+    CHECK_THAT(html, ContainsSubstring("A&lt;&amp;&gt;"));
+    CHECK_THAT(html, ContainsSubstring("F.Cu current"));
+    CHECK_THAT(html, ContainsSubstring("B.Cu temperature"));
+    CHECK_THAT(html, ContainsSubstring("<path fill="));
+    CHECK_THAT(html, ContainsSubstring("simulation, not validated against a measurement"));
+    CHECK_THAT(one.out, ContainsSubstring("\"copper_source\":\"default_fallback\""));
+    CHECK_THAT(one.out, ContainsSubstring("\"a_mm\":3.7"));
+    CHECK_THAT(one.out, ContainsSubstring("\"a_mm\":7"));
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--report", d.at("out.json")}).code == kExitOk);
+    CHECK(read_file(d.at("out.json")) == one.out);
+    CHECK(run("1", cases).code == kExitUsage);
+    CHECK(run("1", pcb).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--pcb-out", d.at("new.kicad_pcb")}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--pcb-in", pcb, "--report", d.at("a"), "--report-html", d.at("a")}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases, "--dc-cases", cases, "--pcb-in", pcb}).code == kExitUsage);
+    CHECK(cli({"--dc-cases", cases}).code == kExitUsage);
+    CHECK(cli({"--dc-cases"}).code == kExitUsage);
+
+    const auto disconnected = d.file("open.json", R"({"schema_version":1,"cases":[
+        {"name":"open","net":"D1","reference":{"ref":"U1","pin":"3"},
+         "terminals":[{"ref":"U2","pin":"4","current_a":0}]}]})");
+    const auto prior = d.file("prior.json", "previous");
+    const auto fail = cli({"--dc-cases", disconnected, "--pcb-in", pcb, "--report", prior});
+    CHECK(fail.code == kExitSimulationFailed);
+    CHECK_THAT(fail.err, ContainsSubstring("case open"));
+    CHECK_THAT(fail.err, ContainsSubstring("U2-4"));
+    CHECK_THAT(fail.err, ContainsSubstring("U1-3"));
+    CHECK(read_file(prior) == "previous");
+}
+
 TEST_CASE("cli: native commands reject ambiguous paths before writing", "[cli][item91]") {
     TempDir d;
     struct ScopedDirectory {
