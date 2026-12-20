@@ -260,6 +260,13 @@ struct ThermalDcOptions {
     // These options leave the grid limit and the default Jacobi method intact.
     bool geometric_multigrid = false;
     bool project_diagonal_tracks = false;
+
+    // Conducting FR-4 sub-layers inserted into dielectric plies thicker than
+    // `dielectric_sublayer_threshold_um` (Plan Item 151).
+    // 0 disables internal sheets and preserves exact one-step coupling.
+    int max_dielectric_sublayers = 3;
+    double dielectric_sublayer_threshold_um = 400.0;
+
     // The solver checks this function before assembly and at each PCG iteration.
     std::function<bool()> cancelled = {};
 };
@@ -267,6 +274,13 @@ struct ThermalDcOptions {
 // ---------------------------------------------------------------------------
 // Structured solver results & reports
 // ---------------------------------------------------------------------------
+
+struct DielectricSublayerRef {
+    int sublayers = 0;
+    double disc_error_pct = 0.0;
+    double plate_top_peak_error_pct = 0.0;
+    double plate_bot_peak_error_pct = 0.0;
+};
 
 struct ThermalDcAssumptions {
     std::string disclaimer = kThermalDcDisclaimer;
@@ -285,6 +299,11 @@ struct ThermalDcAssumptions {
     int ny = 0;
     int num_layers = 0;
     Box domain_um;
+    int max_dielectric_sublayers = 0;
+    double dielectric_sublayer_threshold_um = 400.0;
+    std::vector<int> dielectric_sublayers;
+    int total_thermal_sheets = 0;
+    std::vector<DielectricSublayerRef> dielectric_sublayer_reference;
 };
 
 struct DcPadResult {

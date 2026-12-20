@@ -99,6 +99,9 @@ struct ThermalPlacementOptions {
     bool auto_coarsen = true;
     int max_pcg_iters = 5000;
     double pcg_rtol = 1e-8;
+    // Dielectric sub-layer override for thick laminate (-1 inherits ThermalDcOptions default).
+    int max_dielectric_sublayers = -1;
+    double dielectric_sublayer_threshold_um = 400.0;
 
     // Deterministic worker thread count (1t == 4t == 8t bit-identical).
     int threads = 1;

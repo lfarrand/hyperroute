@@ -364,6 +364,10 @@ ThermalDcOptions make_dc_options(const ThermalPlacementOptions& opt) {
     dc_opt.pcg_rtol = opt.pcg_rtol;
     dc_opt.pcg_atol = 1e-13;
     dc_opt.compute_bottlenecks = false;
+    if (opt.max_dielectric_sublayers >= 0) {
+        dc_opt.max_dielectric_sublayers = opt.max_dielectric_sublayers;
+        dc_opt.dielectric_sublayer_threshold_um = opt.dielectric_sublayer_threshold_um;
+    }
     return dc_opt;
 }
 

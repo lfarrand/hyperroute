@@ -2052,6 +2052,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     ThermalPlacementOptions working_thermal_opt = options.thermal_placement_options;
     working_thermal_opt.ambient_temp_c = options.thermal_materials.ambient_c;
     working_thermal_opt.threads = std::max(1, options.threads);
+    if (working_thermal_opt.max_dielectric_sublayers < 0) {
+        working_thermal_opt.max_dielectric_sublayers = options.thermal_dc_options.max_dielectric_sublayers;
+        working_thermal_opt.dielectric_sublayer_threshold_um = options.thermal_dc_options.dielectric_sublayer_threshold_um;
+    }
 
     ThermalPlacementCopperModel working_copper_model;
     working_copper_model.stackup = ThermalDcStackup::from_kicad_stackup(pcb.stackup, copper_layer_names);
