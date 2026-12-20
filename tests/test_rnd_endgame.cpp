@@ -73,6 +73,7 @@ void check_bit_identical(const Board& b, const RouteResult& want, const RouteRes
         CHECK(got.phases[i].name == want.phases[i].name);
         CHECK(got.phases[i].expansions == want.phases[i].expansions);
         CHECK(got.phases[i].searches == want.phases[i].searches);
+        CHECK(got.phases[i].connection_attempts == want.phases[i].connection_attempts);
         CHECK(got.phases[i].coarse_expansions == want.phases[i].coarse_expansions);
         CHECK(got.phases[i].batches == want.phases[i].batches);
         CHECK(got.phases[i].batched_nets == want.phases[i].batched_nets);

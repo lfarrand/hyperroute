@@ -295,6 +295,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
     cx.rep = {};
     cx.legality = {};
     cx.target_failures = {};
+    cx.spec_attempts.counts.clear();
     cx.spec_seen.clear();
     cx.spec_top.clear();
     cx.spec_record = true;
@@ -318,6 +319,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
             cx.rep = rep0;
             cx.legality = leg0;
             cx.target_failures = tf0;
+            cx.spec_attempts.counts.clear();
             cx.spec_seen.clear();
             cx.spec_top.clear();
             cx.spec_record = prev_spec_record;
@@ -356,6 +358,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
     res.rep = cx.rep;
     res.legality = cx.legality;
     res.target_failures = cx.target_failures;
+    res.connections = std::move(cx.spec_attempts);
     res.seen.swap(cx.spec_seen);
     res.top.swap(cx.spec_top);
     return res;
@@ -482,6 +485,7 @@ int GridRouter::repair_round_parallel(Ctx& cx, const std::vector<int>& order, in
             }
             extra_used_ += r.used;
             for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += r.counts[i];
+            cx.attempts.merge(r.connections);
             cx.rep += r.rep;
             cx.legality += r.legality;
             cx.target_failures += r.target_failures;
@@ -1236,6 +1240,7 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
                     if (node_in_box(node_x(n), node_y(n), fb)) local_src.push_back(n);
                 if (!local_src.empty() && local_src.size() < cp.nodes.size()) {
                     cx.exp_limit = rem > 0 ? std::max(1LL, rem / 5) : 0LL;
+                    cx.note_attempt(net, cp.first_pad);
                     ok = route_connection(cx, net, local_src, tree_nodes, path);
                 }
             }
@@ -1246,6 +1251,7 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
                     continue;
                 }
                 cx.exp_limit = search_cap > 0 ? std::max(1LL, (search_cap - spent2) / 3) : 0LL;
+                cx.note_attempt(net, cp.first_pad);
                 ok = route_connection(cx, net, cp.nodes, tree_nodes, path);
             }
             if (!ok) {
@@ -1703,6 +1709,7 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
                 want_clean_ = false;
                 cx.exp_limit = std::max(1LL, (budget_end - total_expansions()) / 6);
                 std::vector<int> tail;
+                cx.note_attempt(target, app.pad);
                 if (!route_connection(cx, target, tip_src, main_tree_nodes, tail)) continue;
                 // Assemble full connection: app.nodes + tail (deduplicating the shared tip node).
                 Conn full;
@@ -2272,6 +2279,7 @@ bool GridRouter::try_witnessed_net(Ctx& cx, int net, long long budget_end) {
             if (out_of_time() || total_expansions() >= probe_end) break;
             cx.exp_limit = std::max(1LL, (probe_end - total_expansions()) / 2);
             std::vector<int> wpath;
+            cx.note_attempt(net, static_cast<int>(pk));
             if (!route_connection(cx, net, group_terms(pk), main_nodes, wpath)) continue;
             routable_open.push_back(pk);
             for (int n : wpath) {

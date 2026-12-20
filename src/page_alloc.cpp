@@ -23,6 +23,9 @@
 #elif defined(__linux__)
 #include <sys/mman.h>
 #endif
+#if defined(__linux__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
 
 namespace kr::detail {
 
@@ -406,6 +409,25 @@ std::optional<std::size_t> process_peak_private_bytes() {
 #if defined(_WIN32)
     PROCESS_MEMORY_COUNTERS counters{};
     if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return counters.PeakPagefileUsage;
+#endif
+    return std::nullopt;
+}
+
+std::optional<std::uint64_t> process_peak_working_set_bytes() noexcept {
+#if defined(_WIN32)
+    PROCESS_MEMORY_COUNTERS counters{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+        return counters.PeakWorkingSetSize;
+#elif defined(__linux__) || defined(__APPLE__)
+    struct rusage usage {};
+    if (getrusage(RUSAGE_SELF, &usage) == 0 && usage.ru_maxrss >= 0) {
+        const auto peak = static_cast<std::uint64_t>(usage.ru_maxrss);
+#if defined(__APPLE__)
+        return peak;
+#else
+        return peak * 1024;  // Linux gives KiB.
+#endif
+    }
 #endif
     return std::nullopt;
 }

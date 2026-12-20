@@ -139,6 +139,13 @@ TEST_CASE("profile: phases run in order and add up to the totals", "[profile]") 
     // Routing work happens in negotiation; setup does none.
     CHECK(find_phase(r, "setup")->expansions == 0);
     CHECK(find_phase(r, "negotiate 1")->expansions > 0);
+    const auto& memory = find_phase(r, "negotiate 1")->memory;
+    REQUIRE(memory.grid_bytes > 0);
+    CHECK(memory.scratch_bytes > 0);
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+    REQUIRE(memory.peak_working_set_bytes.has_value());
+    CHECK(*memory.peak_working_set_bytes >= memory.grid_bytes);
+#endif
     // The work outside A* is counted too.
     CHECK(r.work.stamps > 0);
     CHECK(r.work.conflict_checks > 0);

@@ -653,6 +653,16 @@ router skipped because they could only fail (each phase's `repeats` in the repor
 that expanded the most nodes, with their net and phase. Both are in the `--report` JSON too
 (`phases`, `work`, `top_searches`). A long run is usually a few nets: the list names them.
 
+Each phase in `--report` has a `memory` object. `peak_working_set_bytes` is the highest
+resident memory use since the process started. A later phase can show the same peak.
+The other byte counts give the capacity of selected arrays when the phase ended.
+Do not add these counts to the process peak.
+
+In `connection_attempts`, each key is the number of attempts. The value is the number
+of connections with that many attempts in the phase. For example, `{"1": 8, "3": 2}`
+means that the router tried eight connections once and two connections three times each.
+An empty object means that the phase had no counted attempts.
+
 `--count-cost-first` is a measurement for the router's developers. It counts the legality tests
 the search runs on each neighbouring cell, by kind, and how many of them would be skipped if the
 search first asked whether the neighbour was already reached at no greater cost. It changes no

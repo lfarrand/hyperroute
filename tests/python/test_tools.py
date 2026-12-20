@@ -3471,6 +3471,23 @@ class History(unittest.TestCase):
         self.assertIn("| x | 9/9 | unknown | 100.0 |", pours[3])
         self.assertEqual([cells(line) for line in pours], [10] * 5)
 
+    def test_phase_measurements_distinguish_zero_from_absence(self):
+        for fields in (dict(pool_tasks=0, pool_stolen=0, worker_busy_seconds=[], conflict_nets=0),
+                       dict(pool_tasks=7, pool_stolen=2, worker_busy_seconds=[0.0, 0.125], conflict_nets=-1),
+                       {}):
+            phase = dict(phase="negotiate 1", seconds=0.0, **fields)
+            self.assertEqual(bh.condense_phase(phase), phase)
+
+    def test_phase_memory_and_attempts_survive_history(self):
+        memory = dict(peak_working_set_bytes=2**34, grid_bytes=2**32, heuristic_bytes=1024,
+                      scratch_bytes=4096, overlay_bytes=0)
+        phases = [dict(phase="setup", seconds=0.0, memory=dict(memory, peak_working_set_bytes=None),
+                       connection_attempts={}),
+                  dict(phase="repair", seconds=0.125, memory=memory, connection_attempts={"1": 7, "3": 2}),
+                  dict(phase="old", seconds=0.5)]
+        row = bench_row("board", 3, 5, 1.0, router={"phases": phases})
+        self.assertEqual(bh.condense(row)["phases"], phases)
+
     def test_condense_keeps_the_repeat_counts(self):
         # Plan item 23: the nested repeats object is kept, without its zero counts, and left out
         # when every count is zero or the report predates it.
@@ -4148,6 +4165,16 @@ class TestABBench(unittest.TestCase):
             self.assertEqual(ab_bench.compare_ranges(st(10.0, 12.0, runs=runs), st(1.0, 2.0)), "not resolved")
         self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 1.0, "wall_max": 2.0, "failures": 0}),
                          "not resolved")  # a count that is not there is not three
+
+    def test_route_identity_ignores_phase_memory_and_scheduling(self):
+        rows = [dict(board="b", variant=name, round=1, returncode=0, wall_s=1.0,
+                     connections_routed=5, expansions=100, session_sha256="same",
+                     phases=[dict(phase="repair", seconds=i / 10, pool_tasks=i, pool_stolen=i,
+                                  worker_busy_seconds=[i / 10], memory=dict(peak_working_set_bytes=i * 4096))])
+                for i, name in enumerate(("a", "b"), 1)]
+        self.assertEqual(ab_bench.summarize(rows, ["a", "b"], ["b"])["differences"], [])
+        rows[1]["expansions"] += 1
+        self.assertTrue(ab_bench.summarize(rows, ["a", "b"], ["b"])["differences"])
 
     def test_summarize_medians_ranges_and_differences(self):
         def row(board, variant, rnd, wall, sha="h", exp=100, routed=5, cpu=None, error=None):

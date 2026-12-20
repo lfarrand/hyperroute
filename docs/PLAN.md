@@ -9506,6 +9506,19 @@ Sever an annulus, shift drill registration and mislabel an island while leaving 
 
 **Status:** open
 
+**Draft (2026-12-20).** The report and history now include the process peak at each phase
+boundary, array capacities and attempts per source pad. See [the profile](ARCHITECTURE.md)
+for the scope. Native Linux `clang++-18` checks verified the full `hyperroute` and `kr_tests`
+builds with `-DKR_WERROR=ON`. Synthetic multi-net small boards confirmed non-null phase memory
+(`peak_working_set_bytes >= grid_bytes`), all four array capacities, exact `1t == 4t == 8t`
+and `--speculate 3` retry histograms, and byte-identical `.ses` files against `main`
+(`e59f0390`). Changed-line coverage reached `97.1%` in C++ and `100.0%` in Python. The
+histogram does not show whether nearby copper changed between attempts. Keep item 149 open
+until the repeat work is measured.
+
+**Pending.** Measure overhead below `0.1%` in an exclusive PC timing slot. Record all 29
+boards and tiled `video` at `4×` and `16×` on the PC.
+
 **PR review (2026-12-17).** Keep #63’s `pool_tasks`, `pool_stolen`, `worker_busy_seconds` and `conflict_nets` when `tools/bench_history.py` condenses each phase from `src/cli.cpp`. Test zero and absent fields separately. Exclude scheduling and timing fields from route identity. Measure the corridor profile separately in 180.
 
 **Why.** The report gives time and expansions per phase and no memory: nothing in `src/` reads the process's peak working set. The memory budgets in use (the 2 GiB scratch cap, 123 to 141 MiB per worker of coarse heuristic tables in item 95) are computed, not measured. [REPORT-10](research/parallel-deep-research-2026-12-16/REPORT-10-very-large-boards.md) puts measurement first: peak memory per phase, bytes per structure, and how often the endgame tries one connection again.

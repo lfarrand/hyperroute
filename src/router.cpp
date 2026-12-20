@@ -789,6 +789,40 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
     opt_.live_view->publish(snap);
 }
 
+void GridRouter::close_phase_profile() {
+    auto& m = phase_open_.memory;
+    m.peak_working_set_bytes = detail::process_peak_working_set_bytes();
+    // Read capacities after the workers stop. Do not visit individual grid cells.
+    const auto bytes = [](const auto&... arrays) { return ((arrays.capacity() * sizeof(arrays[0])) + ...); };
+    m.grid_bytes = bytes(static_cell_, cfree_, edge_slot_, edge_val_, class_slot_, near_gap_, no_via_,
+                         count_, count_m_, site_occ_, site_m_nz_, blk_nz_, blk_nz_m_, blk_nz_h_,
+                         stamp_mark_, stamp_touched_, hist_, boxed_via_cells_, fine_pitch_via_cells_);
+    for (const auto& c : exact_classes_) m.grid_bytes += bytes(c.val);
+    for (const auto& c : disk_classes_) m.grid_bytes += bytes(c.val);
+    m.heuristic_bytes = bytes(h_stat_kind_, h_stat_via_);
+    for (auto& cx : ctx_) {
+        m.heuristic_bytes += cx.heur.table_bytes() + cx.fheur.table_bytes() + bytes(cx.hterm_sq);
+        m.scratch_bytes += cx.nodes.storage_bytes() + cx.sites.storage_bytes() + cx.via_meta.storage_bytes() +
+                            cx.forbid.storage_bytes() + cx.occ_memo[0].storage_bytes() + cx.occ_memo[1].storage_bytes() +
+                            bytes(cx.cgcost, cx.cparent, cx.cseen, cx.cgoal, cx.corr, cx.layer_pref,
+                                  cx.tflood_seen, cx.tflood_q, cx.marked_terms, cx.marked_goals, cx.marked_necks,
+                                  cx.marked_targets, cx.marked_own_sites, cx.marked_own_nodes, cx.marked_own_stamp_sites,
+                                  cx.rc_dist, cx.rc_near, cx.rekey_buf, cx.last_path_vias, cx.own_partial_vias,
+                                  cx.own_backdrills, cx.bad_partial_sites);
+        if (cx.repair_ov) {
+            const auto& ov = *cx.repair_ov;
+            m.overlay_bytes += bytes(ov.slot, ov.nets, ov.undo, ov.touched_nodes, ov.touched_sites,
+                                     ov.blk_dirty, ov.touched_blks, ov.stamp_tab);
+        }
+        // The same connection can move to another worker in a later wave.
+        if (&cx != &ctx_.front() && !cx.attempts.counts.empty()) {
+            ctx_.front().attempts.merge(cx.attempts);
+            cx.attempts.counts.clear();
+        }
+    }
+    if (!ctx_.empty()) ctx_.front().attempts.finish(phase_open_);
+}
+
 void GridRouter::phase(const std::string& next) {
     const auto close_now = profile_now();
     const WorkSnap w = work_now();
@@ -817,6 +851,7 @@ void GridRouter::phase(const std::string& next) {
             for (std::size_t t = 0; t < used; ++t)
                 phase_open_.worker_busy_seconds.push_back(pool_->busy_seconds(t) - phase_pool_busy0_[t]);
         }
+        close_phase_profile();
         phases_.push_back(std::move(phase_open_));
         if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->prepared) {
             if (g_active_monitor->watchdog && g_active_monitor->net_routed.size() == states_.size()) {
@@ -844,6 +879,9 @@ void GridRouter::phase(const std::string& next) {
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();
     phase_open_.name = next;
+    const bool count_attempts = next == "endgame" || next == "second chance" || next == "repair" ||
+                                next == "cleanup second chance" || next == "post-via recovery";
+    for (auto& cx : ctx_) cx.count_attempts = count_attempts;
     if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->watchdog && !next.empty())
         g_active_monitor->watchdog->enter_stage(next, parse_negotiate_pass(next));
     if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
