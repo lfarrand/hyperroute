@@ -89,3 +89,25 @@ TEST_CASE("Quality ignores branch turns and checks adjacent bus order and pair o
     CHECK(q.via_bins == std::array<int, 4>{});
     CHECK(detail::route_quality({}, {}).classes.empty());
 }
+
+TEST_CASE("Quality rejects non-jog collinear short spans and non-bus names", "[route_quality]") {
+    Board b;
+    RouteResult r;
+    for (const char* name : {"0", "N1234567890", "A1]", "COL", "SKEW"}) {
+        b.nets.emplace_back().name = name;
+        r.nets.emplace_back();
+    }
+    b.nets[0].pads = {0, 1};
+    r.nets[0].connections_routed = 2;
+    r.nets[0].vias.resize(1);
+    // Collinear short span: both outer arms align with the short segment.
+    r.nets[3].wires = {{0, 100, {{-1000, 0}, {0, 0}, {100, 0}, {1100, 0}}}};
+    // Short span (0,0)->(100,0) with u at +5.5 deg (> 5 deg) and v at 180+3 deg (within 5 deg).
+    r.nets[4].wires = {{0, 100, {{995.396, 95.846}, {0, 0}, {100, 0}, {-898.630, -52.336}}}};
+    const auto quality = detail::route_quality(b, r);
+    const auto& q = quality.board;
+    CHECK(q.two_pad_vias.empty());
+    CHECK(q.jogs == 0);
+    CHECK(q.bus_length == 0);
+    CHECK(q.pair_length == 0);
+}

@@ -5443,6 +5443,34 @@ class RouteQuality(unittest.TestCase):
         self.assertIn("n/a", page)
         self.assertEqual(cr.route_quality.table([("old", None)]), [])
 
+    def test_bus_arc_marks_bus_coherence_unavailable(self):
+        arc = {"layer": "F.Cu", "width": 0.2, "x1": 0, "y1": 0, "x2": 2, "y2": 0, "mid": [1, 1], "length": math.pi}
+        nets = {"D0": cr_net([], [arc]), "D1": cr_net([], [cr_track(0, 0.3, 2, 0.3)])}
+        q = cr.quality({"nets": nets, "layers": ["F.Cu"]})
+        self.assertIsNone(q["board"]["bus_coherence"])
+        json.dumps(q, allow_nan=False)
+
+    def test_bench_records_designer_quality_once_per_board(self):
+        ours = {"board": {"connections": 1}, "classes": {}}
+        designer = {"board": {"connections": 2}, "classes": {}}
+
+        def fake_run_tree(cmd, timeout):
+            row = {"board": "ok", "route_seconds": 1.0, "score": kr.score(1, 0), "new_violations": [],
+                   "copper": {"vias": 0, "track_mm": 1.0}, "timed_out": False, "router": {"quality": ours}}
+            return 0, json.dumps(row) + "\n", ""
+
+        with (tempfile.TemporaryDirectory() as d,
+              mock.patch.object(bench, "run_tree", side_effect=fake_run_tree),
+              mock.patch.object(bench.compare_routes, "designer_quality", return_value=designer) as dq,
+              mock.patch.object(sys, "argv", ["bench.py", "--out", d, "--json", os.path.join(d, "r.json"),
+                                              "--router", "r1=build/hyperroute",
+                                              "--router", "r2=build/hyperroute", "/b/ok.kicad_pcb"])):
+            self.assertEqual(bench.main(), 0)
+            with open(os.path.join(d, "r.json"), encoding="utf-8") as f:
+                rows = json.load(f)
+        self.assertEqual(dq.call_args_list, [mock.call("/b/ok.kicad_pcb")])
+        self.assertEqual([r["designer_quality"] for r in rows], [designer, designer])
+
 
 class CompareRoutes(unittest.TestCase):
     def test_union_find_joins_and_keeps_apart(self):
