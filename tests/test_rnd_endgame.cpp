@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-// Plan item 81 / Step MC9 (PR 2 of 2): Fixed-tree RND portal integration into global_router
-// and deterministic parallel endgame (settle_conflicts + second_chance) wave tests.
+// Item 81. Portal joins and deterministic parallel endgame tests.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -9,6 +8,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -716,7 +717,116 @@ TEST_CASE("rnd_decompose + parallel_endgame: replan, trimmed/removed endgame, se
 
 // Regression (PR #245 thread #1): displaced RND seam portals must be routed as true sequential
 // waypoints included in the reconstructed real-pad corridor (never pruned as optional spurs).
-TEST_CASE("rnd_decompose: displaced seam portal is traversed by reconstructed global corridor",
+namespace kr::grid_router {
+
+struct RndRepairTest {
+    // Reopen the spanning net on the routed fixture. Keep all other copper.
+    static RouteResult reopen_and_repair(GridRouter& gr, RouteResult result) {
+        auto& st = gr.states_[0];
+        gr.stamp_net(0, -1);
+        st.conns.clear();
+        st.junctions.clear();
+        st.routed = 0;
+        gr.hard_ = true;
+        const NetState open = st;
+        auto& portals = gr.rnd_decomp_.portals;
+        const auto saved = portals;
+        for (auto& p : portals)
+            if (p.net == 0) p.pos = {12000.0, 10000.0};  // inside the keepout on both layers
+        CHECK(gr.repair_rnd_fragments({0}) == 0);
+        CHECK(st == open);
+        gr.check_maps();
+
+        portals = saved;
+        REQUIRE(gr.repair_rnd_fragments({0}) == 1);
+        REQUIRE(st.conns.size() == 1);
+        for (const auto& p : portals) {
+            if (p.net != 0) continue;
+            // Rounding 16110 to 16100 leaves too little clearance. Use the
+            // next legal cell on the seam. Both fragments must end there.
+            REQUIRE(p.cut_axis == RndCutAxis::Vertical);
+            const int x = gr.to_cx(p.pos.x), y = gr.to_cy(p.pos.y);
+            const auto& nodes = st.conns.front().nodes;
+            CHECK(std::count(nodes.begin(), nodes.end(), static_cast<int>(gr.idx(p.layer, x, y))) == 0);
+            CHECK(std::count(nodes.begin(), nodes.end(), static_cast<int>(gr.idx(p.layer, x, y + 1))) == 1);
+        }
+        CHECK(gr.repair_rnd_fragments({0}) == 0);
+        gr.check_maps();
+        CHECK(gr.self_.failures() == 0);
+        gr.export_result(result);
+        return result;
+    }
+
+    // Reopen all copper on `net`, keep every other net in place, optionally move its portals
+    // to `override_pos` (when finite), and run repair_rnd_fragments({net}).
+    static RouteResult reopen_net_and_repair(GridRouter& gr, RouteResult result, int net, int expected_gain,
+                                             int* out_joined_layer = nullptr, int* out_joined_y = nullptr) {
+        auto& st = gr.states_[static_cast<std::size_t>(net)];
+        gr.stamp_net(net, -1);
+        st.conns.clear();
+        st.junctions.clear();
+        st.routed = 0;
+        const int gained = gr.repair_rnd_fragments({net});
+        CHECK(gained == expected_gain);
+        if (out_joined_layer && !st.conns.empty()) {
+            // Find the node on the vertical seam column x == to_cx(portal.pos.x).
+            for (const auto& p : gr.rnd_decomp_.portals) {
+                if (p.net != net) continue;
+                const int sx = gr.to_cx(p.pos.x);
+                for (int u : st.conns.back().nodes) {
+                    if (gr.node_x(u) == sx) {
+                        *out_joined_layer = gr.node_l(u);
+                        if (out_joined_y) *out_joined_y = gr.node_y(u);
+                        break;
+                    }
+                }
+            }
+        }
+        gr.check_maps();
+        CHECK(gr.self_.failures() == 0);
+        gr.export_result(result);
+        return result;
+    }
+
+    // Drop only the connection(s) that touch `drop_pad_local` on a multi-pad net so its
+    // remaining routed component stays stamped, then run repair_rnd_fragments({net}).
+    static RouteResult reopen_pad_and_repair(GridRouter& gr, RouteResult result, int net, std::size_t drop_pad_local,
+                                             int expected_gain) {
+        auto& st = gr.states_[static_cast<std::size_t>(net)];
+        const auto& terms = gr.plans_[static_cast<std::size_t>(net)].terms[drop_pad_local];
+        std::set<int> drop_nodes(terms.begin(), terms.end());
+        gr.stamp_net(net, -1);
+        std::vector<Conn> kept;
+        for (const auto& c : st.conns) {
+            bool hits_drop = false;
+            for (int u : c.nodes)
+                if (drop_nodes.count(u)) {
+                    hits_drop = true;
+                    break;
+                }
+            if (!hits_drop) kept.push_back(c);
+        }
+        st.conns = std::move(kept);
+        st.junctions.clear();
+        for (const auto& c : st.conns) {
+            st.junctions.push_back(c.nodes.front());
+            st.junctions.push_back(c.nodes.back());
+        }
+        st.routed = gr.routed_count_from_state(net, st);
+        gr.stamp_net(net, +1);
+        REQUIRE(st.routed < st.connections);
+        const int gained = gr.repair_rnd_fragments({net});
+        CHECK(gained == expected_gain);
+        gr.check_maps();
+        CHECK(gr.self_.failures() == 0);
+        gr.export_result(result);
+        return result;
+    }
+};
+
+}  // namespace kr::grid_router
+
+TEST_CASE("rnd_decompose: a displaced seam portal joins fragments without moving the global corridor",
           "[rnd_endgame][router]") {
     BoardSpec s;
     s.w = 24000;
@@ -777,31 +887,31 @@ TEST_CASE("rnd_decompose: displaced seam portal is traversed by reconstructed gl
     REQUIRE(span_route->pad_paths.size() == 2);
     REQUIRE_FALSE(span_route->pad_paths[1].empty());
 
-    // Every portal allocated to SPAN_DISPLACED (net 0) must appear on its reconstructed pad_paths[1].
-    const detail::GlobalGraph& gg = gr.test_global_graph();
-    const int cf = gr.test_coarse_factor();
-    int checked_portals = 0;
-    for (const auto& pt : decomp.portals) {
-        if (pt.net != 0) continue;
-        // Confirm the portal truly was displaced off the direct y=10000 line.
-        CHECK(std::abs(pt.pos.y - 10000.0) > 4000.0);
-        const int px = std::clamp(gr.test_to_cx(pt.pos.x) / cf, 0, gg.nx - 1);
-        const int py = std::clamp(gr.test_to_cy(pt.pos.y) / cf, 0, gg.ny - 1);
-        const int pl = std::clamp(pt.layer, 0, gg.nl - 1);
-        const int pnode = static_cast<int>(gg.nidx(pl, px, py));
-        const auto& ppath = span_route->pad_paths[1];
-        CHECK(std::find(ppath.begin(), ppath.end(), pnode) != ppath.end());
-        ++checked_portals;
-    }
-    CHECK(checked_portals >= 1);
+    auto control = o;
+    control.rnd_decompose = false;
+    grid_router::GridRouter baseline(b, detail::with_margin(control), control);
+    const auto plain = baseline.run();
+    check_clean_and_connected(b, plain);
+    const auto* direct = baseline.test_global_route_of(0);
+    REQUIRE(direct != nullptr);
+    CHECK(span_route->pad_paths == direct->pad_paths);
+    CHECK(std::any_of(decomp.portals.begin(), decomp.portals.end(), [](const RndPortal& pt) {
+        return pt.net == 0 && std::abs(pt.pos.y - 10000.0) > 4000.0;
+    }));
 
-    // Determinism across 1t == 4t == 8t.
-    for (int t : {4, 8}) {
+    const auto joined = grid_router::RndRepairTest::reopen_and_repair(gr, r1);
+    check_clean_and_connected(b, joined);
+    REQUIRE(krtest::copper_connected(b, joined, 0));
+    for (int t : {4, 8, 16}) {
         RouterOptions ot = o;
         ot.threads = t;
-        const RouteResult rt = route_board(b, ot);
+        grid_router::GridRouter parallel(b, detail::with_margin(ot), ot);
+        const auto rt = parallel.run();
         check_clean_and_connected(b, rt);
         check_bit_identical(b, r1, rt);
+        const auto again = grid_router::RndRepairTest::reopen_and_repair(parallel, rt);
+        check_clean_and_connected(b, again);
+        CHECK(to_ses(b, joined) == to_ses(b, again));
     }
 }
 
@@ -983,7 +1093,7 @@ TEST_CASE("rnd_decompose: build_rnd_tree and decompose_board_rnd honor stop pred
     CHECK(r.nets_dropped_by_verifier == 0);
 }
 
-// Builds a board that deterministically triggers ov_bar_reverse_conflicts() + run_forbid_rounds()
+// Builds a board that deterministically triggers bar_reverse_conflicts() + run_forbid_rounds()
 // inside penalised second_chance_parallel():
 //   - At grid_um=100, NARROW (default 200/200) is forced around WIDE's corner/via at (18000, 8200).
 //   - Inner pinch between W3=(18000,8200) (exact radius 639 um) and keepout corner K=(18750,8850)
@@ -991,7 +1101,7 @@ TEST_CASE("rnd_decompose: build_rnd_tree and decompose_board_rnd honor stop pred
 //     (> 639 um -> conflicts(NARROW) == 0), while its midpoint sits at 636.39 um (<= 639 um ->
 //     conflicts_in(WIDE) > 0).
 //   - Outer serpentine bypass is ~1,680 cells long (> kPenalisedPres = 1000) so round 0 picks the
-//     inner diagonal, triggers ov_bar_reverse_conflicts() (and h.via=true in the 2-layer case where
+//     inner diagonal, triggers bar_reverse_conflicts() (and h.via=true in the 2-layer case where
 //     WIDE's F.Cu via hit bars NARROW's B.Cu cells), bars those cells, and retries cleanly!
 Board make_diagonal_reverse_conflict_board(bool two_layer) {
     BoardSpec s;
@@ -1102,6 +1212,31 @@ TEST_CASE("parallel endgame: second_chance_parallel retries reverse-clearance co
     check_clean_and_connected(b, r4);
     CHECK(has_forbid_retry_note(r4));
     check_bit_identical(b, r1, r4);
+}
+
+TEST_CASE("parallel endgame: a reverse-clearance retry needs budget after the first batch",
+          "[rnd_endgame][router]") {
+    const Board b = make_diagonal_reverse_conflict_board(false);
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 100;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.self_check = true;
+    o.threads = 1;
+    // One expansion admits the initial batch. Its search spends the remaining budget.
+    const auto wide = run_with_budget(b, o, 1, 0);
+    check_clean_and_connected(b, wide);
+    REQUIRE(wide.connections_routed < wide.connections);
+    o.parallel_endgame = true;
+    for (int threads : {1, 8, 16}) {
+        o.threads = threads;
+        const auto limited = run_with_budget(b, o, 1, 0);
+        check_clean_and_connected(b, limited);
+        CHECK(to_ses(b, limited) == to_ses(b, wide));
+        for (const auto& note : limited.notes)
+            CHECK(note.find("re-searches after barring cells") == std::string::npos);
+    }
 }
 
 // Regression (PR #245 threads #5, #8, #9):
@@ -1289,7 +1424,7 @@ TEST_CASE("GlobalRouter: waypoint_conns forward, pad_rep group, cut-bridge, and 
     REQUIRE(r2->pad_paths.size() == 2);
     CHECK_FALSE(r2->pad_paths[1].empty());
 
-    // Also exercise GridRouter global replan without rnd_decompose (RndGlobalRouter::replan !use_rnd_inputs).
+    // Also exercise GridRouter global replan without rnd_decompose.
     const Board b = make_multi_region_contested_board(/*layers=*/2, /*add_wide_class=*/false);
     RouterOptions o;
     o.edge_clearance_um = 300;
@@ -1304,8 +1439,8 @@ TEST_CASE("GlobalRouter: waypoint_conns forward, pad_rep group, cut-bridge, and 
 }
 
 // Regression (PR #245 thread #7): reverse_conflict_board (1-layer & 2-layer with via) exercises
-// ov_bar_reverse_conflicts() and forbid retry rounds inside penalised second_chance_parallel().
-TEST_CASE("parallel endgame: reverse_conflict_board exercises ov_bar_reverse_conflicts and forbid retries",
+// bar_reverse_conflicts() and forbid retry rounds inside penalised second_chance_parallel().
+TEST_CASE("parallel endgame: reverse_conflict_board exercises bar_reverse_conflicts and forbid retries",
           "[rnd_endgame][router]") {
     const Board b1 = read_dsn(make_dsn(krtest::reverse_conflict_board(6000.0)));
     RouterOptions o;
@@ -1340,7 +1475,7 @@ TEST_CASE("parallel endgame: reverse_conflict_board exercises ov_bar_reverse_con
     // via at (18000, 8200). NARROW routes strictly on B.Cu (no vias of its own) and round 0 picks
     // the inner 45-deg diagonal (18500,8600)-(18400,8700) past W's F.Cu via vertex (cheaper than
     // the ~1,540-cell serpentine). Because h.node is on F.Cu (l=0) while NARROW is on B.Cu
-    // (l=1, !via), bar_near_hits ONLY bars NARROW's cells when ov_bar_reverse_conflicts() sets
+    // (l=1, !via), bar_near_hits ONLY bars NARROW's cells when bar_reverse_conflicts() sets
     // h.via = true, retrying cleanly through the serpentine!
     {
         auto has_forbid_retry_note = [](const RouteResult& r) {
@@ -1359,7 +1494,7 @@ TEST_CASE("parallel endgame: reverse_conflict_board exercises ov_bar_reverse_con
         CHECK(r2a.connections_routed == r2a.connections);
         REQUIRE(r2a.nets.size() == 2);
         CHECK(r2a.nets[0].vias.empty());      // NARROW stays strictly on B.Cu
-        CHECK(r2a.nets[1].vias.size() >= 1);  // WIDE drops a through via hit by ov_bar_reverse_conflicts
+        CHECK(r2a.nets[1].vias.size() >= 1);  // WIDE drops a through via hit by bar_reverse_conflicts
         CHECK(has_forbid_retry_note(r2a));
         o2.threads = 4;
         const RouteResult r2b = route_board(b2, o2);
@@ -2113,7 +2248,6 @@ TEST_CASE("cli: --rnd-decompose and --parallel-endgame are documented, reported,
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }
-
 TEST_CASE("cli: --rnd-decompose cuts a board above the production gates, and --parallel-endgame does not",
           "[rnd_endgame][cli]") {
     const auto dir = fresh_cli_dir("kr_test_mc9_cli_gate");
@@ -2161,7 +2295,7 @@ TEST_CASE("cli: --rnd-decompose cuts a board above the production gates, and --p
         CHECK(rnd_endgame_field(rd4.report, key) == rnd_endgame_field(rd1.report, key));
     }
 
-    // With --global-route the corridors take the portals: the global route phase reports the
+    // With --global-route, the global route phase reports the
     // same decomposition, and the session is the same at one thread and at four.
     const CliRouted gr1 = run("gr1", {"--rnd-decompose", "--global-route", "--threads", "1"});
     const CliRouted gr4 = run("gr4", {"--rnd-decompose", "--global-route", "--threads", "4"});
@@ -2175,4 +2309,388 @@ TEST_CASE("cli: --rnd-decompose cuts a board above the production gates, and --p
 
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+}
+
+// Regression (Item 81 MC9): parallel second chance must not re-queue pass-2 partial gains or
+// trigger false-positive bounding-box retries after keep_clean_part trims non-clashing nets.
+// Both defects burned extra penalised budget and starved later chunks (losing connections).
+TEST_CASE("parallel endgame: pass-2 partial gain and non-clashing pre-trim retries match wide-batch",
+          "[rnd_endgame][router]") {
+    auto make_contested_spec = [](uint32_t seed, int n_nets, int layers, bool wide_class) {
+        std::mt19937 rng(seed);
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 20000;
+        s.layers = layers;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_library = small_pad_lib(layers);
+        std::set<std::pair<int, int>> used;
+        int cid = 0;
+        auto add_pad = [&]() -> std::string {
+            for (;;) {
+                const int gx = 1 + static_cast<int>(rng() % 22);
+                const int gy = 1 + static_cast<int>(rng() % 18);
+                if (used.insert({gx, gy}).second) {
+                    const std::string ref = "U" + std::to_string(++cid);
+                    s.comps.push_back({"P1", ref, gx * 1000.0, gy * 1000.0});
+                    return ref + "-1";
+                }
+            }
+        };
+        for (int i = 0; i < n_nets; ++i) {
+            const int np = 2 + static_cast<int>(rng() % 4);
+            std::vector<std::string> pins;
+            for (int p = 0; p < np; ++p) pins.push_back(add_pad());
+            s.nets.push_back({"N" + std::to_string(i), std::move(pins)});
+        }
+        if (wide_class) s.classes = "    (class wide N0 N1 N2 (rule (width 350) (clearance 350)))\n";
+        return s;
+    };
+
+    // Case A (seed 77): a pass-2 keep_clean_part partial gain must not re-queue inside pass 2
+    // and starve later chunks when penalised budget is finite.
+    {
+        const Board b = read_dsn(make_dsn(make_contested_spec(77, 30, 2, false)));
+        RouterOptions base;
+        base.edge_clearance_um = 300;
+        base.grid_um = 200;
+        base.max_iterations = 3;
+        base.repair_rounds = 0;
+        base.cleanup = false;
+        base.self_check = true;
+        base.threads = 1;
+
+        for (long long budget : {-1LL, 50000LL}) {
+            const RouteResult wide = run_with_budget(b, base, budget);
+            check_clean_and_connected(b, wide);
+            const PhaseProfile* wsc = find_phase(wide, "second chance");
+            REQUIRE(wsc != nullptr);
+
+            RouterOptions par = base;
+            par.parallel_endgame = true;
+            const RouteResult r1 = run_with_budget(b, par, budget);
+            check_clean_and_connected(b, r1);
+            CHECK(r1.connections_routed == wide.connections_routed);
+            CHECK(to_ses(b, r1) == to_ses(b, wide));
+            const PhaseProfile* psc = find_phase(r1, "second chance");
+            REQUIRE(psc != nullptr);
+            CHECK(psc->batched_nets == wsc->batched_nets);
+
+            for (int t : {4, 8, 16}) {
+                par.threads = t;
+                const RouteResult rt = run_with_budget(b, par, budget);
+                check_clean_and_connected(b, rt);
+                check_bit_identical(b, r1, rt);
+            }
+        }
+    }
+
+    // Case B (seed 230): rejected nets whose trimmed clean seed does not overlap an accepted
+    // net and whose full candidate did not conflict with any accepted net must not trigger
+    // spurious extra retries or inflate downstream budgets.
+    {
+        const Board b = read_dsn(make_dsn(make_contested_spec(230, 33, 2, true)));
+        RouterOptions base;
+        base.edge_clearance_um = 300;
+        base.grid_um = 200;
+        base.max_iterations = 3;
+        base.repair_rounds = 0;
+        base.cleanup = true;
+        base.self_check = true;
+        base.threads = 1;
+
+        const RouteResult wide = route_board(b, base);
+        check_clean_and_connected(b, wide);
+        const PhaseProfile* wsc = find_phase(wide, "second chance");
+        REQUIRE(wsc != nullptr);
+
+        RouterOptions par = base;
+        par.parallel_endgame = true;
+        const RouteResult r1 = route_board(b, par);
+        check_clean_and_connected(b, r1);
+        CHECK(r1.connections_routed == wide.connections_routed);
+        CHECK(to_ses(b, r1) == to_ses(b, wide));
+        const PhaseProfile* psc = find_phase(r1, "second chance");
+        REQUIRE(psc != nullptr);
+        CHECK(psc->batched_nets == wsc->batched_nets);
+
+        for (int t : {4, 8, 16}) {
+            par.threads = t;
+            const RouteResult rt = route_board(b, par);
+            check_clean_and_connected(b, rt);
+            check_bit_identical(b, r1, rt);
+        }
+    }
+}
+
+// Regression (Item 81 MC9): portal fragment joins must skip dynamically occupied seam sites,
+// fall back to an alternate legal signal layer when the primary layer is walled off, tap
+// already-routed multi-pad components, and stay bit-identical across 1, 4, 8 and 16 threads.
+TEST_CASE("rnd_decompose: portal joins skip occupied seam sites, tap components, and switch layers",
+          "[rnd_endgame][router]") {
+    // Part A: a routed blocker occupies the portal's static-legal grid cell on F.Cu.
+    // The portal join must detect dynamic occupancy, shift/switch to a free seam cell, and join.
+    {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 20000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_library = small_pad_lib(2);
+        int cid = 0;
+        auto add_pad = [&](double x, double y) -> std::string {
+            const std::string ref = "D" + std::to_string(++cid);
+            s.comps.push_back({"P1", ref, x, y});
+            return ref + "-1";
+        };
+
+        // Net 0: 3-pad spanning net (2 pads in left leaf forming an existing component, 1 pad in
+        // right leaf). Its vertical seam is at x=12000.
+        s.nets.push_back({"SPAN_DYN", {add_pad(6000, 10000), add_pad(8400, 11400), add_pad(18000, 10000)}});
+        // Net 1: vertical blocker right on the seam x=12000, occupying F.Cu across y in [7000, 13000].
+        s.nets.push_back({"SEAM_BLOCK", {add_pad(12000, 7000), add_pad(12000, 13000)}});
+        // Anchor nets on left and right halves so Median split lands cleanly at x=12000.
+        for (int k = 0; k < 4; ++k) {
+            const double y = 2400.0 + k * 1200.0;
+            s.nets.push_back({"AL_" + std::to_string(k), {add_pad(2400, y), add_pad(5200, y)}});
+            s.nets.push_back({"AR_" + std::to_string(k), {add_pad(18800, y), add_pad(21600, y)}});
+        }
+        // Keepout wall on F.Cu along x=10600 (left of seam) across y in [6200, 13800] so any F.Cu
+        // portal site near y=10000 is walled off on the left and forces the alternate-layer fallback!
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0 10200 6200 10800 6200 10800 13800 10200 13800))\n";
+        const Board b = read_dsn(make_dsn(s));
+
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.grid_um = 200;
+        o.global_route = true;
+        o.global_min_cells = 100;
+        o.rnd_decompose = true;
+        o.rnd_force_enable = true;
+        o.self_check = true;
+        o.threads = 1;
+
+        grid_router::GridRouter gr1(b, detail::with_margin(o), o);
+        const RouteResult r1 = gr1.run();
+        check_clean_and_connected(b, r1);
+        REQUIRE(gr1.test_rnd_decomp().activated);
+        REQUIRE_FALSE(gr1.test_rnd_decomp().portals.empty());
+
+        // Drop only pad 2 (right leaf) of Net 0 so pads 0 & 1 remain a routed component in left leaf!
+        const RouteResult joined1 = grid_router::RndRepairTest::reopen_pad_and_repair(gr1, r1, 0, 2, 1);
+        check_clean_and_connected(b, joined1);
+        REQUIRE(krtest::copper_connected(b, joined1, 0));
+
+        for (int t : {4, 8, 16}) {
+            RouterOptions ot = o;
+            ot.threads = t;
+            grid_router::GridRouter grt(b, detail::with_margin(ot), ot);
+            const RouteResult rt = grt.run();
+            check_clean_and_connected(b, rt);
+            check_bit_identical(b, r1, rt);
+            const RouteResult joinedt = grid_router::RndRepairTest::reopen_pad_and_repair(grt, rt, 0, 2, 1);
+            check_clean_and_connected(b, joinedt);
+            CHECK(to_ses(b, joinedt) == to_ses(b, joined1));
+        }
+    }
+
+    // Part B: 1-layer board where a blocker covers offset 0, -1, +1 along the seam, forcing a
+    // wider seam shift (step >= 2) and verifying exact-clearance routing + multi-thread equality.
+    {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 20000;
+        s.layers = 1;
+        s.with_via = false;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_library = small_pad_lib(1);
+        int cid = 0;
+        auto add_pad = [&](double x, double y) -> std::string {
+            const std::string ref = "S" + std::to_string(++cid);
+            s.comps.push_back({"P1", ref, x, y});
+            return ref + "-1";
+        };
+
+        // Net 0: spanning net across x=12000 at y=10000.
+        s.nets.push_back({"SPAN_SHIFT", {add_pad(6000, 10000), add_pad(18000, 10000)}});
+        // Net 1: vertical blocker right on the seam x=12000, y in [9400, 10600] (covers offsets -3..+3).
+        s.nets.push_back({"SEAM_BLK1", {add_pad(12000, 9400), add_pad(12000, 10600)}});
+        for (int k = 0; k < 4; ++k) {
+            const double y = 2400.0 + k * 1200.0;
+            s.nets.push_back({"SL_" + std::to_string(k), {add_pad(2400, y), add_pad(5200, y)}});
+            s.nets.push_back({"SR_" + std::to_string(k), {add_pad(18800, y), add_pad(21600, y)}});
+        }
+        const Board b = read_dsn(make_dsn(s));
+
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.grid_um = 200;
+        o.rnd_decompose = true;
+        o.rnd_force_enable = true;
+        o.self_check = true;
+        o.threads = 1;
+
+        grid_router::GridRouter gr1(b, detail::with_margin(o), o);
+        const RouteResult r1 = gr1.run();
+        check_clean_and_connected(b, r1);
+        REQUIRE(gr1.test_rnd_decomp().activated);
+
+        int joined_layer = -1, joined_y = -1;
+        const RouteResult joined1 =
+            grid_router::RndRepairTest::reopen_net_and_repair(gr1, r1, 0, 1, &joined_layer, &joined_y);
+        check_clean_and_connected(b, joined1);
+        REQUIRE(krtest::copper_connected(b, joined1, 0));
+        CHECK(joined_layer == 0);
+        // Must have shifted past the blocker around y=10000 (cell 50).
+        CHECK(std::abs(joined_y - 50) >= 2);
+
+        for (int t : {4, 8, 16}) {
+            RouterOptions ot = o;
+            ot.threads = t;
+            grid_router::GridRouter grt(b, detail::with_margin(ot), ot);
+            const RouteResult rt = grt.run();
+            check_clean_and_connected(b, rt);
+            check_bit_identical(b, r1, rt);
+            const RouteResult joinedt = grid_router::RndRepairTest::reopen_net_and_repair(grt, rt, 0, 1);
+            check_clean_and_connected(b, joinedt);
+            CHECK(to_ses(b, joinedt) == to_ses(b, joined1));
+        }
+    }
+
+    // Part C: primary portal layer F.Cu is free at the seam cell itself yet walled off on the
+    // left side of the seam, so attempt 0 fails leg 0 and attempt 1 switches to B.Cu and joins.
+    {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 20000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_library = small_pad_lib(2);
+        int cid = 0;
+        auto add_pad = [&](double x, double y) -> std::string {
+            const std::string ref = "W" + std::to_string(++cid);
+            s.comps.push_back({"P1", ref, x, y});
+            return ref + "-1";
+        };
+        s.nets.push_back({"SPAN_WALL", {add_pad(6000, 10000), add_pad(18000, 10000)}});
+        for (int k = 0; k < 4; ++k) {
+            const double y = 2400.0 + k * 1200.0;
+            s.nets.push_back({"WL_" + std::to_string(k), {add_pad(2400, y), add_pad(5200, y)}});
+            s.nets.push_back({"WR_" + std::to_string(k), {add_pad(18800, y), add_pad(21600, y)}});
+        }
+        // Two full-height F.Cu keepout walls flank the seam x=12000 at x in [11100, 11600] and
+        // [12400, 12900] (400 um from x=12000). A 200 um track needs 200+10+100=310 um <= 400 um
+        // so (12000, 10000) is legal on F.Cu, while a 600 um via needs 200+10+300=510 um > 400 um
+        // and cannot fit anywhere in the corridor. Attempt 0 fails on F.Cu and attempt 1 switches
+        // to B.Cu and joins cleanly.
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0 11100 0 11600 0 11600 20000 11100 20000))\n"
+            "    (keepout \"\" (polygon F.Cu 0 12400 0 12900 0 12900 20000 12400 20000))\n";
+        const Board b = read_dsn(make_dsn(s));
+
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.grid_um = 200;
+        o.rnd_decompose = true;
+        o.rnd_force_enable = true;
+        o.self_check = true;
+        o.threads = 1;
+
+        grid_router::GridRouter gr1(b, detail::with_margin(o), o);
+        const RouteResult r1 = gr1.run();
+        check_clean_and_connected(b, r1);
+        REQUIRE(gr1.test_rnd_decomp().activated);
+
+        int joined_layer = -1;
+        const RouteResult joined1 = grid_router::RndRepairTest::reopen_net_and_repair(gr1, r1, 0, 1, &joined_layer);
+        check_clean_and_connected(b, joined1);
+        REQUIRE(krtest::copper_connected(b, joined1, 0));
+        CHECK(joined_layer == 1);
+
+        for (int t : {4, 8, 16}) {
+            RouterOptions ot = o;
+            ot.threads = t;
+            grid_router::GridRouter grt(b, detail::with_margin(ot), ot);
+            const RouteResult rt = grt.run();
+            check_clean_and_connected(b, rt);
+            check_bit_identical(b, r1, rt);
+            const RouteResult joinedt = grid_router::RndRepairTest::reopen_net_and_repair(grt, rt, 0, 1);
+            check_clean_and_connected(b, joinedt);
+            CHECK(to_ses(b, joinedt) == to_ses(b, joined1));
+        }
+    }
+
+    // Part D: end-to-end live run() where exact_hard_ portal join closes a 500 um gap blocked
+    // by the 1-cell padded margin map (451 + 70.7 > 500 > 451 um) and records the positive note.
+    {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 20000;
+        s.layers = 1;
+        s.with_via = false;
+        s.width = 200;
+        s.clearance = 250;
+        s.extra_library = small_pad_lib(1) +
+                          "    (image P0 (pin TinyPad 1 0 0))\n"
+                          "    (padstack TinyPad (shape (circle F.Cu 200)) (attach off))\n";
+        int cid = 0;
+        auto add_pad = [&](double x, double y, const char* img = "P1") -> std::string {
+            const std::string ref = "E" + std::to_string(++cid);
+            s.comps.push_back({img, ref, x, y});
+            return ref + "-1";
+        };
+        // Two flanking tracks at y=9500 and y=10500 (200 um pads) leave a 500 um center-to-center
+        // channel at y=10000 (legal exact clearance 461 um, blocked by count_m_ at 531.7 um).
+        // A 3-pad crossing net at x=7600 forces SPAN_EXACT to clash in negotiate pass 1 so
+        // settle_conflicts rips up 2-pad SPAN_EXACT, hard count_m_ fails to reroute through
+        // y=10000, budget=0 skips penalised second chance, and exact_hard_ portal joins closes it!
+        s.nets.push_back({"FLANK_LO", {add_pad(9000, 9500, "P0"), add_pad(15000, 9500, "P0")}});
+        s.nets.push_back({"FLANK_HI", {add_pad(9000, 10500, "P0"), add_pad(15000, 10500, "P0")}});
+        s.nets.push_back({"CROSS_BLK", {add_pad(7600, 8600), add_pad(7600, 11400), add_pad(7600, 14000)}});
+        s.nets.push_back({"SPAN_EXACT", {add_pad(6000, 10000), add_pad(18000, 10000)}});
+        for (int k = 0; k < 4; ++k) {
+            const double y = 2400.0 + k * 1200.0;
+            s.nets.push_back({"EL_" + std::to_string(k), {add_pad(2400, y), add_pad(5200, y)}});
+            s.nets.push_back({"ER_" + std::to_string(k), {add_pad(18800, y), add_pad(21600, y)}});
+        }
+        // Keepouts at y <= 9100 and y >= 10900 leave 400 um >= 360 um for FLANK_LO (9500) and
+        // FLANK_HI (10500), while blocking y <= 9400 and y >= 10600 (<= 300 um < 360 um) so
+        // y = 10000 is the only legal crossing row at the seam.
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0 11200 0 12800 0 12800 9100 11200 9100))\n"
+            "    (keepout \"\" (polygon F.Cu 0 11200 10900 12800 10900 12800 20000 11200 20000))\n";
+        const Board b = read_dsn(make_dsn(s));
+
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.grid_um = 100;
+        o.max_iterations = 1;
+        o.repair_rounds = 0;
+        o.cleanup = false;
+        o.rnd_decompose = true;
+        o.rnd_force_enable = true;
+        o.self_check = true;
+        o.threads = 1;
+
+        const RouteResult r1 = run_with_budget(b, o, 0, 0);
+        check_clean_and_connected(b, r1);
+        CHECK(r1.connections_routed == r1.connections);
+        bool saw_portal_note = false;
+        for (const auto& note : r1.notes)
+            if (note.find("RND portal joins added ") != std::string::npos) saw_portal_note = true;
+        CHECK(saw_portal_note);
+
+        for (int t : {4, 8, 16}) {
+            RouterOptions ot = o;
+            ot.threads = t;
+            const RouteResult rt = run_with_budget(b, ot, 0, 0);
+            check_clean_and_connected(b, rt);
+            check_bit_identical(b, r1, rt);
+        }
+    }
 }

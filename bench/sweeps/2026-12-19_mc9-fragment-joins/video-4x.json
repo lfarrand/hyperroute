@@ -1,0 +1,311 @@
+{
+  "board": "video-4x",
+  "arm": "portal16",
+  "threads": 16,
+  "workers": 9,
+  "binary": "4d008789460c27fb3e6ada2c99cfe20ef67f44f677b24c52e21e7379577468cd",
+  "dsn": "a37837d87229dc27d0280edc080079187e0cc5cfd522ae05f5e21570b94ffc31",
+  "ses": "d1e7f4053c532739801dbdac9a1055b910976e98b69f37d5f74557ef46908a6a",
+  "before_drc": 183,
+  "after_drc": 183,
+  "new_drc": 0,
+  "routed": 5525,
+  "connections": 5832,
+  "vias": 4657,
+  "connections_routed": 5525,
+  "searches": 142845,
+  "expansions": 4038542096,
+  "stopped_early": false,
+  "nets_dropped_by_verifier": 0,
+  "off_board": 0,
+  "options": [
+    "--threads",
+    "16",
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "100.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0",
+    "--global-route",
+    "--rnd-decompose"
+  ],
+  "kicad": "10.0.9",
+  "page_mode": "ordinary",
+  "pc": "in use",
+  "commit": "ac73533882394e1534baefb5bdc3a41213cb6727",
+  "notes": [
+    "Synthetic board. Functional check only. Another router ran during the second chance phase.",
+    "The fresh global control did not start. The launcher detected an active router.",
+    "The first 25 phase counts match the saved global control at 62696d29. The endgame differs."
+  ],
+  "phases": [
+    {
+      "phase": "setup",
+      "searches": 0,
+      "expansions": 0,
+      "coarse_expansions": 0,
+      "batched_nets": 0
+    },
+    {
+      "phase": "escape planning",
+      "searches": 0,
+      "expansions": 0,
+      "coarse_expansions": 0,
+      "batched_nets": 0
+    },
+    {
+      "phase": "static build",
+      "searches": 0,
+      "expansions": 0,
+      "coarse_expansions": 0,
+      "batched_nets": 0
+    },
+    {
+      "phase": "global route",
+      "searches": 0,
+      "expansions": 25117257,
+      "coarse_expansions": 25117257,
+      "batched_nets": 0
+    },
+    {
+      "phase": "negotiate 1",
+      "searches": 5992,
+      "expansions": 52983405,
+      "coarse_expansions": 131416,
+      "batched_nets": 1484
+    },
+    {
+      "phase": "negotiate 2",
+      "searches": 5859,
+      "expansions": 64786406,
+      "coarse_expansions": 123589,
+      "batched_nets": 1384
+    },
+    {
+      "phase": "negotiate 3",
+      "searches": 5759,
+      "expansions": 69005482,
+      "coarse_expansions": 113226,
+      "batched_nets": 1304
+    },
+    {
+      "phase": "global replan",
+      "searches": 0,
+      "expansions": 5840188,
+      "coarse_expansions": 5840188,
+      "batched_nets": 0
+    },
+    {
+      "phase": "negotiate 4",
+      "searches": 5681,
+      "expansions": 66276913,
+      "coarse_expansions": 103830,
+      "batched_nets": 1261
+    },
+    {
+      "phase": "negotiate 5",
+      "searches": 5657,
+      "expansions": 64412968,
+      "coarse_expansions": 103551,
+      "batched_nets": 1241
+    },
+    {
+      "phase": "negotiate 6",
+      "searches": 5553,
+      "expansions": 63538729,
+      "coarse_expansions": 101285,
+      "batched_nets": 1180
+    },
+    {
+      "phase": "negotiate 7",
+      "searches": 5471,
+      "expansions": 61547221,
+      "coarse_expansions": 101260,
+      "batched_nets": 1139
+    },
+    {
+      "phase": "negotiate 8",
+      "searches": 5437,
+      "expansions": 57936938,
+      "coarse_expansions": 106767,
+      "batched_nets": 1120
+    },
+    {
+      "phase": "negotiate 9",
+      "searches": 5399,
+      "expansions": 57372759,
+      "coarse_expansions": 107074,
+      "batched_nets": 1103
+    },
+    {
+      "phase": "negotiate 10",
+      "searches": 5381,
+      "expansions": 56331177,
+      "coarse_expansions": 107107,
+      "batched_nets": 1094
+    },
+    {
+      "phase": "negotiate 11",
+      "searches": 5380,
+      "expansions": 56569138,
+      "coarse_expansions": 107108,
+      "batched_nets": 1092
+    },
+    {
+      "phase": "negotiate 12",
+      "searches": 5356,
+      "expansions": 56355021,
+      "coarse_expansions": 106745,
+      "batched_nets": 1080
+    },
+    {
+      "phase": "negotiate 13",
+      "searches": 5357,
+      "expansions": 55611806,
+      "coarse_expansions": 107089,
+      "batched_nets": 1082
+    },
+    {
+      "phase": "negotiate 14",
+      "searches": 5326,
+      "expansions": 56039623,
+      "coarse_expansions": 103552,
+      "batched_nets": 1073
+    },
+    {
+      "phase": "negotiate 15",
+      "searches": 5332,
+      "expansions": 56353072,
+      "coarse_expansions": 103552,
+      "batched_nets": 1074
+    },
+    {
+      "phase": "negotiate 16",
+      "searches": 5308,
+      "expansions": 57353406,
+      "coarse_expansions": 105951,
+      "batched_nets": 1062
+    },
+    {
+      "phase": "negotiate 17",
+      "searches": 5316,
+      "expansions": 56971986,
+      "coarse_expansions": 103057,
+      "batched_nets": 1065
+    },
+    {
+      "phase": "negotiate 18",
+      "searches": 5291,
+      "expansions": 55945059,
+      "coarse_expansions": 108500,
+      "batched_nets": 1052
+    },
+    {
+      "phase": "negotiate 19",
+      "searches": 5305,
+      "expansions": 55175075,
+      "coarse_expansions": 108497,
+      "batched_nets": 1059
+    },
+    {
+      "phase": "negotiate 20",
+      "searches": 5278,
+      "expansions": 55968642,
+      "coarse_expansions": 111969,
+      "batched_nets": 1051
+    },
+    {
+      "phase": "endgame",
+      "searches": 12612,
+      "expansions": 1202230572,
+      "coarse_expansions": 303490747,
+      "batched_nets": 1893
+    },
+    {
+      "phase": "second chance",
+      "searches": 4510,
+      "expansions": 970625829,
+      "coarse_expansions": 160187657,
+      "batched_nets": 667
+    },
+    {
+      "phase": "repair",
+      "searches": 0,
+      "expansions": 0,
+      "coarse_expansions": 0,
+      "batched_nets": 0
+    },
+    {
+      "phase": "cleanup",
+      "searches": 9822,
+      "expansions": 588601390,
+      "coarse_expansions": 121816056,
+      "batched_nets": 1035
+    },
+    {
+      "phase": "cleanup second chance",
+      "searches": 377,
+      "expansions": 29485044,
+      "coarse_expansions": 2577304,
+      "batched_nets": 0
+    },
+    {
+      "phase": "via pair removal",
+      "searches": 904,
+      "expansions": 2090431,
+      "coarse_expansions": 1270960,
+      "batched_nets": 0
+    },
+    {
+      "phase": "layer-change reroute",
+      "searches": 4602,
+      "expansions": 9909849,
+      "coarse_expansions": 3713424,
+      "batched_nets": 4316
+    },
+    {
+      "phase": "RND portal joins",
+      "searches": 580,
+      "expansions": 28106710,
+      "coarse_expansions": 6317334,
+      "batched_nets": 0
+    },
+    {
+      "phase": "export",
+      "searches": 0,
+      "expansions": 0,
+      "coarse_expansions": 0,
+      "batched_nets": 0
+    },
+    {
+      "phase": "smoothing",
+      "searches": 0,
+      "expansions": 0,
+      "coarse_expansions": 0,
+      "batched_nets": 0
+    },
+    {
+      "phase": "finish escapes",
+      "searches": 0,
+      "expansions": 0,
+      "coarse_expansions": 0,
+      "batched_nets": 0
+    },
+    {
+      "phase": "verify",
+      "searches": 0,
+      "expansions": 0,
+      "coarse_expansions": 0,
+      "batched_nets": 0
+    }
+  ],
+  "report": "a0011c1e24a141db661a3d62381901a7670e1a61d411ad5d731ba4bc276f5530",
+  "router_exit": 2,
+  "rnd_regions": 4,
+  "rnd_portals_placed": 492,
+  "portal_connections_added": 0,
+  "portal_failed_searches": 362
+}
