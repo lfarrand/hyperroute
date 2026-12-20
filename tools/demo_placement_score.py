@@ -1012,7 +1012,7 @@ def compute_candidate_correlation(candidates):
     }
 
 
-def evaluate_single_candidate(
+def place_and_check_candidate(
     *,
     candidate_id,
     source_pcb_text,
@@ -1025,11 +1025,9 @@ def evaluate_single_candidate(
     seed,
     label_entry,
     floorplan_dict=None,
-    router_args=(),
-    place_timeout=180,
-    route_timeout=300,
+    place_timeout=300,
 ):
-    """Run placement, hard-constraint checks, Item 47 metrics, and identical-rule routing."""
+    """Run placement, hard-constraint checks, and Item 47 geometric metrics (no routing)."""
     place_res = run_hyperroute_place_only(
         prepared_pcb_text,
         router=router,
@@ -1044,6 +1042,16 @@ def evaluate_single_candidate(
     prep_rep = place_res["placer_report"] or {}
     unplaced = list(prep_rep.get("unplaced_parts") or [])
     legality = prep_rep.get("legality") or {}
+    movable_set = set(prep_meta["movable_refs"])
+    all_placer_viols = list(legality.get("violations") or [])
+    movable_placer_viols = [
+        v for v in all_placer_viols
+        if v.get("part_a") in movable_set or v.get("part_b") in movable_set
+        or (not v.get("part_a") and not v.get("part_b"))
+    ]
+    preexisting_fixed_viols = [
+        v for v in all_placer_viols if v not in movable_placer_viols
+    ]
 
     fixed_chk = check_fixed_parts(source_pcb_text, placed_text, prep_meta["fixed_refs"])
     ov_chk = check_courtyard_overlaps(placed_text, movable_refs=prep_meta["movable_refs"])
@@ -1051,7 +1059,7 @@ def evaluate_single_candidate(
     zone_chk = check_zones_preserved(source_pcb_text, placed_text)
     on_board_chk = check_on_board_parts(placed_text, refs=prep_meta["movable_refs"])
 
-    placer_legal = bool(prep_rep.get("ok", False)) and bool(legality.get("ok", False)) and len(unplaced) == 0
+    placer_legal = (len(unplaced) == 0) and (len(movable_placer_viols) == 0)
     all_legal = (
         placer_legal
         and fixed_chk["ok"]
@@ -1060,20 +1068,10 @@ def evaluate_single_candidate(
         and zone_chk["ok"]
         and on_board_chk["ok"]
     )
-
-    route_res = route_candidate_identical_rules(
-        placed_text,
-        board_name=f"{Path(source_board_path).stem}_{candidate_id}",
-        source_board_path=source_board_path,
-        router=router,
-        router_args=router_args,
-        route_timeout=route_timeout,
-    )
-
     power_loop = compute_power_loop_area_mm2(placed_text, label_entry)
     decoupling = compute_digital_decoupling_distance_mm(placed_text, label_entry)
 
-    return {
+    cand = {
         "candidate_id": candidate_id,
         "weights": weights,
         "seed": int(seed),
@@ -1091,7 +1089,11 @@ def evaluate_single_candidate(
             "initial_objective": round(float(prep_rep.get("initial_objective", 0.0)), 4),
             "final_objective": round(float(prep_rep.get("final_objective", 0.0)), 4),
             "placer_legality_ok": bool(legality.get("ok", False)),
-            "placer_violation_count": len(legality.get("violations") or []),
+            "placer_violation_count": len(all_placer_viols),
+            "movable_placer_violation_count": len(movable_placer_viols),
+            "preexisting_fixed_violation_count": len(preexisting_fixed_viols),
+            "movable_placer_violations": movable_placer_viols,
+            "preexisting_fixed_violations": preexisting_fixed_viols,
         },
         "checks": {
             "all_legal": all_legal,
@@ -1104,8 +1106,51 @@ def evaluate_single_candidate(
         },
         "power_loop": power_loop,
         "decoupling": decoupling,
-        "route": route_res,
     }
+    return cand, placed_text
+
+
+def evaluate_single_candidate(
+    *,
+    candidate_id,
+    source_pcb_text,
+    prepared_pcb_text,
+    prep_meta,
+    source_board_path,
+    router,
+    placer_mode,
+    weights,
+    seed,
+    label_entry,
+    floorplan_dict=None,
+    router_args=(),
+    place_timeout=300,
+    route_timeout=300,
+):
+    """Run placement, hard-constraint checks, Item 47 metrics, and identical-rule routing."""
+    cand, placed_text = place_and_check_candidate(
+        candidate_id=candidate_id,
+        source_pcb_text=source_pcb_text,
+        prepared_pcb_text=prepared_pcb_text,
+        prep_meta=prep_meta,
+        source_board_path=source_board_path,
+        router=router,
+        placer_mode=placer_mode,
+        weights=weights,
+        seed=seed,
+        label_entry=label_entry,
+        floorplan_dict=floorplan_dict,
+        place_timeout=place_timeout,
+    )
+    cand["route"] = route_candidate_identical_rules(
+        placed_text,
+        board_name=f"{Path(source_board_path).stem}_{candidate_id}",
+        source_board_path=source_board_path,
+        router=router,
+        router_args=router_args,
+        route_timeout=route_timeout,
+    )
+    return cand
 
 
 def load_demo_labels(labels_path=LABELS_PATH):
@@ -1151,14 +1196,68 @@ def run_all_demos(
     results = []
     all_seed_candidates = []
 
-    with serial_route_lock(route_lock):
-        for bp in board_paths:
-            stem = Path(bp).stem
-            src_text = Path(bp).read_text(encoding="utf-8")
-            label_entry = labels_by_stem.get(stem, {})
-            native_off = classify_native_off_board_refs(src_text)
+    # Phase 1 (unlocked): scrub designer coordinates, run all placements, and check hard constraints.
+    staged_boards = []
+    for bp in board_paths:
+        stem = Path(bp).stem
+        src_text = Path(bp).read_text(encoding="utf-8")
+        label_entry = labels_by_stem.get(stem, {})
+        native_off = classify_native_off_board_refs(src_text)
+        control_loop = compute_power_loop_area_mm2(src_text, label_entry)
+        control_dec = compute_digital_decoupling_distance_mm(src_text, label_entry)
+        control_ov = check_courtyard_overlaps(src_text)
 
-            # 1. Designer control under identical KiCad 10.0.9 rules.
+        trial_plan = []
+        if native_off:
+            trial_plan.append(("native_missing", "missing"))
+        trial_plan.append(("synthetic_missing", "missing"))
+        trial_plan.append(("all", "all"))
+
+        staged_trials = []
+        for trial_key, placer_mode in trial_plan:
+            prep_text, _ref_recs, prep_meta = prepare_withheld_trial_board(
+                src_text,
+                trial_mode=trial_key,
+                fraction_step=10,
+            )
+            cand_specs = [
+                ("uniform_s1", f"{trial_key}_uniform_s1", "uniform", 1),
+                ("inferred_s1", f"{trial_key}_inferred_s1", "inferred", 1),
+            ]
+            for sd in seeds:
+                if int(sd) != 1:
+                    cand_specs.append((f"inferred_s{int(sd)}", f"{trial_key}_inferred_s{int(sd)}", "inferred", int(sd)))
+
+            placed_cands = []
+            for key_name, cid, wmode, sd in cand_specs:
+                cand, placed_text = place_and_check_candidate(
+                    candidate_id=cid,
+                    source_pcb_text=src_text,
+                    prepared_pcb_text=prep_text,
+                    prep_meta=prep_meta,
+                    source_board_path=bp,
+                    router=router,
+                    placer_mode=placer_mode,
+                    weights=wmode,
+                    seed=sd,
+                    label_entry=label_entry,
+                )
+                print(
+                    f"[item178][place] board={stem} {trial_key} {key_name}:"
+                    f" legal={cand['checks']['all_legal']}"
+                    f" placed={cand['placer_summary']['placed_parts']}/{cand['placer_summary']['movable_parts']}"
+                    f" ov={cand['checks']['courtyard_overlaps']['movable_overlap_count']}"
+                    f" obj={cand['placer_summary']['final_objective']:.1f}",
+                    flush=True,
+                )
+                placed_cands.append((key_name, cand, placed_text))
+            staged_trials.append((trial_key, prep_meta, placed_cands))
+        staged_boards.append((bp, stem, src_text, native_off, control_loop, control_dec, control_ov, staged_trials))
+
+    # Phase 2 (under serial route.lock): route controls and placed candidates under identical rules.
+    with serial_route_lock(route_lock):
+        for bp, stem, src_text, native_off, control_loop, control_dec, control_ov, staged_trials in staged_boards:
+            print(f"[item178][route] board={stem}: routing designer control...", flush=True)
             control_route = route_candidate_identical_rules(
                 src_text,
                 board_name=f"{stem}_control",
@@ -1167,10 +1266,12 @@ def run_all_demos(
                 router_args=router_args,
                 route_timeout=route_timeout,
             )
-            control_loop = compute_power_loop_area_mm2(src_text, label_entry)
-            control_dec = compute_digital_decoupling_distance_mm(src_text, label_entry)
-            control_ov = check_courtyard_overlaps(src_text)
-
+            print(
+                f"[item178][route] board={stem} control: routed={control_route['routed']}/{control_route['connections']}"
+                f" off={control_route['off_board_connections']} len={control_route['track_mm']:.1f}mm"
+                f" new_drc={control_route['new_drc_violations']}",
+                flush=True,
+            )
             board_entry = {
                 "board": stem,
                 "source_pcb_sha256": sha256_text(src_text),
@@ -1184,61 +1285,28 @@ def run_all_demos(
                 },
                 "trials": {},
             }
-
-            trial_plan = []
-            if native_off:
-                trial_plan.append(("native_missing", "missing"))
-            trial_plan.append(("synthetic_missing", "missing"))
-            trial_plan.append(("all", "all"))
-
-            for trial_key, placer_mode in trial_plan:
-                prep_text, _ref_recs, prep_meta = prepare_withheld_trial_board(
-                    src_text,
-                    trial_mode=trial_key,
-                    fraction_step=10,
-                )
+            for trial_key, prep_meta, placed_cands in staged_trials:
                 candidates = {}
-                # Primary seed 1: uniform vs inferred weights.
-                for wmode in ("uniform", "inferred"):
-                    cid = f"{trial_key}_{wmode}_s1"
-                    cand = evaluate_single_candidate(
-                        candidate_id=cid,
-                        source_pcb_text=src_text,
-                        prepared_pcb_text=prep_text,
-                        prep_meta=prep_meta,
+                seed_list = []
+                for key_name, cand, placed_text in placed_cands:
+                    cand["route"] = route_candidate_identical_rules(
+                        placed_text,
+                        board_name=f"{stem}_{cand['candidate_id']}",
                         source_board_path=bp,
                         router=router,
-                        placer_mode=placer_mode,
-                        weights=wmode,
-                        seed=1,
-                        label_entry=label_entry,
                         router_args=router_args,
                         route_timeout=route_timeout,
                     )
-                    candidates[f"{wmode}_s1"] = cand
-
-                # Additional seeds for smooth-score vs routed-result correlation (inferred weights).
-                seed_list = [candidates["inferred_s1"]]
-                for sd in seeds:
-                    if int(sd) == 1:
-                        continue
-                    cid = f"{trial_key}_inferred_s{int(sd)}"
-                    cand = evaluate_single_candidate(
-                        candidate_id=cid,
-                        source_pcb_text=src_text,
-                        prepared_pcb_text=prep_text,
-                        prep_meta=prep_meta,
-                        source_board_path=bp,
-                        router=router,
-                        placer_mode=placer_mode,
-                        weights="inferred",
-                        seed=int(sd),
-                        label_entry=label_entry,
-                        router_args=router_args,
-                        route_timeout=route_timeout,
+                    candidates[key_name] = cand
+                    if key_name.startswith("inferred_s"):
+                        seed_list.append(cand)
+                    print(
+                        f"[item178][route] board={stem} {trial_key} {key_name}:"
+                        f" routed={cand['route']['routed']}/{cand['route']['total_connections_incl_off_board']}"
+                        f" len={cand['route']['track_mm']:.1f}mm"
+                        f" new_drc={cand['route']['new_drc_violations']}",
+                        flush=True,
                     )
-                    candidates[f"inferred_s{int(sd)}"] = cand
-                    seed_list.append(cand)
 
                 all_seed_candidates.extend(seed_list)
                 bar_uniform = None
