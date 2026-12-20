@@ -56,6 +56,7 @@
 #include "page_alloc.hpp"
 #include "pour_cost.hpp"
 #include "preflight.hpp"
+#include "route_quality.hpp"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -1174,6 +1175,53 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
     }
     return std::string();
 }
+
+}  // namespace
+
+std::string detail::quality_json(const detail::RouteQuality& quality) {
+    std::ostringstream out;
+    out << std::setprecision(12);
+    auto ratio = [&](double numerator, double denominator) {
+        if (denominator > 0) out << numerator / denominator;
+        else out << "null";
+    };
+    auto counts = [&](const detail::QualityCounts& q) {
+        out << "{\"connections\": " << q.connections << ", \"segments\": " << q.segments
+            << ", \"bends\": " << q.bends << ", \"right_angle_corners\": " << q.right
+            << ", \"acute_corners\": " << q.acute << ", \"jogs\": " << q.jogs
+            << ", \"bends_per_connection\": ";
+        ratio(q.bends, q.connections);
+        out << ", \"segments_per_connection\": ";
+        ratio(q.segments, q.connections);
+        out << ", \"wrong_way_share\": ";
+        ratio(q.wrong, q.length);
+        out << ", \"vias_per_connection\": [" << q.via_bins[0] << ", " << q.via_bins[1]
+            << ", " << q.via_bins[2] << ", " << q.via_bins[3] << "], \"two_pad_vias\": {";
+        const char* sep = "";
+        for (auto [vias, count] : q.two_pad_vias) {
+            out << sep << '"' << vias << "\": " << count;
+            sep = ", ";
+        }
+        out << "}, \"bus_coherence\": ";
+        ratio(q.bus_ordered, q.bus_length);
+        out << ", \"pair_uncoupled_mm\": ";
+        ratio(q.pair_uncoupled, q.pair_length > 0 ? 1000 : 0);
+        out << "}";
+    };
+    out << "{\"board\": ";
+    counts(quality.board);
+    out << ", \"classes\": {";
+    const char* sep = "";
+    for (const auto& [name, q] : quality.classes) {
+        out << sep << json_str(name) << ": ";
+        counts(q);
+        sep = ", ";
+    }
+    out << "}}";
+    return out.str();
+}
+
+namespace {
 
 std::string copper_audit_json(const CopperAudit& a) {
     std::ostringstream o;
@@ -4784,7 +4832,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << pages
           << ",\n  \"scratch_tiles\": " << scratch_tiles_json(res.scratch_tiles)
-          << ",\n  \"copper_audit\": " << copper_audit_json(res.audit);
+          << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
+          << ",\n  \"quality\": " << quality_json(detail::route_quality(board, res));
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);

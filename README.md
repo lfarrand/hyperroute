@@ -213,6 +213,10 @@ python3 tools/compare_routes.py out/cap_chain.routed.kicad_pcb power.kicad_pcb -
 python3 tools/verify_power_refill.py power.kicad_pcb --report refill.json
 ```
 
+The comparison also shows route quality by board and net class. The route
+`--report` gives these measures in `quality`. Bus and pair estimates use net
+names. See docs/BENCHMARKS.md for the definitions.
+
 The sample has no plane nets. Expect an empty `nets` list in `refill.json`.
 Use a board with power pours to check the effect of a plane policy.
 

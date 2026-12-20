@@ -139,6 +139,61 @@ It keeps failures, their findings and exit 3. It marks other tier results as inc
 
 Run the tier benchmark again to check the board.
 
+## Route quality
+
+The route report has a `quality` object with `board` and `classes`. Each class has the
+same fields as the board. A composite class stays together. The board uses totals
+before division. A null value means that the measure does not apply or the input
+is missing. Older records have no quality object.
+
+Use `tools/compare_routes.py routed.kicad_pcb original.kicad_pcb --labels router,designer`
+to compare two saved boards. Keep each project file beside its board for class names.
+The benchmark keeps the session measurements in `quality` and the original board
+measurements in `designer_quality`. A supplied board can have partial routing or no
+tracks. Do not assume that a person routed it.
+
+The [offline comparison](../bench/sweeps/2026-12-19_item138-route-quality/README.md)
+uses the 29 saved results and original boards from item 112. Each result includes
+the direct pad links. Check these before you compare it with the KiCad gain.
+
+- **Connections.** The session counts new connections only. It excludes existing
+  connections and fixed copper. On saved boards use pads minus connected pad groups
+  on each net. The graph uses direct copper contacts and excludes zone fills.
+  Compare like inputs. Kept copper, off-board pads and zones can change the counts.
+- **Segments and bends.** Count each nonzero straight span or saved arc.
+  Use arc tangents for turns and integrate direction over the arc. Only a straight
+  span can be a jog. If a bus or pair has an arc, its score is unavailable for
+  the board and affected classes. Count a bend where exactly two same-layer
+  segment ends on one net meet
+  and change direction by more than 5 degrees. An inside angle of 85 to 95 degrees
+  counts as a right angle. Below 85 degrees it counts as acute. Divide the segment
+  and bend totals by the connection count. A jog is one span of at most two track
+  widths between two bends with parallel outer arms in opposite directions
+  (within 5 degrees). These counts do not identify removable copper.
+- **Wrong-way share.** Use the router convention even when its cost is off. From
+  layer zero, alternate horizontal and vertical preference. Weight each length by
+  the squared sine of the angle to that axis. Divide by total length. A 45-degree
+  span contributes half its length. This direction is for reference only.
+- **Vias.** `two_pad_vias` maps each exact via count to the number of connected
+  two-pad nets. A shared tree does not identify a via owner. For
+  `vias_per_connection`, divide net vias by connected links on that net. Count
+  those links in four bins, zero, above zero through one, above one through two,
+  and above two. Omit nets with no connected links.
+- **Adjacent tracks.** Use the union of parallel projections on the same layer.
+  The maximum centre distance is twice the sum of the two widths. The tolerance
+  for the sine of the angle is 0.000001. These are geometric estimates. Check
+  the actual electrical constraints separately.
+- **Bus coherence.** Match consecutive decimal suffixes such as `D0` and `D1`
+  or `D[0]` and `D[1]`. For each adjacent pair, measure both members. Orient
+  each span along its positive dominant axis, with X first on a tie. Use the
+  larger of the two side totals for that member. Divide the sum by the length
+  examined. A middle member contributes once for each neighbour. A side swap,
+  wide spacing or a layer change can reduce the score.
+- **Uncoupled length.** Match `_P` with `_N` and `+` with `-`. Sum the length
+  outside the adjacent projections on both legs in millimetres. Each class gets
+  only its own leg. Names can miss a pair or identify unrelated nets. No matched
+  length gives a null score for the applicable bus or pair measure.
+
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
