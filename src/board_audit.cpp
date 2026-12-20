@@ -4679,6 +4679,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.stackup_impedances = solve_stackup_impedances(pcb.stackup, options.impedance_request);
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    report.semantic_silkscreen = audit_semantic_silkscreen(pcb, options.semantic_silkscreen);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
@@ -4884,6 +4885,50 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"reference\":" << (f.reference.empty() ? "null" : json_escape(f.reference)) << ","
           << "\"reason\":" << json_escape(f.reason)
           << "}" << (i + 1 < report.hygiene.findings.size() ? "," : "") << "\n";
+    }
+    o << "    ]\n";
+    o << "  },\n";
+
+    // Semantic silkscreen audit (Item 197).
+    const auto& sc = report.semantic_silkscreen.counts;
+    o << "  \"semantic_silkscreen\": {\n";
+    o << "    \"polarized_components_checked\": " << report.semantic_silkscreen.polarized_components_checked << ",\n";
+    o << "    \"connectors_checked\": " << report.semantic_silkscreen.connectors_checked << ",\n";
+    o << "    \"polarity_labels_checked\": " << report.semantic_silkscreen.polarity_labels_checked << ",\n";
+    o << "    \"passed\": " << (report.semantic_silkscreen.passed() ? "true" : "false") << ",\n";
+    o << "    \"counts\": {"
+      << "\"total\":" << sc.total() << ","
+      << "\"hidden_pin1_markers\":" << sc.hidden_pin1_markers << ","
+      << "\"missing_pin1_markers\":" << sc.missing_pin1_markers << ","
+      << "\"misplaced_pin1_markers\":" << sc.misplaced_pin1_markers << ","
+      << "\"polarity_label_mismatches\":" << sc.polarity_label_mismatches
+      << "},\n";
+    o << "    \"findings\": [\n";
+    for (std::size_t i = 0; i < report.semantic_silkscreen.findings.size(); ++i) {
+        const auto& f = report.semantic_silkscreen.findings[i];
+        o << "      {"
+          << "\"kind\":" << json_escape(semantic_silkscreen_kind_name(f.kind)) << ","
+          << "\"severity\":" << json_escape(f.severity) << ","
+          << "\"component_ref\":" << json_escape(f.component_ref) << ","
+          << "\"component_uuid\":" << (f.component_uuid.empty() ? "null" : json_escape(f.component_uuid)) << ","
+          << "\"pin_number\":" << json_escape(f.pin_number) << ","
+          << "\"pin_uuid\":" << (f.pin_uuid.empty() ? "null" : json_escape(f.pin_uuid)) << ","
+          << "\"net_name\":" << json_escape(f.net_name) << ","
+          << "\"glyph_kind\":" << json_escape(f.glyph_kind) << ","
+          << "\"glyph_text\":" << (f.glyph_text.empty() ? "null" : json_escape(f.glyph_text)) << ","
+          << "\"glyph_uuid\":" << (f.glyph_uuid.empty() ? "null" : json_escape(f.glyph_uuid)) << ","
+          << "\"layer\":" << json_escape(f.layer) << ","
+          << "\"position_mm\":[" << json_num(f.position_um.x / 1000.0, 4) << "," << json_num(f.position_um.y / 1000.0, 4) << "],"
+          << "\"pin_position_mm\":";
+        if (f.pin_position_um) {
+            o << "[" << json_num(f.pin_position_um->x / 1000.0, 4) << "," << json_num(f.pin_position_um->y / 1000.0, 4) << "]";
+        } else {
+            o << "null";
+        }
+        o << ",\"distance_to_target_mm\":" << json_opt_num(f.distance_to_target_um, 0.001, 4)
+          << ",\"distance_to_nearest_other_mm\":" << json_opt_num(f.distance_to_nearest_other_um, 0.001, 4)
+          << ",\"reason\":" << json_escape(f.reason)
+          << "}" << (i + 1 < report.semantic_silkscreen.findings.size() ? "," : "") << "\n";
     }
     o << "    ]\n";
     o << "  },\n";

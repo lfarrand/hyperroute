@@ -28,6 +28,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/semantic_silkscreen.hpp"
 
 namespace kr {
 
@@ -506,6 +507,7 @@ struct BoardAuditOptions {
     StackupLayerImpedanceRequest impedance_request;
     SiAuditOptions si;
     HygieneAuditOptions hygiene;
+    SemanticSilkscreenOptions semantic_silkscreen;
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
 };
@@ -516,6 +518,7 @@ struct BoardAuditReport {
     std::vector<StackupLayerImpedanceSummary> stackup_impedances;
     SiAuditReport si;
     HygieneAuditReport hygiene;
+    SemanticSilkscreenReport semantic_silkscreen;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;

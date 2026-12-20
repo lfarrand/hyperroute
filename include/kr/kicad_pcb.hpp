@@ -174,6 +174,8 @@ struct KiCadFootprint {
     Vec2 position_um;
     double rotation_deg = 0.0;
     bool locked = false;
+    bool dnp = false;
+    bool exclude_from_bom = false;
     std::vector<KiCadPad> pads;
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;

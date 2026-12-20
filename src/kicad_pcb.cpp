@@ -1848,6 +1848,14 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             }
             fp.uuid = read_uuid_from_node(item);
             fp.locked = node_is_locked(item);
+            if (const auto* attr = item.find("attr")) {
+                for (std::size_t ai = 1; ai < attr->size(); ++ai) {
+                    if (attr->items[ai].is_list) continue;
+                    const std::string& tok = attr->items[ai].atom;
+                    if (tok == "dnp") fp.dnp = true;
+                    else if (tok == "exclude_from_bom") fp.exclude_from_bom = true;
+                }
+            }
             // Reference & Value: KiCad 8-10 (property ...) or KiCad 6-7 (fp_text ...)
             for (const auto* pn : item.find_all("property")) {
                 if (pn->size() >= 3 && !pn->items[1].is_list && !pn->items[2].is_list) {
@@ -1855,6 +1863,11 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                         fp.reference = pn->items[2].atom;
                     } else if (pn->items[1].atom == "Value" && fp.value.empty()) {
                         fp.value = pn->items[2].atom;
+                    } else if (pn->items[1].atom == "dnp" || pn->items[1].atom == "DNP") {
+                        const std::string& v = pn->items[2].atom;
+                        if (v == "yes" || v == "true" || v == "1" || v == "YES" || v == "TRUE") {
+                            fp.dnp = true;
+                        }
                     }
                 }
             }

@@ -1255,6 +1255,21 @@ std::vector<HygieneFinding> sorted_hygiene_findings(const std::vector<HygieneFin
     return out;
 }
 
+std::vector<SemanticSilkscreenFinding> sorted_semantic_silkscreen_findings(
+    const std::vector<SemanticSilkscreenFinding>& in) {
+    auto out = in;
+    std::sort(out.begin(), out.end(),
+              [](const SemanticSilkscreenFinding& a, const SemanticSilkscreenFinding& b) {
+                  return std::tie(a.kind, a.component_ref, a.pin_number, a.layer,
+                                  a.glyph_kind, a.glyph_text, a.position_um.x, a.position_um.y,
+                                  a.reason) <
+                         std::tie(b.kind, b.component_ref, b.pin_number, b.layer,
+                                  b.glyph_kind, b.glyph_text, b.position_um.x, b.position_um.y,
+                                  b.reason);
+              });
+    return out;
+}
+
 std::vector<FabDrillViolation> sorted_fab_violations(const std::vector<FabDrillViolation>& in) {
     auto out = in;
     std::sort(out.begin(), out.end(), [](const FabDrillViolation& a, const FabDrillViolation& b) {
@@ -1474,6 +1489,14 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
             g.violation_ids.push_back(f.rule_id + ":" + f.ic_ref + ":" + f.pin_number);
         }
     }
+    if (opt.strict_semantic_silkscreen) {
+        const SemanticSilkscreenReport ss = audit_semantic_silkscreen(pcb, opt.board_audit.semantic_silkscreen);
+        for (const auto& f : ss.findings) {
+            ++g.drc_violations;
+            g.violation_ids.push_back(std::string(semantic_silkscreen_kind_name(f.kind)) + ":" +
+                                      f.component_ref + ":" + f.pin_number);
+        }
+    }
 
     (void)extract_connectivity_partition_with_geoms(pcb, arc_segs, pad_geoms, &g);
     std::sort(g.violation_ids.begin(), g.violation_ids.end());
@@ -1690,6 +1713,10 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         res.verdict.reasons.push_back("hygiene_findings=" +
                                       std::to_string(res.board_audit.hygiene.counts.total()));
     }
+    if (res.board_audit.semantic_silkscreen.counts.total() > 0) {
+        res.verdict.reasons.push_back("semantic_silkscreen_findings=" +
+                                      std::to_string(res.board_audit.semantic_silkscreen.counts.total()));
+    }
     const std::size_t si_total = res.board_audit.si.impedance_deviations.size() +
                                  res.board_audit.si.reference_splits.size() +
                                  res.board_audit.si.return_via_findings.size();
@@ -1722,6 +1749,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     const auto ret_vias = sorted_return_vias(res.board_audit.si.return_via_findings);
     const auto imp_unavail = sorted_strings(res.board_audit.si.impedance_unavailable_reasons);
     const auto hy_findings = sorted_hygiene_findings(res.board_audit.hygiene.findings);
+    const auto ss_findings = sorted_semantic_silkscreen_findings(res.board_audit.semantic_silkscreen.findings);
     const auto fab_viols = sorted_fab_violations(res.fab_drills.violations);
     const auto dc_findings = sorted_decoupling_findings(res.decoupling.findings);
     const auto dc_ground = sorted_strings(res.decoupling.identified_ground_nets);
@@ -1887,6 +1915,54 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
+
+    // semantic_silkscreen (Item 197)
+    const auto& ss = res.board_audit.semantic_silkscreen;
+    o << "  \"semantic_silkscreen\": {\n";
+    o << "    \"connectors_checked\": " << ss.connectors_checked << ",\n";
+    o << "    \"counts\": {"
+      << "\"hidden_pin1_markers\":" << ss.counts.hidden_pin1_markers << ","
+      << "\"misplaced_pin1_markers\":" << ss.counts.misplaced_pin1_markers << ","
+      << "\"missing_pin1_markers\":" << ss.counts.missing_pin1_markers << ","
+      << "\"polarity_label_mismatches\":" << ss.counts.polarity_label_mismatches << ","
+      << "\"total\":" << ss.counts.total()
+      << "},\n";
+    o << "    \"findings\": [";
+    for (std::size_t i = 0; i < ss_findings.size(); ++i) {
+        const auto& f = ss_findings[i];
+        if (i) o << ",";
+        o << "\n      {"
+          << "\"component_ref\":" << json_escape(f.component_ref) << ","
+          << "\"component_uuid\":" << (f.component_uuid.empty() ? "null" : json_escape(f.component_uuid)) << ","
+          << "\"distance_to_nearest_other_mm\":" << json_opt_num(f.distance_to_nearest_other_um, 0.001, 4) << ","
+          << "\"distance_to_target_mm\":" << json_opt_num(f.distance_to_target_um, 0.001, 4) << ","
+          << "\"glyph_kind\":" << json_escape(f.glyph_kind) << ","
+          << "\"glyph_text\":" << (f.glyph_text.empty() ? "null" : json_escape(f.glyph_text)) << ","
+          << "\"glyph_uuid\":" << (f.glyph_uuid.empty() ? "null" : json_escape(f.glyph_uuid)) << ","
+          << "\"kind\":" << json_escape(semantic_silkscreen_kind_name(f.kind)) << ","
+          << "\"layer\":" << json_escape(f.layer) << ","
+          << "\"net_name\":" << json_escape(f.net_name) << ","
+          << "\"pin_number\":" << json_escape(f.pin_number) << ","
+          << "\"pin_position_mm\":";
+        if (f.pin_position_um) {
+            o << "[" << json_num(f.pin_position_um->x / 1000.0, 4) << ","
+              << json_num(f.pin_position_um->y / 1000.0, 4) << "]";
+        } else {
+            o << "null";
+        }
+        o << ",\"pin_uuid\":" << (f.pin_uuid.empty() ? "null" : json_escape(f.pin_uuid)) << ","
+          << "\"position_mm\":[" << json_num(f.position_um.x / 1000.0, 4) << ","
+          << json_num(f.position_um.y / 1000.0, 4) << "],"
+          << "\"reason\":" << json_escape(f.reason) << ","
+          << "\"severity\":" << json_escape(f.severity)
+          << "}";
+    }
+    if (!ss_findings.empty()) o << "\n    ";
+    o << "],\n";
+    o << "    \"passed\": " << (ss.passed() ? "true" : "false") << ",\n";
+    o << "    \"polarity_labels_checked\": " << ss.polarity_labels_checked << ",\n";
+    o << "    \"polarized_components_checked\": " << ss.polarized_components_checked << "\n";
+    o << "  },\n";
 
     // signal_integrity
     o << "  \"signal_integrity\": {\n";
@@ -2082,6 +2158,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     const auto ret_vias = sorted_return_vias(res.board_audit.si.return_via_findings);
     const auto imp_unavail = sorted_strings(res.board_audit.si.impedance_unavailable_reasons);
     const auto hy_findings = sorted_hygiene_findings(res.board_audit.hygiene.findings);
+    const auto ss_findings = sorted_semantic_silkscreen_findings(res.board_audit.semantic_silkscreen.findings);
     const auto fab_viols = sorted_fab_violations(res.fab_drills.violations);
     const auto dc_findings = sorted_decoupling_findings(res.decoupling.findings);
 
@@ -2180,6 +2257,14 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << hy_total << "</div><div class=\"s\">Stubs " << res.board_audit.hygiene.counts.orphan_stubs
       << " &middot; Vias " << res.board_audit.hygiene.counts.dangling_vias
       << " &middot; Acid " << res.board_audit.hygiene.counts.acute_acid_traps << "</div></div>\n";
+
+    o << "<div class=\"card\"><div class=\"k\">Semantic Silkscreen</div><div class=\"v\">"
+      << ss_findings.size() << "</div><div class=\"s\">Pin-1 "
+      << (res.board_audit.semantic_silkscreen.counts.hidden_pin1_markers +
+          res.board_audit.semantic_silkscreen.counts.missing_pin1_markers +
+          res.board_audit.semantic_silkscreen.counts.misplaced_pin1_markers)
+      << " &middot; Polarity " << res.board_audit.semantic_silkscreen.counts.polarity_label_mismatches
+      << "</div></div>\n";
 
     o << "<div class=\"card\"><div class=\"k\">Fab Drill Violations</div><div class=\"v\">"
       << fab_viols.size() << "</div><div class=\"s\">" << res.fab_drills.total_drills_checked
@@ -2407,6 +2492,38 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td class=\"num\">" << html_opt_num(f.measured_value, 1.0, 2) << " / "
               << html_opt_num(f.threshold_value, 1.0, 2) << "</td>"
               << "<td>" << html_escape(f.reference) << "</td>"
+              << "<td>" << html_escape(f.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    o << "</div>\n";
+
+    // 5. Semantic Silkscreen Audit (Item 197)
+    o << "<h2>Semantic Silkscreen Audit</h2>\n<div class=\"panel\">\n"
+      << "<p class=\"meta\">Polarized parts checked: "
+      << res.board_audit.semantic_silkscreen.polarized_components_checked
+      << " &middot; Connectors checked: " << res.board_audit.semantic_silkscreen.connectors_checked
+      << " &middot; Polarity labels checked: " << res.board_audit.semantic_silkscreen.polarity_labels_checked
+      << "</p>\n";
+    if (ss_findings.empty()) {
+        o << "<p class=\"empty\">No semantic silkscreen orientation or polarity findings.</p>\n";
+    } else {
+        o << "<table><thead><tr><th>Kind</th><th>Ref:Pin</th><th>Net</th><th>Glyph</th>"
+          << "<th>Layer</th><th>Position (mm)</th><th>Target / Other (mm)</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& f : ss_findings) {
+            const std::string ref_pin = f.pin_number.empty() ? f.component_ref
+                                                             : (f.component_ref + ":" + f.pin_number);
+            const std::string glyph = f.glyph_text.empty() ? f.glyph_kind
+                                                           : (f.glyph_kind + " '" + f.glyph_text + "'");
+            o << "<tr><td><code>" << html_escape(semantic_silkscreen_kind_name(f.kind)) << "</code></td>"
+              << "<td><code>" << html_escape(ref_pin) << "</code></td>"
+              << "<td><code>" << html_escape(f.net_name.empty() ? "-" : f.net_name) << "</code></td>"
+              << "<td><code>" << html_escape(glyph) << "</code></td>"
+              << "<td><code>" << html_escape(f.layer) << "</code></td>"
+              << "<td class=\"num\">(" << html_num(f.position_um.x / 1000.0, 3) << ", "
+              << html_num(f.position_um.y / 1000.0, 3) << ")</td>"
+              << "<td class=\"num\">" << html_opt_num(f.distance_to_target_um, 0.001, 3) << " / "
+              << html_opt_num(f.distance_to_nearest_other_um, 0.001, 3) << "</td>"
               << "<td>" << html_escape(f.reason) << "</td></tr>\n";
         }
         o << "</tbody></table>\n";
