@@ -4855,7 +4855,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"bus_clusters_planned\": " << res.bus_clusters_planned
           << ",\n  \"bus_nets_guided\": " << res.bus_nets_guided
           << ",\n  \"guide_polylines_applied\": " << res.guide_polylines_applied
-          << ",\n  \"bus_stub_layer_swaps\": " << res.bus_stub_layer_swaps;
+          << ",\n  \"bus_stub_layer_swaps\": " << res.bus_stub_layer_swaps
+          << ",\n  \"partial_vias_placed\": " << res.partial_vias_placed
+          << ",\n  \"microvias_placed\": " << res.microvias_placed
+          << ",\n  \"via_in_pad_placed\": " << res.via_in_pad_placed;
         if (rule_checks.pending()) {
             r << ",\n  \"verdict\": " << json_str(tier_failed ? "drc-failed" : "incomplete")
               << ",\n  \"exit_code\": " << (tier_failed ? kExitDrcFailed : kExitPartial);

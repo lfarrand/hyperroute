@@ -68,6 +68,7 @@ add_executable(kr_tests
   test_via_spans.cpp
   test_existing_normalize.cpp
   test_routing_plan.cpp
+  test_optional_modes_182.cpp
   test_pin_constraints.cpp
   test_placer.cpp
   test_rnd_tree.cpp
@@ -212,5 +213,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_no_swig_harness PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
+  # Plan item 182: zero-SWIG optional routing mode and audit verdict qualification harness.
+  add_test(NAME python_qualify_optional_modes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_qualify_optional_modes.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()
