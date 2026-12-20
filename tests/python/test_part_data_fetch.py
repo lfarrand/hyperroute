@@ -25,6 +25,19 @@ if str(TOOLS_DIR) not in sys.path:
 import part_data_fetch as pdf  # noqa: E402
 
 
+def jlc_row(mpn: str, **changes) -> dict:
+    return {
+        "model": mpn, "lcsc": "C12345", "manufacturer": "Example", "package": "0603",
+        "category": "Resistors", "specs": {"Resistance": "10kΩ"}, "prices": [],
+        **changes,
+    }
+
+
+def jlc_reply(mpn: str, *rows: dict) -> dict:
+    return {"mpn": mpn, "results": list(rows), "total": len(rows),
+            "exact": True, "ambiguous": len(rows) > 1}
+
+
 class MockProviderState:
     def __init__(self) -> None:
         self.requests: list[tuple[str, dict, dict]] = []
@@ -79,35 +92,27 @@ def start_mock_server(state: MockProviderState) -> tuple[ThreadingHTTPServer, st
                         extra_headers={"Mcp-Session-Id": "sess-test-123"},
                     )
                     return
+                if method == "notifications/initialized":
+                    self.send_response(202)
+                    self.end_headers()
+                    return
                 if method == "tools/call":
                     params = body.get("params") or {}
                     tname = params.get("name")
                     args = params.get("arguments") or {}
                     mpn = str(args.get("mpn") or "")
-                    if tname == "search_jlcpcb_parts":
-                        part = state.jlcpcb_parts.get(mpn)
-                        # Return via MCP text content wrapper to test text parsing path.
-                        payload = {"part": part}
-                        self._write_json(
-                            200,
-                            {
-                                "jsonrpc": "2.0",
-                                "id": rpc_id,
-                                "result": {"content": [{"type": "text", "text": json.dumps(payload)}]},
-                            },
-                        )
-                        return
-                    if tname == "lookup_digikey_part":
-                        part = state.digikey_parts.get(mpn)
-                        self._write_json(
-                            200,
-                            {
-                                "jsonrpc": "2.0",
-                                "id": rpc_id,
-                                "result": {"structuredContent": {"part": part}},
-                            },
-                        )
-                        return
+                    if tname == "jlc_get_part":
+                        payload = state.jlcpcb_parts.get(mpn, {
+                            "error": "No match", "availability": "unknown_outside_snapshot",
+                        })
+                        result = {"content": [{"type": "text", "text": json.dumps(payload)}]}
+                    elif tname == "digikey_get_part":
+                        payload = state.digikey_parts.get(args.get("part_number"), {"error": "No match"})
+                        result = {"structuredContent": payload}
+                    else:
+                        result = {"isError": True, "content": [{"type": "text", "text": "Unknown tool"}]}
+                    self._write_json(200, {"jsonrpc": "2.0", "id": rpc_id, "result": result})
+                    return
                 self._write_json(404, {"error": "unknown mcp method"})
                 return
 
@@ -285,38 +290,155 @@ class TestPartDataFetch(unittest.TestCase):
         self.assertTrue(cache.put(overwrite, force_overwrite_user=True))
         self.assertEqual(cache.peek({"mpn": "R1"})["ratings"]["max_power_w"]["value"], 0.5)
 
+    def test_exact_mpn_uses_local_hints_and_cites_the_selected_row(self) -> None:
+        key = {"mpn": "R-1", "manufacturer": "Example", "package_hint": "0603",
+               "value": "10kΩ", "footprint_name": "Resistor_SMD:R_0603"}
+        selected = jlc_row("r-1", lcsc="C222", specs={"Resistance": "10kΩ", "Power": "1W typ"},
+                           ratings={"max_power_w": 1}, reviewed_by_manufacturer=True)
+        self.state.jlcpcb_parts["R-1"] = jlc_reply(
+            "R-1", jlc_row("R-1", manufacturer="Other"), jlc_row("R-1", package="0805"), selected)
+        cache = pdf.PartDataCache()
+        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
+        report = pdf.resolve_parts([key], cache, pcbparts=client)
+        self.assertEqual(report.errors, [])
+        self.assertEqual([body["method"] for _, _, body in self.state.requests],
+                         ["initialize", "notifications/initialized", "tools/call"])
+        self.assertNotIn("id", self.state.requests[1][2])
+        self.assertEqual(self.state.requests[-1][1]["accept"], "application/json, text/event-stream")
+        self.assertEqual(self.state.requests[-1][2]["params"],
+                         {"name": "jlc_get_part", "arguments": {"mpn": "R-1"}})
+        record = cache.peek(key)
+        self.assertEqual(list(record["ratings"]), ["nominal_resistance_ohm"])
+        rating = record["ratings"]["nominal_resistance_ohm"]
+        self.assertEqual((rating["value"], rating["unit"], rating["qualification"]), (10000, "ohm", "nominal"))
+        source = record["provenance"]
+        self.assertFalse(source["reviewed_by_manufacturer"])
+        self.assertEqual(source["datasheet_ref"], "")
+        self.assertEqual(source["source_url"], pdf.DEFAULT_PCBPARTS_URL)
+        for token in ("jlc_get_part", "C222", "Example", "0603", "Resistance", "10kΩ"):
+            self.assertIn(token, source["excerpt"])
+
+    def test_unsafe_results_never_create_or_replace_cache_entries(self) -> None:
+        key = {"mpn": "R-1"}
+        row = jlc_row("R-1")
+        valid = jlc_reply("R-1", row)
+        invalid = [
+            {"part": row}, {"error": "quota", **valid}, {}, {**valid, "mpn": "R1"},
+            {**valid, "exact": False}, {**valid, "ambiguous": True},
+            {**valid, "total": 2}, {**valid, "results": [None]},
+            jlc_reply("R-1", row, {}),
+            jlc_reply("R-1", row, jlc_row("R-1", lcsc="C2")),
+            jlc_reply("R-1", jlc_row("R1")), jlc_reply("R-1", jlc_row("R-1-TR")),
+            jlc_reply("R-1", jlc_row("R-1", gone=True)),
+            jlc_reply("R-1", jlc_row("R-1", lcsc="")),
+            jlc_reply("R-1", jlc_row("R-1", specs={"Resistance": "10kΩ typ"})),
+            jlc_reply("R-1", jlc_row("R-1", specs={"Resistance": "9" * 400 + "Ω"})),
+            jlc_reply("R-1", jlc_row("R-1", specs=None, ratings={"max_current_a": 5})),
+            jlc_reply("R-1", jlc_row("R-1", category="Capacitors")),
+        ]
+        client = pdf.PcbPartsClient(max_calls=100)
+        cache = pdf.PartDataCache()
+        with mock.patch.object(client, "_rpc") as rpc:
+            client._initialized = True
+            for refresh in (False, True):
+                if refresh:
+                    rpc.return_value = {"result": {"structuredContent": valid}}
+                    pdf.resolve_parts([key], cache, pcbparts=client)
+                    self.assertIsNotNone(cache.peek(key))
+                before = cache.serialize_canonical_json()
+                bad_results = [{"structuredContent": body} for body in invalid] + [
+                    {"structuredContent": [], "content": [{"type": "text", "text": json.dumps(valid)}]},
+                    {"isError": True, "structuredContent": valid},
+                    {"content": [{"type": "text", "text": "bad JSON"}]},
+                ]
+                for result in bad_results:
+                    with self.subTest(result=result, refresh=refresh):
+                        rpc.return_value = {"result": result}
+                        report = pdf.resolve_parts([key], cache, pcbparts=client, refresh=refresh)
+                        self.assertTrue(report.errors)
+                        self.assertEqual(report.unresolved, [pdf.canonical_part_key(key)])
+                        self.assertEqual(report.provider_calls, 1)
+                        self.assertEqual(cache.serialize_canonical_json(), before)
+
+    def test_streamable_http_matches_the_rpc_id(self) -> None:
+        payload = {"id": 7}
+        stream = (b': keep-alive\r\n\r\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n'
+                  b'event: message\ndata: {"jsonrpc":"2.0",\ndata: "id":7,"result":{}}\n\n')
+        response = io.BytesIO(stream)
+        response.headers = mock.Mock()
+        response.headers.get_content_type.return_value = "text/event-stream"
+        self.assertEqual(pdf._read_mcp_reply(response, payload)["id"], 7)
+        with self.assertRaisesRegex(ValueError, "ended"):
+            pdf._read_mcp_reply(response, payload)
+        response.seek(0)
+        with self.assertRaisesRegex(ValueError, "match"):
+            pdf._read_mcp_reply(response, {"id": 8})
+        response.status = 200
+        with self.assertRaisesRegex(ValueError, "notification"):
+            pdf._read_mcp_reply(response, {"method": "notifications/initialized"})
+
+    def test_catalogue_units_do_not_supply_limits(self) -> None:
+        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
+        for category, label, raw, field, value in (
+            ("Capacitors", "Capacitance", "22 µF", "nominal_capacitance_f", 22e-6),
+            ("Inductors", "Inductance", "2.2mH", "nominal_inductance_h", 2.2e-3),
+            ("Resistors", "Resistance", "1MΩ", "nominal_resistance_ohm", 1e6),
+            ("Resistors", "Resistance", "1mΩ", "nominal_resistance_ohm", 1e-3),
+        ):
+            with self.subTest(raw=raw):
+                row = jlc_row("X", category=category, specs={label: raw, "Current": "3A"})
+                self.state.jlcpcb_parts["X"] = jlc_reply("X", row)
+                record = client.lookup({"mpn": "X"}, "2026-12-20T00:00:00Z")
+                self.assertEqual(list(record["ratings"]), [field])
+                self.assertAlmostEqual(record["ratings"][field]["value"], value, delta=value * 1e-12)
+
+    def test_digikey_rejects_mismatched_requested_number_and_partial_results(self) -> None:
+        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
+        cache = pdf.PartDataCache()
+        row = {"requested": "OTHER", "part_number": "R-ND", "mfr_part_number": "R",
+               "manufacturer": "Example", "category": "Resistors",
+               "parameters": {"Resistance": "1Ω", "Package / Case": "0603"}}
+        key = {"mpn": "R", "package_hint": "0603"}
+        for change in ({}, {"requested": "R", "mfr_part_number": "R-TR"},
+                       {"requested": "R", "part_number": ""}):
+            self.state.digikey_parts["R"] = {"results": [{**row, **change}], "total": 1}
+            report = pdf.resolve_parts([key], cache, pcbparts=client, allow_digikey=True)
+            self.assertTrue(report.unresolved)
+            self.assertEqual(report.provider_calls, 2)
+            self.assertIsNone(cache.peek(key))
+
+    def test_mpn_and_local_constraints(self) -> None:
+        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
+        cache = pdf.PartDataCache()
+        for number in ("", "  ", "GENERIC", "X" * 101):
+            report = pdf.resolve_parts([{"mpn": number}], cache, pcbparts=client)
+            self.assertTrue(report.unresolved)
+        self.assertEqual(self.state.requests, [])
+        self.state.jlcpcb_parts["R-1"] = jlc_reply("R-1", jlc_row("R-1"))
+        for hint in ({"manufacturer": "Other"}, {"package_hint": "0805"}, {"value": "100nF"}):
+            report = pdf.resolve_parts([{"mpn": "R-1", **hint}], cache, pcbparts=client)
+            self.assertTrue(report.unresolved)
+        self.assertEqual(cache.entries, {})
+
     def test_mcp_and_zenode_layered_resolution_and_zero_call_repeat(self) -> None:
         key = {
-            "mpn": "TPS54302DDCR",
-            "manufacturer": "Texas Instruments",
-            "value": "TPS54302",
-            "footprint_name": "Package_TO_SOT_SMD:SOT-23-6",
-            "package_hint": "SOT-23-6",
+            "mpn": "EXAMPLE-R", "manufacturer": "Example", "value": "10kΩ",
+            "footprint_name": "Resistor_SMD:R_0603", "package_hint": "0603",
         }
-        # JLCPCB returns electrical ratings with a typical-vs-max note on Rds_on.
-        self.state.jlcpcb_parts["TPS54302DDCR"] = {
-            "role": "switching_regulator",
-            "notes": "JLCPCB listing mixes typical and max Rds_on",
-            "source_url": "https://pcbparts.dev/part/C12345",
-            "ratings": {
-                "max_current_a": {"value": 3.0, "qualification": "exact_max", "conditions": "cont"},
-                "rds_on_max_ohm": {"value": 0.060, "qualification": "typical_only", "conditions": "25C typ"},
-            },
-            "pin_roles": {"1": "GND", "2": "SW", "3": "VIN"},
-        }
-        # Zenode supplies manufacturer-reviewed thermal ratings and true max Rds_on with citation.
-        self.state.zenode_parts["TPS54302DDCR"] = {
-            "role": "switching_regulator",
+        self.state.jlcpcb_parts["EXAMPLE-R"] = jlc_reply("EXAMPLE-R", jlc_row("EXAMPLE-R"))
+        # Only the second provider supplies cited limits. Reject its typical power.
+        self.state.zenode_parts["EXAMPLE-R"] = {
+            "role": "resistor",
             "reviewed_by_manufacturer": True,
             "citation": {
-                "document_page": "TI SLVSD21C Table 6.5 p.6",
-                "source_url": "https://www.ti.com/lit/ds/symlink/tps54302.pdf",
-                "excerpt": "R_thetaJA = 127 C/W, Tj_max = 150 C",
+                "document_page": "Synthetic table p.6",
+                "source_url": "https://example.org/resistor.pdf",
+                "excerpt": "R_thetaJA = 127 C/W, case max = 150 C",
             },
             "ratings": {
-                "rds_on_max_ohm": {"value": 0.085, "qualification": "exact_max", "conditions": "25C max"},
+                "max_power_w": {"value": 0.1, "qualification": "typical_only"},
                 "theta_ja_c_per_w": {"value": 127.0, "qualification": "nominal", "conditions": "high-K"},
-                "t_j_max_c": {"value": 150.0, "qualification": "exact_max", "conditions": "abs max"},
+                "t_case_max_c": {"value": 150.0, "qualification": "exact_max", "conditions": "abs max"},
             },
             "derating_curve": [
                 {"temp_c": 25.0, "derating_factor": 1.0},
@@ -349,11 +471,9 @@ class TestPartDataFetch(unittest.TestCase):
         self.assertTrue(rec["provenance"]["typical_vs_max_warning"])
         self.assertEqual(len(rec["secondary_provenances"]), 1)
         self.assertEqual(rec["secondary_provenances"][0]["provider"], "pcbparts.dev")
-        # Typical Rds_on was routed to dc_resistance_ohm, while true max Rds_on came from Zenode.
-        self.assertAlmostEqual(rec["ratings"]["dc_resistance_ohm"]["value"], 0.060)
-        self.assertEqual(rec["ratings"]["dc_resistance_ohm"]["qualification"], "typical_only")
-        self.assertAlmostEqual(rec["ratings"]["rds_on_max_ohm"]["value"], 0.085)
-        self.assertEqual(rec["ratings"]["rds_on_max_ohm"]["qualification"], "exact_max")
+        self.assertNotIn("max_power_w", rec["ratings"])
+        self.assertEqual(rec["ratings"]["nominal_resistance_ohm"]["value"], 10000)
+        self.assertEqual(rec["ratings"]["t_case_max_c"]["value"], 150)
         self.assertAlmostEqual(rec["ratings"]["theta_ja_c_per_w"]["value"], 127.0)
 
         # Verify MCP session header was propagated from initialize -> tools/call.
@@ -373,11 +493,12 @@ class TestPartDataFetch(unittest.TestCase):
         self.assertEqual(rep2.provider_calls, 0)
         self.assertEqual(cache2.serialize_canonical_json(), cache.serialize_canonical_json())
 
-    def test_digikey_fallback_caps_negative_cache_and_ttl(self) -> None:
-        self.state.digikey_parts["DK-ONLY-1"] = {
-            "role": "inductor",
-            "ratings": {"saturation_current_a": {"value": 4.2, "qualification": "nominal"}},
-        }
+    def test_digikey_fallback_caps_and_unknown_snapshot_miss(self) -> None:
+        row = {"part_number": "DK-ONLY-1-ND", "requested": "DK-ONLY-1",
+               "mfr_part_number": "DK-ONLY-1", "manufacturer": "Example",
+               "category": "Resistors", "parameters": {"Resistance": "10 kOhms"},
+               "product_url": "https://www.digikey.com/en/products/detail/example/1"}
+        self.state.digikey_parts["DK-ONLY-1"] = {"results": [row], "total": 1}
         cache = pdf.PartDataCache()
         pcbparts = pdf.PcbPartsClient(
             endpoint=f"{self.base_url}/mcp",
@@ -393,9 +514,21 @@ class TestPartDataFetch(unittest.TestCase):
             now_utc="2026-11-01T00:00:00Z",
         )
         self.assertEqual(pcbparts.digikey_calls_made, 1)
-        self.assertFalse(rep.resolved[pdf.canonical_part_key({"mpn": "DK-ONLY-1"})]["not_found"])
-        self.assertTrue(rep.resolved[pdf.canonical_part_key({"mpn": "MISSING-PART"})]["not_found"])
+        dk = rep.resolved[pdf.canonical_part_key({"mpn": "DK-ONLY-1"})]
+        self.assertEqual(dk["ratings"]["nominal_resistance_ohm"]["value"], 10000)
+        self.assertIn("DK-ONLY-1-ND", dk["provenance"]["excerpt"])
+        self.assertEqual(self.state.requests[-2][2]["params"],
+                         {"name": "digikey_get_part", "arguments": {"part_number": "DK-ONLY-1"}})
+        self.assertEqual(rep.provider_calls, 3)
+        self.assertIsNone(cache.peek({"mpn": "MISSING-PART"}))  # Outside the snapshot, cap reached.
 
+    def test_negative_cache_ttl(self) -> None:
+        cache = pdf.PartDataCache()
+        self.assertTrue(cache.put({
+            "key": {"mpn": "MISSING-PART"}, "not_found": True,
+            "provenance": {"provider": "pcbparts.dev", "read_method": "structured_field",
+                           "schema_version": 1, "fetched_utc": "2026-11-01T00:00:00Z"},
+        }))
         # Negative cache hit within 30 days, stale miss at 31 days.
         self.assertIsNotNone(cache.get({"mpn": "MISSING-PART"}, now_utc="2026-11-15T00:00:00Z", negative_ttl_days=30))
         self.assertIsNone(cache.get({"mpn": "MISSING-PART"}, now_utc="2026-12-02T00:00:00Z", negative_ttl_days=30))
@@ -466,6 +599,10 @@ class TestPartDataFetch(unittest.TestCase):
         with self.assertRaises(pdf.ProviderError):
             c2.lookup({"mpn": "X"}, "2026-12-15T00:00:00Z")
         self.state.return_rpc_error = False
+        with mock.patch.object(c2, "_rpc", return_value={"result": {}}) as rpc:
+            with self.assertRaisesRegex(pdf.ProviderError, "initialization"):
+                c2.initialize()
+            rpc.assert_called_once()
 
     def test_public_cache_replays_offline_with_50_distinct_cited_fields(self) -> None:
         # Check the saved evidence. Only a separate comparison with the sheets checks accuracy.
@@ -535,9 +672,7 @@ class TestPartDataFetch(unittest.TestCase):
         self.assertIn("offline", report.errors[0])
         self.assertIsNone(cache.peek(key))
 
-        self.state.jlcpcb_parts["SYNTH"] = {
-            "ratings": {"t_j_max_c": {"value": 90, "qualification": "exact_max"}},
-        }
+        self.state.jlcpcb_parts["SYNTH"] = jlc_reply("SYNTH", jlc_row("SYNTH"))
         found = pdf.resolve_parts([key, key], cache, pcbparts=client)
         self.assertEqual(found.provider_calls, 1)
         self.assertEqual(len(found.resolved), 1)
@@ -658,10 +793,7 @@ class TestPartDataFetch(unittest.TestCase):
         self.assertIn("unresolved=0", buf.getvalue())
 
         # 4. Live mock CLI run against loopback server populates cache.
-        self.state.jlcpcb_parts["CLI-PART-1"] = {
-            "role": "resistor",
-            "ratings": {"max_power_w": {"value": 0.1, "qualification": "exact_max"}},
-        }
+        self.state.jlcpcb_parts["CLI-PART-1"] = jlc_reply("CLI-PART-1", jlc_row("CLI-PART-1"))
         qpath2 = self.tmp / "queries_live.json"
         qpath2.write_text(json.dumps([{"mpn": "CLI-PART-1"}]), encoding="utf-8")
         cli_cache = self.tmp / "cli_cache.json"
@@ -757,16 +889,8 @@ class TestPartDataFetch(unittest.TestCase):
         # MCP payload extraction edge cases
         with self.assertRaises(pdf.ProviderError):
             pdf._extract_mcp_tool_payload({"result": "bad"})
-        self.assertEqual(pdf._extract_mcp_tool_payload({"result": {"part": None}}), {"part": None})
-
-        # pcbparts scalar rating + unknown role + max_calls cap
-        rec_scalar = pdf._record_from_pcbparts_item(
-            {"mpn": "S1"},
-            {"role": "weird", "ratings": {"dc_resistance_ohm": 0.1, "unknown_k": 5, "max_current_a": "bad"}},
-            "2026-12-15T00:00:00Z",
-        )
-        self.assertEqual(rec_scalar["role"], "unknown")
-        self.assertAlmostEqual(rec_scalar["ratings"]["dc_resistance_ohm"]["value"], 0.1)
+        with self.assertRaises(pdf.ProviderError):
+            pdf._extract_mcp_tool_payload({"result": {"part": None}})
 
         capped_pcb = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", max_calls=0, retry_delay_s=0.0)
         with self.assertRaises(pdf.ProviderError):
@@ -786,18 +910,15 @@ class TestPartDataFetch(unittest.TestCase):
             "key": k_norm,
             "role": "resistor",
             "provenance": {"provider": "pcbparts.dev", "read_method": "structured_field", "schema_version": 1},
-            "ratings": {"max_power_w": {"value": 0.1, "qualification": "exact_max"}},
+            "ratings": {"nominal_resistance_ohm": {"value": 5000, "qualification": "nominal"}},
         })
-        self.state.jlcpcb_parts["NORM-1"] = {
-            "role": "resistor",
-            "ratings": {"max_power_w": {"value": 0.125, "qualification": "exact_max"}},
-        }
+        self.state.jlcpcb_parts["NORM-1"] = jlc_reply("NORM-1", jlc_row("NORM-1"))
         pcb_cli = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0.0)
         rep_ref = pdf.resolve_parts([k_user, k_norm], c2, pcbparts=pcb_cli, refresh=True, now_utc="2026-12-15T00:00:00Z")
         self.assertEqual(rep_ref.cache_hits, 1)
         self.assertEqual(rep_ref.provider_calls, 1)
         self.assertAlmostEqual(c2.peek(k_user)["ratings"]["max_power_w"]["value"], 0.25)
-        self.assertAlmostEqual(c2.peek(k_norm)["ratings"]["max_power_w"]["value"], 0.125)
+        self.assertAlmostEqual(c2.peek(k_norm)["ratings"]["nominal_resistance_ohm"]["value"], 10000)
 
         # Provider failure with allow_defaults=True vs False + merge typical->exact_max upgrade
         base_rec = {

@@ -25,6 +25,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -524,6 +525,7 @@ def _post_json(
     retry_delay_s: float = 0.5,
     secret_to_redact: Optional[str] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    read_reply: Optional[Callable[[Any, Dict[str, Any]], Dict[str, Any]]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, str]]:
     body = json.dumps(payload, sort_keys=True, allow_nan=False).encode("utf-8")
     req_headers = {
@@ -538,10 +540,10 @@ def _post_json(
         req = urllib.request.Request(url, data=body, headers=req_headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-                raw_bytes = resp.read()
                 resp_headers = {k.lower(): v for k, v in resp.headers.items()}
                 try:
-                    parsed = strict_json_loads(raw_bytes.decode("utf-8"))
+                    parsed = (read_reply(resp, payload) if read_reply else
+                              strict_json_loads(resp.read().decode("utf-8")))
                 except Exception as exc:
                     raise ProviderError(
                         _redact_secret(f"malformed JSON from {url}: {exc}", secret_to_redact)
@@ -583,97 +585,149 @@ def _post_json(
 # ---------------------------------------------------------------------------
 
 
+def _read_mcp_reply(response: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Read one Streamable HTTP response, including a stream with progress events."""
+    if "id" not in payload:
+        if response.status != 202:
+            raise ValueError("MCP notification was not accepted")
+        return {}
+    if response.headers.get_content_type() == "text/event-stream":
+        data: List[str] = []
+        for line in response:
+            text = line.decode("utf-8").rstrip("\r\n")
+            if text.startswith("data:"):
+                data.append(text[5:].lstrip(" "))
+            elif not text and data:
+                message = strict_json_loads("\n".join(data))
+                data.clear()
+                if isinstance(message, dict) and "method" in message:
+                    continue
+                break
+        else:
+            raise ValueError("MCP stream ended without a response")
+    else:
+        message = strict_json_loads(response.read().decode("utf-8"))
+    if (not isinstance(message, dict) or message.get("jsonrpc") != "2.0"
+            or type(message.get("id")) is not int or message["id"] != payload["id"]):
+        raise ValueError("MCP response does not match the request")
+    return message
+
+
 def _extract_mcp_tool_payload(rpc_response: Dict[str, Any]) -> Dict[str, Any]:
     if "error" in rpc_response and rpc_response["error"] is not None:
-        raise ProviderError(f"MCP JSON-RPC error: {rpc_response['error']}")
+        raise ProviderError("PCB Parts MCP JSON-RPC error")
     result = rpc_response.get("result")
     if not isinstance(result, dict):
         raise ProviderError("MCP response missing 'result' object")
-    if isinstance(result.get("structuredContent"), dict):
+    if result.get("isError", False) is not False:
+        raise ProviderError("PCB Parts MCP tool call failed")
+    if "structuredContent" in result:
+        if not isinstance(result["structuredContent"], dict):
+            raise ProviderError("Invalid PCB Parts structured content")
         return result["structuredContent"]
     content = result.get("content")
     if isinstance(content, list):
         for item in content:
             if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str):
-                parsed = strict_json_loads(item["text"])
+                try:
+                    parsed = strict_json_loads(item["text"])
+                except ValueError as exc:
+                    raise ProviderError("Invalid PCB Parts tool response") from exc
                 if isinstance(parsed, dict):
                     return parsed
-    return result
+    raise ProviderError("Missing PCB Parts tool response")
+
+
+def _same_part_text(actual: Any, expected: str) -> bool:
+    return (isinstance(actual, str) and isinstance(expected, str)
+            and actual.strip().lower() == expected.strip().lower())
+
+
+def _select_part(body: Dict[str, Any], key: Dict[str, Any], *, digikey: bool) -> Dict[str, Any]:
+    """Require one exact result after local checks. Never choose by stock order."""
+    rows = body.get("results")
+    total = body.get("total")
+    if (body.get("error") is not None or not isinstance(rows, list) or not rows
+            or type(total) is not int or total != len(rows)
+            or not all(isinstance(row, dict) for row in rows)):
+        raise ProviderError("PCB Parts lookup failed or returned incomplete results")
+    if not digikey and (
+        not _same_part_text(body.get("mpn"), key["mpn"]) or body.get("exact") is not True
+        or body.get("ambiguous") is not (total > 1)
+    ):
+        raise ProviderError("PCB Parts did not confirm an exact MPN match")
+
+    matches = []
+    for row in rows:
+        number = row.get("mfr_part_number" if digikey else "model")
+        if not isinstance(number, str) or not number.strip():
+            raise ProviderError("PCB Parts result lacks a manufacturer part number")
+        if not _same_part_text(number, key["mpn"]):
+            continue
+        if digikey and not _same_part_text(row.get("requested"), key["mpn"]):
+            continue
+        if key.get("manufacturer") and not _same_part_text(row.get("manufacturer"), key["manufacturer"]):
+            continue
+        package = row.get("package")
+        if digikey and isinstance(row.get("parameters"), dict):
+            package = row["parameters"].get("Package / Case")
+        if key.get("package_hint") and not _same_part_text(package, key["package_hint"]):
+            continue
+        matches.append(row)
+    if len(matches) != 1 or matches[0].get("gone"):
+        raise ProviderError("PCB Parts did not identify one available part")
+    return matches[0]
+
+
+# The catalogue does not establish limits. Accept only explicit nominal passive values.
+_PASSIVE_FIELDS = {
+    "Resistors": ("resistor", "Resistance", "nominal_resistance_ohm", r"Ω|[Oo]hms?"),
+    "Capacitors": ("capacitor", "Capacitance", "nominal_capacitance_f", "F"),
+    "Inductors": ("inductor", "Inductance", "nominal_inductance_h", "H"),
+}
+_PREFIX_SCALE = {"": 1, "p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "μ": 1e-6,
+                 "m": 1e-3, "k": 1e3, "K": 1e3, "M": 1e6}
 
 
 def _record_from_pcbparts_item(
-    key: Dict[str, Any],
-    item: Dict[str, Any],
-    now_utc: str,
+    key: Dict[str, Any], item: Dict[str, Any], now_utc: str, *, digikey: bool,
 ) -> Dict[str, Any]:
-    """Map a pcbparts.dev structured record into canonical schema_version == 1."""
-    typical_warning = bool(item.get("typical_vs_max_warning", False))
-    notes_text = str(item.get("notes") or item.get("listing_note") or "")
-    if "typical" in notes_text.lower() and "max" in notes_text.lower():
-        typical_warning = True
+    code = item.get("part_number" if digikey else "lcsc")
+    maker = item.get("manufacturer")
+    if (not isinstance(code, str) or not code.strip() or not isinstance(maker, str) or not maker.strip()
+            or (not digikey and not re.fullmatch(r"C[0-9]+", code))):
+        raise ProviderError("PCB Parts result lacks a catalogue citation")
 
-    ratings: Dict[str, Any] = {}
-    raw_ratings = item.get("ratings") if isinstance(item.get("ratings"), dict) else {}
-    for fname, raw_val in raw_ratings.items():
-        if fname not in RATING_FIELD_SPECS:
-            continue
-        if isinstance(raw_val, dict):
-            val = raw_val.get("value")
-            qual = str(raw_val.get("qualification") or "unknown")
-            cond = str(raw_val.get("conditions") or "")
-            unit = str(raw_val.get("unit") or RATING_FIELD_SPECS[fname][0])
-        else:
-            val = raw_val
-            qual = "unknown"
-            cond = ""
-            unit = RATING_FIELD_SPECS[fname][0]
-        if not _is_finite_number(val):
-            continue
+    fields = _PASSIVE_FIELDS.get(str(item.get("category")))
+    specs = item.get("parameters" if digikey else "specs")
+    if not fields or not isinstance(specs, dict):
+        raise ProviderError("PCB Parts has no supported nominal specification")
+    role, label, name, unit = fields
+    raw = specs.get(label)
+    if not isinstance(raw, str):
+        raise ProviderError("PCB Parts nominal specification is missing")
+    match = re.fullmatch(rf"([0-9]+(?:\.[0-9]+)?)\s*([pnuµμmkKM]?)(?:{unit})", raw.strip())
+    if not match or (key.get("value") and str(key["value"]).strip() != raw.strip()):
+        raise ProviderError("PCB Parts nominal specification is unclear or conflicts with the board")
+    value = float(match[1]) * _PREFIX_SCALE[match[2]]
+    if not math.isfinite(value) or (value == 0 and any(d in match[1] for d in "123456789")):
+        raise ProviderError("PCB Parts nominal value is out of range")
 
-        # Plan Item 43 guard: NEVER write a typical value into a maximum-bound field.
-        forbid_typ = RATING_FIELD_SPECS[fname][3]
-        if forbid_typ and qual == "typical_only":
-            typical_warning = True
-            if fname == "rds_on_max_ohm" and "dc_resistance_ohm" not in ratings:
-                ratings["dc_resistance_ohm"] = {
-                    "conditions": cond or "JLCPCB typical (not max)",
-                    "qualification": "typical_only",
-                    "unit": "ohm",
-                    "value": float(val),
-                }
-            continue
-
-        ratings[fname] = {
-            "conditions": cond,
-            "qualification": qual if qual in VALID_QUALIFICATIONS else "unknown",
-            "unit": unit,
-            "value": float(val),
-        }
-
-    role = str(item.get("role") or "unknown")
-    if role not in VALID_ROLES:
-        role = "unknown"
-
+    tool = "digikey_get_part" if digikey else "jlc_get_part"
+    package = specs.get("Package / Case") if digikey else item.get("package")
+    citation = f"{tool} {code} {maker} {key['mpn']} {package or ''} {label}={raw}"
     return canonicalize_record({
-        "derating_curve": item.get("derating_curve") or [],
         "key": key,
-        "not_found": False,
-        "pin_roles": item.get("pin_roles") or {},
         "provenance": {
-            "datasheet_ref": str(item.get("datasheet_ref") or ""),
-            "excerpt": str(item.get("excerpt") or notes_text),
+            "excerpt": citation,
             "fetched_utc": now_utc,
             "provider": "pcbparts.dev",
             "read_method": "structured_field",
-            "reviewed_by_manufacturer": bool(item.get("reviewed_by_manufacturer", False)),
             "schema_version": SCHEMA_VERSION,
-            "source_url": str(item.get("source_url") or item.get("datasheet_url") or ""),
-            "typical_vs_max_warning": typical_warning,
-            "user_corrected": False,
+            "source_url": DEFAULT_PCBPARTS_URL,
         },
-        "ratings": ratings,
+        "ratings": {name: {"value": value, "qualification": "nominal", "conditions": label}},
         "role": role,
-        "secondary_provenances": [],
     })
 
 
@@ -704,18 +758,20 @@ class PcbPartsClient:
         return self._rpc_id
 
     def _rpc(self, method: str, params: Dict[str, Any]) -> Dict[str, Any]:
-        headers: Dict[str, str] = {}
+        headers: Dict[str, str] = {"Accept": "application/json, text/event-stream"}
         if self._session_id:
             headers["Mcp-Session-Id"] = self._session_id
         payload = {
             "jsonrpc": "2.0",
-            "id": self._next_id(),
             "method": method,
             "params": params,
         }
+        if method != "notifications/initialized":
+            payload["id"] = self._next_id()
         data, resp_headers = _post_json(
             self.endpoint,
             payload,
+            read_reply=_read_mcp_reply,
             headers=headers,
             timeout_s=self.timeout_s,
             retry_delay_s=self.retry_delay_s,
@@ -736,7 +792,11 @@ class PcbPartsClient:
             },
         )
         if "error" in resp and resp["error"] is not None:
-            raise ProviderError(f"pcbparts.dev initialize failed: {resp['error']}")
+            raise ProviderError("pcbparts.dev initialize failed")
+        result = resp.get("result")
+        if not isinstance(result, dict) or result.get("protocolVersion") != "2025-03-26":
+            raise ProviderError("Invalid PCB Parts initialization response")
+        self._rpc("notifications/initialized", {})
         self._initialized = True
 
     def lookup(
@@ -745,47 +805,30 @@ class PcbPartsClient:
         now_utc: str,
         allow_digikey: bool = False,
     ) -> Optional[Dict[str, Any]]:
+        mpn = key.get("mpn")
+        if not isinstance(mpn, str) or not mpn.strip() or len(mpn) > 100 or mpn.strip().upper() == "GENERIC":
+            raise ProviderError("PCB Parts requires a manufacturer part number (1 to 100 characters)")
         if self.calls_made >= self.max_calls:
             raise ProviderError(f"pcbparts.dev per-run call cap reached ({self.max_calls})")
         self.initialize()
 
-        # 1. Free JLCPCB structured lookup first.
         self.calls_made += 1
-        rpc_resp = self._rpc(
-            "tools/call",
-            {
-                "name": "search_jlcpcb_parts",
-                "arguments": {
-                    "mpn": key.get("mpn", ""),
-                    "manufacturer": key.get("manufacturer", ""),
-                    "value": key.get("value", ""),
-                    "package": key.get("package_hint", ""),
-                },
-            },
-        )
-        body = _extract_mcp_tool_payload(rpc_resp)
-        part = body.get("part")
-        if isinstance(part, dict):
-            return _record_from_pcbparts_item(key, part, now_utc)
-
-        # 2. Optional bounded single-part DigiKey lookup (strictly capped, never whole BOMs).
-        if allow_digikey and key.get("mpn"):
-            if self.digikey_calls_made >= self.max_digikey_calls or self.calls_made >= self.max_calls:
-                return None
+        body = _extract_mcp_tool_payload(self._rpc(
+            "tools/call", {"name": "jlc_get_part", "arguments": {"mpn": mpn.strip()}},
+        ))
+        # A snapshot miss does not prove absence. Only an explicit opt-in permits DigiKey.
+        digikey = body.get("availability") == "unknown_outside_snapshot" and bool(body.get("error"))
+        if digikey:
+            if (not allow_digikey or self.digikey_calls_made >= self.max_digikey_calls
+                    or self.calls_made >= self.max_calls):
+                raise ProviderError("PCB Parts cannot confirm availability outside the snapshot")
             self.calls_made += 1
             self.digikey_calls_made += 1
-            dk_resp = self._rpc(
-                "tools/call",
-                {
-                    "name": "lookup_digikey_part",
-                    "arguments": {"mpn": key["mpn"]},
-                },
-            )
-            dk_body = _extract_mcp_tool_payload(dk_resp)
-            dk_part = dk_body.get("part")
-            if isinstance(dk_part, dict):
-                return _record_from_pcbparts_item(key, dk_part, now_utc)
-        return None
+            body = _extract_mcp_tool_payload(self._rpc(
+                "tools/call", {"name": "digikey_get_part", "arguments": {"part_number": mpn.strip()}},
+            ))
+        part = _select_part(body, key, digikey=digikey)
+        return _record_from_pcbparts_item(key, part, now_utc, digikey=digikey)
 
 
 # ---------------------------------------------------------------------------

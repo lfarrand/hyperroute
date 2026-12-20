@@ -119,12 +119,35 @@ All 29 matched. Neither pass made a provider call. The native census also
 gave identical output twice. It uses the same thermal input function as the
 placement loop, without inference, overrides, routing or a placement solve.
 
+## Python interface check, 20 December 2026
+
+I compared the installed PCB Parts tool definitions with the
+[public API guide](https://pcbparts.dev/llms.txt). The endpoint is
+`https://pcbparts.dev/mcp`. The old client used `search_jlcpcb_parts` and
+expected one `part`. The installed tools do not include that name.
+
+The client now sends only the manufacturer part number to `jlc_get_part`.
+It checks the number against `model` in the `results` list. It uses the
+manufacturer and package from the board to select one exact match.
+It rejects a packing variant or a choice between two remaining matches.
+A missing part in the snapshot does not prove that the part is unavailable.
+Only the DigiKey option permits a second request with `digikey_get_part`.
+The client uses the [MCP transport](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports)
+for JSON replies and event streams.
+
+The tests use synthetic catalogue rows and a local server. They assume that
+`specs` or `parameters` gives a text value with a unit for Resistance,
+Capacitance or Inductance. The board value must match that text if present.
+The client records only the nominal value. The citation gives the tool,
+catalogue number, manufacturer, part number, package if available, and source
+field. This citation identifies a catalogue entry. It does not identify a
+manufacturer data sheet. The client does not infer limits from these fields.
+The tests show that a PCB Parts error alone makes no change to the cache.
+
 ## Open evidence
 
-The Python adapter uses `search_jlcpcb_parts` and expects a single `part`.
-The public MCP calls above return a different result structure. No live run
-of that adapter established a valid cache. Test the current API with only
-public identifiers, then audit 50 independently retrieved fields. Keep this
-item open until that test passes. The synthetic tests exercise rejection,
-correction, failure and replay. They supply no manufacturer measurements.
-Item 157 covers the separate local PDF reader.
+This interface check made no requests to a part service. The earlier five
+calls did not use the Python client. A live check must confirm the field
+names, units and package formats with public identifiers. Compare 50 values
+from the client with independent manufacturer data sheets. Keep item 176
+open until these checks pass. Item 157 covers the separate local PDF reader.
