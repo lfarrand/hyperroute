@@ -27,15 +27,33 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [pcb-routing](https://github.com/9thAxis/pcb-routing) | MIT or Apache-2.0 | Rust negotiated-congestion grid router, driven by its Python KiCad bridge | `.kicad_pcb` → `.kicad_pcb` | yes |
 | [tscircuit autorouter](https://github.com/tscircuit/tscircuit-autorouter) (`@tscircuit/capacity-autorouter`) | MIT | JavaScript library, a pipeline of solvers over hypergraphs; reads its own SimpleRouteJson | DSN → SES through this repository's bridge (`tools/tscircuit_bridge.py`) | yes, from npm |
 | [TraceMaker](https://github.com/DingoOz/TraceMaker) | GPL-3.0 | C++20 lattice router with rip-up chains, a relaxed-clearance rescue and optional CUDA/Metal cost fields; built here for the processor only | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-11-29 |
+| [gpuroute](https://github.com/mikehoyer/gpuroute) | MIT | C++ PathFinder router, placer, fanout and DC sign-off kit (CUDA, ROCm HIP or CPU), driven by its Python KiCad JSON exporter and importer | `.kicad_pcb` → `.kicad_pcb` | planned (plan item 185) |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
+| [Sprocket](https://github.com/spikonado/sprocket) | FSL-1.1 (Apache-2.0 future) | AI hardware agent with desktop, CLI and server modes; writes KiCad 10.99 (`20261031`) boards | agent session | no: see below |
+| [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT workspace (GPL-3.0 KiCad fork) | AI hardware workspace over a forked KiCad 10.99 IPC server | agent session | no: see below |
+| [Cathode](https://cathode.ai) | commercial | cloud AI circuit and PCB layout service; exports KiCad 10.99 (`20261031`) boards | cloud service | no: needs an account |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
 | [Quilter](https://www.quilter.ai) | commercial | cloud service | uploads the board | no: needs an account |
 | TopoR, Allegro/Specctra, Altium | commercial | desktop, mostly Windows | own formats or DSN | no: licences |
 
 Not benchmarked here:
 
+- **gpuroute** ([`mikehoyer/gpuroute`](https://github.com/mikehoyer/gpuroute), MIT, `v0.3.1` of
+  2026-12-14): public GPU and CPU PathFinder router, placer (`gpuroute-placer`), fanout tool
+  (`gpuroute-fanout`), physical router (`gpuroute-physroute`) and DC sheet-resistance checker
+  (`gpuroute-signoff`). Written for KiCad 7 to 9; on KiCad 10 its Python exporter and importer need
+  three small adjustments (`GetDoNotAllowZoneFills` on rule areas, `--no-drc` and `--no-fill` on
+  import followed by external zone refill). Plan item 185 adds its out-of-process CPU (and optional
+  ROCm HIP) adapter to `tools/other_routers.py` with stage provenance logging.
+- **Sprocket, Backplane and Cathode** (reviewed 2026-12-20 from
+  [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards)):
+  agent-driven design products rather than deterministic single-command batch autorouters. Sprocket
+  uses the Functional Source License (`FSL-1.1`, source-available with competitive-use limits until
+  its Apache-2.0 conversion date); Backplane combines an MIT Rust workspace with a GPL-3.0-or-later
+  KiCad fork; Cathode is a commercial cloud service. All three exported KiCad 10.99
+  (`(version 20261031)`) files requiring `kicad-cli pcb downgrade` before KiCad 10.0 checks.
 - **route-rnd**: the Ubuntu packages (pcb-rnd 3.1.4, route-rnd 0.9.2) can't read KiCad 10
   boards ("unexpected layout version number"). pcb-rnd's DSN import loads the board with
   broken padstacks, and route-rnd then routes nothing.
