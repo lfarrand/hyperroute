@@ -716,4 +716,3 @@ TEST_CASE("cross_format: comparator, supplement parser, and eligibility error pa
     CHECK_THAT(escaped, ContainsSubstring("\\n"));
     CHECK_THAT(escaped, ContainsSubstring("\\u0001"));
 }
-
