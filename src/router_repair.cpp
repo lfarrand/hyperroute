@@ -296,6 +296,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
     cx.legality = {};
     cx.target_failures = {};
     cx.spec_attempts.counts.clear();
+    cx.spec_dirty.clear();
     cx.spec_seen.clear();
     cx.spec_top.clear();
     cx.spec_record = true;
@@ -320,6 +321,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
             cx.legality = leg0;
             cx.target_failures = tf0;
             cx.spec_attempts.counts.clear();
+            cx.spec_dirty.clear();
             cx.spec_seen.clear();
             cx.spec_top.clear();
             cx.spec_record = prev_spec_record;
@@ -359,6 +361,7 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
     res.legality = cx.legality;
     res.target_failures = cx.target_failures;
     res.connections = std::move(cx.spec_attempts);
+    res.dirty_events.swap(cx.spec_dirty);
     res.seen.swap(cx.spec_seen);
     res.top.swap(cx.spec_top);
     return res;
@@ -486,6 +489,7 @@ int GridRouter::repair_round_parallel(Ctx& cx, const std::vector<int>& order, in
             extra_used_ += r.used;
             for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += r.counts[i];
             cx.attempts.merge(r.connections);
+            dirty_replay_events(r.dirty_events);
             cx.rep += r.rep;
             cx.legality += r.legality;
             cx.target_failures += r.target_failures;
@@ -517,6 +521,7 @@ int GridRouter::repair_round_parallel(Ctx& cx, const std::vector<int>& order, in
                 }
                 stamps_ = stamps0 + r.stamps;
                 repair_wins_.push_back(r.box);
+                dirty_bump_box(r.box.box);
                 ++gained;
                 at = wave[k].order_idx + 1;
                 break;  // board changed: remaining prefetched attempts in this wave are stale
@@ -593,6 +598,35 @@ bool GridRouter::try_rip_up(Ctx& cx, int n) {
         cx.ov->aborted = true;
         return false;
     }
+    const bool dirty_active = dirty_track_ && dirty_queue_.region_count() > 0;
+    const DirtyConnectionKey rkey{n, -1, DirtyRegime::Repair};
+    const DirtyCheck rchk =
+        dirty_active ? dirty_queue_.check(rkey, 0ULL, opt_.versioned_dirty_queue) : DirtyCheck::Run;
+    if (dirty_active && opt_.versioned_dirty_queue && rchk != DirtyCheck::Run) {
+        DirtyAttemptEvent sev;
+        sev.key = rkey;
+        sev.skipped_unchanged = (rchk == DirtyCheck::UnchangedRepeat);
+        sev.skipped_cap = (rchk == DirtyCheck::AttemptCapHit);
+        dirty_emit_event(cx, sev);
+        return false;
+    }
+    const long long rep_e0 = cx.expansions + cx.coarse_expansions;
+    const bool prev_temp = cx.dirty_temp_board;
+    const bool prev_cap = cx.dirty_capture_touch;
+    struct DirtyGuard {
+        Ctx& c;
+        bool t, p;
+        ~DirtyGuard() {
+            c.dirty_temp_board = t;
+            c.dirty_capture_touch = p;
+        }
+    } dguard{cx, prev_temp, prev_cap};
+    if (dirty_active) {
+        cx.dirty_temp_board = true;
+        cx.dirty_capture_touch = true;
+        cx.dirty_touch_box = RegionBox{};
+        cx.limit_hit = false;
+    }
     if (cx.ov) ++cx.ov->attempts;
     else ++repair_attempts_;
     const std::size_t mark = cx.ov ? cx.ov->undo.size() : undo_.size();
@@ -629,6 +663,15 @@ bool GridRouter::try_rip_up(Ctx& cx, int n) {
     RepairBox rb;
     const bool changed = change_box(cx, mark, rb.box);
     if (total_routed(cx) > base && clean_since(cx, mark)) {
+        if (dirty_active) {
+            DirtyAttemptEvent ev;
+            ev.key = rkey;
+            ev.expansions = static_cast<std::uint64_t>(
+                std::max(0LL, (cx.expansions + cx.coarse_expansions) - rep_e0));
+            ev.succeeded = true;
+            ev.unchanged_repeat = (rchk == DirtyCheck::UnchangedRepeat);
+            dirty_emit_event(cx, ev);
+        }
         if (cx.ov) {
             cx.ov->undo.resize(mark);
             cx.ov->result_box = rb;
@@ -636,6 +679,7 @@ bool GridRouter::try_rip_up(Ctx& cx, int n) {
         }
         undo_.resize(mark);
         repair_wins_.push_back(rb);
+        dirty_bump_box(rb.box);
         return true;
     }
     undo_to(cx, mark);
@@ -651,6 +695,22 @@ bool GridRouter::try_rip_up(Ctx& cx, int n) {
                 rb.box[3] = std::max(rb.box[3], node_y(node));
             }
         widen_box(rb.box);
+    }
+    if (dirty_active) {
+        RegionBox tb = cx.dirty_touch_box;
+        if (rb.box[2] >= rb.box[0] && rb.box[3] >= rb.box[1]) {
+            tb.merge(RegionBox{rb.box[0], rb.box[1], rb.box[2], rb.box[3]});
+        }
+        DirtyAttemptEvent ev;
+        ev.key = rkey;
+        ev.touched_box = tb;
+        ev.margin_cells = 0;
+        ev.expansions = static_cast<std::uint64_t>(
+            std::max(0LL, (cx.expansions + cx.coarse_expansions) - rep_e0));
+        ev.succeeded = false;
+        ev.valid_failure = !cx.limit_hit && !out_of_time() && !(cx.ov && cx.ov->aborted);
+        ev.unchanged_repeat = (rchk == DirtyCheck::UnchangedRepeat);
+        dirty_emit_event(cx, ev);
     }
     if (cx.ov) {
         cx.ov->result_box = rb;
@@ -1838,6 +1898,7 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
             change_box(cx, mark, rb.box);
             undo_.resize(mark);
             repair_wins_.push_back(rb);
+            dirty_bump_box(rb.box);
             ++witnessed_stats_.recoveries;
             witnessed_stats_.connections_gained += total_routed() - base;
             if (total_mt_merges > 0) witnessed_stats_.multi_tree_reconnections += total_mt_merges;
@@ -2174,6 +2235,7 @@ bool GridRouter::try_regional_multitree_repair(Ctx& cx, int target, const std::v
             change_box(cx, mark, rb.box);
             undo_.resize(mark);
             repair_wins_.push_back(rb);
+            dirty_bump_box(rb.box);
             ++witnessed_stats_.recoveries;
             witnessed_stats_.connections_gained += total_routed() - base;
             if (merges_this_trial > 0) witnessed_stats_.multi_tree_reconnections += merges_this_trial;
@@ -2332,6 +2394,7 @@ bool GridRouter::try_witnessed_net(Ctx& cx, int net, long long budget_end) {
                 change_box(cx, mark, rb.box);
                 undo_.resize(mark);
                 repair_wins_.push_back(rb);
+                dirty_bump_box(rb.box);
                 ++witnessed_stats_.recoveries;
                 witnessed_stats_.connections_gained += total_routed() - base;
                 witnessed_stats_.walled_in_pins += count_walled_in_pins(cx, rb.box, net);

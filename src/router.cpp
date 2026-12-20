@@ -821,6 +821,8 @@ void GridRouter::close_phase_profile() {
         }
     }
     if (!ctx_.empty()) ctx_.front().attempts.finish(phase_open_);
+    phase_open_.dirty_queue = dirty_queue_.phase_stats();
+    dirty_queue_.clear_phase_stats();
 }
 
 void GridRouter::phase(const std::string& next) {
@@ -881,6 +883,7 @@ void GridRouter::phase(const std::string& next) {
     phase_open_.name = next;
     const bool count_attempts = next == "endgame" || next == "second chance" || next == "repair" ||
                                 next == "cleanup second chance" || next == "post-via recovery";
+    dirty_track_ = count_attempts;
     for (auto& cx : ctx_) cx.count_attempts = count_attempts;
     if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->watchdog && !next.empty())
         g_active_monitor->watchdog->enter_stage(next, parse_negotiate_pass(next));

@@ -45,6 +45,7 @@ add_executable(kr_tests
   test_scheduler.cpp
   test_speculate.cpp
   test_page_alloc.cpp
+  test_dirty_region_queue.cpp
   test_class_tests.cpp
   test_off_board.cpp
   test_convergence.cpp

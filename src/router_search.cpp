@@ -2718,10 +2718,36 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                           detail::can_reuse_monotonic(mkey, cx.fheur_mono_key, cx.fheur.exhausted(), src_hash,
                                                       cx.fheur_mono_src_hash);
     }
+    const bool track_dirty = dirty_track_ && cx.dirty_capture_touch;
+    int touch_x0 = nx_, touch_y0 = ny_, touch_x1 = -1, touch_y1 = -1;
+    auto flush_touch = [&](bool expand_window) {
+        if (!track_dirty) return;
+        if (expand_window) {
+            cx.dirty_touch_box.merge(RegionBox{rx0, ry0, rx1, ry1});
+            cx.dirty_sealed_pocket = false;
+        } else if (touch_x1 >= touch_x0) {
+            cx.dirty_touch_box.merge(RegionBox{touch_x0, touch_y0, touch_x1, touch_y1});
+        }
+    };
+    auto flush_heur_fail = [&](bool fine_stage) {
+        if (!track_dirty) return;
+        const bool edge = fine_stage ? cx.fheur.met_window_edge() : cx.heur.met_window_edge();
+        const bool has = fine_stage ? cx.fheur.has_touched_box() : cx.heur.has_touched_box();
+        if (!edge && has) {
+            int hb[4];
+            if (fine_stage) cx.fheur.touched_box(hb);
+            else cx.heur.touched_box(hb);
+            cx.dirty_touch_box.merge(RegionBox{hb[0], hb[1], hb[2], hb[3]});
+            cx.dirty_sealed_pocket = true;
+        } else {
+            flush_touch(true);
+        }
+    };
     if (use_heur && (active_trigger == 0 || cache_hit_ready || mono_b4_ready)) {
         if (!activate_coarse_heuristic_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, false)) {
             if (opt_.heuristic_fail_test) {
                 if (cx.heur.met_window_edge()) cx.met_edge = true;
+                flush_heur_fail(false);
                 return false;
             }
         } else {
@@ -2733,6 +2759,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         if (!activate_coarse_heuristic_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, true)) {
             if (opt_.heuristic_fail_test) {
                 if (cx.fheur.met_window_edge()) cx.met_edge = true;
+                flush_heur_fail(true);
                 return false;
             }
         } else {
@@ -2811,7 +2838,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         };
         if (lazy_trigger && (cx.expansions - e_start) >= active_trigger) {
             lazy_trigger = false;
-            if (!trigger_rekey(false)) return false;
+            if (!trigger_rekey(false)) {
+                flush_heur_fail(false);
+                return false;
+            }
         }
         if (opt_.parallel_astar && !partial_vias_active_ && !policy_.active && !spec_master_ && !fringe &&
             !cx.concurrent && !cx.ov && !cx.spec_record && !prof_corr && !count_dom && !self_check &&
@@ -2819,10 +2849,12 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             opt_.astar_weight <= 1.0 + 1e-9 &&
             (cx.expansions - e_start) >=
                 (test_parallel_threshold_ >= 0 ? test_parallel_threshold_ : detail::ShardedSearchState::kDefaultThreshold)) {
-            return search_window_parallel_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, tx0, ty0, tx1, ty1,
-                                                      hw, heur_b4_active, heur_fine_active, lazy_trigger,
-                                                      active_trigger, stage2_pending, s2_trig, e_start,
-                                                      via_cache_valid, path);
+            const bool par_ok = search_window_parallel_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, tx0, ty0, tx1, ty1,
+                                                                   hw, heur_b4_active, heur_fine_active, lazy_trigger,
+                                                                   active_trigger, stage2_pending, s2_trig, e_start,
+                                                                   via_cache_valid, path);
+            if (!par_ok) flush_touch(true);
+            return par_ok;
         }
         const uint64_t top = open.pop();
         const int n = detail::heap_node(top);
@@ -2831,7 +2863,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             // Put `top` back before rekeying so it is not lost.
             open.push(top);
             stage2_pending = false;
-            if (!trigger_rekey(true)) return false;
+            if (!trigger_rekey(true)) {
+                flush_heur_fail(true);
+                return false;
+            }
             continue;
         }
         int l, x, y;
@@ -2858,9 +2893,16 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
         if (cx.exp_limit > 0 && (cx.expansions - e_start) >= cx.exp_limit) {
             cx.limit_hit = true;
+            flush_touch(true);
             return false;
         }
         ++cx.expansions;
+        if (track_dirty) {
+            if (x < touch_x0) touch_x0 = x;
+            if (x > touch_x1) touch_x1 = x;
+            if (y < touch_y0) touch_y0 = y;
+            if (y > touch_y1) touch_y1 = y;
+        }
 #ifdef KR_NATIVE_GPU
         if (gpu_pending && (gpu_poll++ & 63u) == 0) {
             gpu_prices = gpu_prices_.poll();
@@ -2879,6 +2921,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         }
         if (x == rx0 || x == rx1 || y == ry0 || y == ry1) cx.met_edge = true;
         if (nrec.flags & kFlagGoal) {
+            flush_touch(false);
             path.clear();
             if constexpr (Paged) {
                 for (int c = n; c >= 0; c = cx.nodes.get_idx(static_cast<std::size_t>(c)).parent) path.push_back(c);
@@ -3568,6 +3611,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             }
         }
     }
+    flush_touch(false);
     return false;
 }
 
@@ -4605,12 +4649,62 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         bool ok = touching;
         if (!ok && !st.unreachable[best]) {
             cx.route_pad = static_cast<int>(best);
-            cx.note_attempt(net, cx.route_pad);
-            ok = route_connection(cx, net, src, tree_nodes, path, &tree_state);
+            const bool dirty_active = dirty_track_ && !cx.dirty_temp_board && dirty_queue_.region_count() > 0;
+            const DirtyRegime dirty_regime =
+                is_hard(cx) ? DirtyRegime::Hard
+                            : (is_penalised(cx) ? DirtyRegime::Penalised : DirtyRegime::Repair);
+            const DirtyConnectionKey dirty_key{net, cx.route_pad, dirty_regime};
+            const std::uint64_t dirty_sig = dirty_active ? source_set_hash(tree_nodes) : 0ULL;
+            const bool dirty_eligible = dirty_active && !(cx.forbid_on && cx.forbid_any) && !cx.clipped;
+            const bool can_skip = dirty_eligible && opt_.versioned_dirty_queue;
+            const DirtyCheck dchk =
+                dirty_eligible ? dirty_queue_.check(dirty_key, dirty_sig, can_skip) : DirtyCheck::Run;
+            if (can_skip && dchk != DirtyCheck::Run) {
+                DirtyAttemptEvent ev;
+                ev.key = dirty_key;
+                ev.context_sig = dirty_sig;
+                ev.skipped_unchanged = (dchk == DirtyCheck::UnchangedRepeat);
+                ev.skipped_cap = (dchk == DirtyCheck::AttemptCapHit);
+                dirty_emit_event(cx, ev);
+                ok = false;
+            } else {
+                cx.note_attempt(net, cx.route_pad);
+                const long long de0 = cx.expansions;
+                const long long dce0 = cx.coarse_expansions;
+                const bool prev_capture = cx.dirty_capture_touch;
+                if (dirty_active) {
+                    cx.dirty_capture_touch = true;
+                    cx.dirty_sealed_pocket = false;
+                    cx.dirty_touch_box = RegionBox{};
+                }
+                ok = route_connection(cx, net, src, tree_nodes, path, &tree_state);
+                if (dirty_active) {
+                    cx.dirty_capture_touch = prev_capture;
+                    if (!ok) {
+                        for (int tn : src) cx.dirty_touch_box.expand(node_x(tn), node_y(tn));
+                        if (cx.dirty_touch_box.empty()) {
+                            for (int tn : tree_nodes) cx.dirty_touch_box.expand(node_x(tn), node_y(tn));
+                        }
+                    }
+                    DirtyAttemptEvent ev;
+                    ev.key = dirty_key;
+                    ev.context_sig = cx.dirty_sealed_pocket ? 0ULL : dirty_sig;
+                    ev.touched_box = cx.dirty_touch_box;
+                    ev.margin_cells = search_read_reach() + 1;
+                    ev.expansions = static_cast<std::uint64_t>(
+                        std::max(0LL, (cx.expansions - de0) + (cx.coarse_expansions - dce0)));
+                    ev.succeeded = ok;
+                    ev.valid_failure = !ok && !cx.limit_hit && !cx.clipped &&
+                                       !(cx.forbid_on && cx.forbid_any) && !out_of_time() &&
+                                       !(cx.ov && cx.ov->aborted);
+                    ev.unchanged_repeat = (dchk == DirtyCheck::UnchangedRepeat);
+                    dirty_emit_event(cx, ev);
+                }
+                if (!ok && cx.clipped) cx.clip_failed = true;
+                else if (!ok && !(cx.ov && cx.ov->aborted) && detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
+                    st.unreachable[best] = 1;
+            }
             cx.route_pad = -1;
-            if (!ok && cx.clipped) cx.clip_failed = true;
-            else if (!ok && !(cx.ov && cx.ov->aborted) && detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
-                st.unreachable[best] = 1;
         }
         if (ok) {
             if (!path.empty()) {

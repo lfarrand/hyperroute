@@ -2781,6 +2781,8 @@ bool GridRouter::settle_with_rollback_fallback(Ctx& cx, const std::vector<int>& 
 
         restore_all_states(rb_states);
         check_maps();
+        dirty_queue_.reset(nx_, ny_, DirtyRegionQueue::kDefaultTileCells, opt_.max_endgame_attempts);
+        dirty_queue_.set_net_order(order);
         EndgameTally rb_t;
         settle_conflicts(cx, order, rb_t);
         const bool rb_clean =
@@ -3247,6 +3249,8 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     res.iterations = iter;
 
     if (has_deadline_) deadline_ = final_deadline;
+    dirty_queue_.reset(nx_, ny_, DirtyRegionQueue::kDefaultTileCells, opt_.max_endgame_attempts);
+    dirty_queue_.set_net_order(order);
     phase("endgame");
     progress("endgame");
     (void)check_live_stop();
@@ -3333,8 +3337,30 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             }
             phase("cleanup");
             progress("cleanup");
+            auto snapshot_net_boxes = [&]() {
+                struct Snap {
+                    std::uint64_t sig = 0;
+                    bool has_box = false;
+                    int box[4] = {0, 0, -1, -1};
+                };
+                std::vector<Snap> snap(states_.size());
+                for (std::size_t ni = 0; ni < states_.size(); ++ni) {
+                    snap[ni].sig = dirty_state_sig(states_[ni]);
+                    snap[ni].has_box = net_widen_box(static_cast<int>(ni), snap[ni].box);
+                }
+                return snap;
+            };
+            auto bump_changed_nets = [&](const auto& snap) {
+                for (std::size_t ni = 0; ni < states_.size() && ni < snap.size(); ++ni) {
+                    if (dirty_state_sig(states_[ni]) != snap[ni].sig) {
+                        dirty_bump_net_change(static_cast<int>(ni), snap[ni].has_box, snap[ni].box);
+                    }
+                }
+            };
             if (!check_live_stop()) {
+                const auto pre_clean = snapshot_net_boxes();
                 cleanup(res, cleanup_order);
+                bump_changed_nets(pre_clean);
                 check_maps();
             }
             // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
@@ -3350,7 +3376,9 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             }
             // Item 16 removes unnecessary vias after the second chance.
             if (!check_live_stop()) {
+                const auto pre_via = snapshot_net_boxes();
                 const int removed = reduce_layer_changes(res, cleanup_order);
+                if (removed > 0) bump_changed_nets(pre_via);
                 check_maps();
                 // A via can block the last connection to a pad. After via removal, use
                 // only the remaining reserve. A gain must complete the net.

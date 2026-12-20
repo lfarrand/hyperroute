@@ -296,6 +296,10 @@ public:
     bool active() const { return active_; }
     bool exhausted() const { return exhausted_; }
     bool met_window_edge() const { return met_window_edge_; }
+    bool has_touched_box() const noexcept { return touched_x1_ >= touched_x0_; }
+    void touched_box(int out[4]) const noexcept {
+        out[0] = touched_x0_; out[1] = touched_y0_; out[2] = touched_x1_; out[3] = touched_y1_;
+    }
 
     template <typename DecodeFn>
     bool any_source_reachable(const std::vector<int>& sources, DecodeFn&& decode_fn) {
@@ -316,6 +320,7 @@ public:
         active_ = false;
         exhausted_ = false;
         met_window_edge_ = false;
+        touched_x0_ = nx_; touched_y0_ = ny_; touched_x1_ = -1; touched_y1_ = -1;
         stop_f_ = 0.0f;
         rx0_ = rx0;
         ry0_ = ry0;
@@ -457,6 +462,14 @@ public:
             const std::size_t rem = static_cast<std::size_t>(vi) - static_cast<std::size_t>(l) * v_plane;
             const int VY = static_cast<int>(rem / static_cast<std::size_t>(vx_));
             const int VX = static_cast<int>(rem - static_cast<std::size_t>(VY) * vx_);
+            const int gx_lo = std::max(rx0_, (VX > 0 ? VX - 1 : 0) << shift_);
+            const int gx_hi = std::min(rx1_, ((VX + 1) << shift_) - 1);
+            const int gy_lo = std::max(ry0_, (VY > 0 ? VY - 1 : 0) << shift_);
+            const int gy_hi = std::min(ry1_, ((VY + 1) << shift_) - 1);
+            if (gx_lo < touched_x0_) touched_x0_ = gx_lo;
+            if (gx_hi > touched_x1_) touched_x1_ = gx_hi;
+            if (gy_lo < touched_y0_) touched_y0_ = gy_lo;
+            if (gy_hi > touched_y1_) touched_y1_ = gy_hi;
             if ((rx0_ > 0 && VX == cx0_) || (rx1_ < nx_ - 1 && VX == cx1_ + 1) ||
                 (ry0_ > 0 && VY == cy0_) || (ry1_ < ny_ - 1 && VY == cy1_ + 1)) {
                 met_window_edge_ = true;
@@ -597,6 +610,7 @@ private:
     int rx0_ = 0, ry0_ = 0, rx1_ = 0, ry1_ = 0;
     int cx0_ = 0, cy0_ = 0, cx1_ = 0, cy1_ = 0;
     int sbox_x0_ = 0, sbox_y0_ = 0, sbox_x1_ = 0, sbox_y1_ = 0;
+    int touched_x0_ = 0, touched_y0_ = 0, touched_x1_ = -1, touched_y1_ = -1;
     uint32_t gen_ = 0;
     bool active_ = false;
     bool exhausted_ = false;
@@ -648,6 +662,10 @@ public:
     bool active() const { return active_; }
     bool exhausted() const { return exhausted_; }
     bool met_window_edge() const { return met_window_edge_; }
+    bool has_touched_box() const noexcept { return touched_x1_ >= touched_x0_; }
+    void touched_box(int out[4]) const noexcept {
+        out[0] = touched_x0_; out[1] = touched_y0_; out[2] = touched_x1_; out[3] = touched_y1_;
+    }
     float stop_f() const noexcept { return stop_f_; }
     std::size_t allocated_tiles() const noexcept { return cells_.allocated_tiles(); }
     std::size_t table_bytes() const noexcept { return cells_.storage_bytes(); }
@@ -1202,6 +1220,7 @@ private:
         active_ = false;
         exhausted_ = false;
         met_window_edge_ = false;
+        touched_x0_ = nx_; touched_y0_ = ny_; touched_x1_ = -1; touched_y1_ = -1;
         stop_f_ = 0.0f;
         rx0_ = rx0;
         ry0_ = ry0;
@@ -1306,6 +1325,10 @@ private:
                     has_cap = true;
                 }
             }
+            if (x < touched_x0_) touched_x0_ = x;
+            if (x > touched_x1_) touched_x1_ = x;
+            if (y < touched_y0_) touched_y0_ = y;
+            if (y > touched_y1_) touched_y1_ = y;
             if ((rx0_ > 0 && x == rx0_) || (rx1_ < nx_ - 1 && x == rx1_) ||
                 (ry0_ > 0 && y == ry0_) || (ry1_ < ny_ - 1 && y == ry1_)) {
                 met_window_edge_ = true;
@@ -1412,6 +1435,7 @@ private:
     }
 
     int nl_ = 0, nx_ = 0, ny_ = 0;
+    int touched_x0_ = 0, touched_y0_ = 0, touched_x1_ = -1, touched_y1_ = -1;
     std::size_t layer_cells_ = 0;
     std::size_t recycle_tiles_ = kDefaultRecycleTiles;
     std::size_t retain_bytes_ = kDefaultRetainBytes;

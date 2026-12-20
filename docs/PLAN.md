@@ -1306,7 +1306,7 @@ item's work can be done on a cloud machine.
 | 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | open |
 | 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | open |
 | 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | open |
-| 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | open |
+| 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | in progress |
 | 150 | Thermal verification cases, independent trace comparison and routed-demo resources | CI, VM, PC | tests, thermal_dc, bench, docs | 45 | open |
 | 151 | Sub-layers through thick dielectric in the thermal solver | CI, VM | thermal_dc, tests | 45, 150 | open |
 | 152 | Junction and case nodes from θJC and θJB, with heat entering through the pads | CI, VM | thermal_dc, thermal_placement, place_route_loop, part_data, tests | 43, 45, 48 | open |
@@ -9534,7 +9534,9 @@ boards and tiled `video` at `4×` and `16×` on the PC.
 
 ### 149. Versioned dirty queue with bounded attempts for endgame and repair
 
-**Status:** open
+**Status:** in progress
+
+**Draft (2026-12-20).** `include/kr/dirty_region_queue.hpp` and `src/dirty_region_queue.cpp` add coarse `32x32` spatial tile versioning (`uint64_t` counters bumped on copper commits and rip-ups), exact unchanged-region repeat-expansion accounting in `PhaseProfile::dirty_queue`, and opt-in `--dirty-queue` (`RouterOptions::versioned_dirty_queue`) with bounded retries (`--max-endgame-attempts`, default `6`) and canonical thread-count-independent queue order (`1t == 4t == 16t`). Default routing stays off and passes `[golden]` unchanged. On the five-board WSL `ext4` functional expansion screen (`StickHub`, `interf_u`, `pic_programmer`, `kit-dev-coldfire-xilinx_5213`, `video`; see `bench/sweeps/2026-12-20_item149-dirty-queue/README.md`), unchanged-region repeat expansions are `0.00%` to `0.46%` of recovery expansions (`0.00%` to `1.08%` of endgame+second-chance expansions), with byte-identical `.ses` output and `0` verifier drops on all five boards (`StickHub` `-8,577` exp, `kit-dev-coldfire-xilinx_5213` `-301,866` exp). Keep item 149 `in progress` until item 148 records all 29 boards plus `4x` and `16x` tiled `video` on Lee's PC and an exclusive Step M2 `video` endgame timing block settles the kill gate.
 
 **Why.** Step S14 (PR `#205`) found 60.8% to 70.6% of router time on tiled `video` in the serial endgame and second chance. Item 81 has since merged parallel endgame waves that no switch turns on, so today's share is not known: item 148 measures it. [REPORT-10](research/parallel-deep-research-2026-12-16/REPORT-10-very-large-boards.md) points to queue-based rip-up and re-route with bounded attempts in a detailed router for chips, which reports a third less run time; that figure is not ours. The hypothesis here: the endgame tries a connection again although nothing near it has changed since it last failed. Item 148's histogram tests it.
 

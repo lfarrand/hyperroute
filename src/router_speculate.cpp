@@ -528,6 +528,8 @@ void GridRouter::spec_sync(const GridRouter& m) {
     net_conflicts_ = m.net_conflicts_;
     repair_fail_ = m.repair_fail_;
     repair_wins_ = m.repair_wins_;
+    dirty_queue_ = m.dirty_queue_;
+    dirty_track_ = m.dirty_track_;
     extra_budget_ = m.extra_budget_;
     extra_used_ = m.extra_used_;
     extra_open_ = -1;
@@ -598,6 +600,7 @@ void GridRouter::spec_record_call(Ctx& cx, int net, std::vector<Conn> seed, std:
     cx.legality = {};
     cx.target_failures = {};
     cx.spec_attempts.counts.clear();
+    cx.spec_dirty.clear();
     cx.spec_seen.clear();
     cx.spec_top.clear();
     route_net_work(cx, net, std::move(seed), std::move(pads));
@@ -613,6 +616,7 @@ void GridRouter::spec_record_call(Ctx& cx, int net, std::vector<Conn> seed, std:
     cx.legality += leg0;
     cx.target_failures += tf0;
     c.connections = std::move(cx.spec_attempts);
+    c.dirty_events.swap(cx.spec_dirty);
     c.seen.swap(cx.spec_seen);
     c.top.swap(cx.spec_top);
     record_->calls.push_back(std::move(c));
@@ -641,6 +645,7 @@ bool GridRouter::spec_replay_call(Ctx& cx, int net, const std::vector<Conn>& see
     st.routed = c.after.routed;
     for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += c.counts[i];
     cx.attempts.merge(c.connections);
+    dirty_replay_events(c.dirty_events);
     cx.rep += c.rep;
     cx.legality += c.legality;
     cx.target_failures += c.target_failures;

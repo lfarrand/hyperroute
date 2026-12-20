@@ -44,7 +44,10 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         const bool had_box = net_widen_box(worst, obx);
         stamp_net(worst, -1);
         net_conflicts_[static_cast<std::size_t>(worst)] = 0;
-        if (had_box) refresh_conflicts_near(worst, obx, nullptr);
+        if (had_box) {
+            refresh_conflicts_near(worst, obx, nullptr);
+            dirty_bump_box(obx);
+        }
         check_conflicts_before(worst);
         // Try a state; keep it if it introduces no conflict, else rip it up again.
         std::chrono::steady_clock::time_point seed_start;
@@ -73,20 +76,27 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         };
         // 1. Keep the clean connections and reroute only the pads the conflicting ones
         //    joined; big nets (GND) then keep most of their routing.
+        auto bump_new_box = [&] {
+            int nbx[4];
+            if (net_widen_box(worst, nbx)) dirty_bump_box(nbx);
+        };
         if (has_seed && !out_of_time() &&
             attempt([&] { route_net_from(cx, worst, seed, seed_pads); }, record ? &record->seeded : nullptr)) {
             if (record) record->kept = "seeded";
+            bump_new_box();
             ++t.partial;
             continue;
         }
         // 2. Reroute the whole net.
         if (!out_of_time() && attempt([&] { route_net(cx, worst); }, record ? &record->whole : nullptr)) {
             if (record) record->kept = "whole";
+            bump_new_box();
             continue;
         }
         // 3. Keep just the clean connections; their other pads stay unrouted.
         if (has_seed && attempt([&] { seed_state(worst, saved, seed, seed_pads); })) {
             if (record) record->kept = "trimmed";
+            bump_new_box();
             ++t.trimmed;
             states_[worst].fate = 1;
             continue;
@@ -118,6 +128,8 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     bool has_seed = false;
                     std::vector<Conn> conns;
                     std::vector<uint8_t> pads;
+                    std::uint64_t saved_sig = 0;
+                    DirtyCheck pre_check = DirtyCheck::Run;
                 };
                 std::vector<CandSeed> wave;
                 wave.reserve(cand.size());
@@ -128,6 +140,20 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     if (pass == 0 || pass == 2) {
                         cs.has_seed = clean_seed(n, cs.conns, cs.pads, /*need_conflict=*/false);
                         if (!cs.has_seed) continue;
+                    }
+                    if (penalised && dirty_track_ && dirty_queue_.region_count() > 0) {
+                        cs.saved_sig = dirty_state_sig(states_[n], pass == 2 ? &cs.pads : nullptr);
+                        const DirtyConnectionKey pkey{n, -(pass + 2), DirtyRegime::Penalised};
+                        cs.pre_check = dirty_queue_.check(pkey, cs.saved_sig, opt_.versioned_dirty_queue);
+                        if (opt_.versioned_dirty_queue && cs.pre_check != DirtyCheck::Run) {
+                            DirtyAttemptEvent sev;
+                            sev.key = pkey;
+                            sev.context_sig = cs.saved_sig;
+                            sev.skipped_unchanged = (cs.pre_check == DirtyCheck::UnchangedRepeat);
+                            sev.skipped_cap = (cs.pre_check == DirtyCheck::AttemptCapHit);
+                            dirty_queue_.record_attempt(sev);
+                            continue;
+                        }
                     }
                     wave.push_back(std::move(cs));
                 }
@@ -148,6 +174,13 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     want_clean_ = true;
                     extra_begin();
                 }
+                struct PenWaveRec {
+                    RegionBox touch;
+                    std::uint64_t exp = 0;
+                    bool limit_hit = false;
+                };
+                std::vector<std::vector<DirtyAttemptEvent>> wave_dirty(wave.size());
+                std::vector<PenWaveRec> wave_pen(wave.size());
                 const long long e0 = wave.size() > 1 ? work_now().expansions : 0;
                 auto run_sc_net = [&](std::size_t ti, std::size_t k) {
                     Ctx& wcx = worker_ctx(ti);
@@ -155,10 +188,29 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     wcx.concurrent = wave.size() > 1;
                     wcx.clipped = false;
                     wcx.clip_failed = false;
+                    const long long pe0 = wcx.expansions + wcx.coarse_expansions;
+                    if (penalised) {
+                        wcx.dirty_temp_board = true;
+                        wcx.dirty_capture_touch = true;
+                        wcx.dirty_touch_box = RegionBox{};
+                        wcx.limit_hit = false;
+                    } else {
+                        wcx.dirty_log = &wave_dirty[k];
+                    }
                     mark_own_stamp(wcx, n, old_states[k]);
                     if (pass == 0 || pass == 2) route_net_from(wcx, n, wave[k].conns, wave[k].pads);
                     else route_net(wcx, n);
                     clear_own_stamp(wcx);
+                    if (penalised) {
+                        wave_pen[k].touch = wcx.dirty_touch_box;
+                        wave_pen[k].exp = static_cast<std::uint64_t>(
+                            std::max(0LL, (wcx.expansions + wcx.coarse_expansions) - pe0));
+                        wave_pen[k].limit_hit = wcx.limit_hit;
+                        wcx.dirty_temp_board = false;
+                        wcx.dirty_capture_touch = false;
+                    } else {
+                        wcx.dirty_log = nullptr;
+                    }
                     maybe_recycle_scratch(wcx);
                     wcx.concurrent = false;
                 };
@@ -191,6 +243,9 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     want_clean_ = false;
                     extra_end();
                 }
+                if (!penalised) {
+                    for (std::size_t k = 0; k < wave.size(); ++k) dirty_replay_events(wave_dirty[k]);
+                }
                 std::vector<NetState> cand_states(wave.size());
                 for (std::size_t k = 0; k < wave.size(); ++k) {
                     const int n = wave[k].net;
@@ -216,9 +271,33 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     cx.forbid_on = false;
                     return b;
                 };
+                std::vector<DirtyAttemptEvent> pen_events;
+                auto emit_pen_fail = [&](std::size_t k, bool has_cbx, const int cbx[4]) {
+                    if (!penalised || !dirty_track_ || dirty_queue_.region_count() == 0) return;
+                    const int n = wave[k].net;
+                    RegionBox tb = wave_pen[k].touch;
+                    if (has_cbx) tb.merge(RegionBox{cbx[0], cbx[1], cbx[2], cbx[3]});
+                    if (tb.empty()) {
+                        for (const auto& pt : plans_[n].terms)
+                            for (int nd : pt) tb.expand(node_x(nd), node_y(nd));
+                    }
+                    DirtyAttemptEvent ev;
+                    ev.key = DirtyConnectionKey{n, -(pass + 2), DirtyRegime::Penalised};
+                    ev.context_sig = wave[k].saved_sig;
+                    ev.touched_box = tb;
+                    ev.margin_cells = search_read_reach() + 1;
+                    ev.expansions = wave_pen[k].exp;
+                    ev.succeeded = false;
+                    ev.valid_failure = !wave_pen[k].limit_hit && !out_of_time();
+                    ev.unchanged_repeat = (wave[k].pre_check == DirtyCheck::UnchangedRepeat);
+                    pen_events.push_back(ev);
+                };
                 for (std::size_t k = 0; k < wave.size(); ++k) {
                     const int n = wave[k].net;
-                    if (cand_states[k].routed <= states_[n].routed) continue;
+                    if (cand_states[k].routed <= states_[n].routed) {
+                        emit_pen_fail(k, false, nullptr);
+                        continue;
+                    }
                     NetState& st = states_[n];
                     NetState saved = st;
                     int obx[4];
@@ -232,7 +311,18 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     stamp_net(n, +1);
                     const bool rev_only = penalised && conflicts(n) == 0;
                     if (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved))) {
-                        if (penalised) ++t.penalised_wins;
+                        if (penalised) {
+                            ++t.penalised_wins;
+                            if (dirty_track_ && dirty_queue_.region_count() > 0) {
+                                DirtyAttemptEvent ev;
+                                ev.key = DirtyConnectionKey{n, -(pass + 2), DirtyRegime::Penalised};
+                                ev.context_sig = wave[k].saved_sig;
+                                ev.expansions = wave_pen[k].exp;
+                                ev.succeeded = true;
+                                ev.unchanged_repeat = (wave[k].pre_check == DirtyCheck::UnchangedRepeat);
+                                pen_events.push_back(ev);
+                            }
+                        }
                         if (had_box) accepted_boxes.push_back({obx[0], obx[1], obx[2], obx[3]});
                         int nbx[4];
                         if (net_widen_box(n, nbx)) accepted_boxes.push_back({nbx[0], nbx[1], nbx[2], nbx[3]});
@@ -250,6 +340,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
                         for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
                         if (fjobs.empty() || fjobs.back().k != k) {
+                            emit_pen_fail(k, has_cbx, cbx);
                             bool interfered = false;
                             if (has_cbx) {
                                 for (const auto& abx : accepted_boxes)
@@ -262,6 +353,8 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         }
                     }
                 }
+                dirty_replay_events(pen_events);
+                for (const auto& abx : accepted_boxes) dirty_bump_box(abx.data());
                 for (int fr_round = 1; fr_round < detail::kForbidRounds && !fjobs.empty() && extra_left() && !out_of_time(); ++fr_round) {
                     const std::size_t fn = fjobs.size();
                     std::vector<NetState> f_old(fn);
@@ -343,6 +436,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         const bool rev_only = conflicts(n) == 0;
                         if (!introduced_conflicts(n, net_conflicts_) || keep_clean_part(n, saved)) {
                             ++t.penalised_wins;
+                            dirty_bump_net_change(n, had_box, obx);
                             continue;
                         }
                         bool more = false;
@@ -357,8 +451,22 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
                         for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
                         if (more) next_fjobs.push_back(std::move(fjobs[j]));
+                        else {
+                            int fbx[4];
+                            const bool has_fbx = net_widen_box(n, fbx);
+                            pen_events.clear();
+                            emit_pen_fail(k, has_fbx, fbx);
+                            dirty_replay_events(pen_events);
+                        }
                     }
                     fjobs.swap(next_fjobs);
+                }
+                if (opt_.versioned_dirty_queue && !retry.empty()) {
+                    const DirtyRegime reg = penalised ? DirtyRegime::Penalised : DirtyRegime::Hard;
+                    retry.erase(std::remove_if(retry.begin(), retry.end(), [&](int rn) {
+                                    return !dirty_queue_.net_has_dirty_work(rn, reg);
+                                }),
+                                retry.end());
                 }
                 cand.swap(retry);
             }
@@ -449,6 +557,22 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
             }
             budget_unit(n, pass, PhaseProfile::BudgetUnit::admitted);
         }
+        const bool penalised_pass = pass >= 2;
+        const DirtyConnectionKey pen_key{n, -(pass + 2), DirtyRegime::Penalised};
+        const std::uint64_t pen_sig =
+            penalised_pass ? dirty_state_sig(st, pass == 2 ? &seed_pads : nullptr) : 0ULL;
+        const bool pen_dirty_on = penalised_pass && dirty_track_ && dirty_queue_.region_count() > 0;
+        const DirtyCheck pen_check =
+            pen_dirty_on ? dirty_queue_.check(pen_key, pen_sig, opt_.versioned_dirty_queue) : DirtyCheck::Run;
+        if (pen_dirty_on && opt_.versioned_dirty_queue && pen_check != DirtyCheck::Run && only_pass < 0) {
+            DirtyAttemptEvent sev;
+            sev.key = pen_key;
+            sev.context_sig = pen_sig;
+            sev.skipped_unchanged = (pen_check == DirtyCheck::UnchangedRepeat);
+            sev.skipped_cap = (pen_check == DirtyCheck::AttemptCapHit);
+            dirty_emit_event(cx, sev);
+            continue;
+        }
         bool kept_now = false;
         // The pass is a unit of plan item 13: what follows it, if it keeps nothing, may be
         // tried ahead while it runs (router_speculate.cpp).
@@ -463,11 +587,18 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
             if (had_box) refresh_conflicts_near(n, obx, &saved_c);
             check_conflicts_before(n);
             const bool penalised = pass >= 2;
+            const long long pen_e0 = cx.expansions + cx.coarse_expansions;
+            const bool prev_temp = cx.dirty_temp_board;
+            const bool prev_cap = cx.dirty_capture_touch;
             if (penalised) {
                 hard_ = false;
                 pres_ = kPenalisedPres;
                 penalised_ = true;
                 want_clean_ = true;
+                cx.dirty_temp_board = true;
+                cx.dirty_capture_touch = true;
+                cx.dirty_touch_box = RegionBox{};
+                cx.limit_hit = false;
                 extra_begin();
             }
             auto search = [&] {
@@ -496,6 +627,8 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
                 t.forbid_exhausted += fr.exhausted ? 1 : 0;
             }
             if (penalised) {
+                cx.dirty_temp_board = prev_temp;
+                cx.dirty_capture_touch = prev_cap;
                 hard_ = true;
                 pres_ = 0;
                 penalised_ = false;
@@ -506,14 +639,48 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
             const bool clean = st.routed > saved.routed &&
                                (!introduced_conflicts(n, net_conflicts_) || (penalised && keep_clean_part(n, saved)));
             if (!clean) {
+                int cbx[4];
+                const bool has_cbx = net_widen_box(n, cbx);
                 stamp_net(n, -1);
                 st = std::move(saved);
                 stamp_net(n, +1);
                 net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
                 for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
+                if (pen_dirty_on) {
+                    RegionBox tb = cx.dirty_touch_box;
+                    if (has_cbx) tb.merge(RegionBox{cbx[0], cbx[1], cbx[2], cbx[3]});
+                    if (tb.empty()) {
+                        for (const auto& pt : plans_[n].terms)
+                            for (int nd : pt) tb.expand(node_x(nd), node_y(nd));
+                    }
+                    DirtyAttemptEvent ev;
+                    ev.key = pen_key;
+                    ev.context_sig = pen_sig;
+                    ev.touched_box = tb;
+                    ev.margin_cells = search_read_reach() + 1;
+                    ev.expansions = static_cast<std::uint64_t>(
+                        std::max(0LL, (cx.expansions + cx.coarse_expansions) - pen_e0));
+                    ev.succeeded = false;
+                    ev.valid_failure = !cx.limit_hit && !out_of_time();
+                    ev.unchanged_repeat = (pen_check == DirtyCheck::UnchangedRepeat);
+                    dirty_emit_event(cx, ev);
+                }
             } else {
                 kept_now = true;
-                if (penalised) ++t.penalised_wins;
+                if (penalised) {
+                    ++t.penalised_wins;
+                    if (pen_dirty_on) {
+                        DirtyAttemptEvent ev;
+                        ev.key = pen_key;
+                        ev.context_sig = pen_sig;
+                        ev.expansions = static_cast<std::uint64_t>(
+                            std::max(0LL, (cx.expansions + cx.coarse_expansions) - pen_e0));
+                        ev.succeeded = true;
+                        ev.unchanged_repeat = (pen_check == DirtyCheck::UnchangedRepeat);
+                        dirty_emit_event(cx, ev);
+                    }
+                }
+                dirty_bump_net_change(n, had_box, obx);
             }
         };
         if (only_pass >= 0) {
@@ -608,6 +775,7 @@ void GridRouter::starved_clear_pass(Ctx& cx, const std::vector<int>& nets, Endga
                 for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
                 break;
             }
+            dirty_bump_net_change(n, had_box, obx);
             won = true;
         }
         if (won) ++t.penalised_wins;
@@ -1058,6 +1226,7 @@ struct EndgameOverlayRun {
     LegalityCounts legality;
     TargetFailureCounts target_failures;
     ConnectionAttempts connections;
+    std::vector<DirtyAttemptEvent> dirty_events;
     std::vector<SpecSeen> seen;
     std::vector<SearchRec> top;
 };
@@ -1135,6 +1304,7 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
         wcx.legality = {};
         wcx.target_failures = {};
         wcx.spec_attempts.counts.clear();
+        wcx.spec_dirty.clear();
         wcx.spec_seen.clear();
         wcx.spec_top.clear();
         wcx.spec_record = true;
@@ -1275,6 +1445,7 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
         out.stats.legality = wcx.legality;
         out.stats.target_failures = wcx.target_failures;
         out.stats.connections = std::move(wcx.spec_attempts);
+        out.stats.dirty_events.swap(wcx.spec_dirty);
         out.stats.seen.swap(wcx.spec_seen);
         out.stats.top.swap(wcx.spec_top);
         return out;
@@ -1377,6 +1548,7 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
             for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
             wave_exp += s.counts[0] + s.counts[4];
             cx.attempts.merge(s.connections);
+            dirty_replay_events(s.dirty_events);
             cx.rep += s.rep;
             cx.legality += s.legality;
             cx.target_failures += s.target_failures;
@@ -1425,6 +1597,7 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
 
                 // A search can miss a path that the previous commit opened. Check all search
                 // windows and the original seed against both the old and the new stamp.
+                dirty_bump_net_change(n, had_box, obx);
                 int nbx[4];
                 const bool has_box = net_widen_box(n, nbx);
                 auto changed = [&](const int* box) {
@@ -1472,12 +1645,14 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
             seed_state(n, saved, seed, seed_pads);
             stamp_net(n, +1);
             if (!introduced_conflicts(n, net_conflicts_)) {
+                dirty_bump_net_change(n, had_box, obx);
                 ++t.trimmed;
                 states_[static_cast<std::size_t>(n)].fate = 1;
                 continue;
             }
             stamp_net(n, -1);
         }
+        if (had_box) dirty_bump_box(obx);
         ++t.clashes;
         states_[static_cast<std::size_t>(n)] = saved;
         states_[static_cast<std::size_t>(n)].conns.clear();
@@ -1549,6 +1724,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
         wcx.legality = {};
         wcx.target_failures = {};
         wcx.spec_attempts.counts.clear();
+        wcx.spec_dirty.clear();
         wcx.spec_seen.clear();
         wcx.spec_top.clear();
         wcx.spec_record = true;
@@ -1624,6 +1800,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
         out.stats.legality = wcx.legality;
         out.stats.target_failures = wcx.target_failures;
         out.stats.connections = std::move(wcx.spec_attempts);
+        out.stats.dirty_events.swap(wcx.spec_dirty);
         out.stats.seen.swap(wcx.spec_seen);
         out.stats.top.swap(wcx.spec_top);
         return out;
@@ -1632,6 +1809,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
     auto replay_sc_stats = [&](OvStats& s) -> long long {
         for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
         cx.attempts.merge(s.connections);
+        dirty_replay_events(s.dirty_events);
         cx.rep += s.rep;
         cx.legality += s.legality;
         cx.target_failures += s.target_failures;
@@ -1831,6 +2009,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
                     const bool partial_interfered = partial_clean && st.routed < st.connections && overlaps_accepted();
                     if (penalised) ++t.penalised_wins;
                     any_progress = true;
+                    dirty_bump_net_change(n, had_box, obx);
                     if (had_box) accepted_boxes.push_back({obx[0], obx[1], obx[2], obx[3]});
                     int nbx[4];
                     if (net_widen_box(n, nbx)) accepted_boxes.push_back({nbx[0], nbx[1], nbx[2], nbx[3]});

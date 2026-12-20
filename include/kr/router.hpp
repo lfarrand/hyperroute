@@ -21,6 +21,7 @@
 
 #include "kr/board.hpp"
 #include "kr/bus_guidance.hpp"
+#include "kr/dirty_region_queue.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
@@ -384,6 +385,10 @@ struct RouterOptions {
     // (settle_conflicts) and second_chance using sparse per-worker RepairOverlay with canonical
     // net-order conflict-free commit. Off by default so default routing stays 100% byte-identical.
     bool parallel_endgame = false;
+    // Plan item 149: opt-in versioned dirty-region queue with bounded attempts for endgame,
+    // second chance, and repair. Default off so default routes stay byte-identical.
+    bool versioned_dirty_queue = false;
+    int max_endgame_attempts = DirtyRegionQueue::kDefaultMaxAttempts;
     // Tests only (no command-line option): bypass calibrated RND size gates (`min_nets_for_rnd`,
     // `min_spanning_conns`) so small synthetic unit tests exercise RND portal decomposition.
     bool rnd_force_enable = false;
@@ -713,6 +718,8 @@ struct PhaseProfile {
     } memory;
     // Attempts -> number of distinct (net, source pad) pairs in this phase.
     std::map<std::size_t, std::size_t> connection_attempts;
+    // Plan item 149: unchanged-region repeat accounting and bounded dirty-queue stats.
+    DirtyQueueStats dirty_queue;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

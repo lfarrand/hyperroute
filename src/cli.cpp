@@ -218,6 +218,13 @@ Options:
                          one committed before it waits for a later wave (default off; the same
                          routes at any --threads count; the report's "rnd_endgame" says what was
                          done)
+  --dirty-queue          plan item 149: opt-in versioned dirty-region queue for endgame, second
+                         chance, and repair. Re-queues a failed connection only when a copper
+                         commit or rip-up bumps a coarse spatial tile touched by its last
+                         search (default off; deterministic across any --threads count)
+  --max-endgame-attempts N
+                         maximum retry attempts per connection under --dirty-queue (default 6;
+                         0 = unbounded)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -1497,6 +1504,14 @@ std::string phases_json(const Board& board, const RouteResult& res) {
             first = false;
         }
         o << "}";
+        const auto& dq = p.dirty_queue;
+        o << ", \"dirty_queue\": {\"attempts\": " << dq.attempts
+          << ", \"repeat_unchanged_attempts\": " << dq.repeat_unchanged_attempts
+          << ", \"repeat_unchanged_expansions\": " << dq.repeat_unchanged_expansions
+          << ", \"repeat_skipped\": " << dq.repeat_skipped
+          << ", \"attempt_cap_skipped\": " << dq.attempt_cap_skipped
+          << ", \"region_bumps\": " << dq.region_bumps
+          << ", \"requeued\": " << dq.requeued << "}";
         o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
@@ -2519,6 +2534,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.rnd_decompose = true;
         } else if (a == "--parallel-endgame") {
             opt.parallel_endgame = true;
+        } else if (a == "--dirty-queue") {
+            opt.versioned_dirty_queue = true;
+        } else if (a == "--max-endgame-attempts") {
+            if (!need(v, 0, 1000)) return kExitUsage;
+            opt.max_endgame_attempts = static_cast<int>(v);
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {

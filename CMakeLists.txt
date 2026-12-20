@@ -69,6 +69,7 @@ add_library(kr_core STATIC
   src/exact_copper_simd.cpp
   src/router_search.cpp
   src/router_negotiate.cpp
+  src/dirty_region_queue.cpp
   src/router_endgame.cpp
   src/router_repair.cpp
   src/router_speculate.cpp

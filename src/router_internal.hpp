@@ -1250,6 +1250,13 @@ private:
         void note_attempt(int net, int pad) {
             if (count_attempts) (spec_record ? spec_attempts : attempts).add(net, pad);
         }
+        // Plan item 149: per-context touched search box and deferred dirty-queue events.
+        bool dirty_capture_touch = false;
+        bool dirty_temp_board = false;
+        bool dirty_sealed_pocket = false;
+        RegionBox dirty_touch_box;
+        std::vector<DirtyAttemptEvent>* dirty_log = nullptr;
+        std::vector<DirtyAttemptEvent> spec_dirty;
         std::vector<SpecSeen> spec_seen;
         std::vector<SearchRec> spec_top;
         std::unique_ptr<RepairOverlay> repair_ov;
@@ -3080,6 +3087,49 @@ private:
     int repair_round_parallel(Ctx& cx, const std::vector<int>& order, int round);
     std::vector<RepairBox> repair_fail_, repair_wins_;
     static bool boxes_overlap(const int a[4], const int b[4]);
+    // Plan item 149: versioned spatial dirty-region queue for endgame, second chance, and repair.
+    DirtyRegionQueue dirty_queue_;
+    bool dirty_track_ = false;
+    void dirty_emit_event(Ctx& cx, const DirtyAttemptEvent& ev) {
+        if (cx.dirty_log) {
+            cx.dirty_log->push_back(ev);
+        } else if (cx.spec_record) {
+            cx.spec_dirty.push_back(ev);
+        } else {
+            dirty_queue_.record_attempt(ev);
+        }
+    }
+    void dirty_replay_events(const std::vector<DirtyAttemptEvent>& events) {
+        for (const auto& ev : events) dirty_queue_.record_attempt(ev);
+    }
+    void dirty_bump_box(const int bx[4], int extra_margin = 0) {
+        if (dirty_queue_.region_count() == 0) return;
+        dirty_queue_.bump_box(bx[0], bx[1], bx[2], bx[3], extra_margin);
+    }
+    void dirty_bump_net_change(int net, bool had_old_box, const int obx[4]) {
+        if (dirty_queue_.region_count() == 0) return;
+        if (had_old_box) dirty_queue_.bump_box(obx[0], obx[1], obx[2], obx[3], 0);
+        int nbx[4];
+        if (net_widen_box(net, nbx)) dirty_queue_.bump_box(nbx[0], nbx[1], nbx[2], nbx[3], 0);
+    }
+    static std::uint64_t dirty_state_sig(const NetState& st, const std::vector<uint8_t>* seed_pads = nullptr) noexcept {
+        std::uint64_t h = 14695981039346656037ULL;
+        auto mix = [&](std::uint64_t v) {
+            h ^= v;
+            h *= 1099511628211ULL;
+        };
+        mix(static_cast<std::uint64_t>(st.routed));
+        mix(static_cast<std::uint64_t>(st.conns.size()));
+        for (const auto& c : st.conns) {
+            mix(static_cast<std::uint64_t>(c.nodes.size()));
+            for (int nd : c.nodes) mix(static_cast<std::uint64_t>(static_cast<uint32_t>(nd)));
+        }
+        if (seed_pads) {
+            mix(static_cast<std::uint64_t>(seed_pads->size()));
+            for (uint8_t b : *seed_pads) mix(static_cast<std::uint64_t>(b));
+        }
+        return h == 0 ? 1ULL : h;
+    }
 
     // Route `n` further through the nets in its way, then reroute those around it. Leaves the
     // board conflict-free: either with n improved, or exactly as it was (returns false).
@@ -3177,6 +3227,7 @@ private:
         LegalityCounts legality;
         TargetFailureCounts target_failures;
         ConnectionAttempts connections;
+        std::vector<DirtyAttemptEvent> dirty_events;
         std::vector<Ctx::SpecSeen> seen;
         std::vector<SearchRec> top;
         long long work() const { return counts[0] + counts[4]; }  // as PhaseProfile::expansions counts
@@ -3263,6 +3314,7 @@ private:
         LegalityCounts legality;
         TargetFailureCounts target_failures;
         ConnectionAttempts connections;
+        std::vector<DirtyAttemptEvent> dirty_events;
         std::vector<Ctx::SpecSeen> seen;
         std::vector<SearchRec> top;
     };

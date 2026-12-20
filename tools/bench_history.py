@@ -82,7 +82,7 @@ def condense_phase(p):
                [(k, p[k]) for k in PHASE_KEYS if p.get(k)])
     # Keep measured zeros and empty worker lists. Older reports omit these fields.
     for key in ("pool_tasks", "pool_stolen", "worker_busy_seconds", "conflict_nets",
-                "memory", "connection_attempts"):
+                "memory", "connection_attempts", "dirty_queue"):
         if key in p:
             out[key] = p[key]
     rep = {k: v for k, v in (p.get("repeats") or {}).items() if v}
