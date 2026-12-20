@@ -7,6 +7,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -53,15 +54,9 @@ std::string read_text_file(const std::string& path) {
 }
 
 int run_cli_args(const std::vector<std::string>& args, std::string& out, std::string& err) {
-    std::vector<std::string> argv_storage;
-    argv_storage.push_back("hyperroute");
-    argv_storage.insert(argv_storage.end(), args.begin(), args.end());
-    std::vector<char*> argv;
-    argv.reserve(argv_storage.size());
-    for (auto& s : argv_storage) argv.push_back(s.data());
     std::ostringstream sout;
     std::ostringstream serr;
-    const int code = kr::run_cli(static_cast<int>(argv.size()), argv.data(), sout, serr);
+    const int code = kr::run_cli(args, sout, serr);
     out = sout.str();
     err = serr.str();
     return code;
@@ -705,4 +700,136 @@ TEST_CASE("Item 170: board audit SI, hygiene, and decoupling witnesses link clea
     CHECK_THAT(board_json, ContainsSubstring("\"si.impedance-deviation\""));
     CHECK_THAT(board_json, ContainsSubstring("\"dangling_via\""));
     CHECK_THAT(kr::format_unified_audit_json(res), ContainsSubstring("\"decoupling-review.net-uncoupled\""));
+}
+
+TEST_CASE("Item 170: canonical IDs, escaping, arc outlines, partial spans, and obligation edge cases",
+          "[finding_locations][item170]") {
+    // Exercise enum string helpers and canonical ID symmetries.
+    CHECK(std::string(kr::witness_severity_str(kr::WitnessSeverity::Error)) == "error");
+    CHECK(std::string(kr::witness_severity_str(kr::WitnessSeverity::Major)) == "major");
+    CHECK(std::string(kr::witness_severity_str(kr::WitnessSeverity::Warning)) == "warning");
+    CHECK(std::string(kr::witness_severity_str(kr::WitnessSeverity::Advisory)) == "advisory");
+    CHECK(std::string(kr::witness_severity_str(kr::WitnessSeverity::Info)) == "info");
+
+    CHECK(std::string(kr::witness_geometry_state_str(kr::WitnessGeometryState::Linked)) == "linked");
+    CHECK(std::string(kr::witness_geometry_state_str(kr::WitnessGeometryState::Stale)) == "stale");
+    CHECK(std::string(kr::witness_geometry_state_str(kr::WitnessGeometryState::Missing)) == "missing");
+    CHECK(std::string(kr::witness_geometry_state_str(kr::WitnessGeometryState::OffBoard)) == "off_board");
+    CHECK(std::string(kr::witness_geometry_state_str(kr::WitnessGeometryState::Unavailable)) == "unavailable");
+
+    CHECK(std::string(kr::obligation_status_str(kr::ObligationStatus::Verified)) == "verified");
+    CHECK(std::string(kr::obligation_status_str(kr::ObligationStatus::Violated)) == "violated");
+    CHECK(std::string(kr::obligation_status_str(kr::ObligationStatus::Unassessed)) == "unassessed");
+
+    CHECK(std::string(kr::electrical_intent_domain_str(kr::ElectricalIntentDomain::PowerStageBridge)) ==
+          "power_stage_bridge");
+    CHECK(std::string(kr::electrical_intent_domain_str(kr::ElectricalIntentDomain::GateReturnLoop)) ==
+          "gate_return_loop");
+    CHECK(std::string(kr::electrical_intent_domain_str(kr::ElectricalIntentDomain::KelvinSenseTap)) ==
+          "kelvin_sense_tap");
+    CHECK(std::string(kr::electrical_intent_domain_str(kr::ElectricalIntentDomain::CommutationLoop)) ==
+          "commutation_loop");
+    CHECK(std::string(kr::electrical_intent_domain_str(kr::ElectricalIntentDomain::ThermalDcSignoff)) ==
+          "thermal_dc_signoff");
+    CHECK(std::string(kr::electrical_intent_rule_id(kr::ElectricalIntentDomain::PowerStageBridge)) ==
+          "electrical-intent.power-stage-bridge");
+    CHECK(std::string(kr::electrical_intent_rule_id(kr::ElectricalIntentDomain::GateReturnLoop)) ==
+          "electrical-intent.gate-return-loop");
+    CHECK(std::string(kr::electrical_intent_rule_id(kr::ElectricalIntentDomain::KelvinSenseTap)) ==
+          "electrical-intent.kelvin-sense-tap");
+    CHECK(std::string(kr::electrical_intent_rule_id(kr::ElectricalIntentDomain::CommutationLoop)) ==
+          "electrical-intent.commutation-loop");
+    CHECK(std::string(kr::electrical_intent_rule_id(kr::ElectricalIntentDomain::ThermalDcSignoff)) ==
+          "electrical-intent.thermal-dc-signoff");
+
+    // Quantization handles -0.0, NaN, and Inf deterministically.
+    CHECK(kr::quantize_um_to_nm(-0.0) == 0);
+    CHECK(kr::quantize_um_to_nm(std::numeric_limits<double>::quiet_NaN()) == 0);
+    CHECK(kr::quantize_um_to_nm(std::numeric_limits<double>::infinity()) == 0);
+
+    // Track and feature IDs are endpoint-order invariant and layer-scoped.
+    CHECK(kr::make_track_object_id("F.Cu", "NET1", {1000.0, 2000.0}, {5000.0, 6000.0}, 200.0) ==
+          kr::make_track_object_id("F.Cu", "NET1", {5000.0, 6000.0}, {1000.0, 2000.0}, 200.0));
+    CHECK(kr::make_feature_object_id("stub", "F.Cu", "N", "R1:1", {1000.0, 2000.0}, kr::Vec2{5000.0, 6000.0}) ==
+          kr::make_feature_object_id("stub", "F.Cu", "N", "R1:1", {5000.0, 6000.0}, kr::Vec2{1000.0, 2000.0}));
+    CHECK(kr::canonical_layer_span({}, {"F.Cu", "B.Cu"}) == "unknown");
+    CHECK(kr::canonical_layer_span({"B.Cu", "F.Cu"}, {"F.Cu", "In1.Cu", "B.Cu"}) == "F.Cu..B.Cu");
+
+    // Partial via span with missing dielectric thickness, zero-drill via, routed copper arc,
+    // concave Edge.Cuts arc, Kelvin tap violation, and IR-drop violation.
+    const std::string edge_pcb_text =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        "\t(general (thickness 1.6))\n"
+        "\t(layers (0 \"F.Cu\" signal) (4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal) (2 \"B.Cu\" signal))\n"
+        "\t(setup (stackup\n"
+        "\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t(layer \"dielectric 1\" (type \"prepreg\"))\n"
+        "\t\t(layer \"In1.Cu\" (type \"copper\") (thickness 0.02))\n"
+        "\t\t(layer \"dielectric 2\" (type \"core\") (thickness 1.16) (epsilon_r 4.5))\n"
+        "\t\t(layer \"In2.Cu\" (type \"copper\") (thickness 0.02))\n"
+        "\t\t(layer \"dielectric 3\" (type \"prepreg\") (thickness 0.145) (epsilon_r 4.3))\n"
+        "\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))))\n"
+        "\t(net 0 \"\") (net 1 \"FB\") (net 2 \"SW\")\n"
+        "\t(gr_line (start 0 0) (end 20 0) (layer \"Edge.Cuts\"))\n"
+        "\t(gr_line (start 20 0) (end 20 20) (layer \"Edge.Cuts\"))\n"
+        "\t(gr_line (start 20 20) (end 0 20) (layer \"Edge.Cuts\"))\n"
+        "\t(gr_line (start 0 20) (end 0 0) (layer \"Edge.Cuts\"))\n"
+        "\t(gr_line (start 4 6) (end 8 6) (layer \"Edge.Cuts\"))\n"
+        "\t(gr_arc (start 8 6) (mid 8.2 6.2) (end 8 6.4) (layer \"Edge.Cuts\"))\n"
+        "\t(gr_line (start 8 6.4) (end 4 6.4) (layer \"Edge.Cuts\"))\n"
+        "\t(gr_arc (start 4 6.4) (mid 3.8 6.2) (end 4 6) (layer \"Edge.Cuts\"))\n"
+        "\t(footprint \"C\" (layer \"F.Cu\") (at 15 15)\n"
+        "\t\t(property \"Reference\" \"C1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"FB\")))\n"
+        "\t(footprint \"H\" (layer \"F.Cu\") (at 15 5)\n"
+        "\t\t(property \"Reference\" \"H1\")\n"
+        "\t\t(pad \"1\" np_thru_hole circle (at 0 0) (size 7.5 7.5) (drill 7.0) (layers \"*.Cu\")))\n"
+        "\t(segment (start 2 15) (end 6 15) (width 0.2) (layer \"F.Cu\") (net 1))\n"
+        "\t(arc (start 2 12) (mid 4 11) (end 6 12) (width 0.4) (layer \"F.Cu\") (net 2))\n"
+        "\t(via blind (at 10 10) (size 0.4) (drill 0.1) (layers \"F.Cu\" \"In1.Cu\") (net 2))\n"
+        "\t(via (at 12 10) (size 0.4) (drill 0.0) (layers \"F.Cu\" \"B.Cu\") (net 2))\n"
+        ")\n";
+
+    const kr::KiCadPcb pcb = kr::read_kicad_pcb(edge_pcb_text);
+    kr::UnifiedAuditOptions opt;
+    opt.board_name = "edge_cases";
+    opt.board_audit.min_inside_radius_um = 250.0;
+    opt.board_audit.witness_options.electrical_intent.kelvin_senses = {
+        {"fb_far\b\f\n\r\t\"<bad>&'\\\x01", "FB", "SW", "C1", "1", 1.0},
+    };
+    opt.board_audit.witness_options.electrical_intent.thermal_dc = kr::ThermalDcSignoffInput{
+        true, true, 40.0, 20.0, 10.0, 25.0,
+    };
+
+    const auto res = kr::run_unified_board_audit(pcb, nullptr, opt);
+    bool saw_span_unavail = false;
+    bool saw_zero_drill_unavail = false;
+    for (const auto& u : res.fab_drills.aspect_unavailable) {
+        if (u.reason == "missing_via_span_thickness") saw_span_unavail = true;
+        if (u.reason == "non_positive_drill_diameter") saw_zero_drill_unavail = true;
+    }
+    CHECK(saw_span_unavail);
+    CHECK(saw_zero_drill_unavail);
+
+    bool saw_kelvin_viol = false;
+    bool saw_ir_viol = false;
+    for (const auto& ob : res.finding_witnesses.obligations) {
+        if (ob.domain == kr::ElectricalIntentDomain::KelvinSenseTap &&
+            ob.status == kr::ObligationStatus::Violated) {
+            saw_kelvin_viol = true;
+        }
+        if (ob.domain == kr::ElectricalIntentDomain::ThermalDcSignoff &&
+            ob.status == kr::ObligationStatus::Violated) {
+            saw_ir_viol = true;
+        }
+    }
+    CHECK(saw_kelvin_viol);
+    CHECK(saw_ir_viol);
+
+    const std::string json = kr::format_unified_audit_json(res);
+    const std::string html = kr::render_unified_audit_html(res);
+    CHECK_THAT(json, ContainsSubstring("\\u0001"));
+    CHECK_THAT(json, ContainsSubstring("missing_via_span_thickness"));
+    CHECK_THAT(html, !ContainsSubstring("<script>"));
+    CHECK_THAT(html, ContainsSubstring("&lt;bad&gt;&amp;&#39;"));
 }

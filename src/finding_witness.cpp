@@ -1146,7 +1146,6 @@ FindingWitness probe_board_location(const KiCadPcb& pcb,
 
     w.object_id = best_obj->object_id;
     w.witness_id = w.rule_id + "|" + w.object_id;
-    w.layer = w.layer;
     w.layer_span = best_obj->layer_span;
     w.layers = best_obj->layers;
     w.measured_value = best_dist / 1000.0;
@@ -1247,7 +1246,7 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
                     ob.message = "Power-stage bridge copper width is below contract minimum.";
                 }
             }
-            ob.obligation_id = ob.rule_id + "|" + ob.object_id;
+            ob.obligation_id = ob.rule_id + "|" + (c.contract_id.empty() ? std::string() : (c.contract_id + "|")) + ob.object_id;
             link_obligation_to_geometry(ob, geom);
             out.push_back(std::move(ob));
         }
@@ -1326,7 +1325,7 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
                     ob.message = "Gate-return loop routed length exceeds contract limit.";
                 }
             }
-            ob.obligation_id = ob.rule_id + "|" + ob.object_id;
+            ob.obligation_id = ob.rule_id + "|" + (c.contract_id.empty() ? std::string() : (c.contract_id + "|")) + ob.object_id;
             link_obligation_to_geometry(ob, geom);
             out.push_back(std::move(ob));
         }
@@ -1370,7 +1369,14 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
                     break;
                 }
             }
-            const auto sense_objs = find_net_copper_objects(geom, c.sense_net);
+            const auto raw_sense_objs = find_net_copper_objects(geom, c.sense_net);
+            std::vector<const BoardGeometryObject*> sense_objs;
+            for (const auto* s : raw_sense_objs) {
+                if (tap_pad && s->object_id == tap_pad->object_id) continue;
+                if (s->object_type == "track" || s->object_type == "via") {
+                    sense_objs.push_back(s);
+                }
+            }
             if (!(c.max_tap_distance_mm > 0.0) || c.sense_net.empty() || c.tap_ref.empty()) {
                 ob.status = ObligationStatus::Unassessed;
                 ob.object_id = make_board_scope_object_id("kelvin_sense_tap:" + c.sense_net);
@@ -1409,7 +1415,7 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
                     ob.message = "Kelvin sense tap distance exceeds contract limit.";
                 }
             }
-            ob.obligation_id = ob.rule_id + "|" + ob.object_id;
+            ob.obligation_id = ob.rule_id + "|" + (c.contract_id.empty() ? std::string() : (c.contract_id + "|")) + ob.object_id;
             link_obligation_to_geometry(ob, geom);
             out.push_back(std::move(ob));
         }
@@ -1480,7 +1486,7 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
                     ob.message = "Calibrated commutation-loop partial inductance exceeds contract limit.";
                 }
             }
-            ob.obligation_id = ob.rule_id + "|" + ob.object_id;
+            ob.obligation_id = ob.rule_id + "|" + (c.contract_id.empty() ? std::string() : (c.contract_id + "|")) + ob.object_id;
             link_obligation_to_geometry(ob, geom);
             out.push_back(std::move(ob));
         }
@@ -2397,7 +2403,7 @@ std::string render_finding_witness_html_section(const FindingWitnessBundle& bund
 
     // Compute SVG viewBox from geometry bounds (in mm).
     double min_x = 0.0, min_y = 0.0, max_x = 20.0, max_y = 20.0;
-    if (bundle.geometry.bounds_um.valid()) {
+    if (!bundle.geometry.bounds_um.empty()) {
         min_x = bundle.geometry.bounds_um.x0 / 1000.0;
         min_y = bundle.geometry.bounds_um.y0 / 1000.0;
         max_x = bundle.geometry.bounds_um.x1 / 1000.0;
