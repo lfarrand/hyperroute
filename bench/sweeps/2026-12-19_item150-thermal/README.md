@@ -143,9 +143,22 @@ python "%V%\fieldcraft.py" "%FC%"
 saved.exe "%ProgramFiles%\KiCad\10.0\share\kicad\demos\ecc83\ecc83-pp.kicad_pcb" > replay.json
 ```
 
-**Still open.** Record process peak memory and elapsed time for this same
+**Linux verification (20 December 2026).** Built `kr_tests` and `saved.cpp` in native
+WSL Ubuntu `ext4` with `clang++-18` 18.1.3 (Release, `-DKR_WERROR=ON`, `-ffp-contract=off`).
+All `[item150]` (120 assertions), `[thermal_dc]` (463 assertions) and `[golden]`
+(32 assertions) Catch2 tests passed with zero warnings and reproduced the plate,
+disc and FieldCraft probe numbers above. Running `saved` on the same KiCad 10.0.9
+`ecc83-pp.kicad_pcb` matched `saved.json` byte for byte (71,600 cells,
+relative energy error `3.43261903e-11 <= 1e-10`). The returned result arrays
+used `1,790,000 B` (`572,800 B` for `thermal_result.cell_temp_c` and
+`1,217,200 B` for `dc_results[0]` active, voltage and Joule arrays; `25 B/cell`).
+Linux process peak RSS (`/usr/bin/time -v`) was `40,812 KiB` and `40,532 KiB`
+across two runs (`VmHWM` `40,856 KiB`, post-solve `VmRSS` `23,248 KiB`).
+Elapsed wall time was `3.44 s` and `3.18 s` (WSL Ubuntu, PC in use — no speed claim).
+
+**Still open.** Record elapsed time and Windows process peak memory for this same
 saved-board command on Lee's PC against the cell count. Use an exclusive
 [PC slot](../../../docs/BENCHMARKS.md#pc-timing-protocol), ordinary pages,
 a discarded warm-up and the power and sleep checks. Record the executable
 revision, compiler, board hash, load and repeat results. Check that the grid,
-heat and convergence match. This offline run supplies no timing or memory data.
+heat and convergence match. No exclusive-PC timing run has occurred yet.
