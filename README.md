@@ -201,8 +201,10 @@ For the second command, export the DSN from the same board revision. Open
 For a known stackup, assign a rail with `--plane GND:In1.Cu`. For a 3 A supply
 on `+5V`, pass `--net-current +5V:3.0A` and inspect `current_sizing`.
 Check copper weights, thermal reliefs, stitching and connectivity after refill.
-`--pour-layer-cost` discourages tracks on heavily poured inner layers. Trials with
-pours used more vias and lost a signal connection on `video`. Check each net.
+`--pour-layer-cost` discourages tracks on heavily poured inner layers and runs
+post-export narrow-gap recovery for sub-grid signal corridors. Trials with pours
+used more vias, closed `/X_IRQ` on `video` with zero signal opens, and added zero
+KiCad DRC errors. Check open power connections after refill.
 
 To check a power run against the same design, compare the two copies and inspect
 the refill report for isolated pads and starved thermal reliefs. For example, after
@@ -385,6 +387,9 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
 | `--pcb-in FILE` | | Optional native `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
 | `--pcb-out FILE` | | Write a lossless native `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and existing copper verbatim. |
+| `--verify-against-input FILE` | | Compare a native `.kicad_pcb` against reference input `FILE`. Checks component references, copper layers, 2D rigid pad poses, pad geometry and drills, courtyards, locks, outline, cutouts, net partitions, and multilayer zone-family semantic signatures. Use standalone with `--pcb-in` (read-only) or before `--pcb-out` write-back. |
+| `--eco-in FILE` | | Read an item 70 or item 125 ECO JSON file that lists permitted pin swaps or equal-part swaps for `--verify-against-input`. |
+| `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
 | `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
@@ -486,6 +491,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
 | `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
+| `--inspect-gerber PATH` | | Read a Gerber and drill folder or job/manifest file (plan item 147) without loading a design netlist. Write physical surviving copper islands, plated drill contacts, connected groups, registration issues and X2/X3 attribute conflicts as versioned JSON (`schema_version: 1`) to stdout or `--report FILE`. |
 | `--match-lengths FILE` | | Opt-in single-ended length matching and bus/group delay matching on a native `.kicad_pcb` (plan item 69). Generates exact-clearance-verified multi-run 45° trombone meanders, marks tuned segments `(locked yes)` with lossless protection metadata, writes the tuned board to `--output FILE` (when provided; never overwrites the input), and emits a structured versioned JSON report to `--length-report FILE` (or stdout). Default routing is unchanged unless requested. |
 | `--time-matching` | off | With `--match-lengths`: match end-to-end propagation delay in picoseconds instead of physical length, distinguishing outer microstrip vs inner stripline from the board stackup, plus via-barrel delay and per-pad `die_length`/`die_delay`. |
 | `--length-group SPEC` | auto + profiles | With `--match-lengths`: define a matching group (repeatable): `auto` (DDR2–DDR5 / LPDDR4/5 byte lanes, clock pairs, and addr/cmd), `profiles` (KiCad 10 `.kicad_pro` tuning profiles), `NAME:PAT1,PAT2[;tol=Nmm\|Nps][;target=Nmm\|Nps][;pair=P]`, or `@FILE.json`. |
