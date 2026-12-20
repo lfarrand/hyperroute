@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/current_sizing.hpp"
 #include "kr/kicad_pcb.hpp"
 
 namespace kr {
@@ -86,6 +87,7 @@ struct PlannedPlaneZone {
     int islands_stitched = 0;
     int islands_remaining = 0;
     int starved_thermals_detected = 0;
+    int starved_thermals_relaxed = 0;
     int starved_thermals_upgraded = 0;
 };
 
@@ -98,6 +100,30 @@ struct SolidConnectPadOverride {
     Vec2 pos_dsn{};  // DSN world coords (Y up) for physical-pad disambiguation
 };
 
+// Bounded outer-layer starved-thermal local clearance relaxation applied before
+// falling back to solid connect (`(zone_connect 2)`).
+struct ThermalReliefPadOverride {
+    std::string ref;
+    std::string pin;
+    std::string net_name;
+    std::string layer_name;
+    double thermal_gap_um = 150.0;
+    double thermal_bridge_width_um = 150.0;
+    int valid_spokes_before = 0;
+    int valid_spokes_after = 0;
+    Vec2 pos_dsn{};  // DSN world coords (Y up) for physical-pad disambiguation
+};
+
+// Split-plane bridge channel linking disconnected split-zone components or an outside
+// pad to its rail's nearest split zone across a sibling rail boundary.
+struct SplitBridgeChannel {
+    std::string net_name;
+    std::string layer_name;
+    Vec2 from_dsn{};
+    Vec2 to_dsn{};
+    double distance_um = 0.0;
+};
+
 struct PowerPlanePlanReport {
     bool enabled = false;
     int stitching_vias_placed = 0;
@@ -107,10 +133,14 @@ struct PowerPlanePlanReport {
     int islands_remaining = 0;
     int bridge_vias_placed = 0;
     int bridge_wires_placed = 0;
+    int bridge_channels_detected = 0;
     int starved_thermals_detected = 0;
+    int starved_thermals_relaxed = 0;
     int starved_thermals_upgraded = 0;
     bool auto_outer_rollback = false;
     std::vector<SolidConnectPadOverride> solid_pad_overrides;
+    std::vector<ThermalReliefPadOverride> thermal_pad_overrides;
+    std::vector<SplitBridgeChannel> split_bridge_channels;
     std::vector<PlannedPlaneZone> zones;
     std::vector<std::string> notes;
 };
@@ -183,5 +213,21 @@ struct ReconciledNetDemands {
 // preserves every distinct thermal condition (e.g. 3 A @ 100 C vs 2 A @ 1 C), aggregates
 // simultaneous connection loads sharing a terminal/trunk, and flags disjoint unmodeled multi-connections.
 ReconciledNetDemands reconcile_net_current_demands(const Board& board, int net_idx, const RouterOptions& opt);
+
+struct NetWidthStepPlan {
+    std::string net_name;
+    std::vector<BranchWidthStep> branches;
+    std::vector<LayerWidthStep> governing_per_layer;
+    std::vector<std::string> unresolved_reasons;
+    bool has_disjoint_multi_conn = false;
+};
+
+// Compute deterministic per-branch and per-layer stepped trace widths for `net_idx`
+// from its reconciled current demands and effective board stackup.
+NetWidthStepPlan plan_net_width_steps(
+    const Board& board,
+    int net_idx,
+    const RouterOptions& opt,
+    const CurrentSizingConfig& base_cfg = {});
 
 }  // namespace kr
