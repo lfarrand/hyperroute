@@ -50,6 +50,7 @@ add_library(kr_core STATIC
   src/dc_cases.cpp
   src/length_match.cpp
   src/placer.cpp
+  src/antipad_sliver_audit.cpp
   src/board_audit.cpp
   src/net_bounds.cpp
   src/audit_report.cpp

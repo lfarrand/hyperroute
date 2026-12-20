@@ -21,6 +21,7 @@ add_executable(kr_tests
   test_part_data.cpp
   test_thermal_dc.cpp
   test_length_match.cpp
+  test_antipad_sliver_audit.cpp
   test_board_audit.cpp
   test_reference_transition.cpp
   test_audit_report.cpp
