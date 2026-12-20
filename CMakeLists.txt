@@ -28,6 +28,7 @@ add_library(kr_core STATIC
   src/sexpr.cpp
   src/geometry.cpp
   src/board.cpp
+  src/board_input.cpp
   src/pour_cost.cpp
   src/via_spans.cpp
   src/dsn_reader.cpp

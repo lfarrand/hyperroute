@@ -298,13 +298,18 @@ Use each entry in `faults` to find the object and the reason.
 | `preflight.parity` | A net number occurs twice or a pad disagrees with the numeric net table. |
 | `preflight.stack` | The copper layer count, order or specified thickness is invalid. |
 | `preflight.utilisation` | The sum of the courtyard areas on one side exceeds the board area less cutouts. |
-| `preflight.rules` | The project or rule reader reports an error. |
+| `preflight.rules` | The reader found an invalid or unsupported rule. |
 
 Review intentional exceptions such as a logo with no pads or a spare pin.
 This check uses the board net table. It cannot compare the board with a
 schematic or replace the KiCad design rule check.
 
 For a run-time error, read `ok`, `code`, `object` and `message` in the report.
+Before routing a DSN, the CLI checks the input facts. It reports the first
+refusal with the affected object. It uses the same codes for the stack, outline
+and rules as the native check. The codes `input.geometry`, `input.nets`,
+`input.spans` and `input.locks` identify other unresolved DSN facts.
+
 The first fault supplies the top-level code. Use `input_revision` to compare
 the primary input bytes (FNV-1a, 64 bits). A null value means that the
 revision was unavailable. The codes `input.read`, `input.invalid`,

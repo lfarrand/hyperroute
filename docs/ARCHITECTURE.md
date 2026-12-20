@@ -14,6 +14,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | Module | Role |
 |---|---|
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
+| `board_input.cpp`, `board_input.hpp`, `input_facts.hpp` | Item 164. The source, units, scope and state of each fact that a board reader supplies. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost`. |
@@ -149,6 +150,56 @@ match.
 The model excludes stubs, pad capacitance and discrete return vias.
 The report uses at least 20% uncertainty for an estimated delay with this
 option. This allowance is an estimate. No hardware measurements support it.
+
+## Board input checks (item 164)
+
+Use `read_dsn_input` or `read_kicad_input` with the source name and the original
+bytes. `BoardInput` keeps the parsed records. Use `reference_pads()` to compare
+physical pads in a repeatable order. Equal pad numbers and positions do not
+identify a pad. Compare the layers, net, part and source ID too. Keep the
+source frame when you compare positions. DSN uses Y up and KiCad uses Y down.
+
+Version 1 stores the source SHA-256, units, precision and scope in `Board::input`.
+Keep each supplement's source, hash and scope in `supplements` after you apply it.
+A supplement entry alone cannot clear an issue. Keep the original record for
+each rule, its scope and its order. The DSN reader applies the board rules and
+then the class rules. An unsupported constraint blocks routing even if the
+reader can apply another constraint in the same rule. A `default_smd` typed
+clearance passes only when the untyped clearance is at least as large. A DSN
+via whose encoded drill exceeds its pad diameter blocks connectivity and
+routing with `input.spans`. The normal DSN defaults still apply when the file
+omits units, width or clearance. A board without a through via can still use
+one layer per connection.
+
+Call `eligibility` for the requested operation. A missing map entry means
+absent. Unknown and unsupported values have separate states. The result lists
+the affected objects in a stable order. Use `refusal_code` for the code.
+
+| Operation | Required input |
+| --- | --- |
+| Inspection | A supported model version. The source records can be incomplete. |
+| Connectivity | Units, layers, geometry, net identity, spans and actual copper fills. |
+| Thermal | The connectivity facts, the outline and material data. |
+| Routing | Units, layers, geometry, net identity, spans, outline, locks and applicable rules. |
+
+A DSN plane boundary and its windows do not establish the actual fill. A
+standalone native PCB retains its stack, fields, fitted state, drill details,
+locks and zones in `KiCadPcb` and its syntax tree. It does not supply a routing
+projection or project rules. Use the existing native analysis consumers with
+the typed PCB. Check eligibility before the requested operation. The check
+does not certify clearance or physical connectivity. The verifier and the
+connectivity tests still do that work.
+
+The router checks imported boards before it starts. The session writer checks
+again before it writes copper. The low-level DSN reader still reports missing
+pin references separately. It never claims complete routing for a missing pin.
+Synthetic boards have no input record.
+
+Check each container member with `InputBudget` before allocation. Charge the
+expanded size and compare it with the actual size. Check the reference graph
+before expansion. The limits are 256 MiB of input, 65,536 members and four
+million primitives. A reader must also bound the object copies it makes.
+Reject invalid coordinates and truncated containers before returning a model.
 
 ## DSN interpretation (observed from KiCad 10 exports)
 

@@ -3698,6 +3698,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << e.what() << "\n";
         return fail("input.read", input, e.what());
     }
+    // Keep the reader refusal and its object before either routing path starts.
+    if (board.input) {
+        const auto check = eligibility(*board.input, InputOperation::Route);
+        if (!check.allowed()) {
+            const auto& issue = check.reasons.front();
+            const auto code = refusal_code(issue.fact);
+            const auto& object = issue.object.empty() ? input : issue.object;
+            err << "error: " << code << ": " << object << ": " << issue.message << "\n";
+            return fail(code, object, issue.message);
+        }
+    }
     for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
     if (!via_spans.empty() && !add_via_spans(board, via_spans, err)) return kExitUsage;
     if (!protection.protected_nets.empty()) {

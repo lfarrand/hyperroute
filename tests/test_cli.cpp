@@ -676,8 +676,9 @@ TEST_CASE("cli: pads off the board are not counted, and the summary and the repo
 TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]") {
     TempDir d;
     krtest::BoardSpec s;
-    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 5000}};
-    s.nets = {{"N\\x", {"A-1", "B-1"}}, {"M", {"C-1", "A-1"}}};
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 5000},
+               {"TP1", "D", 10000, 8000}};
+    s.nets = {{"N\\x", {"A-1", "B-1"}}, {"M", {"C-1", "D-1"}}};
     // A keepout on each layer by name: on the word "signal" it would be a cut-out of the board,
     // and the pad in it off the board and not counted (plan item 36).
     s.extra_structure = "    (keepout \"\" (circle F.Cu 2400 17000 5000))\n    (keepout \"\" (circle B.Cu 2400 17000 5000))\n";
@@ -2221,6 +2222,30 @@ TEST_CASE("cli: input errors identify the revision and leave no session", "[cli]
     CHECK(check_json(read_file(report)).obj_val.at("code").str_val == "input.invalid");
     CHECK(cli({"--preflight", "--input", broken, "--self-check"}).code == kExitUsage);
     CHECK(cli({"--preflight", "--preflight", "--input", broken}).code == kExitUsage);
+}
+
+TEST_CASE("cli: preserve DSN eligibility faults before direct and planned routing", "[cli][item104][board_input]") {
+    TempDir d;
+    const auto input = d.file("rule.dsn", "(pcb demo (unit um) (structure (layer F.Cu (type signal)) "
+                               "(boundary (rect pcb 0 0 20000 10000)) (rule (clearance 800 (type wire_via)))) "
+                               "(network (net SIG)) (wiring ))");
+    const auto report = d.at("error.json");
+    const auto session = d.at("output.ses");
+    for (bool plan : {false, true}) {
+        CAPTURE(plan);
+        d.file("error.json", "old");
+        std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+        if (plan) args.push_back("--autoroute");
+        const auto result = cli(args);
+        REQUIRE(result.code == kExitError);
+        CHECK_THAT(result.err, ContainsSubstring("preflight.rules"));
+        const auto fields = check_json(read_file(report)).obj_val;
+        CHECK(fields.at("code").str_val == "preflight.rules");
+        CHECK(fields.at("object").str_val == "wire_via");
+        CHECK(fields.at("input_revision").str_val == "fnv1a64:202dd4e10fb3ceb6");
+        CHECK(fields.at("completed_outputs").arr_val.empty());
+        CHECK_FALSE(fs::exists(session));
+    }
 }
 
 TEST_CASE("cli: board errors distinguish missing files from invalid bytes", "[cli][item104]") {
