@@ -263,6 +263,10 @@ std::vector<ProtectedLengthNetMetadata> read_protected_nets_from_pcb(
 LengthMatchResult match_board_lengths(const KiCadPcb& pcb, const KiCadDesignRules* rules = nullptr,
                                       const LengthMatchOptions& options = {});
 
+// Use the board already read by the caller and load its companion rules and tuning defaults.
+LengthMatchResult match_board_lengths_with_project(const KiCadPcb& pcb, const std::string& pcb_path,
+                                                    const LengthMatchOptions& options);
+
 // Convenience file wrapper: reads `pcb_path` and companion `.kicad_pro` / `.kicad_dru` rules.
 LengthMatchResult match_board_lengths_file(const std::string& pcb_path,
                                            const LengthMatchOptions& options = {});

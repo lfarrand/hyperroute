@@ -3141,7 +3141,11 @@ LengthMatchResult match_board_lengths(const KiCadPcb& pcb, const KiCadDesignRule
 
 LengthMatchResult match_board_lengths_file(const std::string& pcb_path,
                                            const LengthMatchOptions& options_in) {
-    const KiCadPcb pcb = read_kicad_pcb_file(pcb_path);
+    return match_board_lengths_with_project(read_kicad_pcb_file(pcb_path), pcb_path, options_in);
+}
+
+LengthMatchResult match_board_lengths_with_project(const KiCadPcb& pcb, const std::string& pcb_path,
+                                                    const LengthMatchOptions& options_in) {
     const KiCadDesignRules rules = load_kicad_design_rules(pcb_path);
     LengthMatchOptions opts = options_in;
     if (opts.kicad_pro_json.empty()) {
