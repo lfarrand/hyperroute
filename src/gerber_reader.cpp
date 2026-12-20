@@ -1924,7 +1924,7 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
                     if (rs == "COPPER") mf.role = GerberFileRole::Copper;
                     else if (rs == "PROFILE" || rs == "OUTLINE") mf.role = GerberFileRole::Profile;
                     else if (rs == "DRILL") mf.role = GerberFileRole::Drill;
-                    else if (rs == "SOLDERMASK") mf.role = GerberFileRole::SolderMask;
+                    else if (rs == "SOLDERMASK" || rs == "SOLDER_MASK") mf.role = GerberFileRole::SolderMask;
                     else if (rs == "SILKSCREEN" || rs == "LEGEND") mf.role = GerberFileRole::Silkscreen;
                     else if (rs == "PASTE") mf.role = GerberFileRole::Paste;
                     else mf.role = GerberFileRole::Other;
@@ -3308,6 +3308,8 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
                 if (mf.copper_index >= 0) ld.copper_index = mf.copper_index;
                 if (ld.copper_index >= 0 && static_cast<std::size_t>(ld.copper_index) < res.board.layers.size())
                     ld.name = res.board.layers[static_cast<std::size_t>(ld.copper_index)].name;
+            } else if (!mf.name.empty() && ld.name.empty()) {
+                ld.name = mf.name;
             }
             if (ld.unit.empty() || !ld.has_format) {
                 facts.states[F::Units] = S::Unknown;
@@ -4247,7 +4249,12 @@ GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadRe
 }
 
 std::string gerber_inspect_json(const GerberReadResult& res) {
+    return gerber_inspect_json(res, standard_multilayer_fab_profile_2026());
+}
+
+std::string gerber_inspect_json(const GerberReadResult& res, const FabCapabilityProfile& profile) {
     const GerberPhysicalConnectivity phys = build_gerber_physical_connectivity(res);
+    const FabProfileAuditReport fab_profile = audit_gerber_fab_profile(res, profile);
 
     std::vector<int> island_to_group(res.islands.size(), -1);
     for (const auto& g : phys.physical_groups) {
@@ -4405,7 +4412,9 @@ std::string gerber_inspect_json(const GerberReadResult& res) {
         write_json_string(os, c.message);
         os << '}';
     }
-    os << "]}";
+    os << ']';
+    os << ",\"fab_profile_audit\":" << format_fab_profile_audit_json(fab_profile);
+    os << '}';
     return os.str();
 }
 

@@ -24,6 +24,7 @@
 
 #include "kr/board.hpp"
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/fab_profile_audit.hpp"
 #include "kr/finding_witness.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -564,6 +565,7 @@ struct BoardAuditOptions {
     NetBoundsMap net_bounds{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FindingWitnessOptions witness_options{};
+    FabCapabilityProfile fab_profile{};
 };
 
 struct BoardAuditReport {
@@ -578,6 +580,7 @@ struct BoardAuditReport {
     InsideCornerReport inside_corners;
     FindingWitnessBundle finding_witnesses;
     BoardZoneSignature zone_signature;
+    FabProfileAuditReport fab_profile;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

@@ -23,6 +23,7 @@ add_executable(kr_tests
   test_thermal_dc.cpp
   test_length_match.cpp
   test_board_audit.cpp
+  test_fab_profile_audit.cpp
   test_reference_transition.cpp
   test_finding_locations.cpp
   test_audit_report.cpp
@@ -217,4 +218,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 190: Gerber width-eroded connectivity, hole-class rules, surcharges, and 5-mutation self-test.
+  add_test(NAME python_fab_sliver_190 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_sliver_190.py)
+  set_tests_properties(python_fab_sliver_190 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

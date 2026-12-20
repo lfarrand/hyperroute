@@ -13,6 +13,7 @@
 
 #include "kr/board.hpp"
 #include "kr/board_input.hpp"
+#include "kr/fab_profile_audit.hpp"
 #include "kr/input_facts.hpp"
 
 namespace kr {
@@ -287,7 +288,10 @@ GerberReadResult read_gerber_directory(const std::string& dir_path, const std::s
 // any design netlist or X2/X3 net labels to merge islands.
 GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadResult& res);
 
-// Serialize GerberReadResult and physical islands/groups to deterministic schema_version=1 JSON.
+// Serialize GerberReadResult, physical islands/groups, and fabrication profile audit
+// (width-eroded connectivity, hole-class clearances, copper spacing, surcharges)
+// to deterministic schema_version=1 JSON.
 std::string gerber_inspect_json(const GerberReadResult& res);
+std::string gerber_inspect_json(const GerberReadResult& res, const FabCapabilityProfile& profile);
 
 }  // namespace kr

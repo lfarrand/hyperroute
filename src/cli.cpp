@@ -175,6 +175,9 @@ Options:
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
+  --fab-profile NAME     dated fabrication capability profile for hole-class clearances, surcharges,
+                         and width-eroded Gerber connectivity (default 2026-standard-multilayer;
+                         also 2026-standard-2layer)
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
   --pour-layer-cost      set the track cost to 3 on inner layers with at least 80% pour cover
@@ -1912,6 +1915,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     double max_drill_mm = 6.3;
     double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
+    FabCapabilityProfile fab_profile = standard_multilayer_fab_profile_2026();
     std::optional<double> transition_limit_um;
     std::vector<std::string> length_group_args;
     bool progress = false;
@@ -2292,6 +2296,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             max_drill_mm = v;
+        } else if (a == "--fab-profile") {
+            if (i + 1 >= args.size()) {
+                err << "error: --fab-profile needs a profile name\n";
+                return kExitUsage;
+            }
+            const std::string pname = args[++i];
+            const auto parsed_profile = lookup_fab_capability_profile(pname);
+            if (!parsed_profile) {
+                err << "error: unknown --fab-profile '" << pname
+                    << "' (expected 2026-standard-multilayer or 2026-standard-2layer)\n";
+                return kExitUsage;
+            }
+            fab_profile = *parsed_profile;
         } else if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
@@ -3015,7 +3032,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: " << e.what() << "\n";
             return fail("input.geometry", inspect_gerber_path, e.what());
         }
-        const std::string json = gerber_inspect_json(gres);
+        const std::string json = gerber_inspect_json(gres, fab_profile);
         if (!report.empty()) {
             std::error_code ec;
             fs::path rep_path(report);
@@ -3913,6 +3930,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
+        uopt.board_audit.fab_profile = fab_profile;
         uopt.apply_hygiene_repairs = repair_hygiene;
         uopt.apply_teardrops = add_teardrops;
         uopt.raw_dru_text = std::move(raw_dru_text);
@@ -4893,6 +4911,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
                 uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
                 uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
+                uopt.board_audit.fab_profile = fab_profile;
                 uopt.apply_hygiene_repairs = repair_hygiene;
                 uopt.apply_teardrops = add_teardrops;
                 uopt.raw_dru_text = load_companion_dru_text(pcb_in);
