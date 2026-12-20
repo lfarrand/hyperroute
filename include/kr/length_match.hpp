@@ -117,6 +117,10 @@ struct LengthMatchOptions {
     std::vector<Box> extra_keepout_boxes_um;
 };
 
+// The DSN has no stackup. Use the same FR4 estimates as the native matcher.
+double estimated_fr4_ps_per_mm(bool outer);
+double estimated_board_thickness_um();
+
 struct LayerDelayModel {
     std::string layer;
     std::string topology = "unknown";  // "microstrip", "stripline", "unknown"
