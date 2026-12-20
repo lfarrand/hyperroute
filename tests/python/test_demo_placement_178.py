@@ -329,10 +329,21 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
         self.assertTrue(cmp_ok["passed"])
 
         i_bad = {"power_loop": lp_loose, "decoupling": dc_loose,
-                 "route": {"routed": 18, "new_drc_violations": 1}, "checks": {"all_legal": False}}
+                 "route": {"ok": False, "routed": 18, "new_drc_violations": 1}, "checks": {"all_legal": False}}
         cmp_bad = dps.evaluate_item47_weight_comparison(u_cand, i_bad)
         self.assertFalse(cmp_bad["passed"])
-        self.assertGreaterEqual(len(cmp_bad["misses"]), 4)
+        self.assertIn("inferred_routing_failed", cmp_bad["misses"])
+        self.assertGreaterEqual(len(cmp_bad["misses"]), 5)
+
+        # Point-in-polygon and bounding-box fallback checks.
+        self.assertFalse(dps.point_in_polygon((0, 0), [(0, 0), (1, 1)]))
+        self.assertTrue(dps.point_in_polygon((0, 0), [(0, 0), (10, 0), (10, 10), (0, 10)]))
+        self.assertFalse(dps.point_in_polygon((20, 20), [(0, 0), (10, 0), (10, 10), (0, 10)]))
+
+        # Single-anchor power loop expansion (when a power region has 1 anchor ref).
+        single_labels = {"regions": {"reg1": ["power", "U4"]}, "nets": {"SW": "switching_node"}}
+        lp_single = dps.compute_power_loop_area_mm2(pcb_tight, single_labels)
+        self.assertGreaterEqual(lp_single["region_count"], 2)
 
     def test_correlation_and_rank_inversions(self):
         self.assertAlmostEqual(dps.spearman_rank_correlation([1, 2, 3, 4], [10, 20, 30, 40]), 1.0)
