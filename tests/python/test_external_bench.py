@@ -3,6 +3,7 @@
 """Offline fixtures for the external suite adapters. No network or router process."""
 from collections import Counter
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -41,8 +42,11 @@ class Scores(unittest.TestCase):
         self.assertEqual(k["added_by_type"], {"short": 1})
         self.assertEqual(k["completion_pct"], 66.67)
         self.assertFalse(k["pass"])
+        self.assertEqual(eb.suite_score("koppar", 0, 2, Counter(), Counter())["completion_pct"], 0.0)
+        self.assertEqual(eb.suite_score("koppar", 2, 3, Counter(), Counter())["completion_pct"], 0.0)
         self.assertEqual(eb.suite_score("pcb-corpus", 3, 1, 0)["routed"], 0.6667)
         self.assertEqual(eb.suite_score("pcb-corpus", 2, 3, 0)["routed"], 0)
+        self.assertEqual(eb.suite_score("pcb-corpus", 0, 2, 0)["routed"], 0.0)
         self.assertTrue(eb.suite_score("pcb-corpus", 0, 0, 0)["pass"])
         score = eb.hyperroute_score({"drc": {"signatures": ["x", "x"]},
                                       "unrouted_baseline": {"signatures": ["x"]},
@@ -58,6 +62,58 @@ class Scores(unittest.TestCase):
         for invalid in ({"a": 4}, {"a": 5, "b": 1}, {"a": 0, "b": 1}):
             with self.assertRaises(ValueError):
                 eb.suite_score("pcbworld", before, invalid, 0)
+        with self.assertRaises(ValueError):
+            eb.suite_score("pcbworld", {"n": 2}, {"n": 1}, -1)
+        with self.assertRaises(ValueError):
+            eb.suite_score("pcb-corpus", -1, 0, 0)
+        with self.assertRaises(ValueError):
+            eb.suite_score("pcb-corpus", 1, 0, -1)
+        with self.assertRaises(ValueError):
+            eb.suite_score("koppar", 1, 0, Counter(), None)
+
+    def test_truncated_drc_and_disqualified_runs_cannot_pass(self):
+        capped = Counter(clearance=eb.DRC_TYPE_CAP)
+        koppar = eb.suite_score("koppar", 4, 0, capped, capped)
+        self.assertEqual(koppar["net_new"], 0)
+        self.assertFalse(koppar["pass"])
+        self.assertEqual(koppar["drc_truncated"], ["clearance"])
+
+        corpus = eb.suite_score("pcb-corpus", 4, 0, 0, truncated=True)
+        self.assertFalse(corpus["pass"])
+        self.assertTrue(corpus["drc_truncated"])
+
+        d3 = eb.suite_score("pcbworld", {"n": 2}, {"n": 1}, 0, truncated=True)
+        self.assertFalse(d3["pass"])
+        self.assertTrue(d3["drc_truncated"])
+
+        trunc_row = {
+            "drc": {"signatures": [], "violation_types": {"clearance": eb.DRC_TYPE_CAP}},
+            "unrouted_baseline": {"signatures": []},
+            "score": {"unconnected": 0},
+        }
+        hr = eb.hyperroute_score(trunc_row)
+        self.assertFalse(hr["pass"])
+        self.assertEqual(hr["drc_truncated"], ["clearance"])
+
+        timed_out = eb.hyperroute_score({
+            "drc": {"signatures": []},
+            "unrouted_baseline": {"signatures": []},
+            "score": {"unconnected": 0},
+            "timed_out": True,
+            "router_exit": None,
+        })
+        self.assertFalse(timed_out["pass"])
+        self.assertEqual(timed_out["disqualified"], "timeout")
+
+        bad_exit = eb.hyperroute_score({
+            "drc": {"signatures": []},
+            "unrouted_baseline": {"signatures": []},
+            "score": {"unconnected": 0},
+            "timed_out": False,
+            "router_exit": 3,
+        })
+        self.assertFalse(bad_exit["pass"])
+        self.assertEqual(bad_exit["disqualified"], "router_exit_3")
 
     def test_pad_groups_follow_a_chain_of_tracks(self):
         board = mock.Mock()
@@ -149,6 +205,39 @@ class Adapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             eb.manifest(self.work, "pcbworld")
 
+    def test_manifest_rejects_case_collisions_and_duplicate_d3_stems(self):
+        boards = [{"name": f"board{i}", "home": "https://example.com/b", "licence": "MIT"} for i in range(8)]
+        boards[1]["name"] = "Board0"
+        self.write("koppar/boards/manifest.json", json.dumps({"boards": boards}))
+        with self.assertRaisesRegex(ValueError, "Duplicate or case-colliding"):
+            eb.manifest(self.work, "koppar")
+
+        boards[1]["name"] = "bad."
+        self.write("koppar/boards/manifest.json", json.dumps({"boards": boards}))
+        with self.assertRaisesRegex(ValueError, "Invalid board name"):
+            eb.manifest(self.work, "koppar")
+
+        self.write("koppar/boards/manifest.json", json.dumps({"boards": boards[:-1]}))
+        with self.assertRaisesRegex(ValueError, "Missing or extra"):
+            eb.manifest(self.work, "koppar")
+
+        d3 = {k: {"train": [], "test": [f"{i}_{k}{i}" for i in range(n)]}
+              for k, n in (("easy", 99), ("medium", 10), ("hard", 10))}
+        d3["medium"]["test"][0] = "99_EASY0"
+        self.write("world/configs/datasets/d3.json", json.dumps(d3))
+        with self.assertRaisesRegex(ValueError, "Duplicate PCBWorld design"):
+            eb.manifest(self.work, "pcbworld")
+
+        d3["medium"]["test"][0] = "nounderscore"
+        self.write("world/configs/datasets/d3.json", json.dumps(d3))
+        with self.assertRaisesRegex(ValueError, "Invalid PCBWorld board name"):
+            eb.manifest(self.work, "pcbworld")
+
+        d3["medium"]["test"][0] = "0_.."
+        self.write("world/configs/datasets/d3.json", json.dumps(d3))
+        with self.assertRaisesRegex(ValueError, "Invalid PCBWorld board name"):
+            eb.manifest(self.work, "pcbworld")
+
     def test_koppar_manifests_rules_and_reference(self):
         for suite, suffix, count in (("koppar", "", 8), ("zap25", "-zap25", 25)):
             boards = [{"name": str(i), "home": "upstream", "licence": "MIT"} for i in range(count)]
@@ -176,9 +265,224 @@ class Adapter(unittest.TestCase):
             self.assertTrue(result["suite_score"]["pass"])
             self.assertFalse(result["hyperroute"]["pass"])
 
+        bad_path = self.write("bad.json", json.dumps({"violations": "not-a-list"}))
+        with self.assertRaises(ValueError):
+            eb.errors({"report": str(bad_path)})
+
+    def test_koppar_truncated_reference_and_timeout_disqualification(self):
+        self.write("boards/0/circuit.reference.kicad_pcb", "source-0")
+        self.write("boards/0/circuit.kicad_pro", "rules")
+        many = [{"severity": "error", "type": "clearance"} for _ in range(eb.DRC_TYPE_CAP)]
+        path = self.write("capped.json", json.dumps({"violations": many}))
+        row = {"router_exit": 0, "timed_out": False, "score": {"unconnected": 0},
+               "drc": {"report": str(path), "signatures": [f"clearance|{i}" for i in range(eb.DRC_TYPE_CAP)],
+                       "violation_types": {"clearance": eb.DRC_TYPE_CAP}},
+               "unrouted_baseline": {"signatures": [], "violation_types": {"short": eb.DRC_TYPE_CAP}}}
+        with mock.patch.object(eb.rt, "run", return_value=row), \
+                mock.patch.object(eb.rt, "drc", return_value={"report": str(path)}), \
+                mock.patch.object(eb, "command") as measure:
+            measure.return_value.stdout = '__RESULT__{"unconnected": 0}'
+            result = eb.one(self.work, "koppar", "0", self.work / "trunc", self.router, self.router, 1200)
+        self.assertFalse(result["suite_score"]["pass"])
+        self.assertFalse(result["hyperroute"]["pass"])
+        self.assertEqual(result["drc_truncated"]["routed"], ["clearance"])
+        self.assertEqual(result["drc_truncated"]["unrouted_baseline"], ["short"])
+        self.assertEqual(result["drc_truncated"]["reference"], ["clearance"])
+
+        clean_path = self.write("clean.json", json.dumps({"violations": []}))
+        timed_out_row = {"router_exit": None, "timed_out": True, "score": {"unconnected": 0},
+                         "drc": {"report": str(clean_path), "signatures": [], "violation_types": {}},
+                         "unrouted_baseline": {"signatures": [], "violation_types": {}}}
+        with mock.patch.object(eb.rt, "run", return_value=timed_out_row), \
+                mock.patch.object(eb.rt, "drc", return_value={"report": str(clean_path)}), \
+                mock.patch.object(eb, "command") as measure:
+            measure.return_value.stdout = '__RESULT__{"unconnected": 0}'
+            timed = eb.one(self.work, "koppar", "0", self.work / "timed", self.router, self.router, 1200)
+        self.assertFalse(timed["suite_score"]["pass"])
+        self.assertEqual(timed["suite_score"]["disqualified"], "timeout")
+        self.assertFalse(timed["hyperroute"]["pass"])
+
+        exit3_row = {**timed_out_row, "timed_out": False, "router_exit": 3}
+        with mock.patch.object(eb.rt, "run", return_value=exit3_row), \
+                mock.patch.object(eb.rt, "drc", return_value={"report": str(clean_path)}), \
+                mock.patch.object(eb, "command") as measure:
+            measure.return_value.stdout = '__RESULT__{"unconnected": 0}'
+            exited = eb.one(self.work, "koppar", "0", self.work / "exit3", self.router, self.router, 1200)
+        self.assertFalse(exited["suite_score"]["pass"])
+        self.assertEqual(exited["suite_score"]["disqualified"], "router_exit_3")
+        self.assertFalse(exited["hyperroute"]["pass"])
+
+    def test_dev_board_identities_and_overlap_matching(self):
+        demo_pcb = self.write("demos/video.kicad_pcb", "(kicad_pcb video-demo)")
+        devs = eb.load_dev_boards(demo_paths=[demo_pcb])
+        self.assertEqual(len(devs), 29)
+        self.assertEqual(sum(d["suite"] == "demo" for d in devs), 8)
+        self.assertEqual(sum(d["suite"] == "krt" for d in devs), 21)
+
+        krt_watchy = next(d for d in devs if d["board"] == "watchy")
+        video_hash = hashlib.sha256(b"(kicad_pcb video-demo)").hexdigest()
+
+        by_hash = eb.find_dev_overlaps(
+            {"id": "renamed_board", "source": "https://example.com/unknown"},
+            devs,
+            board_hashes=(krt_watchy["sha256"],),
+        )
+        self.assertEqual(by_hash, [{"board": "watchy", "suite": "krt", "matched_by": ["sha256"]}])
+
+        by_demo_hash = eb.find_dev_overlaps(
+            {"id": "mystery", "source": "https://example.com/unknown"},
+            devs,
+            board_hashes=(video_hash,),
+        )
+        self.assertEqual(by_demo_hash, [{"board": "video", "suite": "demo", "matched_by": ["sha256"]}])
+
+        by_repo = eb.find_dev_overlaps(
+            {"id": "custom_glasgow", "source": "GlasgowEmbedded/glasgow@deadbeef/hardware/g.kicad_pcb"},
+            devs,
+        )
+        self.assertEqual(by_repo, [{"board": "glasgow_revC", "suite": "krt", "matched_by": ["source_repo"]}])
+
+        by_url = eb.find_dev_overlaps(
+            {"id": "tigard", "source": "https://github.com/tigard-tools/tigard.git"},
+            devs,
+        )
+        self.assertEqual(by_url, [{"board": "tigard", "suite": "krt", "matched_by": ["board_name", "source_repo"]}])
+
+        by_d3 = eb.find_dev_overlaps(
+            {"id": "12_pic_programmer", "split": "easy", "source": "PCBench/PCBs/pic_programmer"},
+            devs,
+        )
+        self.assertEqual(by_d3, [{"board": "pic_programmer", "suite": "demo", "matched_by": ["board_name"]}])
+
+        by_path = eb.find_dev_overlaps(
+            {"id": "ext_77", "source": "someone/repo@abc/boards/StickHub.kicad_pcb"},
+            devs,
+        )
+        self.assertEqual(by_path, [{"board": "StickHub", "suite": "demo", "matched_by": ["board_name"]}])
+
+        none = eb.find_dev_overlaps(
+            {"id": "novel_sensor_v2", "source": "example/novel-sensor@123/sensor.kicad_pcb"},
+            devs,
+        )
+        self.assertEqual(none, [])
+
+    def test_duplicate_content_stripped_and_overlap_do_not_distort_totals(self):
+        work = self.work / "dedup"
+        work.mkdir()
+        # Four boards:
+        # 0: novel_a (passes)
+        # 1: novel_a_copy (exact byte-identical input to 0, passes -> must NOT inflate unique pass count)
+        # 2: novel_a_routed_variant (different source PCB bytes, same stripped board + same rules -> exact duplicate)
+        # 3: glasgow_ext (overlaps KRT glasgow_revC by repo, same board bytes as 0? no, distinct board, passes)
+        # 4: novel_a_other_rules (same board PCB bytes as 0, different .kicad_pro -> distinct task, same_board_as)
+        manifest_rows = [
+            {"id": "novel_a", "source": "acme/a@1/a.kicad_pcb", "licence": "MIT", "clean_reference": True},
+            {"id": "novel_a_copy", "source": "acme/b@2/b.kicad_pcb", "licence": "MIT", "clean_reference": True},
+            {"id": "novel_a_variant", "source": "acme/c@3/c.kicad_pcb", "licence": "MIT", "clean_reference": True},
+            {"id": "glasgow_ext", "source": "GlasgowEmbedded/glasgow@4/g.kicad_pcb", "licence": "0BSD", "clean_reference": True},
+            {"id": "novel_a_rules", "source": "acme/a@1/a.kicad_pcb", "licence": "MIT", "clean_reference": True},
+            {"id": "novel_a_stripped_rules", "source": "acme/d@5/d.kicad_pcb", "licence": "MIT", "clean_reference": True},
+        ]
+        specs = [
+            ("novel_a", "pcb-A", "pro-1", "stripped-A", "ref-A"),
+            ("novel_a_copy", "pcb-A", "pro-1", "stripped-A", "ref-A"),
+            ("novel_a_variant", "pcb-A-pre", "pro-1", "stripped-A", "ref-A-pre"),
+            ("glasgow_ext", "pcb-G", "pro-G", "stripped-G", "ref-G"),
+            ("novel_a_rules", "pcb-A", "pro-2", "stripped-A", "ref-A"),
+            ("novel_a_stripped_rules", "pcb-A-other", "pro-3", "stripped-A", "ref-A-other"),
+        ]
+        for board_id, pcb, pro, _stripped, ref in specs:
+            folder = f"dedup/corpus/boards/{board_id}/"
+            self.write(folder + "unrouted.kicad_pcb", pcb)
+            self.write(folder + "board.kicad_pcb", ref)
+            self.write(folder + "board.kicad_pro", pro)
+
+        stripped_by_idx = {str(i): spec[3] for i, spec in enumerate(specs)}
+
+        def fake_run(board_path, outdir, router, args, **kwargs):
+            idx = Path(board_path).parent.name
+            out = Path(outdir)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "board.kicad_pcb").write_text(stripped_by_idx[idx], encoding="utf-8")
+            return {
+                "router_exit": 0, "timed_out": False, "score": {"unconnected": 0},
+                "drc": {"unconnected": 0, "violations": 0, "signatures": [], "violation_types": {}},
+                "unrouted_baseline": {"signatures": [], "violation_types": {}},
+            }
+
+        report = {"suite": "pcb-corpus", "expected": 6, "cap_seconds": 600}
+        devs = eb.load_dev_boards(demo_paths=())
+        with mock.patch.object(eb.rt, "run", side_effect=fake_run), \
+                mock.patch.object(eb.rt, "drc", return_value={"unconnected": 4, "violation_types": {}}):
+            code = eb.run_set(report, work, manifest_rows, self.router, None, dev_boards=devs)
+        self.assertEqual(code, 0)
+        self.assertTrue((work / "results.json").is_file())
+        self.assertFalse((work / "partial.json").exists())
+        saved = eb.load(work / "results.json")
+        self.assertEqual(saved["status"], "complete")
+        self.assertEqual(saved["rows"][1]["duplicate_of"], "novel_a")
+        self.assertEqual(saved["rows"][1]["duplicate_reason"], "identical_input")
+        self.assertEqual(saved["rows"][2]["duplicate_of"], "novel_a")
+        self.assertEqual(saved["rows"][2]["duplicate_reason"], "identical_stripped_input")
+        self.assertEqual(saved["rows"][4]["same_board_as"], "novel_a")
+        self.assertEqual(saved["rows"][4]["same_source_as"], "novel_a")
+        self.assertEqual(saved["rows"][5]["same_board_as"], "novel_a")
+        self.assertEqual(saved["rows"][3]["dev_overlap"][0]["board"], "glasgow_revC")
+        self.assertEqual(saved["totals"], {
+            "expected": 6,
+            "attempts": 6,
+            "missing_expected": 0,
+            "unique_boards": 4,
+            "duplicate_boards": 2,
+            "dev_overlap_boards": 1,
+            "disjoint_unique_boards": 3,
+            "unscored": 0,
+            "truncated_drc": 0,
+            "timed_out": 0,
+            "suite_pass": 4,
+            "identity_pass": 4,
+            "disjoint_suite_pass": 3,
+            "disjoint_identity_pass": 3,
+            "raw_suite_pass": 6,
+            "raw_identity_pass": 6,
+        })
+        self.assertEqual(len(saved["identities"]["exact_duplicates"]), 2)
+        self.assertEqual(len(saved["identities"]["same_board_different_rules"]), 2)
+        self.assertEqual(len(saved["identities"]["same_source"]), 1)
+        self.assertEqual(len(saved["identities"]["dev_overlaps"]), 1)
+
+        # Refusing to overwrite results.json on replay into the same directory.
+        with self.assertRaises(FileExistsError):
+            eb.run_set({"suite": "pcb-corpus", "expected": 6, "cap_seconds": 600},
+                       work, manifest_rows, self.router, None, dev_boards=devs)
+
+    def test_truncated_run_and_existing_artifact_dir_refusal(self):
+        work = self.work / "partial_run"
+        work.mkdir()
+        self.write("partial_run/corpus/boards/b0/unrouted.kicad_pcb", "pcb-0")
+        self.write("partial_run/corpus/boards/b0/board.kicad_pro", "pro-0")
+        rows = [{"id": "b0", "source": "acme/b0@1/b0.kicad_pcb", "licence": "MIT", "clean_reference": True}]
+        report = {"suite": "pcb-corpus", "expected": 3, "cap_seconds": 600}
+        with mock.patch.object(eb.rt, "run", side_effect=RuntimeError("crash")):
+            code = eb.run_set(report, work, rows, self.router, None, dev_boards=[])
+        self.assertEqual(code, 1)
+        self.assertFalse((work / "results.json").exists())
+        partial = eb.load(work / "partial.json")
+        self.assertEqual(partial["status"], "partial")
+        self.assertEqual(partial["totals"]["missing_expected"], 2)
+        self.assertEqual(partial["totals"]["unscored"], 1)
+        # Input hashes are preserved even when rt.run raises after staging.
+        self.assertIn("board_sha256", partial["rows"][0])
+        self.assertIn("RuntimeError: crash", partial["rows"][0]["error"])
+
+        # Refusing to overwrite an existing per-board artifact directory.
+        with self.assertRaises(FileExistsError):
+            eb.run_set({"suite": "pcb-corpus", "expected": 1, "cap_seconds": 600},
+                       work, rows, self.router, None, dev_boards=[])
+
     def test_corpus_replay_preserves_failed_rows_and_project(self):
         work = self.work / "new"
-        rows = [{"id": str(i), "repo": "example/repo", "commit": "abc", "path": "board",
+        rows = [{"id": str(i), "repo": f"example/repo{i}", "commit": "abc", "path": "board",
                  "licence": "MIT", "ref_drv": i} for i in range(3)]
 
         def fetch(dest, key):
@@ -186,7 +490,7 @@ class Adapter(unittest.TestCase):
             self.write("new/corpus/manifest.json", json.dumps(rows))
             for i in range(2):
                 folder = f"new/corpus/boards/{i}/"
-                self.write(folder + "unrouted.kicad_pcb", "unfilled")
+                self.write(folder + "unrouted.kicad_pcb", f"unfilled-{i}")
                 self.write(folder + "board.kicad_pro", "project")
                 self.write(folder + "board.kicad_dru", "custom")
 
@@ -197,7 +501,7 @@ class Adapter(unittest.TestCase):
         with mock.patch.dict(eb.SETS, {"pcb-corpus": (3, 600, ("corpus",))}), \
                 mock.patch.object(eb, "fetch", side_effect=fetch), \
                 mock.patch.object(eb.rt, "run_hidden") as hidden, \
-                mock.patch.object(eb.rt, "drc", return_value={"unconnected": 4}) as drc, \
+                mock.patch.object(eb.rt, "drc", return_value={"unconnected": eb.DRC_UNCONNECTED_CAP}) as drc, \
                 mock.patch.object(eb.rt, "run", side_effect=[ok, timeout]) as route:
             hidden.return_value.stdout = "10.0.9\n"
             args = ["pcb-corpus", "--scratch", str(work), "--router", str(self.router)]
@@ -208,8 +512,14 @@ class Adapter(unittest.TestCase):
             self.assertTrue(eb.rt.use_no_swig())
         report = eb.load(work / "results.json")
         self.assertEqual(report["replay_argv"][2:], args)
-        self.assertEqual(report["totals"], {"unscored": 2, "attempts": 3, "suite_pass": 0, "identity_pass": 0})
-        self.assertEqual(report["rows"][0]["suite_score"]["routed"], 0.75)
+        self.assertEqual(report["totals"]["unscored"], 2)
+        self.assertEqual(report["totals"]["attempts"], 3)
+        self.assertEqual(report["totals"]["unique_boards"], 3)
+        self.assertEqual(report["totals"]["truncated_drc"], 1)
+        self.assertEqual(report["totals"]["timed_out"], 1)
+        self.assertEqual(report["totals"]["suite_pass"], 0)
+        self.assertEqual(report["totals"]["identity_pass"], 0)
+        self.assertEqual(report["rows"][0]["drc_truncated"], {"initial": ["unconnected_items"]})
         self.assertEqual(report["rows"][1]["error"], "timeout")
         self.assertIn("FileNotFoundError", report["rows"][2]["error"])
         self.assertEqual((work / "0/board.kicad_dru").read_text(), "custom")

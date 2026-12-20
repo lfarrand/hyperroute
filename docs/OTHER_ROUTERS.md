@@ -77,11 +77,22 @@ Koppar and D3 use KiCad Python in separate processes for preparation and scoring
 
 D3 uses one deterministic attempt. KiCad 10.0.9 differs from PCBWorld's KiCad 9.0.8.
 Treat the result as a local check of the clean-pass rule. It cannot reproduce the paper's
-checker or its potential reward. KiCad can truncate long DRC lists. Check saturated
-reports before you publish any counts.
+checker or its potential reward. KiCad truncates DRC lists at 199 errors per type and 499
+unconnected items. The adapter records truncated DRC reports in `drc_truncated`. A truncated
+violation check or a timed-out run cannot record a pass.
 
-The adapter writes `results.json` in the scratch directory. Keep failures in the denominator.
-An exit code of 1 can indicate unscored boards. Check the errors and keep the numbered
+The adapter validates board names across all four sets and rejects case collisions or
+duplicate PCBWorld design names before preparation. It hashes staged inputs and stripped
+boards to detect exact duplicates within a suite. Exact duplicates stay in `rows`, but
+`totals` excludes them from `unique_boards`, `suite_pass` and `identity_pass`. The adapter
+also compares each board against the 29 development boards (eight KiCad demos and 21 KRT
+boards) by file hash, source repository and board name. `totals` reports both unique passes
+and disjoint passes that exclude development-board overlap.
+
+The adapter writes `partial.json` atomically after each board. It writes `results.json`
+only when the row count equals the expected suite count, and refuses to overwrite an
+existing `results.json` or per-board folder. Keep failures in the denominator. An exit code
+of 1 indicates unscored boards or a truncated run. Check the errors and keep the numbered
 scratch folders for diagnosis. A partial file does not qualify as a run.
 Copy only the final JSON and a run note into a new directory under `bench/sweeps/`.
 Record the HyperRoute commit, replay command, limits, checker versions and item 127 causes.

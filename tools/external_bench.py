@@ -7,17 +7,22 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import urllib.request
 import zipfile
 
+import bench as bench_mod
 import kicad_roundtrip as rt
 
 
 ROOT = Path(__file__).resolve().parents[1]
 KICAD = "10.0.9"
+# KiCad CLI truncates per-type violation lists at 199 entries and unconnected_items at 499.
+DRC_TYPE_CAP = 199
+DRC_UNCONNECTED_CAP = 499
 # Keep the D3 preparation scripts at the revision that the KiCad 10 patches target.
 SOURCES = {
     "koppar": ("Koppar-AI/autorouter-bench", "ac4b16dadfe6750e19af892acbb10242c1d2c8e9"),
@@ -32,10 +37,131 @@ SETS = {
     "pcb-corpus": (235, 600, ("corpus",)),
     "pcbworld": (119, None, ("world", "pcbench", "koppar")),
 }
+_REPO_URL = re.compile(r"https?://(?:github\.com|gitlab\.com)/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)")
+_CORPUS_REPO = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@")
 
 
 def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def content_digest(hashes):
+    """Hash sorted filename-to-digest pairs into one deterministic input digest."""
+    payload = json.dumps(sorted(hashes.items()), separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _write_json_atomic(path, payload):
+    """Write JSON to a temporary file first, then replace the target path."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _valid_segment(value):
+    """Return True when value is safe as one directory name on POSIX and Windows."""
+    return (isinstance(value, str) and bool(value) and value not in (".", "..")
+            and value.strip() == value and not value.endswith(".")
+            and not any(ch in value for ch in "/\\:\0"))
+
+
+def _pcbworld_stem(name):
+    """Extract and check the PCBench design name from a PCBWorld board ID."""
+    if not isinstance(name, str) or "_" not in name:
+        raise ValueError(f"Invalid PCBWorld board name {name!r}")
+    prefix, stem = name.split("_", 1)
+    if not _valid_segment(prefix) or not _valid_segment(stem):
+        raise ValueError(f"Invalid PCBWorld board name {name!r}")
+    return stem
+
+
+def _norm_name(text):
+    return re.sub(r"[^a-z0-9]+", "_", (text or "").lower()).strip("_")
+
+
+def _extract_repos(text):
+    """Return sorted lowercase owner/repo identifiers found in a source string."""
+    found = set()
+    for match in _REPO_URL.findall(text or ""):
+        repo = match.rstrip(".,;:)]").removesuffix(".git").lower()
+        if "/" in repo:
+            found.add(repo)
+    corpus_match = _CORPUS_REPO.match((text or "").strip())
+    if corpus_match:
+        found.add(corpus_match.group(1).removesuffix(".git").lower())
+    return sorted(found)
+
+
+def load_dev_boards(root=ROOT, demo_paths=None):
+    """Load public identities for the 29 development boards (8 KiCad demos and 21 KRT)."""
+    records = []
+    demo_files = {}
+    paths = bench_mod.demo_boards() if demo_paths is None else demo_paths
+    for path in paths:
+        file_path = Path(path)
+        if file_path.is_file():
+            demo_files[_norm_name(file_path.stem)] = _sha256_file(file_path)
+    for rel in bench_mod.DEMOS:
+        parts = rel.split("/")
+        board = parts[-1]
+        names = {_norm_name(part) for part in parts}
+        if board.endswith("-unrouted"):
+            names.add(_norm_name(board[:-len("-unrouted")]))
+        records.append({
+            "board": board,
+            "suite": "demo",
+            "sha256": demo_files.get(_norm_name(board)),
+            "repos": [],
+            "names": sorted(names),
+        })
+    provenance = Path(root) / "bench/corpus/krt/PROVENANCE.json"
+    if provenance.is_file():
+        for item in load(provenance).get("files", []):
+            if not item.get("file", "").endswith(".kicad_pcb"):
+                continue
+            board = Path(item["file"]).stem
+            origin = item.get("origin", "")
+            names = {_norm_name(board)}
+            if "sonde xilinx" in origin.lower():
+                names.add("sonde_xilinx")
+            records.append({
+                "board": board,
+                "suite": "krt",
+                "sha256": (item.get("sha256") or "").lower() or None,
+                "repos": _extract_repos(origin),
+                "names": sorted(names),
+            })
+    return sorted(records, key=lambda rec: (rec["suite"], rec["board"]))
+
+
+def find_dev_overlaps(entry, dev_boards, *, board_hashes=()):
+    """Match one external board row against the 29 development board identities."""
+    names = {_norm_name(entry.get("id", ""))}
+    if "split" in entry and "_" in entry.get("id", ""):
+        names.add(_norm_name(entry["id"].split("_", 1)[1]))
+    source = entry.get("source", "")
+    if source.lower().endswith(".kicad_pcb"):
+        stem = source.replace("\\", "/").rsplit("/", 1)[-1][:-len(".kicad_pcb")]
+        names.add(_norm_name(stem))
+    names.discard("")
+    repos = set(_extract_repos(source))
+    hashes = {h.lower() for h in board_hashes if h}
+    matches = []
+    for dev in dev_boards:
+        reasons = []
+        if dev["sha256"] and dev["sha256"] in hashes:
+            reasons.append("sha256")
+        if repos and repos.intersection(dev["repos"]):
+            reasons.append("source_repo")
+        if names and names.intersection(dev["names"]):
+            reasons.append("board_name")
+        if reasons:
+            matches.append({"board": dev["board"], "suite": dev["suite"], "matched_by": sorted(reasons)})
+    return matches
 
 
 def fetch(work, key):
@@ -45,7 +171,7 @@ def fetch(work, key):
     with urllib.request.urlopen(f"https://codeload.github.com/{repo}/zip/{rev}", timeout=300) as src:
         with archive.open("xb") as dst:
             shutil.copyfileobj(src, dst)
-    folder = work / key
+    folder = (work / key).resolve()
     folder.mkdir()
     with zipfile.ZipFile(archive) as source:
         for entry in source.infolist():
@@ -65,9 +191,12 @@ def fetch(work, key):
 def manifest(work, suite):
     if suite == "pcbworld":
         d3 = load(work / "world/configs/datasets/d3.json")
-        rows = [{"id": name, "split": level, "source": "PCBench/PCBs/" + name.split("_", 1)[1],
-                 "licence": "Check the original design terms in PCBench"}
-                for level in ("easy", "medium", "hard") for name in d3[level]["test"]]
+        rows = []
+        for level in ("easy", "medium", "hard"):
+            for name in d3[level]["test"]:
+                stem = _pcbworld_stem(name)
+                rows.append({"id": name, "split": level, "source": "PCBench/PCBs/" + stem,
+                             "licence": "Check the original design terms in PCBench"})
         if Counter(r["split"] for r in rows) != {"easy": 99, "medium": 10, "hard": 10}:
             raise ValueError("Unexpected D3 test split")
     elif suite == "pcb-corpus":
@@ -79,11 +208,22 @@ def manifest(work, suite):
         rows = [{"id": b["name"], "source": b["home"], "licence": b["licence"]}
                 for b in load(work / "koppar/boards" / name)["boards"]]
     ids = [r["id"] for r in rows]
-    if len(ids) != SETS[suite][0] or len(set(ids)) != len(ids):
-        raise ValueError(f"Missing or duplicate {suite} board")
+    if len(ids) != SETS[suite][0]:
+        raise ValueError(f"Missing or extra {suite} board")
+    seen_ids = set()
+    seen_stems = set()
     for name in ids:
-        if name.split("_", 1)[-1] in ("", ".", "..") or any(c in name for c in "/\\:"):
+        if not _valid_segment(name):
             raise ValueError(f"Invalid board name {name!r}")
+        folded = name.casefold()
+        if folded in seen_ids:
+            raise ValueError(f"Duplicate or case-colliding {suite} board {name!r}")
+        seen_ids.add(folded)
+        if suite == "pcbworld":
+            stem_folded = _pcbworld_stem(name).casefold()
+            if stem_folded in seen_stems:
+                raise ValueError(f"Duplicate PCBWorld design {name!r}")
+            seen_stems.add(stem_folded)
     return rows
 
 
@@ -128,7 +268,7 @@ def prepare(work, suite, rows, python):
         raise ValueError("Unexpected guide helper location")
     guide.write_text(code.replace(helper, "Path(__file__).with_name('_refill.py')"), encoding="utf-8")
     for row in rows:
-        name = row["id"].split("_", 1)[1]
+        name = _pcbworld_stem(row["id"])
         shutil.copytree(work / "pcbench/PCBs" / name, work / "selected" / name)
     env.update(PCBENCH_PCBS_ROOT=str(work / "selected"), PCBENCH_V9_ROOT=str(work / "converted"),
                PCBENCH_NEWDRC_OUT=str(work / "guides"))
@@ -145,7 +285,7 @@ def stage(work, suite, name, dest):
         folder = work / "corpus/boards" / name
         source, rules = folder / "unrouted.kicad_pcb", folder / "board.kicad_pcb"
     elif suite == "pcbworld":
-        folder = work / "guides" / name.split("_", 1)[1]
+        folder = work / "guides" / _pcbworld_stem(name)
         source = rules = folder / "processed_v9_guide_v3.kicad_pcb"
     else:
         folder = work / "boards" / name
@@ -197,81 +337,301 @@ def koppar_open(work, python, board):
 
 
 def errors(report):
-    return Counter(v["type"] for v in load(Path(report["report"]))["violations"]
-                   if v["severity"] == "error" and not v.get("excluded"))
+    data = load(Path(report["report"]))
+    violations = data.get("violations") if isinstance(data, dict) else None
+    if not isinstance(violations, list):
+        raise ValueError("DRC report has no violations list")
+    return Counter(v["type"] for v in violations
+                   if isinstance(v, dict) and v.get("severity") == "error"
+                   and not v.get("excluded") and "type" in v)
 
 
-def suite_score(suite, before, after, violations, reference=None):
+def _violation_counts(drc_report):
+    if "violation_types" in drc_report and drc_report["violation_types"] is not None:
+        return dict(drc_report["violation_types"])
+    counts = Counter()
+    for sig in drc_report.get("signatures", []):
+        counts[sig.split("|", 1)[0]] += 1
+    return dict(counts)
+
+
+def drc_truncation(drc_report, *, check_unconnected=False):
+    """Return sorted categories that reached KiCad's DRC truncation limit."""
+    saturated = [vtype for vtype, count in _violation_counts(drc_report).items() if count >= DRC_TYPE_CAP]
+    if check_unconnected and drc_report.get("unconnected", 0) >= DRC_UNCONNECTED_CAP:
+        saturated.append("unconnected_items")
+    return sorted(saturated)
+
+
+def suite_score(suite, before, after, violations, reference=None, *, truncated=False):
     """Use upstream units and denominators. PCBWorld takes per-net group counts."""
     if suite == "pcbworld":
         if not before or before.keys() != after.keys() or any(not 1 <= after[n] <= before[n] for n in before):
             raise ValueError("D3 nets changed or pad groups split")
+        if violations < 0:
+            raise ValueError("Negative violation count")
         required = sum(g - 1 for g in before.values())
         made = sum(g - after[n] for n, g in before.items())
-        return {"required": required, "made": made, "routability": made / required if required else 1.,
-                "errors": violations, "pass": made == required and violations == 0}
+        result = {"required": required, "made": made, "routability": made / required if required else 1.,
+                  "errors": violations, "pass": made == required and violations == 0 and not truncated}
+        if truncated:
+            result["drc_truncated"] = True
+        return result
+    if before < 0 or after < 0:
+        raise ValueError("Negative connection count")
     if suite == "pcb-corpus":
-        ratio = max(0., 1 - after / before) if before else 1.
-        return {"connections": before, "open": after, "routed": round(ratio, 4),
-                "errors": violations, "pass": after == 0 and violations == 0}
+        if violations < 0:
+            raise ValueError("Negative violation count")
+        ratio = max(0., 1 - after / before) if before else (1. if after == 0 else 0.)
+        result = {"connections": before, "open": after, "routed": round(ratio, 4),
+                  "errors": violations, "pass": after == 0 and violations == 0 and not truncated}
+        if truncated:
+            result["drc_truncated"] = True
+        return result
+    if reference is None:
+        raise ValueError("Koppar scoring requires reference error counts")
+    capped_types = sorted({t for counter in (violations, reference)
+                           for t, count in counter.items() if count >= DRC_TYPE_CAP})
+    is_truncated = bool(truncated or capped_types)
     added = violations - reference  # Counter subtraction drops non-positive counts.
-    return {"connections": before, "open": after, "errors": sum(violations.values()),
-            "completion_pct": round(100 * (1 - after / before), 2) if before else 100.,
-            "added_by_type": dict(added), "net_new": sum(added.values()),
-            "pass": after == 0 and not added}
+    pct = round(100 * max(0., 1 - after / before), 2) if before else (100. if after == 0 else 0.)
+    result = {"connections": before, "open": after, "errors": sum(violations.values()),
+              "completion_pct": pct, "added_by_type": dict(added), "net_new": sum(added.values()),
+              "pass": after == 0 and not added and not is_truncated}
+    if is_truncated:
+        result["drc_truncated"] = capped_types or True
+    return result
 
 
 def hyperroute_score(row):
     fresh = rt.new_violations(row["drc"], row["unrouted_baseline"])
     score = row["score"]
-    return {**score, "new_violations": fresh, "pass": score["unconnected"] == 0 and not fresh}
+    trunc = sorted(set(drc_truncation(row["drc"])) | set(drc_truncation(row["unrouted_baseline"])))
+    timed_out = bool(row.get("timed_out"))
+    bad_exit = row.get("router_exit") not in (None, 0, 2)
+    passed = score["unconnected"] == 0 and not fresh and not trunc and not timed_out and not bad_exit
+    out = {**score, "new_violations": fresh, "pass": passed}
+    if trunc:
+        out["drc_truncated"] = trunc
+    if timed_out:
+        out["disqualified"] = "timeout"
+    elif bad_exit:
+        out["disqualified"] = f"router_exit_{row.get('router_exit')}"
+    return out
+
+
+def annotate_identities(rows, dev_boards):
+    """Detect intra-suite duplicates and overlaps with the 29 development boards."""
+    seen_content = {}
+    seen_stripped_task = {}
+    seen_board = {}
+    seen_source = {}
+    summary = {
+        "dev_board_count": len(dev_boards),
+        "exact_duplicates": [],
+        "same_board_different_rules": [],
+        "same_source": [],
+        "dev_overlaps": [],
+    }
+    for row in rows:
+        board_id = row["id"]
+        overlaps = find_dev_overlaps(
+            row,
+            dev_boards,
+            board_hashes=(row.get("board_sha256"), row.get("reference_sha256"), row.get("stripped_sha256")),
+        )
+        if overlaps:
+            row["dev_overlap"] = overlaps
+            summary["dev_overlaps"].append({"id": board_id, "matches": overlaps})
+
+        content_hash = row.get("content_sha256")
+        stripped_hash = row.get("stripped_sha256")
+        rules_hash = row.get("rules_sha256")
+        board_hash = row.get("board_sha256")
+        source_key = (row.get("source") or "").strip().casefold()
+
+        duplicate_of = None
+        duplicate_reason = None
+        if content_hash and content_hash in seen_content:
+            duplicate_of = seen_content[content_hash]
+            duplicate_reason = "identical_input"
+        elif stripped_hash and rules_hash and (stripped_hash, rules_hash) in seen_stripped_task:
+            duplicate_of = seen_stripped_task[(stripped_hash, rules_hash)]
+            duplicate_reason = "identical_stripped_input"
+
+        if duplicate_of is not None:
+            row["duplicate_of"] = duplicate_of
+            row["duplicate_reason"] = duplicate_reason
+            summary["exact_duplicates"].append({
+                "id": board_id,
+                "duplicate_of": duplicate_of,
+                "reason": duplicate_reason,
+                "content_sha256": content_hash,
+            })
+        else:
+            if content_hash:
+                seen_content[content_hash] = board_id
+            if stripped_hash and rules_hash:
+                seen_stripped_task[(stripped_hash, rules_hash)] = board_id
+            same_board = None
+            if board_hash and board_hash in seen_board:
+                same_board = seen_board[board_hash]
+            elif stripped_hash and stripped_hash in seen_board:
+                same_board = seen_board[stripped_hash]
+            if same_board is not None:
+                row["same_board_as"] = same_board
+                summary["same_board_different_rules"].append({
+                    "id": board_id,
+                    "same_board_as": same_board,
+                    "board_sha256": board_hash,
+                })
+            if source_key and source_key in seen_source:
+                row["same_source_as"] = seen_source[source_key]
+                summary["same_source"].append({
+                    "id": board_id,
+                    "same_source_as": seen_source[source_key],
+                    "source": row["source"],
+                })
+
+        if board_hash and board_hash not in seen_board:
+            seen_board[board_hash] = board_id
+        if stripped_hash and stripped_hash not in seen_board:
+            seen_board[stripped_hash] = board_id
+        if source_key and source_key not in seen_source:
+            seen_source[source_key] = board_id
+    return summary
 
 
 def one(work, suite, name, folder, router, python, cap):
     board = stage(work, suite, name, folder)
+    inputs = {f.name: _sha256_file(f) for f in sorted(folder.glob("board.kicad_*"))}
+    rules_hashes = {k: v for k, v in inputs.items() if k != "board.kicad_pcb"}
+    result = {
+        "input_sha256": inputs,
+        "board_sha256": inputs["board.kicad_pcb"],
+        "rules_sha256": content_digest(rules_hashes),
+        "content_sha256": content_digest(inputs),
+    }
+    if suite == "pcb-corpus":
+        ref_board = work / "corpus/boards" / name / "board.kicad_pcb"
+        if ref_board.is_file():
+            result["reference_sha256"] = _sha256_file(ref_board)
     out = folder / "route"
     keep = suite in ("pcb-corpus", "pcbworld")
-    row = rt.run(str(board), str(out), str(router), [], keep_pours=keep, route_timeout=cap, refill=True)
-    inputs = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in folder.glob("board.kicad_*")}
-    result = {"timed_out": row["timed_out"], "router_exit": row["router_exit"], "input_sha256": inputs}
-    if "error" in row:
-        return dict(result, error=row["error"])
-    stripped, routed = out / board.name, out / "board.routed.kicad_pcb"
-    if suite == "pcbworld":
-        external = suite_score(suite, read_groups(python, stripped), read_groups(python, routed),
-                               row["drc"]["violations"])
-    elif suite == "pcb-corpus":
-        # The corpus baseline counts the supplied unfilled input, then refills the output.
-        initial = rt.drc(str(board), refill=False)
-        external = suite_score(suite, initial["unconnected"], row["drc"]["unconnected"],
-                               row["drc"]["violations"])
-    else:
-        reference = rt.drc(str(board), refill=True)
-        external = suite_score(suite, koppar_open(work, python, stripped), koppar_open(work, python, routed),
-                               errors(row["drc"]), errors(reference))
-    return dict(result, suite_score=external, hyperroute=hyperroute_score(row))
+    try:
+        row = rt.run(str(board), str(out), str(router), [], keep_pours=keep, route_timeout=cap, refill=True)
+        result.update(timed_out=row["timed_out"], router_exit=row["router_exit"])
+        stripped, routed = out / board.name, out / "board.routed.kicad_pcb"
+        if stripped.is_file():
+            result["stripped_sha256"] = _sha256_file(stripped)
+        if "error" in row:
+            return dict(result, error=row["error"])
+        trunc_info = {}
+        routed_trunc = drc_truncation(row["drc"], check_unconnected=(suite == "pcb-corpus"))
+        base_trunc = drc_truncation(row["unrouted_baseline"])
+        if routed_trunc:
+            trunc_info["routed"] = routed_trunc
+        if base_trunc:
+            trunc_info["unrouted_baseline"] = base_trunc
+        if suite == "pcbworld":
+            external = suite_score(suite, read_groups(python, stripped), read_groups(python, routed),
+                                   row["drc"]["violations"], truncated=bool(routed_trunc))
+        elif suite == "pcb-corpus":
+            # The corpus baseline counts the supplied unfilled input, then refills the output.
+            initial = rt.drc(str(board), refill=False)
+            initial_trunc = drc_truncation(initial, check_unconnected=True)
+            if initial_trunc:
+                trunc_info["initial"] = initial_trunc
+            external = suite_score(suite, initial["unconnected"], row["drc"]["unconnected"],
+                                   row["drc"]["violations"], truncated=bool(routed_trunc))
+        else:
+            reference = rt.drc(str(board), refill=True)
+            routed_err = errors(row["drc"])
+            ref_err = errors(reference)
+            routed_err_trunc = [t for t, c in routed_err.items() if c >= DRC_TYPE_CAP]
+            if routed_err_trunc:
+                trunc_info["routed"] = sorted(set(trunc_info.get("routed", [])) | set(routed_err_trunc))
+            ref_trunc = sorted(set(drc_truncation(reference)) | {t for t, c in ref_err.items() if c >= DRC_TYPE_CAP})
+            if ref_trunc:
+                trunc_info["reference"] = ref_trunc
+            external = suite_score(suite, koppar_open(work, python, stripped), koppar_open(work, python, routed),
+                                   routed_err, ref_err,
+                                   truncated=bool(trunc_info.get("routed") or ref_trunc))
+        if row.get("timed_out"):
+            external["pass"] = False
+            external["disqualified"] = "timeout"
+        elif row.get("router_exit") not in (0, 2):
+            external["pass"] = False
+            external["disqualified"] = f"router_exit_{row.get('router_exit')}"
+        if trunc_info:
+            result["drc_truncated"] = trunc_info
+        return dict(result, suite_score=external, hyperroute=hyperroute_score(row))
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, SystemExit) as exc:
+        return dict(result, error=f"{type(exc).__name__}: {exc}")
 
 
-def run_set(report, work, rows, router, python):
+def _row_counts_as_pass(row, key):
+    return (
+        "error" not in row
+        and not row.get("timed_out")
+        and row.get(key, {}).get("pass") is True
+    )
+
+
+def run_set(report, work, rows, router, python, *, dev_boards=None):
+    results_path = work / "results.json"
+    if results_path.exists():
+        raise FileExistsError(f"Refusing to overwrite existing {results_path}")
+    for index in range(len(rows)):
+        folder = work / str(index)
+        if folder.exists():
+            raise FileExistsError(f"Refusing to overwrite existing artifact folder {folder}")
     rt.set_no_swig(True)
+    report["status"] = "partial"
     results = report["rows"] = []
     for index, entry in enumerate(rows):
+        folder = work / str(index)
         try:
-            data = one(work, report["suite"], entry["id"], work / str(index), router, python,
+            data = one(work, report["suite"], entry["id"], folder, router, python,
                        report["cap_seconds"])
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, SystemExit) as exc:
             data = {"error": f"{type(exc).__name__}: {exc}"}
-        results.append({**entry, **data})
+        results.append({**entry, "artifact_dir": str(index), **data})
         # An interrupted set must not look like a complete run.
-        (work / "partial.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        _write_json_atomic(work / "partial.json", report)
+    boards_ref = load_dev_boards() if dev_boards is None else dev_boards
+    report["identities"] = annotate_identities(results, boards_ref)
+    unique_rows = [r for r in results if "duplicate_of" not in r]
+    disjoint_rows = [r for r in unique_rows if not r.get("dev_overlap")]
     report["totals"] = {
-        "attempts": len(results), "unscored": sum("error" in r for r in results),
-        "suite_pass": sum(r.get("suite_score", {}).get("pass", False) for r in results),
-        "identity_pass": sum(r.get("hyperroute", {}).get("pass", False) for r in results),
+        "expected": report["expected"],
+        "attempts": len(results),
+        "missing_expected": max(0, report["expected"] - len(results)),
+        "unique_boards": len(unique_rows),
+        "duplicate_boards": len(results) - len(unique_rows),
+        "dev_overlap_boards": len(unique_rows) - len(disjoint_rows),
+        "disjoint_unique_boards": len(disjoint_rows),
+        "unscored": sum("error" in r for r in results),
+        "truncated_drc": sum(bool(r.get("drc_truncated")) for r in results),
+        "timed_out": sum(bool(r.get("timed_out")) for r in results),
+        "suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in unique_rows),
+        "identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in unique_rows),
+        "disjoint_suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in disjoint_rows),
+        "disjoint_identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in disjoint_rows),
+        "raw_suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in results),
+        "raw_identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in results),
     }
-    path = work / "results.json"
-    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(path)
+    complete = len(results) == report["expected"]
+    if not complete:
+        report["status"] = "partial"
+        _write_json_atomic(work / "partial.json", report)
+        return 1
+    report["status"] = "complete"
+    _write_json_atomic(results_path, report)
+    partial_path = work / "partial.json"
+    if partial_path.exists():
+        partial_path.unlink()
+    print(results_path)
     return int(report["totals"]["unscored"] != 0)
 
 
@@ -303,8 +663,8 @@ def main(argv=None):
               "cap_source": "local" if cap is None else "upstream harness",
               "sources": {SOURCES[k][0]: SOURCES[k][1] for k in sources}, "checkers": versions,
               "rules": "suite project and custom rules", "attempts_per_board": 1,
-              "router_sha256": hashlib.sha256(router.read_bytes()).hexdigest(),
-              "adapter_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "router_sha256": _sha256_file(router),
+              "adapter_sha256": _sha256_file(Path(__file__)),
               "replay_argv": [sys.executable, str(Path(__file__).resolve()),
                               *(sys.argv[1:] if argv is None else argv)]}
     work.mkdir(parents=True)
