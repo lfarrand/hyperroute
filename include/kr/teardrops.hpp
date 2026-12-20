@@ -195,6 +195,25 @@ struct DrillAspectFinding {
     double depth_um;
     double diameter_um;
     double ratio;
+    std::string footprint_ref;
+    std::string pad_number;
+    std::string net_name;
+    std::string uuid;
+    std::string layer_span;
+    double drill_secondary_um = 0.0;
+    std::string object_id;
+};
+
+struct DrillAspectUnavailable {
+    DrillEntityKind kind = DrillEntityKind::Via;
+    Vec2 position_um;
+    double diameter_um = 0.0;
+    std::string footprint_ref;
+    std::string pad_number;
+    std::string net_name;
+    std::string layer_span;
+    std::string object_id;
+    std::string reason;
 };
 
 struct FabDrillViolation {
@@ -228,6 +247,7 @@ struct FabDrillAuditReport {
     int aspect_skipped = 0;
     std::optional<double> worst_aspect_ratio;
     std::vector<DrillAspectFinding> aspect_findings;
+    std::vector<DrillAspectUnavailable> aspect_unavailable;
 
     const char* aspect_status() const {
         if (!aspect_checked) return "not_run";
