@@ -39,6 +39,37 @@ Run from the repository root with the extracted archive and the KiCad 10.0.9 dem
 python bench/sweeps/2026-12-19_item120-detours/survey.py D:/hr-analysis/pr112-soft29-359b866 "C:/Program Files/KiCad/10.0/share/kicad/demos" spread.json
 ```
 
+## WSL verification on a synthetic 2-layer board (2026-12-20)
+
+This check ran in native WSL Ubuntu `ext4` after merging `origin/main` (`e59f0390`).
+It used `clang++-18` (18.1.3), Release mode, `-DKR_WERROR=ON -DKR_COVERAGE=ON`,
+four build jobs, and KiCad `10.0.9` (`pcbnew` and `/usr/bin/kicad-cli`).
+It built `origin/main` (`e59f0390`) in a separate folder for exact `.ses` comparison.
+
+- Build and tests: `hyperroute` and `kr_tests` built with zero warnings.
+  Catch2 `[detour]`, `[cli]`, `[item120]`, `[router]` and `[golden]` passed
+  (`331` base cases plus `[cli][item120]`: `81` cases / `2,170` assertions in
+  `[detour],[cli],[item120],[golden]`). Python checks (`test_briefs.py`,
+  `test_dev_dashboard.py`, `test_tools.py`, `check_options.py`, `check_version.py --sources`)
+  all passed.
+- Changed-line coverage: `llvm-cov-18` measured `290/292` (`99.3%`) across
+  `src/cli.cpp` (`44/44`, `100.0%`), `src/router.cpp` (`178/180`, `98.9%`) and
+  `src/router_cleanup.cpp` (`68/68`, `100.0%`). Python `trace` measured `70/70`
+  (`100.0%`) on `tools/compare_routes.py`.
+- Synthetic 2-layer board (`SIG`, `REF1`, `REF2`, `20 mm x 16 mm`, `F.Cu` and `B.Cu`
+  keepouts):
+  - Default mode (`--threads 1` and `--threads 4`) produced the same `.ses` bytes as
+    `origin/main` (`36cb45082e420d3582d1b56f86d76e758c62ddec1164ce80c98dc9255aebe059`).
+    `SIG` routed `23.925483 mm` over a `6.000000 mm` airline (ratio `3.987581`,
+    `2` vias, flagged). KiCad `10.0.9` `ImportSpecctraSES` and
+    `kicad-cli pcb drc --severity-all` reported `0` violations and `0` open connections.
+  - `--detour-retry` (`--threads 1` and `--threads 4`) produced identical `.ses` bytes
+    (`ff30d585f10596b333c2790f52f62415ee35e79712e75d668472de5b35b35f91`) and identical
+    `--report` detour metrics. `SIG` improved to `6.000000 mm` and `0` vias (ratio
+    `1.000000`, not flagged). `REF1` and `REF2` did not change (`1.2 mm`, `0` vias).
+    `copper_connected()`, `verify_routes()`, `tools/compare_routes.py --detours`, and
+    KiCad `10.0.9` DRC confirmed `0` violations and `0` open connections.
+
 ## Remaining check on the PC
 
 Reserve the router slot. Confirm KiCad CLI and pcbnew 10.0.9. Use one release binary.

@@ -532,6 +532,16 @@ TEST_CASE("Detour retry measures the forced path and restores rejected copper", 
         CHECK_FALSE(connection_detours(b, r, 0, opt)[0].routed_mm);
         r.fixed_wire_kept_parts.emplace_back(0, b.fixed_wires[0]);
         CHECK(connection_detours(b, r, 0, opt)[0].routed_mm == 10);
+        r.fixed_wire_kept_parts.clear();
+        b.fixed_wires.push_back({0, 1, 250, {{3000, 3000}, {13000, 3000}}});
+        r.fixed_wire_removed = {1, 0};
+        b.fixed_vias.push_back({0, 0, {3000, 3000}});
+        b.fixed_vias.push_back({0, 0, {13000, 3000}});
+        const auto via_row = connection_detours(b, r, 0, opt)[0];
+        CHECK(via_row.routed_mm == 10);
+        CHECK(via_row.vias == 2);
+        r.fixed_via_removed = {1, 0};
+        CHECK_FALSE(connection_detours(b, r, 0, opt)[0].routed_mm);
     }
     SECTION("an open path has no measurements") {
         n.vias.pop_back();

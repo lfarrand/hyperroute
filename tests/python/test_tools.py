@@ -5399,6 +5399,46 @@ class CompareRoutes(unittest.TestCase):
         self.assertIn("| GND | U8-29 (0) | U8-29 (1) | 0 | 1 | 0 | 0 | no |", text)
         self.assertIn("| GND | U8-29 (1) | U8-29 (2) | - | 1 | - | - | no |", text)
 
+    def test_detours_skip_single_pad_net_and_load_board_reads_synthetic_pcb(self):
+        one_pad = {"nets": {"NC": cr_net([cr_pad("J1", "1", 0, 0)])}}
+        self.assertEqual(cr.detours(one_pad, 3, 2), [])
+        pcb = """(kicad_pcb
+  (version 20241229)
+  (generator "test")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+  (net 0 "")
+  (net 1 "SIG")
+  (gr_rect (start 0 0) (end 20 10) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+  (footprint "SMD" (layer "F.Cu") (at 2 2)
+    (property "Reference" "J1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG"))
+  )
+  (footprint "SMD" (layer "F.Cu") (at 12 2)
+    (property "Reference" "J2" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG"))
+  )
+  (segment (start 2 2) (end 12 2) (width 0.25) (layer "F.Cu") (net 1))
+)
+"""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "detour.kicad_pcb")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(pcb)
+            import kicad_noswig as ns
+            parsed = ns.parse_board(pcb, board_path=path)
+            direct = cr.copper_board(path, parsed)
+            rows = cr.detours(direct, 3, 2)
+            self.assertEqual(len(rows), 1)
+            self.assertAlmostEqual(rows[0]["airline_mm"], 10.0, places=3)
+            self.assertAlmostEqual(rows[0]["routed_mm"], 10.0, places=3)
+            self.assertEqual(rows[0]["vias"], 0)
+            self.assertFalse(rows[0]["flagged"])
+            with mock.patch.object(ns, "read_for_scoring",
+                                   return_value={"board": parsed, "unconnected_all": 0}):
+                loaded = cr.load_board(path)
+            self.assertEqual(loaded["kicad_unconnected"], 0)
+            self.assertEqual(cr.detours(loaded, 3, 2), rows)
+
     def test_union_find_joins_and_keeps_apart(self):
         uf = cr.UnionFind()
         uf.union("a", "b")
