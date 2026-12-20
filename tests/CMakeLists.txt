@@ -2,6 +2,10 @@ add_executable(kr_tests
   test_sexpr.cpp
   test_geometry.cpp
   test_dsn_reader.cpp
+  test_board_input.cpp
+  test_allegro_reader.cpp
+  test_altium_reader.cpp
+  test_gerber_reader.cpp
   test_kicad_pcb.cpp
   test_copperhead.cpp
   test_dru_rules.cpp
@@ -17,6 +21,7 @@ add_executable(kr_tests
   test_thermal_dc.cpp
   test_length_match.cpp
   test_board_audit.cpp
+  test_reference_transition.cpp
   test_audit_report.cpp
   test_net_bounds.cpp
   test_router.cpp
@@ -60,6 +65,7 @@ add_executable(kr_tests
   test_via_spans.cpp
   test_existing_normalize.cpp
   test_routing_plan.cpp
+  test_pin_constraints.cpp
   test_placer.cpp
   test_rnd_tree.cpp
   test_teardrops.cpp
