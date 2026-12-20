@@ -105,6 +105,23 @@ class SequentialYield(unittest.TestCase):
         with self.assertRaises(KeyError):
             replay.trace_for(phases)
 
+    def test_saved_four_pairs_replay_and_match_summary(self):
+        summary = replay.summarize_all(SWEEP)
+        self.assertEqual(summary, json.loads((SWEEP / "summary.json").read_text(encoding="utf-8")))
+        self.assertEqual(
+            [(b["tiles"], b["stop_pass"], b["disabled_passes"], b["reason"]) for b in summary["boards"]],
+            [
+                (2, 18, 40, "marginal_yield"),
+                (4, 29, 37, "marginal_yield"),
+                (8, 22, 37, "marginal_yield"),
+                (16, 40, 40, "baseline_end"),
+            ],
+        )
+        self.assertEqual(summary["totals"]["new_violations_current"], 0)
+        self.assertEqual(summary["totals"]["new_violations_disabled"], 0)
+        self.assertEqual(summary["totals"]["kicad_connections_lost"], -59)
+        self.assertEqual(summary["totals"]["total_expansions_saved"], 4_643_074_546)
+
 
 if __name__ == "__main__":
     unittest.main()

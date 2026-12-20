@@ -17,8 +17,11 @@ COMMON = ["--no-wide-batch", "--threads", "32", "--max-iterations", "40",
           "--stall-iterations", "6", "--profile-budget", "--progress", "--yield-stop-exp"]
 
 
+THRESHOLDS = (20_000_000, 25_000_000, 30_000_000, 40_000_000, 50_000_000, 60_000_000, 80_000_000, 100_000_000)
+
+
 def trace_for(phases, *, upper_bound=False):
-    """S14 dropped the coarse counter. Only its inclusive upper bound is available."""
+    """S14 omitted the coarse counter. Only its inclusive upper bound is available."""
     passes = []
     for i, p in enumerate(phases, 1):
         total = p["expansions"]
@@ -26,15 +29,17 @@ def trace_for(phases, *, upper_bound=False):
         if (p["phase"] != f"negotiate {i}" or not 0 <= coarse <= total
                 or p["conflict_nets"] < 0):
             raise ValueError(f"invalid negotiation pass {i}")
-        passes.append(dict(p, expansions=total - coarse))
+        entry = dict(p)
+        if upper_bound:
+            entry["coarse_expansions"] = 0
+        passes.append(entry)
     if not 1 <= len(passes) <= 40:
         raise ValueError("invalid pass count")
     return tp.extract_pass_trace({"phases": passes})
 
 
 def decision(trace, limit, *, wide_batch=False):
-    # A zero multiplier in a price rule would stop at the first nonzero window.
-    if wide_batch or limit == 0:
+    if wide_batch:
         rule = tp.StopRule("no_yield", "max_passes")
     else:
         rule = tp.StopRule("sequential", "window_exp_per_cleared",
@@ -104,24 +109,109 @@ def compare(pair):
     on, off = pair["current"], pair["disabled"]
     current = check_arm(on, LIMIT, 1458 * size)
     baseline = check_arm(off, 0, 1458 * size)
+    disabled_stop = decision(baseline, 0)
     predicted = decision(baseline, LIMIT)
     stop = predicted["stop_pass"]
     if current["total_passes"] != stop or on["passes"] != off["passes"][:stop]:
         raise ValueError("different negotiation prefixes")
+    win = windows(baseline)
+    stop_win = win[stop - 10] if predicted["reason"] == "marginal_yield" else None
+    peak_win = max(win, key=lambda w: w["window_effective_exp_per_cleared"]) if win else None
     later = [dict(pass_number=p["pass"], best=p["best_conflict_nets"])
              for p in baseline["passes"][stop:] if p["delta_best_conflicts"]]
+    counterfactuals = []
+    for threshold in THRESHOLDS:
+        sim = decision(baseline, threshold)
+        counterfactuals.append(dict(
+            threshold=threshold,
+            stop_pass=sim["stop_pass"],
+            reason=sim["reason"],
+            fine_negotiation_expansions_saved=sim["fine_neg_expansions_saved"],
+        ))
     return dict(tiles=size, reason=predicted["reason"], stop_pass=stop,
-                disabled_passes=baseline["total_passes"], windows=windows(baseline),
-                later_best_improvements=later,
-                fine_negotiation_expansions_saved=predicted["neg_expansions_saved"],
+                disabled_passes=baseline["total_passes"],
+                disabled_reason=disabled_stop["reason"],
+                final_disabled_best=baseline["passes"][-1]["best_conflict_nets"],
+                stop_window=stop_win, peak_window=peak_win,
+                windows=win, later_best_improvements=later,
+                fine_negotiation_expansions_saved=predicted["fine_neg_expansions_saved"],
+                negotiation_expansions_saved=predicted["neg_expansions_saved"],
                 total_expansions_saved=off["expansions"] - on["expansions"],
                 router_connections_lost=off["connections_routed"] - on["connections_routed"],
-                kicad_connections_lost=off["score"]["routed"] - on["score"]["routed"])
+                kicad_connections_lost=off["score"]["routed"] - on["score"]["routed"],
+                counterfactuals=counterfactuals)
+
+
+def summarize_all(folder=None):
+    base = Path(__file__).resolve().parent if folder is None else Path(folder)
+    rows = []
+    tot_conns = tot_cur_routed = tot_dis_routed = 0
+    tot_cur_exp = tot_dis_exp = tot_fine_saved = 0
+    for size in SIZES:
+        pair = json.loads((base / f"video-{size}x.json").read_text(encoding="utf-8"))
+        comp = compare(pair)
+        on, off = pair["current"], pair["disabled"]
+        tot_conns += on["connections"]
+        tot_cur_routed += on["score"]["routed"]
+        tot_dis_routed += off["score"]["routed"]
+        tot_cur_exp += on["expansions"]
+        tot_dis_exp += off["expansions"]
+        tot_fine_saved += comp["fine_negotiation_expansions_saved"]
+        rows.append(dict(
+            board=f"video-{size}x",
+            tiles=size,
+            connections=on["connections"],
+            stop_pass=comp["stop_pass"],
+            reason=comp["reason"],
+            disabled_passes=comp["disabled_passes"],
+            disabled_reason=comp["disabled_reason"],
+            stop_window=comp["stop_window"],
+            peak_window=comp["peak_window"],
+            final_disabled_best=comp["final_disabled_best"],
+            later_best_improvements=comp["later_best_improvements"],
+            current_routed_kicad=on["score"]["routed"],
+            disabled_routed_kicad=off["score"]["routed"],
+            kicad_connections_lost=comp["kicad_connections_lost"],
+            router_connections_lost=comp["router_connections_lost"],
+            current_total_expansions=on["expansions"],
+            disabled_total_expansions=off["expansions"],
+            fine_negotiation_expansions_saved=comp["fine_negotiation_expansions_saved"],
+            total_expansions_saved=comp["total_expansions_saved"],
+            new_violations_current=on["new_violations"],
+            new_violations_disabled=off["new_violations"],
+            counterfactuals=comp["counterfactuals"],
+        ))
+    return dict(
+        kicad="10.0.9",
+        threshold=LIMIT,
+        pool=POOL,
+        timing_claims_excluded=True,
+        recommendation="retain_40M",
+        boards=rows,
+        totals=dict(
+            connections=tot_conns,
+            current_routed_kicad=tot_cur_routed,
+            disabled_routed_kicad=tot_dis_routed,
+            kicad_connections_lost=tot_dis_routed - tot_cur_routed,
+            current_total_expansions=tot_cur_exp,
+            disabled_total_expansions=tot_dis_exp,
+            fine_negotiation_expansions_saved=tot_fine_saved,
+            total_expansions_saved=tot_dis_exp - tot_cur_exp,
+            new_violations_current=sum(r["new_violations_current"] for r in rows),
+            new_violations_disabled=sum(r["new_violations_disabled"] for r in rows),
+        ),
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pair", nargs="?", type=Path, help="omit for the S14 upper bounds")
+    parser.add_argument("--summary", action="store_true", help="replay all four saved tiled-video pairs")
     args = parser.parse_args()
-    result = compare(json.loads(args.pair.read_text(encoding="utf-8"))) if args.pair else saved_screen()
+    if args.summary:
+        result = summarize_all()
+    elif args.pair:
+        result = compare(json.loads(args.pair.read_text(encoding="utf-8")))
+    else:
+        result = saved_screen()
     print(json.dumps(result, indent=2))
