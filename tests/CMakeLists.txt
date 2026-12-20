@@ -4,6 +4,7 @@ add_executable(kr_tests
   test_dsn_reader.cpp
   test_board_input.cpp
   test_altium_reader.cpp
+  test_gerber_reader.cpp
   test_kicad_pcb.cpp
   test_copperhead.cpp
   test_dru_rules.cpp
