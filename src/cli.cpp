@@ -34,6 +34,7 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/gerber_reader.hpp"
 #include "kr/input_referee.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
@@ -80,6 +81,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
+  hyperroute --inspect-gerber PATH [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb (--preflight | --infer-currents | --part-data CACHE) [--report out.json]
@@ -354,6 +356,9 @@ Options:
                          .kicad_pcb (--input): writes versioned JSON with lengths, signed
                          skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
                          and return vias to stdout or --report (plan item 58)
+  --inspect-gerber PATH  Read a Gerber and drill folder or job/manifest file (plan item 147).
+                         Write physical islands, plated drill contacts, connected groups and
+                         attribute conflicts as JSON to stdout or --report.
   --match-lengths FILE   single-ended length matching and bus/group delay matching on a native
                          .kicad_pcb (plan item 69): writes tuned copper with locked meanders to
                          --output (optional) and structured JSON to --length-report or stdout
@@ -1876,7 +1881,7 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
+    std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
     NativeAction native;
     std::string native_path_error;
@@ -2576,6 +2581,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             inspect_diff_pair_name = args[++i];
+        } else if (a == "--inspect-gerber") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --inspect-gerber needs a Gerber folder or job/manifest path\n";
+                return kExitUsage;
+            }
+            inspect_gerber_path = args[++i];
         } else if (a == "--match-lengths") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --match-lengths needs a .kicad_pcb path\n";
@@ -2973,6 +2984,74 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
+    if (!inspect_gerber_path.empty()) {
+        if (!output.empty()) {
+            err << "error: --inspect-gerber is read-only and cannot be used with --output "
+                   "(use --report FILE or omit it for stdout)\n";
+            return kExitUsage;
+        }
+        if (!input.empty() || !pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            native.active() || audit_board_flag || place_mode != PlacementMode::Off || !reuse_file.empty() ||
+            !dc_cases_file.empty() || !cross_format_report.empty()) {
+            err << "error: --inspect-gerber cannot be combined with other board modes\n";
+            return kExitUsage;
+        }
+        fs::path gp(inspect_gerber_path);
+        if (!report.empty() && same_file(report, gp)) {
+            err << "error: --report must not be the input path\n";
+            return kExitUsage;
+        }
+        GerberReadResult gres;
+        try {
+            if (fs::is_directory(gp)) {
+                gres = read_gerber_directory(gp.string());
+            } else if (fs::is_regular_file(gp)) {
+                const fs::path parent = gp.parent_path().empty() ? fs::path(".") : gp.parent_path();
+                gres = read_gerber_directory(parent.string(), gp.filename().string());
+            } else {
+                throw std::invalid_argument("input.geometry: Gerber path not found: " + inspect_gerber_path);
+            }
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("input.geometry", inspect_gerber_path, e.what());
+        }
+        const std::string json = gerber_inspect_json(gres);
+        if (!report.empty()) {
+            std::error_code ec;
+            fs::path rep_path(report);
+            fs::path tmp;
+            std::FILE* f = nullptr;
+            for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+                tmp = rep_path;
+                tmp += ".kr-tmp-" + random_tag();
+                if (same_file(tmp, gp)) continue;
+                f = open_exclusive(tmp);
+            }
+            if (!f) {
+                err << "error: cannot create a temporary file next to '" << report << "'\n";
+                return kExitError;
+            }
+            bool ok = std::fwrite(json.data(), 1, json.size(), f) == json.size();
+            ok = (std::fclose(f) == 0) && ok;
+            if (!ok) {
+                err << "error: write failed for '" << tmp.string() << "'\n";
+                fs::remove(tmp, ec);
+                return kExitError;
+            }
+            fs::rename(tmp, rep_path, ec);
+            if (ec) {
+                err << "error: cannot move '" << tmp.string() << "' to '" << report << "': " << ec.message()
+                    << " (existing report left unchanged)\n";
+                fs::remove(tmp, ec);
+                return kExitError;
+            }
+            out << "inspected gerber " << gres.job.source_name << ": islands=" << gres.islands.size()
+                << " holes=" << gres.holes.size() << " (report written to " << report << ")\n";
+        } else {
+            out << json << "\n";
+        }
+        return kExitOk;
+    }
     if (!inspect_diff_pair_name.empty()) {
         if (input.empty()) {
             err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>\n\n" << kUsage;
