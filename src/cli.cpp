@@ -27,6 +27,7 @@
 #include "kr/bus_guidance.hpp"
 #include "kr/bus_router.hpp"
 #include "kr/checkpoint.hpp"
+#include "kr/cross_format.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
@@ -34,6 +35,7 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/gerber_reader.hpp"
+#include "kr/input_referee.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -87,12 +89,16 @@ Usage:
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
              [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--audit-json out.json] [--report-html out.html]
+  hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
+             [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--floorplan fp.json] [--place-rounds N]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --save-plan plan.json [options]
   hyperroute --input board.dsn --output board.ses [--autoroute | --plan plan.json] [--plan-report out.json]
+  hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
+             [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -148,6 +154,12 @@ Options:
                          and lossless zone/track/via write-back with --pcb-out
   --pcb-out FILE         write a lossless native .kicad_pcb (requires --pcb-in) containing all
                          generated power-plane zones plus routed tracks and vias
+  --verify-against-input FILE  Compare a native board against reference input FILE. Use with
+                         --pcb-in (read-only) or before --pcb-out write-back.
+  --eco-in FILE          Read authorized pin or equal-part swaps from ECO JSON FILE for
+                         --verify-against-input.
+  --no-verify-against-input  Skip the automatic input board check before --pcb-out write-back
+                         in --autoroute and --plan.
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
@@ -358,6 +370,12 @@ Options:
   --length-group SPEC    with --match-lengths: matching group (repeatable): auto, profiles,
                          NAME:PAT1,PAT2[;tol=Nmm|Nps][;target=Nmm|Nps][;pair=P], or @FILE.json
   --length-report FILE   with --match-lengths: write structured versioned JSON matching report
+  --cross-format-report FILE  Run headless cross-format inspection, routing, verification, and
+                         lossless SES round-trip checks on --input (write JSON to FILE or -).
+  --input-supplement FILE  With --cross-format-report: attach a declared Gerber JSON supplement
+                         or Allegro Extracta report with SHA-256 verification.
+  --truth-manifest FILE  With --cross-format-report: compare extracted canonical facts against
+                         an independent expected-truth JSON manifest.
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -1877,6 +1895,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
+    std::string verify_against_input, eco_in_file;
+    bool no_verify_against_input = false;
     std::string floorplan_file, place_report_path;
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
@@ -1913,6 +1933,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool fab_tier_set = false;
     bool policy_flag_set = false;
     std::string dc_cases_file;
+    std::string cross_format_report;
+    std::string input_supplement;
+    std::string truth_manifest;
     bool pour_layer_cost = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
@@ -1926,7 +1949,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (i + 1 < args.size() && (args[i + 1].empty() || args[i + 1].starts_with('-'))) {
                 reuse_missing_path = a;
             }
-        } else if (a != "--reuse-variant" && a != "--threads") {
+        } else if (a != "--reuse-variant" && a != "--threads" &&
+                   a != "--verify-against-input" && a != "--eco-in" && a != "--no-verify-against-input") {
             reuse_conflict = a;
         }
         if (a == "--dc-cases") {
@@ -1963,6 +1987,33 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             bounds_path = args[++i];
             list_file_inputs.emplace_back(bounds_path);
             audit_board_flag = true;
+            continue;
+        }
+        if (a == "--verify-against-input") {
+            if (!verify_against_input.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one .kicad_pcb path for --verify-against-input\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            verify_against_input = args[++i];
+            list_file_inputs.emplace_back(verify_against_input);
+            continue;
+        }
+        if (a == "--eco-in") {
+            if (!eco_in_file.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one JSON path for --eco-in\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            eco_in_file = args[++i];
+            list_file_inputs.emplace_back(eco_in_file);
+            continue;
+        }
+        if (a == "--no-verify-against-input") {
+            other_options = true;
+            no_verify_against_input = true;
             continue;
         }
         double v = 0;
@@ -2573,6 +2624,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             length_report = args[++i];
+        } else if (a == "--cross-format-report") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --cross-format-report needs a path or -\n";
+                return kExitUsage;
+            }
+            cross_format_report = args[++i];
+        } else if (a == "--input-supplement") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --input-supplement needs a path\n";
+                return kExitUsage;
+            }
+            input_supplement = args[++i];
+        } else if (a == "--truth-manifest") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --truth-manifest needs a path\n";
+                return kExitUsage;
+            }
+            truth_manifest = args[++i];
         } else if (a == "--layer-cost" || a == "--pour-layer-cost") {
             if (a == "--pour-layer-cost") {
                 pour_layer_cost = true;
@@ -2939,7 +3008,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
         if (!input.empty() || !pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
-            native.active() || audit_board_flag || place_mode != PlacementMode::Off || !reuse_file.empty()) {
+            native.active() || audit_board_flag || place_mode != PlacementMode::Off || !reuse_file.empty() ||
+            !dc_cases_file.empty() || !cross_format_report.empty()) {
             err << "error: --inspect-gerber cannot be combined with other board modes\n";
             return kExitUsage;
         }
@@ -3066,6 +3136,74 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         return kExitOk;
     }
+    if (cross_format_report.empty() && (!input_supplement.empty() || !truth_manifest.empty())) {
+        err << "error: --input-supplement and --truth-manifest require --cross-format-report\n";
+        return kExitUsage;
+    }
+    if (!cross_format_report.empty()) {
+        if (input.empty()) {
+            err << "error: --cross-format-report requires --input <board>\n";
+            return kExitUsage;
+        }
+        std::vector<fs::path> cf_protected = {fs::path(input)};
+        if (!input_supplement.empty()) cf_protected.emplace_back(input_supplement);
+        if (!truth_manifest.empty()) cf_protected.emplace_back(truth_manifest);
+        if (!output.empty()) {
+            if (lower_extension(fs::path(output)) != ".ses") {
+                err << "error: --output must end in .ses (refusing to write '" << output << "')\n";
+                return kExitUsage;
+            }
+            if (!check_no_path_alias(output, "--output", cf_protected, err)) return kExitUsage;
+        }
+        if (cross_format_report != "-") {
+            if (!check_no_path_alias(cross_format_report, "--cross-format-report", cf_protected, err))
+                return kExitUsage;
+            if (!output.empty() && same_file(fs::path(cross_format_report), fs::path(output))) {
+                err << "error: --cross-format-report must not alias --output\n";
+                return kExitUsage;
+            }
+        }
+        CrossFormatLoadOptions cf_opts;
+        cf_opts.supplement_path = input_supplement;
+        cf_opts.expected_truth_path = truth_manifest;
+        CrossFormatRunReport cf_rep;
+        try {
+            cf_rep = run_cross_format_pipeline(fs::path(input), cf_opts, opt);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("input.invalid", input, e.what());
+        }
+        const std::string cf_json = format_cross_format_report_json(cf_rep);
+        if (cross_format_report == "-") {
+            out << cf_json;
+        } else if (!write_atomic_bytes(fs::path(cross_format_report), cf_json, cf_protected, "cross-format report",
+                                       err)) {
+            return kExitError;
+        }
+        if (!output.empty()) {
+            if (!cf_rep.routed || !cf_rep.facts.ses_eligibility.allowed) {
+                err << "error: " << cf_rep.facts.ses_eligibility.refusal_code << ": "
+                    << cf_rep.facts.ses_eligibility.reason << "\n";
+                return kExitError;
+            }
+            if (!cf_rep.ses_roundtrip.passed) {
+                err << "error: SES round-trip verification failed for '" << input << "'\n";
+                return kExitDrcFailed;
+            }
+            if (!write_atomic_bytes(fs::path(output), cf_rep.ses_text, cf_protected, "session output", err)) {
+                return kExitError;
+            }
+        }
+        if (cf_rep.truth_comparison && !cf_rep.truth_comparison->passed) return kExitDrcFailed;
+        if (cf_rep.routed) {
+            if (cf_rep.verify_violations > 0 || !cf_rep.preserved_copper_ok || !cf_rep.all_nets_connected)
+                return kExitDrcFailed;
+            if (cf_rep.ses_roundtrip.attempted && !cf_rep.ses_roundtrip.passed) return kExitDrcFailed;
+            if (cf_rep.connections_routed < cf_rep.connections) return kExitPartial;
+        }
+        return kExitOk;
+    }
+
     if (match_lengths_file.empty() && (time_matching || !length_group_args.empty() || !length_report.empty())) {
         err << "error: --time-matching, --length-group, and --length-report require --match-lengths <file.kicad_pcb>\n";
         return kExitUsage;
@@ -3201,6 +3339,137 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return false;
     };
 
+    // Item 186: validate --verify-against-input, --eco-in, and --no-verify-against-input.
+    if (no_verify_against_input && (!verify_against_input.empty() || !eco_in_file.empty())) {
+        err << "error: --no-verify-against-input cannot be combined with --verify-against-input or --eco-in\n";
+        return kExitUsage;
+    }
+    if (!verify_against_input.empty() && lower_extension(fs::path(verify_against_input)) != ".kicad_pcb") {
+        err << "error: --verify-against-input requires a .kicad_pcb file\n";
+        return kExitUsage;
+    }
+    auto load_referee_options = [&](InputRefereeOptions& ref_opt, int& out_rc) -> bool {
+        ref_opt = InputRefereeOptions{};
+        if (eco_in_file.empty()) return true;
+        std::string eco_text;
+        try {
+            eco_text = read_file(eco_in_file);
+        } catch (const std::exception& e) {
+            err << "error: --eco-in '" << eco_in_file << "': " << e.what() << "\n";
+            out_rc = fail("input.read", eco_in_file, e.what());
+            return false;
+        }
+        try {
+            ref_opt.eco = parse_eco_swap_json(eco_text);
+        } catch (const std::exception& e) {
+            err << "error: --eco-in '" << eco_in_file << "': " << e.what() << "\n";
+            out_rc = kExitUsage;
+            return false;
+        }
+        return true;
+    };
+    auto check_writeback_referee = [&](const std::string& ref_path, std::string_view cand_bytes,
+                                       int& out_rc, bool allow_extra_zones = false) -> bool {
+        InputRefereeOptions ref_opt;
+        if (!load_referee_options(ref_opt, out_rc)) return false;
+        ref_opt.zone_options.allow_extra_zones = allow_extra_zones;
+        std::string ref_bytes;
+        try {
+            ref_bytes = read_file(ref_path);
+        } catch (const std::exception& e) {
+            err << "error: reference board '" << ref_path << "': " << e.what() << "\n";
+            out_rc = fail("input.read", ref_path, e.what());
+            return false;
+        }
+        InputRefereeReport rep;
+        try {
+            rep = verify_board_text_against_input_text(ref_bytes, cand_bytes, ref_opt);
+        } catch (const std::exception& e) {
+            err << "error: input board referee failed: " << e.what() << "\n";
+            out_rc = fail("input.invalid", ref_path, e.what());
+            return false;
+        }
+        if (!rep.passed) {
+            for (const auto& v : rep.violations) {
+                err << v.code << ": " << v.object << ": " << v.detail << "\n";
+            }
+            err << "error: input board referee refused write-back to '" << pcb_out << "' ("
+                << rep.violations.size() << " violation(s))\n";
+            out_rc = fail("verify.input", pcb_out, "Candidate board failed input integrity check.");
+            return false;
+        }
+        return true;
+    };
+
+    const bool pre_audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
+                                     !report_html_path.empty() || add_teardrops || repair_hygiene;
+    const bool pre_place_active = reuse || place_mode != PlacementMode::Off || !floorplan_file.empty();
+    if (!verify_against_input.empty() && input.empty() && output.empty() && pcb_out.empty() &&
+        !pre_audit_or_mutate && !pre_place_active && save_plan_file.empty()) {
+        if (pcb_in.empty() || lower_extension(fs::path(pcb_in)) != ".kicad_pcb") {
+            err << "error: standalone --verify-against-input requires --pcb-in <board.kicad_pcb>\n";
+            return kExitUsage;
+        }
+        if (!plan_file.empty() || autoroute) {
+            err << "error: standalone --verify-against-input cannot be combined with --autoroute or --plan\n";
+            return kExitUsage;
+        }
+        std::vector<fs::path> ref_protected = {
+            fs::path(pcb_in),
+            fs::path(pcb_in).replace_extension(".kicad_pro"),
+            fs::path(pcb_in).replace_extension(".kicad_dru"),
+            fs::path(verify_against_input),
+            fs::path(verify_against_input).replace_extension(".kicad_pro"),
+            fs::path(verify_against_input).replace_extension(".kicad_dru"),
+        };
+        if (!eco_in_file.empty()) ref_protected.emplace_back(eco_in_file);
+        if (!report.empty()) {
+#ifdef _WIN32
+            if (report.ends_with('.') || report.ends_with(' ')) {
+                err << "error: --report must not end with a period or space on Windows\n";
+                return kExitUsage;
+            }
+#endif
+            if (!check_no_path_alias(report, "--report", ref_protected, err)) return kExitUsage;
+        }
+        InputRefereeOptions ref_opt;
+        int opt_rc = kExitOk;
+        if (!load_referee_options(ref_opt, opt_rc)) return opt_rc;
+        std::string ref_bytes, cand_bytes;
+        try {
+            ref_bytes = read_file(verify_against_input);
+        } catch (const std::exception& e) {
+            err << "error: --verify-against-input '" << verify_against_input << "': " << e.what() << "\n";
+            return fail("input.read", verify_against_input, e.what());
+        }
+        try {
+            cand_bytes = read_primary(pcb_in);
+        } catch (const std::exception& e) {
+            err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
+            return fail("input.read", pcb_in, e.what());
+        }
+        InputRefereeReport rep;
+        try {
+            rep = verify_board_text_against_input_text(ref_bytes, cand_bytes, ref_opt);
+        } catch (const std::exception& e) {
+            err << "error: input board referee failed: " << e.what() << "\n";
+            return fail("input.invalid", pcb_in, e.what());
+        }
+        const std::string json_bytes = rep.to_json();
+        if (report.empty()) {
+            out << json_bytes;
+        } else if (!write_atomic_bytes(report, json_bytes, ref_protected, "report", err)) {
+            return kExitError;
+        }
+        if (!rep.passed) {
+            for (const auto& v : rep.violations) {
+                err << v.code << ": " << v.object << ": " << v.detail << "\n";
+            }
+            return kExitDrcFailed;
+        }
+        return kExitOk;
+    }
+
     // Item 49: closed-loop place-route-solve-verify mode (--place, --floorplan, --place-rounds, --place-report).
     if (!reuse && !floorplan_file.empty()) {
         if (place_set && place_mode == PlacementMode::Off) {
@@ -3326,6 +3595,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "\n";
                 return kExitError;
             }
+            if (!pcb_out.empty() && !verify_against_input.empty()) {
+                int ref_rc = kExitOk;
+                if (!check_writeback_referee(verify_against_input, result.pcb_text, ref_rc)) return ref_rc;
+            }
             if (!pcb_out.empty() && !write_atomic_bytes(pcb_out, result.pcb_text, protected_inputs, "output", err)) {
                 return kExitError;
             }
@@ -3358,6 +3631,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
 
         if (!pcb_out.empty()) {
+            if (!verify_against_input.empty()) {
+                int ref_rc = kExitOk;
+                if (!check_writeback_referee(verify_against_input, lres.final_pcb_text, ref_rc)) return ref_rc;
+            }
             if (!write_output(pcb_out, lres.final_pcb_text, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
@@ -3682,6 +3959,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (const auto& lf : list_file_inputs) protected_inputs.push_back(lf);
         if (!pcb_out.empty()) {
             const std::string& out_bytes = ures.pcb_modified ? ures.updated_pcb_text : pcb_doc.serialize();
+            if (!verify_against_input.empty()) {
+                int ref_rc = kExitOk;
+                if (!check_writeback_referee(verify_against_input, out_bytes, ref_rc)) return ref_rc;
+            }
             if (!write_output(pcb_out, out_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
@@ -3704,6 +3985,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
     if (!plan_report_path.empty() && !autoroute && plan_file.empty()) {
         err << "error: --plan-report requires --autoroute or --plan <file.json>\n";
+        return kExitUsage;
+    }
+    if (!verify_against_input.empty() && pcb_out.empty()) {
+        err << "error: --verify-against-input requires --pcb-in (standalone) or --pcb-out (write-back)\n";
+        return kExitUsage;
+    }
+    if (!eco_in_file.empty() && verify_against_input.empty() &&
+        !((autoroute || !plan_file.empty()) && !pcb_out.empty() && !no_verify_against_input)) {
+        err << "error: --eco-in requires --verify-against-input or automatic verification on --pcb-out\n";
         return kExitUsage;
     }
     if (!guide_layers.empty() && pcb_in.empty()) {
@@ -4678,6 +4968,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
         if (!pcb_out.empty()) {
+            const bool auto_verify_input = use_plan_runner && !no_verify_against_input;
+            if (!verify_against_input.empty() || auto_verify_input) {
+                const std::string& ref_path = !verify_against_input.empty() ? verify_against_input : pcb_in;
+                const bool allow_added_pours = verify_against_input.empty() && auto_verify_input;
+                int ref_rc = kExitOk;
+                if (!check_writeback_referee(ref_path, pcb_bytes, ref_rc, allow_added_pours)) return ref_rc;
+            }
             if (!write_output(pcb_out, pcb_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }

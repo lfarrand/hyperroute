@@ -25,8 +25,10 @@
 #include "kr/board.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
+#include "kr/finding_witness.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
 
@@ -532,6 +534,10 @@ constexpr double kDefaultMinInsideRadiusUm = 250.0;
 struct InsideCornerFinding {
     Vec2 position_um{};
     double radius_um = 0.0;
+    std::string layer = "Edge.Cuts";
+    std::string source_kind = "outline_corner";
+    std::string reference{};
+    std::string object_id{};
 };
 
 struct InsideCornerReport {
@@ -558,6 +564,7 @@ struct BoardAuditOptions {
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
     NetBoundsMap net_bounds{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
+    FindingWitnessOptions witness_options{};
     FabCapabilityProfile fab_profile{};
 };
 
@@ -571,12 +578,22 @@ struct BoardAuditReport {
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
     InsideCornerReport inside_corners;
+    FindingWitnessBundle finding_witnesses;
+    BoardZoneSignature zone_signature;
     FabProfileAuditReport fab_profile;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
                              const KiCadDesignRules* rules = nullptr,
                              const BoardAuditOptions& options = {});
+
+// Compare zone-family semantic signatures across native write-back or format conversion
+// (plan item 198). The two-argument overload checks post-refill filled copper and pad contacts.
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb);
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb,
+                                                  const ZoneComparisonOptions& options);
 
 // Deterministic, versioned JSON serialization (schema_version = 1).
 std::string format_board_audit_json(const BoardAuditReport& report);

@@ -8,12 +8,13 @@ KiCad CLI checks the result. KiCad 10 can also supply its editor API through the
 Sub-commands
   prepare BOARD OUTDIR        strip tracks/vias/zones, save <name>.kicad_pcb + export <name>.dsn
   import  BOARD SES OUT       import a Specctra session into BOARD and save as OUT
-  drc     BOARD [REPORT]      run kicad-cli DRC, print a JSON summary
+  drc     BOARD [REPORT] [--schematic-parity]
+                              run kicad-cli DRC, print a JSON summary
   rescore RESULTS.json        recompute the scores of saved `run`/bench results from their boards
   off-board BOARD             list the pads that are on a net and not wholly inside the board outline,
                               and the connections KiCad counts with and without them (plan item 36)
   pads    BOARD               dump pad centres (nm, DSN axis convention) as JSON - ground truth for tests
-  run     BOARD OUTDIR ROUTER [--keep-pours] [--route-timeout S] [router args...]
+  run     BOARD OUTDIR ROUTER [--keep-pours] [--schematic-parity] [--route-timeout S] [router args...]
                               prepare -> route -> import -> DRC, prints one JSON summary line.
                               --keep-pours keeps copper pours, leaves their nets to them
                               (--skip-net) and refills zones before DRC. --route-timeout stops
@@ -1427,10 +1428,45 @@ def open_not_reported(open_by_kicad, report, left_alone=()):
     return sorted(n for n in open_by_kicad if n not in told)
 
 
-def drc(board_path, report=None, refill=False, all_track_errors=False):
+def drc(board_path, report=None, refill=False, all_track_errors=False,
+        schematic_parity=False, max_schematic_version=None):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
-    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--output", report]
+    sch_schema = None
+    run_parity_flag = False
+    if schematic_parity:
+        noswig = _noswig()
+        max_ver = (noswig.KICAD10_MAX_SCHEMATIC_VERSION
+                   if max_schematic_version is None else max_schematic_version)
+        sch_schema = noswig.inspect_schematic_schema(board_path, max_schema_version=max_ver)
+        if sch_schema["refusal_code"] == noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE:
+            return {
+                "violations": 0,
+                "violation_types": {},
+                "signatures": [],
+                "unconnected": 0,
+                "unconnected_nets": {},
+                "report": report,
+                "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
+                "schematic_parity": {
+                    "checked": False,
+                    "status": "refused",
+                    "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
+                    "passed": False,
+                    "parity_violations": 0,
+                    "net_conflict_count": 0,
+                    "parity_types": {},
+                    "violations": [],
+                    "detail": sch_schema["detail"],
+                    "schema": sch_schema,
+                },
+            }
+        run_parity_flag = bool(sch_schema["present"])
+
+    severity_flag = "--severity-all" if run_parity_flag else "--severity-error"
+    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", severity_flag, "--output", report]
+    if run_parity_flag:
+        cmd.append("--schematic-parity")
     if all_track_errors:
         # Moved-part incremental checks pass all_track_errors=True so a pre-existing track
         # shorting two pads reports both deterministically before and after SES import.
@@ -1444,17 +1480,67 @@ def drc(board_path, report=None, refill=False, all_track_errors=False):
         raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
     with open(report) as f:
         data = json.load(f)
+    raw_violations = data.get("violations", [])
+    if run_parity_flag:
+        error_violations = [v for v in raw_violations if str(v.get("severity", "error")).lower() == "error"]
+    else:
+        error_violations = raw_violations
     by_type = {}
-    for v in data.get("violations", []):
+    for v in error_violations:
         by_type[v["type"]] = by_type.get(v["type"], 0) + 1
-    return {
-        "violations": len(data.get("violations", [])),
+    out = {
+        "violations": len(error_violations),
         "violation_types": by_type,
-        "signatures": [violation_signature(v) for v in data.get("violations", [])],
+        "signatures": [violation_signature(v) for v in error_violations],
         "unconnected": len(data.get("unconnected_items", [])),
         "unconnected_nets": open_nets(data.get("unconnected_items", [])),
         "report": report,
     }
+    if schematic_parity:
+        noswig = _noswig()
+        if not sch_schema["present"]:
+            out["schematic_parity"] = {
+                "checked": False,
+                "status": "no_schematic",
+                "refusal_code": None,
+                "passed": True,
+                "parity_violations": 0,
+                "net_conflict_count": 0,
+                "parity_types": {},
+                "violations": [],
+                "detail": "",
+                "schema": sch_schema,
+            }
+        elif "Failed to fetch schematic netlist" in (proc.stderr or ""):
+            out["refusal_code"] = noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE
+            out["schematic_parity"] = {
+                "checked": False,
+                "status": "refused",
+                "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
+                "passed": False,
+                "parity_violations": 0,
+                "net_conflict_count": 0,
+                "parity_types": {},
+                "violations": [],
+                "detail": "kicad-cli failed to fetch schematic netlist for parity tests",
+                "schema": sch_schema,
+            }
+        else:
+            sp = noswig.summarize_schematic_parity(data)
+            sp_passed = sp["parity_violations"] == 0
+            out["schematic_parity"] = {
+                "checked": True,
+                "status": "passed" if sp_passed else "failed",
+                "refusal_code": None,
+                "passed": sp_passed,
+                "parity_violations": sp["parity_violations"],
+                "net_conflict_count": sp["net_conflict_count"],
+                "parity_types": sp["parity_types"],
+                "violations": sp["violations"],
+                "detail": "",
+                "schema": sch_schema,
+            }
+    return out
 
 
 def pads(board_path):
@@ -2017,7 +2103,8 @@ def evaluate_fab_rules(row, tier, rules_match):
     return result
 
 
-def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *, refill=None):
+def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *,
+        refill=None, schematic_parity=False):
     # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
     # beyond routing. "export" loads the board, strips it and writes the DSN; "import" reads
     # the session into the board and saves it; "drc" checks the routed board. The baseline
@@ -2082,7 +2169,13 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         import_ses(stripped, ses, routed)
     stages["import"] = round(time.perf_counter() - t_stage, 3)
     t_stage = time.perf_counter()
-    result["drc"] = drc(routed, refill=refill_routed)
+    if schematic_parity:
+        _noswig().copy_companion_schematics(board_path, routed)
+        result["drc"] = drc(routed, refill=refill_routed, schematic_parity=True)
+        if "schematic_parity" in result["drc"]:
+            result["schematic_parity"] = result["drc"]["schematic_parity"]
+    else:
+        result["drc"] = drc(routed, refill=refill_routed)
     stages["drc"] = round(time.perf_counter() - t_stage, 3)
     t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
@@ -2174,9 +2267,12 @@ def split_run_options(extra):
 def main(argv):
     args = [argv[0]]
     no_swig = False
+    schematic_parity = False
     for tok in argv[1:]:
         if tok == "--no-swig":
             no_swig = True
+        elif tok == "--schematic-parity":
+            schematic_parity = True
         else:
             args.append(tok)
     if no_swig:
@@ -2192,7 +2288,11 @@ def main(argv):
     elif cmd == "import" and len(argv) == 5:
         print(import_ses(argv[2], argv[3], argv[4]))
     elif cmd == "drc" and len(argv) in (3, 4):
-        print(json.dumps(drc(argv[2], argv[3] if len(argv) == 4 else None)))
+        report_arg = argv[3] if len(argv) == 4 else None
+        res = drc(argv[2], report_arg, schematic_parity=True) if schematic_parity else drc(argv[2], report_arg)
+        print(json.dumps(res))
+        if schematic_parity and not res.get("schematic_parity", {}).get("passed", True):
+            return 1
     elif cmd == "rescore" and len(argv) == 3:
         with open(argv[2], encoding="utf-8") as f:
             data = json.load(f)
@@ -2208,8 +2308,14 @@ def main(argv):
         print(json.dumps(pads(argv[2])))
     elif cmd == "run" and len(argv) >= 5:
         keep, timeout, extra = split_run_options(argv[5:])
-        row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)
+        if schematic_parity:
+            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout,
+                      schematic_parity=True)
+        else:
+            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)
         print(json.dumps(row))
+        if schematic_parity and not row.get("schematic_parity", {}).get("passed", True):
+            return 1
         return row.get("fab_check", {}).get("exit_code", 0)
     else:
         print(__doc__)
