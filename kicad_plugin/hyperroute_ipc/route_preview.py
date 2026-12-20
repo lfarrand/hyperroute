@@ -676,6 +676,14 @@ def _items_bounds_mm(copper_items, pads, drc_findings):
     }
 
 
+def _route_refusal(report):
+    """Legacy route reports have no status. An explicit refusal rules out any saved output."""
+    if isinstance(report, dict) and report.get("ok") is False:
+        return "route refused (%s, %s)" % (report.get("code") or "unknown error",
+                                           report.get("object") or "unknown object")
+    return None
+
+
 def build_route_preview(
     board_name,
     action,
@@ -802,6 +810,9 @@ def build_route_preview(
 
     # Verification gate checks.
     ver_errors = [str(e) for e in (verification_errors or ()) if e]
+    refusal = _route_refusal(route_report)
+    if refusal:
+        ver_errors.append(refusal)
     after_rec = after_score.get("reconciliation") or {}
     before_rec = before_score.get("reconciliation") or {}
     pad_id_issues = []
@@ -1147,6 +1158,15 @@ class RoutePreviewController:
         self.original_path = original_path
         self.workdir = workdir
         self.report = report
+        # A worker can send its status separately from the comparison copies.
+        # Retire this request now, before another completion can use its saved copper.
+        refusal = _route_refusal(report) or _route_refusal(preview.get("route_report"))
+        if refusal:
+            cancel_preview(live, self.initial_state)
+            verification = preview["verification"]
+            if refusal not in verification["errors"]:
+                verification = dict(verification, ok=False, errors=[*verification["errors"], refusal])
+                self.preview = dict(preview, verification=verification, can_apply_static=False)
         self.recheck_editor_rules = bool(recheck_editor_rules)
 
         self.status = "open"  # Also "applied", "discarded" or "rollback uncertain".

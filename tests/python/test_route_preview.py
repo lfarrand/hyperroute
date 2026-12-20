@@ -202,7 +202,7 @@ class StatefulMockLive:
 
 class EqualTotalPadGroupSelectionTest(unittest.TestCase):
     @staticmethod
-    def _equal_total_preview(reverse=False, revision="rev-eq", errors=()):
+    def _equal_total_preview(reverse=False, revision="rev-eq", errors=(), route_report=None):
         pads = [
             make_pad("u-close-1", "R1", "1", 10.0, 10.0, "NET_CLOSE", ("F.Cu",)),
             make_pad("u-close-2", "R2", "1", 25.0, 10.0, "NET_CLOSE", ("F.Cu",)),
@@ -243,7 +243,7 @@ class EqualTotalPadGroupSelectionTest(unittest.TestCase):
             before_drc={"violations": [], "unconnected_items": []},
             after_drc={"violations": [], "unconnected_items": []},
             reviewed_changes=changes,
-            board_revision=revision, verification_errors=errors,
+            board_revision=revision, verification_errors=errors, route_report=route_report,
         )
         return preview, changes
 
@@ -529,6 +529,51 @@ class PreviewReplayTest(unittest.TestCase):
                     self.assertIsNotNone(result["rollback_error"])
                     self.assertFalse(ctrl.apply()["applied"])
                     apply.assert_called_once()
+
+    def test_refused_replacement_retires_even_a_delayed_success(self):
+        # A failed worker can leave the previous session and comparison copies in place.
+        # Rebuilding the same copper with the new revision must not approve it.
+        for embedded, code, obj in ((False, "input.read", "a.dsn"), (True, "preflight.rules", "wire_via")):
+            with self.subTest(embedded=embedded):
+                live = StatefulMockLive(copper=[make_track("NET_OPEN", "F.Cu", 10, 25, 25, 25)])
+                before = live.fingerprint()
+                refusal = {"ok": False, "code": code, "object": obj, "completed_outputs": []}
+
+                def start():
+                    return rp.begin_preview(live, inputs=lambda: rp.preview_inputs(settings={}))
+
+                def finish(state, report=None):
+                    preview, changes = EqualTotalPadGroupSelectionTest._equal_total_preview(
+                        revision=state["board_revision"], route_report=report if embedded else None)
+                    if embedded and report is refusal:
+                        self.assertFalse(preview["can_apply_static"])
+                    return rp.RoutePreviewController(
+                        preview, live=live, action="route_unrouted", initial_state=state,
+                        reviewed_changes=changes, report=None if embedded else report)
+
+                first = start()
+                approved = finish(first, {"ok": True})
+                self.assertTrue(approved.check_apply_readiness()["can_apply"])
+                second = start()
+                rp.cancel_preview(live, first)
+                self.assertFalse(approved.apply()["applied"])
+                delayed = finish(second)
+                self.assertTrue(delayed.check_apply_readiness()["can_apply"])
+                rejected = finish(second, refusal)
+                # The refusal must retire the request before any UI readiness check.
+                with mock.patch.object(live, "plan", wraps=live.plan) as plan:
+                    self.assertFalse(delayed.apply()["applied"])
+                    self.assertFalse(rejected.check_apply_readiness(recheck_live=False)["can_apply"])
+                    result = rejected.apply()
+                    self.assertFalse(result["applied"])
+                    self.assertIn(code, result["message"])
+                    self.assertIn(obj, result["message"])
+                    plan.assert_not_called()
+                third = start()
+                self.assertFalse(finish(second, refusal).apply()["applied"])
+                self.assertTrue(finish(third).check_apply_readiness()["can_apply"])
+                self.assertEqual(live.fingerprint(), before)
+                self.assertEqual((live.commits, live.undo_stack, live.saved_disk_writes), ([], [], 0))
 
     def test_missing_second_output_cannot_reuse_previous_artifacts(self):
         with tempfile.TemporaryDirectory() as work:
