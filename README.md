@@ -233,6 +233,9 @@ tuning, length matching or teardrops, add `--pcb-in board.kicad_pcb --pcb-out ro
 Use the same board without tracks or vias for both inputs. See the saved plan
 instructions in docs/USER_GUIDE.md for stage order and limits.
 Review skipped stages, rollbacks and the final verdict in `stages.json`.
+For a chain, star or tee, add `pin_constraints` to the pipeline plan.
+Check `pin_audits` in the plan report for stub lengths, estimated delays and violations.
+See the pin order example in docs/USER_GUIDE.md.
 An internal clean verdict can still show `original_kicad_drc` as `unchecked`.
 
 | Goal | What to try and what to check |

@@ -476,6 +476,47 @@ is false. A rollback makes the result incomplete. Set `fail_fast` to true to ski
 the remaining stages after a rollback. Inspect the stage notes, errors and kept
 metrics in the report. Check the imported copper before use.
 
+## Pin order and delay
+
+Use `--plan` with a version 1 pipeline plan. Use `--plan-report` to save the results.
+This example connects four loads in sequence. The delay limit applies only to the path from U2 to U4.
+
+```json
+{
+  "schema_version": 1,
+  "pin_constraints": [{
+    "net": "CLK",
+    "topology": "chain",
+    "order": ["U1-1", "U2-1", "U3-1", "U4-1", "U5-1"],
+    "max_stub_mm": 0.5,
+    "delays": [{"from": "U2-1", "to": "U4-1", "min_ps": 30, "max_ps": 60}]
+  }],
+  "stages": [{"stage": "route", "id": "route"}]
+}
+```
+
+Select a single `net` or a single `class` by its exact name. Each net can have only one constraint.
+Use the DSN pin name (`REF-PIN`). For a bus, a reference alone can identify one pin on each net.
+The reference must select exactly one pin per net. Use the same names in the order and the delay windows.
+
+- For `chain`, start with the source and include each load once. The router targets the preceding pin.
+  Each intermediate load must join the path to the last load after the previous tap.
+  The stub runs from the tap to the load.
+- For `star`, replace `order` with `"hub": "U1-1"`. Each load must have a separate arm to the hub.
+  The stub limit applies to each complete arm.
+- For `tee`, give the source and two loads in `order`. The router connects the first load to the source.
+  The second load must join that track between pins. Measure each stub from the junction to the load.
+
+The stub limit and the delay windows are optional. Both limits of a window are inclusive.
+The router checks these limits after the last stage. It does not tune the delay.
+A violation, a missing path or a loop prevents a clean verdict. Read `pin_audits` in the plan report.
+
+The audit uses track centrelines and via spans, including retained copper. It treats each pad as one node.
+A plane or a connection through track edges alone cannot establish a path in this model.
+The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 1.6 mm board
+with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
+The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.
