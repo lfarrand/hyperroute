@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "kr/kicad_pcb.hpp"
+#include "kr/zone_signature.hpp"
 
 namespace kr {
 
@@ -91,6 +92,8 @@ struct InputRefereeOptions {
     std::vector<std::string> fixed_refs;
     std::vector<std::string> top_only_refs;
     std::optional<EcoSwapAllowList> eco;
+    bool check_zones = true;
+    ZoneComparisonOptions zone_options;
 };
 
 struct RefereeViolation {
@@ -112,8 +115,10 @@ struct InputRefereeReport {
     bool passed = true;
     std::size_t components_checked = 0;
     std::size_t copper_pads_checked = 0;
+    std::size_t zones_checked = 0;
     std::size_t eco_swaps_applied = 0;
     std::vector<RefereeViolation> violations;
+    std::vector<ZoneSemanticDrift> zone_drifts;
     std::vector<ComponentFitSummary> component_fits;
 
     bool has_code(std::string_view code) const;

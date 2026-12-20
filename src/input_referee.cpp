@@ -977,6 +977,7 @@ std::string InputRefereeReport::to_json() const {
     os << "  \"passed\": " << (passed ? "true" : "false") << ",\n";
     os << "  \"components_checked\": " << components_checked << ",\n";
     os << "  \"copper_pads_checked\": " << copper_pads_checked << ",\n";
+    os << "  \"zones_checked\": " << zones_checked << ",\n";
     os << "  \"eco_swaps_applied\": " << eco_swaps_applied << ",\n";
     os << "  \"violation_count\": " << violations.size() << ",\n";
     os << "  \"violations\": [";
@@ -990,6 +991,19 @@ std::string InputRefereeReport::to_json() const {
            << "}" << (i + 1 < violations.size() ? "," : "") << "\n";
     }
     os << (violations.empty() ? "],\n" : "  ],\n");
+    os << "  \"zone_drifts\": [";
+    if (!zone_drifts.empty()) os << "\n";
+    for (std::size_t i = 0; i < zone_drifts.size(); ++i) {
+        const auto& zd = zone_drifts[i];
+        os << "    {"
+           << "\"code\": " << escape_json(zd.code)
+           << ", \"kind\": " << escape_json(zone_drift_kind_name(zd.kind))
+           << ", \"net\": " << escape_json(zd.net_name)
+           << ", \"zone\": " << escape_json(zd.zone_label)
+           << ", \"detail\": " << escape_json(zd.detail)
+           << "}" << (i + 1 < zone_drifts.size() ? "," : "") << "\n";
+    }
+    os << (zone_drifts.empty() ? "],\n" : "  ],\n");
     os << "  \"component_fits\": [";
     if (!component_fits.empty()) os << "\n";
     for (std::size_t i = 0; i < component_fits.size(); ++i) {
@@ -1634,6 +1648,17 @@ InputRefereeReport verify_board_against_input(const KiCadPcb& reference_input,
                               "Candidate net '" + net + "' pad group " + format_pad_list(pads) +
                                   " does not match any expected input net.");
             }
+        }
+    }
+
+    // 7. Multilayer zone-family semantic signature comparison (plan item 198).
+    if (options.check_zones) {
+        const ZoneComparisonReport zcmp =
+            compare_pcb_zones(reference_input, candidate_output, options.zone_options);
+        report.zones_checked = zcmp.zones_checked;
+        report.zone_drifts = zcmp.drifts;
+        for (const auto& zd : zcmp.drifts) {
+            add_violation(kRefCodeZoneSemanticDrift, zd.zone_label, zd.detail);
         }
     }
 
