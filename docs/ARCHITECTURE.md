@@ -15,6 +15,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 |---|---|
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
 | `board_input.cpp`, `board_input.hpp`, `input_facts.hpp` | Item 164. The source, units, scope and state of each fact that a board reader supplies. |
+| `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, attribute conflict detection, and Item 164 eligibility checks. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost`. |
@@ -194,6 +195,35 @@ expanded size and compare it with the actual size. Check the reference graph
 before expansion. The limits are 256 MiB of input, 65,536 members and four
 million primitives. A reader must also bound the object copies it makes.
 Reject invalid coordinates and truncated containers before returning a model.
+
+## Gerber and drill reader (item 167)
+
+`include/kr/gerber_reader.hpp` and `src/gerber_reader.cpp` read RS-274X copper and
+profile layers (with Gerber X2/X3 `%TF`, `%TA`, `%TO`, `%TD` attributes), Ucamco `.gbrjob`
+or versioned explicit manifest files (`manifest_version: 1`), and XNC / Excellon drill
+files without KiCad.
+
+- **Units and primitives.** The reader resolves `%MOMM`/`%MOIN`, `%FSLA`/`%FSTA`,
+  standard apertures (`C`, `R`, `O`, `P` with optional holes), aperture macros (`%AM`
+  expressions and exposure `1`/`0` primitives), flashes (`D03`), linear and circular
+  draws/arcs (`G01`/`G02`/`G03`, `G74`/`G75`), regions (`G36`..`G37`), step-and-repeat
+  (`%SR`), and ordered aperture transforms (`%LS`, `%LM`, `%LR`, `%LP`). Excellon drills
+  support `METRIC`/`INCH`, `LZ`/`TZ`, explicit decimal coordinates, `FILE_FORMAT`,
+  `G85` and `M15`/`G01`/`M16` routed slots, PTH/NPTH plating, and blind/buried copper spans.
+- **Surviving copper and connectivity.** For each copper layer, a 2D planar arrangement
+  evaluates ordered dark-minus-clear operations to extract exact surviving copper islands
+  (outer boundary and clear interior holes). Before joining copper across layers through
+  plated drills or slots, the reader verifies file registration (`SameCoordinates`,
+  declared origins, profile bounds, and copper contact on spanned layers). Unplated holes
+  never join layers. Partial-span drills join only their spanned copper layers.
+- **Safety and eligibility.** Plotted copper is always treated as fixed copper. The reader
+  never infers a board outline from a copper bounding box, never resolves contradictory
+  X2/X3 net labels by majority vote, and never accepts missing required drill files.
+  Artwork-only packages stay readable for `InputOperation::Inspect` (reporting islands,
+  holes, connected groups, and attribute conflicts), while `Connectivity` and `Route` are
+  refused with Item 164 codes. A complete supplemented package (`GerberDesignSupplement`)
+  with independent design nets, terminals, outline, keepouts, and routing rules reconciles
+  under Item 164 and routes through `GridRouter` with plotted copper untouched.
 
 ## DSN interpretation (observed from KiCad 10 exports)
 

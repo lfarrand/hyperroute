@@ -1185,7 +1185,7 @@ item's work can be done on a cloud machine.
 | 164 | A common board input contract and routing eligibility checks | CI | board, input model, rules, verifier, CLI | 56, 65, 66, 67 | done 2026-12-20 |
 | 165 | Read native Altium Designer boards and project variants | CI | Altium reader, import fixtures | 164 | open |
 | 166 | Read native Cadence Allegro boards | CI | Allegro reader, import fixtures | 164 | open |
-| 167 | Read Gerber artwork, job files and drill data | CI | Gerber and drill readers, import fixtures | 164 | open |
+| 167 | Read Gerber artwork, job files and drill data | CI | Gerber and drill readers, import fixtures | 164 | done 2026-12-20 |
 | 168 | Cross-format routing and verification without an installed editor | CI, PC | CLI, verifier, cross-format fixtures, CI | 163, 165, 166, 167 | open |
 | 169 | Rated heatsinks and explicit chassis contacts | CI, PC | thermal_dc, thermal_placement, tests | 152, 153 | open |
 | 170 | Locate each fabrication finding on the board | CI, PC | board_audit, audit_report, HTML, tests | 71, 158, 159 | open |
@@ -1252,9 +1252,9 @@ than a wave has items, take them in the order the wave lists them.
    151 follows 150, 154 follows 153, and 155 follows 152 and 153; the other nine
    have no open dependency and may be taken at any time).
 9. **Wave 9 (Phase W and the fabrication check from Phase U).**
-   **163**, **165**, **166**, **167**, **147**, **168**, **169**, **170** and **171**.
-   Item 164 is done. Start 163, 165, 166, 167 or 171 independently.
-   Item 147 needs 107 and 167. Item 168 needs 163 and all three readers. Item 169 follows 152 and
+   **163**, **165**, **166**, **147**, **168**, **169**, **170** and **171**.
+   Items 164 and 167 are done. Start 163, 165, 166 or 171 independently.
+   Item 147 needs 107. Item 168 needs 163 and the remaining readers. Item 169 follows 152 and
    153. Item 170 follows 158 and 159. Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
     **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**.
@@ -1372,7 +1372,6 @@ flowchart LR
     i163["163 Footprint operating power"]
     i165["165 Altium PcbDoc and variants"]
     i166["166 Cadence Allegro BRD"]
-    i167["167 Gerber and drill data"]
     i168["168 Cross-format routing without an editor"]
     i169["169 Heatsinks and chassis contacts"]
     i170["170 Fabrication finding locations"]
@@ -1418,7 +1417,6 @@ flowchart LR
   i20 --> i137
   i138 --> i139
   i107 --> i147
-  i167 --> i147
   i148 --> i149
   i150 --> i151
   i153 --> i154
@@ -1428,7 +1426,6 @@ flowchart LR
   i163 --> i168
   i165 --> i168
   i166 --> i168
-  i167 --> i168
   i152 --> i169
   i153 --> i169
   i158 --> i170
@@ -1443,7 +1440,7 @@ flowchart LR
   i174 --> i182
 ```
 
-**20 December 2026.** The graph shows 93 unfinished items and 47 dependencies.
+**20 December 2026.** The graph shows 91 unfinished items and 45 dependencies.
 Labels identify work in progress and the one blocked item. Unmarked items are open.
 Items 41, 94 and 96 now show the remaining work after their partial results.
 
@@ -1552,7 +1549,7 @@ item 27.
 | workflow parity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **117**, **118**, **119**, **120**, **121**, **122**, **123**, **124**, **125**, **126** | Power-pour intrusion, named DC load maps, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **140**, **141**, **142**, **143**, **144**, **145**, **146**, **147**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, a third part-data source, two fabrication checks, and three small command-line and repository practices |
-| board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **163**, **165**, **166**, **167**, **168**, **169**, **170**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
+| board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **163**, **165**, **166**, **168**, **169**, **170**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **174**, **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183** | Coordinate shared CLI and report edits. |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -9598,7 +9595,20 @@ Counts, coordinates, spans, rules and omissions are independently accounted for.
 
 ### 167. Read Gerber artwork, job files and drill data
 
-**Status:** open
+**Status:** done 2026-12-20
+
+[PR #349](https://github.com/lfarrand/hyperroute/pull/349) adds the clean-room
+[Gerber and drill reader](ARCHITECTURE.md#gerber-and-drill-reader-item-167) in
+`include/kr/gerber_reader.hpp` and `src/gerber_reader.cpp`. It loads RS-274X layers with
+X2/X3 attributes, `.gbrjob` or versioned manifest files, and XNC/Excellon drill files
+(including `G85` and `M15`/`G01`/`M16` slots, PTH/NPTH plating, and blind/buried spans)
+without KiCad. A 2D planar arrangement computes exact surviving dark-minus-clear copper
+islands, checks drill/layer registration before joining copper across layers, and reports
+islands, holes, connected groups, and X2/X3 attribute conflicts. Artwork-only packages stay
+inspectable while `eligibility` refuses design connectivity and routing; complete
+supplemented packages route cleanly with plotted copper preserved as fixed copper. Unit
+tests and fixtures in `tests/test_gerber_reader.cpp` and `tests/fixtures/` verify metric
+and inch parity, all refusal cases, and deterministic headless routing.
 
 **Do.** Load an ordered set of RS-274X layers with X2/X3 attributes where present. Accept
 `.gbrjob` or a versioned explicit manifest for roles, stack and registration. Read XNC and
