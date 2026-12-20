@@ -1159,9 +1159,11 @@ measured gap, both positions and the layer for copper clearance errors. The roun
 this list for the [clearance comparison](BENCHMARKS.md#tracking-progress). It excludes
 `existing_violations`, which describes the input copper.
 
-The test program `kr_verify_fixture` reads the straight tracks on a two-net test board. It calls
-`verify_routes()` and uses the CLI report writer. The Python test gives the same file to KiCad DRC.
-Only the junction test requests all track errors. The arc test supplies a synthetic verifier gap.
+The test program `kr_verify_fixture` reads straight tracks from a two-net `.kicad_pcb` board or
+wires and pads from an exported `.dsn` file. It calls `verify_routes()` and uses the CLI report
+writer. The Python test checks the same fixture with live KiCad DRC, including a round-rectangle
+corner-arc pad exported to DSN and a copper arc track. Only the junction test requests all track
+errors. A separate unit test supplies a synthetic verifier gap.
 
 ## Known limitations (v0.1)
 
