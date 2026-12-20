@@ -154,6 +154,9 @@ struct CopperPour {
     std::string id;
 };
 
+// Match explicit KiCad pad numbers or pin functions. Never infer a pad from size.
+bool is_exposed_thermal_pad(const KiCadPad& pad);
+
 struct CopperPad {
     std::string net;
     std::string ref;
@@ -168,6 +171,7 @@ struct CopperPad {
     double drill_um = 0.0;
     double plating_um = -1.0;  // <= 0 uses materials.via_plating_um
     std::string id;
+    bool exposed = false;
 };
 
 struct CopperVia {
@@ -181,11 +185,23 @@ struct CopperVia {
     std::string id;
 };
 
+// Only a positive junction-to-board resistance enables the pad model.
+// Without a junction-to-case resistance the case path is closed.
+struct PackageThermalData {
+    std::optional<double> theta_jb_c_per_w;
+    std::optional<double> theta_jc_c_per_w;
+    std::optional<double> t_j_max_c;
+    std::vector<std::string> exposed_pins;
+
+    bool valid() const;
+};
+
 struct PartHeatSource {
     std::string ref;
     int layer = 0;
     Box footprint_um;
     double power_w = 0.0;
+    PackageThermalData package{};
 };
 
 struct NetPadCurrent {
@@ -232,6 +248,33 @@ struct ThermalDcBoard {
 // Solver options
 // ---------------------------------------------------------------------------
 
+enum class BoardOrientation { Vertical, TopUp, TopDown };
+
+struct NaturalSurfaceLoss {
+    BoardOrientation orientation = BoardOrientation::Vertical;
+    double emissivity = 0.9;  // Both faces see surroundings at ambient temperature.
+    double initial_rise_c = 0.0;  // Start the iteration here on both faces.
+};
+
+struct SurfaceFilm {
+    double temperature_c = 0.0;
+    double convection_w_m2k = 0.0;
+    double radiation_w_m2k = 0.0;
+
+    double total_w_m2k() const { return convection_w_m2k + radiation_w_m2k; }
+};
+
+struct SurfaceLossReport {
+    NaturalSurfaceLoss model;
+    double length_m = 0.0;
+    SurfaceFilm top;
+    SurfaceFilm bottom;
+    int rounds = 0;
+    double residual_c = 0.0;
+
+    std::string to_json() const;
+};
+
 struct ThermalDcOptions {
     double cell_size_um = 250.0;
     int max_cells_per_layer = 250000;
@@ -262,6 +305,9 @@ struct ThermalDcOptions {
     bool project_diagonal_tracks = false;
     // The solver checks this function before assembly and at each PCG iteration.
     std::function<bool()> cancelled = {};
+
+    // Leave this empty to use the fixed film coefficients.
+    std::optional<NaturalSurfaceLoss> surface_loss;
 };
 
 // ---------------------------------------------------------------------------
@@ -285,6 +331,7 @@ struct ThermalDcAssumptions {
     int ny = 0;
     int num_layers = 0;
     Box domain_um;
+    std::optional<SurfaceLossReport> surface_loss;
 };
 
 struct DcPadResult {
@@ -331,7 +378,22 @@ struct DcNetSolveResult {
     std::vector<double> cell_copper_mm2;
 };
 
+// Rises are relative to the board ambient. Positive heat flows out of the junction.
+struct PackageThermalResult {
+    std::optional<double> junction_rise_c;
+    std::optional<double> case_rise_c;
+    std::optional<double> margin_used;
+    double to_board_w = 0.0;
+    double to_air_w = 0.0;
+    bool exposed = false;
+
+    std::string to_json() const;
+};
+
 struct ThermalSolveResult {
+    // One entry per heat source, in input order. Grid fields contain board cells only.
+    std::vector<PackageThermalResult> packages;
+    double q_case_w = 0.0;
     bool ok = false;
     std::string error;
     std::string disclaimer = kThermalDcDisclaimer;
@@ -347,6 +409,8 @@ struct ThermalSolveResult {
     double q_out_w = 0.0;
     double q_conv_top_w = 0.0;
     double q_conv_bot_w = 0.0;
+    double q_rad_top_w = 0.0;
+    double q_rad_bot_w = 0.0;
     double q_dirichlet_w = 0.0;
     double energy_balance_rel_err = 0.0;
 
@@ -414,6 +478,7 @@ struct PartThermalSummary {
     double max_temp_c = 0.0;
     double avg_rise_c = 0.0;
     double max_rise_c = 0.0;
+    PackageThermalResult package{};
 };
 
 struct NetThermalDcSummary {
@@ -489,7 +554,7 @@ DcNetSolveResult solve_dc_net(
     const ThermalDcOptions& opt = {},
     const std::vector<double>* cell_temp_c = nullptr);
 
-// Solve steady-state 3D multi-layer thermal conduction + outer-face convection
+// Solve steady-state 3D multi-layer thermal conduction and outer-face heat loss
 // across all layers of `board`. Optional `extra_cell_power_w` adds per-cell heat
 // (e.g. Joule heating from DC solves) on top of `board.heat_sources`.
 ThermalSolveResult solve_thermal_steady(
