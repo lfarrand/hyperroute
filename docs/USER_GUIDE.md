@@ -207,8 +207,16 @@ These exit codes apply to strict routing. For a tier, see [Check a fabrication t
   not include the connection.
 - `3`: outputs were written, but the unified board audit reported `drc-failed` (clearance/short,
   custom `.kicad_dru` disallow/keepout, or DRC failure).
-- `1`: error. Layout reuse can still write a delta report.
+- `1` indicates an input or run-time error. If you specified `--report`, check `code`, `message` and
+  `completed_outputs` before you use any file. Layout reuse can still write a delta report.
 - `64`: bad command line.
+
+### Check the inputs
+
+Run `hyperroute --preflight --input board.kicad_pcb` before you export a DSN.
+The command prints all input faults as JSON. Use `--report check.json` to save the result.
+Check each [refusal code](../README.md#check-the-board-before-routing) and object.
+The command returns 1 for a fault and 0 for a clean board. It does not route or change the board.
 
 ### Check or change a native board
 
