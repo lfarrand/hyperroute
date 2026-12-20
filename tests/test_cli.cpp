@@ -1895,6 +1895,137 @@ TEST_CASE("cli: layout reuse is a separate deterministic placement command", "[c
     CHECK(read_file(placed) == previous);
 }
 
+TEST_CASE("cli: floorplan SVG is a read-only operation and protects other paths", "[cli][floorplan_svg]") {
+    TempDir d;
+    const auto text = make_cli_place_pcb(true, false);
+    const auto pcb = d.file("input.kicad_pcb", text);
+    const auto svg = d.at("preview.svg");
+    const auto report = d.at("regions.json");
+    const auto fp = d.file("blocks.json",
+        R"({"schema_version":1,"blocks":[{"name":"A&B<1>","domain":"power","refs":["R2"],
+           "hard_fence_um":{"x0":16000,"y0":-24000,"x1":34000,"y1":-6000}}]})");
+    const std::vector<std::string> args{"--pcb-in", pcb, "--floorplan-svg", svg, "--report", report,
+                                        "--floorplan", fp};
+    CHECK(cli({"--floorplan-svg", svg, "--pcb-in", pcb, "--report", svg}).code == kExitUsage);
+    CHECK_FALSE(fs::exists(svg));
+#ifdef _WIN32
+    CHECK(cli({"--pcb-in", pcb, "--floorplan-svg", svg, "--report", svg + "."}).code == kExitUsage);
+#endif
+    CHECK(cli({"--pcb-in", pcb, "--floorplan-svg", svg, "--floorplan", svg}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--floorplan-svg", svg, "--place", "off", "--place", "all"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--floorplan-svg", svg, "--currents-file", svg,
+               "--currents-file", fp}).code == kExitUsage);
+    for (const auto& extra : std::vector<std::vector<std::string>>{
+             {"--floorplan-svg", svg}, {"--pcb-out", pcb}, {"--place", "off"}, {"--pcb-in", pcb},
+             {"--report", report}, {"--audit-board"}, {"--place-rounds", "2"}}) {
+        auto bad = args;
+        bad.insert(bad.end(), extra.begin(), extra.end());
+        CHECK(cli(bad).code == kExitUsage);
+    }
+    CHECK(cli({"--pcb-in", pcb, "--floorplan-svg", pcb}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--floorplan-svg", "--report"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--floorplan-svg", d.at("absent/test.svg")}).code == kExitError);
+    auto first = cli(args);
+    INFO(first.err);
+    REQUIRE(first.code == kExitOk);
+    const auto drawing = read_file(svg);
+    const auto json = read_file(report);
+    CHECK_THAT(drawing, ContainsSubstring("A&amp;B&lt;1&gt;"));
+    CHECK_THAT(drawing, ContainsSubstring("class=\"fence\""));
+    CHECK_THAT(drawing, ContainsSubstring("x=\"16000\" y=\"6000\" width=\"18000\" height=\"18000\""));
+    CHECK_THAT(json, ContainsSubstring("\"placement_rules\""));
+    CHECK_THAT(json, ContainsSubstring("\"name\": \"A&B<1>\""));
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK(read_file(svg) == drawing);
+    CHECK(read_file(report) == json);
+    CHECK(read_file(pcb) == text);
+}
+
+TEST_CASE("cli: --floorplan-svg with --place matches preview-off placement, board text and report",
+          "[cli][place][floorplan_svg]") {
+    TempDir d;
+    const auto text = make_cli_place_pcb(true, false);
+    const auto pcb = d.file("board.kicad_pcb", text);
+    const auto fp = d.file(
+        "fp.json",
+        R"({"schema_version":1,"blocks":[{"name":"passives","domain":"digital","refs":["R2"],
+           "hard_fence_um":{"x0":16000,"y0":-24000,"x1":34000,"y1":-6000}}]})");
+
+    const auto out_off = d.at("out_off.kicad_pcb");
+    const auto rep_off = d.at("rep_off.json");
+    const auto out_on = d.at("out_on.kicad_pcb");
+    const auto rep_on = d.at("rep_on.json");
+    const auto svg_on = d.at("preview_on.svg");
+    const auto out_on2 = d.at("out_on2.kicad_pcb");
+    const auto rep_on2 = d.at("rep_on2.json");
+    const auto svg_on2 = d.at("preview_on2.svg");
+    const auto svg_standalone = d.at("standalone.svg");
+    const auto regions_standalone = d.at("regions.json");
+    const auto svg_standalone2 = d.at("standalone2.svg");
+    const auto regions_standalone2 = d.at("regions2.json");
+
+    auto run_off = cli({"--pcb-in", pcb, "--place", "missing", "--floorplan", fp, "--place-rounds", "2",
+                        "--pcb-out", out_off, "--place-report", rep_off, "--threads", "1"});
+    INFO(run_off.out);
+    INFO(run_off.err);
+    REQUIRE(run_off.code == kExitOk);
+
+    auto run_on = cli({"--pcb-in", pcb, "--place", "missing", "--floorplan", fp, "--place-rounds", "2",
+                       "--pcb-out", out_on, "--place-report", rep_on, "--floorplan-svg", svg_on, "--threads", "1"});
+    INFO(run_on.out);
+    INFO(run_on.err);
+    REQUIRE(run_on.code == kExitOk);
+
+    auto run_on2 = cli({"--pcb-in", pcb, "--place", "missing", "--floorplan", fp, "--place-rounds", "2",
+                        "--pcb-out", out_on2, "--place-report", rep_on2, "--floorplan-svg", svg_on2, "--threads", "1"});
+    INFO(run_on2.out);
+    INFO(run_on2.err);
+    REQUIRE(run_on2.code == kExitOk);
+
+    auto run_standalone = cli({"--pcb-in", pcb, "--floorplan", fp, "--floorplan-svg", svg_standalone,
+                               "--report", regions_standalone});
+    INFO(run_standalone.err);
+    REQUIRE(run_standalone.code == kExitOk);
+
+    auto run_standalone2 = cli({"--pcb-in", pcb, "--floorplan", fp, "--floorplan-svg", svg_standalone2,
+                                "--report", regions_standalone2});
+    INFO(run_standalone2.err);
+    REQUIRE(run_standalone2.code == kExitOk);
+
+    CHECK(read_file(out_off) == read_file(out_on));
+    CHECK(read_file(out_on) == read_file(out_on2));
+    CHECK(read_file(rep_off) == read_file(rep_on));
+    CHECK(read_file(rep_on) == read_file(rep_on2));
+    CHECK(read_file(svg_on) == read_file(svg_on2));
+    CHECK(read_file(svg_on) == read_file(svg_standalone));
+    CHECK(read_file(svg_standalone) == read_file(svg_standalone2));
+    CHECK(read_file(regions_standalone) == read_file(regions_standalone2));
+    CHECK_THAT(read_file(svg_on), ContainsSubstring("class=\"fence\""));
+    CHECK(read_file(pcb) == text);
+
+    // Repeat preview OFF vs ON check for --place all.
+    const auto all_off = d.at("all_off.kicad_pcb");
+    const auto all_rep_off = d.at("all_rep_off.json");
+    const auto all_on = d.at("all_on.kicad_pcb");
+    const auto all_rep_on = d.at("all_rep_on.json");
+    const auto all_svg = d.at("all_preview.svg");
+    REQUIRE(cli({"--pcb-in", pcb, "--place", "all", "--floorplan", fp, "--place-rounds", "2",
+                 "--pcb-out", all_off, "--place-report", all_rep_off, "--threads", "1"}).code == kExitOk);
+    REQUIRE(cli({"--pcb-in", pcb, "--place", "all", "--floorplan", fp, "--place-rounds", "2",
+                 "--pcb-out", all_on, "--place-report", all_rep_on, "--floorplan-svg", all_svg,
+                 "--threads", "1"}).code == kExitOk);
+    CHECK(read_file(all_off) == read_file(all_on));
+    CHECK(read_file(all_rep_off) == read_file(all_rep_on));
+    CHECK(read_file(all_svg) == read_file(svg_standalone));
+
+    // Path alias protection stays active when --floorplan-svg runs with --place.
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--pcb-out", all_svg, "--floorplan-svg", all_svg}).code ==
+          kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--place", "missing", "--place-report", all_svg, "--floorplan-svg", all_svg}).code ==
+          kExitUsage);
+    CHECK(read_file(all_svg) == read_file(svg_standalone));
+}
+
 TEST_CASE("cli: item 49 --place, --floorplan, --place-rounds, --place-report", "[cli][place]") {
     TempDir d;
     const std::string pcb = d.file("board.kicad_pcb", make_cli_place_pcb(true, false));

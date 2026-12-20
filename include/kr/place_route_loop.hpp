@@ -279,6 +279,7 @@ struct PlaceRouteLoopOptions {
     // stackup copper weight before Round 1 routing. Setting false skips Round-1 pre-sizing
     // while keeping post-route real-copper checks and surgical widen-and-reroute active.
     bool initial_current_sizing = true;
+    bool capture_floorplan_svg = false;
 };
 
 struct PlaceRouteLoopBaselineMetrics {
@@ -327,6 +328,7 @@ struct PlaceRouteLoopResult {
     std::string final_pcb_text;
 
     std::optional<PlaceRouteLoopComparison> comparison;
+    std::string floorplan_svg;  // Input poses. Excluded from the loop report.
 };
 
 // ---------------------------------------------------------------------------
@@ -370,6 +372,16 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     const std::vector<ThermalPartSpec>& explicit_specs,
     double ambient_c,
     PlaceRouteLoopAssumptions& assumptions);
+
+// Read the input poses and the same assignments used for placement. Never route or solve.
+struct FloorplanPreview {
+    RegionInferReport regions;
+    std::string svg;
+};
+
+FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options);
+std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoard& board,
+                                 const RegionInferReport& regions, const FloorplanSpec& floorplan);
 
 // Build a real-copper ThermalDcBoard from routed (Board, RouteResult), KiCadStackup,
 // placement courtyards, part heat sources, and design currents.

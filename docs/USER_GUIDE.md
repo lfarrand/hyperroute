@@ -351,6 +351,25 @@ rating and the inferred maximum, if available. It does not add these values. A g
 specify operating power. A part marked DNP adds no device heat. Its copper can still
 produce Joule heat. Temperatures are simulation results. They have no measurement validation.
 
+## Inspect the floorplan before placement
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --floorplan-svg board.svg --report regions.json
+```
+
+This command reads the input positions. It does not move parts or route the board.
+Add `--floorplan FILE` to supply named blocks and fences. Use explicit references for
+region hints. The preview does not check whether a fence is feasible.
+Use separate paths for the input, the SVG and the optional JSON report.
+
+Match the numbers to the domain legend. A shaded box shows the extent of a block.
+Black dashes show a hard fence. Hatching marks the back. Short dashes mark a part
+that is not fitted. The drawing uses the courtyard or, if absent, the pad bounds.
+Drills appear as circles. Use KiCad to check the actual hole shape.
+
+Add `--place missing` or `--place all` to run the placement loop as well.
+The SVG still shows the input positions. The report then describes the loop.
+
 ## Use a layout from an earlier revision
 
 Use an unrouted target board. Lock the connectors and other parts that must stay in position.
