@@ -1,0 +1,30 @@
+board,open,grid-only,walled,neck-down,other,bare_only,same_bus,same_as_263,rules
+ecc83-pp,0,0,0,0,0,0,0,True,--edge-clearance-um 10.0 --min-clearance-um 0.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0
+interf_u,2,0,0,0,2,0,0,True,--edge-clearance-um 0.0 --min-clearance-um 0.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0
+pic_programmer,0,0,0,0,0,0,0,True,--edge-clearance-um 10.0 --min-clearance-um 0.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0
+StickHub,4,0,0,0,4,0,0,True,--edge-clearance-um 0.0 --min-clearance-um 150.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0
+multichannel_mixer-unrouted,0,0,0,0,0,0,0,True,
+complex_hierarchy,0,0,0,0,0,0,0,True,--edge-clearance-um 10.0 --min-clearance-um 200.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0
+kit-dev-coldfire-xilinx_5213,0,0,0,0,0,0,0,True,--edge-clearance-um 10.0 --min-clearance-um 100.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0
+video,24,0,0,0,24,0,0,False,--edge-clearance-um 10.0 --min-clearance-um 100.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0
+cap_chain,0,0,0,0,0,0,0,True,
+esp_prog,1,0,1,0,0,0,0,True,
+fb_t2q_fresh,24,0,0,0,24,0,18,True,--edge-clearance-um 200.0 --min-clearance-um 88.9 --hole-clearance-um 100.0 --hole-to-hole-um 127.0
+fb_t2q_human,21,0,0,0,21,0,18,True,--edge-clearance-um 0.0 --min-clearance-um 88.9 --hole-clearance-um 127.0 --hole-to-hole-um 127.0
+fb_t2q_pairs,24,0,0,0,24,0,18,True,--edge-clearance-um 200.0 --min-clearance-um 88.9 --hole-clearance-um 100.0 --hole-to-hole-um 127.0
+fb_t2q_pairs2,21,0,0,0,21,0,15,True,--edge-clearance-um 200.0 --min-clearance-um 88.9 --hole-clearance-um 100.0 --hole-to-hole-um 127.0
+flat_hierarchy,0,0,0,0,0,0,0,True,--edge-clearance-um 500.0 --min-clearance-um 200.0 --hole-clearance-um 250.0 --hole-to-hole-um 250.0
+glasgow_revC,66,0,0,0,66,0,0,False,--edge-clearance-um 500.0 --min-clearance-um 0.0 --hole-clearance-um 250.0 --hole-to-hole-um 250.0
+haasoscope_pro_max_test,208,0,22,0,186,0,0,False,
+lvds_converter_dualclk,0,0,0,0,0,0,0,True,
+orangecrab_ext_pll,187,0,0,0,187,8,0,False,
+qfn_csi_underpad_diff,0,0,0,0,0,0,0,True,
+qfn_diffpair_escape,0,0,0,0,0,0,0,True,
+qfn_interior_pads,0,0,0,0,0,0,0,True,
+qfn_underpad_coupling,0,0,0,0,0,0,0,True,
+rp2350_fpga_eensy_prePlane,46,1,21,0,24,3,0,True,
+sonde_u,0,0,0,0,0,0,0,True,
+splitflap_driver,0,0,0,0,0,0,0,True,
+tigard,0,0,0,0,0,0,0,True,
+ulx3s,136,0,0,0,136,2,0,False,
+watchy,14,0,14,0,0,0,0,True,
