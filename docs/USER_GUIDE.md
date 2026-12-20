@@ -697,3 +697,14 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+## Plane antipad slots and same-net etching slivers
+
+The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs two physical copper checks on native `.kicad_pcb` files. Both checks are read-only and deterministic.
+
+| Finding code | What it checks | Default limit |
+| --- | --- | --- |
+| `merged_plane_antipad_slot` | Multi-hole merged antipad slots in reference planes (`filled_polygon` cutouts when refilled, or exact via, PTH and NPTH antipad unions when fills are absent) that adjacent-layer signal, differential-pair, clock or switching-loop traces cross. | Slot length `> 1.5 mm` or inter-hole copper web `< 0.15 mm` |
+| `same_net_etch_sliver` | Non-overlapping air gaps between non-incident same-net tracks, routed arcs, vias and pads on the same copper layer where no other same-net copper bridges the gap. | `0 < gap < 0.09 mm` (`90 um`) |
+
+Read `antipad_sliver_audit` in the audit JSON or **Plane Antipad Slots & Same-Net Etching Slivers** in the HTML report. Each finding gives exact coordinates in mm, slot or gap dimensions in mm and um, the copper layer, and the crossed net names. These findings do not change routed copper or exit codes.

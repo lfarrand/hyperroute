@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "kr/antipad_sliver_audit.hpp"
 #include "kr/board.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/geometry.hpp"
@@ -506,6 +507,7 @@ struct BoardAuditOptions {
     StackupLayerImpedanceRequest impedance_request;
     SiAuditOptions si;
     HygieneAuditOptions hygiene;
+    AntipadSliverAuditOptions antipad_sliver;
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
 };
@@ -516,6 +518,7 @@ struct BoardAuditReport {
     std::vector<StackupLayerImpedanceSummary> stackup_impedances;
     SiAuditReport si;
     HygieneAuditReport hygiene;
+    AntipadSliverAuditReport antipad_sliver;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
