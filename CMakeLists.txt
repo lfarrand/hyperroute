@@ -95,6 +95,7 @@ add_library(kr_core STATIC
   src/live_view_3d.cpp
   src/cli.cpp
   src/preflight.cpp
+  src/zone_signature.cpp
   src/input_referee.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.

@@ -85,6 +85,7 @@ add_executable(kr_tests
   test_place_route_loop.cpp
   test_route_connection.cpp
   test_input_referee.cpp
+  test_zone_signature.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -209,6 +210,8 @@ if(Python3_Interpreter_FOUND)
   # Step P4 (item 18): SWIG-free harness (pure-Python + kicad-cli, no import pcbnew).
   add_test(NAME python_no_swig_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_no_swig_harness.py)
   set_tests_properties(python_no_swig_harness PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 198: schematic-to-board parity and schema-version pre-flight checks.
+  add_test(NAME python_schematic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_schematic_parity.py)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

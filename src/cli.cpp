@@ -3159,9 +3159,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return true;
     };
     auto check_writeback_referee = [&](const std::string& ref_path, std::string_view cand_bytes,
-                                       int& out_rc) -> bool {
+                                       int& out_rc, bool allow_extra_zones = false) -> bool {
         InputRefereeOptions ref_opt;
         if (!load_referee_options(ref_opt, out_rc)) return false;
+        ref_opt.zone_options.allow_extra_zones = allow_extra_zones;
         std::string ref_bytes;
         try {
             ref_bytes = read_file(ref_path);
@@ -4754,8 +4755,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const bool auto_verify_input = use_plan_runner && !no_verify_against_input;
             if (!verify_against_input.empty() || auto_verify_input) {
                 const std::string& ref_path = !verify_against_input.empty() ? verify_against_input : pcb_in;
+                const bool allow_added_pours = verify_against_input.empty() && auto_verify_input;
                 int ref_rc = kExitOk;
-                if (!check_writeback_referee(ref_path, pcb_bytes, ref_rc)) return ref_rc;
+                if (!check_writeback_referee(ref_path, pcb_bytes, ref_rc, allow_added_pours)) return ref_rc;
             }
             if (!write_output(pcb_out, pcb_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");

@@ -2055,7 +2055,16 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                             z.net_id, z.net_name, saw_named_only);
             ensure_net(z.net_id, z.net_name);
             if (const auto* ln = item.find("layer"); ln && ln->size() >= 2 && !ln->items[1].is_list) {
-                z.layers.push_back(ln->items[1].atom);
+                const auto expanded = expand_pad_copper_layers(ln, board_copper);
+                if (!expanded.empty()) {
+                    for (const auto& c : expanded) {
+                        if (std::find(z.layers.begin(), z.layers.end(), c) == z.layers.end()) {
+                            z.layers.push_back(c);
+                        }
+                    }
+                } else {
+                    z.layers.push_back(ln->items[1].atom);
+                }
             }
             if (const auto* lns = item.find("layers")) {
                 for (const auto& c : expand_pad_copper_layers(lns, board_copper)) {
@@ -2074,11 +2083,17 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             }
             if (const auto* cp = item.find("connect_pads")) {
                 z.connect_pads_mode = "thermal";
-                if (cp->size() >= 2 && !cp->items[1].is_list) {
-                    const std::string& mode = cp->items[1].atom;
-                    if (mode == "yes" || mode == "no" || mode == "thru_hole_only") {
+                auto apply_cp_mode = [&](const std::string& mode) {
+                    if (mode == "yes" || mode == "solid") {
+                        z.connect_pads_mode = "yes";
+                    } else if (mode == "no" || mode == "thru_hole_only") {
                         z.connect_pads_mode = mode;
                     }
+                };
+                if (cp->size() >= 2 && !cp->items[1].is_list) {
+                    apply_cp_mode(cp->items[1].atom);
+                } else if (const auto* md = cp->find("mode"); md && md->size() >= 2 && !md->items[1].is_list) {
+                    apply_cp_mode(md->items[1].atom);
                 }
                 if (const auto* cl = cp->find("clearance"); cl && cl->size() >= 2 && !cl->items[1].is_list) {
                     double cv = 0.0;
@@ -2476,6 +2491,25 @@ std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index,
     }
     os << ")" << nl;
     os << ind2 << ")" << nl;
+    for (const auto& fp : zone.filled_polygons) {
+        if (fp.pts_um.size() < 3) continue;
+        const std::string& flayer = !fp.layer.empty()
+                                        ? fp.layer
+                                        : (!zone.layers.empty() ? zone.layers[0] : std::string("F.Cu"));
+        os << ind2 << "(filled_polygon" << nl;
+        os << ind3 << "(layer " << quote_kicad_string(flayer) << ")" << nl;
+        if (fp.is_island) os << ind3 << "(island)" << nl;
+        os << ind3 << "(pts" << nl << ind4;
+        for (std::size_t i = 0; i < fp.pts_um.size(); ++i) {
+            if (i > 0) {
+                if ((i % 4u) == 0u) os << nl << ind4;
+                else os << " ";
+            }
+            os << "(xy " << format_mm(fp.pts_um[i].x) << " " << format_mm(fp.pts_um[i].y) << ")";
+        }
+        os << nl << ind3 << ")" << nl;
+        os << ind2 << ")" << nl;
+    }
     os << ind << ")";
     return os.str();
 }

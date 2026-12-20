@@ -26,6 +26,7 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
 
@@ -543,11 +544,20 @@ struct BoardAuditReport {
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    BoardZoneSignature zone_signature;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
                              const KiCadDesignRules* rules = nullptr,
                              const BoardAuditOptions& options = {});
+
+// Compare zone-family semantic signatures across native write-back or format conversion
+// (plan item 198). The two-argument overload checks post-refill filled copper and pad contacts.
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb);
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb,
+                                                  const ZoneComparisonOptions& options);
 
 // Deterministic, versioned JSON serialization (schema_version = 1).
 std::string format_board_audit_json(const BoardAuditReport& report);
