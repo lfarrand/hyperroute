@@ -179,6 +179,9 @@ struct SizingAssumptions {
     double etch_finish_factor = 1.0;
     ThicknessSource thickness_source = ThicknessSource::ExplicitOverride;
     double cooling_factor = 1.0;
+    double plane_coupling_factor = 1.0;
+    double adjacent_plane_distance_um = 0.0;
+    std::string adjacent_plane_layer;
     double empirical_k = kItem17EmpiricalDefaultK;
     ValidRange valid_range;
     std::vector<std::string> notes;
@@ -192,8 +195,84 @@ struct CurrentSizingConfig {
     double inner_cooling_factor = kIpc2152DefaultInnerCooling;
     double etch_finish_factor = 1.0;
     double empirical_k = kItem17EmpiricalDefaultK;
+    // Optional IPC-2152 adjacent continuous reference plane thermal-coupling modifier.
+    // Off by default to preserve the conservative no-plane Universal Chart baseline.
+    bool enable_plane_coupling = false;
+    std::optional<double> adjacent_plane_distance_um;
+    std::optional<double> adjacent_plane_copper_um;
+    std::vector<std::string> reference_plane_layers;
     ValidRange valid_range;
 };
+
+struct AdjacentPlaneCoupling {
+    bool resolved = false;
+    bool applied = false;
+    std::string trace_layer;
+    std::string nearest_plane_layer;
+    double distance_um = 0.0;
+    double plane_copper_um = 0.0;
+    double ampacity_multiplier = 1.0;
+    std::string note;
+};
+
+// Resolve distance to the nearest continuous reference plane using
+// KiCadStackup::dielectrics_between() and compute the conservative IPC-2152
+// adjacent-plane thermal-coupling ampacity multiplier (>= 1.0).
+AdjacentPlaneCoupling resolve_adjacent_plane_coupling(
+    const KiCadStackup& stackup,
+    std::string_view trace_layer,
+    const std::vector<std::string>& reference_plane_layers = {},
+    std::optional<double> explicit_distance_um = std::nullopt,
+    std::optional<double> explicit_plane_copper_um = std::nullopt);
+
+struct LayerSpecInput {
+    std::string layer_name;
+    bool is_outer = true;
+};
+
+struct LayerWidthStep {
+    std::string layer_name;
+    bool is_outer = true;
+    double copper_thickness_um = 0.0;
+    ThicknessSource thickness_source = ThicknessSource::DefaultFallback;
+    double plane_coupling_factor = 1.0;
+    double electrical_width_um = 0.0;
+    double required_width_um = 0.0;
+    double ampacity_a = 0.0;
+    bool resolved = false;
+    std::string unresolved_reason;
+};
+
+struct BranchWidthStep {
+    std::string net;
+    std::string from_pin;
+    std::string to_pin;
+    double current_a = 0.0;
+    double temp_rise_c = kDefaultDeltaTC;
+    double ambient_temp_c = kDefaultAmbientTC;
+    bool is_aggregate = false;
+    std::vector<LayerWidthStep> per_layer;
+    double min_layer_width_um = 0.0;
+    double max_layer_width_um = 0.0;
+    bool resolved = false;
+    std::string unresolved_reason;
+};
+
+// Compute deterministic per-layer stepped trace widths for one branch or net demand,
+// applying per-layer copper weight, optional IPC-2152 plane coupling, hard floors,
+// and SES tick ceiling rounding independently on each layer.
+BranchWidthStep compute_layer_width_steps(
+    std::string_view net,
+    double current_a,
+    const KiCadStackup& stackup,
+    const std::vector<LayerSpecInput>& layers,
+    double nominal_width_um,
+    double hard_floor_um,
+    const CurrentSizingConfig& cfg = {},
+    double units_per_um = 10.0,
+    std::string_view from_pin = {},
+    std::string_view to_pin = {},
+    bool is_aggregate = false);
 
 struct TraceSizingResult {
     bool resolved = false;
