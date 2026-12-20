@@ -1149,3 +1149,131 @@ TEST_CASE("PlaceRouteLoop: placed and routed board exports clean KiCad PCB for l
         REQUIRE(ofs.good());
     }
 }
+
+TEST_CASE("Operating power drives placement and the copper solve per instance", "[operating_power]") {
+    TestPartDecl r1;
+    r1.ref = "R1";
+    r1.value = "100";
+    r1.mpn = "TEST-R-100";
+    auto r2 = r1;
+    r2.ref = "R2";
+    r2.uuid_num = 2;
+    r2.x_mm = 20.0;
+    // Existing tracks. This test does not run the router.
+    const auto original = make_kicad_board(30, 20, {{1, "+5V_PWR"}, {2, "GND"}}, {r1, r2},
+        0.035, true, R"(
+        (segment (start 8.4 10) (end 8.4 7) (width 0.6) (layer "F.Cu") (net 1))
+        (segment (start 8.4 7) (end 18.4 7) (width 0.6) (layer "F.Cu") (net 1))
+        (segment (start 18.4 7) (end 18.4 10) (width 0.6) (layer "F.Cu") (net 1)))");
+    auto text = original;
+    text.insert(text.find("(property \"Reference\" \"R1\""), R"((property "PowerDissipation" "500 mW"))");
+    text.insert(text.find("(property \"Reference\" \"R2\""), R"((property "PowerDissipation" "0 W"))");
+    const auto pcb = read_kicad_pcb(text);
+    const auto placement = extract_placement_board(pcb);
+    const auto regions = build_infer_board_from_kicad_pcb(pcb);
+    REQUIRE(regions.parts.size() == 2);
+    CHECK(regions.parts[0].power_diss_w == 0.5);
+    CHECK(regions.parts[1].power_diss_w == 0.0);
+
+    PartDataCache cache;
+    const auto queries = extract_board_part_queries(pcb);
+    REQUIRE(queries.size() == 1);
+    PartThermalElectricalRecord rec;
+    rec.key = queries.front();
+    rec.provenance.provider = "offline_test_fixture";
+    rec.provenance.read_method = "structured_field";
+    rec.provenance.fetched_utc = "2026-12-19T00:00:00Z";
+    rec.max_power_w = {1.0, PartValueQualification::ExactMax, "datasheet", "W"};
+    REQUIRE(cache.put(rec));
+    PlaceRouteLoopResult loop;
+    auto& assumptions = loop.assumptions;
+    const auto bare = read_kicad_pcb(original);
+    const auto fallback = merge_part_thermal_specs(bare, extract_placement_board(bare), &cache, nullptr,
+                                                  {}, 25, assumptions);
+    REQUIRE(fallback.size() == 2);
+    CHECK(fallback[0].power_w == 1);
+    CHECK(fallback[1].power_w == 1);
+    CHECK(assumptions.operating_power.at(0).source == "legacy_rating");
+
+    const auto circuit = build_infer_circuit_from_kicad_pcb(pcb);
+    CurrentInferOptions opt;
+    opt.power_overrides.push_back({"R1", 0.0, std::nullopt, "disabled"});
+    const auto off = infer_circuit_currents(circuit, opt);
+    const auto overrides = merge_part_thermal_specs(pcb, placement, &cache, &off, {}, 25, assumptions);
+    REQUIRE(overrides.size() == 2);
+    CHECK(overrides[0].power_w == 0.0);
+    CHECK(assumptions.operating_power.at(0).source == "caller");
+
+    const auto report = infer_circuit_currents(circuit);
+    const auto specs = merge_part_thermal_specs(pcb, placement, &cache, &report, {}, 25, assumptions);
+    REQUIRE(specs.size() == 2);
+    CHECK(specs[0].power_w == 0.5);
+    CHECK(specs[1].power_w == 0.0);
+    CHECK(specs[1].power_specified);
+    CHECK(assumptions.operating_power.at(0).inputs.rating_w == 1.0);
+    CHECK(format_place_route_loop_json(loop).find("\"source\":\"footprint\"") != std::string::npos);
+    const auto placed = build_placer_board_from_placement(placement, pcb);
+    const auto kernel = build_thermal_placement_kernel(placed);
+    const auto eval = evaluate_thermal_superposition(placed, specs, kernel);
+    INFO(eval.error);
+    REQUIRE(eval.ok);
+    REQUIRE(eval.parts.size() == 2);
+    CHECK(eval.parts[0].power_w == 0.5);
+    CHECK(eval.parts[0].self_rise_c > 0);
+    CHECK(eval.parts[1].power_w == 0);
+    CHECK(eval.parts[1].self_rise_c == 0);
+    CHECK(eval.thermal_penalty > 0);
+    ThermalPlacementOptions parallel;
+    parallel.threads = 4;
+    const auto other = evaluate_thermal_superposition(placed, specs, kernel, parallel);
+    REQUIRE(other.ok);
+    CHECK(other.deterministic_hash == eval.deterministic_hash);
+    const auto full = solve_placement_thermal_full(placed, specs);
+    REQUIRE(full.ok);
+    CHECK(full.q_in_w == Approx(0.5));
+
+    // Check the final bridge independently of route search and the native copper reader.
+    const auto model = build_router_board_from_kicad_pcb(pcb, placement);
+    const auto bridge = build_thermal_dc_board_from_routed(model, {}, pcb.stackup, placement, specs, {});
+    REQUIRE(bridge.heat_sources.size() == 2);
+    CHECK(bridge.heat_sources.at(0).power_w == 0.5);
+    CHECK(bridge.heat_sources.at(1).power_w == 0.0);
+    const auto check = solve_coupled_thermal_dc(bridge);
+    REQUIRE(check.ok);
+    CHECK(check.q_parts_w == Approx(0.5));
+    CHECK(check.q_joule_w == 0);
+    CHECK(check.q_in_w == Approx(0.5));
+
+    for (const std::string dnp : {"", "R1", "R2"}) {
+        CAPTURE(dnp);
+        auto population = text;
+        if (!dnp.empty()) {
+            population.insert(population.find("(property \"Reference\" \"" + dnp + "\""),
+                              dnp == "R1" ? "(attr smd dnp)" : "(property \"DNP\" \"yes\")");
+        }
+        const auto assembly = read_kicad_pcb(population);
+        auto board = ThermalDcBoard::from_kicad_pcb(assembly);
+        REQUIRE(board.pads.size() == 4);
+        REQUIRE(board.heat_sources.size() == (dnp.empty() ? 2 : 1));
+        const auto loads = merge_part_thermal_specs(assembly, extract_placement_board(assembly),
+                                                    nullptr, nullptr, {}, 25, assumptions);
+        REQUIRE(loads.size() == board.heat_sources.size());
+        CHECK(loads.front().ref == board.heat_sources.front().ref);
+        board.pad_currents = {{"+5V_PWR", "R1", "1", 1.0, std::nullopt},
+                              {"+5V_PWR", "R2", "1", -1.0, std::nullopt}};
+        ThermalDcOptions dc;
+        dc.cell_size_um = 250;
+        const auto solved = solve_coupled_thermal_dc(board, dc);
+        INFO(solved.error);
+        REQUIRE(solved.ok);
+        CHECK(solved.q_parts_w == Approx(dnp == "R1" ? 0.0 : 0.5));
+        CHECK(solved.q_joule_w > 0);
+        CHECK(solved.q_in_w == Approx(solved.q_parts_w + solved.q_joule_w));
+        auto& round = loop.rounds.emplace_back();
+        round.total_part_power_w = solved.q_parts_w;
+        round.total_joule_w = solved.q_joule_w;
+        const auto json = format_place_route_loop_json(loop);
+        CHECK(json.find("\"total_heat_w\":") != std::string::npos);
+        CHECK(json.find(kThermalDcDisclaimer) != std::string::npos);
+    }
+}

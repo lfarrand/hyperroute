@@ -1277,6 +1277,8 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             part.fields["Sheetfile"] = part.sheetfile;
         }
 
+        part.operating_power = read_footprint_power(pcb, fp);
+
         // KiCad 8-10 (property "Key" "Value" ...)
         for (const auto* prop : fp_node.find_all("property")) {
             if (prop->size() >= 3 && !prop->items[1].is_list && !prop->items[2].is_list) {

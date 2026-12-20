@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/thermal_dc.hpp"
+#include "kr/operating_power.hpp"
 
 #include <algorithm>
 #include <array>
@@ -19,8 +20,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-#include "kr/region_infer.hpp"
 
 namespace kr {
 
@@ -2207,6 +2206,11 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
     }
 
     for (const auto& fp : pcb.footprints) {
+        PowerInputs inputs;
+        inputs.footprint = read_footprint_power(pcb, fp);
+        const auto load = resolve_operating_power(fp.reference, std::move(inputs));
+        if (load.watts && !fp.reference.empty()) b.load_inputs.emplace(fp.reference, load.inputs);
+        Box pad_bounds;
         for (const auto& pad : fp.pads) {
             if (pad.pad_type == "np_thru_hole") continue;
             int min_l = b.stackup.num_layers();
@@ -2232,7 +2236,17 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
             cp.center_um = pad.position_um;
             cp.drill_um = pad.drill_um;
             cp.id = pad.uuid.empty() ? (cp.ref + "-" + cp.pin) : pad.uuid;
+            if (load.watts) pad_bounds.add(cp.shape_um.bbox());
             b.pads.push_back(std::move(cp));
+        }
+        // Keep the pads of unfitted parts in the copper model.
+        if (load.watts && !load.inputs.footprint.dnp) {
+            if (pad_bounds.empty()) {
+                const auto pos = fp.position_um;
+                pad_bounds = {pos.x - 500.0, pos.y - 500.0, pos.x + 500.0, pos.y + 500.0};
+            }
+            const int side = fp.layer == "B.Cu" ? std::max(0, b.stackup.num_layers() - 1) : 0;
+            b.heat_sources.push_back({fp.reference, side, pad_bounds, *load.watts});
         }
     }
 
@@ -2260,13 +2274,6 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
         cv.bot_layer = max_l;
         cv.id = v.uuid.empty() ? ("via_" + std::to_string(vi)) : v.uuid;
         b.vias.push_back(std::move(cv));
-    }
-
-    // Use the native adapter's population flags. Keep every copper pad in the DC model.
-    const auto assembly = build_infer_board_from_kicad_pcb(pcb);
-    for (std::size_t i = 0; i < pcb.footprints.size(); ++i) {
-        const auto& ref = pcb.footprints[i].reference;
-        if (!ref.empty() && assembly.parts.at(i).is_dnp) b.unfitted_refs.insert(ref);
     }
 
     b.domain_um = compute_board_domain(b);

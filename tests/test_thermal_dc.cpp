@@ -1027,6 +1027,7 @@ TEST_CASE("A named load cannot heat an unfitted part or remove its copper", "[dc
     CHECK(load.at("source").str_val == "dnp");
     CHECK(load.at("power_w").num_val == 0);
     CHECK(load.at("case_w").num_val == 0.001);
+    CHECK(load.at("operating_power").obj_val.at("fields").arr_val.at(0).obj_val.at("watts").num_val == 0.002);
     const auto& inherited = next.at("loads").arr_val.at(0).obj_val;
     CHECK(inherited.at("source").str_val == "dnp");
     CHECK(inherited.at("case_w").kind == detail::JsonValue::Kind::Null);
@@ -1055,6 +1056,52 @@ TEST_CASE("A named zero differs from a missing load and does not carry over", "[
     CHECK(load.at("board_w").kind == detail::JsonValue::Kind::Null);
     CHECK(absent.at("loads").arr_val.empty());
     CHECK(board.heat_sources.empty());
+}
+
+TEST_CASE("Named cases retain the footprint field and distinguish a caller load", "[dc-cases]") {
+    const auto pcb = read_kicad_pcb(R"(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 1 "PWR")
+  (footprint "Pad" (layer "F.Cu") (at 1 1) (property "Reference" "J1")
+    (property "PowerDissipation" "2 mW")
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "PWR")))
+  (footprint "Pad" (layer "F.Cu") (at 6 1) (property "Reference" "J2")
+    (property "PowerDissipation" "0 W")
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "PWR")))
+  (segment (start 1 1) (end 6 1) (width 1) (layer "F.Cu") (net 1 "PWR")))
+)");
+    auto board = ThermalDcBoard::from_kicad_pcb(pcb);
+    const auto input = R"({"schema_version":1,"cases":[
+        {"name":"off","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "power_w":{"J1":0},"terminals":[{"ref":"J2","pin":"1","current_a":0}]},
+        {"name":"original","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"J2","pin":"1","current_a":0}]}]})";
+    const auto cases = case_results(board, input);
+    const auto& off = cases.arr_val.at(0).obj_val;
+    const auto& on = cases.arr_val.at(1).obj_val;
+    CHECK(off.at("parts_w").num_val == 0);
+    CHECK(on.at("parts_w").num_val == 0.002);
+    const auto& zero = off.at("loads").arr_val.at(0).obj_val;
+    const auto& field = on.at("loads").arr_val.at(0).obj_val;
+    const auto& other = on.at("loads").arr_val.at(1).obj_val;
+    CHECK(zero.at("source").str_val == "case");
+    CHECK(zero.at("board_w").num_val == 0.002);
+    CHECK(field.at("case_w").kind == detail::JsonValue::Kind::Null);
+    CHECK(field.at("source").str_val == "footprint");
+    CHECK(other.at("source").str_val == "footprint");
+    CHECK(other.at("board_w").kind == detail::JsonValue::Kind::Number);
+    CHECK(other.at("board_w").num_val == 0);
+    CHECK(board.heat_sources.at(0).power_w == 0.002);
+    board.load_inputs.at("J1").caller_w = 0.003;
+    const auto custom = case_results(board, input);
+    CHECK(custom.arr_val.at(0).obj_val.at("parts_w").num_val == 0);
+    CHECK(custom.arr_val.at(1).obj_val.at("parts_w").num_val == 0.003);
+    const auto& requested = custom.arr_val.at(0).obj_val.at("loads").arr_val.at(0).obj_val;
+    CHECK(requested.at("operating_power").obj_val.at("caller_w").num_val == 0.003);
+    CHECK(custom.arr_val.at(1).obj_val.at("loads").arr_val.at(0).obj_val.at("source").str_val == "caller");
+    CHECK_FALSE(board.load_inputs.at("J1").case_w.has_value());
+    CHECK(zero.at("operating_power").obj_val.at("fields").arr_val.at(0).obj_val.at("text").str_val == "2 mW");
 }
 
 TEST_CASE("DC cases reject invalid or ambiguous input", "[dc-cases]") {

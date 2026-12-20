@@ -21,8 +21,8 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,6 +30,7 @@
 #include "kr/current_sizing.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/operating_power.hpp"
 
 namespace kr {
 
@@ -220,8 +221,8 @@ struct ThermalDcBoard {
     std::vector<Vec2> thermal_outline_um;
     std::vector<std::vector<Vec2>> thermal_cutouts_um;
 
-    // Named loads cannot fit a part that is absent from the assembly.
-    std::set<std::string> unfitted_refs;
+    // Preserve the inputs when a named case changes the operating point.
+    std::map<std::string, PowerInputs> load_inputs;
 
     // Build copper geometry and physical stackup directly from a parsed KiCadPcb.
     static ThermalDcBoard from_kicad_pcb(const KiCadPcb& pcb);

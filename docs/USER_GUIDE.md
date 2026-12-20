@@ -334,6 +334,23 @@ It gives `null` for a share if the route has no new track length.
 If a time limit or a checkpoint prevents a second route, the report gives `null` for the reference shares.
 If a route stops early, the reference shares are also `null`.
 
+### Set the operating power of a footprint
+
+Set `PowerDissipation` on each fitted footprint. Use a non-negative decimal number and
+`W`, `mW`, `µW` or `uW`. Use a decimal point. Field names and units are case-sensitive.
+For example, set R1 to `500 mW` and R2 to `0 W` even if both have the same part number.
+The alias `FYTA_POWER` also accepts a number without a unit. The report identifies these
+values as watts. Repeated fields must specify the same power. A missing unit on
+`PowerDissipation`, an invalid number or a conflict stops the calculation.
+
+The report for `--infer-currents` shows the field text, units and operating watts.
+The placement report also shows the source of the selected power. A caller override takes
+priority over the field. The resolver gives a named case (`--dc-cases`) priority over the caller. Zero is a specified load. If no
+load is specified, the placement loop uses the larger positive value from the cached
+rating and the inferred maximum, if available. It does not add these values. A generic `Power` field and the part value do not
+specify operating power. A part marked DNP adds no device heat. Its copper can still
+produce Joule heat. Temperatures are simulation results. They have no measurement validation.
+
 ## Use a layout from an earlier revision
 
 Use an unrouted target board. Lock the connectors and other parts that must stay in position.
@@ -773,11 +790,11 @@ This map excludes vertical barrel current. The JSON gives each layer's thickness
 Use the optional `power_w` object for operating dissipation in watts. Zero cancels a load.
 An omitted reference keeps its input heat source. Each case starts from the original board.
 A part marked DNP is not fitted. A case cannot add heat from this part. Its pads still conduct
-current and contribute to copper loss. In the JSON, `source` is `dnp`, `case` or `board`.
+current and contribute to copper loss. In the JSON, `source` is `dnp`, `case`, `caller`, `footprint` or `board`, and `operating_power` records the resolved inputs.
 The `case_w` and `board_w` values show the two inputs. A missing input is `null`.
 The `power_w` value shows the watts used for the part. It is zero for a DNP part.
 For a new source, the solver uses the box around that part's copper pads on the first pad's layer.
-The CLI does not read footprint power fields yet. It uses only the specified watts and copper loss.
+The CLI reads `PowerDissipation` and `FYTA_POWER` footprint fields when loading the board.
 The thermal model uses the rectangular copper domain and the solver's default cooling assumptions.
 
 Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.

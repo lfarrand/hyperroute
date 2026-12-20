@@ -2787,3 +2787,26 @@ TEST_CASE("cli: preflight accepts named nets and checks explicit stack order", "
     REQUIRE(bad.code == kExitError);
     CHECK(check_json(bad.out).obj_val.at("code").str_val == "preflight.stack");
 }
+
+TEST_CASE("cli: report operating watts and refuse a conflicting alias", "[operating_power]") {
+    TempDir d;
+    const std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+        (footprint "Resistor" (layer "F.Cu") (at 1 1) (property "Reference" "R1")
+          (property "MPN" "A") (property "PowerDissipation" "500 mW") (property "FYTA_POWER" "0.5"))
+        (footprint "Resistor" (layer "F.Cu") (at 2 2) (property "Reference" "R2")
+          (property "MPN" "A") (property "PowerDissipation" "0 W"))))";
+    const auto input = d.file("power.kicad_pcb", pcb);
+    const auto r = cli({"--input", input, "--infer-currents"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("Power counts describe estimates"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("ref":"R1","source":"footprint","watts":0.5)"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("ref":"R2","source":"footprint","watts":0,)"));
+    CHECK_THAT(r.out, ContainsSubstring(R"("text":"0.5","unit":"W","implicit_watts":true)"));
+    std::string bad = pcb;
+    bad.replace(bad.find("0.5"), 3, "0.4");
+    const auto failed = cli({"--input", d.file("bad.kicad_pcb", bad), "--infer-currents"});
+    CHECK(failed.code == kExitError);
+    CHECK_THAT(failed.err, ContainsSubstring("R1: conflicting PowerDissipation '500 mW' and FYTA_POWER '0.4'"));
+}

@@ -11,6 +11,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 #include "kr/thermal_dc.hpp"
 #include "strict_json.hpp"
@@ -95,12 +96,18 @@ void set_power(ThermalDcBoard& board, const Value& c, std::ostream& json) {
         if (!seen.empty()) json << ',';
         if (!seen.insert(ref).second) throw std::invalid_argument("duplicate heat source " + ref);
         const auto it = overrides.find(ref);
-        const bool dnp = board.unfitted_refs.contains(ref);
+        const auto stored = board.load_inputs.find(ref);
+        PowerInputs inputs;
+        if (stored != board.load_inputs.end()) inputs = stored->second;
+        else inputs.caller_w = board_w;
         const bool specified = it != overrides.end();
-        const double watts = dnp ? 0.0 : (specified ? it->second : board_w.value());
+        inputs.case_w = specified ? std::optional<double>{it->second} : std::nullopt;
+        const auto load = resolve_operating_power(ref, std::move(inputs));
+        const auto watts = load.watts.value();
+        const auto source = stored == board.load_inputs.end() && !specified ? "board" : load.source;
         json << "{\"ref\":" << std::quoted(identifier(ref)) << ",\"power_w\":" << watts
-             << ",\"source\":\"" << (dnp ? "dnp" : (specified ? "case" : "board")) << "\""
-             << ",\"case_w\":";
+             << ",\"source\":" << std::quoted(source)
+             << ",\"operating_power\":" << operating_power_json(load) << ",\"case_w\":";
         if (specified) json << it->second;
         else json << "null";
         json << ",\"board_w\":";
@@ -112,8 +119,8 @@ void set_power(ThermalDcBoard& board, const Value& c, std::ostream& json) {
 
     for (auto& h : board.heat_sources) h.power_w = resolve(h.ref, h.power_w);
     // An unfitted part still has pads. Never use those pads to create device heat.
-    for (const auto& ref : board.unfitted_refs)
-        if (!seen.contains(ref)) resolve(ref, std::nullopt);
+    for (const auto& [ref, inputs] : board.load_inputs)
+        if (inputs.footprint.dnp && !seen.contains(ref)) resolve(ref, std::nullopt);
     for (const auto& entry : overrides) {
         const auto& ref = entry.first;
         if (seen.contains(ref)) continue;
