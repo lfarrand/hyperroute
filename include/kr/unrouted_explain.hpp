@@ -24,6 +24,8 @@ namespace kr {
 
 struct RouterOptions;
 struct RouteResult;
+struct NetRoute;
+struct UnroutedExplain;
 struct ConflictZone;
 struct ConflictSatOptions;
 struct ConflictSatResult;
@@ -155,6 +157,16 @@ std::vector<WordingViolation> verify_explanation_text_wording(
     bool has_window_core,
     bool bare_board_proven,
     const std::string& context = "");
+
+// Replace stale negotiation "no path" wording in `explain.stage` when no bare-board proof holds.
+bool sanitize_unproven_stage_wording(
+    UnroutedExplain& explain,
+    bool path_found,
+    bool target_tree_empty,
+    bool time_limited);
+
+// Rebuild `net_route.issues` from `net_route.explain` after stage wording updates.
+void sync_unrouted_issues_from_explain(NetRoute& net_route);
 
 // Verify all open connections in a RouteResult obey Plan Item 130 wording rules.
 std::vector<WordingViolation> verify_route_result_wording(

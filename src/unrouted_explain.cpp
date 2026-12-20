@@ -588,6 +588,42 @@ std::vector<WordingViolation> verify_scoped_core_wording(const ScopedUnroutedCor
     return out;
 }
 
+bool sanitize_unproven_stage_wording(UnroutedExplain& explain,
+                                     bool path_found,
+                                     bool target_tree_empty,
+                                     bool time_limited) {
+    if (explain.scoped_core.bare_board_proven) return false;
+    if (verify_explanation_text_wording(explain.stage, false, false, "").empty()) return false;
+    if (path_found) {
+        explain.stage = "marked unreachable during negotiation; blocked by other nets in full-board check";
+    } else if (time_limited) {
+        explain.stage = "not checked (time limit)";
+    } else if (target_tree_empty) {
+        explain.stage = "no legal target terminal for net";
+    } else {
+        explain.stage = "no room left by other nets' routing";
+    }
+    return true;
+}
+
+void sync_unrouted_issues_from_explain(NetRoute& net_route) {
+    if (net_route.explain.empty()) return;
+    std::vector<std::pair<std::string, std::string>> by_reason;
+    for (const auto& ex : net_route.explain) {
+        auto it = std::find_if(by_reason.begin(), by_reason.end(),
+                               [&](const auto& item) { return item.first == ex.stage; });
+        if (it == by_reason.end()) {
+            by_reason.push_back({ex.stage, ex.pad});
+        } else {
+            it->second += " " + ex.pad;
+        }
+    }
+    net_route.issues.clear();
+    for (const auto& [why, pads] : by_reason) {
+        net_route.issues.push_back(why + ": " + pads);
+    }
+}
+
 std::vector<WordingViolation> verify_route_result_wording(const Board& board,
                                                           const RouteResult& res,
                                                           bool require_all_open_explained) {
@@ -616,6 +652,43 @@ std::vector<WordingViolation> verify_route_result_wording(const Board& board,
             auto v3 = verify_explanation_text_wording(scoped_core_to_text(ex.scoped_core), ex.scoped_core.has_core,
                                                       ex.scoped_core.bare_board_proven, ctx + ".text");
             out.insert(out.end(), std::make_move_iterator(v3.begin()), std::make_move_iterator(v3.end()));
+        }
+        // Check net-level issue summary lines: "no path" is valid only when every listed pad
+        // in that line has bare_board_proven == true.
+        for (std::size_t ii = 0; ii < nr.issues.size(); ++ii) {
+            const std::string& issue = nr.issues[ii];
+            bool issue_bare_proven = false;
+            if (!nr.explain.empty()) {
+                const std::size_t sep = issue.rfind(": ");
+                if (sep != std::string::npos) {
+                    std::istringstream iss(issue.substr(sep + 2));
+                    std::string pad_tok;
+                    bool saw_pad = false;
+                    bool all_bare = true;
+                    while (iss >> pad_tok) {
+                        saw_pad = true;
+                        bool pad_bare = false;
+                        for (const auto& ex : nr.explain) {
+                            if (ex.pad == pad_tok && ex.scoped_core.bare_board_proven) {
+                                pad_bare = true;
+                                break;
+                            }
+                        }
+                        if (!pad_bare) {
+                            all_bare = false;
+                            break;
+                        }
+                    }
+                    issue_bare_proven = saw_pad && all_bare;
+                } else {
+                    issue_bare_proven = std::all_of(
+                        nr.explain.begin(), nr.explain.end(),
+                        [](const UnroutedExplain& ex) { return ex.scoped_core.bare_board_proven; });
+                }
+            }
+            auto v4 = verify_explanation_text_wording(issue, false, issue_bare_proven,
+                                                      net_ctx + ".issues[" + std::to_string(ii) + "]");
+            out.insert(out.end(), std::make_move_iterator(v4.begin()), std::make_move_iterator(v4.end()));
         }
     }
     return out;

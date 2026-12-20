@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/audit_report.hpp"
+#include "kr/copperhead_parity.hpp"
+#include "kr/version.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1642,6 +1644,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     }
     res.fab_drills = audit_fab_drills(state.pcb, opt.fab_drills);
     res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling, rules);
+    res.finding_witnesses = build_finding_witness_bundle(
+        state.pcb, res.board_audit, &res.fab_drills, &res.decoupling, opt.board_audit.witness_options);
+    res.board_audit.finding_witnesses = res.finding_witnesses;
 
     bool any_unverified_pads = false;
     (void)extract_connectivity_partition(state.pcb, &any_unverified_pads);
@@ -1706,6 +1711,43 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     res.board_audit.read_only = res.read_only;
     res.board_audit.gate_history = res.gate_history;
     res.board_audit.verdict = res.verdict;
+
+    const std::string& in_bytes = !opt.input_board_bytes.empty() ? opt.input_board_bytes : pcb.raw_text;
+    res.input_board_sha256 = compute_board_digest_sha256(in_bytes);
+    res.output_board_sha256 =
+        res.pcb_modified ? compute_board_digest_sha256(res.updated_pcb_text) : res.input_board_sha256;
+    res.benchmark_version = opt.benchmark_version.empty() ? "hyperroute-bench-v1" : opt.benchmark_version;
+    int copper_layers = 0;
+    for (const auto& ly : pcb.layers) {
+        if (ly.is_copper) ++copper_layers;
+    }
+    const FabProfileSelectionResult fpsel = select_fab_profile_for_layers(
+        copper_layers > 0 ? copper_layers : 2, opt.fab_profile);
+    res.fab_profile = !opt.fab_profile.empty()
+                          ? opt.fab_profile
+                          : (fpsel.ok ? fpsel.profile.name : "custom");
+    res.checker_versions = opt.checker_versions;
+    if (res.checker_versions.find("hyperroute") == res.checker_versions.end()) {
+        res.checker_versions["hyperroute"] = KR_VERSION;
+    }
+    res.budget = opt.budget.empty() ? "read_only_audit" : opt.budget;
+
+    std::vector<DrcFindingRecord> drc_recs;
+    for (const auto& fv : res.fab_drills.violations) {
+        drc_recs.push_back({fv.rule_id.empty() ? "drill_out_of_range" : fv.rule_id,
+                            fv.uuid, "", fv.net_name, "", fv.message});
+    }
+    for (const auto& hf : res.board_audit.hygiene.findings) {
+        drc_recs.push_back({hygiene_kind_name(hf.kind),
+                            hf.net_name, hf.layer, hf.net_name, "", hf.reason});
+    }
+    const FabProfileSpec prof = fpsel.ok ? fpsel.profile : builtin_fab_profiles().front();
+    const DrcCountSummary dsum = classify_drc_findings_by_profile(prof, drc_recs);
+    res.drc_raw_count = dsum.raw_total;
+    res.drc_unique_count = dsum.unique_total;
+    res.drc_critical_count = dsum.critical_raw;
+    res.drc_advisory_count = dsum.advisory_raw;
+
     return res;
 }
 
@@ -1774,6 +1816,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  },\n";
 
     o << "  \"drill_aspect\": " << format_drill_aspect_json(res.fab_drills) << ",\n";
+    o << "  \"fab_profile\": " << format_fab_profile_audit_json(res.board_audit.fab_profile) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
 
     // fab_drills
@@ -1810,6 +1853,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     if (!fab_viols.empty()) o << "\n    ";
     o << "]\n";
     o << "  },\n";
+
+    // finding_witnesses (Item 170 object-linked locations + electrical-intent obligations)
+    o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(res.finding_witnesses) << ",\n";
 
     // gate_history
     o << "  \"gate_history\": [";
@@ -2059,9 +2105,33 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     // verdict
     const auto& v = res.verdict;
     const std::string vname = v.verdict_name.empty() ? std::string(board_verdict_name(v.verdict)) : v.verdict_name;
+    o << "  \"input_board_sha256\": " << json_escape(res.input_board_sha256) << ",\n";
+    o << "  \"output_board_sha256\": " << json_escape(res.output_board_sha256) << ",\n";
+    o << "  \"report_meta\": {\n";
+    o << "    \"benchmark_version\": " << json_escape(res.benchmark_version) << ",\n";
+    o << "    \"budget\": " << json_escape(res.budget) << ",\n";
+    o << "    \"checker_versions\": {";
+    {
+        std::size_t ci = 0;
+        for (const auto& [ck, cv] : res.checker_versions) {
+            if (ci++) o << ", ";
+            o << json_escape(ck) << ": " << json_escape(cv);
+        }
+    }
+    o << "},\n";
+    o << "    \"fab_profile\": " << json_escape(res.fab_profile) << "\n";
+    o << "  },\n";
+    o << "  \"drc_counts\": {\n";
+    o << "    \"raw_violations\": " << res.drc_raw_count << ",\n";
+    o << "    \"unique_affected_objects\": " << res.drc_unique_count << ",\n";
+    o << "    \"critical_raw\": " << res.drc_critical_count << ",\n";
+    o << "    \"advisory_raw\": " << res.drc_advisory_count << "\n";
+    o << "  },\n";
     o << "  \"verdict\": {\n";
     o << "    \"exit_code\": " << v.exit_code << ",\n";
     o << "    \"exit_code_policy\": " << json_escape(v.exit_code_policy) << ",\n";
+    o << "    \"input_board_sha256\": " << json_escape(res.input_board_sha256) << ",\n";
+    o << "    \"output_board_sha256\": " << json_escape(res.output_board_sha256) << ",\n";
     o << "    \"rule_checks\": " << v.rule_checks.to_json() << ",\n";
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
@@ -2483,14 +2553,18 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "<table><thead><tr><th>Rule</th><th>Position (mm)</th><th>Measured</th>"
           << "<th>Limit</th></tr></thead><tbody>\n";
         for (const auto& f : drills.aspect_findings) {
-            o << "<tr><td>fab-rules.max-drill-aspect</td><td>" << html_num(f.position_um.x / 1000, 6)
+            o << "<tr data-rule-id=\"fab-rules.max-drill-aspect\" data-object-id=\""
+              << html_escape(f.object_id) << "\" data-layer=\"" << html_escape(f.layer_span)
+              << "\"><td>fab-rules.max-drill-aspect</td><td>" << html_num(f.position_um.x / 1000, 6)
               << ", " << html_num(f.position_um.y / 1000, 6) << "</td><td>"
               << html_num(f.depth_um / 1000, 6) << " mm / " << html_num(f.diameter_um / 1000, 6)
               << " mm = " << html_num(f.ratio, 6) << "</td><td>"
               << html_num(drills.options.max_aspect_ratio, 6) << "</td></tr>\n";
         }
         for (const auto& f : corners.findings) {
-            o << "<tr><td>fab-rules.min-inside-radius</td><td>" << html_num(f.position_um.x / 1000, 6)
+            o << "<tr data-rule-id=\"fab-rules.min-inside-radius\" data-object-id=\""
+              << html_escape(f.object_id) << "\" data-layer=\"" << html_escape(f.layer)
+              << "\"><td>fab-rules.min-inside-radius</td><td>" << html_num(f.position_um.x / 1000, 6)
               << ", " << html_num(f.position_um.y / 1000, 6) << "</td><td>"
               << html_num(f.radius_um / 1000, 6) << " mm</td><td>"
               << html_num(corners.min_radius_um / 1000, 6) << " mm</td></tr>\n";
@@ -2498,6 +2572,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    // 5b. Object-linked witness viewer and electrical-intent obligations (Item 170)
+    o << render_finding_witness_html_section(res.finding_witnesses, &res.verdict);
 
     // 6. Decoupling Proximity Audit
     o << "<h2>Decoupling Proximity Audit</h2>\n<div class=\"panel\">\n"
@@ -2522,6 +2599,54 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td>" << html_escape(f.message) << "</td></tr>\n";
         }
         o << "</tbody></table>\n";
+    }
+    o << "</div>\n";
+
+    // 6b. Fabrication Profile Audit (Hole-Class Rules and Process Surcharges)
+    const auto& fp_aud = res.board_audit.fab_profile;
+    o << "<h2>Fabrication Profile Audit</h2>\n<div class=\"panel\">\n"
+      << "<p class=\"meta\">Profile: <code>" << html_escape(fp_aud.profile.id)
+      << "</code> (dated " << html_escape(fp_aud.profile.effective_date)
+      << ") &middot; Holes checked: " << fp_aud.pth_holes_checked << " PTH, "
+      << fp_aud.via_holes_checked << " via, " << fp_aud.npth_holes_checked << " NPTH"
+      << " &middot; Hard limits: " << fp_aud.hard_limit_findings.size()
+      << " &middot; Process surcharges: " << fp_aud.surcharge_findings.size()
+      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n";
+    if (!fp_aud.hard_limit_findings.empty()) {
+        o << "<h3>Hard Capability Limits</h3>\n"
+          << "<table><thead><tr><th>Code</th><th>Layer</th><th>Subject</th><th>Other</th>"
+          << "<th>Measured (mm)</th><th>Limit (mm)</th><th>Position (mm)</th></tr></thead><tbody>\n";
+        for (const auto& f : fp_aud.hard_limit_findings) {
+            o << "<tr><td><code>" << html_escape(f.code) << "</code></td>"
+              << "<td><code>" << html_escape(f.layer) << "</code></td>"
+              << "<td><code>" << html_escape(f.subject) << "</code></td>"
+              << "<td><code>" << html_escape(f.other.empty() ? "-" : f.other) << "</code></td>"
+              << "<td class=\"num\">" << html_num(f.measured_um / 1000.0, 4) << "</td>"
+              << "<td class=\"num\">" << html_num(f.limit_um / 1000.0, 4) << "</td>"
+              << "<td class=\"num\">(" << html_num(f.x_um / 1000.0, 3) << ", "
+              << html_num(f.y_um / 1000.0, 3) << ")</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (!fp_aud.surcharge_findings.empty()) {
+        o << "<h3>Process Options and Surcharges</h3>\n"
+          << "<table><thead><tr><th>Code</th><th>Option</th><th>Layer</th><th>Subject</th>"
+          << "<th>Drill / Pad (mm)</th><th>Overlap</th><th>Position (mm)</th></tr></thead><tbody>\n";
+        for (const auto& s : fp_aud.surcharge_findings) {
+            o << "<tr><td><code>" << html_escape(s.code) << "</code></td>"
+              << "<td><code>" << html_escape(s.process_option) << "</code></td>"
+              << "<td><code>" << html_escape(s.layer) << "</code></td>"
+              << "<td><code>" << html_escape(s.subject) << "</code></td>"
+              << "<td class=\"num\">" << html_num(s.drill_um / 1000.0, 3) << " / "
+              << html_num(s.pad_um / 1000.0, 3) << "</td>"
+              << "<td><code>" << html_escape(s.overlap_target.empty() ? "-" : s.overlap_target) << "</code></td>"
+              << "<td class=\"num\">(" << html_num(s.x_um / 1000.0, 3) << ", "
+              << html_num(s.y_um / 1000.0, 3) << ")</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty()) {
+        o << "<p class=\"empty\">No hole-class hard limits or process surcharges triggered for this profile.</p>\n";
     }
     o << "</div>\n";
 

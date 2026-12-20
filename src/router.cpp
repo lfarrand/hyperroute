@@ -4,11 +4,13 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "existing.hpp"
+#include "pour_cost.hpp"
 #include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
 #include "kr/live_view.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/via_spans.hpp"
+#include "kr/copperhead_parity.hpp"
 
 #include <unordered_set>
 #ifdef KR_NATIVE_GPU
@@ -381,6 +383,11 @@ RouteResult GridRouter::run(long long test_budget) {
     }
     if (opt_.escape_planner) phase("finish escapes");
     finish_escapes(res);
+    if (opt_.poured_inner_layers != 0 && !out_of_time() && !live_stop_requested()) {
+        phase("narrow-gap recovery");
+        const int recovered = detail::recover_narrow_gaps(b_, res, opt_);
+        if (recovered > 0) note(res, "narrow-gap recovery connected " + std::to_string(recovered) + " open connections");
+    }
     if (opt_.explain_unrouted) {
         phase("explain");
         explain_unrouted_nets(res, smoothed > 0 ? &pre_smooth : nullptr,
@@ -1239,8 +1246,20 @@ void GridRouter::explain_unrouted_nets(RouteResult& res,
         sync_smoothed_copper(res, *pre_smooth, smoothed_wire_counts);
         check_maps();
     }
-    for (const auto& item : todo)
-        res.nets[static_cast<std::size_t>(item.net)].explain = explain_net(item.net, item.reasons, item.joined);
+    for (const auto& item : todo) {
+        auto& nr = res.nets[static_cast<std::size_t>(item.net)];
+        nr.explain = explain_net(item.net, item.reasons, item.joined);
+        bool revised = false;
+        if (nr.explain.size() == item.reasons.size()) {
+            for (std::size_t i = 0; i < item.reasons.size(); ++i) {
+                if (nr.explain[i].stage != item.reasons[i].second) {
+                    revised = true;
+                    break;
+                }
+            }
+        }
+        if (revised) sync_unrouted_issues_from_explain(nr);
+    }
 }
 
 std::vector<UnroutedExplain> GridRouter::explain_net(int net,
@@ -1341,6 +1360,7 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
         if (out_of_time()) {  // past the time limit or cancelled: don't hold up the output
             e.kind = "not checked (time limit)";
             e.scoped_core = make_scoped_no_core_explanation("time_limit_reached", pad_window);
+            sanitize_unproven_stage_wording(e, /*path_found=*/false, /*target_tree_empty=*/false, /*time_limited=*/true);
             out.push_back(std::move(e));
             continue;
         }
@@ -1355,8 +1375,10 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
                 e.kind = "static";
                 if (tree.empty()) {
                     e.scoped_core = make_scoped_no_core_explanation("no_terminal_pad_access", pad_window);
+                    sanitize_unproven_stage_wording(e, false, true, false);
                 } else if (out_of_time() || cx.limit_hit) {
                     e.scoped_core = make_scoped_no_core_explanation("time_limit_reached", board_window);
+                    sanitize_unproven_stage_wording(e, false, false, true);
                 } else {
                     e.scoped_core = make_bare_board_no_path_explanation(board_window);
                 }
@@ -1365,6 +1387,7 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
             continue;
         }
         e.kind = "blocked by other nets";
+        sanitize_unproven_stage_wording(e, /*path_found=*/true, /*target_tree_empty=*/false, /*time_limited=*/false);
         std::vector<uint8_t> narrow(path.size(), 0);
         if (p.has_neck)
             for (std::size_t i = 0; i < path.size(); ++i) narrow[i] = in_neck(cx, path[i]) ? 1 : 0;
@@ -2231,6 +2254,11 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
         RouteResult res = route_board(board, live_opt);
         server.wait_for_final_delivery(600);
         return res;
+    }
+    if (opt.power_width_fallback) {
+        RouteResult fb_res = route_with_power_width_fallback(board, opt);
+        if (opt.live_view) publish_final_live_snapshot(board, fb_res, *opt.live_view, opt.incremental != 0);
+        return fb_res;
     }
     RouteResult res = opt.portfolio > 1 ? detail::route_board_portfolio(board, opt) : detail::route_board_single(board, opt);
     if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view, opt.incremental != 0);

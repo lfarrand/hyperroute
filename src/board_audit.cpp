@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board_audit.hpp"
+#include "kr/copperhead_parity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -4994,10 +4995,19 @@ std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, in
 InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_um) {
     InsideCornerReport report;
     report.min_radius_um = min_radius_um;
-    auto observe = [&](Vec2 p, double r) {
+    auto observe = [&](Vec2 p, double r, std::string source_kind, std::string reference = {}) {
         ++report.checked;
         if (!report.smallest_um || r < *report.smallest_um) report.smallest_um = r;
-        if (r + 0.001 < min_radius_um) report.findings.push_back({p, r});
+        if (r + 0.001 < min_radius_um) {
+            InsideCornerFinding f;
+            f.position_um = p;
+            f.radius_um = r;
+            f.layer = "Edge.Cuts";
+            f.source_kind = std::move(source_kind);
+            f.reference = std::move(reference);
+            f.object_id = make_outline_corner_object_id(f.source_kind, f.layer, p, r, f.reference);
+            report.findings.push_back(std::move(f));
+        }
     };
 
     std::vector<OutlineEdge> edges;
@@ -5014,8 +5024,9 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
             if (w == h || std::min(w, h) <= 0) continue;
             const auto& pad = fp.pads[i];
             const Vec2 axis = kicad_rotate(w > h ? Vec2{w / 2, 0} : Vec2{0, h / 2}, pad.rotation_deg);
-            observe(pad.position_um - axis, std::min(w, h) / 2);
-            observe(pad.position_um + axis, std::min(w, h) / 2);
+            const std::string ref_pad = fp.reference + ":" + pad.pad_number;
+            observe(pad.position_um - axis, std::min(w, h) / 2, "oval_slot", ref_pad);
+            observe(pad.position_um + axis, std::min(w, h) / 2, "oval_slot", ref_pad);
         }
     }
     const auto loops = outline_loops(edges, report.skipped);
@@ -5039,9 +5050,9 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
         for (const auto& edge : loop.edges) {
             const Vec2 u = prev->outgoing(), v = edge.incoming();
             // Ignore rounding at tangent joins (about 0.006 degrees).
-            if (side * cross(u, v) < -1e-4 * norm(u) * norm(v)) observe(edge.a, 0);
+            if (side * cross(u, v) < -1e-4 * norm(u) * norm(v)) observe(edge.a, 0, "outline_corner");
             if (edge.mid && side * cross(*edge.mid - edge.a, edge.b - edge.a) < 0) {
-                observe(*edge.mid, norm(v));
+                observe(*edge.mid, norm(v), "outline_arc");
             }
             prev = &edge;
         }
@@ -5057,13 +5068,36 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.read_only = true;
     report.stackup_impedances = solve_stackup_impedances(pcb.stackup, options.impedance_request);
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
+    {
+        const TwoLayerReturnPathMetrics tlrp = audit_two_layer_return_path(pcb, options.si.reference_nets);
+        if (tlrp.applicable) {
+            report.si.two_layer_return_path = tlrp;
+        }
+    }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
+    report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
+    report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
+    report.finding_witnesses =
+        build_finding_witness_bundle(pcb, report, nullptr, nullptr, options.witness_options);
     return report;
+}
+
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb) {
+    ZoneComparisonOptions opt;
+    opt.check_filled_parity = true;
+    return compare_pcb_zones(before_pcb, after_pcb, opt);
+}
+
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb,
+                                                  const ZoneComparisonOptions& options) {
+    return compare_pcb_zones(before_pcb, after_pcb, options);
 }
 
 namespace {
@@ -5151,7 +5185,11 @@ std::string format_inside_corners_json(const InsideCornerReport& report) {
         if (i) o << ",";
         o << "{\"position_mm\":[" << json_num(f.position_um.x / 1000, 6) << ","
           << json_num(f.position_um.y / 1000, 6) << "],\"radius_mm\":"
-          << json_num(f.radius_um / 1000, 6) << "}";
+          << json_num(f.radius_um / 1000, 6)
+          << ",\"object_id\":" << json_escape(f.object_id)
+          << ",\"layer\":" << json_escape(f.layer)
+          << ",\"source_kind\":" << json_escape(f.source_kind)
+          << ",\"units\":\"mm\"}";
     }
     o << "]}";
     return o.str();
@@ -5284,7 +5322,32 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"reason\":" << json_escape(r.reason)
           << "}" << (i + 1 < report.si.return_via_findings.size() ? "," : "") << "\n";
     }
-    o << "    ]\n";
+    o << "    ]";
+    if (report.si.two_layer_return_path.has_value()) {
+        const auto& tl = *report.si.two_layer_return_path;
+        o << ",\n    \"two_layer_return_path\": {"
+          << "\"applicable\": " << (tl.applicable ? "true" : "false") << ", "
+          << "\"bottom_layer_signal_length_mm\": " << json_num(tl.bottom_layer_signal_length_mm, 4) << ", "
+          << "\"total_signal_length_mm\": " << json_num(tl.total_signal_length_mm, 4) << ", "
+          << "\"bottom_signal_ratio\": " << json_num(tl.bottom_signal_ratio, 4) << ", "
+          << "\"bottom_signal_segment_count\": " << tl.bottom_signal_segment_count << ", "
+          << "\"connector_radius_mm\": " << json_num(tl.connector_radius_mm, 3) << ", "
+          << "\"total_connectors\": " << tl.total_connectors << ", "
+          << "\"connectors_with_stitching\": " << tl.connectors_with_stitching << ", "
+          << "\"connectors_missing_stitching\": " << tl.connectors_missing_stitching << ", "
+          << "\"connectors\": [";
+        for (std::size_t ci = 0; ci < tl.connectors.size(); ++ci) {
+            const auto& cm = tl.connectors[ci];
+            if (ci) o << ", ";
+            o << "{\"ref\": " << json_escape(cm.ref)
+              << ", \"stitching_vias_within_radius\": " << cm.stitching_vias_within_radius
+              << ", \"nearest_stitch_via_mm\": " << json_opt_num(cm.nearest_stitch_via_mm, 1.0, 4)
+              << ", \"meets_minimum\": " << (cm.meets_minimum ? "true" : "false") << "}";
+        }
+        o << "]}\n";
+    } else {
+        o << "\n";
+    }
     o << "  },\n";
 
     // Hygiene audit.
@@ -5339,8 +5402,13 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  ],\n";
 
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
+    o << "  \"fab_profile\": " << format_fab_profile_audit_json(report.fab_profile) << ",\n";
+    o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+
+    if (!report.zone_signature.zones.empty())
+        o << "  \"zone_signature\": " << report.zone_signature.to_json() << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";

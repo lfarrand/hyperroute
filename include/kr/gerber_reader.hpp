@@ -13,6 +13,7 @@
 
 #include "kr/board.hpp"
 #include "kr/board_input.hpp"
+#include "kr/fab_profile_audit.hpp"
 #include "kr/input_facts.hpp"
 
 namespace kr {
@@ -265,6 +266,13 @@ struct GerberReadResult {
     InputEligibility check(InputOperation operation) const;
 };
 
+struct GerberPhysicalConnectivity {
+    bool file_registration_ok = true;
+    bool drill_registration_ok = true;
+    std::vector<std::vector<int>> hole_touched_islands;
+    std::vector<GerberConnectedGroup> physical_groups;
+};
+
 GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_name = "job.gbrjob");
 GerberLayerData parse_gerber_layer(std::string_view text, std::string source_name, InputBudget& budget);
 GerberDrillData parse_excellon_drill(std::string_view text, std::string source_name, InputBudget& budget,
@@ -274,5 +282,16 @@ GerberDesignSupplement parse_gerber_supplement(std::string_view json_text,
 GerberReadResult read_gerber_package(const GerberPackage& pkg);
 GerberReadResult read_gerber_directory(const std::string& dir_path, const std::string& job_filename = "",
                                        const std::string& supplement_filename = "", InputBudget budget = {});
+
+// Reconstruct physical copper-and-plated-drill connected groups solely from
+// surviving copper islands and plated drill barrel geometry, without consulting
+// any design netlist or X2/X3 net labels to merge islands.
+GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadResult& res);
+
+// Serialize GerberReadResult, physical islands/groups, and fabrication profile audit
+// (width-eroded connectivity, hole-class clearances, copper spacing, surcharges)
+// to deterministic schema_version=1 JSON.
+std::string gerber_inspect_json(const GerberReadResult& res);
+std::string gerber_inspect_json(const GerberReadResult& res, const FabCapabilityProfile& profile);
 
 }  // namespace kr

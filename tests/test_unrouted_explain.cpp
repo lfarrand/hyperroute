@@ -766,3 +766,94 @@ TEST_CASE("unrouted_explain: serialization, normalization, and verifier edge cas
     const auto v_opt = verify_route_result_wording(b, missing_res, false);
     CHECK(v_opt.empty());
 }
+
+TEST_CASE("unrouted_explain: stale negotiation unreachable stage wording is sanitized and issue-checked",
+          "[unrouted_explain]") {
+    krtest::BoardSpec s;
+    s.w = 20000;
+    s.h = 10000;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "P1", 3000, 5000}, {"TP1", "P2", 10000, 5000}, {"TP1", "P3", 17000, 5000}};
+    s.nets = {{"GND", {"P1-1", "P2-1", "P3-1"}}};
+    const Board b = read_dsn(krtest::make_dsn(s));
+
+    // A pad proven bare-board unreachable keeps its "no path" stage wording.
+    UnroutedExplain bare_ex;
+    bare_ex.pad = "P2-1";
+    bare_ex.stage = "boxed in: no path even ignoring other nets' routing";
+    bare_ex.scoped_core = make_bare_board_no_path_explanation(WindowBoxUm{0, 0, 20000, 10000, true});
+    CHECK_FALSE(sanitize_unproven_stage_wording(bare_ex, false, false, false));
+    CHECK(bare_ex.stage == "boxed in: no path even ignoring other nets' routing");
+
+    // A pad where full-board explain found a path (like GND U3-AB7 on haasoscope_pro_max_test or
+    // GND U4-J2 on orangecrab_ext_pll) must drop the stale "no path" phrase in both stage and issues.
+    UnroutedExplain blocked_ex;
+    blocked_ex.pad = "P3-1";
+    blocked_ex.stage = "boxed in: no path even ignoring other nets' routing";
+    blocked_ex.scoped_core = make_scoped_no_core_explanation("no_contending_blockers", WindowBoxUm{0, 0, 20000, 10000, true});
+
+    RouteResult stale_res;
+    stale_res.nets.resize(1);
+    stale_res.nets[0].connections = 2;
+    stale_res.nets[0].connections_routed = 0;
+    stale_res.nets[0].issues = {"boxed in: no path even ignoring other nets' routing: P2-1 P3-1"};
+    stale_res.nets[0].explain = {bare_ex, blocked_ex};
+    const auto stale_v = verify_route_result_wording(b, stale_res, true);
+    CHECK(stale_v.size() >= 2);
+
+    // Sanitize P3-1 stage and rebuild issues from explain: wording check now passes cleanly.
+    CHECK(sanitize_unproven_stage_wording(blocked_ex, /*path_found=*/true, false, false));
+    CHECK(verify_explanation_text_wording(blocked_ex.stage, false, false, "blocked_ex").empty());
+
+    // Cover remaining sanitize branches (time_limited, target_tree_empty, fallback, already-clean).
+    UnroutedExplain tl_ex = blocked_ex;
+    tl_ex.stage = "boxed in: no path even ignoring other nets' routing";
+    CHECK(sanitize_unproven_stage_wording(tl_ex, false, false, true));
+    CHECK(tl_ex.stage == "not checked (time limit)");
+
+    UnroutedExplain tree_ex = blocked_ex;
+    tree_ex.stage = "boxed in: no path even ignoring other nets' routing";
+    CHECK(sanitize_unproven_stage_wording(tree_ex, false, true, false));
+    CHECK(tree_ex.stage == "no legal target terminal for net");
+
+    UnroutedExplain fb_ex = blocked_ex;
+    fb_ex.stage = "boxed in: no path even ignoring other nets' routing";
+    CHECK(sanitize_unproven_stage_wording(fb_ex, false, false, false));
+    CHECK(fb_ex.stage == "no room left by other nets' routing");
+    CHECK_FALSE(sanitize_unproven_stage_wording(fb_ex, true, false, false));
+
+    stale_res.nets[0].explain = {bare_ex, blocked_ex};
+    sync_unrouted_issues_from_explain(stale_res.nets[0]);
+    REQUIRE(stale_res.nets[0].issues.size() == 2);
+    CHECK(stale_res.nets[0].issues[0] == "boxed in: no path even ignoring other nets' routing: P2-1");
+    CHECK(stale_res.nets[0].issues[1] ==
+          "marked unreachable during negotiation; blocked by other nets in full-board check: P3-1");
+    CHECK(verify_route_result_wording(b, stale_res, true).empty());
+
+    // Grouping duplicate stages and empty explain guard.
+    UnroutedExplain dup_ex = blocked_ex;
+    dup_ex.pad = "P1-1";
+    stale_res.nets[0].explain.push_back(dup_ex);
+    sync_unrouted_issues_from_explain(stale_res.nets[0]);
+    REQUIRE(stale_res.nets[0].issues.size() == 2);
+    CHECK(stale_res.nets[0].issues[1] ==
+          "marked unreachable during negotiation; blocked by other nets in full-board check: P3-1 P1-1");
+    CHECK(verify_route_result_wording(b, stale_res, true).empty());
+
+    // Colonless issue with "no path" passes only when every explained pad is bare-board proven.
+    RouteResult colonless;
+    colonless.nets.resize(1);
+    colonless.nets[0].connections = 1;
+    colonless.nets[0].connections_routed = 0;
+    colonless.nets[0].issues = {"no path on bare board"};
+    colonless.nets[0].explain = {bare_ex};
+    CHECK(verify_route_result_wording(b, colonless, true).empty());
+    colonless.nets[0].explain.push_back(blocked_ex);
+    CHECK_FALSE(verify_route_result_wording(b, colonless, true).empty());
+
+    NetRoute empty_nr;
+    empty_nr.issues = {"kept"};
+    sync_unrouted_issues_from_explain(empty_nr);
+    CHECK(empty_nr.issues == std::vector<std::string>{"kept"});
+}
