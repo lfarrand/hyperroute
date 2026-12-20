@@ -160,6 +160,8 @@ Options:
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
   --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
+  --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
+  --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
@@ -689,6 +691,10 @@ void print_audit_summary(std::ostream& out,
         << ", si=" << si_total
         << ", hygiene=" << ures.board_audit.hygiene.counts.total()
         << ", fab_drills=" << ures.fab_drills.violations.size()
+        << ", drill_aspect=" << ures.fab_drills.aspect_findings.size()
+        << " (" << ures.fab_drills.aspect_status() << ")"
+        << ", inside_corners=" << ures.board_audit.inside_corners.findings.size()
+        << " (" << ures.board_audit.inside_corners.status() << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
     if (!ures.board_audit.net_bounds.empty()) {
         const auto& rows = ures.board_audit.net_bounds;
@@ -1891,6 +1897,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool add_teardrops = false;
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
+    double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
+    double min_inside_radius_um = BoardAuditOptions{}.min_inside_radius_um;
     std::optional<double> transition_limit_um;
     std::vector<std::string> length_group_args;
     bool progress = false;
@@ -2241,6 +2249,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             transition_limit_um = v * 1000.0;
             audit_board_flag = true;
+        } else if (a == "--max-drill-aspect" || a == "--min-inside-radius-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            if (v <= 0.0) {
+                err << "error: " << a << " must be > 0\n";
+                return kExitUsage;
+            }
+            if (a == "--max-drill-aspect") max_drill_aspect = v;
+            else min_inside_radius_um = v * 1000;
         } else if (a == "--max-drill-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
@@ -3682,6 +3698,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
         uopt.board_name = fs::path(pcb_in).stem().string();
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+        uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
+        uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
         uopt.apply_hygiene_repairs = repair_hygiene;
         uopt.apply_teardrops = add_teardrops;
         uopt.raw_dru_text = std::move(raw_dru_text);
@@ -4647,6 +4665,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
                 uopt.board_name = fs::path(pcb_in).stem().string();
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+                uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
+                uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
                 uopt.apply_hygiene_repairs = repair_hygiene;
                 uopt.apply_teardrops = add_teardrops;
                 uopt.raw_dru_text = load_companion_dru_text(pcb_in);
