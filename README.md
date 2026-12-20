@@ -393,6 +393,8 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--repair-hygiene` | off | Apply safe deterministic hygiene repairs (orphan stub and dangling via pruning) gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--return-via-mm N` | 2.5 | Set the advisory return distance in mm (0 < N <= 1000). This option starts the board audit. It does not change the via-only check or the routing score. |
+| `--max-drill-aspect N` | 8 | Report larger ratios of depth to finished diameter. This is an assumed limit. |
+| `--min-inside-radius-mm N` | 0.25 | Report smaller inside radii on the outline, cut-outs and slots. This is an assumed limit. |
 | `--solder-heat-near-mm N` | 2.7 | Set the minimum edge-to-edge distance in mm (`0 <= N <= 1000`) from small SMT parts to heavy thermal-mass or solid-pour pads (`0` disables the check). Starts the read-only board audit. |
 | `--hole-head-clear-mm N` | auto (`3.3` for M3) | Set the screw-head clearance radius in mm (`0 <= N <= 1000`) around mounting holes (`0` disables the check; unset scales automatically for M2, M2.5, M3, and M4 drills). Starts the read-only board audit. |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |

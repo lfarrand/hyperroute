@@ -527,6 +527,27 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input);
 // 5. Consolidated Read-Only Whole-Board Audit & Deterministic JSON Serializer
 // ---------------------------------------------------------------------------
 
+struct InsideCornerFinding {
+    Vec2 position_um;
+    double radius_um;
+};
+
+struct InsideCornerReport {
+    double min_radius_um = 250.0;
+    std::size_t contours = 0;
+    int checked = 0;
+    int skipped = 0;
+    std::optional<double> smallest_um;
+    std::vector<InsideCornerFinding> findings;
+
+    const char* status() const {
+        if (!contours) return checked ? "partial" : "not_run";
+        return skipped ? "partial" : "complete";
+    }
+};
+
+InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_um);
+std::string format_inside_corners_json(const InsideCornerReport& report);
 // The caller specifies the design limits. An empty request leaves the report unchanged.
 struct LoopContact {
     std::string reference;
@@ -580,6 +601,7 @@ struct BoardAuditOptions {
     HygieneAuditOptions hygiene;
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
+    double min_inside_radius_um = 250.0;
     PlacementIntent placement_intent;
     AssemblyPlacementAuditOptions assembly_placement;
 };
@@ -593,6 +615,7 @@ struct BoardAuditReport {
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    InsideCornerReport inside_corners;
     PlacementAudit placement_intent;
     AssemblyPlacementAuditReport assembly_placement;
 };
