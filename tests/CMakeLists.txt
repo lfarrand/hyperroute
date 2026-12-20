@@ -78,6 +78,7 @@ add_executable(kr_tests
   test_via_renegotiate.cpp
   test_region_infer.cpp
   test_placement_intent.cpp
+  test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
   test_gpu_bga_escape.cpp

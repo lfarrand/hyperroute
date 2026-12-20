@@ -55,6 +55,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. |
 | `teardrops` | Native KiCad 8/9/10 teardrop generator and Copperhead manufacturing/PI audits (`include/kr/teardrops.hpp`, `src/teardrops.cpp`; plan item 71, PR 2): deterministic pad/via `(teardrops ...)` parameter emission and exact-clearance-guarded teardrop copper zones with RFC-4122 UUIDv5 and lossless `.kicad_pcb` write-back, `fab-rules.max-drill` / `min-drill` audit across PTH/NPTH/via drills, `decoupling-review.net-uncoupled` and proximity (Euclidean + routed copper path) IC decoupling audit, and deterministic `schema_version = 1` JSON reporting. |
+| `assembly_placement_audit` | Read-only assembly heat and screw-access placement audit (`include/kr/assembly_placement_audit.hpp`, `src/assembly_placement_audit.cpp`; plan item 124): checks `solder-heat-near`, `hole-covered` (strictly as an assembly-sequence note, never a refusal), and `hole-head-clear` with configurable limits, exact millimetre distances, deterministic sorting, and zero file mutation. |
 | `board_audit` | Stackup impedance solver, whole-board signal-integrity and manufacturing/hygiene audit, safe deterministic hygiene repairs, step-level improvement gate, and single designer verdict engine (`include/kr/board_audit.hpp`, `src/board_audit.cpp`; plan item 71): Hammerstad-Jensen / Kirschning-Jansen microstrip, Wadell/Cohn symmetric and asymmetric stripline, and CPWG elliptic-integral solvers with explicit equation IDs, validity bounds and missing-stackup refusals; whole-board impedance, reference-plane split, return-via, and 10-class hygiene audits, connectivity-preserving stub/via pruning, lexicographic rollback gate and versioned JSON reporting. The advisory reference transition check uses local plane islands and connected return vias or capacitors (item 140). It does not affect the score. |
 | `audit_report` | Unified post-route audit pipeline, gated teardrops/hygiene orchestration, and JSON/HTML report engine (`include/kr/audit_report.hpp`, `src/audit_report.cpp`; plan item 71): combines stackup impedance, SI, hygiene, fab-drill, decoupling proximity, native copper/DRU verification, and teardrop telemetry into a single read-only-by-default pipeline with automatic `ImprovementGate` rollback on regression and CLI flags (`--audit-board`, `--audit-json`, `--report-html`, `--add-teardrops`, `--repair-hygiene`, `--max-drill-mm`). |
 | `live_view` | Embedded local live browser routing viewer (`include/kr/live_view.hpp`, `src/live_view.cpp`, `src/live_view_3d.cpp`; plan item 85, `--live`, `--live-port`): zero-dependency single-thread loopback (`127.0.0.1`) HTTP/1.1 server serving a self-contained HTML5 Canvas 2D and WebGL2 GLSL 3D ray-traced PCB UI (`/`), JSON board/cutout/drill-hole/exact-pad-shape/copper/via-span/airline/pass-history snapshots (`/api/state`), and an interactive stop endpoint (`POST /api/stop`) polled only at deterministic pass boundaries so non-stopped runs stay byte-identical. |
@@ -134,6 +135,33 @@ followed by digits, regardless of letter case. It applies to each pin
 separately. The net keeps its switch classification. An inductor marked
 do not populate (DNP) still has pads that can supply evidence for that role.
 The relation does not verify that the converter can operate.
+
+## Assembly placement audit (item 124)
+
+`audit_assembly_placement()` in `src/assembly_placement_audit.cpp` checks three
+assembly hazards on the read-only placement model (`src/placement_io.cpp`) and
+the parsed board (`KiCadPcb`). The audit does not modify any board file and does
+not change the routing verdict.
+
+- `solder-heat-near`: checks small SMT parts (`<= 4.0 mm` span by default) against
+  heavy thermal-mass or solid-pour pads (`(zone_connect 2)`, solid-connected pour
+  pads, or large copper pads) on the affected side. It reports the exact
+  edge-to-edge distance in mm and both part and pad names. The default limit is
+  `2.7 mm` (`--solder-heat-near-mm`).
+- `hole-covered`: checks modules and daughterboards whose courtyard or body
+  (`F.Fab` or `B.Fab`) overhangs a mechanical mounting hole on the mounting side.
+  It emits strictly an assembly-sequence note (`severity = note`, `refusal = false`),
+  never a hard refusal, with exact overhang and center distance in mm plus both
+  part and hole names.
+- `hole-head-clear`: checks outer-layer stitching vias, non-hole-net vias, and
+  non-hole-net outer-layer copper pads inside the screw-head clearance radius
+  around each mounting hole. By default the radius scales from recognized metric
+  drills (`M2 = 2.4 mm`, `M2.5 = 2.85 mm`, `M3 = 3.3 mm`, `M4 = 4.2 mm`) or uses
+  a manual override (`--hole-head-clear-mm`). Each finding reports exact edge and
+  center distances in mm, via or pad coordinates, and mounting hole coordinates.
+
+Both `--audit-json` and `--report-html` include the configured thresholds,
+per-class counts, and sorted findings.
 
 ## Native copper arcs and differential pairs
 

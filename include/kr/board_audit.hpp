@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/geometry.hpp"
@@ -580,6 +581,7 @@ struct BoardAuditOptions {
     std::optional<BoardVerdictInput> verdict_input;
     NetBoundsMap net_bounds;
     PlacementIntent placement_intent;
+    AssemblyPlacementAuditOptions assembly_placement;
 };
 
 struct BoardAuditReport {
@@ -592,6 +594,7 @@ struct BoardAuditReport {
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
     PlacementAudit placement_intent;
+    AssemblyPlacementAuditReport assembly_placement;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

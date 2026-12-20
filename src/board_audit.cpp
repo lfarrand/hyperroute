@@ -3957,9 +3957,15 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                 const KiCadSExpr& vn = pcb.root.items[v.top_level_index];
                 if (const auto* tn = vn.find("tenting")) {
                     for (std::size_t ti = 1; ti < tn->size(); ++ti) {
-                        const std::string& tok = tn->atom_at(ti);
-                        if (tok == "front" || tok == "yes") tent_f = true;
-                        if (tok == "back" || tok == "yes") tent_b = true;
+                        const auto& item = tn->items[ti];
+                        if (!item.is_list) {
+                            if (item.atom == "front" || item.atom == "yes") tent_f = true;
+                            if (item.atom == "back" || item.atom == "yes") tent_b = true;
+                        } else if (item.size() >= 2 && !item.items[1].is_list) {
+                            const bool on = (item.items[1].atom == "yes" || item.items[1].atom == "true");
+                            if (item.head() == "front" && on) tent_f = true;
+                            if (item.head() == "back" && on) tent_b = true;
+                        }
                     }
                 }
                 if (const auto* sm = vn.find("solder_mask_margin"); sm && sm->size() >= 2) {
@@ -5091,6 +5097,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
+    report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
@@ -5350,6 +5357,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     }
     o << "  ],\n";
 
+    o << "  \"assembly_placement\": "
+      << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     if (!report.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(report.placement_intent) << ",\n";
     if (!report.net_bounds.empty())
