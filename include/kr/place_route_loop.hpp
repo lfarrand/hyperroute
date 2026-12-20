@@ -398,6 +398,21 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     double ambient_c,
     PlaceRouteLoopAssumptions& assumptions);
 
+// Standalone placement pass (no routing or thermal-DC solve) using the same setup as the loop.
+struct PlaceOnlyResult {
+    PlacerResult placer;
+    PlacementLegalityReport kicad_legality;
+    std::string placed_pcb_text;
+    std::string floorplan_svg;
+    std::string error;
+    int region_count = 0;
+    int region_other_parts = 0;
+    bool ok = false;
+    bool invalid_input = false;
+};
+
+PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options);
+
 // Build a real-copper ThermalDcBoard from routed (Board, RouteResult), KiCadStackup,
 // placement courtyards, part heat sources, and design currents.
 ThermalDcBoard build_thermal_dc_board_from_routed(
