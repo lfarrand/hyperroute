@@ -1894,7 +1894,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
     double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
-    double min_inside_radius_um = BoardAuditOptions{}.min_inside_radius_um;
+    double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FabCapabilityProfile fab_profile = standard_multilayer_fab_profile_2026();
     std::optional<double> transition_limit_um;
     std::vector<std::string> length_group_args;

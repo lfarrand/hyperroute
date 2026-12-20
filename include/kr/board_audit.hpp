@@ -125,12 +125,12 @@ struct ImpedanceInverseResult {
 };
 
 struct StackupLayerImpedanceRequest {
-    std::string layer;                              // empty => solve all copper layers
-    std::optional<double> target_z0_ohm;            // e.g. 50.0
-    std::optional<double> target_zdiff_ohm;         // e.g. 90.0 or 100.0
-    std::optional<double> diff_gap_um;              // fixed edge-to-edge gap for diff solve
-    std::optional<double> diff_gap_to_width_ratio;  // alternative proportional gap = ratio * w
-    std::optional<double> coplanar_gap_um;          // if set on outer layers, use CPWG
+    std::string layer{};                            // empty => solve all copper layers
+    std::optional<double> target_z0_ohm = std::nullopt;            // e.g. 50.0
+    std::optional<double> target_zdiff_ohm = std::nullopt;         // e.g. 90.0 or 100.0
+    std::optional<double> diff_gap_um = std::nullopt;              // fixed edge-to-edge gap for diff solve
+    std::optional<double> diff_gap_to_width_ratio = std::nullopt;  // alternative proportional gap = ratio * w
+    std::optional<double> coplanar_gap_um = std::nullopt;          // if set on outer layers, use CPWG
     bool model_solder_mask = false;
 };
 
@@ -527,18 +527,20 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input);
 // 5. Consolidated Read-Only Whole-Board Audit & Deterministic JSON Serializer
 // ---------------------------------------------------------------------------
 
+constexpr double kDefaultMinInsideRadiusUm = 250.0;
+
 struct InsideCornerFinding {
-    Vec2 position_um;
-    double radius_um;
+    Vec2 position_um{};
+    double radius_um = 0.0;
 };
 
 struct InsideCornerReport {
-    double min_radius_um = 250.0;
+    double min_radius_um = kDefaultMinInsideRadiusUm;
     std::size_t contours = 0;
     int checked = 0;
     int skipped = 0;
-    std::optional<double> smallest_um;
-    std::vector<InsideCornerFinding> findings;
+    std::optional<double> smallest_um = std::nullopt;
+    std::vector<InsideCornerFinding> findings{};
 
     const char* status() const {
         if (!contours) return checked ? "partial" : "not_run";
@@ -550,13 +552,13 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
 std::string format_inside_corners_json(const InsideCornerReport& report);
 
 struct BoardAuditOptions {
-    StackupLayerImpedanceRequest impedance_request;
-    SiAuditOptions si;
-    HygieneAuditOptions hygiene;
-    std::optional<BoardVerdictInput> verdict_input;
-    NetBoundsMap net_bounds;
-    double min_inside_radius_um = 250.0;
-    FabCapabilityProfile fab_profile = standard_multilayer_fab_profile_2026();
+    StackupLayerImpedanceRequest impedance_request{};
+    SiAuditOptions si{};
+    HygieneAuditOptions hygiene{};
+    std::optional<BoardVerdictInput> verdict_input = std::nullopt;
+    NetBoundsMap net_bounds{};
+    double min_inside_radius_um = kDefaultMinInsideRadiusUm;
+    FabCapabilityProfile fab_profile{};
 };
 
 struct BoardAuditReport {

@@ -368,7 +368,8 @@ TEST_CASE("fab_profile_audit: small_via_surcharge and filled_capped_via_required
     CHECK(vip_declared_count == 1);
 
     // Verify unified audit JSON and HTML include dated profile, non-quote disclaimer, and separated sections.
-    const auto ba = kr::audit_board(pcb);
+    kr::BoardAuditOptions ba_opts;
+    const auto ba = kr::audit_board(pcb, nullptr, ba_opts);
     const std::string ba_json = kr::format_board_audit_json(ba);
     CHECK_THAT(ba_json, ContainsSubstring("\"fab_profile\":"));
     CHECK_THAT(ba_json, ContainsSubstring("\"is_live_price_quote\":false"));
