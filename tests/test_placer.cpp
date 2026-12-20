@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <map>
 #include <string>
@@ -14,6 +15,8 @@
 #include "../src/strict_json.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placer.hpp"
+#include "kr/router.hpp"
+#include "route_checks.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -1125,6 +1128,223 @@ TEST_CASE("Placement reports list bus nets and the accepted ECO in order", "[pla
     CHECK_THAT(json, ContainsSubstring("\"to_b_um\": ["));
     CHECK_THAT(json, ContainsSubstring("\"crossings_after\": "));
     CHECK(json == place_board(board, spec, options).report.to_json());
+}
+
+namespace {
+
+std::string reversed_headers_kicad_pcb() {
+    auto uuid = [](int n) {
+        char buf[40];
+        std::snprintf(buf, sizeof(buf), "20000000-0000-4000-8000-%012d", n);
+        return std::string(buf);
+    };
+    std::string s =
+        "(kicad_pcb\n"
+        "\t(version 20241229)\n"
+        "\t(generator \"pcbnew\")\n"
+        "\t(generator_version \"10.0\")\n"
+        "\t(general (thickness 1.6) (legacy_teardrops no))\n"
+        "\t(paper \"A4\")\n"
+        "\t(layers\n"
+        "\t\t(0 \"F.Cu\" signal)\n"
+        "\t\t(31 \"B.Cu\" signal)\n"
+        "\t\t(34 \"B.Paste\" user)\n"
+        "\t\t(35 \"F.Paste\" user)\n"
+        "\t\t(38 \"B.Mask\" user)\n"
+        "\t\t(39 \"F.Mask\" user)\n"
+        "\t\t(44 \"Edge.Cuts\" user)\n"
+        "\t\t(46 \"B.CrtYd\" user)\n"
+        "\t\t(47 \"F.CrtYd\" user)\n"
+        "\t\t(48 \"B.Fab\" user)\n"
+        "\t\t(49 \"F.Fab\" user)\n"
+        "\t)\n"
+        "\t(setup\n"
+        "\t\t(stackup\n"
+        "\t\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t\t(layer \"dielectric 1\" (type \"core\") (thickness 1.53) (material \"FR4\") (epsilon_r 4.5))\n"
+        "\t\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t\t(copper_finish \"None\")\n"
+        "\t\t\t(dielectric_constraints no)\n"
+        "\t\t)\n"
+        "\t\t(pad_to_mask_clearance 0)\n"
+        "\t\t(allow_soldermask_bridges_in_footprints no)\n"
+        "\t)\n"
+        "\t(net 0 \"\")\n";
+    for (int i = 1; i <= 6; ++i) {
+        s += "\t(net " + std::to_string(i) + " \"PWM" + std::to_string(i) + "\")\n";
+    }
+    s += "\t(net 7 \"GND\")\n";
+    s += "\t(gr_rect (start 0 0) (end 40 25) (stroke (width 0.1) (type solid)) (fill none) "
+         "(layer \"Edge.Cuts\") (uuid \"" + uuid(9001) + "\"))\n";
+
+    // Fixed MCU on the left with PWM1..PWM6 pads from top to bottom.
+    s += "\t(footprint \"Package_SO:MCU_6Pin\"\n"
+         "\t\t(locked yes)\n"
+         "\t\t(layer \"F.Cu\")\n"
+         "\t\t(uuid \"" + uuid(100) + "\")\n"
+         "\t\t(at 4 12.5 0)\n"
+         "\t\t(property \"Reference\" \"U1\" (at 0 -7.5 0) (layer \"F.Fab\") (uuid \"" + uuid(101) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+         "\t\t(property \"Value\" \"MCU\" (at 0 7.5 0) (layer \"F.Fab\") (uuid \"" + uuid(102) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+         "\t\t(fp_rect (start -2 -6.5) (end 2 6.5) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"" + uuid(103) + "\"))\n"
+         "\t\t(fp_rect (start -1.5 -6) (end 1.5 6) (stroke (width 0.1) (type solid)) (fill none) (layer \"F.Fab\") (uuid \"" + uuid(104) + "\"))\n";
+    for (int i = 0; i < 6; ++i) {
+        const int py = -5 + 2 * i;
+        s += "\t\t(pad \"" + std::to_string(i + 1) + "\" smd rect (at 1 " + std::to_string(py) +
+             " 0) (size 0.8 0.8) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net " +
+             std::to_string(i + 1) + " \"PWM" + std::to_string(i + 1) + "\") (uuid \"" +
+             uuid(110 + i) + "\"))\n";
+    }
+    s += "\t)\n";
+
+    // Six identical headers on the right in reversed vertical order (15 crossings).
+    for (int i = 0; i < 6; ++i) {
+        const int idx = i + 1;
+        const std::string y_mm = std::to_string(17 - 2 * i) + ".5";
+        const int base = 200 + idx * 10;
+        s += "\t(footprint \"Connector_PinHeader:1x02_Vertical\"\n"
+             "\t\t(layer \"F.Cu\")\n"
+             "\t\t(uuid \"" + uuid(base) + "\")\n"
+             "\t\t(at 34 " + y_mm + " 0)\n"
+             "\t\t(property \"Reference\" \"J" + std::to_string(idx) + "\" (at 0 -1.2 0) (layer \"F.Fab\") (uuid \"" + uuid(base + 1) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+             "\t\t(property \"Value\" \"Servo\" (at 0 1.2 0) (layer \"F.Fab\") (uuid \"" + uuid(base + 2) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+             "\t\t(fp_rect (start -1.8 -0.8) (end 1.8 0.8) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"" + uuid(base + 3) + "\"))\n"
+             "\t\t(fp_rect (start -1.6 -0.7) (end 1.6 0.7) (stroke (width 0.1) (type solid)) (fill none) (layer \"F.Fab\") (uuid \"" + uuid(base + 4) + "\"))\n"
+             "\t\t(pad \"1\" thru_hole circle (at -0.9 0 0) (size 1 1) (drill 0.6) (layers \"*.Cu\" \"*.Mask\") (net " +
+             std::to_string(idx) + " \"PWM" + std::to_string(idx) + "\") (uuid \"" + uuid(base + 5) + "\"))\n"
+             "\t\t(pad \"2\" thru_hole circle (at 0.9 0 0) (size 1 1) (drill 0.6) (layers \"*.Cu\" \"*.Mask\") (net 7 \"GND\") (uuid \"" + uuid(base + 6) + "\"))\n"
+             "\t)\n";
+    }
+    s += ")\n";
+    return s;
+}
+
+int count_routed_vias(const RouteResult& r) {
+    int total = 0;
+    for (const auto& nr : r.nets) total += static_cast<int>(nr.vias.size());
+    return total;
+}
+
+bool routes_identical(const RouteResult& a, const RouteResult& b) {
+    if (a.connections != b.connections || a.connections_routed != b.connections_routed ||
+        a.nets_complete != b.nets_complete || a.expansions != b.expansions ||
+        a.nets.size() != b.nets.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.nets.size(); ++i) {
+        const auto& na = a.nets[i];
+        const auto& nb = b.nets[i];
+        if (na.wires.size() != nb.wires.size() || na.vias.size() != nb.vias.size()) return false;
+        for (std::size_t w = 0; w < na.wires.size(); ++w) {
+            if (na.wires[w].layer != nb.wires[w].layer || na.wires[w].width != nb.wires[w].width ||
+                na.wires[w].pts.size() != nb.wires[w].pts.size()) {
+                return false;
+            }
+            for (std::size_t p = 0; p < na.wires[w].pts.size(); ++p) {
+                if (na.wires[w].pts[p].x != nb.wires[w].pts[p].x ||
+                    na.wires[w].pts[p].y != nb.wires[w].pts[p].y) {
+                    return false;
+                }
+            }
+        }
+        for (std::size_t v = 0; v < na.vias.size(); ++v) {
+            if (na.vias[v].padstack != nb.vias[v].padstack ||
+                na.vias[v].pos.x != nb.vias[v].pos.x ||
+                na.vias[v].pos.y != nb.vias[v].pos.y) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+TEST_CASE("Swapped bus headers route with fewer vias and deterministic copper", "[placer][item125]") {
+    const std::string reversed_pcb_text = reversed_headers_kicad_pcb();
+    const KiCadPcb reversed_pcb = read_kicad_pcb(reversed_pcb_text);
+    const PlacementBoard reversed_placement = extract_placement_board(reversed_pcb);
+    REQUIRE(check_placement_legality(reversed_placement).legal);
+
+    const PlacerBoard base_placer = build_placer_board_from_placement(reversed_placement, reversed_pcb);
+
+    // Without an allow-list, no header swaps and all 15 crossings remain.
+    {
+        PlacerBoard no_list = base_placer;
+        PlacerOptions opt;
+        opt.bus_swap_pairs.emplace();
+        const PlacerRefineStats stats = refine_placement(no_list, {}, opt);
+        REQUIRE(stats.bus_airline_crossings.size() == 1);
+        CHECK(stats.bus_airline_crossings.front().before == 15);
+        CHECK(stats.bus_airline_crossings.front().after == 15);
+        CHECK(stats.bus_swap_eco.empty());
+        CHECK(stats.swaps_improved == 0);
+        for (std::size_t i = 0; i < base_placer.parts.size(); ++i) {
+            CHECK(no_list.parts[i].pos_um.x == base_placer.parts[i].pos_um.x);
+            CHECK(no_list.parts[i].pos_um.y == base_placer.parts[i].pos_um.y);
+        }
+    }
+
+    // With the explicit allow-list, three exchanges remove all 15 crossings.
+    PlacerBoard swapped_placer = base_placer;
+    const PlacerRefineStats swap_stats = refine_placement(swapped_placer, {}, header_swaps());
+    REQUIRE(swap_stats.bus_airline_crossings.size() == 1);
+    CHECK(swap_stats.bus_airline_crossings.front().before == 15);
+    CHECK(swap_stats.bus_airline_crossings.front().after == 0);
+    REQUIRE(swap_stats.bus_swap_eco.size() == 3);
+    CHECK(swap_stats.swaps_improved == 3);
+
+    const std::vector<PlacementMove> moves =
+        extract_placement_moves(reversed_placement, swapped_placer);
+    REQUIRE(moves.size() == 6);
+    const PlacementWriteResult moved_pcb =
+        apply_placement_moves_to_pcb_text(reversed_pcb_text, moves);
+    REQUIRE(moved_pcb.ok);
+    REQUIRE(moved_pcb.applied_moves == 6);
+
+    const KiCadPcb swapped_pcb = read_kicad_pcb(moved_pcb.pcb_text);
+    const PlacementBoard swapped_placement = extract_placement_board(swapped_pcb);
+    REQUIRE(check_placement_legality(swapped_placement).legal);
+
+    auto route_and_check = [](const KiCadPcb& pcb, const PlacementBoard& placement,
+                              const std::vector<PlacementMove>& applied_moves) {
+        const Board board = build_router_board_from_kicad_pcb(
+            pcb, placement, nullptr, 200.0, 200.0, 600.0, 300.0);
+        RouterOptions opt1;
+        opt1.threads = 1;
+        opt1.edge_clearance_um = 500.0;
+        opt1.min_clearance_um = 200.0;
+        opt1.hole_clearance_um = 200.0;
+        opt1.hole_to_hole_um = 250.0;
+        RouterOptions opt4 = opt1;
+        opt4.threads = 4;
+
+        const RouteResult r1 = route_board(board, opt1);
+        const RouteResult r4 = route_board(board, opt4);
+        CHECK(routes_identical(r1, r4));
+        CHECK(r1.connections > 0);
+        CHECK(r1.connections_routed == r1.connections);
+        CHECK(r1.connections_off_board == 0);
+        CHECK(r1.nets_complete == r1.nets_to_route);
+        CHECK(r1.nets_dropped_by_verifier == 0);
+        CHECK(verify_routes(board, r1, opt1).empty());
+        for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni) {
+            if (board.nets[ni].pads.size() >= 2) {
+                CHECK(krtest::copper_connected(board, r1, ni));
+            }
+        }
+        std::vector<std::string> write_errors;
+        const std::string routed_pcb_text = write_placed_routed_kicad_pcb(
+            pcb, applied_moves, board, r1, true, &write_errors);
+        CHECK(write_errors.empty());
+        CHECK(!routed_pcb_text.empty());
+        CHECK(extract_placement_board(read_kicad_pcb(routed_pcb_text)).parts.size() == 7);
+        return count_routed_vias(r1);
+    };
+
+    const int vias_before = route_and_check(reversed_pcb, reversed_placement, {});
+    const int vias_after = route_and_check(swapped_pcb, swapped_placement, {});
+    CHECK(vias_before > 0);
+    CHECK(vias_after < vias_before);
 }
 
 TEST_CASE("Post-legalization refiner improves quarter-turn rotations and pairwise swaps", "[placer]") {
