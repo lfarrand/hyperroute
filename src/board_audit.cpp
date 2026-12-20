@@ -5099,6 +5099,8 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
     report.antipad_sliver = audit_antipad_slots_and_etch_slivers(pcb, rules, options.antipad_sliver);
+    report.commutation_loops =
+        audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
@@ -5343,6 +5345,9 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     // Antipad plane-slot and same-net etching-sliver audit.
     o << "  \"antipad_sliver_audit\": " << format_antipad_sliver_audit_json(report.antipad_sliver, 2) << ",\n";
+
+    // Switching commutation-loop geometry and partial-inductance audit.
+    o << "  \"commutation_loop_audit\": " << format_commutation_loop_audit_json(report.commutation_loops, 2) << ",\n";
 
     // Gate history.
     o << "  \"gate_history\": [\n";

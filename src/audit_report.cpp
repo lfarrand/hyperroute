@@ -1741,6 +1741,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(res.board_audit.antipad_sliver, 2) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
+    o << "  \"commutation_loop_audit\": "
+      << format_commutation_loop_audit_json(res.board_audit.commutation_loops, 2) << ",\n";
 
     // decoupling_review
     o << "  \"decoupling_review\": {\n";
@@ -2201,6 +2203,11 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << res.board_audit.antipad_sliver.merged_plane_antipad_slots.size() << " &middot; Slivers "
       << res.board_audit.antipad_sliver.same_net_etch_slivers.size() << "</div></div>\n";
 
+    o << "<div class=\"card\"><div class=\"k\">Commutation Loops</div><div class=\"v\">"
+      << res.board_audit.commutation_loops.loops.size() << "</div><div class=\"s\">Slots "
+      << res.board_audit.commutation_loops.loops_with_slot_crossings << " &middot; Fwd Vias "
+      << res.board_audit.commutation_loops.loops_with_pulsed_vias << "</div></div>\n";
+
     o << "<div class=\"card\"><div class=\"k\">Fab Drill Violations</div><div class=\"v\">"
       << fab_viols.size() << "</div><div class=\"s\">" << res.fab_drills.total_drills_checked
       << " drills (" << html_num(res.fab_drills.observed_min_drill_um / 1000.0, 3) << ".."
@@ -2473,6 +2480,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
 
     // 4b. Plane Antipad Slots & Same-Net Etching Slivers
     o << render_antipad_sliver_audit_html(res.board_audit.antipad_sliver);
+
+    // 4c. Switching Commutation-Loop Copper Geometry & Partial Inductance
+    o << render_commutation_loop_audit_html(res.board_audit.commutation_loops);
 
     // 5. Fab Drill Violations
     o << "<h2>Fab Drill Audit</h2>\n<div class=\"panel\">\n"

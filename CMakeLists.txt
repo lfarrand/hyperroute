@@ -51,6 +51,7 @@ add_library(kr_core STATIC
   src/length_match.cpp
   src/placer.cpp
   src/antipad_sliver_audit.cpp
+  src/commutation_loop.cpp
   src/board_audit.cpp
   src/net_bounds.cpp
   src/audit_report.cpp
