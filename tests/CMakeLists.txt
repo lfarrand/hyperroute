@@ -3,6 +3,7 @@ add_executable(kr_tests
   test_geometry.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
+  test_cross_format.cpp
   test_allegro_reader.cpp
   test_altium_reader.cpp
   test_gerber_reader.cpp
@@ -23,6 +24,7 @@ add_executable(kr_tests
   test_length_match.cpp
   test_board_audit.cpp
   test_reference_transition.cpp
+  test_finding_locations.cpp
   test_audit_report.cpp
   test_net_bounds.cpp
   test_router.cpp

@@ -1642,6 +1642,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     }
     res.fab_drills = audit_fab_drills(state.pcb, opt.fab_drills);
     res.decoupling = audit_decoupling_proximity(state.pcb, opt.decoupling, rules);
+    res.finding_witnesses = build_finding_witness_bundle(
+        state.pcb, res.board_audit, &res.fab_drills, &res.decoupling, opt.board_audit.witness_options);
+    res.board_audit.finding_witnesses = res.finding_witnesses;
 
     bool any_unverified_pads = false;
     (void)extract_connectivity_partition(state.pcb, &any_unverified_pads);
@@ -1773,6 +1776,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "    \"uncoupled_rail_findings\": " << res.decoupling.uncoupled_rail_findings << "\n";
     o << "  },\n";
 
+    o << "  \"drill_aspect\": " << format_drill_aspect_json(res.fab_drills) << ",\n";
+    o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
+
     // fab_drills
     o << "  \"fab_drills\": {\n";
     o << "    \"max_drill_mm\": " << json_num(res.fab_drills.options.max_drill_um / 1000.0, 4) << ",\n";
@@ -1807,6 +1813,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     if (!fab_viols.empty()) o << "\n    ";
     o << "]\n";
     o << "  },\n";
+
+    // finding_witnesses (Item 170 object-linked locations + electrical-intent obligations)
+    o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(res.finding_witnesses) << ",\n";
 
     // gate_history
     o << "  \"gate_history\": [";
@@ -2445,7 +2454,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << res.fab_drills.npth_pad_drills_checked << " NPTH, "
       << res.fab_drills.via_drills_checked << " vias)</p>\n";
     if (fab_viols.empty()) {
-        o << "<p class=\"empty\">All drills are within fabrication limits.</p>\n";
+        o << "<p class=\"empty\">All checked drill diameters are within the limits.</p>\n";
     } else {
         o << "<table><thead><tr><th>Rule</th><th>Entity</th><th>Ref:Pad</th><th>Net</th>"
           << "<th>Position (mm)</th><th>Drill (mm)</th><th>Limit (mm)</th><th>Message</th></tr></thead><tbody>\n";
@@ -2464,6 +2473,44 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    const auto& drills = res.fab_drills;
+    const auto& corners = res.board_audit.inside_corners;
+    o << "<h2>Fabrication advice</h2>\n<div class=\"panel\">\n"
+      << "<p>Drill aspect ratio (" << drills.aspect_status() << "). Checked " << drills.aspect_checked
+      << ". Skipped " << drills.aspect_skipped << ". Maximum allowed "
+      << html_num(drills.options.max_aspect_ratio, 6) << ". Highest measured "
+      << (drills.worst_aspect_ratio ? html_num(*drills.worst_aspect_ratio, 6) : "N/A") << ".</p>\n"
+      << "<p>Inside corner radius (" << corners.status() << "). Checked " << corners.checked
+      << ". Skipped " << corners.skipped << ". Minimum allowed "
+      << html_num(corners.min_radius_um / 1000, 6) << " mm. Smallest measured "
+      << (corners.smallest_um ? html_num(*corners.smallest_um / 1000, 6) + " mm" : "N/A") << ".</p>\n";
+    if (!drills.aspect_findings.empty() || !corners.findings.empty()) {
+        o << "<table><thead><tr><th>Rule</th><th>Position (mm)</th><th>Measured</th>"
+          << "<th>Limit</th></tr></thead><tbody>\n";
+        for (const auto& f : drills.aspect_findings) {
+            o << "<tr data-rule-id=\"fab-rules.max-drill-aspect\" data-object-id=\""
+              << html_escape(f.object_id) << "\" data-layer=\"" << html_escape(f.layer_span)
+              << "\"><td>fab-rules.max-drill-aspect</td><td>" << html_num(f.position_um.x / 1000, 6)
+              << ", " << html_num(f.position_um.y / 1000, 6) << "</td><td>"
+              << html_num(f.depth_um / 1000, 6) << " mm / " << html_num(f.diameter_um / 1000, 6)
+              << " mm = " << html_num(f.ratio, 6) << "</td><td>"
+              << html_num(drills.options.max_aspect_ratio, 6) << "</td></tr>\n";
+        }
+        for (const auto& f : corners.findings) {
+            o << "<tr data-rule-id=\"fab-rules.min-inside-radius\" data-object-id=\""
+              << html_escape(f.object_id) << "\" data-layer=\"" << html_escape(f.layer)
+              << "\"><td>fab-rules.min-inside-radius</td><td>" << html_num(f.position_um.x / 1000, 6)
+              << ", " << html_num(f.position_um.y / 1000, 6) << "</td><td>"
+              << html_num(f.radius_um / 1000, 6) << " mm</td><td>"
+              << html_num(corners.min_radius_um / 1000, 6) << " mm</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    o << "</div>\n";
+
+    // 5b. Object-linked witness viewer and electrical-intent obligations (Item 170)
+    o << render_finding_witness_html_section(res.finding_witnesses, &res.verdict);
 
     // 6. Decoupling Proximity Audit
     o << "<h2>Decoupling Proximity Audit</h2>\n<div class=\"panel\">\n"

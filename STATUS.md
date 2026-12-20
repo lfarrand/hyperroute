@@ -1,32 +1,39 @@
 # HyperRoute: status
 
-**2026-12-20, after [#375](https://github.com/lfarrand/hyperroute/pull/375), item 198.**
-The [plan](docs/PLAN.md#4-the-items) has **105 completed items out of 198**.
-Of the remaining 93, 10 are in progress, 82 are open and item 5 is blocked.
+**2026-12-20, after [#356](https://github.com/lfarrand/hyperroute/pull/356) (`649ec403`), item 198.**
+The [plan](docs/PLAN.md#4-the-items) has **109 completed items out of 198**.
+Of the remaining 89, 10 are in progress, 78 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
-**20 December 2026.** [Item 198](https://github.com/lfarrand/hyperroute/pull/375) adds canonical
-multilayer zone-family semantic signatures (`include/kr/zone_signature.hpp`, `src/zone_signature.cpp`)
-and schematic-to-board parity checks (`--schematic-parity` in `tools/kicad_roundtrip.py`,
-`tools/kicad_noswig.py`, and `tools/native_roundtrip_check.py`). The board referee (`src/input_referee.cpp`)
-and conversion comparator (`src/board_audit.cpp`) emit `referee.zone_semantic_drift` when a
-write-back or downgrade drops copper layers, changes zone priority, changes `connect_pads` mode or
-clearance, changes fill settings or outlines, or loses filled copper or pad contacts in conversion
-parity mode. Schematic parity inspects root and hierarchical `.kicad_sch` version headers before
-invoking `kicad-cli`, returns `schematic_schema_mismatch` for versions newer than KiCad `10.0.9`
-(`20260306`), catches seeded schematic-vs-PCB net mismatches, and runs cleanly on KiCad `10.0.9`
-demos with companion schematics.
+**20 December 2026.** [PR #375](https://github.com/lfarrand/hyperroute/pull/375) completes item 198 (`done 2026-12-20`).
+`include/kr/zone_signature.hpp` and `src/zone_signature.cpp` add canonical multilayer zone-family semantic signatures, and `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py` and `tools/native_roundtrip_check.py` add `--schematic-parity` with KiCad `10.0.9` schema-version pre-flight checks (`20260306`).
+The board referee (`src/input_referee.cpp`) and conversion comparator (`src/board_audit.cpp`) report `referee.zone_semantic_drift` when write-back or conversion drops copper layers, changes zone priority, changes `connect_pads` mode or clearance, changes fill settings or outlines, or loses filled copper or pad contacts (`115` codes verified by `tools/check_findings.py`).
+Default routing did not change.
 
-**20 December 2026.** [Item 186](https://github.com/lfarrand/hyperroute/pull/356) adds the
-clean-room board-integrity referee (`--verify-against-input`, `--eco-in`,
-`--no-verify-against-input`) in `include/kr/input_referee.hpp` and `src/input_referee.cpp`.
-It compares a finished or converted `.kicad_pcb` against an independently parsed input board
-and checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii,
-drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules,
-outlines, cutouts and net partitions with optional item 70 or item 125 ECO swaps. It runs
-automatically before native `.kicad_pcb` write-back in `--autoroute` and `--plan`, and unblocks
-item 198.
+**20 December 2026.** [PR #356](https://github.com/lfarrand/hyperroute/pull/356) completes item 186 (`done 2026-12-20`), unblocking item 198.
+`include/kr/input_referee.hpp` and `src/input_referee.cpp` add the clean-room native `.kicad_pcb` board-integrity referee (`--verify-against-input`, `--eco-in` and `--no-verify-against-input`).
+The referee parses the reference input board and candidate output board independently and checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts and net partitions with optional item 70 or item 125 ECO swaps.
+The check runs automatically before native `.kicad_pcb` write-back in `--autoroute` and `--plan` unless `--no-verify-against-input` is set (`105` codes verified by `tools/check_findings.py`).
+Default routing did not change.
+
+**20 December 2026.** [PR #368](https://github.com/lfarrand/hyperroute/pull/368) completes item 168 (`done 2026-12-20`).
+HyperRoute loads, checks, routes, and verifies native KiCad, Specctra DSN, Altium, Allegro, and supplemented Gerber inputs without an installed editor.
+The new `--cross-format-report`, `--input-supplement`, and `--truth-manifest` flags check canonical facts against `tests/fixtures/cross_format/expected_truth.json` and confirm lossless `.ses` round-trips.
+Raw Gerber stays inspection-only (`ses.inspection_only`), stale supplement digests fail (`ses.stale_supplement`), and unknown enabled constraints fail (`ses.unsupported_constraint`).
+See [docs/CROSS_FORMAT.md](docs/CROSS_FORMAT.md). Default routing did not change.
+
+**20 December 2026.** [PR #367](https://github.com/lfarrand/hyperroute/pull/367) completes item 170 (`done 2026-12-20`).
+`include/kr/finding_witness.hpp` and `src/finding_witness.cpp` link fabrication and board-audit findings in `--audit-json` and `--report-html` to canonical layer-scoped board object IDs, retain tied findings in canonical order, refuse stale, missing or off-board geometry highlights, keep hidden HTML rows visual-only, and report electrical-intent obligations as `verified`, `violated` or `unassessed` with named missing assumptions (`104` codes verified by `tools/check_findings.py`).
+Default routing did not change.
+
+**20 December 2026.** [PR #330](https://github.com/lfarrand/hyperroute/pull/330) completes item 159 (`done 2026-12-19`), unblocking item 170.
+The [user guide](docs/USER_GUIDE.md#finding-and-refusal-codes) adds a 96-row reference table for all finding and refusal codes on `main`, and `tools/check_findings.py` checks source emitters and guide rows in both directions inside `tests/python/test_checks.py`.
+Default routing did not change.
+
+**20 December 2026.** [PR #329](https://github.com/lfarrand/hyperroute/pull/329) completes item 158, leaving only item 159 before item 170 and only item 147 before item 190.
+The fabrication audit adds advisory `--max-drill-aspect` (`fab-rules.max-drill-aspect`, assumed default `8`) across through holes and partial copper-foil plus dielectric-ply spans (`not_run` when the stackup is absent) and `--min-inside-radius-mm` (`fab-rules.min-inside-radius`, assumed default `0.25` mm) across closed `Edge.Cuts` loops, nested cut-outs and oval pad slots, plus KiCad 10 `(via buried ...)` and nested `(tenting (front yes))` support.
+The [29-board fabrication audit](docs/FABRICATION_AUDIT.md) verified all 4,101 checked holes across 19 boards with stackups (`49` above `8`) and 150 inside features (`26` below `0.25` mm) against KiCad 10.0.9 without changing default routes or the designer verdict.
 
 **20 December 2026.** [PR #333](https://github.com/lfarrand/hyperroute/pull/333) completes item 163, unblocking item 168.
 HyperRoute reads `PowerDissipation` and `FYTA_POWER` fields directly from footprints, connects `--dc-cases` to `resolve_operating_power`, keeps `0 W` probes, removes DNP device heat and retains DNP copper.
@@ -544,8 +551,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 93 items remain
-(`10` in progress, `82` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 89 items remain
+(`10` in progress, `78` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -554,10 +561,10 @@ The plan's section 4 gives the reasons and dependencies. 93 items remain
 5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **98**, **102**, **103**, **106**, **108**, **109**, **110**, **111**, **112**, **113** and **115** (only item 115 has an open dependency — item 93 in step 4).
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **118**, **119**, **120**, **121**, **122**, **123**, **124** and **126** (118 follows 17; 124 follows 102; 126 follows 92, 93, 98, 102, 108, 112, 115).
 7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **130**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (135 follows 134; 139 follows 138; 149 follows 148; 130 follows 82; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; fourteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
-8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **158**, **159**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other nine wait for nothing).
-9. Wave 9 (Phase W plus fabrication verification) covers **147**, **168**, **169**, **170** and **171**. Items 163, 164, 165, 166 and 167 are done. Start 147, 168 and 171 independently. Item 169 follows 152 and 153, and 170 follows 158 and 159.
+8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **157**, **160** and **161** (151 follows 150; 154 follows 153; 155 follows 152 and 153; the other seven wait for nothing).
+9. Wave 9 (Phase W plus fabrication verification) covers **147**, **169** and **171**. Items 163, 164, 165, 166, 167, 168 and 170 are done. Start 147 and 171 independently. Item 169 follows 152 and 153.
 10. Wave 10 (Phase X) covers **175**, **176**, **177**, **178**, **179**, **180**, **181**, **182** and **183**. Item 174 is done. Start 175, 176 and 180–182 independently. Item 177 needs 5 and 176. Item 178 still needs 175. Item 179 follows 17, 150, 177 and 178. Item 183 can use the item 127 ledger.
-11. Wave 11 (Phase Y) covers **184**, **185**, **187**, **188**, **189**, **190** and **191**. Item 186 is done. Start 184, 185, 187, 188, 189 and 191 independently. Item 190 follows 147 and 158.
+11. Wave 11 (Phase Y) covers **184**, **185**, **187**, **188**, **189**, **190** and **191**. Item 186 is done. Start 184, 185, 187, 188, 189 and 191 independently. Item 190 now waits for 147.
 12. Wave 12 (Phase Z) covers **192**, **193**, **194**, **195**, **196** and **197**. Item 198 is done. Start 193, 195 and 197 independently. Item 192 follows 17 and 93. Item 194 follows 188. Item 196 follows 102.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
@@ -592,12 +599,12 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **98.** [PR #280](https://github.com/lfarrand/hyperroute/pull/280) adds an optional cost for inner layers with at least 80% pour cover. All 29 standard sessions match the reference. The separate tests with pours found a new open on `/X_IRQ` and different power net counts. The [records](bench/sweeps/2026-12-18_item98-pour-layer-cost/README.md) are filed. The [replay](bench/sweeps/2026-12-19_item98-refill/README.md) accounts for the power groups. Check a local track adjustment at U24-11.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (82 plan items, `20, 92, 93, 95, 102, 103, 106, 108–113, 115, 116, 118–124, 126, 128–139, 142–162, 168–171, 175–185, 187–197`)**
+- **Open (78 plan items, `20, 92, 93, 95, 102, 103, 106, 108–113, 115, 116, 118–124, 126, 128–139, 142–157, 160–162, 169, 171, 175–185, 187–197`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 93, 95`), Copperhead features (`102, 103, 106, 108–113, 115`) and `kicad-pcb-workflow` features (`116, 118–124, 126`).
   - **Phase U (`128–139, 142–149`) and decision 42 (`162`).** Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
-  - **Phase V (`150–161`).** FYTA suggested eight thermal items. Sculta suggested four items on fabrication checks, diagnostics and repository hygiene.
-  - **Phase W (`168–171`).** Items 163, 164, 165, 166 and 167 are done (unblocking 147 and 168). Cross-format headless routing (`168`) and preview replay (`171`) can start now. The remaining tasks cover headless cross-format routing, rated sinks and chassis contacts, locating fabrication defects and replaying preview actions.
+  - **Phase V (`150–157, 160–161`).** Items 158 and 159 are done. FYTA suggested eight thermal items. Sculta suggested two remaining items on diagnostics and repository hygiene.
+  - **Phase W (`169, 171`).** Items 163, 164, 165, 166, 167, 168 and 170 are done (unblocking 147). Preview replay (`171`) can start now, and item 169 follows 152 and 153. The remaining tasks cover rated sinks and chassis contacts, and replaying preview actions.
   - **Phase X (`175–183`).** Item 174 is done (unblocking 182). Check the placement and current models against independent references. Limit the memory that the profiler uses. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
   - **Phase Y (`184, 185, 187–191`).** Item 186 is done. Open work covers the external `ai-pcb-layout-boards` fixed-kit adapter, `gpuroute` harness integration, unmatched `.kicad_pro` slash-pattern pre-flight, per-pin `V_min` sign-off, whole-channel differential-pair skew, Gerber sliver erosion and surcharges, and via-antipad plane-slot audits.
   - **Phase Z (`192–197`).** Item 198 is done. Open work covers terminal-aware power-stage polygon bridges and priority-nested multilayer zone families, gate-drive and switching-return loops, physical Kelvin sense-tap contracts, ordered repeated-channel placement macros, switching commutation-loop geometry and partial inductance, and semantic pin-1 and connector-polarity silkscreen checks.
