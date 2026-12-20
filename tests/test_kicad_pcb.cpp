@@ -265,6 +265,152 @@ TEST_CASE("Native reader names unsupported board tokens and file versions", "[ki
     CHECK(read_kicad_pcb(current).serialize() == current);
 }
 
+TEST_CASE("Native writer keeps copper on its DSN layer when display names overlap", "[kicad_pcb][item136]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal "Upper Plane") (4 "In1.Cu" signal "B.Cu")
+                (6 "In2.Cu" power "Ground") (2 "B.Cu" signal "Lower")
+                (39 "User.1" signal "Notes.Cu"))))");
+    auto board = read_dsn(R"((pcb test (structure
+        (layer "Upper Plane" (type signal) (property (index 0)))
+        (layer B.Cu (type signal) (property (index 1)))
+        (layer Ground (type power) (property (index 2)))
+        (layer Lower (type signal) (property (index 3))))))");
+    REQUIRE(board.layer_index("B.Cu") == 1);
+    ViaPadstack via;
+    via.diameter = 600;
+    via.drill = 300;
+    via.kind = ViaKind::Blind;
+    via.layer_from = 0;
+    via.layer_to = 1;
+    board.vias.push_back(via);
+
+    KiCadEditSet edits;
+    KiCadSegment segment;
+    segment.start_um = {1000, 1000};
+    segment.end_um = {2000, 1000};
+    segment.width_um = 200;
+    segment.layer = pcb.canonical_copper_layer(1, board.layers[1].name);
+    edits.add_segments.push_back(segment);
+    edits.add_vias.push_back(make_kicad_via(board, -1, 0, {2000, 1000}, false, &pcb));
+    const auto saved = read_kicad_pcb(pcb.write_with_edits(edits));
+    REQUIRE(saved.segments.size() == 1);
+    CHECK(saved.segments.front().layer == "In1.Cu");
+    REQUIRE(saved.vias.size() == 1);
+    CHECK(saved.vias.front().start_layer == "F.Cu");
+    CHECK(saved.vias.front().end_layer == "In1.Cu");
+    CHECK(saved.vias.front().span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+
+    // Native records use index -1 and prefer canonical names over aliases.
+    CHECK(pcb.canonical_copper_layer(-1, "B.Cu") == "B.Cu");
+    CHECK(pcb.canonical_copper_layer(-1, "Ground") == "In2.Cu");
+    CHECK(pcb.canonical_copper_layer(-1, "unknown") == "unknown");
+
+    // DSN lookups resolve collisions by stack position, then exported display name.
+    CHECK(pcb.canonical_copper_layer(0, "Upper Plane") == "F.Cu");
+    CHECK(pcb.canonical_copper_layer(1, "B.Cu") == "In1.Cu");
+    CHECK(pcb.canonical_copper_layer(3, "B.Cu") == "B.Cu");
+    CHECK(pcb.canonical_copper_layer(0, "B.Cu") == "In1.Cu");
+    CHECK(pcb.canonical_copper_layer(1, "Ground") == "In2.Cu");
+    CHECK(pcb.canonical_copper_layer(1, "In2.Cu") == "In2.Cu");
+    CHECK(pcb.canonical_copper_layer(2, "Notes.Cu") == "In2.Cu");
+    CHECK(pcb.canonical_copper_layer(0, "") == "F.Cu");
+    CHECK(pcb.canonical_copper_layer(4, "unknown") == "unknown");
+}
+
+TEST_CASE("Native reader orders copper stack across KiCad layer orderings", "[kicad_pcb][item136]") {
+    struct OrderingCase {
+        const char* name;
+        const char* layers_sexpr;
+        int version;
+    };
+    const OrderingCase cases[] = {
+        {"kicad10_standard",
+         R"((0 "F.Cu" signal "Upper Plane") (4 "In1.Cu" signal "B.Cu")
+            (6 "In2.Cu" signal "In1.Cu") (2 "B.Cu" signal "F.Cu"))",
+         20260206},
+        {"kicad10_reordered_inner",
+         R"((0 "F.Cu" signal "Upper Plane") (6 "In2.Cu" signal "In1.Cu")
+            (4 "In1.Cu" signal "B.Cu") (2 "B.Cu" signal "F.Cu"))",
+         20260206},
+        {"kicad8_legacy_ids",
+         R"((0 "F.Cu" signal "Upper Plane") (1 "In1.Cu" signal "B.Cu")
+            (2 "In2.Cu" signal "In1.Cu") (31 "B.Cu" signal "F.Cu"))",
+         20240108},
+        {"kicad8_reordered_inner",
+         R"((0 "F.Cu" signal "Upper Plane") (2 "In2.Cu" signal "In1.Cu")
+            (1 "In1.Cu" signal "B.Cu") (31 "B.Cu" signal "F.Cu"))",
+         20240108},
+    };
+    const std::vector<std::string> dsn_names = {"Upper Plane", "B.Cu", "In1.Cu", "F.Cu"};
+    const std::vector<std::string> expected_canon = {"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"};
+
+    auto board = read_dsn(R"((pcb test (structure
+        (layer "Upper Plane" (type signal) (property (index 0)))
+        (layer B.Cu (type signal) (property (index 1)))
+        (layer In1.Cu (type signal) (property (index 2)))
+        (layer F.Cu (type signal) (property (index 3))))))");
+    ViaPadstack blind;
+    blind.diameter = 600;
+    blind.drill = 300;
+    blind.kind = ViaKind::Blind;
+    blind.layer_from = 0;
+    blind.layer_to = 1;
+    board.vias.push_back(blind);
+    ViaPadstack buried;
+    buried.diameter = 600;
+    buried.drill = 300;
+    buried.kind = ViaKind::Buried;
+    buried.layer_from = 1;
+    buried.layer_to = 2;
+    board.vias.push_back(buried);
+
+    for (const auto& c : cases) {
+        CAPTURE(c.name);
+        const std::string raw = "(kicad_pcb (version " + std::to_string(c.version) +
+                                ") (layers " + c.layers_sexpr + R"( (39 "User.1" signal "Traces.Cu"))))";
+        const auto pcb = read_kicad_pcb(raw);
+        CHECK(pcb.copper_layer_names() == expected_canon);
+        CHECK(pcb.is_outer_copper_layer("F.Cu"));
+        CHECK(pcb.is_outer_copper_layer("B.Cu"));
+        CHECK(pcb.is_inner_copper_layer("In1.Cu"));
+        CHECK(pcb.is_inner_copper_layer("In2.Cu"));
+
+        KiCadEditSet edits;
+        for (int i = 0; i < 4; ++i) {
+            CHECK(pcb.canonical_copper_layer(i, dsn_names[i]) == expected_canon[i]);
+            KiCadSegment seg;
+            seg.start_um = {1000.0 * (i + 1), 1000.0};
+            seg.end_um = {1000.0 * (i + 1), 2000.0};
+            seg.width_um = 200.0;
+            seg.layer = pcb.canonical_copper_layer(i, dsn_names[i]);
+            edits.add_segments.push_back(seg);
+        }
+        edits.add_vias.push_back(make_kicad_via(board, -1, 0, {1500, 3000}, false, &pcb));
+        edits.add_vias.push_back(make_kicad_via(board, -1, 1, {2500, 3000}, false, &pcb));
+
+        const auto saved = read_kicad_pcb(pcb.write_with_edits(edits));
+        REQUIRE(saved.segments.size() == 4);
+        for (int i = 0; i < 4; ++i) {
+            CHECK(saved.segments[static_cast<std::size_t>(i)].layer == expected_canon[static_cast<std::size_t>(i)]);
+        }
+        REQUIRE(saved.vias.size() == 2);
+        CHECK(saved.vias[0].start_layer == "F.Cu");
+        CHECK(saved.vias[0].end_layer == "In1.Cu");
+        CHECK(saved.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+        CHECK(saved.vias[1].start_layer == "In1.Cu");
+        CHECK(saved.vias[1].end_layer == "In2.Cu");
+        CHECK(saved.vias[1].span_layers == std::vector<std::string>{"In1.Cu", "In2.Cu"});
+    }
+
+    // Two-layer board with swapped display names ("F.Cu" <-> "B.Cu").
+    const auto swapped = read_kicad_pcb(R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal "B.Cu") (2 "B.Cu" signal "F.Cu"))))");
+    CHECK(swapped.canonical_copper_layer(0, "B.Cu") == "F.Cu");
+    CHECK(swapped.canonical_copper_layer(1, "F.Cu") == "B.Cu");
+    CHECK(swapped.canonical_copper_layer(-1, "F.Cu") == "F.Cu");
+    CHECK(swapped.canonical_copper_layer(-1, "B.Cu") == "B.Cu");
+}
+
 TEST_CASE("Lossless round-trip of real corpus .kicad_pcb boards and stackup extraction", "[kicad_pcb]") {
     // 1. qfn_csi_underpad_diff.kicad_pcb (KiCad 10 named nets, 4 copper layers, no stackup)
     {

@@ -3909,16 +3909,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if ((!pcb_out.empty() || audit_or_mutate) && pcb_in_doc) {
         // Resolve DSN layer names (which may carry KiCad user aliases like "Top_layer") back to
         // canonical KiCad copper layer names ("F.Cu", "In1.Cu", ..., "B.Cu") required in .kicad_pcb.
-        const std::vector<std::string> pcb_copper = pcb_in_doc->copper_layer_names();
-        auto canonical_layer = [&](int board_layer_idx, const std::string& dsn_name) -> std::string {
-            if (const auto* l = pcb_in_doc->find_layer(dsn_name); l && l->is_copper) return l->canonical_name;
-            for (const auto& l : pcb_in_doc->layers) {
-                if (l.is_copper && !l.user_name.empty() && l.user_name == dsn_name) return l.canonical_name;
-            }
-            if (board_layer_idx >= 0 && static_cast<std::size_t>(board_layer_idx) < pcb_copper.size()) {
-                return pcb_copper[static_cast<std::size_t>(board_layer_idx)];
-            }
-            return dsn_name;
+        auto canonical_layer = [&](int index, const std::string& name) {
+            return pcb_in_doc->canonical_copper_layer(index, name);
         };
         auto kicad_via_type = [](ViaKind k) -> std::string {
             switch (k) {

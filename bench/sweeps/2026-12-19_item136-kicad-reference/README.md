@@ -129,6 +129,28 @@ show zero new violations on all 29 boards at `80b3995`.
 Those results do not test this change or establish a full SWIG-free run.
 The [item 89 report](../2026-12-17_item89-harness/README.md) gives earlier SWIG-free checks on ECC83 and PIC.
 
+### Native writer and copper layer alias checks (2026-12-20)
+
+KiCad writes each copper layer's display name into the DSN and orders the stack as
+`F.Cu`, `In1.Cu` through `InN.Cu`, and `B.Cu`.
+A display name on one copper layer can equal the canonical name of another copper layer.
+The native reader (`src/kicad_pcb.cpp`) now assigns `copper_order` and returns `copper_layer_names()`
+in KiCad canonical stack order while keeping file order in `layers`.
+The native writer (`KiCadPcb::canonical_copper_layer`, used by `src/cli.cpp` and `make_kicad_via`)
+uses the DSN copper index to break name ties, and keeps canonical priority when native records pass `-1`.
+`tools/kicad_noswig.py` now writes `(via blind ...)` for partial-span vias so KiCad 10.0.9 preserves
+blind and buried via spans on reload.
+
+Seven synthetic boards tested these rules on Ubuntu WSL with KiCad 10.0.9 (`kicad-cli 10.0.9` and
+`pcbnew 10.0.9`): 4-layer KiCad 10 colliding aliases, 4-layer KiCad 10 reordered inner layers,
+4-layer KiCad 8 legacy IDs (`0, 1, 2, 31`), 4-layer KiCad 8 reordered inner layers, 4-layer shadowed
+canonical names, 2-layer swapped `F.Cu`/`B.Cu` display names, and 6-layer reordered inner layers.
+On every board:
+- `pcbnew.ExportSpecctraDSN` and `kicad_noswig.export_dsn_text` produced identical DSN layer names and indices.
+- `hyperroute --pcb-in --pcb-out` and `kicad_noswig.import_ses_text` placed every routed track and blind,
+  buried or through via on its expected canonical copper layer after `pcbnew.LoadBoard`.
+- `kicad-cli pcb drc --severity-error` reported zero errors and zero open connections on every output board.
+
 ## Local tests
 
 The Debug build used MinGW GCC 16.2.0 and two build jobs.

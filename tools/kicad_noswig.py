@@ -2255,8 +2255,10 @@ def import_ses_text(board_text, ses_text, board_path=None):
                     v_span = default_via_layers
                 uid = _deterministic_uuid(f"via/{via_idx}/{bnet}/{vx}/{vy}/{dia_nm}/{drill_nm}/{v_span}")
                 via_idx += 1
+                is_partial = len(cu_canonical) >= 2 and v_span != [cu_canonical[0], cu_canonical[-1]]
+                via_head = "via blind" if is_partial else "via"
                 new_lines.append(
-                    f'\t(via (at {_nm_to_mm(vx)} {_nm_to_mm(vy)}) '
+                    f'\t({via_head} (at {_nm_to_mm(vx)} {_nm_to_mm(vy)}) '
                     f'(size {_nm_to_mm(dia_nm)}) (drill {_nm_to_mm(drill_nm)}) '
                     f'(layers {_quote_kicad_str(v_span[0])} {_quote_kicad_str(v_span[1])}) '
                     f'{net_clause} (uuid "{uid}"))'

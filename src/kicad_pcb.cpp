@@ -1469,11 +1469,61 @@ bool KiCadVia::spans_layer(std::string_view layer) const {
 // KiCadPcb queries & lossless reader / writer
 // ---------------------------------------------------------------------------
 
+namespace {
+
+// Match KiCad's copper stack order: F.Cu, In1.Cu..InN.Cu, other .Cu, B.Cu.
+std::pair<int, int> copper_stack_rank(std::string_view name) {
+    if (name == "F.Cu") return {0, 0};
+    if (name == "B.Cu") return {2, 0};
+    if (name.size() > 5 && name.starts_with("In") && name.ends_with(".Cu")) {
+        const std::string_view num = name.substr(2, name.size() - 5);
+        int n = 0;
+        const auto* end = num.data() + num.size();
+        const auto [ptr, ec] = std::from_chars(num.data(), end, n);
+        if (ec == std::errc{} && ptr == end && n >= 0) return {1, n};
+    }
+    return {1, std::numeric_limits<int>::max()};
+}
+
+}  // namespace
+
 const KiCadLayer* KiCadPcb::find_layer(std::string_view canonical_name) const {
     for (const auto& l : layers) {
         if (l.canonical_name == canonical_name) return &l;
     }
     return nullptr;
+}
+
+std::string KiCadPcb::canonical_copper_layer(int index, const std::string& name) const {
+    // A DSN display name can equal another layer's canonical name.
+    // Native records pass index -1 and always prefer canonical names.
+    const KiCadLayer* canonical = nullptr;
+    const KiCadLayer* exported = nullptr;
+    const KiCadLayer* alias = nullptr;
+    const KiCadLayer* position = nullptr;
+    for (const auto& layer : layers) {
+        if (!layer.is_copper) continue;
+        const bool at_index = index >= 0 && layer.copper_order == index;
+        if (at_index) position = &layer;
+        const bool is_canonical = !name.empty() && layer.canonical_name == name;
+        const bool is_alias = !name.empty() && layer.user_name == name;
+        if (at_index && (is_alias || is_canonical)) return layer.canonical_name;
+        if (is_canonical) canonical = &layer;
+        if (is_alias && !alias) alias = &layer;
+        if (!name.empty()) {
+            const std::string& dsn_name = layer.user_name.empty() ? layer.canonical_name : layer.user_name;
+            if (dsn_name == name && !exported) exported = &layer;
+        }
+    }
+    if (index < 0) {
+        if (canonical) return canonical->canonical_name;
+        if (alias) return alias->canonical_name;
+        return name;
+    }
+    if (exported) return exported->canonical_name;
+    if (canonical) return canonical->canonical_name;
+    if (position) return position->canonical_name;
+    return name;
 }
 
 const KiCadLayer* KiCadPcb::find_layer_by_id(int id) const {
@@ -1484,10 +1534,20 @@ const KiCadLayer* KiCadPcb::find_layer_by_id(int id) const {
 }
 
 std::vector<std::string> KiCadPcb::copper_layer_names() const {
-    std::vector<std::string> out;
+    std::vector<const KiCadLayer*> copper;
     for (const auto& l : layers) {
-        if (l.is_copper) out.push_back(l.canonical_name);
+        if (l.is_copper) copper.push_back(&l);
     }
+    std::stable_sort(copper.begin(), copper.end(), [](const KiCadLayer* a, const KiCadLayer* b) {
+        const bool a_has = a->copper_order >= 0;
+        const bool b_has = b->copper_order >= 0;
+        if (a_has != b_has) return a_has;
+        if (a_has && a->copper_order != b->copper_order) return a->copper_order < b->copper_order;
+        return copper_stack_rank(a->canonical_name) < copper_stack_rank(b->canonical_name);
+    });
+    std::vector<std::string> out;
+    out.reserve(copper.size());
+    for (const auto* l : copper) out.push_back(l->canonical_name);
     return out;
 }
 
@@ -1668,9 +1728,10 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
         }
     }
 
-    // Parse layers
-    int copper_order = 0;
+    // Parse layers. Keep file order in pcb.layers and assign copper_order
+    // in KiCad's canonical stack order (F.Cu, In1.Cu..InN.Cu, B.Cu).
     if (const auto* layers_node = pcb.root.find("layers")) {
+        std::vector<std::size_t> copper_indices;
         for (std::size_t i = 1; i < layers_node->size(); ++i) {
             const auto& ln = layers_node->items[i];
             if (!ln.is_list || ln.size() < 3) continue;
@@ -1681,8 +1742,15 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
             if (ln.size() >= 4 && !ln.items[3].is_list) l.user_name = ln.items[3].atom;
             l.is_copper = ends_with(l.canonical_name, ".Cu");
             l.kind = l.is_copper ? layer_kind_from_raw(l.raw_type) : KiCadLayerKind::User;
-            if (l.is_copper) l.copper_order = copper_order++;
+            if (l.is_copper) copper_indices.push_back(pcb.layers.size());
             pcb.layers.push_back(std::move(l));
+        }
+        std::stable_sort(copper_indices.begin(), copper_indices.end(), [&](std::size_t a, std::size_t b) {
+            return copper_stack_rank(pcb.layers[a].canonical_name) <
+                   copper_stack_rank(pcb.layers[b].canonical_name);
+        });
+        for (std::size_t order = 0; order < copper_indices.size(); ++order) {
+            pcb.layers[copper_indices[order]].copper_order = static_cast<int>(order);
         }
     }
     const std::vector<std::string> board_copper = pcb.copper_layer_names();
@@ -4141,24 +4209,10 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
         v.net_name = board.nets[static_cast<std::size_t>(net)].name;
     }
     const int nl = static_cast<int>(board.layers.size());
-    const std::vector<std::string> pcb_copper = target_pcb ? target_pcb->copper_layer_names() : std::vector<std::string>{};
-    auto canonical_layer = [&](int board_layer_idx) -> std::string {
-        const std::string dsn_name =
-            (board_layer_idx >= 0 && board_layer_idx < nl)
-                ? board.layers[static_cast<std::size_t>(board_layer_idx)].name
-                : std::string{};
-        if (target_pcb) {
-            if (!dsn_name.empty()) {
-                if (const auto* l = target_pcb->find_layer(dsn_name); l && l->is_copper) return l->canonical_name;
-                for (const auto& l : target_pcb->layers) {
-                    if (l.is_copper && !l.user_name.empty() && l.user_name == dsn_name) return l.canonical_name;
-                }
-            }
-            if (board_layer_idx >= 0 && static_cast<std::size_t>(board_layer_idx) < pcb_copper.size()) {
-                return pcb_copper[static_cast<std::size_t>(board_layer_idx)];
-            }
-        }
-        return dsn_name;
+    auto canonical_layer = [&](int index) -> std::string {
+        if (index < 0 || index >= nl) return {};
+        const auto& name = board.layers[static_cast<std::size_t>(index)].name;
+        return target_pcb ? target_pcb->canonical_copper_layer(index, name) : name;
     };
 
     if (padstack_index < 0 || static_cast<std::size_t>(padstack_index) >= board.vias.size()) {

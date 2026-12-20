@@ -1154,7 +1154,7 @@ item's work can be done on a cloud machine.
 | 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | open |
 | 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | open |
 | 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | open |
-| 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | open |
+| 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | in progress |
 | 137 | Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance | CI, Lee | release workflow, kicad_plugin, release check, README | 7, 20 | open |
 | 138 | Route-quality report beyond completion | CI, VM, PC | router report, compare_routes, bench_history, tests | | open |
 | 139 | Transactional post-route tidy passes with a protected-intent guard | VM, PC | router_cleanup, smooth, verify, CLI, tests | 138 | open |
@@ -9033,15 +9033,18 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 ### 136. KiCad 11.0.0 release-candidate readiness matrix
 
-**Status:** open
+**Status:** in progress
 
 **Why.** KiCad published [release candidate 1 of 11.0.0](https://www.kicad.org/blog/2026/12/KiCad-Version-11.0.0-Release-Candidate-1-Available/); the post says the release follows soon unless testing finds critical issues (read 2026-12-16). Item 18 (`#212`) built the SWIG-free harness and tested it on KiCad 10. See the current SWIG inventory in the reference report below. [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports, to be confirmed on the candidate: the SWIG module is removed in 11, the board file format has a new version, and 11 adds a headless `kicad-cli api-server`, net chains and microvia stacks.
 
-**Reference, 2026-12-19.** See the [KiCad 10.0.9 matrix](../bench/sweeps/2026-12-19_item136-kicad-reference/README.md).
+**Reference, 2026-12-19 and 2026-12-20.** See the [KiCad 10.0.9 matrix](../bench/sweeps/2026-12-19_item136-kicad-reference/README.md).
 The native reader checks the file version and the names of top-level board records.
 Placement can preserve unknown records for lossless edits.
-The SWIG-free export now excludes the nine drawing layers in the multichannel mixer demo.
-The full SWIG-free route, live IPC checks and comparison by DRC identity remain open.
+The native reader now orders copper layers in KiCad canonical stack order.
+The native writer resolves DSN display names that match canonical copper names by stack position.
+The SWIG-free export excludes the nine drawing layers in the multichannel mixer demo and writes `blind` for partial-span vias.
+Seven synthetic boards with colliding display names across KiCad 8 and KiCad 10 layer orderings passed native save, SWIG-free SES import, `pcbnew` reload and KiCad 10.0.9 DRC with zero errors and zero open connections.
+The full 29-board SWIG-free route, live IPC checks and KiCad 11 comparison by DRC identity remain open.
 Decision 42 permits only KiCad 10.0.9 for this work. Keep item 162 on hold.
 
 **Do.**

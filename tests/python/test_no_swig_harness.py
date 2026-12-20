@@ -284,6 +284,82 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(board["dsn_to_canonical"]["In2.Cu"], "In2.Cu")
         self.assertNotIn("Notes.Cu", board["dsn_to_canonical"])
 
+    def test_colliding_aliases_keep_dsn_indices_and_ses_layers_across_orderings(self):
+        # Test KiCad 10 standard, KiCad 10 reordered inner, and KiCad 8 legacy IDs.
+        cases = [
+            (
+                "kicad10_standard",
+                '(0 "F.Cu" signal "Upper Plane") (4 "In1.Cu" signal "B.Cu") '
+                '(6 "In2.Cu" signal "In1.Cu") (2 "B.Cu" signal "F.Cu")',
+                "20260206",
+            ),
+            (
+                "kicad10_reordered_inner",
+                '(0 "F.Cu" signal "Upper Plane") (6 "In2.Cu" signal "In1.Cu") '
+                '(4 "In1.Cu" signal "B.Cu") (2 "B.Cu" signal "F.Cu")',
+                "20260206",
+            ),
+            (
+                "kicad8_legacy_ids",
+                '(0 "F.Cu" signal "Upper Plane") (1 "In1.Cu" signal "B.Cu") '
+                '(2 "In2.Cu" signal "In1.Cu") (31 "B.Cu" signal "F.Cu")',
+                "20240108",
+            ),
+        ]
+        ses_text = (
+            '(session "demo.ses"\n'
+            '  (base_design "demo.dsn")\n'
+            '  (routes\n'
+            '    (resolution um 10)\n'
+            '    (library_out\n'
+            '      (padstack "Via[0-1]_600:300_um"\n'
+            '        (shape (circle "Upper Plane" 600))\n'
+            '        (shape (circle B.Cu 600))\n'
+            '      )\n'
+            '    )\n'
+            '    (network_out\n'
+            '      (net SIG_A\n'
+            '        (wire (path "Upper Plane" 2000 10000 -10000 20000 -10000))\n'
+            '        (wire (path B.Cu 2000 20000 -10000 30000 -10000))\n'
+            '        (wire (path In1.Cu 2000 30000 -10000 40000 -10000))\n'
+            '        (wire (path F.Cu 2000 40000 -10000 50000 -10000))\n'
+            '        (via "Via[0-1]_600:300_um" 20000 -10000)\n'
+            '      )\n'
+            '    )\n'
+            '  )\n'
+            ')\n'
+        )
+        for name, layers_expr, ver in cases:
+            with self.subTest(case=name):
+                text = KICAD10_BOARD.replace('(version 20260206)', f'(version {ver})')
+                text = text.replace(
+                    '(0 "F.Cu" signal)\n\t\t(2 "B.Cu" signal)',
+                    layers_expr,
+                )
+                board = ns.parse_board(text)
+                self.assertEqual(board["copper_canonical"], ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+                dsn = ns.export_dsn_text(text, "demo.dsn")
+                # Check DSN layer order and (property (index N)) values.
+                struct = ns.sc._child(ns.sc.tree(dsn)[0], "structure")
+                dsn_layers = []
+                for lnode in struct[1:]:
+                    if isinstance(lnode, list) and lnode and lnode[0] == "layer":
+                        prop = ns.sc._child(lnode, "property")
+                        idx_node = ns.sc._child(prop, "index") if prop else None
+                        idx = int(idx_node[1]) if idx_node and len(idx_node) > 1 else -1
+                        dsn_layers.append((lnode[1], idx))
+                self.assertEqual(
+                    dsn_layers,
+                    [("Upper Plane", 0), ("B.Cu", 1), ("In1.Cu", 2), ("F.Cu", 3)],
+                )
+                imported = ns.import_ses_text(text, ses_text)
+                reloaded = ns.parse_board(imported)
+                seg_layers = [t["layer"] for t in reloaded["tracks"]]
+                self.assertEqual(seg_layers, ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+                self.assertEqual(len(reloaded["vias"]), 1)
+                self.assertIn("(via blind ", imported)
+                self.assertEqual(reloaded["vias"][0]["layers"], ["F.Cu", "In1.Cu"])
+
     def test_strip_prepare_and_export_dsn_kicad9(self):
         kr.set_no_swig(True)
         out = os.path.join(self.tmp.name, "prep")

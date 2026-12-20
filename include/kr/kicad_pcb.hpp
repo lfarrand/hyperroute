@@ -348,6 +348,8 @@ struct KiCadPcb {
     std::vector<std::string> warnings;
 
     const KiCadLayer* find_layer(std::string_view canonical_name) const;
+    // Pass the DSN copper index, or -1 for a native board record.
+    std::string canonical_copper_layer(int index, const std::string& name) const;
     const KiCadLayer* find_layer_by_id(int id) const;
     std::vector<std::string> copper_layer_names() const;
     bool is_outer_copper_layer(std::string_view canonical_name) const;
