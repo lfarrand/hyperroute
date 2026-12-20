@@ -320,8 +320,8 @@ Use `--pour-layer-cost` to increase the track cost on inner layers with at least
 The multiplier is 3. The layer stays available. A manual `--layer-cost` takes priority in either argument order.
 For example, `--layer-cost In1.Cu:1` cancels the increase on `In1.Cu` only.
 
-Check the open connections on each net after you refill the pours.
-The option can increase the via count. A net can lose a connection even if the board has fewer open connections.
+When poured inner-layer costs are active, post-export narrow-gap recovery connects open signal pads through sub-grid outer-layer corridors with exact clearance checks and keeps existing routes unchanged.
+Check open power connections after you refill the pours. The option can increase the via count, and separate filled copper islands can leave power opens after refill.
 
 The router measures the DSN plane outlines before it adds new planes.
 If the DSN has no planes, `--pcb-in` supplies the copper zones.

@@ -201,8 +201,10 @@ For the second command, export the DSN from the same board revision. Open
 For a known stackup, assign a rail with `--plane GND:In1.Cu`. For a 3 A supply
 on `+5V`, pass `--net-current +5V:3.0A` and inspect `current_sizing`.
 Check copper weights, thermal reliefs, stitching and connectivity after refill.
-`--pour-layer-cost` discourages tracks on heavily poured inner layers. Trials with
-pours used more vias and lost a signal connection on `video`. Check each net.
+`--pour-layer-cost` discourages tracks on heavily poured inner layers and runs
+post-export narrow-gap recovery for sub-grid signal corridors. Trials with pours
+used more vias, closed `/X_IRQ` on `video` with zero signal opens, and added zero
+KiCad DRC errors. Check open power connections after refill.
 
 To check a power run against the same design, compare the two copies and inspect
 the refill report for isolated pads and starved thermal reliefs. For example, after
