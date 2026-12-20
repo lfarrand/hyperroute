@@ -5076,6 +5076,8 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
+    report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
+    report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
@@ -5083,6 +5085,19 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.finding_witnesses =
         build_finding_witness_bundle(pcb, report, nullptr, nullptr, options.witness_options);
     return report;
+}
+
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb) {
+    ZoneComparisonOptions opt;
+    opt.check_filled_parity = true;
+    return compare_pcb_zones(before_pcb, after_pcb, opt);
+}
+
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb,
+                                                  const ZoneComparisonOptions& options) {
+    return compare_pcb_zones(before_pcb, after_pcb, options);
 }
 
 namespace {
@@ -5387,9 +5402,13 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  ],\n";
 
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
+    o << "  \"fab_profile\": " << format_fab_profile_audit_json(report.fab_profile) << ",\n";
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+
+    if (!report.zone_signature.zones.empty())
+        o << "  \"zone_signature\": " << report.zone_signature.to_json() << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";

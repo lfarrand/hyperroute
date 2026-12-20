@@ -320,8 +320,8 @@ Use `--pour-layer-cost` to increase the track cost on inner layers with at least
 The multiplier is 3. The layer stays available. A manual `--layer-cost` takes priority in either argument order.
 For example, `--layer-cost In1.Cu:1` cancels the increase on `In1.Cu` only.
 
-Check the open connections on each net after you refill the pours.
-The option can increase the via count. A net can lose a connection even if the board has fewer open connections.
+When poured inner-layer costs are active, post-export narrow-gap recovery connects open signal pads through sub-grid outer-layer corridors with exact clearance checks and keeps existing routes unchanged.
+Check open power connections after you refill the pours. The option can increase the via count, and separate filled copper islands can leave power opens after refill.
 
 The router measures the DSN plane outlines before it adds new planes.
 If the DSN has no planes, `--pcb-in` supplies the copper zones.
@@ -823,6 +823,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `input.invalid` | HyperRoute read the input but could not use its contents. | The reader or input check rejected the data. | Use the message to correct the file format or data. |
 | `operation.failed` | A processing step failed. | The result of the specified operation or its internal check. | Read the message. Correct the cause and run the operation again. |
 | `output.write` | HyperRoute could not write an output. | The write result for the specified path. | Check the directory, write permissions and free space. Check `completed_outputs` before you use earlier files. |
+| `verify.input` | The candidate board failed the input integrity check before `--pcb-out` write-back. | Component references, copper layers, rigid pad poses, pad shapes and drills, courtyards, locks, outline, cutouts, net partitions and multilayer zone signatures against the reference board and any `--eco-in` swaps. | Read the `referee.*` findings on standard error. Correct the placement, swap file, zone definitions or board data and run the command again. |
 | `input.units` | The board units or coordinate precision are missing or invalid. | Unit declaration and positive finite resolution for the input format. | Specify a supported unit and valid resolution in the source export. |
 | `input.geometry` | The input contains unsupported, incomplete or out-of-range geometry. | Input version, required geometry streams, finite coordinates and supported primitive shapes. | Correct the reported object in the source tool and export the board again. |
 | `input.nets` | Net identities or pad net assignments are missing or unresolved. | Net table definitions and net references on pads and copper items. | Export a complete netlist or supply net identities before connectivity or routing. |
@@ -923,11 +924,30 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `overfull_hard_fence` | The assigned parts need more area than the fence provides. | Total courtyard area against fence area. | Enlarge the fence or assign fewer parts. |
 | `fixed_part_fence_conflict` | A fixed part conflicts with a fence. | Member containment or intrusion by a non-member. | Adjust the fence or correct the membership. |
 | `contradictory_hard_fences` | Two mandatory block constraints cannot both hold. | Shared members, exclusive areas or maximum possible separation. | Reconcile the fences, assignments and distance limits. |
+| `zone_missing` | An expected copper zone is missing on the candidate board. | Copper zones per net and their matched outlines and copper layers against the reference board. | Restore the missing zone definition before write-back or conversion. |
+| `zone_extra` | An unexpected copper zone appeared on the candidate board. | Unmatched copper zones on the candidate board when extra zones are not permitted. | Remove the unexpected zone or use a flow that permits added power pours. |
+| `layers_dropped` | A copper zone lost one or more declared copper layers. | Expanded copper layer set of the candidate zone against the reference zone. | Keep all copper layers from the reference zone declaration or wildcard. |
+| `layers_changed` | A copper zone added one or more unexpected copper layers. | Expanded copper layer set of the candidate zone against the reference zone. | Restore the copper layer declaration of the reference zone. |
+| `priority_changed` | A copper zone changed its fill priority. | Zone priority value on the candidate board against the reference board. | Restore the original zone priority order. |
+| `connect_pads_changed` | A copper zone changed its pad connection mode or zone clearance. | Pad connection mode and zone clearance against the reference zone within tolerance. | Restore the original pad connection mode and zone clearance. |
+| `settings_changed` | A copper zone changed its fill or thermal relief settings. | Minimum copper thickness, thermal relief gap, thermal bridge width and island removal mode against the reference zone. | Restore the fill and thermal relief parameters of the reference zone. |
+| `outline_changed` | A copper zone outline polygon changed. | Canonical outline polygon digest of the candidate zone against the reference zone. | Restore the original zone boundary points. |
+| `filled_area_drift` | The refilled copper area of a zone changed beyond tolerance on a layer. | Poured polygon copper area per layer against the reference fill area within the absolute and relative limits. | Refill the zones in KiCad and check for new tracks, vias or cutouts that block the pour. |
+| `pad_contact_drift` | The set of pads contacted by a filled copper zone changed on a layer. | Same-net copper pads touching the poured zone polygons on each layer within contact tolerance. | Refill the zones and remove copper obstacles that isolate the pad from the pour. |
+| `below_min_pth_annular_ring` | A component plated through-hole annular ring is below the fabrication profile limit. | Radial copper width around the finished drill against the profile minimum. | Enlarge the pad diameter or reduce the finished drill diameter. |
+| `below_min_via_drill` | A via finished drill diameter is below the fabrication profile hard minimum. | Finished via drill diameter against the profile hard minimum. | Increase the via drill diameter or select a tighter fabrication capability profile. |
+| `below_min_via_pad` | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
+| `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
+| `filled_capped_via_required` | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
+| `fragile_sliver_connection` | Two copper regions join only through a bridge narrower than the minimum track width and open under half-width erosion. | Widest surviving copper path across the bottleneck against the profile minimum track width. | Widen the connecting track or pour neck above the minimum track width. |
+| `pth_to_hole` | A component plated through-hole wall is too close to an adjacent drill hole wall. | Wall-to-wall distance between the component PTH drill and the neighbouring hole against the profile minimum. | Increase the hole-to-hole spacing between the component pin and the nearby drill. |
+| `small_via_surcharge` | A via uses a small drill or pad tier that triggers a fabricator process surcharge rather than a hard failure. | Via drill and pad diameter against the dated profile surcharge threshold. | Enlarge the via drill and pad to standard dimensions, or accept the process surcharge. |
+| `via_to_via` | Two via drill walls are closer than the fabrication profile minimum via-to-via clearance. | Wall-to-wall distance between the two via drills against the profile minimum. | Increase the centre-to-centre spacing between the two vias. |
 | `placement.utilization_warn` | Courtyard area on one board side reached the warning limit. | Sum of part courtyard areas divided by net board area on each side against 62%. | Move parts to the opposite side, use smaller packages or enlarge the board. |
 | `placement.utilization_refuse` | Courtyard area on one board side reached the refusal limit or the board area is invalid. | Sum of part courtyard areas divided by net board area on each side against 95%. | Reduce part area, split parts across sides, enlarge the board or correct the outline. |
 | `placement.part_rule_violation` | A part violates a per-part floorplan rule. | Position against `fixed_point`, edge margin against `board_edge`, or pin distance against `attach_to_pin` and `max_distance_mm`. | Move the part to satisfy the rule or adjust the floorplan limit. |
 | `dru.fab_profile_layer_mismatch` | The selected fabrication profile expects a different copper layer count. | Profile expected copper layer count against the board copper layer count. | Select a profile that matches the board layer count or update the stackup. |
-| `dru.fab_profile_unknown` | The requested fabrication profile name does not exist. | Profile name lookup in the built-in fabrication profile table. | Pass a supported profile name such as `jlcpcb_2l_standard` or `jlcpcb_4l_standard`. |
+| `dru.fab_profile_unknown` | The requested fabrication profile name does not exist. | Profile name lookup in the built-in fabrication profile table. | Pass a supported profile name such as `jlcpcb_2l_standard`, `jlcpcb_4l_standard`, `2026-standard-2layer` or `2026-standard-multilayer`. |
 | `dru.fab_profile_unsupported_layers` | The board copper layer count has no default fabrication profile. | Board copper layer count against the supported default profiles (2, 4, 6 or 8 layers). | Specify a valid copper layer count or supply an explicit custom rule file. |
 | `verdict.board_digest_mismatch` | The current board file differs from the digest stored in the verdict report. | Lowercase SHA-256 digest of the current board bytes against the expected verdict digest. | Run the audit or routing plan again on the modified board before sign-off. |
 
@@ -935,7 +955,10 @@ Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
 stackup and track dimensions. For `return_via_findings`, check the reference
 nets on both sides of the transition. If they match, check the distance to
-a via that connects both planes. Do not join different nets.
+a via that connects both planes. Do not join different nets. Hole-wall-to-copper
+profile findings (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`
+and `via_to_copper`) report the hole wall distance to nearby copper against the
+selected `--fab-profile` limits.
 
 ## Checking a result yourself
 

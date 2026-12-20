@@ -750,6 +750,13 @@ TEST_CASE("Item 115-10: wide power-net fallback retry, 1t == 4t determinism, and
             out, err);
         CHECK(rc == kExitOk);
     }
+    {
+        std::ostringstream out, err;
+        const int rc = run_cli(
+            {"--pcb-in", tmp_pcb.string(), "--audit-board", "--fab-profile", "2026-standard-2layer"},
+            out, err);
+        CHECK(rc == kExitOk);
+    }
     std::filesystem::remove(tmp_pcb);
 }
 
@@ -880,9 +887,13 @@ TEST_CASE("Item 115 edge cases, error paths, and branch coverage", "[copperhead_
         CHECK(comp.winning_source == PartitionSourceKind::Louvain);
     }
 
-    // 6. Auto-select 6L and 8L fab profiles.
+    // 6. Auto-select 6L and 8L fab profiles and verify dated Item 190 profile compatibility.
     CHECK(select_fab_profile_for_layers(6).profile.name == "jlcpcb_6l_standard");
     CHECK(select_fab_profile_for_layers(8).profile.name == "jlcpcb_8l_hdi");
+    CHECK(select_fab_profile_for_layers(2, "2026-standard-2layer").ok);
+    CHECK(select_fab_profile_for_layers(4, "2026-standard-2layer").code == "dru.fab_profile_layer_mismatch");
+    CHECK(select_fab_profile_for_layers(4, "2026-standard-multilayer").ok);
+    CHECK(select_fab_profile_for_layers(2, "2026-standard-multilayer").code == "dru.fab_profile_layer_mismatch");
 
     // 7. Foreign pour window cutout + PowerPlanePlanReport zone + board without explicit planes.
     {

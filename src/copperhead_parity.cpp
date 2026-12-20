@@ -1434,6 +1434,40 @@ FabProfileSelectionResult select_fab_profile_for_layers(
     }
 
     const std::string want = to_lower_ascii(trim_ascii(requested_profile));
+    if (want == "2026-standard-2layer") {
+        if (board_copper_layers != 2) {
+            out.ok = false;
+            out.code = "dru.fab_profile_layer_mismatch";
+            out.reason = "fabrication profile '2026-standard-2layer' requires 2 copper layers, but board has " +
+                         std::to_string(board_copper_layers);
+            return out;
+        }
+        out.ok = true;
+        out.profile.name = "2026-standard-2layer";
+        out.profile.expected_copper_layers = 2;
+        out.profile.tier = FabTier::Standard;
+        out.profile.floor = {127.0, 127.0, 350.0, 200.0, 150.0};
+        out.profile.critical_drc_types = standard_critical_drc_types();
+        out.profile.advisory_drc_types = standard_advisory_drc_types();
+        return out;
+    }
+    if (want == "2026-standard-multilayer") {
+        if (board_copper_layers < 4) {
+            out.ok = false;
+            out.code = "dru.fab_profile_layer_mismatch";
+            out.reason = "fabrication profile '2026-standard-multilayer' requires at least 4 copper layers, but board has " +
+                         std::to_string(board_copper_layers);
+            return out;
+        }
+        out.ok = true;
+        out.profile.name = "2026-standard-multilayer";
+        out.profile.expected_copper_layers = board_copper_layers;
+        out.profile.tier = FabTier::Advanced;
+        out.profile.floor = {90.0, 90.0, 250.0, 150.0, 150.0};
+        out.profile.critical_drc_types = standard_critical_drc_types();
+        out.profile.advisory_drc_types = standard_advisory_drc_types();
+        return out;
+    }
     for (const auto& p : profiles) {
         if (to_lower_ascii(p.name) == want) {
             if (p.expected_copper_layers != board_copper_layers) {
