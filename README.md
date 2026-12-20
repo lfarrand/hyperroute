@@ -1,6 +1,6 @@
 # Autorouter comparison
 
-HyperRoute e59f0390 · [Benchmark run](https://github.com/lfarrand/hyperroute/actions/runs/50603881492)
+HyperRoute 165cd5e3 · [Benchmark run](https://github.com/lfarrand/hyperroute/actions/runs/50607559284)
 
 ## KiCad demos
 
@@ -8,14 +8,14 @@ HyperRoute e59f0390 · [Benchmark run](https://github.com/lfarrand/hyperroute/ac
 
 | Router | Version | Scored | Connected / total | Clean | New DRC | Timeouts | Time (s) | Tracks | Vias |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| HyperRoute | e59f0390 | 8/8 | 2805/2835 | 5 | 0 | 0 | 342.0 | 12458 | 1465 |
-| Freerouting | 2.6.0 | 6/8 | 832/2835 | 3 | 39 | 2 | 3,451.6 | 3049 | 110 |
-| fastroute | tip v0.2.0 (a640c6d) | 2/8 | 179/2835 | 1 | 31 | 0 | 56.3 | 698 | 27 |
-| AutoRoute | tip (e4b3e4a) | 8/8 | 2473/2835 | 1 | 981 | 0 | 462.4 | 9174 | 1298 |
-| KiCad Routing Tools | tip v0.24.19 (c630261d5) | 7/8 | 1377/2835 | 0 | 2,799 | 1 | 1,791.1 | 6246 | 1023 |
-| pcb-routing | tip v0.1.0-74-g21650e7 | 6/8 | 842/2835 | 5 | 0 | 1 | 1,579.8 | 2980 | 167 |
-| tscircuit | 0.0.1183 | 8/8 | 991/2835 | 0 | 1,761 | 0 | 1,803.1 | 13274 | 827 |
-| TraceMaker | tip v0.12.1-124-gc9644392 | 6/8 | 831/2835 | 4 | 0 | 0 | — | 3003 | 252 |
+| HyperRoute | 165cd5e3 | 8/8 | 2805/2835 | 5 | 0 | 0 | 313.6 | 12458 | 1465 |
+| Freerouting | 2.6.0 | 5/8 | 683/2835 | 3 | 39 | 3 | 3,769.1 | 2413 | 89 |
+| fastroute | tip v0.2.0 (a640c6d) | 2/8 | 179/2835 | 1 | 31 | 0 | 45.8 | 698 | 27 |
+| AutoRoute | tip (e4b3e4a) | 8/8 | 2473/2835 | 1 | 984 | 0 | 580.8 | 9174 | 1298 |
+| KiCad Routing Tools | tip v0.24.19 (c630261d5) | 7/8 | 1377/2835 | 0 | 2,778 | 1 | 1,839.7 | 6246 | 1023 |
+| pcb-routing | tip v0.1.0-74-g21650e7 | 6/8 | 842/2835 | 5 | 0 | 1 | 1,805.1 | 2980 | 167 |
+| tscircuit | 0.0.1183 | 8/8 | 991/2835 | 0 | 1,777 | 0 | 1,883.0 | 13274 | 827 |
+| TraceMaker | tip v0.12.1-124-gc9644392 | 4/8 | 558/2835 | 4 | 0 | 2 | 3,088.7 | 1920 | 209 |
 
 ## KiCad Routing Tools corpus
 
@@ -23,14 +23,14 @@ HyperRoute e59f0390 · [Benchmark run](https://github.com/lfarrand/hyperroute/ac
 
 | Router | Version | Scored | Connected / total | Clean | New DRC | Timeouts | Time (s) | Tracks | Vias |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| HyperRoute | e59f0390 | 21/21 | 3940/4688 | 10 | 0 | 0 | 672.2 | 13440 | 1724 |
-| Freerouting | 2.6.0 | 11/21 | 796/4688 | 8 | 33 | 10 | 12,581.4 | 3016 | 269 |
-| fastroute | tip v0.2.0 (a640c6d) | 13/21 | 1236/4688 | 4 | 617 | 0 | 3,148.5 | 6935 | 672 |
-| AutoRoute | tip (e4b3e4a) | 20/21 | 2585/4688 | 5 | 2,036 | 1 | 1,498.5 | 11259 | 1857 |
-| KiCad Routing Tools | tip v0.24.19 (c630261d5) | 18/21 | 2268/4688 | 1 | 6,890 | 3 | 8,670.7 | 17221 | 2902 |
-| pcb-routing | tip v0.1.0-74-g21650e7 | 13/21 | 1090/4688 | 8 | 0 | 7 | 9,458.5 | 3742 | 247 |
-| tscircuit | 0.0.1183 | 15/21 | 1119/4688 | 5 | 2,817 | 6 | 8,582.2 | 13694 | 998 |
-| TraceMaker | tip v0.12.1-124-gc9644392 | 11/21 | 794/4688 | 10 | 0 | 10 | 14,333.3 | 2670 | 297 |
+| HyperRoute | 165cd5e3 | 21/21 | 3940/4688 | 10 | 0 | 0 | 730.4 | 13440 | 1724 |
+| Freerouting | 2.6.0 | 11/21 | 796/4688 | 8 | 33 | 10 | 12,769.2 | 3016 | 269 |
+| fastroute | tip v0.2.0 (a640c6d) | 13/21 | 1236/4688 | 4 | 615 | 0 | 2,789.2 | 6932 | 672 |
+| AutoRoute | tip (e4b3e4a) | 20/21 | 2585/4688 | 5 | 2,026 | 1 | 1,440.9 | 11259 | 1857 |
+| KiCad Routing Tools | tip v0.24.19 (c630261d5) | 18/21 | 2268/4688 | 1 | 6,893 | 3 | 7,360.1 | 17221 | 2902 |
+| pcb-routing | tip v0.1.0-74-g21650e7 | 13/21 | 1090/4688 | 8 | 0 | 7 | 9,535.3 | 3742 | 247 |
+| tscircuit | 0.0.1183 | 17/21 | 1391/4688 | 5 | 4,377 | 4 | 8,244.7 | 18336 | 1760 |
+| TraceMaker | tip v0.12.1-124-gc9644392 | 11/21 | 881/4688 | 10 | 0 | 10 | 14,280.0 | 3475 | 523 |
 
 Clean boards have all connections and no new DRC errors. DRC counts cover scored boards only.
 Missing boards add no connections. Times include failed attempts and timeouts (1,200 s cap per board).
