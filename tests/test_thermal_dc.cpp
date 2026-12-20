@@ -1396,3 +1396,19 @@ TEST_CASE("Via edits reject ambiguous targets and invalid geometry", "[thermal_d
     REQUIRE(r.analysis);
     CHECK_THAT(r.analysis->error, ContainsSubstring("ambiguous part"));
 }
+
+TEST_CASE("Base solve errors clear thermal analysis tables", "[thermal_dc][item156]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 1000, 1000};
+    b.stackup = ThermalDcStackup::make_uniform(1);
+    b.heat_sources = {{"U1", 0, b.domain_um, 0.01}};
+    ThermalDcOptions opt;
+    opt.report_heat_paths = true;
+    opt.max_coupling_iters = 0;
+    const auto r = solve_coupled_thermal_dc(b, opt);
+    CHECK_FALSE(r.ok);
+    REQUIRE(r.analysis);
+    CHECK_FALSE(r.analysis->error.empty());
+    CHECK(r.analysis->paths.empty());
+    CHECK(r.analysis->scenarios.empty());
+}
