@@ -1,0 +1,627 @@
+{
+  "workflow_head": "b18a368aa37ed3b44e975382832fc8dd3dcab694",
+  "run_id": 45264939280,
+  "control_head": "07d9e0378e72788f83e5e1485e28fdba498c6c73",
+  "reserve_head": "5e86ae68698afc1c728f1e332c0022ca59ccb0a2",
+  "classifier_head": "3383e1f5ed03a15ef194aa41cfeedc61770a5619",
+  "artifacts": [
+    {
+      "name": "step18-reserve",
+      "id": 14867910129,
+      "size_in_bytes": 1449805,
+      "digest": "sha256:69e86e933047abe431f3c4159d37ebdc62f04e6c942543900abd58b7ecdd9026"
+    },
+    {
+      "name": "step18-control",
+      "id": 14866717390,
+      "size_in_bytes": 1446079,
+      "digest": "sha256:80e7caccd6bd224352701f040c73e2035389eaabe43994f705e26af1646e9b39"
+    },
+    {
+      "name": "step18-reserve-explained",
+      "id": 14866494608,
+      "size_in_bytes": 1492312,
+      "digest": "sha256:013496daa8310a7ba1cb0fed0db970afc81abef4fad65b4c531f75a0265f63d7"
+    }
+  ],
+  "gates": {
+    "control_regression": [],
+    "control_full": [],
+    "reserve_regression": [],
+    "reserve_full": [
+      "video: 752550139 A* expansions, 5.2% over the baseline 715031871 (allowed 5%)"
+    ]
+  },
+  "boards": {
+    "StickHub": {
+      "connections": 226,
+      "main_routed": 224,
+      "trial_routed": 224,
+      "main_expansions": 6632984,
+      "trial_expansions": 6632984,
+      "unchanged_session": true,
+      "trial_session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320",
+      "new_violations": 0,
+      "clear_pads": [],
+      "phases": {
+        "second chance": {
+          "searches": 20,
+          "phase_expansions": 9433,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 6635,
+          "remaining": 64993365,
+          "overrun": 0,
+          "requests": 2,
+          "grants": 2,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "repair": {
+          "searches": 114,
+          "phase_expansions": 260432,
+          "limit": 65000000,
+          "available": 64993365,
+          "charged": 260432,
+          "remaining": 64732933,
+          "overrun": 0,
+          "requests": 1,
+          "grants": 1,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "cleanup second chance": {
+          "searches": 11,
+          "phase_expansions": 6635,
+          "limit": 65000000,
+          "available": 64732933,
+          "charged": 6635,
+          "remaining": 64726298,
+          "overrun": 0,
+          "requests": 2,
+          "grants": 2,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        }
+      },
+      "former_clear_pads": [],
+      "classification": {
+        "congestion": 1,
+        "fine-pitch": 1
+      },
+      "failed_targets": []
+    },
+    "complex_hierarchy": {
+      "connections": 112,
+      "main_routed": 112,
+      "trial_routed": 112,
+      "main_expansions": 1020459,
+      "trial_expansions": 1020459,
+      "unchanged_session": true,
+      "trial_session_sha256": "367104f53af1e91296e8013a54fb452c063e2462d1011365b549a8917b3bec37",
+      "new_violations": 0,
+      "clear_pads": [],
+      "phases": {
+        "second chance": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "repair": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "cleanup second chance": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        }
+      },
+      "former_clear_pads": [],
+      "classification": {},
+      "failed_targets": []
+    },
+    "ecc83-pp": {
+      "connections": 20,
+      "main_routed": 20,
+      "trial_routed": 20,
+      "main_expansions": 51968,
+      "trial_expansions": 51968,
+      "unchanged_session": true,
+      "trial_session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+      "new_violations": 0,
+      "clear_pads": [],
+      "phases": {
+        "second chance": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "repair": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "cleanup second chance": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        }
+      },
+      "former_clear_pads": [],
+      "classification": {},
+      "failed_targets": []
+    },
+    "interf_u": {
+      "connections": 200,
+      "main_routed": 198,
+      "trial_routed": 198,
+      "main_expansions": 57178706,
+      "trial_expansions": 57178706,
+      "unchanged_session": true,
+      "trial_session_sha256": "84109f00142698632ebd752a012a9aec0969b043d71016da56e6d68f1155b1d0",
+      "new_violations": 0,
+      "clear_pads": [],
+      "phases": {
+        "second chance": {
+          "searches": 155,
+          "phase_expansions": 10897051,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 7572339,
+          "remaining": 57427661,
+          "overrun": 0,
+          "requests": 14,
+          "grants": 14,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "repair": {
+          "searches": 1342,
+          "phase_expansions": 17325470,
+          "limit": 65000000,
+          "available": 57427661,
+          "charged": 17092263,
+          "remaining": 40335398,
+          "overrun": 0,
+          "requests": 16,
+          "grants": 16,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "cleanup second chance": {
+          "searches": 20,
+          "phase_expansions": 906698,
+          "limit": 65000000,
+          "available": 40335398,
+          "charged": 898514,
+          "remaining": 39436884,
+          "overrun": 0,
+          "requests": 5,
+          "grants": 5,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        }
+      },
+      "former_clear_pads": [],
+      "classification": {
+        "congestion": 2
+      },
+      "failed_targets": []
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "connections": 534,
+      "main_routed": 517,
+      "trial_routed": 518,
+      "main_expansions": 192475837,
+      "trial_expansions": 199372279,
+      "unchanged_session": false,
+      "trial_session_sha256": "e371cfa4e4f8e4b69ecfbae2671bef43dfbff7722eb32102e821b00b9560d124",
+      "new_violations": 0,
+      "clear_pads": [],
+      "phases": {
+        "second chance": {
+          "searches": 764,
+          "phase_expansions": 27659829,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 25155011,
+          "remaining": 39844989,
+          "overrun": 0,
+          "requests": 33,
+          "grants": 33,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "repair": {
+          "searches": 4845,
+          "phase_expansions": 33004119,
+          "limit": 65000000,
+          "available": 39844989,
+          "charged": 32078749,
+          "remaining": 7766240,
+          "overrun": 0,
+          "requests": 37,
+          "grants": 37,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "cleanup second chance": {
+          "searches": 133,
+          "phase_expansions": 14882130,
+          "limit": 73233760,
+          "available": 16000000,
+          "charged": 14815462,
+          "remaining": 1184538,
+          "overrun": 0,
+          "requests": 21,
+          "grants": 21,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        }
+      },
+      "former_clear_pads": [
+        {
+          "net": "GND",
+          "pad": "C115-2",
+          "observed": "absent from open explanations",
+          "main_net_missing": 1,
+          "trial_net_missing": 0
+        }
+      ],
+      "classification": {
+        "fine-pitch": 10,
+        "reverse-only": 6
+      },
+      "failed_targets": []
+    },
+    "multichannel_mixer-unrouted": {
+      "connections": 160,
+      "main_routed": 160,
+      "trial_routed": 160,
+      "main_expansions": 4414300,
+      "trial_expansions": 4414300,
+      "unchanged_session": true,
+      "trial_session_sha256": "de02b5868979a24877d3397b439d5de59f98d399c331ada854e52273f8c927f7",
+      "new_violations": 0,
+      "clear_pads": [],
+      "phases": {
+        "second chance": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "repair": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "cleanup second chance": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        }
+      },
+      "former_clear_pads": [],
+      "classification": {
+        "off-board": 40
+      },
+      "failed_targets": []
+    },
+    "pic_programmer": {
+      "connections": 125,
+      "main_routed": 125,
+      "trial_routed": 125,
+      "main_expansions": 5311093,
+      "trial_expansions": 5311093,
+      "unchanged_session": true,
+      "trial_session_sha256": "20755db2b209e86218f6642e67d20895ff50b6e1e645f0f3901a8fe72b875532",
+      "new_violations": 0,
+      "clear_pads": [],
+      "phases": {
+        "second chance": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "repair": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "cleanup second chance": {
+          "searches": 0,
+          "phase_expansions": 0,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 0,
+          "remaining": 65000000,
+          "overrun": 0,
+          "requests": 0,
+          "grants": 0,
+          "denials": 0,
+          "unvisited": 0,
+          "inner_denials": 0
+        }
+      },
+      "former_clear_pads": [],
+      "classification": {},
+      "failed_targets": []
+    },
+    "video": {
+      "connections": 1458,
+      "main_routed": 1347,
+      "trial_routed": 1352,
+      "main_expansions": 715031871,
+      "trial_expansions": 752550139,
+      "unchanged_session": false,
+      "trial_session_sha256": "484b67a054a1ad4d7da8e482bea5db40d3af527171729c1a5579c3d64d695664",
+      "new_violations": 0,
+      "clear_pads": [
+        [
+          "+5V",
+          "U10-91"
+        ],
+        [
+          "/DQ8",
+          "U23-97"
+        ],
+        [
+          "/PTRDY-",
+          "U23-19"
+        ],
+        [
+          "/TVRAM0",
+          "U22-17"
+        ],
+        [
+          "/TVRAM1",
+          "U22-19"
+        ],
+        [
+          "/TVRAM16",
+          "U22-43"
+        ],
+        [
+          "/TVRAM3",
+          "U22-18"
+        ]
+      ],
+      "phases": {
+        "second chance": {
+          "searches": 1721,
+          "phase_expansions": 93834759,
+          "limit": 65000000,
+          "available": 65000000,
+          "charged": 69621487,
+          "remaining": 0,
+          "overrun": 4621487,
+          "requests": 109,
+          "grants": 61,
+          "denials": 48,
+          "unvisited": 0,
+          "inner_denials": 0
+        },
+        "repair": {
+          "searches": 2031,
+          "phase_expansions": 20680798,
+          "limit": 89621487,
+          "available": 20000000,
+          "charged": 20059602,
+          "remaining": 0,
+          "overrun": 59602,
+          "requests": 1,
+          "grants": 1,
+          "denials": 0,
+          "unvisited": 84,
+          "inner_denials": 1
+        },
+        "cleanup second chance": {
+          "searches": 158,
+          "phase_expansions": 16837470,
+          "limit": 105681089,
+          "available": 16000000,
+          "charged": 16829489,
+          "remaining": 0,
+          "overrun": 829489,
+          "requests": 91,
+          "grants": 31,
+          "denials": 60,
+          "unvisited": 0,
+          "inner_denials": 0
+        }
+      },
+      "former_clear_pads": [
+        {
+          "net": "+5V",
+          "pad": "U10-57",
+          "observed": "fine-pitch",
+          "main_net_missing": 5,
+          "trial_net_missing": 5
+        },
+        {
+          "net": "+5V",
+          "pad": "U10-91",
+          "observed": "no-blocker",
+          "main_net_missing": 5,
+          "trial_net_missing": 5
+        },
+        {
+          "net": "/DQ8",
+          "pad": "U23-97",
+          "observed": "no-blocker",
+          "main_net_missing": 2,
+          "trial_net_missing": 2
+        },
+        {
+          "net": "/PTRDY-",
+          "pad": "U23-19",
+          "observed": "no-blocker",
+          "main_net_missing": 1,
+          "trial_net_missing": 1
+        },
+        {
+          "net": "/TVRAM0",
+          "pad": "U22-17",
+          "observed": "no-blocker",
+          "main_net_missing": 1,
+          "trial_net_missing": 1
+        },
+        {
+          "net": "/TVRAM1",
+          "pad": "U22-19",
+          "observed": "no-blocker",
+          "main_net_missing": 1,
+          "trial_net_missing": 1
+        },
+        {
+          "net": "/TVRAM16",
+          "pad": "U22-43",
+          "observed": "no-blocker",
+          "main_net_missing": 1,
+          "trial_net_missing": 1
+        },
+        {
+          "net": "/TVRAM3",
+          "pad": "U22-18",
+          "observed": "no-blocker",
+          "main_net_missing": 1,
+          "trial_net_missing": 1
+        },
+        {
+          "net": "Net-(U10-CLEVEL)",
+          "pad": "C7-1",
+          "observed": "absent from open explanations",
+          "main_net_missing": 2,
+          "trial_net_missing": 0
+        },
+        {
+          "net": "Net-(U10-CLEVEL)",
+          "pad": "R27-2",
+          "observed": "absent from open explanations",
+          "main_net_missing": 2,
+          "trial_net_missing": 0
+        }
+      ],
+      "classification": {
+        "reverse-only": 20,
+        "fine-pitch": 74,
+        "no-blocker": 7,
+        "congestion": 5
+      },
+      "failed_targets": [
+        "KiCad routed floor",
+        "clear pads remain"
+      ]
+    }
+  }
+}

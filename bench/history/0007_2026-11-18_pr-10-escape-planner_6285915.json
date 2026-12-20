@@ -1,0 +1,103 @@
+{
+ "schema": 1,
+ "label": "PR #10 (--escape-planner)",
+ "commit": "6285915",
+ "date": "2026-11-18",
+ "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "kicad": "10.0.8",
+ "settings": "hyperroute --escape-planner with all threads and no time limit; 3000 s wall-clock cap; pours stripped",
+ "notes": "Escape planner (opt-in), after the review fixes on #10. Only coldfire and video have parts it plans: coldfire 514 -> 529/534 and 300 -> 207 s; video 1343 -> 1362/1458 at 2.0x the time; vias up on both. The other six boards route exactly as without it. hyperroute only: every other router's latest version is unchanged since record 0006 (checked 2026-11-18: fastroute 368a815, AutoRoute e4b3e4a, KiCad Routing Tools 0c93c12, Freerouting 2.5.0), so 0006 stands as the comparison.",
+ "versions": {},
+ "routers": {
+  "hyperroute": [
+   {
+    "board": "ecc83-pp",
+    "routed": 20,
+    "connections": 20,
+    "measure": "kicad",
+    "seconds": 0.04,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 36,
+    "track_mm": 206.0
+   },
+   {
+    "board": "interf_u",
+    "routed": 193,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 29.56,
+    "new_violations": 0,
+    "vias": 59,
+    "tracks": 865,
+    "track_mm": 4163.5
+   },
+   {
+    "board": "pic_programmer",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 5.27,
+    "new_violations": 0,
+    "vias": 9,
+    "tracks": 311,
+    "track_mm": 1698.6
+   },
+   {
+    "board": "StickHub",
+    "routed": 224,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 8.87,
+    "new_violations": 0,
+    "vias": 65,
+    "tracks": 518,
+    "track_mm": 472.2
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "routed": 160,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 3.55,
+    "new_violations": 0,
+    "vias": 37,
+    "tracks": 396,
+    "track_mm": 1612.0
+   },
+   {
+    "board": "complex_hierarchy",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 1.63,
+    "new_violations": 0,
+    "vias": 3,
+    "tracks": 259,
+    "track_mm": 1142.8
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "routed": 529,
+    "connections": 534,
+    "measure": "kicad",
+    "seconds": 207.47,
+    "new_violations": 0,
+    "vias": 406,
+    "tracks": 2318,
+    "track_mm": 8221.0
+   },
+   {
+    "board": "video",
+    "routed": 1362,
+    "connections": 1458,
+    "measure": "kicad",
+    "seconds": 1871.65,
+    "new_violations": 0,
+    "vias": 1005,
+    "tracks": 5952,
+    "track_mm": 29874.9
+   }
+  ]
+ }
+}

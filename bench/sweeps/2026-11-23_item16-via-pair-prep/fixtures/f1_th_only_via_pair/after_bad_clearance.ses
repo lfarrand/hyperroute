@@ -1,0 +1,19 @@
+(session f1_th_only_via_pair.ses
+  (base_design f1_th_only_via_pair.dsn)
+  (routes
+    (resolution um 10)
+    (parser
+      (host_cad "item16-prep")
+    )
+    (library_out
+    )
+    (network_out
+      (net N_BLK
+        (wire (path F.Cu 2500  1100000 -960000  1100000 -1000000))
+      )
+      (net N_TH
+        (wire (path F.Cu 2500  1040000 -980000  1160000 -980000))
+      )
+    )
+  )
+)

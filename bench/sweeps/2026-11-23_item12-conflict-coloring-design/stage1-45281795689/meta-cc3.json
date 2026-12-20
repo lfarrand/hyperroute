@@ -1,0 +1,112 @@
+{
+  "label": "cc3",
+  "conflict_color": 3,
+  "checked_out_sha": "3679536a3a884af2d3aa4c942f50fa80a4434b51",
+  "pr_head_sha": "3679536a3a884af2d3aa4c942f50fa80a4434b51",
+  "pr_base_sha": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "event_name": "pull_request",
+  "ref": "refs/pull/99/merge",
+  "kicad_version": "10.0.8",
+  "kicad_packages_sha": "ae141b87213936c3b8d472889a5ad0f48c2a652a",
+  "compiler": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "binary_sha256": "91f9bc67afe9d507974ef603328105e10bee35cad1fa93afc90968b76f1dba17",
+  "run_id": "45281795689",
+  "matched_options": [
+    "--profile-nets",
+    "--max-scratch-mb",
+    "8192",
+    "--conflict-color",
+    "3"
+  ],
+  "determinism_options": [
+    "--profile-nets",
+    "--max-scratch-mb",
+    "8192",
+    "--conflict-color",
+    "3"
+  ],
+  "boards": {
+    "pic_programmer": {
+      "board_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "project_sha256": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3",
+      "dru_sha256": null
+    },
+    "StickHub": {
+      "board_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "project_sha256": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7",
+      "dru_sha256": null
+    },
+    "interf_u": {
+      "board_sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "project_sha256": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9",
+      "dru_sha256": null
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "board_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "project_sha256": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0",
+      "dru_sha256": null
+    },
+    "video": {
+      "board_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "project_sha256": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9",
+      "dru_sha256": null
+    }
+  },
+  "session_sha256": {
+    "pic_programmer": "a64c1c81026bea1eeec4023fc668295515239cdd27dd0905cb0377a0c30725d4",
+    "StickHub": "fda4a1469debbe1cea5063ba619e8748e0ccdda2fbb09afedde51725f43855e8",
+    "interf_u": "8fd2141725f311d771c2f7ca3845d6e5fdb1ef578f3806efe4c65911c322ba00",
+    "kit-dev-coldfire-xilinx_5213": "d7a2ce83a5953a1ede1589d92499f962cf8c5ed79cc9ff22409b5eb0d32e0a0a",
+    "video": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+  }
+}

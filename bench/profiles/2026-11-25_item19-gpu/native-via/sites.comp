@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Data { uint word[]; } data;
+layout(push_constant) uniform Shape {
+    uint width, height, radius, disk_size, words, groups_x;
+} shape;
+uint at_byte(uint offset,uint i) {
+    return (data.word[offset+i/4]>>(8*(i%4)))&255u;
+}
+void main() {
+    uint j=(gl_WorkGroupID.y*shape.groups_x+gl_WorkGroupID.x)*64+gl_LocalInvocationIndex;
+    if(j>=shape.words) return;
+    uint result=data.word[2*shape.words+j];
+    for(uint b=0;b<4;b++) {
+        uint i=4*j+b;
+        if(i>=shape.width*shape.height) break;
+        uint x=i%shape.width, y=i/shape.width;
+        if(x<shape.radius || x+shape.radius>=shape.width || y<shape.radius || y+shape.radius>=shape.height) continue;
+        if(((result>>(8*b))&255u)!=0 || at_byte(shape.words,i)!=0) continue;
+        bool free=true;
+        for(uint k=0;k<shape.disk_size && free;k++) {
+            // The host proved the disk is inside; signed offsets may be negative.
+            free=at_byte(0,i+data.word[3*shape.words+k])!=0;
+        }
+        if(free) result|=1u<<(8*b);
+    }
+    data.word[2*shape.words+j]=result;
+}

@@ -1,0 +1,55 @@
+{"board": "ecc83-pp", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "ecc83-pp", "variant": "base", "seconds": 0.05, "expansions": 52290, "session_equals_base": true}
+{"board": "ecc83-pp", "variant": "A", "seconds": 0.03, "expansions": 52290, "session_equals_base": true}
+{"board": "ecc83-pp", "variant": "B", "seconds": 0.03, "expansions": 52290, "session_equals_base": true}
+{"board": "complex_hierarchy", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "complex_hierarchy", "variant": "base", "seconds": 1.59, "expansions": 1234017, "session_equals_base": true}
+{"board": "complex_hierarchy", "variant": "A", "seconds": 1.24, "expansions": 1234017, "session_equals_base": true}
+{"board": "complex_hierarchy", "variant": "B", "seconds": 1.19, "expansions": 1234017, "session_equals_base": true}
+{"board": "multichannel", "roundtrip_of": "base", "new_drc_violations": 311}
+{"board": "multichannel", "variant": "base", "seconds": 1.76, "expansions": 4332185, "session_equals_base": true}
+{"board": "multichannel", "variant": "A", "seconds": 1.73, "expansions": 4332185, "session_equals_base": true}
+{"board": "multichannel", "variant": "B", "seconds": 1.63, "expansions": 4332185, "session_equals_base": true}
+{"board": "pic_programmer", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "pic_programmer", "variant": "base", "seconds": 4.46, "expansions": 5975912, "session_equals_base": true}
+{"board": "pic_programmer", "variant": "A", "seconds": 4.37, "expansions": 5975912, "session_equals_base": true}
+{"board": "pic_programmer", "variant": "B", "seconds": 4.52, "expansions": 5975912, "session_equals_base": true}
+{"board": "StickHub", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "StickHub", "variant": "base", "seconds": 8.83, "expansions": 6901002, "session_equals_base": true}
+{"board": "StickHub", "variant": "A", "seconds": 8.16, "expansions": 6901002, "session_equals_base": true}
+{"board": "StickHub", "variant": "B", "seconds": 7.0, "expansions": 6901002, "session_equals_base": true}
+{"board": "interf_u", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "interf_u", "variant": "base", "seconds": 24.8, "expansions": 64367582, "session_equals_base": true}
+{"board": "interf_u", "variant": "A", "seconds": 25.49, "expansions": 64367582, "session_equals_base": true}
+{"board": "interf_u", "variant": "B", "seconds": 24.12, "expansions": 64367582, "session_equals_base": true}
+{"board": "interf_u", "variant": "base", "seconds": 24.92, "expansions": 64367582, "session_equals_base": true}
+{"board": "interf_u", "variant": "A", "seconds": 23.17, "expansions": 64367582, "session_equals_base": true}
+{"board": "interf_u", "variant": "B", "seconds": 22.62, "expansions": 64367582, "session_equals_base": true}
+{"board": "interf_u-rules", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "interf_u-rules", "variant": "base", "seconds": 82.74, "expansions": 72284936, "session_equals_base": true}
+{"board": "interf_u-rules", "variant": "A", "seconds": 72.9, "expansions": 72284936, "session_equals_base": true}
+{"board": "interf_u-rules", "variant": "B", "seconds": 70.35, "expansions": 72284936, "session_equals_base": true}
+{"board": "interf_u-rules", "variant": "base", "seconds": 74.73, "expansions": 72284936, "session_equals_base": true}
+{"board": "interf_u-rules", "variant": "A", "seconds": 72.47, "expansions": 72284936, "session_equals_base": true}
+{"board": "interf_u-rules", "variant": "B", "seconds": 70.56, "expansions": 72284936, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "StickHub-rules-sealed", "variant": "base", "seconds": 265.19, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "A", "seconds": 176.36, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "B", "seconds": 187.77, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "base", "seconds": 293.72, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "A", "seconds": 173.93, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "B", "seconds": 180.44, "expansions": 16362627, "session_equals_base": true}
+{"board": "coldfire", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "coldfire", "variant": "base", "seconds": 218.43, "expansions": 293643806, "session_equals_base": true}
+{"board": "coldfire", "variant": "A", "seconds": 209.31, "expansions": 293643806, "session_equals_base": true}
+{"board": "coldfire", "variant": "B", "seconds": 207.79, "expansions": 293643806, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "AB", "seconds": 176.1, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "A", "seconds": 174.2, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "B", "seconds": 184.6, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "base", "seconds": 249.4, "expansions": 16362627, "session_equals_base": true}
+{"board": "StickHub-rules-sealed", "variant": "AB", "seconds": 169.2, "expansions": 16362627, "session_equals_base": true}
+{"board": "multichannel-unrouted", "roundtrip_of": "base", "new_drc_violations": 0}
+{"board": "multichannel-unrouted", "variant": "base", "seconds": 2.41, "expansions": 5776850, "session_equals_base": true}
+{"board": "multichannel-unrouted", "variant": "A", "seconds": 2.38, "expansions": 5776850, "session_equals_base": true}
+{"board": "multichannel-unrouted", "variant": "B", "seconds": 2.21, "expansions": 5776850, "session_equals_base": true}
+{"board": "multichannel-unrouted", "variant": "AB", "seconds": 2.27, "expansions": 5776850, "session_equals_base": true}

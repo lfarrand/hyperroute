@@ -1,0 +1,38 @@
+[
+  {
+    "source": "cf53e5e",
+    "board": "video",
+    "adapter": "Apple M5 Max via MoltenVK",
+    "verify": true,
+    "mode": "persistent",
+    "queries": 225637078,
+    "checked_hits": 144354733,
+    "flushes": 20008,
+    "tiles": 980958,
+    "discarded_tiles": 0,
+    "input_words": 664668100,
+    "session_sha256": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+    "connections": 1458,
+    "connections_routed": 1347,
+    "expansions": 715031871,
+    "searches": 37011
+  },
+  {
+    "source": "cf53e5e",
+    "board": "video",
+    "adapter": "Apple M5 Max via MoltenVK",
+    "verify": true,
+    "mode": "resident",
+    "queries": 225637078,
+    "checked_hits": 144354733,
+    "flushes": 20008,
+    "tiles": 980958,
+    "discarded_tiles": 0,
+    "input_words": 200999270,
+    "session_sha256": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+    "connections": 1458,
+    "connections_routed": 1347,
+    "expansions": 715031871,
+    "searches": 37011
+  }
+]

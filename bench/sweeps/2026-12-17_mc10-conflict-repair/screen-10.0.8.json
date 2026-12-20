@@ -1,0 +1,168 @@
+{
+  "commit": "92543c15aa6ca78e576049b1f598a57251b2a783",
+  "binary_sha256": "724b848d99c120f05c656f86b83bd3c8c95dd58d0dc556690349fcbd6341972c",
+  "kicad": "10.0.8",
+  "compiler": "AMD Clang 24.0.0, -O3 -DNDEBUG -ffp-contract=off",
+  "host": "Windows 11 Pro, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, in use",
+  "pages": "ordinary",
+  "power_plan": "High performance, AC sleep and hibernate disabled",
+  "kicad_installer_sha256": "5652b9ed52fca4aa63ec2ec61c8bfd4fab4f6a2fbfdb441def2972b0e9b2dfc7",
+  "ledger": "2026-12-16_open-connection-ledger",
+  "options": [
+    "--conflict-repair",
+    "--threads",
+    "8"
+  ],
+  "boards": [
+    {
+      "board": "interf_u",
+      "suite": "demos",
+      "dsn_body_sha256": "719349b2e021bb4989eec1d4f19b295a051a28648835e6ff3817e41bf04e9130",
+      "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+      "score": {
+        "connections": 200,
+        "routed": 198,
+        "unconnected": 2,
+        "percent": 99.0,
+        "off_board": 0
+      },
+      "new_violations": [],
+      "open_not_reported": [],
+      "copper": {
+        "tracks": 1048,
+        "track_mm": 4697.7,
+        "vias": 86
+      },
+      "class_width_issues": [],
+      "router_exit": 2,
+      "drc": {
+        "violations": 0,
+        "violation_types": {},
+        "unconnected": 2,
+        "unconnected_nets": {
+          "/PC-A5": 1,
+          "/DONE": 1
+        }
+      },
+      "router": {
+        "workers": 8,
+        "connections": 200,
+        "connections_routed": 198,
+        "searches": 6208,
+        "expansions": 34477904,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 2,
+          "zones": 1,
+          "candidates": 21,
+          "cores": 4,
+          "decisions": 11,
+          "expansions": 1572785,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      },
+      "baseline_routed": 198,
+      "baseline_dsn_match": false,
+      "baseline_ses_match": true,
+      "one": {
+        "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+        "workers": 1,
+        "connections": 200,
+        "connections_routed": 198,
+        "searches": 6208,
+        "expansions": 34477904,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 2,
+          "zones": 1,
+          "candidates": 21,
+          "cores": 4,
+          "decisions": 11,
+          "expansions": 1572785,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      }
+    },
+    {
+      "board": "StickHub",
+      "suite": "demos",
+      "dsn_body_sha256": "c9608cb9dfd97ada315b88116383e4002b716f1520149c919bda755942496099",
+      "ses_sha256": "bcae1d133aa29fb379a0e0b92dfbca2601a15984994884f3e0226e9727c0c69d",
+      "score": {
+        "connections": 226,
+        "routed": 224,
+        "unconnected": 2,
+        "percent": 99.12,
+        "off_board": 0
+      },
+      "new_violations": [],
+      "open_not_reported": [],
+      "copper": {
+        "tracks": 542,
+        "track_mm": 517.8,
+        "vias": 51
+      },
+      "class_width_issues": [],
+      "router_exit": 2,
+      "drc": {
+        "violations": 0,
+        "violation_types": {},
+        "unconnected": 2,
+        "unconnected_nets": {
+          "/U6D-": 1,
+          "/U3D-": 1
+        }
+      },
+      "router": {
+        "workers": 8,
+        "connections": 226,
+        "connections_routed": 224,
+        "searches": 3835,
+        "expansions": 7748236,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 2,
+          "zones": 2,
+          "candidates": 49,
+          "cores": 12,
+          "decisions": 90,
+          "expansions": 1081487,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      },
+      "baseline_routed": 222,
+      "baseline_dsn_match": false,
+      "baseline_ses_match": false,
+      "one": {
+        "ses_sha256": "bcae1d133aa29fb379a0e0b92dfbca2601a15984994884f3e0226e9727c0c69d",
+        "workers": 1,
+        "connections": 226,
+        "connections_routed": 224,
+        "searches": 3835,
+        "expansions": 7748236,
+        "stopped_early": false,
+        "nets_dropped_by_verifier": 0,
+        "conflict_repair": {
+          "probes": 2,
+          "zones": 2,
+          "candidates": 49,
+          "cores": 12,
+          "decisions": 90,
+          "expansions": 1081487,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0
+        }
+      }
+    }
+  ]
+}

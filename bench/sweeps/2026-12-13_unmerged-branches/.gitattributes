@@ -1,0 +1,3 @@
+# Files of branches that never merged, kept byte for byte: branches.json holds their git blob ids.
+files/** -text
+variants/** -text

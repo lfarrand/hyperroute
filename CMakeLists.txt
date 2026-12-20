@@ -1,0 +1,305 @@
+cmake_minimum_required(VERSION 3.20)
+project(hyperroute VERSION 0.1.0 DESCRIPTION "HyperRoute: hyper-accelerated heterogeneous routing for KiCad" LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
+option(KR_NATIVE_GPU "Build the experimental native GPU router and vendor modules (plan item 19)" OFF)
+option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 84)" OFF)
+option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
+option(KR_WERROR "Treat warnings as errors" OFF)
+option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
+# Plan item 32: build experiments that must leave every route as it is. None is part of the
+# default build, and none is a recommendation until docs/PERFORMANCE.md says so.
+option(KR_MIMALLOC "Link mimalloc for operator new and delete in the hyperroute program (fetches mimalloc)" OFF)
+option(KR_LTO "Link-time optimisation of the library and the program" OFF)
+set(KR_PGO "OFF" CACHE STRING "Profile-guided build: OFF, GENERATE (instrumented) or USE (optimised from KR_PGO_DATA)")
+set_property(CACHE KR_PGO PROPERTY STRINGS OFF GENERATE USE)
+set(KR_PGO_DATA "" CACHE PATH
+    "GENERATE: where the instrumented program writes its profile (a directory; MSVC: the .pgd file). USE: the merged .profdata (Clang), the directory of .gcda files (GCC) or the .pgd file (MSVC)")
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+add_library(kr_core STATIC
+  src/sexpr.cpp
+  src/geometry.cpp
+  src/board.cpp
+  src/board_input.cpp
+  src/pour_cost.cpp
+  src/via_spans.cpp
+  src/dsn_reader.cpp
+  src/kicad_pcb.cpp
+  src/dru_rules.cpp
+  src/placement_io.cpp
+  src/placement_reuse.cpp
+  src/diff_pair_router.cpp
+  src/diff_pair_inspector.cpp
+  src/diff_pair_tuner.cpp
+  src/current_sizing.cpp
+  src/current_infer.cpp
+  src/part_data.cpp
+  src/thermal_dc.cpp
+  src/length_match.cpp
+  src/placer.cpp
+  src/board_audit.cpp
+  src/net_bounds.cpp
+  src/audit_report.cpp
+  src/conflict_sat.cpp
+  src/region_infer.cpp
+  src/thermal_placement.cpp
+  src/place_route_loop.cpp
+  src/obstacles.cpp
+  src/router.cpp
+  src/router_grid.cpp
+  src/global_router.cpp
+  src/rnd_tree.cpp
+  src/page_alloc.cpp
+  src/ccd_domains.cpp
+  src/exact_copper_simd.cpp
+  src/router_search.cpp
+  src/router_negotiate.cpp
+  src/router_endgame.cpp
+  src/router_repair.cpp
+  src/router_speculate.cpp
+  src/router_escape.cpp
+  src/escape_lanes.cpp
+  src/gpu_bga_escape.cpp
+  src/router_cleanup.cpp
+  src/router_incremental.cpp
+  src/router_portfolio.cpp
+  src/gpu_mis.cpp
+  src/power_planes.cpp
+  src/routing_plan.cpp
+  src/teardrops.cpp
+  src/bus_guidance.cpp
+  src/bus_router.cpp
+  src/existing.cpp
+  src/verify.cpp
+  src/smooth.cpp
+  src/clearance_metrics.cpp
+  src/ses_reader.cpp
+  src/ses_writer.cpp
+  src/checkpoint.cpp
+  src/live_view.cpp
+  src/live_view_3d.cpp
+  src/cli.cpp
+  src/preflight.cpp
+)
+# The version, written once (project() above), reaches the code through a generated header.
+configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)
+target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(kr_core PUBLIC Threads::Threads)
+if(WIN32)
+  target_link_libraries(kr_core PRIVATE ws2_32)
+endif()
+
+# Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
+# translation units so runtime CPUID + OS XGETBV dispatch works portably across Clang, GCC, and
+# MSVC without emitting illegal instructions into generic code or breaking ARM64 builds.
+set(KR_ARCH_X86_64 FALSE)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|x64)$")
+  set(KR_ARCH_X86_64 TRUE)
+endif()
+if(APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
+  set(KR_ARCH_X86_64 FALSE)
+endif()
+if(KR_ARCH_X86_64)
+  target_sources(kr_core PRIVATE
+    src/exact_copper_simd_avx2.cpp
+    src/exact_copper_simd_avx512.cpp
+  )
+  target_compile_definitions(kr_core PRIVATE KR_EXACT_SIMD_X86_64=1)
+  if(MSVC)
+    set_source_files_properties(src/exact_copper_simd_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+    set_source_files_properties(src/exact_copper_simd_avx512.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX512")
+  else()
+    set_source_files_properties(src/exact_copper_simd_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2")
+    set_source_files_properties(src/exact_copper_simd_avx512.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;-mavx512f;-mavx512dq;-mavx512vl")
+  endif()
+endif()
+
+if(MSVC)
+  target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)
+  target_compile_definitions(kr_core PRIVATE _CRT_SECURE_NO_WARNINGS)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # clang-cl sets MSVC=TRUE and skips the else() branch below; with /arch:AVX2 or higher it
+    # defaults to -ffp-contract=on, which enables FMA contraction and changes rounding. Routing
+    # must be identical across compilers and instruction sets.
+    target_compile_options(kr_core PUBLIC /clang:-ffp-contract=off)
+  endif()
+  if(KR_WERROR)
+    target_compile_options(kr_core PRIVATE /WX)
+  endif()
+else()
+  target_compile_options(kr_core PRIVATE -Wall -Wextra -Wpedantic)
+  # No fused multiply-add contraction: ARM compilers contract by default, which changes
+  # rounding and so the routes. Routing must be identical on every platform. PUBLIC, because the
+  # headers hold inline arithmetic (dot, cross, norm) that every target using them compiles too.
+  target_compile_options(kr_core PUBLIC -ffp-contract=off)
+  if(KR_WERROR)
+    target_compile_options(kr_core PRIVATE -Werror)
+  endif()
+endif()
+
+if(KR_COVERAGE AND NOT MSVC)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Source-based coverage at -O1: keeps the A* test suite fast with accurate line mapping and
+    # per-process .profraw output (no shared .gcda lock contention).
+    target_compile_options(kr_core PUBLIC -fprofile-instr-generate -fcoverage-mapping -O1 -g)
+    target_link_options(kr_core PUBLIC -fprofile-instr-generate)
+  else()
+    # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
+    target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
+    target_link_options(kr_core PUBLIC --coverage)
+  endif()
+endif()
+
+option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)
+if(KR_PERSISTENT_RT)
+  find_package(Vulkan REQUIRED)
+  find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  set(rt_dir "${CMAKE_CURRENT_SOURCE_DIR}/bench/gridless_rt")
+  add_library(kr_ray_backend STATIC "${rt_dir}/gpu.cpp")
+  target_compile_features(kr_ray_backend PRIVATE cxx_std_20)
+  target_link_libraries(kr_ray_backend PRIVATE Vulkan::Vulkan)
+  target_sources(kr_core PRIVATE "${rt_dir}/live.cpp")
+  target_compile_definitions(kr_core PUBLIC KR_PERSISTENT_RT)
+  target_link_libraries(kr_core PRIVATE kr_ray_backend)
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv"
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.2 -O "${rt_dir}/persistent.comp" -o "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv"
+    DEPENDS "${rt_dir}/persistent.comp" VERBATIM)
+  add_custom_target(kr_ray_shader DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv")
+  add_dependencies(kr_core kr_ray_shader)
+endif()
+
+add_executable(hyperroute src/main.cpp)
+target_link_libraries(hyperroute PRIVATE kr_core)
+if(KR_NATIVE_GPU)
+  add_subdirectory(experiments/native_gpu)
+endif()
+if(KR_GPU2_SCREEN)
+  add_subdirectory(experiments/gpu_bga)
+endif()
+
+if(KR_LTO OR NOT KR_PGO STREQUAL "OFF")
+  # MSVC's profile-guided build needs whole-program optimisation; for the others it is what the
+  # brief asks to be measured with the profile.
+  include(CheckIPOSupported)
+  check_ipo_supported(RESULT kr_ipo OUTPUT kr_ipo_why LANGUAGES CXX)
+  if(NOT kr_ipo)
+    message(FATAL_ERROR "KR_LTO / KR_PGO need link-time optimisation, which this toolchain lacks: ${kr_ipo_why}")
+  endif()
+  set_property(TARGET kr_core hyperroute PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
+
+if(NOT KR_PGO STREQUAL "OFF")
+  if(NOT KR_PGO STREQUAL "GENERATE" AND NOT KR_PGO STREQUAL "USE")
+    message(FATAL_ERROR "KR_PGO is OFF, GENERATE or USE (got '${KR_PGO}')")
+  endif()
+  if(KR_PGO_DATA STREQUAL "")
+    message(FATAL_ERROR "KR_PGO=${KR_PGO} needs KR_PGO_DATA")
+  endif()
+  if(KR_COVERAGE OR KR_FUZZ)
+    message(FATAL_ERROR "KR_PGO does not combine with KR_COVERAGE or KR_FUZZ")
+  endif()
+  if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # cl: the profile lives in a .pgd beside nothing in particular, so it is named. The
+    # instrumented program needs pgort140.dll on PATH (a developer prompt has it).
+    if(KR_PGO STREQUAL "GENERATE")
+      target_link_options(hyperroute PRIVATE /LTCG "/GENPROFILE:PGD=${KR_PGO_DATA}")
+    else()
+      target_link_options(hyperroute PRIVATE /LTCG "/USEPROFILE:PGD=${KR_PGO_DATA}")
+    endif()
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Counters are updated atomically: the router is multithreaded, and plain counters lose
+    # counts where threads collide. The floating-point settings are untouched.
+    if(KR_PGO STREQUAL "GENERATE")
+      set(kr_pgo_flags "-fprofile-generate=${KR_PGO_DATA}" -fprofile-update=atomic)
+      set(kr_pgo_link "-fprofile-generate=${KR_PGO_DATA}")
+    else()
+      # A function the training runs never reached is not an error.
+      set(kr_pgo_flags "-fprofile-use=${KR_PGO_DATA}" -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
+      set(kr_pgo_link "")
+    endif()
+    if(MSVC)
+      # clang-cl spells the compile options through /clang:. It gets no link option: CMake
+      # runs the linker itself here (lld-link or link.exe), which rejects a /clang: option,
+      # and the instrumented objects already name the profile runtime for the linker.
+      list(TRANSFORM kr_pgo_flags PREPEND "/clang:")
+      set(kr_pgo_link "")
+    endif()
+    target_compile_options(kr_core PRIVATE ${kr_pgo_flags})
+    target_compile_options(hyperroute PRIVATE ${kr_pgo_flags})
+    target_link_options(hyperroute PRIVATE ${kr_pgo_link})
+  else()  # GCC
+    if(KR_PGO STREQUAL "GENERATE")
+      set(kr_pgo_flags -fprofile-generate "-fprofile-dir=${KR_PGO_DATA}" -fprofile-update=atomic)
+      set(kr_pgo_link -fprofile-generate)
+    else()
+      set(kr_pgo_flags -fprofile-use "-fprofile-dir=${KR_PGO_DATA}" -fprofile-correction -Wno-missing-profile)
+      set(kr_pgo_link "")
+    endif()
+    target_compile_options(kr_core PRIVATE ${kr_pgo_flags})
+    target_compile_options(hyperroute PRIVATE ${kr_pgo_flags})
+    target_link_options(hyperroute PRIVATE ${kr_pgo_link})
+  endif()
+endif()
+
+if(KR_MIMALLOC)
+  # The program's operator new and delete only (src/main.cpp); the tests and the library keep
+  # the default allocator, and the grid arrays go to the operating system through
+  # src/page_alloc.cpp either way.
+  include(FetchContent)
+  set(MI_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+  set(MI_BUILD_OBJECT OFF CACHE BOOL "" FORCE)
+  set(MI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(MI_OVERRIDE OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(mimalloc GIT_REPOSITORY https://github.com/microsoft/mimalloc.git GIT_TAG v3.7.0 GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(mimalloc)
+  target_link_libraries(hyperroute PRIVATE mimalloc-static)
+  target_compile_definitions(hyperroute PRIVATE KR_MIMALLOC=1)
+endif()
+install(TARGETS hyperroute RUNTIME DESTINATION bin)
+
+if(KR_BUILD_TESTS)
+  enable_testing()
+  if(KR_GPU2_SCREEN)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME gpu2_scores COMMAND kr_gpu2_screen --scores)
+    add_test(NAME gpu2_synthetic COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/experiments/gpu_bga/check.py" "$<TARGET_FILE:kr_gpu2_screen>"
+      "${CMAKE_CURRENT_BINARY_DIR}/gpu2-boards")
+  endif()
+  if(KR_NATIVE_GPU)
+    add_test(NAME native_gpu_deferred COMMAND hr_gpu_check --deferred)
+    set_tests_properties(native_gpu_deferred PROPERTIES ENVIRONMENT "HR_GPU_DEFER_INIT=1;HR_GPU_ENGINE=auto")
+    add_test(NAME native_gpu_hardware COMMAND hr_gpu_check auto)
+    if(TARGET hr_metal_error_check)
+      add_test(NAME native_metal_encoder_failure COMMAND hr_metal_error_check)
+    endif()
+  endif()
+  find_package(Catch2 3 QUIET)
+  if(NOT Catch2_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(Catch2 GIT_REPOSITORY https://github.com/catchorg/Catch2.git GIT_TAG v3.7.1 GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(Catch2)
+  endif()
+  add_subdirectory(tests)
+endif()
+
+if(KR_FUZZ)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "KR_FUZZ needs Clang (libFuzzer)")
+  endif()
+  # The library must be instrumented too, for coverage-guided fuzzing and the sanitizers.
+  # -fno-sanitize-recover: undefined behaviour stops the run, as in CI's sanitizers job. Without
+  # it UBSan prints a report and the harness carries on and exits 0.
+  target_compile_options(kr_core PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined)
+  target_link_options(kr_core PUBLIC -fsanitize=address,undefined)
+  add_subdirectory(fuzz)
+endif()

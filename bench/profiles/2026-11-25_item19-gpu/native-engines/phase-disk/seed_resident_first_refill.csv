@@ -1,0 +1,25 @@
+phase,window,base_proposed,base_certified,first_boundary,attempt_tile,attempted_row,partial_offers,partial_probes,direction,heap_keys,ties_with_pop,donor_core,issue,request_bytes,reply_bytes,extra_rows,extra_offers,extra_probes,extra_directions,equal_priority_pairs,extra_return_bytes,kernel_stop,blocked_key,external_floor,end_certified,end_reason
+negotiation,1811,685,685,neighbor-tile,19174,686,2,2,5,1248,0,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,685,neighbor-tile
+negotiation,3393,428,428,neighbor-tile,45408,429,0,0,0,959,0,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,428,neighbor-tile
+negotiation,4956,1045,222,denied-edge,52044,1046,0,0,3,2963,1,0,denied at row 223,0,0,0,0,0,0,0,0,neighbor-tile,,,222,denied-edge
+negotiation,6445,75,75,neighbor-tile,31604,76,0,0,3,498,5,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,75,neighbor-tile
+negotiation,7971,286,286,neighbor-tile,30713,287,0,0,5,1280,1,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,286,neighbor-tile
+negotiation,9576,295,295,neighbor-tile,41878,296,1,1,3,250,0,1,one refill,24,10764,265,992,992,34,3,90364,neighbor-tile,,,560,neighbor-tile
+negotiation,10984,597,597,neighbor-tile,37204,598,0,0,0,1210,0,1,one refill,24,10764,63,260,260,5,0,21480,neighbor-tile,,,660,neighbor-tile
+negotiation,12581,502,502,neighbor-tile,48422,503,2,2,5,1106,0,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,502,neighbor-tile
+negotiation,13982,753,753,neighbor-tile,42376,754,0,0,3,1293,20,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,753,neighbor-tile
+negotiation,15609,877,877,neighbor-tile,56832,878,0,0,1,1799,0,1,one refill,24,10764,66,238,238,15,3,22504,neighbor-tile,,,943,neighbor-tile
+negotiation,16982,269,269,goal,,,0,0,,0,0,0,no planar fault,0,0,0,0,0,0,0,0,goal,,,269,goal
+negotiation,18304,98,98,neighbor-tile,28139,99,0,0,3,130,0,1,one refill,24,10764,163,338,338,9,84,55584,neighbor-tile,,,261,neighbor-tile
+second chance,19937,599,599,neighbor-tile,39318,600,0,0,3,1118,0,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,599,neighbor-tile
+second chance,19997,919,919,neighbor-tile,39330,920,0,0,1,2441,0,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,919,neighbor-tile
+second chance,20032,964,964,neighbor-tile,37582,965,0,0,0,2855,39,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,964,neighbor-tile
+second chance,20068,1036,1024,oracle-end,31170,1037,1,1,3,2653,0,1,oracle exhausted before request,0,0,0,0,0,0,0,0,neighbor-tile,,,1024,oracle-end
+second chance,20128,110,110,neighbor-tile,30720,111,0,0,3,140,0,1,one refill,24,10764,13,79,79,0,7,4432,neighbor-tile,,,123,neighbor-tile
+second chance,20198,250,250,neighbor-tile,37871,251,0,0,1,587,3,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,250,neighbor-tile
+second chance,20271,556,556,neighbor-tile,39161,557,0,0,1,913,2,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,556,neighbor-tile
+second chance,20316,334,334,neighbor-tile,49488,335,1,1,1,9,0,1,one refill,24,10764,14,20,20,16,0,4772,neighbor-tile,,,348,empty-queue
+second chance,20361,361,361,neighbor-tile,44059,362,0,0,1,598,0,1,one refill,24,10764,9,22,22,0,2,3068,neighbor-tile,,,370,neighbor-tile
+second chance,20404,675,675,neighbor-tile,37176,676,0,0,3,1635,0,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,675,neighbor-tile
+second chance,20830,1349,1024,oracle-end,,,0,0,,0,0,0,oracle exhausted before request,0,0,0,0,0,0,0,0,external-floor,14063434926852196189,14063432860968882391,1024,oracle-end
+second chance,21004,234,234,neighbor-tile,29607,235,0,0,5,479,2,0,core absent from original,0,0,0,0,0,0,0,0,neighbor-tile,,,234,neighbor-tile

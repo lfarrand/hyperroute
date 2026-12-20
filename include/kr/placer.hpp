@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#pragma once
+// Deterministic analytical global placer, hard-constraint legalizer, local swap/rotation
+// refiner, and declarative functional-block floorplan schema (plan item 46, PR 1 of 2).
+//
+// Conventions:
+//  * All coordinates and lengths are in micrometres (double), Y axis up (matching kr::geometry).
+//  * Strictly deterministic across runs, thread counts, compilers, and input part/net orderings:
+//    canonical sorting by refdes/net name, fixed-index accumulation (-ffp-contract=off safe),
+//    explicit SplitMix64 PRNG (never std::uniform_real_distribution), locale-independent JSON.
+//  * Reference-free discipline (plan item 46): withhold_movable_coordinates() strips movable parts'
+//    input (x, y, angle) and assigns deterministic refdes-sorted off-board staging coordinates;
+//    run_global_placement() never reads movable parts' original positions when seeding.
+//  * Every exported type uses the Placer* or Floorplan* prefix to avoid ODR collisions.
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "kr/geometry.hpp"
+
+namespace kr {
+
+inline constexpr int kPlacerFloorplanSchemaVersion = 1;
+inline constexpr int kPlacerReportSchemaVersion = 1;
+
+enum class PlacerSide {
+    Front,
+    Back,
+};
+const char* placer_side_name(PlacerSide side);
+
+enum class PlacerSidePreference {
+    Any,
+    Front,
+    Back,
+};
+const char* placer_side_preference_name(PlacerSidePreference pref);
+
+enum class PlacerMode {
+    Off,
+    Missing,
+    All,
+};
+const char* placer_mode_name(PlacerMode mode);
+
+enum class PlacerKeepoutKind {
+    FootprintForbid,
+    Cutout,
+    Antenna,
+};
+const char* placer_keepout_kind_name(PlacerKeepoutKind kind);
+
+enum class PlacerViolationKind {
+    OutOfBounds,
+    CutoutCollision,
+    KeepoutCollision,
+    HardFenceViolation,
+    CourtyardOverlap,
+    LockedPartMoved,
+    ClearanceViolation,
+};
+const char* placer_violation_kind_name(PlacerViolationKind kind);
+
+struct PlacerPin {
+    std::string name;
+    std::string net_name;      // empty if unconnected
+    Vec2 local_pos_um{0.0, 0.0};
+    double pad_radius_um = 150.0;
+    bool through_hole = false;
+};
+
+struct PlacerPart {
+    std::string ref;
+    std::string sheet_name;
+    std::vector<std::string> group_names;
+
+    // Local courtyard bounding box around the part origin (before mirror/rotate).
+    Box local_courtyard_um{-500.0, -500.0, 500.0, 500.0};
+    // Optional footprint-owned local keepouts (e.g. antenna keepout) on the part's side.
+    std::vector<Box> local_keepouts_um;
+
+    // Pose in board coordinates.
+    Vec2 pos_um{0.0, 0.0};
+    double angle_deg = 0.0;
+    PlacerSide side = PlacerSide::Front;
+
+    // Movement and orientation constraints.
+    bool locked = false;
+    bool allow_side_flip = true;
+    // Connector body may overhang outer board outline while all pads remain inside.
+    bool allow_body_overhang = false;
+    // Empty = all quarter turns {0, 90, 180, 270}. Non-empty restricts to those quarter turns.
+    std::vector<int> allowed_rotations_deg;
+
+    std::vector<PlacerPin> pins;
+};
+
+struct PlacerNet {
+    std::string name;
+    double weight = 1.0;            // Per-net wirelength weight (item 47 hook; >= 0).
+    double min_clearance_um = 0.0;  // Optional inter-net pad clearance floor (>= 0).
+};
+
+struct PlacerKeepout {
+    std::string name;
+    PlacerKeepoutKind kind = PlacerKeepoutKind::FootprintForbid;
+    PlacerSidePreference side = PlacerSidePreference::Any;
+    std::vector<Vec2> polygon_um;  // If >= 3 points, polygon is used; otherwise box_um is used.
+    Box box_um{0.0, 0.0, 0.0, 0.0};
+
+    static PlacerKeepout from_box(std::string keepout_name, const Box& box,
+                                  PlacerKeepoutKind keepout_kind = PlacerKeepoutKind::FootprintForbid,
+                                  PlacerSidePreference keepout_side = PlacerSidePreference::Any);
+};
+
+struct PlacerBoard {
+    std::string name;
+    std::vector<Vec2> outline_um;                  // Outer board polygon (>= 3 vertices).
+    std::vector<std::vector<Vec2>> cutouts_um;     // Interior board cut-outs (each >= 3 vertices).
+    std::vector<PlacerKeepout> keepouts;
+    std::vector<PlacerPart> parts;
+    std::vector<PlacerNet> nets;
+
+    Box outline_bbox() const;
+    bool has_valid_outline() const;
+};
+
+struct PlacerOptions {
+    PlacerMode mode = PlacerMode::All;
+    bool allow_side_flip = false;
+    bool quarter_turns_only = true;
+    int max_global_iters = 120;
+    int max_swap_passes = 8;
+    std::uint64_t seed = 1;
+    int num_seeds = 1;
+
+    double courtyard_margin_um = 250.0;
+    double placement_grid_um = 250.0;
+    double outline_margin_um = 0.0;
+
+    double density_weight = 1.0;
+    double outline_weight = 4.0;
+    double lse_gamma_um = 2000.0;
+
+    bool require_courtyard_in_outline = true;
+    bool try_blocker_relocation = true;
+    int max_blocker_relocations = 16;
+};
+
+// --- Declarative functional-block floorplan schema (schema_version = 1) ---
+
+struct FloorplanBox {
+    double x0_um = 0.0;
+    double y0_um = 0.0;
+    double x1_um = 0.0;
+    double y1_um = 0.0;
+
+    double width_um() const { return x1_um - x0_um; }
+    double height_um() const { return y1_um - y0_um; }
+    double area_um2() const { return width_um() * height_um(); }
+    Box to_box() const { return {x0_um, y0_um, x1_um, y1_um}; }
+};
+
+struct FloorplanBlock {
+    std::string name;
+    std::string domain;  // e.g. "power", "digital", "analog", "rf", "clock", or custom
+    std::vector<std::string> refs;
+    std::vector<std::string> ref_globs;
+    std::vector<std::string> sheet_names;
+    std::vector<std::string> group_names;
+
+    std::optional<FloorplanBox> target_box_um;
+    std::optional<FloorplanBox> hard_fence_um;
+    bool hard_fence_exclusive = true;
+
+    double cohesion_weight = 1.0;
+    double region_weight = 1.0;
+    PlacerSidePreference preferred_side = PlacerSidePreference::Any;
+};
+
+struct FloorplanKeepAway {
+    std::string block_a;
+    std::string block_b;
+    double min_distance_um = 0.0;
+    double weight = 2.0;
+    bool hard = false;
+};
+
+struct FloorplanAdjacency {
+    std::string block_a;
+    std::string block_b;
+    double weight = 1.0;
+    double max_distance_um = 0.0;
+};
+
+struct FloorplanSpec {
+    int schema_version = kPlacerFloorplanSchemaVersion;
+    std::vector<FloorplanBlock> blocks;
+    std::vector<FloorplanKeepAway> keep_away;
+    std::vector<FloorplanAdjacency> adjacency;
+
+    bool empty() const { return blocks.empty() && keep_away.empty() && adjacency.empty(); }
+};
+
+struct FloorplanDiagnostic {
+    std::string code;
+    std::string block_name;
+    std::string detail;
+    bool fatal = true;
+};
+
+struct FloorplanFeasibilityResult {
+    bool ok = true;
+    std::vector<FloorplanDiagnostic> diagnostics;
+    // Resolved canonical sorted refdes lists aligned 1:1 with spec.blocks.
+    std::vector<std::vector<std::string>> resolved_block_members;
+};
+
+// Strict RFC 8259 JSON parser (unknown-key, duplicate-key, type, and range rejection).
+bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out,
+                          std::string* error = nullptr);
+
+// Structural and range validation of a FloorplanSpec independent of a board.
+bool validate_floorplan(const FloorplanSpec& spec, std::string* error = nullptr);
+
+// Pre-placement feasibility check against board parts, locked obstacles, and outline.
+FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
+                                                       const FloorplanSpec& spec,
+                                                       const PlacerOptions& options = {});
+
+// --- Board validation, geometry helpers, and reference-free withholding ---
+
+bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& options,
+                           std::string* error = nullptr);
+
+Vec2 placer_part_pin_world(const PlacerPart& part, const PlacerPin& pin);
+Box placer_part_courtyard_world(const PlacerPart& part);
+std::vector<Box> placer_part_keepouts_world(const PlacerPart& part);
+
+// Item 36 / decision 35 on-board check: every pad circle wholly inside outline and clear
+// of every cut-out (or courtyard if the part has no pads).
+bool is_part_on_board(const PlacerBoard& board, const PlacerPart& part);
+
+// Canonical refdes list of parts movable under `mode` (locked parts are never included).
+std::vector<std::string> classify_movable_parts(const PlacerBoard& board, PlacerMode mode);
+
+// Reference-free coordinate withholding (plan item 46): discards original (x, y, angle) of
+// every movable part under `mode` and assigns deterministic refdes-sorted off-board staging
+// coordinates while keeping locked/fixed parts and all local geometry/permissions intact.
+void withhold_movable_coordinates(PlacerBoard& board, PlacerMode mode = PlacerMode::All);
+
+double compute_weighted_hpwl(const PlacerBoard& board);
+
+// --- Legality verification ---
+
+struct PlacerViolation {
+    PlacerViolationKind kind = PlacerViolationKind::OutOfBounds;
+    std::string part_a;
+    std::string part_b;
+    std::string detail;
+};
+
+struct PlacerLegalityReport {
+    bool ok = true;
+    int out_of_bounds_count = 0;
+    int cutout_collision_count = 0;
+    int keepout_collision_count = 0;
+    int hard_fence_violation_count = 0;
+    int courtyard_overlap_count = 0;
+    int locked_part_moved_count = 0;
+    int clearance_violation_count = 0;
+    std::vector<PlacerViolation> violations;
+};
+
+PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
+                                               const FloorplanSpec& floorplan = {},
+                                               const PlacerOptions& options = {},
+                                               const PlacerBoard* reference_board = nullptr);
+
+// --- Multi-seed routing-score hook (item 46 / item 61) ---
+
+struct PlacerRouteScore {
+    bool legal = false;
+    int new_drc_violations = 0;
+    int routed_connections = 0;
+    int total_connections = 0;
+    int vias = 0;
+    double wirelength_um = 0.0;
+    double smooth_objective = 0.0;
+};
+
+bool placer_route_score_better(const PlacerRouteScore& a, const PlacerRouteScore& b);
+
+using PlacerRouteScorer =
+    std::function<PlacerRouteScore(const PlacerBoard& candidate, std::uint64_t seed)>;
+
+// --- Diagnostics & report ---
+
+struct PlacerBlockReport {
+    std::string name;
+    std::string domain;
+    int member_count = 0;
+    double avg_radius_um = 0.0;
+    double max_radius_um = 0.0;
+    double inside_target_ratio = 1.0;
+    bool hard_fence_satisfied = true;
+};
+
+struct PlacerKeepAwayReport {
+    std::string block_a;
+    std::string block_b;
+    double min_distance_um = 0.0;
+    double actual_min_distance_um = 0.0;
+    bool satisfied = true;
+};
+
+struct PlacerCandidateSummary {
+    std::uint64_t seed = 0;
+    bool legal = false;
+    double weighted_hpwl_um = 0.0;
+    double smooth_objective = 0.0;
+    PlacerRouteScore route_score;
+};
+
+struct PlacerReport {
+    int schema_version = kPlacerReportSchemaVersion;
+    bool ok = true;
+    PlacerMode mode = PlacerMode::All;
+    std::uint64_t seed = 1;
+    std::string error;
+
+    int movable_parts = 0;
+    int placed_parts = 0;
+    std::vector<std::string> unplaced_parts;
+
+    double initial_weighted_hpwl_um = 0.0;
+    double final_weighted_hpwl_um = 0.0;
+    double hpwl_reduction_pct = 0.0;
+    double initial_objective = 0.0;
+    double final_objective = 0.0;
+    double total_displacement_um = 0.0;
+    double max_displacement_um = 0.0;
+
+    int global_iters = 0;
+    int refine_passes = 0;
+    int rotations_improved = 0;
+    int nudges_improved = 0;
+    int swaps_improved = 0;
+    int blockers_relocated = 0;
+
+    bool proxy_disagreed_with_routed = false;
+    FloorplanFeasibilityResult feasibility;
+    PlacerLegalityReport legality;
+    std::vector<PlacerBlockReport> blocks;
+    std::vector<PlacerKeepAwayReport> keep_away;
+    std::vector<PlacerCandidateSummary> candidates;
+
+    std::string to_json() const;
+};
+
+struct PlacerResult {
+    bool ok = false;
+    PlacerBoard board;
+    PlacerReport report;
+};
+
+// --- Stage entry points ---
+
+// Candidate pairs before the exact geometry checks. Each stage resets its own count.
+struct PlacementPairCounts {
+    std::uint64_t density = 0;
+    std::uint64_t legalizer = 0;
+};
+
+// Stage 1: Deterministic analytical global placement (smooth LSE + quadratic wirelength,
+// block cohesion/target/adjacency/keep_away, pairwise courtyard density, outline containment).
+bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
+                          const PlacerOptions& options, int* iters_run = nullptr,
+                          std::string* error = nullptr, PlacementPairCounts* counts = nullptr);
+
+// Stage 2: Deterministic hard-constraint legalizer with minimum-displacement search and
+// bounded movable-blocker relocation. Unplaceable parts retain their staged input pose
+// and are listed in `unplaced_parts`.
+bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
+                        const PlacerOptions& options,
+                        const PlacerBoard& staged_reference,
+                        std::vector<std::string>* unplaced_parts = nullptr,
+                        int* blockers_relocated = nullptr,
+                        std::string* error = nullptr, PlacementPairCounts* counts = nullptr);
+
+// Stage 3: Deterministic post-legalization local refiner (quarter-turn rotations, legal
+// nudges, and bounded pairwise swaps) strictly improving the objective while keeping
+// verify_placement_legality().ok == true.
+struct PlacerRefineStats {
+    int passes = 0;
+    int rotations_improved = 0;
+    int nudges_improved = 0;
+    int swaps_improved = 0;
+};
+
+PlacerRefineStats refine_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                   const PlacerOptions& options);
+
+// Full single-seed placement pipeline.
+PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorplan = {},
+                         const PlacerOptions& options = {});
+
+// Full multi-seed placement pipeline with optional routing-score selection hook (item 61).
+PlacerResult place_board_with_scorer(const PlacerBoard& board, const FloorplanSpec& floorplan,
+                                     const PlacerOptions& options,
+                                     const PlacerRouteScorer& scorer);
+
+}  // namespace kr

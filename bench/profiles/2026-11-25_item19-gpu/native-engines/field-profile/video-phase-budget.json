@@ -1,0 +1,195 @@
+{
+  "target_seconds": 41.99737313333329,
+  "trials": [
+    {
+      "mode": "candidate-hip",
+      "round": 1,
+      "wall_s": 118.04633900000044,
+      "negotiation_s": 77.03305,
+      "late_phases_s": {
+        "endgame": 9.39823,
+        "second chance": 21.1089,
+        "cleanup": 9.31677
+      },
+      "other_than_negotiation_s": 41.01328900000044,
+      "wall_s_if_negotiation_twice_as_fast": 79.52981400000044,
+      "negotiation_time_available_s": 0.9840841333328498
+    },
+    {
+      "mode": "cpu",
+      "round": 1,
+      "wall_s": 125.9715569,
+      "negotiation_s": 81.78126,
+      "late_phases_s": {
+        "endgame": 10.2437,
+        "second chance": 22.9519,
+        "cleanup": 10.256
+      },
+      "other_than_negotiation_s": 44.19029689999999,
+      "wall_s_if_negotiation_twice_as_fast": 85.0809269,
+      "negotiation_time_available_s": -2.192923766666702
+    },
+    {
+      "mode": "hip",
+      "round": 1,
+      "wall_s": 123.6423493000002,
+      "negotiation_s": 80.27168,
+      "late_phases_s": {
+        "endgame": 9.98385,
+        "second chance": 22.1835,
+        "cleanup": 10.1124
+      },
+      "other_than_negotiation_s": 43.3706693000002,
+      "wall_s_if_negotiation_twice_as_fast": 83.5065093000002,
+      "negotiation_time_available_s": -1.3732961666669112
+    },
+    {
+      "mode": "candidate-cpu",
+      "round": 1,
+      "wall_s": 118.80267389999972,
+      "negotiation_s": 76.31988,
+      "late_phases_s": {
+        "endgame": 8.81939,
+        "second chance": 23.4876,
+        "cleanup": 8.92249
+      },
+      "other_than_negotiation_s": 42.48279389999972,
+      "wall_s_if_negotiation_twice_as_fast": 80.64273389999971,
+      "negotiation_time_available_s": -0.4854207666664294
+    },
+    {
+      "mode": "cpu",
+      "round": 2,
+      "wall_s": 125.99211939999986,
+      "negotiation_s": 82.1392,
+      "late_phases_s": {
+        "endgame": 10.1824,
+        "second chance": 23.0749,
+        "cleanup": 9.8639
+      },
+      "other_than_negotiation_s": 43.85291939999986,
+      "wall_s_if_negotiation_twice_as_fast": 84.92251939999986,
+      "negotiation_time_available_s": -1.8555462666665719
+    },
+    {
+      "mode": "hip",
+      "round": 2,
+      "wall_s": 124.74094989999867,
+      "negotiation_s": 80.74335,
+      "late_phases_s": {
+        "endgame": 10.0351,
+        "second chance": 22.3567,
+        "cleanup": 10.4995
+      },
+      "other_than_negotiation_s": 43.99759989999866,
+      "wall_s_if_negotiation_twice_as_fast": 84.36927489999866,
+      "negotiation_time_available_s": -2.000226766665371
+    },
+    {
+      "mode": "candidate-cpu",
+      "round": 2,
+      "wall_s": 117.26652099999956,
+      "negotiation_s": 76.16968,
+      "late_phases_s": {
+        "endgame": 9.09611,
+        "second chance": 21.3032,
+        "cleanup": 9.36521
+      },
+      "other_than_negotiation_s": 41.09684099999956,
+      "wall_s_if_negotiation_twice_as_fast": 79.18168099999956,
+      "negotiation_time_available_s": 0.9005321333337335
+    },
+    {
+      "mode": "candidate-hip",
+      "round": 2,
+      "wall_s": 117.91768579999916,
+      "negotiation_s": 76.56864,
+      "late_phases_s": {
+        "endgame": 9.32832,
+        "second chance": 21.5676,
+        "cleanup": 9.2567
+      },
+      "other_than_negotiation_s": 41.34904579999916,
+      "wall_s_if_negotiation_twice_as_fast": 79.63336579999915,
+      "negotiation_time_available_s": 0.6483273333341302
+    },
+    {
+      "mode": "hip",
+      "round": 3,
+      "wall_s": 128.46804639999937,
+      "negotiation_s": 83.15523999999999,
+      "late_phases_s": {
+        "endgame": 9.67604,
+        "second chance": 23.5773,
+        "cleanup": 10.9462
+      },
+      "other_than_negotiation_s": 45.312806399999374,
+      "wall_s_if_negotiation_twice_as_fast": 86.89042639999937,
+      "negotiation_time_available_s": -3.3154332666660835
+    },
+    {
+      "mode": "candidate-cpu",
+      "round": 3,
+      "wall_s": 120.95545599999969,
+      "negotiation_s": 79.68681,
+      "late_phases_s": {
+        "endgame": 9.37835,
+        "second chance": 21.4061,
+        "cleanup": 9.14968
+      },
+      "other_than_negotiation_s": 41.26864599999969,
+      "wall_s_if_negotiation_twice_as_fast": 81.1120509999997,
+      "negotiation_time_available_s": 0.7287271333335994
+    },
+    {
+      "mode": "candidate-hip",
+      "round": 3,
+      "wall_s": 119.94166589999986,
+      "negotiation_s": 78.54773,
+      "late_phases_s": {
+        "endgame": 9.36683,
+        "second chance": 21.4601,
+        "cleanup": 9.42633
+      },
+      "other_than_negotiation_s": 41.39393589999986,
+      "wall_s_if_negotiation_twice_as_fast": 80.66780089999986,
+      "negotiation_time_available_s": 0.6034372333334304
+    },
+    {
+      "mode": "cpu",
+      "round": 3,
+      "wall_s": 126.94337339999947,
+      "negotiation_s": 83.24939,
+      "late_phases_s": {
+        "endgame": 10.0223,
+        "second chance": 22.451,
+        "cleanup": 10.461
+      },
+      "other_than_negotiation_s": 43.69398339999947,
+      "wall_s_if_negotiation_twice_as_fast": 85.31867839999947,
+      "negotiation_time_available_s": -1.6966102666661769
+    }
+  ],
+  "work_per_trial": {
+    "negotiation": {
+      "expansions": 510705762,
+      "coarse_expansions": 12464086,
+      "searches": 32121
+    },
+    "endgame": {
+      "expansions": 58963135,
+      "coarse_expansions": 14093552,
+      "searches": 1033
+    },
+    "second chance": {
+      "expansions": 93837078,
+      "coarse_expansions": 30866539,
+      "searches": 1721
+    },
+    "cleanup": {
+      "expansions": 51528292,
+      "coarse_expansions": 15126884,
+      "searches": 2136
+    }
+  }
+}

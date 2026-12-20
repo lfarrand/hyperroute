@@ -1,0 +1,720 @@
+{
+  "event": "0xd6/0xa2, sampled interrupted IP for main-thread search_window",
+  "method": "Selected disjoint groups of load instructions and immediately adjacent consumers or branches. Sample association can include skid from surrounding instructions. Groups cover selected high-count sites.",
+  "sample_count": 367217,
+  "control_256MiB": {
+    "0x10": 3,
+    "0x12": 3,
+    "0x15": 17928,
+    "0x19": 11192
+  },
+  "runs": [
+    {
+      "pair": "pair1",
+      "mode": "rt",
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_cpu_reference": true
+    },
+    {
+      "pair": "pair1",
+      "mode": "async",
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_cpu_reference": true
+    },
+    {
+      "pair": "pair2",
+      "mode": "async",
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_cpu_reference": true
+    },
+    {
+      "pair": "pair2",
+      "mode": "rt",
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_cpu_reference": true
+    }
+  ],
+  "groups": {
+    "Neighbor search generation (NodeRec.seen)": {
+      "samples": 32896,
+      "pct": 8.958,
+      "by_run": [
+        9743,
+        7282,
+        8045,
+        7826
+      ],
+      "instructions": [
+        {
+          "offset": "0x1ae0",
+          "asm": "mov\tr15d, dword ptr [r13 + 8*rbx + 0x8]",
+          "source": [
+            "router_search.cpp",
+            1392
+          ],
+          "samples": 805
+        },
+        {
+          "offset": "0x1ae5",
+          "asm": "cmp\tr15d, r8d",
+          "source": [
+            "router_search.cpp",
+            1393
+          ],
+          "samples": 13910
+        },
+        {
+          "offset": "0x1ae8",
+          "asm": "jne\t0x1400a5f9b <.text+0xa4f9b>",
+          "source": [
+            "router_search.cpp",
+            1393
+          ],
+          "samples": 2239
+        },
+        {
+          "offset": "0x2be1",
+          "asm": "cmp\tdword ptr [rdx + 8*rcx + 0x8], eax",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 106
+        },
+        {
+          "offset": "0x2be5",
+          "asm": "jne\t0x1400a70a1 <.text+0xa60a1>",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 3262
+        },
+        {
+          "offset": "0x2cf8",
+          "asm": "cmp\tdword ptr [rdx + 8*rcx + 0x8], eax",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 287
+        },
+        {
+          "offset": "0x2cfc",
+          "asm": "jne\t0x1400a71b8 <.text+0xa61b8>",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 3837
+        },
+        {
+          "offset": "0x2e10",
+          "asm": "cmp\tdword ptr [rdx + 8*rcx + 0x8], eax",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 24
+        },
+        {
+          "offset": "0x2e14",
+          "asm": "jne\t0x1400a72d0 <.text+0xa62d0>",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 4284
+        },
+        {
+          "offset": "0x2f2e",
+          "asm": "cmp\tdword ptr [rdx + 8*rcx + 0x8], eax",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 29
+        },
+        {
+          "offset": "0x2f32",
+          "asm": "jne\t0x1400a73ee <.text+0xa63ee>",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 4113
+        },
+        {
+          "offset": "0x306b",
+          "asm": "cmp\tdword ptr [rdx + 8*rcx + 0x8], eax",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 0
+        },
+        {
+          "offset": "0x306f",
+          "asm": "jne\t0x1400a752b <.text+0xa652b>",
+          "source": [
+            "router_search.cpp",
+            1587
+          ],
+          "samples": 0
+        }
+      ]
+    },
+    "Cell congestion history (hist_arr / hist_)": {
+      "samples": 20498,
+      "pct": 5.582,
+      "by_run": [
+        6250,
+        4558,
+        4882,
+        4808
+      ],
+      "instructions": [
+        {
+          "offset": "0x1b0a",
+          "asm": "movss\txmm0, dword ptr [r11 + rsi]",
+          "source": [
+            "router_search.cpp",
+            1395
+          ],
+          "samples": 1273
+        },
+        {
+          "offset": "0x1b10",
+          "asm": "addss\txmm0, xmm12",
+          "source": [
+            "router_search.cpp",
+            1395
+          ],
+          "samples": 9102
+        },
+        {
+          "offset": "0x1cfc",
+          "asm": "movss\txmm6, dword ptr [r11 + rsi]",
+          "source": [
+            "router_search.cpp",
+            1409
+          ],
+          "samples": 0
+        },
+        {
+          "offset": "0x1d02",
+          "asm": "addss\txmm6, xmm12",
+          "source": [
+            "router_search.cpp",
+            1409
+          ],
+          "samples": 2509
+        },
+        {
+          "offset": "0x2bff",
+          "asm": "movss\txmm1, dword ptr [rax + 4*r9]",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 163
+        },
+        {
+          "offset": "0x2c05",
+          "asm": "addss\txmm1, xmm12",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 477
+        },
+        {
+          "offset": "0x2d16",
+          "asm": "movss\txmm1, dword ptr [rax + 4*r9]",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 193
+        },
+        {
+          "offset": "0x2d1c",
+          "asm": "addss\txmm1, xmm12",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 440
+        },
+        {
+          "offset": "0x2e2e",
+          "asm": "movss\txmm1, dword ptr [rax + 4*r9]",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 223
+        },
+        {
+          "offset": "0x2e34",
+          "asm": "addss\txmm1, xmm12",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 432
+        },
+        {
+          "offset": "0x2f4c",
+          "asm": "movss\txmm1, dword ptr [rax + 4*r9]",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 258
+        },
+        {
+          "offset": "0x2f52",
+          "asm": "addss\txmm1, xmm12",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 409
+        },
+        {
+          "offset": "0x371b",
+          "asm": "movss\txmm7, dword ptr [rax + 4*r15]",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 95
+        },
+        {
+          "offset": "0x3721",
+          "asm": "addss\txmm7, xmm12",
+          "source": [
+            "router_search.cpp",
+            701
+          ],
+          "samples": 4924
+        }
+      ]
+    },
+    "Via-site ownership (sites[].own)": {
+      "samples": 8998,
+      "pct": 2.45,
+      "by_run": [
+        2535,
+        2044,
+        2233,
+        2186
+      ],
+      "instructions": [
+        {
+          "offset": "0x2572",
+          "asm": "cmp\tbyte ptr [rax + 8*rcx + 0x6], 0x0",
+          "source": [
+            "router_search.cpp",
+            1577
+          ],
+          "samples": 407
+        },
+        {
+          "offset": "0x2577",
+          "asm": "jne\t0x1400a7f02 <.text+0xa6f02>",
+          "source": [
+            "router_search.cpp",
+            1577
+          ],
+          "samples": 8591
+        }
+      ]
+    },
+    "Ancestry via direction (r.dir)": {
+      "samples": 7883,
+      "pct": 2.147,
+      "by_run": [
+        2409,
+        1784,
+        1876,
+        1814
+      ],
+      "instructions": [
+        {
+          "offset": "0x31f1",
+          "asm": "cmp\tbyte ptr [rsi + 8*rbx + 0xc], 0x8",
+          "source": [
+            "router_search.cpp",
+            1686
+          ],
+          "samples": 395
+        },
+        {
+          "offset": "0x31f6",
+          "asm": "jne\t0x1400a771c <.text+0xa671c>",
+          "source": [
+            "router_search.cpp",
+            1686
+          ],
+          "samples": 7488
+        }
+      ]
+    },
+    "Layer occupancy (cnt[nb])": {
+      "samples": 6249,
+      "pct": 1.702,
+      "by_run": [
+        2425,
+        1160,
+        1405,
+        1259
+      ],
+      "instructions": [
+        {
+          "offset": "0x337b",
+          "asm": "movzx\teax, word ptr [rax + 2*r15]",
+          "source": [
+            "router_search.cpp",
+            1611
+          ],
+          "samples": 420
+        },
+        {
+          "offset": "0x3380",
+          "asm": "jmp\t0x1400a7b78 <.text+0xa6b78>",
+          "source": [
+            "router_search.cpp",
+            1612
+          ],
+          "samples": 5829
+        }
+      ]
+    },
+    "Corridor membership": {
+      "samples": 4943,
+      "pct": 1.346,
+      "by_run": [
+        1920,
+        922,
+        1126,
+        975
+      ],
+      "instructions": [
+        {
+          "offset": "0x1a8a",
+          "asm": "cmp\tdword ptr [rsi + 4*rcx], eax",
+          "source": [
+            "router_search.cpp",
+            1383
+          ],
+          "samples": 111
+        },
+        {
+          "offset": "0x1a8d",
+          "asm": "jne\t0x1400a601f <.text+0xa501f>",
+          "source": [
+            "router_search.cpp",
+            1383
+          ],
+          "samples": 4832
+        }
+      ]
+    }
+  },
+  "top_interrupt_ips": [
+    {
+      "offset": "0x1ae5",
+      "asm": "cmp\tr15d, r8d",
+      "source": [
+        "router_search.cpp",
+        1393
+      ],
+      "samples": 13910
+    },
+    {
+      "offset": "0x1679",
+      "asm": "mov\tr9, qword ptr [rbp + 0x48]",
+      "source": [
+        "router_search.cpp",
+        1150
+      ],
+      "samples": 9322
+    },
+    {
+      "offset": "0x1b10",
+      "asm": "addss\txmm0, xmm12",
+      "source": [
+        "router_search.cpp",
+        1395
+      ],
+      "samples": 9102
+    },
+    {
+      "offset": "0x2577",
+      "asm": "jne\t0x1400a7f02 <.text+0xa6f02>",
+      "source": [
+        "router_search.cpp",
+        1577
+      ],
+      "samples": 8591
+    },
+    {
+      "offset": "0x31f6",
+      "asm": "jne\t0x1400a771c <.text+0xa671c>",
+      "source": [
+        "router_search.cpp",
+        1686
+      ],
+      "samples": 7488
+    },
+    {
+      "offset": "0x1baa",
+      "asm": "mov\tr15d, dword ptr [rsp + 0x58]",
+      "source": [
+        "router_search.cpp",
+        1380
+      ],
+      "samples": 6113
+    },
+    {
+      "offset": "0x3380",
+      "asm": "jmp\t0x1400a7b78 <.text+0xa6b78>",
+      "source": [
+        "router_search.cpp",
+        1612
+      ],
+      "samples": 5829
+    },
+    {
+      "offset": "0x16ec",
+      "asm": "cvtpd2ps\txmm6, xmm0",
+      "source": [
+        "router_search.cpp",
+        1136
+      ],
+      "samples": 4942
+    },
+    {
+      "offset": "0x3721",
+      "asm": "addss\txmm7, xmm12",
+      "source": [
+        "router_search.cpp",
+        701
+      ],
+      "samples": 4924
+    },
+    {
+      "offset": "0x1a8d",
+      "asm": "jne\t0x1400a601f <.text+0xa501f>",
+      "source": [
+        "router_search.cpp",
+        1383
+      ],
+      "samples": 4832
+    },
+    {
+      "offset": "0x1b3c",
+      "asm": "jne\t0x1400a5fc7 <.text+0xa4fc7>",
+      "source": [
+        "router_search.cpp",
+        1400
+      ],
+      "samples": 4604
+    },
+    {
+      "offset": "0x2e14",
+      "asm": "jne\t0x1400a72d0 <.text+0xa62d0>",
+      "source": [
+        "router_search.cpp",
+        1587
+      ],
+      "samples": 4284
+    },
+    {
+      "offset": "0x2f32",
+      "asm": "jne\t0x1400a73ee <.text+0xa63ee>",
+      "source": [
+        "router_search.cpp",
+        1587
+      ],
+      "samples": 4113
+    },
+    {
+      "offset": "0x2cfc",
+      "asm": "jne\t0x1400a71b8 <.text+0xa61b8>",
+      "source": [
+        "router_search.cpp",
+        1587
+      ],
+      "samples": 3837
+    },
+    {
+      "offset": "0x18f9",
+      "asm": "mov\tdword ptr [rbp + 0xa0], eax",
+      "source": [
+        "router_search.cpp",
+        1360
+      ],
+      "samples": 3632
+    },
+    {
+      "offset": "0x1cec",
+      "asm": "cmp\tbyte ptr [rsp + 0x65], 0x0",
+      "source": [
+        "router_search.cpp",
+        1408
+      ],
+      "samples": 3561
+    },
+    {
+      "offset": "0x1baf",
+      "asm": "lea\tr14, [rip - 0xa6026]    # 0x140000000",
+      "source": [
+        "router_search.cpp",
+        1380
+      ],
+      "samples": 3539
+    },
+    {
+      "offset": "0x2be5",
+      "asm": "jne\t0x1400a70a1 <.text+0xa60a1>",
+      "source": [
+        "router_search.cpp",
+        1587
+      ],
+      "samples": 3262
+    },
+    {
+      "offset": "0x16c9",
+      "asm": "cvtdq2pd\txmm1, xmm1",
+      "source": [
+        "router_search.cpp",
+        1134
+      ],
+      "samples": 3165
+    },
+    {
+      "offset": "0x178a",
+      "asm": "cmp\teax, 0x7f800000",
+      "source": [
+        "corecrt_math.h",
+        317
+      ],
+      "samples": 3136
+    },
+    {
+      "offset": "0x1abf",
+      "asm": "je\t0x1400a601f <.text+0xa501f>",
+      "source": [
+        "router_search.cpp",
+        1388
+      ],
+      "samples": 2942
+    },
+    {
+      "offset": "0x16cd",
+      "asm": "cmovl\tedx, r8d",
+      "source": [
+        "router_search.cpp",
+        1135
+      ],
+      "samples": 2812
+    },
+    {
+      "offset": "0x16dd",
+      "asm": "mulsd\txmm1, xmm9",
+      "source": [
+        "router_search.cpp",
+        1136
+      ],
+      "samples": 2723
+    },
+    {
+      "offset": "0x1b31",
+      "asm": "test\tdil, 0x1",
+      "source": [
+        "router_search.cpp",
+        1398
+      ],
+      "samples": 2722
+    },
+    {
+      "offset": "0x1d02",
+      "asm": "addss\txmm6, xmm12",
+      "source": [
+        "router_search.cpp",
+        1409
+      ],
+      "samples": 2509
+    },
+    {
+      "offset": "0x1d28",
+      "asm": "addss\txmm6, xmm8",
+      "source": [
+        "router_search.cpp",
+        1411
+      ],
+      "samples": 2505
+    },
+    {
+      "offset": "0x1b04",
+      "asm": "jae\t0x1400a601a <.text+0xa501a>",
+      "source": [
+        "router_search.cpp",
+        1394
+      ],
+      "samples": 2489
+    },
+    {
+      "offset": "0x1ae8",
+      "asm": "jne\t0x1400a5f9b <.text+0xa4f9b>",
+      "source": [
+        "router_search.cpp",
+        1393
+      ],
+      "samples": 2239
+    },
+    {
+      "offset": "0x1bca",
+      "asm": "mov\tr11, qword ptr [rbp + 0x10]",
+      "source": [
+        "router_search.cpp",
+        1380
+      ],
+      "samples": 2071
+    },
+    {
+      "offset": "0x165f",
+      "asm": "sub\tr12d, eax",
+      "source": [
+        "router_internal.hpp",
+        724
+      ],
+      "samples": 2014
+    },
+    {
+      "offset": "0x1aef",
+      "asm": "je\t0x1400a5f7a <.text+0xa4f7a>",
+      "source": [
+        "router_search.cpp",
+        1394
+      ],
+      "samples": 2010
+    },
+    {
+      "offset": "0x1a02",
+      "asm": "cmp\tr10d, dword ptr [rbp - 0x18]",
+      "source": [
+        "router_search.cpp",
+        1382
+      ],
+      "samples": 1981
+    }
+  ]
+}

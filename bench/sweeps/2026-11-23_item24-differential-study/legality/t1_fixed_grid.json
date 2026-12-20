@@ -1,0 +1,1548 @@
+{
+  "StickHub__pcb-routing": {
+    "single": [
+      {
+        "nets": [
+          "+1V8"
+        ],
+        "grid_um": 71.4286,
+        "routed": 5,
+        "connections": 7,
+        "unrouted_nets": [
+          "+1V8"
+        ],
+        "existing_violations": 12,
+        "details": [
+          {
+            "net": "+1V8",
+            "missing": 2,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U1-21 C12-1"
+            ],
+            "explain": [
+              {
+                "pad": "U1-21",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 152.809,
+                "y_mm": -102.577,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "C12-1",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 153.55,
+                "y_mm": -103.9,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "together": null
+  },
+  "StickHub__fastroute": {
+    "single": [
+      {
+        "nets": [
+          "+1V8"
+        ],
+        "grid_um": 71.4286,
+        "routed": 1,
+        "connections": 7,
+        "unrouted_nets": [
+          "+1V8"
+        ],
+        "existing_violations": 0,
+        "details": [
+          {
+            "net": "+1V8",
+            "missing": 6,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: C4-1 U1-21 U1-25 U1-28 C13-1 C12-1"
+            ],
+            "explain": [
+              {
+                "pad": "C4-1",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 149.118,
+                "y_mm": -104.982,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U1-21",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 152.809,
+                "y_mm": -102.577,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U1-25",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 149.751,
+                "y_mm": -103.638,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U1-28",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 148.691,
+                "y_mm": -102.577,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "C13-1",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 147.618,
+                "y_mm": -103.482,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "C12-1",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 153.55,
+                "y_mm": -103.9,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "together": null
+  },
+  "kit-dev-coldfire-xilinx_5213__pcb-routing": {
+    "single": [
+      {
+        "nets": [
+          "/AN1"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/AN1"
+        ],
+        "existing_violations": 4,
+        "details": [
+          {
+            "net": "/AN1",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-44"
+            ],
+            "explain": [
+              {
+                "pad": "U102-44",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 127.707,
+                "y_mm": -104.473,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/AN2"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/AN2"
+        ],
+        "existing_violations": 4,
+        "details": [
+          {
+            "net": "/AN2",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-45"
+            ],
+            "explain": [
+              {
+                "pad": "U102-45",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 127.707,
+                "y_mm": -104.973,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/AN3"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/AN3"
+        ],
+        "existing_violations": 4,
+        "details": [
+          {
+            "net": "/AN3",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-46"
+            ],
+            "explain": [
+              {
+                "pad": "U102-46",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 127.707,
+                "y_mm": -105.473,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/AN4"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/AN4"
+        ],
+        "existing_violations": 4,
+        "details": [
+          {
+            "net": "/AN4",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-54"
+            ],
+            "explain": [
+              {
+                "pad": "U102-54",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 130.882,
+                "y_mm": -109.148,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/DDAT1"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 4,
+        "details": []
+      },
+      {
+        "nets": [
+          "/DDAT3"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 4,
+        "details": []
+      },
+      {
+        "nets": [
+          "/DTIN0"
+        ],
+        "grid_um": 84.6667,
+        "routed": 2,
+        "connections": 2,
+        "unrouted_nets": [],
+        "existing_violations": 4,
+        "details": []
+      },
+      {
+        "nets": [
+          "/GPT2"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 4,
+        "details": []
+      },
+      {
+        "nets": [
+          "/GPT3"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/GPT3"
+        ],
+        "existing_violations": 4,
+        "details": [
+          {
+            "net": "/GPT3",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-62"
+            ],
+            "explain": [
+              {
+                "pad": "U102-62",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 134.882,
+                "y_mm": -109.148,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/IRQ-7"
+        ],
+        "grid_um": 84.6667,
+        "routed": 3,
+        "connections": 3,
+        "unrouted_nets": [],
+        "existing_violations": 4,
+        "details": []
+      },
+      {
+        "nets": [
+          "/PST3"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/PST3"
+        ],
+        "existing_violations": 4,
+        "details": [
+          {
+            "net": "/PST3",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-70"
+            ],
+            "explain": [
+              {
+                "pad": "U102-70",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 138.882,
+                "y_mm": -109.148,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/PWM1"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 4,
+        "details": []
+      },
+      {
+        "nets": [
+          "/QSPI_CLK"
+        ],
+        "grid_um": 84.6667,
+        "routed": 2,
+        "connections": 3,
+        "unrouted_nets": [
+          "/QSPI_CLK"
+        ],
+        "existing_violations": 4,
+        "details": [
+          {
+            "net": "/QSPI_CLK",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-18"
+            ],
+            "explain": [
+              {
+                "pad": "U102-18",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 132.882,
+                "y_mm": -93.798,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/QSPI_DIN"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 2,
+        "unrouted_nets": [
+          "/QSPI_DIN"
+        ],
+        "existing_violations": 4,
+        "details": [
+          {
+            "net": "/QSPI_DIN",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-16"
+            ],
+            "explain": [
+              {
+                "pad": "U102-16",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 133.882,
+                "y_mm": -93.798,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/UTXD2"
+        ],
+        "grid_um": 84.6667,
+        "routed": 2,
+        "connections": 2,
+        "unrouted_nets": [],
+        "existing_violations": 4,
+        "details": []
+      }
+    ],
+    "together": {
+      "nets": [
+        "/AN1",
+        "/AN2",
+        "/AN3",
+        "/AN4",
+        "/DDAT1",
+        "/DDAT3",
+        "/DTIN0",
+        "/GPT2",
+        "/GPT3",
+        "/IRQ-7",
+        "/PST3",
+        "/PWM1",
+        "/QSPI_CLK",
+        "/QSPI_DIN",
+        "/UTXD2"
+      ],
+      "grid_um": 84.6667,
+      "routed": 16,
+      "connections": 22,
+      "unrouted_nets": [
+        "/PWM1",
+        "/AN3",
+        "/QSPI_DIN",
+        "/QSPI_CLK",
+        "/GPT2",
+        "/GPT3"
+      ],
+      "existing_violations": 4,
+      "details": [
+        {
+          "net": "/PWM1",
+          "missing": 1,
+          "reasons": [
+            "no room left by other nets' routing: U102-38"
+          ],
+          "explain": [
+            {
+              "pad": "U102-38",
+              "kind": "blocked by other nets",
+              "stage": "no room left by other nets' routing",
+              "x_mm": 129.371,
+              "y_mm": -101.177,
+              "conflict_cells": 5,
+              "reverse_cells": 7,
+              "path_mm": 57.012,
+              "path_vias": 1,
+              "max_history": 0.5,
+              "blockers": [
+                {
+                  "net": "/DTIN0",
+                  "cells": 5,
+                  "reverse_cells": 5
+                },
+                {
+                  "net": "/DDAT3",
+                  "cells": 0,
+                  "reverse_cells": 1
+                },
+                {
+                  "net": "/AN1",
+                  "cells": 0,
+                  "reverse_cells": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "net": "/AN3",
+          "missing": 1,
+          "reasons": [
+            "no room left by other nets' routing: U102-46"
+          ],
+          "explain": [
+            {
+              "pad": "U102-46",
+              "kind": "blocked by other nets",
+              "stage": "no room left by other nets' routing",
+              "x_mm": 128.693,
+              "y_mm": -105.41,
+              "conflict_cells": 13,
+              "reverse_cells": 21,
+              "path_mm": 75.624,
+              "path_vias": 4,
+              "max_history": 0.5,
+              "blockers": [
+                {
+                  "net": "/AN2",
+                  "cells": 8,
+                  "reverse_cells": 8
+                },
+                {
+                  "net": "/AN1",
+                  "cells": 6,
+                  "reverse_cells": 13
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "net": "/QSPI_DIN",
+          "missing": 1,
+          "reasons": [
+            "boxed in: no path even ignoring other nets' routing: U102-16"
+          ],
+          "explain": [
+            {
+              "pad": "U102-16",
+              "kind": "static",
+              "stage": "boxed in: no path even ignoring other nets' routing",
+              "x_mm": 133.882,
+              "y_mm": -93.798,
+              "conflict_cells": 0,
+              "reverse_cells": 0,
+              "path_mm": 0.0,
+              "path_vias": 0,
+              "max_history": 0,
+              "blockers": []
+            }
+          ]
+        },
+        {
+          "net": "/QSPI_CLK",
+          "missing": 1,
+          "reasons": [
+            "boxed in: no path even ignoring other nets' routing: U102-18"
+          ],
+          "explain": [
+            {
+              "pad": "U102-18",
+              "kind": "static",
+              "stage": "boxed in: no path even ignoring other nets' routing",
+              "x_mm": 132.882,
+              "y_mm": -93.798,
+              "conflict_cells": 0,
+              "reverse_cells": 0,
+              "path_mm": 0.0,
+              "path_vias": 0,
+              "max_history": 0,
+              "blockers": []
+            }
+          ]
+        },
+        {
+          "net": "/GPT2",
+          "missing": 1,
+          "reasons": [
+            "no room left by other nets' routing: U102-61"
+          ],
+          "explain": [
+            {
+              "pad": "U102-61",
+              "kind": "blocked by other nets",
+              "stage": "no room left by other nets' routing",
+              "x_mm": 131.149,
+              "y_mm": -108.035,
+              "conflict_cells": 43,
+              "reverse_cells": 44,
+              "path_mm": 39.593,
+              "path_vias": 1,
+              "max_history": 16,
+              "blockers": [
+                {
+                  "net": "/PST3",
+                  "cells": 33,
+                  "reverse_cells": 33
+                },
+                {
+                  "net": "/AN4",
+                  "cells": 10,
+                  "reverse_cells": 11
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "net": "/GPT3",
+          "missing": 1,
+          "reasons": [
+            "no room left by other nets' routing: U102-62"
+          ],
+          "explain": [
+            {
+              "pad": "U102-62",
+              "kind": "blocked by other nets",
+              "stage": "no room left by other nets' routing",
+              "x_mm": 131.149,
+              "y_mm": -108.035,
+              "conflict_cells": 43,
+              "reverse_cells": 44,
+              "path_mm": 42.606,
+              "path_vias": 1,
+              "max_history": 16,
+              "blockers": [
+                {
+                  "net": "/PST3",
+                  "cells": 33,
+                  "reverse_cells": 33
+                },
+                {
+                  "net": "/AN4",
+                  "cells": 10,
+                  "reverse_cells": 11
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "kit-dev-coldfire-xilinx_5213__fastroute": {
+    "single": [
+      {
+        "nets": [
+          "/AN1"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "/AN2"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "/AN3"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/AN3"
+        ],
+        "existing_violations": 0,
+        "details": [
+          {
+            "net": "/AN3",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-46"
+            ],
+            "explain": [
+              {
+                "pad": "U102-46",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 127.707,
+                "y_mm": -105.473,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/AN4"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/AN4"
+        ],
+        "existing_violations": 0,
+        "details": [
+          {
+            "net": "/AN4",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-54"
+            ],
+            "explain": [
+              {
+                "pad": "U102-54",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 130.882,
+                "y_mm": -109.148,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/DDAT1"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "/DDAT3"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "/DTIN0"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 2,
+        "unrouted_nets": [
+          "/DTIN0"
+        ],
+        "existing_violations": 0,
+        "details": [
+          {
+            "net": "/DTIN0",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-36"
+            ],
+            "explain": [
+              {
+                "pad": "U102-36",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 127.707,
+                "y_mm": -100.473,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/GPT2"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/GPT2"
+        ],
+        "existing_violations": 0,
+        "details": [
+          {
+            "net": "/GPT2",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-61"
+            ],
+            "explain": [
+              {
+                "pad": "U102-61",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 134.382,
+                "y_mm": -109.148,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/GPT3"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "/IRQ-7"
+        ],
+        "grid_um": 84.6667,
+        "routed": 3,
+        "connections": 3,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "/PST3"
+        ],
+        "grid_um": 84.6667,
+        "routed": 1,
+        "connections": 1,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "/PWM1"
+        ],
+        "grid_um": 84.6667,
+        "routed": 0,
+        "connections": 1,
+        "unrouted_nets": [
+          "/PWM1"
+        ],
+        "existing_violations": 0,
+        "details": [
+          {
+            "net": "/PWM1",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-38"
+            ],
+            "explain": [
+              {
+                "pad": "U102-38",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 127.707,
+                "y_mm": -101.473,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/QSPI_CLK"
+        ],
+        "grid_um": 84.6667,
+        "routed": 2,
+        "connections": 3,
+        "unrouted_nets": [
+          "/QSPI_CLK"
+        ],
+        "existing_violations": 0,
+        "details": [
+          {
+            "net": "/QSPI_CLK",
+            "missing": 1,
+            "reasons": [
+              "boxed in: no path even ignoring other nets' routing: U102-18"
+            ],
+            "explain": [
+              {
+                "pad": "U102-18",
+                "kind": "static",
+                "stage": "boxed in: no path even ignoring other nets' routing",
+                "x_mm": 132.882,
+                "y_mm": -93.798,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nets": [
+          "/QSPI_DIN"
+        ],
+        "grid_um": 84.6667,
+        "routed": 2,
+        "connections": 2,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "/UTXD2"
+        ],
+        "grid_um": 84.6667,
+        "routed": 2,
+        "connections": 2,
+        "unrouted_nets": [],
+        "existing_violations": 0,
+        "details": []
+      },
+      {
+        "nets": [
+          "GND"
+        ],
+        "grid_um": 84.6667,
+        "routed": 106,
+        "connections": 127,
+        "unrouted_nets": [
+          "GND"
+        ],
+        "existing_violations": 0,
+        "details": [
+          {
+            "net": "GND",
+            "missing": 21,
+            "reasons": [
+              "no legal grid terminal (try a finer --grid-um): U102-3 U102-15 U102-35 U102-42 U102-56 U102-67 U102-71 U102-82 U102-92 U301-3 U301-13 U301-17 U301-33 U301-52 U301-57 U301-59 U301-64 U301-85 U301-105 U301-129 U301-135"
+            ],
+            "explain": [
+              {
+                "pad": "U102-3",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 140.382,
+                "y_mm": -93.798,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U102-15",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 134.382,
+                "y_mm": -93.798,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U102-35",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 127.707,
+                "y_mm": -99.973,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U102-42",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 127.707,
+                "y_mm": -103.473,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U102-56",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 131.882,
+                "y_mm": -109.148,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U102-67",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 137.382,
+                "y_mm": -109.148,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U102-71",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 139.382,
+                "y_mm": -109.148,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U102-82",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 143.057,
+                "y_mm": -104.473,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U102-92",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 143.057,
+                "y_mm": -99.473,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-3",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 209.68,
+                "y_mm": -101.097,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-13",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 204.68,
+                "y_mm": -101.097,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-17",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 202.68,
+                "y_mm": -101.097,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-33",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 194.68,
+                "y_mm": -101.097,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-52",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 191.268,
+                "y_mm": -110.51,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-57",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 191.268,
+                "y_mm": -113.01,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-59",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 191.268,
+                "y_mm": -114.01,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-64",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 191.268,
+                "y_mm": -116.51,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-85",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 199.18,
+                "y_mm": -122.422,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-105",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 209.18,
+                "y_mm": -122.422,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-129",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 212.593,
+                "y_mm": -110.51,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              },
+              {
+                "pad": "U301-135",
+                "kind": "no terminal",
+                "stage": "no legal grid terminal (try a finer --grid-um)",
+                "x_mm": 212.593,
+                "y_mm": -107.51,
+                "conflict_cells": 0,
+                "reverse_cells": 0,
+                "path_mm": 0.0,
+                "path_vias": 0,
+                "max_history": 0,
+                "blockers": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "together": {
+      "nets": [
+        "/AN1",
+        "/AN2",
+        "/AN3",
+        "/AN4",
+        "/DDAT1",
+        "/DDAT3",
+        "/DTIN0",
+        "/GPT2",
+        "/GPT3",
+        "/IRQ-7",
+        "/PST3",
+        "/PWM1",
+        "/QSPI_CLK",
+        "/QSPI_DIN",
+        "/UTXD2",
+        "GND"
+      ],
+      "grid_um": 84.6667,
+      "routed": 143,
+      "connections": 149,
+      "unrouted_nets": [
+        "GND",
+        "/PST3",
+        "/PWM1",
+        "/AN4",
+        "/DTIN0"
+      ],
+      "existing_violations": 0,
+      "details": [
+        {
+          "net": "GND",
+          "missing": 2,
+          "reasons": [
+            "boxed in: no path even ignoring other nets' routing: U102-35 U301-3"
+          ],
+          "explain": [
+            {
+              "pad": "U102-35",
+              "kind": "static",
+              "stage": "boxed in: no path even ignoring other nets' routing",
+              "x_mm": 127.707,
+              "y_mm": -99.973,
+              "conflict_cells": 0,
+              "reverse_cells": 0,
+              "path_mm": 0.0,
+              "path_vias": 0,
+              "max_history": 0,
+              "blockers": []
+            },
+            {
+              "pad": "U301-3",
+              "kind": "static",
+              "stage": "boxed in: no path even ignoring other nets' routing",
+              "x_mm": 209.68,
+              "y_mm": -101.097,
+              "conflict_cells": 0,
+              "reverse_cells": 0,
+              "path_mm": 0.0,
+              "path_vias": 0,
+              "max_history": 0,
+              "blockers": []
+            }
+          ]
+        },
+        {
+          "net": "/PST3",
+          "missing": 1,
+          "reasons": [
+            "no room left by other nets' routing: U102-70"
+          ],
+          "explain": [
+            {
+              "pad": "U102-70",
+              "kind": "blocked by other nets",
+              "stage": "no room left by other nets' routing",
+              "x_mm": 139.023,
+              "y_mm": -108.204,
+              "conflict_cells": 21,
+              "reverse_cells": 55,
+              "path_mm": 68.63,
+              "path_vias": 3,
+              "max_history": 1.5,
+              "blockers": [
+                {
+                  "net": "GND",
+                  "cells": 14,
+                  "reverse_cells": 32
+                },
+                {
+                  "net": "/DDAT3",
+                  "cells": 5,
+                  "reverse_cells": 5
+                },
+                {
+                  "net": "/DDAT1",
+                  "cells": 3,
+                  "reverse_cells": 9
+                },
+                {
+                  "net": "/AN1",
+                  "cells": 1,
+                  "reverse_cells": 8
+                },
+                {
+                  "net": "/DTIN0",
+                  "cells": 0,
+                  "reverse_cells": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "net": "/PWM1",
+          "missing": 1,
+          "reasons": [
+            "boxed in: no path even ignoring other nets' routing: U102-38"
+          ],
+          "explain": [
+            {
+              "pad": "U102-38",
+              "kind": "static",
+              "stage": "boxed in: no path even ignoring other nets' routing",
+              "x_mm": 127.707,
+              "y_mm": -101.473,
+              "conflict_cells": 0,
+              "reverse_cells": 0,
+              "path_mm": 0.0,
+              "path_vias": 0,
+              "max_history": 0,
+              "blockers": []
+            }
+          ]
+        },
+        {
+          "net": "/AN4",
+          "missing": 1,
+          "reasons": [
+            "no room left by other nets' routing: U102-54"
+          ],
+          "explain": [
+            {
+              "pad": "U102-54",
+              "kind": "blocked by other nets",
+              "stage": "no room left by other nets' routing",
+              "x_mm": 131.403,
+              "y_mm": -110.913,
+              "conflict_cells": 20,
+              "reverse_cells": 33,
+              "path_mm": 46.642,
+              "path_vias": 0,
+              "max_history": 1,
+              "blockers": [
+                {
+                  "net": "GND",
+                  "cells": 20,
+                  "reverse_cells": 33
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "net": "/DTIN0",
+          "missing": 1,
+          "reasons": [
+            "boxed in: no path even ignoring other nets' routing: U102-36"
+          ],
+          "explain": [
+            {
+              "pad": "U102-36",
+              "kind": "static",
+              "stage": "boxed in: no path even ignoring other nets' routing",
+              "x_mm": 127.707,
+              "y_mm": -100.473,
+              "conflict_cells": 0,
+              "reverse_cells": 0,
+              "path_mm": 0.0,
+              "path_vias": 0,
+              "max_history": 0,
+              "blockers": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

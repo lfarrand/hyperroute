@@ -1,0 +1,23 @@
+(session case1a_fp_copper_poly_crossing.ses
+  (base_design case1a_fp_copper_poly_crossing.dsn)
+  (routes
+    (resolution um 10)
+    (parser
+      (host_cad "hyperroute")
+      (host_version "0.1.0")
+    )
+    (library_out
+      (padstack Via[0-1]_600:300_um
+        (shape (circle F.Cu 6000 0 0))
+        (shape (circle B.Cu 6000 0 0))
+        (attach off)
+      )
+    )
+    (network_out
+      (net NetB
+        (wire (path F.Cu 2000  1085000 -930000  1085000 -1010000))
+        (via Via[0-1]_600:300_um 1092000 -970000)
+      )
+    )
+  )
+)

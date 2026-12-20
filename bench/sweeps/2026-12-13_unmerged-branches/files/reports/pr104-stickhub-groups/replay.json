@@ -1,0 +1,2409 @@
+{
+  "kicad": "10.0.8",
+  "sha256": {
+    "base.routed.kicad_pcb": "a3a5e9e26c5449e98ae9e2cd6c25a6b9d9146e886063b05d610e1e85d8976af5",
+    "head-5df8d9e.routed.kicad_pcb": "829f1be37ad2e59ee4df143bce848d5501d5371bb523b7698fdacbd77ac7edfb",
+    "StickHub.kicad_pro": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904"
+  },
+  "settings": {
+    "front_tented": true,
+    "back_tented": true,
+    "mask_to_copper_nm": 0,
+    "mask_web_nm": 0,
+    "mask_expansion_nm": 0,
+    "min_copper_clearance_nm": 150000
+  },
+  "native_pad_nets": 47,
+  "changed_pad_groups": {
+    "/U7D+": {
+      "protected": [
+        [
+          "D14-2",
+          "U1-38",
+          "J8-3"
+        ]
+      ],
+      "head": [
+        [
+          "D14-2",
+          "J8-3"
+        ],
+        [
+          "U1-38"
+        ]
+      ]
+    },
+    "/U1D+": {
+      "protected": [
+        [
+          "J2-3",
+          "U1-19",
+          "D2-2"
+        ]
+      ],
+      "head": [
+        [
+          "J2-3",
+          "D2-2"
+        ],
+        [
+          "U1-19"
+        ]
+      ]
+    },
+    "/U4D-": {
+      "protected": [
+        [
+          "D7-2",
+          "U1-11",
+          "J5-2"
+        ]
+      ],
+      "head": [
+        [
+          "D7-2",
+          "J5-2"
+        ],
+        [
+          "U1-11"
+        ]
+      ]
+    }
+  },
+  "unchanged_1v8": true,
+  "nets": {
+    "/U1D+": {
+      "protected_mask_gaps": {
+        "F.Cu track": {
+          "collision_threshold_nm": 3889701,
+          "copper": "15f95751-4021-49e8-b985-b6633da74671",
+          "mask": "45fd6ace-8f85-4bd3-9aa3-34f80a3dd336",
+          "scope": "board"
+        },
+        "F.Cu via": {
+          "collision_threshold_nm": 4000401,
+          "copper": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+          "mask": "45fd6ace-8f85-4bd3-9aa3-34f80a3dd336",
+          "scope": "board"
+        },
+        "B.Cu via": {
+          "collision_threshold_nm": 1982230,
+          "copper": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+          "mask": "a13e6031-17a5-4097-a29c-84868a3d7d2a",
+          "scope": "LOGO2"
+        },
+        "B.Cu track": {
+          "collision_threshold_nm": 2232230,
+          "copper": "c1840d5d-bed0-4b9f-ba86-b343a99c5c25",
+          "mask": "a13e6031-17a5-4097-a29c-84868a3d7d2a",
+          "scope": "LOGO2"
+        }
+      },
+      "alone": {
+        "target_unconnected": [],
+        "restored_count": 7,
+        "violations": [],
+        "all_drc_counts": {
+          "lib_footprint_issues": 94
+        },
+        "other_pair_violations": [],
+        "total_open": 224
+      },
+      "in_head": {
+        "target_unconnected": [],
+        "restored_count": 7,
+        "violations": [
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.0790 mm)",
+            "items": [
+              {
+                "description": "Track [/U1D+] on B.Cu, length 0.4041 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 101.3929
+                },
+                "uuid": "0ebf0de1-21a9-4d26-9e5d-82b6d84d8a0c"
+              },
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "57091068-f86e-4477-8426-28f97629e269"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "0ebf0de1-21a9-4d26-9e5d-82b6d84d8a0c",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    153006700,
+                    101392900
+                  ],
+                  "end": [
+                    152721000,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 1
+              }
+            ]
+          },
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.0321 mm)",
+            "items": [
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              },
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.1323 mm)",
+            "items": [
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              },
+              {
+                "description": "Track [/U1D-] on B.Cu, length 0.3031 mm",
+                "pos": {
+                  "x": 153.221,
+                  "y": 101.0357
+                },
+                "uuid": "da66b3fb-5fb5-4909-b1cf-e85322e7d028"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "hole_to_hole",
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2500 mm; actual 0.1573 mm)",
+            "items": [
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "57091068-f86e-4477-8426-28f97629e269"
+              },
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D- and /U1D+)",
+            "items": [
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "57091068-f86e-4477-8426-28f97629e269"
+              },
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D- and /U1D+)",
+            "items": [
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "57091068-f86e-4477-8426-28f97629e269"
+              },
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D+ and /U1D-)",
+            "items": [
+              {
+                "description": "Track [/U1D+] on F.Cu, length 0.4041 mm",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "15f95751-4021-49e8-b985-b6633da74671"
+              },
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "15f95751-4021-49e8-b985-b6633da74671",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152935300,
+                    101392900
+                  ]
+                },
+                "hops_from_U1": 3
+              }
+            ]
+          },
+          {
+            "type": "diff_pair_gap_out_of_range",
+            "description": "Differential pair gap out of range (netclass 'Default' (diff pair) minimum gap 0.1500 mm; actual -0.0786 mm)",
+            "items": [
+              {
+                "description": "Track [/U1D+] on F.Cu, length 2.2857 mm",
+                "pos": {
+                  "x": 152.9353,
+                  "y": 101.3929
+                },
+                "uuid": "062f8402-5645-4785-94d2-25cee04de141"
+              },
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "062f8402-5645-4785-94d2-25cee04de141",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152935300,
+                    101392900
+                  ],
+                  "end": [
+                    152935300,
+                    103678600
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D+ and /U1D-)",
+            "items": [
+              {
+                "description": "Track [/U1D+] on F.Cu, length 2.2857 mm",
+                "pos": {
+                  "x": 152.9353,
+                  "y": 101.3929
+                },
+                "uuid": "062f8402-5645-4785-94d2-25cee04de141"
+              },
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "062f8402-5645-4785-94d2-25cee04de141",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152935300,
+                    101392900
+                  ],
+                  "end": [
+                    152935300,
+                    103678600
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D- and /U1D+)",
+            "items": [
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              },
+              {
+                "description": "Track [/U1D+] on F.Cu, length 0.5051 mm",
+                "pos": {
+                  "x": 152.9353,
+                  "y": 103.6786
+                },
+                "uuid": "d5ad3839-8b67-43e5-adf4-b080d01e7289"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "d5ad3839-8b67-43e5-adf4-b080d01e7289",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152935300,
+                    103678600
+                  ],
+                  "end": [
+                    152578100,
+                    104035700
+                  ]
+                },
+                "hops_from_U1": 5
+              }
+            ]
+          }
+        ],
+        "all_drc_counts": {
+          "shorting_items": 5,
+          "clearance": 3,
+          "hole_to_hole": 1,
+          "diff_pair_gap_out_of_range": 1,
+          "lib_footprint_issues": 94
+        },
+        "other_pair_violations": [],
+        "total_open": 4
+      },
+      "with_head_minus_only": {
+        "target_unconnected": [],
+        "restored_count": 7,
+        "violations": [
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.0790 mm)",
+            "items": [
+              {
+                "description": "Track [/U1D+] on B.Cu, length 0.4041 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 101.3929
+                },
+                "uuid": "0ebf0de1-21a9-4d26-9e5d-82b6d84d8a0c"
+              },
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "57091068-f86e-4477-8426-28f97629e269"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "0ebf0de1-21a9-4d26-9e5d-82b6d84d8a0c",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    153006700,
+                    101392900
+                  ],
+                  "end": [
+                    152721000,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 1
+              }
+            ]
+          },
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.0321 mm)",
+            "items": [
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              },
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.1323 mm)",
+            "items": [
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              },
+              {
+                "description": "Track [/U1D-] on B.Cu, length 0.3031 mm",
+                "pos": {
+                  "x": 153.221,
+                  "y": 101.0357
+                },
+                "uuid": "da66b3fb-5fb5-4909-b1cf-e85322e7d028"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "hole_to_hole",
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2500 mm; actual 0.1573 mm)",
+            "items": [
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "57091068-f86e-4477-8426-28f97629e269"
+              },
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D- and /U1D+)",
+            "items": [
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "57091068-f86e-4477-8426-28f97629e269"
+              },
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D- and /U1D+)",
+            "items": [
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "57091068-f86e-4477-8426-28f97629e269"
+              },
+              {
+                "description": "Via [/U1D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "8436c2e2-3432-41a0-8afe-956ed73d03a8",
+                  "net": "/U1D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152649600,
+                    101107100
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D+ and /U1D-)",
+            "items": [
+              {
+                "description": "Track [/U1D+] on F.Cu, length 0.4041 mm",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 101.1071
+                },
+                "uuid": "15f95751-4021-49e8-b985-b6633da74671"
+              },
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "15f95751-4021-49e8-b985-b6633da74671",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152649600,
+                    101107100
+                  ],
+                  "end": [
+                    152935300,
+                    101392900
+                  ]
+                },
+                "hops_from_U1": 3
+              }
+            ]
+          },
+          {
+            "type": "diff_pair_gap_out_of_range",
+            "description": "Differential pair gap out of range (netclass 'Default' (diff pair) minimum gap 0.1500 mm; actual -0.0786 mm)",
+            "items": [
+              {
+                "description": "Track [/U1D+] on F.Cu, length 2.2857 mm",
+                "pos": {
+                  "x": 152.9353,
+                  "y": 101.3929
+                },
+                "uuid": "062f8402-5645-4785-94d2-25cee04de141"
+              },
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "062f8402-5645-4785-94d2-25cee04de141",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152935300,
+                    101392900
+                  ],
+                  "end": [
+                    152935300,
+                    103678600
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D+ and /U1D-)",
+            "items": [
+              {
+                "description": "Track [/U1D+] on F.Cu, length 2.2857 mm",
+                "pos": {
+                  "x": 152.9353,
+                  "y": 101.3929
+                },
+                "uuid": "062f8402-5645-4785-94d2-25cee04de141"
+              },
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "062f8402-5645-4785-94d2-25cee04de141",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152935300,
+                    101392900
+                  ],
+                  "end": [
+                    152935300,
+                    103678600
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U1D- and /U1D+)",
+            "items": [
+              {
+                "description": "Track [/U1D-] on F.Cu, length 3.6429 mm",
+                "pos": {
+                  "x": 153.0067,
+                  "y": 100.8214
+                },
+                "uuid": "b6751969-f913-4939-8c32-5ca50ec4fa54"
+              },
+              {
+                "description": "Track [/U1D+] on F.Cu, length 0.5051 mm",
+                "pos": {
+                  "x": 152.9353,
+                  "y": 103.6786
+                },
+                "uuid": "d5ad3839-8b67-43e5-adf4-b080d01e7289"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "d5ad3839-8b67-43e5-adf4-b080d01e7289",
+                  "net": "/U1D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152935300,
+                    103678600
+                  ],
+                  "end": [
+                    152578100,
+                    104035700
+                  ]
+                },
+                "hops_from_U1": 5
+              }
+            ]
+          }
+        ],
+        "all_drc_counts": {
+          "shorting_items": 5,
+          "clearance": 3,
+          "hole_to_hole": 1,
+          "diff_pair_gap_out_of_range": 1,
+          "lib_footprint_issues": 94
+        },
+        "other_pair_violations": [],
+        "total_open": 222
+      },
+      "old_pair_in_head": {
+        "target_unconnected": [],
+        "restored_count": 14,
+        "violations": [],
+        "all_drc_counts": {
+          "clearance": 1,
+          "lib_footprint_issues": 94
+        },
+        "other_pair_violations": [
+          {
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.1323 mm)",
+            "items": [
+              {
+                "description": "Via [/U1D-] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 152.6496,
+                  "y": 100.3214
+                },
+                "uuid": "846c818f-1404-4621-ac75-0174c96284ac"
+              },
+              {
+                "description": "Track [+5V] on F.Cu, length 0.6061 mm",
+                "pos": {
+                  "x": 152.5067,
+                  "y": 99.5357
+                },
+                "uuid": "c19dea49-87df-4cf7-a563-3a2cc9f10115"
+              }
+            ],
+            "severity": "error",
+            "type": "clearance"
+          }
+        ],
+        "total_open": 4
+      }
+    },
+    "/U4D-": {
+      "protected_mask_gaps": {
+        "F.Cu track": {
+          "collision_threshold_nm": 3979084,
+          "copper": "5f1fe03a-4c69-46b4-9717-61ba5b0e8f17",
+          "mask": "febd166f-f7a6-4888-9b94-0834c2867ba0",
+          "scope": "board"
+        },
+        "F.Cu via": {
+          "collision_threshold_nm": 3804084,
+          "copper": "13784536-4d84-49ba-b980-feedfe054423",
+          "mask": "febd166f-f7a6-4888-9b94-0834c2867ba0",
+          "scope": "board"
+        },
+        "B.Cu via": {
+          "collision_threshold_nm": 10315414,
+          "copper": "13784536-4d84-49ba-b980-feedfe054423",
+          "mask": "1c8bdf54-30fb-4f6e-b3c8-106647d05dcf",
+          "scope": "LOGO4"
+        },
+        "B.Cu track": {
+          "collision_threshold_nm": 4140655,
+          "copper": "0aa5557b-fd96-4594-9ca7-bbf33be3eb52",
+          "mask": "1c8bdf54-30fb-4f6e-b3c8-106647d05dcf",
+          "scope": "LOGO4"
+        }
+      },
+      "alone": {
+        "target_unconnected": [],
+        "restored_count": 9,
+        "violations": [],
+        "all_drc_counts": {
+          "lib_footprint_issues": 94
+        },
+        "other_pair_violations": [],
+        "total_open": 224
+      },
+      "in_head": {
+        "target_unconnected": [],
+        "restored_count": 9,
+        "violations": [
+          {
+            "type": "diff_pair_gap_out_of_range",
+            "description": "Differential pair gap out of range (netclass 'Default' (diff pair) minimum gap 0.1500 mm; actual 0.0520 mm)",
+            "items": [
+              {
+                "description": "Track [/U4D+] on B.Cu, length 0.6061 mm",
+                "pos": {
+                  "x": 157.0067,
+                  "y": 95.9643
+                },
+                "uuid": "789b3331-6b6a-4bd0-8120-1ce32e4c101b"
+              },
+              {
+                "description": "Track [/U4D-] on B.Cu, length 1.5153 mm",
+                "pos": {
+                  "x": 156.3638,
+                  "y": 96.8929
+                },
+                "uuid": "ad401e9a-3d94-4b7b-a267-95d8aac52f73"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "ad401e9a-3d94-4b7b-a267-95d8aac52f73",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    156363800,
+                    96892900
+                  ],
+                  "end": [
+                    157435300,
+                    95821400
+                  ]
+                },
+                "hops_from_U1": 3
+              }
+            ]
+          },
+          {
+            "type": "shorting_items",
+            "description": "Items shorting two nets (nets /U4D- and GND)",
+            "items": [
+              {
+                "description": "Track [/U4D-] on B.Cu, length 1.5153 mm",
+                "pos": {
+                  "x": 156.3638,
+                  "y": 96.8929
+                },
+                "uuid": "ad401e9a-3d94-4b7b-a267-95d8aac52f73"
+              },
+              {
+                "description": "Track [GND] on B.Cu, length 0.8081 mm",
+                "pos": {
+                  "x": 156.7924,
+                  "y": 96.5357
+                },
+                "uuid": "f0b93c92-dbb8-437e-b4dd-3dad254769d9"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "ad401e9a-3d94-4b7b-a267-95d8aac52f73",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    156363800,
+                    96892900
+                  ],
+                  "end": [
+                    157435300,
+                    95821400
+                  ]
+                },
+                "hops_from_U1": 3
+              }
+            ]
+          },
+          {
+            "type": "tracks_crossing",
+            "description": "Tracks crossing",
+            "items": [
+              {
+                "description": "Track [GND] on B.Cu, length 1.2143 mm",
+                "pos": {
+                  "x": 155.5781,
+                  "y": 96.5357
+                },
+                "uuid": "454e79b2-99c7-4d23-a9cc-e3228c126b0f"
+              },
+              {
+                "description": "Track [/U4D-] on B.Cu, length 1.5153 mm",
+                "pos": {
+                  "x": 156.3638,
+                  "y": 96.8929
+                },
+                "uuid": "ad401e9a-3d94-4b7b-a267-95d8aac52f73"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "ad401e9a-3d94-4b7b-a267-95d8aac52f73",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    156363800,
+                    96892900
+                  ],
+                  "end": [
+                    157435300,
+                    95821400
+                  ]
+                },
+                "hops_from_U1": 3
+              }
+            ]
+          },
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.1268 mm)",
+            "items": [
+              {
+                "description": "Via [/U4D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 157.0067,
+                  "y": 95.9643
+                },
+                "uuid": "3afd8a27-56a6-46c3-a672-704a76b5c6d3"
+              },
+              {
+                "description": "Track [/U4D-] on B.Cu, length 5.4285 mm",
+                "pos": {
+                  "x": 157.4353,
+                  "y": 95.8214
+                },
+                "uuid": "873ee4a0-8e6d-40de-90d9-f3f1f9088445"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "873ee4a0-8e6d-40de-90d9-f3f1f9088445",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    157435300,
+                    95821400
+                  ],
+                  "end": [
+                    157435300,
+                    90392900
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "tracks_crossing",
+            "description": "Tracks crossing",
+            "items": [
+              {
+                "description": "Track [/U4D+] on B.Cu, length 0.6061 mm",
+                "pos": {
+                  "x": 157.0067,
+                  "y": 95.9643
+                },
+                "uuid": "789b3331-6b6a-4bd0-8120-1ce32e4c101b"
+              },
+              {
+                "description": "Track [/U4D-] on B.Cu, length 5.4285 mm",
+                "pos": {
+                  "x": 157.4353,
+                  "y": 95.8214
+                },
+                "uuid": "873ee4a0-8e6d-40de-90d9-f3f1f9088445"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "873ee4a0-8e6d-40de-90d9-f3f1f9088445",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    157435300,
+                    95821400
+                  ],
+                  "end": [
+                    157435300,
+                    90392900
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "tracks_crossing",
+            "description": "Tracks crossing",
+            "items": [
+              {
+                "description": "Track [/U4D+] on B.Cu, length 5.9286 mm",
+                "pos": {
+                  "x": 157.4353,
+                  "y": 95.5357
+                },
+                "uuid": "6ed7230b-907b-41ab-ba36-b8e09e77473c"
+              },
+              {
+                "description": "Track [/U4D-] on B.Cu, length 5.4285 mm",
+                "pos": {
+                  "x": 157.4353,
+                  "y": 95.8214
+                },
+                "uuid": "873ee4a0-8e6d-40de-90d9-f3f1f9088445"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "873ee4a0-8e6d-40de-90d9-f3f1f9088445",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    157435300,
+                    95821400
+                  ],
+                  "end": [
+                    157435300,
+                    90392900
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "tracks_crossing",
+            "description": "Tracks crossing",
+            "items": [
+              {
+                "description": "Track [/U4D-] on B.Cu, length 6.3640 mm",
+                "pos": {
+                  "x": 157.4353,
+                  "y": 90.3929
+                },
+                "uuid": "29753f12-2ade-4a91-a5e1-27efda468178"
+              },
+              {
+                "description": "Track [/U4D+] on B.Cu, length 5.9286 mm",
+                "pos": {
+                  "x": 157.4353,
+                  "y": 95.5357
+                },
+                "uuid": "6ed7230b-907b-41ab-ba36-b8e09e77473c"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "29753f12-2ade-4a91-a5e1-27efda468178",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    157435300,
+                    90392900
+                  ],
+                  "end": [
+                    152935300,
+                    85892900
+                  ]
+                },
+                "hops_from_U1": 5
+              }
+            ]
+          },
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.0521 mm)",
+            "items": [
+              {
+                "description": "Track [/U4D-] on F.Cu, length 0.6061 mm",
+                "pos": {
+                  "x": 152.9353,
+                  "y": 84.9643
+                },
+                "uuid": "a1841968-184f-4fd6-8b40-6222c97f9510"
+              },
+              {
+                "description": "Track [+5V] on F.Cu, length 0.1428 mm",
+                "pos": {
+                  "x": 152.5781,
+                  "y": 84.8929
+                },
+                "uuid": "d0f2bae4-ae82-4d02-a98b-9ecd5349de7b"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "a1841968-184f-4fd6-8b40-6222c97f9510",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152935300,
+                    84964300
+                  ],
+                  "end": [
+                    152506700,
+                    84535700
+                  ]
+                },
+                "hops_from_U1": 8
+              }
+            ]
+          },
+          {
+            "type": "tracks_crossing",
+            "description": "Tracks crossing",
+            "items": [
+              {
+                "description": "Track [+5V] on F.Cu, length 0.9092 mm",
+                "pos": {
+                  "x": 153.221,
+                  "y": 84.25
+                },
+                "uuid": "4b049031-44f8-43f1-a78c-3767bc01f93b"
+              },
+              {
+                "description": "Track [/U4D-] on F.Cu, length 0.6061 mm",
+                "pos": {
+                  "x": 152.9353,
+                  "y": 84.9643
+                },
+                "uuid": "a1841968-184f-4fd6-8b40-6222c97f9510"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "a1841968-184f-4fd6-8b40-6222c97f9510",
+                  "net": "/U4D-",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    152935300,
+                    84964300
+                  ],
+                  "end": [
+                    152506700,
+                    84535700
+                  ]
+                },
+                "hops_from_U1": 8
+              }
+            ]
+          }
+        ],
+        "all_drc_counts": {
+          "tracks_crossing": 5,
+          "shorting_items": 1,
+          "clearance": 2,
+          "diff_pair_gap_out_of_range": 1,
+          "lib_footprint_issues": 94
+        },
+        "other_pair_violations": [],
+        "total_open": 4
+      }
+    },
+    "/U7D+": {
+      "protected_mask_gaps": {
+        "F.Cu track": {
+          "collision_threshold_nm": 3688801,
+          "copper": "32c576ec-2b21-4b47-8344-d804b232b0a3",
+          "mask": "0bca41c8-eaa4-471e-9526-3d688cfba5d7",
+          "scope": "board"
+        },
+        "F.Cu via": {
+          "collision_threshold_nm": 4103322,
+          "copper": "5229186f-e229-41fc-8233-54762777d040",
+          "mask": "fb1ad2c9-803e-4059-8005-8747a982c64a",
+          "scope": "board"
+        },
+        "B.Cu via": {
+          "collision_threshold_nm": 1462015,
+          "copper": "5229186f-e229-41fc-8233-54762777d040",
+          "mask": "609482d6-ba40-4fa0-bc05-6490912c57ef",
+          "scope": "LOGO1"
+        },
+        "B.Cu track": {
+          "collision_threshold_nm": 1745971,
+          "copper": "e47258cd-5c67-4909-86fd-5af79903cc4b",
+          "mask": "609482d6-ba40-4fa0-bc05-6490912c57ef",
+          "scope": "LOGO1"
+        }
+      },
+      "alone": {
+        "target_unconnected": [],
+        "restored_count": 6,
+        "violations": [],
+        "all_drc_counts": {
+          "lib_footprint_issues": 94
+        },
+        "other_pair_violations": [],
+        "total_open": 224
+      },
+      "in_head": {
+        "target_unconnected": [],
+        "restored_count": 6,
+        "violations": [
+          {
+            "type": "tracks_crossing",
+            "description": "Tracks crossing",
+            "items": [
+              {
+                "description": "Track [/U6D-] on B.Cu, length 1.2122 mm",
+                "pos": {
+                  "x": 147.1496,
+                  "y": 97.8929
+                },
+                "uuid": "54b54829-301a-4911-a9ae-e8992c8b744a"
+              },
+              {
+                "description": "Track [/U7D+] on B.Cu, length 0.3571 mm",
+                "pos": {
+                  "x": 146.8638,
+                  "y": 98.1786
+                },
+                "uuid": "82b715a2-3f96-4906-9c17-a09b4faf6907"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "82b715a2-3f96-4906-9c17-a09b4faf6907",
+                  "net": "/U7D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "B.Cu",
+                  "start": [
+                    146863800,
+                    98178600
+                  ],
+                  "end": [
+                    146863800,
+                    98535700
+                  ]
+                },
+                "hops_from_U1": 2
+              }
+            ]
+          },
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.0285 mm)",
+            "items": [
+              {
+                "description": "Via [/U7D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 146.8638,
+                  "y": 98.5357
+                },
+                "uuid": "5229186f-e229-41fc-8233-54762777d040"
+              },
+              {
+                "description": "Track [/U6D-] on F.Cu, length 1.8183 mm",
+                "pos": {
+                  "x": 146.1496,
+                  "y": 98.75
+                },
+                "uuid": "e7e6302f-7b5b-44b6-8c86-0688afe611de"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "5229186f-e229-41fc-8233-54762777d040",
+                  "net": "/U7D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    146863800,
+                    98535700
+                  ],
+                  "end": [
+                    146863800,
+                    98535700
+                  ]
+                },
+                "hops_from_U1": 3
+              }
+            ]
+          },
+          {
+            "type": "clearance",
+            "description": "Clearance violation ( clearance 0.1500 mm; actual 0.0051 mm)",
+            "items": [
+              {
+                "description": "Via [/U7D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 146.8638,
+                  "y": 98.5357
+                },
+                "uuid": "5229186f-e229-41fc-8233-54762777d040"
+              },
+              {
+                "description": "Via [/U6D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 147.3638,
+                  "y": 98.4643
+                },
+                "uuid": "7307d5c0-2634-417b-9d0b-ae09f02d76bd"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "5229186f-e229-41fc-8233-54762777d040",
+                  "net": "/U7D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    146863800,
+                    98535700
+                  ],
+                  "end": [
+                    146863800,
+                    98535700
+                  ]
+                },
+                "hops_from_U1": 3
+              }
+            ]
+          },
+          {
+            "type": "hole_to_hole",
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2500 mm; actual 0.2051 mm)",
+            "items": [
+              {
+                "description": "Via [/U7D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 146.8638,
+                  "y": 98.5357
+                },
+                "uuid": "5229186f-e229-41fc-8233-54762777d040"
+              },
+              {
+                "description": "Via [/U6D+] on F.Cu - B.Cu",
+                "pos": {
+                  "x": 147.3638,
+                  "y": 98.4643
+                },
+                "uuid": "7307d5c0-2634-417b-9d0b-ae09f02d76bd"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "5229186f-e229-41fc-8233-54762777d040",
+                  "net": "/U7D+",
+                  "kind": "PCB_VIA",
+                  "layer": "F.Cu",
+                  "start": [
+                    146863800,
+                    98535700
+                  ],
+                  "end": [
+                    146863800,
+                    98535700
+                  ]
+                },
+                "hops_from_U1": 3
+              }
+            ]
+          },
+          {
+            "type": "diff_pair_gap_out_of_range",
+            "description": "Differential pair gap out of range (netclass 'Default' (diff pair) minimum gap 0.1500 mm; actual -0.0785 mm)",
+            "items": [
+              {
+                "description": "Track [/U7D+] on F.Cu, length 6.5000 mm",
+                "pos": {
+                  "x": 146.8638,
+                  "y": 98.5357
+                },
+                "uuid": "32c576ec-2b21-4b47-8344-d804b232b0a3"
+              },
+              {
+                "description": "Track [/U7D-] on F.Cu, length 4.7858 mm",
+                "pos": {
+                  "x": 146.9353,
+                  "y": 95.8929
+                },
+                "uuid": "e2e7c05d-bcdc-4d35-bb2f-0edaa28d58c6"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "32c576ec-2b21-4b47-8344-d804b232b0a3",
+                  "net": "/U7D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    146863800,
+                    98535700
+                  ],
+                  "end": [
+                    146863800,
+                    92035700
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "tracks_crossing",
+            "description": "Tracks crossing",
+            "items": [
+              {
+                "description": "Track [/U7D+] on F.Cu, length 6.5000 mm",
+                "pos": {
+                  "x": 146.8638,
+                  "y": 98.5357
+                },
+                "uuid": "32c576ec-2b21-4b47-8344-d804b232b0a3"
+              },
+              {
+                "description": "Track [/U6D-] on F.Cu, length 1.8183 mm",
+                "pos": {
+                  "x": 146.1496,
+                  "y": 98.75
+                },
+                "uuid": "e7e6302f-7b5b-44b6-8c86-0688afe611de"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "32c576ec-2b21-4b47-8344-d804b232b0a3",
+                  "net": "/U7D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    146863800,
+                    98535700
+                  ],
+                  "end": [
+                    146863800,
+                    92035700
+                  ]
+                },
+                "hops_from_U1": 4
+              }
+            ]
+          },
+          {
+            "type": "tracks_crossing",
+            "description": "Tracks crossing",
+            "items": [
+              {
+                "description": "Track [/U7D+] on F.Cu, length 0.8082 mm",
+                "pos": {
+                  "x": 146.8638,
+                  "y": 92.0357
+                },
+                "uuid": "c58d05fd-6a6a-4a6b-9838-90b8e0106e16"
+              },
+              {
+                "description": "Track [/U7D-] on F.Cu, length 4.7858 mm",
+                "pos": {
+                  "x": 146.9353,
+                  "y": 95.8929
+                },
+                "uuid": "e2e7c05d-bcdc-4d35-bb2f-0edaa28d58c6"
+              }
+            ],
+            "restored": [
+              {
+                "original": {
+                  "uuid": "c58d05fd-6a6a-4a6b-9838-90b8e0106e16",
+                  "net": "/U7D+",
+                  "kind": "PCB_TRACK",
+                  "layer": "F.Cu",
+                  "start": [
+                    146863800,
+                    92035700
+                  ],
+                  "end": [
+                    147435300,
+                    91464300
+                  ]
+                },
+                "hops_from_U1": 5
+              }
+            ]
+          }
+        ],
+        "all_drc_counts": {
+          "tracks_crossing": 3,
+          "clearance": 2,
+          "hole_to_hole": 1,
+          "diff_pair_gap_out_of_range": 1,
+          "lib_footprint_issues": 94
+        },
+        "other_pair_violations": [],
+        "total_open": 4
+      }
+    }
+  },
+  "1v8_groups": [
+    [
+      "C12-1",
+      "U1-6",
+      "U1-25",
+      "C11-1",
+      "U1-21",
+      "C4-1"
+    ],
+    [
+      "U1-28"
+    ],
+    [
+      "C13-1"
+    ]
+  ],
+  "apertures": {
+    "base": [
+      {
+        "uuid": "41448434-8dbb-4c61-bc4a-400ea7760727",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "0bca41c8-eaa4-471e-9526-3d688cfba5d7",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "fb1ad2c9-803e-4059-8005-8747a982c64a",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "febd166f-f7a6-4888-9b94-0834c2867ba0",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "0a96d217-13e3-4a93-a260-3a3422679755",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "45fd6ace-8f85-4bd3-9aa3-34f80a3dd336",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "dcceb8bc-23c6-4d1e-906a-08ab3dec3ded",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "b7429e6b-b0de-4e3a-a654-cbc18fd32ef2",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "eeacb45b-1bb4-4e8e-99a7-0409fa4747f2",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "a13e6031-17a5-4097-a29c-84868a3d7d2a",
+        "scope": "LOGO2",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "0df6cec7-7682-4c7d-8408-b5ac96268aba",
+        "scope": "LOGO2",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "aae2d7e9-ea6c-4ad9-8938-18c4ca0d4462",
+        "scope": "LOGO2",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "609482d6-ba40-4fa0-bc05-6490912c57ef",
+        "scope": "LOGO1",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "d15139aa-de6b-4b31-bebd-5d252bfa950b",
+        "scope": "LOGO1",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "faf21526-4646-47ab-bf91-69d4c2de4955",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "77309f48-286b-4fc5-b854-c4f1f158acfb",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "3c18bcd8-324f-4269-a44c-f6a133c257fa",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "b50c8723-774e-4793-b8d8-954689182d08",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "d487f9d9-8103-4566-896b-55b051dd89ae",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "e221e277-5e78-4b8a-9020-477525996f7c",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "38da273b-5094-4ae6-9229-fa20f9620727",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "d0167403-ef1d-40f3-92e2-0a24de7eeb28",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "fed62fcb-2ca0-49ce-8ef6-4e226b9c1295",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "8dc11238-9309-415f-a397-b2b727241923",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "1c8bdf54-30fb-4f6e-b3c8-106647d05dcf",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "66d4e416-1b3a-47ed-b0b4-837121bfb733",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "a621ea5f-423e-4420-9cb1-c101b601e5a6",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "6652f0a1-8bae-4551-80a8-fef7ed05d315",
+        "scope": "JP1",
+        "side": "B.Mask",
+        "ignored": true,
+        "exposed_pads": [
+          [
+            "JP1-1",
+            "Net-(J1-Pin_1)"
+          ],
+          [
+            "JP1-2",
+            "VIN"
+          ]
+        ],
+        "routed_nets": [
+          "VIN"
+        ],
+        "nets_with_route_margin": [
+          "VIN"
+        ]
+      }
+    ],
+    "head-5df8d9e": [
+      {
+        "uuid": "41448434-8dbb-4c61-bc4a-400ea7760727",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "Net-(D20-1)"
+        ],
+        "nets_with_route_margin": [
+          "Net-(D20-1)"
+        ]
+      },
+      {
+        "uuid": "0bca41c8-eaa4-471e-9526-3d688cfba5d7",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "fb1ad2c9-803e-4059-8005-8747a982c64a",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "+3.3V"
+        ],
+        "nets_with_route_margin": [
+          "+3.3V"
+        ]
+      },
+      {
+        "uuid": "febd166f-f7a6-4888-9b94-0834c2867ba0",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "0a96d217-13e3-4a93-a260-3a3422679755",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "/U3D+"
+        ],
+        "nets_with_route_margin": [
+          "/U3D+"
+        ]
+      },
+      {
+        "uuid": "45fd6ace-8f85-4bd3-9aa3-34f80a3dd336",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "dcceb8bc-23c6-4d1e-906a-08ab3dec3ded",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "b7429e6b-b0de-4e3a-a654-cbc18fd32ef2",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "+3.3V"
+        ],
+        "nets_with_route_margin": [
+          "+3.3V"
+        ]
+      },
+      {
+        "uuid": "eeacb45b-1bb4-4e8e-99a7-0409fa4747f2",
+        "scope": "board",
+        "side": "F.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "a13e6031-17a5-4097-a29c-84868a3d7d2a",
+        "scope": "LOGO2",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "+1V8"
+        ],
+        "nets_with_route_margin": [
+          "+1V8"
+        ]
+      },
+      {
+        "uuid": "0df6cec7-7682-4c7d-8408-b5ac96268aba",
+        "scope": "LOGO2",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "aae2d7e9-ea6c-4ad9-8938-18c4ca0d4462",
+        "scope": "LOGO2",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "609482d6-ba40-4fa0-bc05-6490912c57ef",
+        "scope": "LOGO1",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "GND"
+        ],
+        "nets_with_route_margin": [
+          "GND"
+        ]
+      },
+      {
+        "uuid": "d15139aa-de6b-4b31-bebd-5d252bfa950b",
+        "scope": "LOGO1",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "faf21526-4646-47ab-bf91-69d4c2de4955",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "GND"
+        ],
+        "nets_with_route_margin": [
+          "GND"
+        ]
+      },
+      {
+        "uuid": "77309f48-286b-4fc5-b854-c4f1f158acfb",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "GND"
+        ],
+        "nets_with_route_margin": [
+          "GND"
+        ]
+      },
+      {
+        "uuid": "3c18bcd8-324f-4269-a44c-f6a133c257fa",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "b50c8723-774e-4793-b8d8-954689182d08",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "d487f9d9-8103-4566-896b-55b051dd89ae",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "e221e277-5e78-4b8a-9020-477525996f7c",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "GND"
+        ],
+        "nets_with_route_margin": [
+          "GND"
+        ]
+      },
+      {
+        "uuid": "38da273b-5094-4ae6-9229-fa20f9620727",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+        "scope": "LOGO3",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [
+          "GND"
+        ],
+        "nets_with_route_margin": [
+          "GND"
+        ]
+      },
+      {
+        "uuid": "d0167403-ef1d-40f3-92e2-0a24de7eeb28",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "fed62fcb-2ca0-49ce-8ef6-4e226b9c1295",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "8dc11238-9309-415f-a397-b2b727241923",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "1c8bdf54-30fb-4f6e-b3c8-106647d05dcf",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "66d4e416-1b3a-47ed-b0b4-837121bfb733",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "a621ea5f-423e-4420-9cb1-c101b601e5a6",
+        "scope": "LOGO4",
+        "side": "B.Mask",
+        "ignored": false,
+        "exposed_pads": [],
+        "routed_nets": [],
+        "nets_with_route_margin": []
+      },
+      {
+        "uuid": "6652f0a1-8bae-4551-80a8-fef7ed05d315",
+        "scope": "JP1",
+        "side": "B.Mask",
+        "ignored": true,
+        "exposed_pads": [
+          [
+            "JP1-1",
+            "Net-(J1-Pin_1)"
+          ],
+          [
+            "JP1-2",
+            "VIN"
+          ]
+        ],
+        "routed_nets": [
+          "VIN"
+        ],
+        "nets_with_route_margin": [
+          "VIN"
+        ]
+      }
+    ]
+  },
+  "vias": {
+    "base": {
+      "total": 65,
+      "tented_both": 65
+    },
+    "head-5df8d9e": {
+      "total": 58,
+      "tented_both": 58
+    }
+  },
+  "bend_control": {
+    "open_pairs": [
+      [
+        "Pad 3 [/U7D+] of J8 on F.Cu",
+        "Pad 38 [/U7D+] of U1 on B.Cu"
+      ],
+      [
+        "Pad 11 [/U4D-] of U1 on B.Cu",
+        "Pad 2 [/U4D-] of J5 on F.Cu"
+      ],
+      [
+        "Pad 1 [+1V8] of C13 on B.Cu",
+        "Pad 28 [+1V8] of U1 on B.Cu"
+      ],
+      [
+        "Pad 25 [+1V8] of U1 on B.Cu",
+        "Pad 28 [+1V8] of U1 on B.Cu"
+      ]
+    ],
+    "control_violations": {
+      "lib_footprint_issues": 94
+    },
+    "candidate_violations": {
+      "lib_footprint_issues": 94
+    },
+    "gained": [],
+    "lost": []
+  }
+}

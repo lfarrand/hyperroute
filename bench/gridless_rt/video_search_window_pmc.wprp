@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WindowsPerformanceRecorder Version="1.0" Author="HyperRoute">
+  <Profiles>
+    <SystemCollector Id="SC" Name="HyperRoute search_window counters">
+      <BufferSize Value="64"/>
+      <Buffers Value="128"/>
+    </SystemCollector>
+    <SystemProvider Id="SP">
+      <Keywords>
+        <Keyword Value="ProcessThread"/>
+        <Keyword Value="Loader"/>
+      </Keywords>
+    </SystemProvider>
+    <HardwareCounter Id="HC" Strict="true">
+      <SampledCounters>
+        <SampledCounter Value="BranchMispredictions" Interval="65536"/>
+        <SampledCounter Value="DcacheMisses" Interval="65536"/>
+        <SampledCounter Value="InstructionRetired" Interval="1048576"/>
+      </SampledCounters>
+    </HardwareCounter>
+    <Profile Id="VideoSearchWindow.Verbose.File" Name="VideoSearchWindow" Description="Instruction-address samples of mispredicted branches, data-cache misses and retired instructions" LoggingMode="File" DetailLevel="Verbose">
+      <Collectors>
+        <SystemCollectorId Value="SC">
+          <SystemProviderId Value="SP"/>
+          <HardwareCounterId Value="HC"/>
+        </SystemCollectorId>
+      </Collectors>
+    </Profile>
+  </Profiles>
+</WindowsPerformanceRecorder>

@@ -1,0 +1,58 @@
+{
+  "single": [
+    {
+      "nets": [
+        "/DONE"
+      ],
+      "removed_items": 24,
+      "exit": 0,
+      "connections": 1,
+      "routed": 1,
+      "unrouted_nets": [],
+      "existing_violations": 0,
+      "grid_um": 158.75,
+      "details": [],
+      "notes": [
+        "109 nets not selected (--only-nets, --only-parts): left as they are"
+      ],
+      "seconds": 0.0302244
+    },
+    {
+      "nets": [
+        "/MA10"
+      ],
+      "removed_items": 11,
+      "exit": 0,
+      "connections": 1,
+      "routed": 1,
+      "unrouted_nets": [],
+      "existing_violations": 0,
+      "grid_um": 158.75,
+      "details": [],
+      "notes": [
+        "109 nets not selected (--only-nets, --only-parts): left as they are",
+        "coarse-grid corridors: 0 of 2 searches found a path inside their corridor"
+      ],
+      "seconds": 0.0487571
+    }
+  ],
+  "together": {
+    "nets": [
+      "/DONE",
+      "/MA10"
+    ],
+    "removed_items": 35,
+    "exit": 0,
+    "connections": 2,
+    "routed": 2,
+    "unrouted_nets": [],
+    "existing_violations": 0,
+    "grid_um": 158.75,
+    "details": [],
+    "notes": [
+      "108 nets not selected (--only-nets, --only-parts): left as they are",
+      "coarse-grid corridors: 0 of 2 searches found a path inside their corridor"
+    ],
+    "seconds": 0.0448825
+  }
+}

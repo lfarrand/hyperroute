@@ -1,0 +1,65 @@
+{
+  "board": "watchy",
+  "arm": "combined",
+  "source": "2d7ab607fc190c00fbd892c94777bb76ddaa5a28",
+  "scorer": "c6b6b8353cc2d6bdcb98940241c6db532a6087c0",
+  "version": "10.0.8",
+  "binary_sha": "eb8b6c3e4c25174750335cba3810d6e04dfdab13cf8d5e10b1bf46ea84624dd5",
+  "board_sha": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+  "dsn_sha": "66672213a5a33032bb94ec11d6286b4e3a2956f88ea6c1e51e3ff2fda22f7a8e",
+  "ses_sha": "b1333a14334766715cf9311cb54f2bda242859f088c42c22c0b31923cd6dd803",
+  "router": [
+    165,
+    200
+  ],
+  "expansions": 10201315,
+  "samples": {
+    "original": {
+      "score": {
+        "connections": 192,
+        "routed": 157,
+        "unconnected": 35,
+        "percent": 81.77,
+        "off_board": 0
+      },
+      "stripped_count": 219,
+      "routed_count": 219,
+      "report_sha": "bd6da7a1d1229170811e95861b85b2b3575f6f95bc5504277c54826bb99a23df",
+      "routed_board_sha": "89e9f1aef9d075fd61833e3e8e70b132a7c538b6c7c619b1a6bd24c0970166d2",
+      "copper_sha256": "8d4af00c023d39bf1a49de9989a0cc2aa1e40a0c77228c2256f70ee49102d317",
+      "shorts": {
+        "[[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78],[\"fixed\",\"d88c0053-23de-4378-b95b-1bc212d9080f\",\"Pad 1 [Net-(AE1-FEED)] of AE1 on F.Cu\",88.725,79.43]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {}
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {}
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {}
+        }
+      },
+      "native_graphic_contacts": {
+        "a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80": {},
+        "843e22ef-d095-4b83-a60d-d1593958c352": {}
+      },
+      "verdict": {
+        "matching_controls": [
+          "windows"
+        ],
+        "differences": {
+          "windows": {}
+        }
+      }
+    }
+  },
+  "review": [
+    "router floor or denominator",
+    "original: native connectivity floor or denominator"
+  ]
+}

@@ -1,0 +1,1346 @@
+{
+  "Dense via owners": {
+    "archive": "via-owners/studypc-timings.zip",
+    "board": "video",
+    "trials": [
+      {
+        "mode": "candidate-hip",
+        "round": 1,
+        "wall": 118.04633900000044,
+        "negotiation": 77.03305,
+        "second_chance": 21.1089,
+        "combined": 98.14195000000001
+      },
+      {
+        "mode": "cpu",
+        "round": 1,
+        "wall": 125.9715569,
+        "negotiation": 81.78126,
+        "second_chance": 22.9519,
+        "combined": 104.73316
+      },
+      {
+        "mode": "hip",
+        "round": 1,
+        "wall": 123.6423493000002,
+        "negotiation": 80.27168,
+        "second_chance": 22.1835,
+        "combined": 102.45518
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 1,
+        "wall": 118.80267389999972,
+        "negotiation": 76.31988,
+        "second_chance": 23.4876,
+        "combined": 99.80748
+      },
+      {
+        "mode": "cpu",
+        "round": 2,
+        "wall": 125.99211939999986,
+        "negotiation": 82.1392,
+        "second_chance": 23.0749,
+        "combined": 105.2141
+      },
+      {
+        "mode": "hip",
+        "round": 2,
+        "wall": 124.74094989999867,
+        "negotiation": 80.74335,
+        "second_chance": 22.3567,
+        "combined": 103.10005000000001
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 2,
+        "wall": 117.26652099999956,
+        "negotiation": 76.16968,
+        "second_chance": 21.3032,
+        "combined": 97.47288
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 2,
+        "wall": 117.91768579999916,
+        "negotiation": 76.56864,
+        "second_chance": 21.5676,
+        "combined": 98.13624
+      },
+      {
+        "mode": "hip",
+        "round": 3,
+        "wall": 128.46804639999937,
+        "negotiation": 83.15523999999999,
+        "second_chance": 23.5773,
+        "combined": 106.73254
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 3,
+        "wall": 120.95545599999969,
+        "negotiation": 79.68681,
+        "second_chance": 21.4061,
+        "combined": 101.09290999999999
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 3,
+        "wall": 119.94166589999986,
+        "negotiation": 78.54773,
+        "second_chance": 21.4601,
+        "combined": 100.00783
+      },
+      {
+        "mode": "cpu",
+        "round": 3,
+        "wall": 126.94337339999947,
+        "negotiation": 83.24939,
+        "second_chance": 22.451,
+        "combined": 105.70039
+      }
+    ],
+    "arms": {
+      "candidate-hip": {
+        "negotiation": {
+          "median": 77.03305,
+          "low": 76.56864,
+          "high": 78.54773
+        },
+        "second_chance": {
+          "median": 21.4601,
+          "low": 21.1089,
+          "high": 21.5676
+        },
+        "combined": {
+          "median": 98.14195000000001,
+          "low": 98.13624,
+          "high": 100.00783
+        },
+        "wall": {
+          "median": 118.04633900000044,
+          "low": 117.91768579999916,
+          "high": 119.94166589999986
+        }
+      },
+      "cpu": {
+        "negotiation": {
+          "median": 82.1392,
+          "low": 81.78126,
+          "high": 83.24939
+        },
+        "second_chance": {
+          "median": 22.9519,
+          "low": 22.451,
+          "high": 23.0749
+        },
+        "combined": {
+          "median": 105.2141,
+          "low": 104.73316,
+          "high": 105.70039
+        },
+        "wall": {
+          "median": 125.99211939999986,
+          "low": 125.9715569,
+          "high": 126.94337339999947
+        }
+      },
+      "hip": {
+        "negotiation": {
+          "median": 80.74335,
+          "low": 80.27168,
+          "high": 83.15523999999999
+        },
+        "second_chance": {
+          "median": 22.3567,
+          "low": 22.1835,
+          "high": 23.5773
+        },
+        "combined": {
+          "median": 103.10005000000001,
+          "low": 102.45518,
+          "high": 106.73254
+        },
+        "wall": {
+          "median": 124.74094989999867,
+          "low": 123.6423493000002,
+          "high": 128.46804639999937
+        }
+      },
+      "candidate-cpu": {
+        "negotiation": {
+          "median": 76.31988,
+          "low": 76.16968,
+          "high": 79.68681
+        },
+        "second_chance": {
+          "median": 21.4061,
+          "low": 21.3032,
+          "high": 23.4876
+        },
+        "combined": {
+          "median": 99.80748,
+          "low": 97.47288,
+          "high": 101.09290999999999
+        },
+        "wall": {
+          "median": 118.80267389999972,
+          "low": 117.26652099999956,
+          "high": 120.95545599999969
+        }
+      }
+    }
+  },
+  "Cached via rejection": {
+    "archive": "via-cached-reject/studypc-timings.zip",
+    "board": "video",
+    "trials": [
+      {
+        "mode": "candidate-hip",
+        "round": 1,
+        "wall": 112.83551839999927,
+        "negotiation": 74.61541,
+        "second_chance": 19.92,
+        "combined": 94.53541
+      },
+      {
+        "mode": "cpu",
+        "round": 1,
+        "wall": 114.88966609999989,
+        "negotiation": 75.4495,
+        "second_chance": 20.2502,
+        "combined": 95.6997
+      },
+      {
+        "mode": "hip",
+        "round": 1,
+        "wall": 115.91217569999935,
+        "negotiation": 76.34427,
+        "second_chance": 20.3749,
+        "combined": 96.71916999999999
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 1,
+        "wall": 113.62536240000009,
+        "negotiation": 74.76762,
+        "second_chance": 20.3378,
+        "combined": 95.10542
+      },
+      {
+        "mode": "cpu",
+        "round": 2,
+        "wall": 116.15775899999971,
+        "negotiation": 75.87338,
+        "second_chance": 20.3359,
+        "combined": 96.20927999999999
+      },
+      {
+        "mode": "hip",
+        "round": 2,
+        "wall": 116.56273330000113,
+        "negotiation": 76.2366,
+        "second_chance": 20.6461,
+        "combined": 96.8827
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 2,
+        "wall": 116.01427960000001,
+        "negotiation": 76.52806,
+        "second_chance": 20.6872,
+        "combined": 97.21526
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 2,
+        "wall": 113.93245120000029,
+        "negotiation": 75.81069000000001,
+        "second_chance": 20.133,
+        "combined": 95.94369
+      },
+      {
+        "mode": "hip",
+        "round": 3,
+        "wall": 114.9774694000007,
+        "negotiation": 75.58349,
+        "second_chance": 20.3344,
+        "combined": 95.91789
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 3,
+        "wall": 112.64829110000028,
+        "negotiation": 74.1619,
+        "second_chance": 20.151,
+        "combined": 94.3129
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 3,
+        "wall": 113.56305769999926,
+        "negotiation": 75.59401,
+        "second_chance": 19.9178,
+        "combined": 95.51181
+      },
+      {
+        "mode": "cpu",
+        "round": 3,
+        "wall": 114.3036602000011,
+        "negotiation": 74.6489,
+        "second_chance": 20.1886,
+        "combined": 94.8375
+      }
+    ],
+    "arms": {
+      "candidate-hip": {
+        "negotiation": {
+          "median": 75.59401,
+          "low": 74.61541,
+          "high": 75.81069000000001
+        },
+        "second_chance": {
+          "median": 19.92,
+          "low": 19.9178,
+          "high": 20.133
+        },
+        "combined": {
+          "median": 95.51181,
+          "low": 94.53541,
+          "high": 95.94369
+        },
+        "wall": {
+          "median": 113.56305769999926,
+          "low": 112.83551839999927,
+          "high": 113.93245120000029
+        }
+      },
+      "cpu": {
+        "negotiation": {
+          "median": 75.4495,
+          "low": 74.6489,
+          "high": 75.87338
+        },
+        "second_chance": {
+          "median": 20.2502,
+          "low": 20.1886,
+          "high": 20.3359
+        },
+        "combined": {
+          "median": 95.6997,
+          "low": 94.8375,
+          "high": 96.20927999999999
+        },
+        "wall": {
+          "median": 114.88966609999989,
+          "low": 114.3036602000011,
+          "high": 116.15775899999971
+        }
+      },
+      "hip": {
+        "negotiation": {
+          "median": 76.2366,
+          "low": 75.58349,
+          "high": 76.34427
+        },
+        "second_chance": {
+          "median": 20.3749,
+          "low": 20.3344,
+          "high": 20.6461
+        },
+        "combined": {
+          "median": 96.71916999999999,
+          "low": 95.91789,
+          "high": 96.8827
+        },
+        "wall": {
+          "median": 115.91217569999935,
+          "low": 114.9774694000007,
+          "high": 116.56273330000113
+        }
+      },
+      "candidate-cpu": {
+        "negotiation": {
+          "median": 74.76762,
+          "low": 74.1619,
+          "high": 76.52806
+        },
+        "second_chance": {
+          "median": 20.3378,
+          "low": 20.151,
+          "high": 20.6872
+        },
+        "combined": {
+          "median": 95.10542,
+          "low": 94.3129,
+          "high": 97.21526
+        },
+        "wall": {
+          "median": 113.62536240000009,
+          "low": 112.64829110000028,
+          "high": 116.01427960000001
+        }
+      }
+    }
+  },
+  "Packed coarse flags": {
+    "archive": "coarse-flags/studypc-timings.zip",
+    "board": "video",
+    "trials": [
+      {
+        "mode": "candidate-hip",
+        "round": 1,
+        "wall": 112.36313679999876,
+        "negotiation": 74.85456,
+        "second_chance": 19.4076,
+        "combined": 94.26216000000001
+      },
+      {
+        "mode": "cpu",
+        "round": 1,
+        "wall": 118.5144590000018,
+        "negotiation": 77.53717,
+        "second_chance": 21.2003,
+        "combined": 98.73747
+      },
+      {
+        "mode": "hip",
+        "round": 1,
+        "wall": 116.85553330000039,
+        "negotiation": 75.73844,
+        "second_chance": 21.3533,
+        "combined": 97.09174
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 1,
+        "wall": 117.06963259999975,
+        "negotiation": 77.2652,
+        "second_chance": 20.2983,
+        "combined": 97.56349999999999
+      },
+      {
+        "mode": "cpu",
+        "round": 2,
+        "wall": 116.97029639999892,
+        "negotiation": 76.09394,
+        "second_chance": 20.9921,
+        "combined": 97.08604
+      },
+      {
+        "mode": "hip",
+        "round": 2,
+        "wall": 116.18144369999936,
+        "negotiation": 74.82879,
+        "second_chance": 21.3318,
+        "combined": 96.16059
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 2,
+        "wall": 115.18430190000072,
+        "negotiation": 75.52672,
+        "second_chance": 20.6093,
+        "combined": 96.13602
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 2,
+        "wall": 113.97357210000337,
+        "negotiation": 75.25266,
+        "second_chance": 20.2323,
+        "combined": 95.48496
+      },
+      {
+        "mode": "hip",
+        "round": 3,
+        "wall": 114.8658061999995,
+        "negotiation": 74.5225,
+        "second_chance": 20.8011,
+        "combined": 95.3236
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 3,
+        "wall": 114.10917499999778,
+        "negotiation": 74.7553,
+        "second_chance": 20.0651,
+        "combined": 94.8204
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 3,
+        "wall": 113.00185919999785,
+        "negotiation": 75.15557,
+        "second_chance": 19.4786,
+        "combined": 94.63417
+      },
+      {
+        "mode": "cpu",
+        "round": 3,
+        "wall": 114.92094440000074,
+        "negotiation": 74.66793,
+        "second_chance": 20.575,
+        "combined": 95.24293
+      }
+    ],
+    "arms": {
+      "candidate-hip": {
+        "negotiation": {
+          "median": 75.15557,
+          "low": 74.85456,
+          "high": 75.25266
+        },
+        "second_chance": {
+          "median": 19.4786,
+          "low": 19.4076,
+          "high": 20.2323
+        },
+        "combined": {
+          "median": 94.63417,
+          "low": 94.26216000000001,
+          "high": 95.48496
+        },
+        "wall": {
+          "median": 113.00185919999785,
+          "low": 112.36313679999876,
+          "high": 113.97357210000337
+        }
+      },
+      "cpu": {
+        "negotiation": {
+          "median": 76.09394,
+          "low": 74.66793,
+          "high": 77.53717
+        },
+        "second_chance": {
+          "median": 20.9921,
+          "low": 20.575,
+          "high": 21.2003
+        },
+        "combined": {
+          "median": 97.08604,
+          "low": 95.24293,
+          "high": 98.73747
+        },
+        "wall": {
+          "median": 116.97029639999892,
+          "low": 114.92094440000074,
+          "high": 118.5144590000018
+        }
+      },
+      "hip": {
+        "negotiation": {
+          "median": 74.82879,
+          "low": 74.5225,
+          "high": 75.73844
+        },
+        "second_chance": {
+          "median": 21.3318,
+          "low": 20.8011,
+          "high": 21.3533
+        },
+        "combined": {
+          "median": 96.16059,
+          "low": 95.3236,
+          "high": 97.09174
+        },
+        "wall": {
+          "median": 116.18144369999936,
+          "low": 114.8658061999995,
+          "high": 116.85553330000039
+        }
+      },
+      "candidate-cpu": {
+        "negotiation": {
+          "median": 75.52672,
+          "low": 74.7553,
+          "high": 77.2652
+        },
+        "second_chance": {
+          "median": 20.2983,
+          "low": 20.0651,
+          "high": 20.6093
+        },
+        "combined": {
+          "median": 96.13602,
+          "low": 94.8204,
+          "high": 97.56349999999999
+        },
+        "wall": {
+          "median": 115.18430190000072,
+          "low": 114.10917499999778,
+          "high": 117.06963259999975
+        }
+      }
+    }
+  },
+  "Early planar bounds": {
+    "archive": "planar-lanes/studypc-early-bound-timings.zip",
+    "board": "video",
+    "trials": [
+      {
+        "mode": "candidate-hip",
+        "round": 1,
+        "wall": 113.16874900000403,
+        "negotiation": 73.42232,
+        "second_chance": 20.4658,
+        "combined": 93.88812
+      },
+      {
+        "mode": "cpu",
+        "round": 1,
+        "wall": 114.76287250000314,
+        "negotiation": 75.18431,
+        "second_chance": 20.212,
+        "combined": 95.39631
+      },
+      {
+        "mode": "hip",
+        "round": 1,
+        "wall": 115.06526170000143,
+        "negotiation": 75.66949,
+        "second_chance": 20.1268,
+        "combined": 95.79629
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 1,
+        "wall": 112.3149928999992,
+        "negotiation": 73.13393,
+        "second_chance": 20.2168,
+        "combined": 93.35073
+      },
+      {
+        "mode": "cpu",
+        "round": 2,
+        "wall": 115.16696990000491,
+        "negotiation": 75.14294,
+        "second_chance": 20.567,
+        "combined": 95.70993999999999
+      },
+      {
+        "mode": "hip",
+        "round": 2,
+        "wall": 115.76182790000166,
+        "negotiation": 76.60325,
+        "second_chance": 20.2826,
+        "combined": 96.88585
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 2,
+        "wall": 112.38509999999951,
+        "negotiation": 73.45202,
+        "second_chance": 19.9404,
+        "combined": 93.39242
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 2,
+        "wall": 113.273655099998,
+        "negotiation": 73.89822,
+        "second_chance": 20.1137,
+        "combined": 94.01192
+      },
+      {
+        "mode": "hip",
+        "round": 3,
+        "wall": 120.9454912000001,
+        "negotiation": 77.97434,
+        "second_chance": 22.5992,
+        "combined": 100.57354
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 3,
+        "wall": 119.19959540000127,
+        "negotiation": 77.93118,
+        "second_chance": 21.4517,
+        "combined": 99.38288
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 3,
+        "wall": 117.4718309000018,
+        "negotiation": 76.80864,
+        "second_chance": 20.968,
+        "combined": 97.77664
+      },
+      {
+        "mode": "cpu",
+        "round": 3,
+        "wall": 119.62243189999572,
+        "negotiation": 78.40061,
+        "second_chance": 21.2975,
+        "combined": 99.69811
+      }
+    ],
+    "arms": {
+      "candidate-hip": {
+        "negotiation": {
+          "median": 73.89822,
+          "low": 73.42232,
+          "high": 76.80864
+        },
+        "second_chance": {
+          "median": 20.4658,
+          "low": 20.1137,
+          "high": 20.968
+        },
+        "combined": {
+          "median": 94.01192,
+          "low": 93.88812,
+          "high": 97.77664
+        },
+        "wall": {
+          "median": 113.273655099998,
+          "low": 113.16874900000403,
+          "high": 117.4718309000018
+        }
+      },
+      "cpu": {
+        "negotiation": {
+          "median": 75.18431,
+          "low": 75.14294,
+          "high": 78.40061
+        },
+        "second_chance": {
+          "median": 20.567,
+          "low": 20.212,
+          "high": 21.2975
+        },
+        "combined": {
+          "median": 95.70993999999999,
+          "low": 95.39631,
+          "high": 99.69811
+        },
+        "wall": {
+          "median": 115.16696990000491,
+          "low": 114.76287250000314,
+          "high": 119.62243189999572
+        }
+      },
+      "hip": {
+        "negotiation": {
+          "median": 76.60325,
+          "low": 75.66949,
+          "high": 77.97434
+        },
+        "second_chance": {
+          "median": 20.2826,
+          "low": 20.1268,
+          "high": 22.5992
+        },
+        "combined": {
+          "median": 96.88585,
+          "low": 95.79629,
+          "high": 100.57354
+        },
+        "wall": {
+          "median": 115.76182790000166,
+          "low": 115.06526170000143,
+          "high": 120.9454912000001
+        }
+      },
+      "candidate-cpu": {
+        "negotiation": {
+          "median": 73.45202,
+          "low": 73.13393,
+          "high": 77.93118
+        },
+        "second_chance": {
+          "median": 20.2168,
+          "low": 19.9404,
+          "high": 21.4517
+        },
+        "combined": {
+          "median": 93.39242,
+          "low": 93.35073,
+          "high": 99.38288
+        },
+        "wall": {
+          "median": 112.38509999999951,
+          "low": 112.3149928999992,
+          "high": 119.19959540000127
+        }
+      }
+    }
+  },
+  "Grouped planar bounds": {
+    "archive": "planar-lanes/studypc-timings.zip",
+    "board": "video",
+    "trials": [
+      {
+        "mode": "candidate-hip",
+        "round": 1,
+        "wall": 114.26828599999862,
+        "negotiation": 74.13257,
+        "second_chance": 20.4167,
+        "combined": 94.54927
+      },
+      {
+        "mode": "cpu",
+        "round": 1,
+        "wall": 115.68889740000304,
+        "negotiation": 75.80926,
+        "second_chance": 20.805,
+        "combined": 96.61426
+      },
+      {
+        "mode": "hip",
+        "round": 1,
+        "wall": 114.18449669999973,
+        "negotiation": 74.61407,
+        "second_chance": 20.5215,
+        "combined": 95.13557
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 1,
+        "wall": 113.60270599999785,
+        "negotiation": 74.15107,
+        "second_chance": 20.3971,
+        "combined": 94.54817
+      },
+      {
+        "mode": "cpu",
+        "round": 2,
+        "wall": 113.12307499999588,
+        "negotiation": 73.56879,
+        "second_chance": 20.407,
+        "combined": 93.97579
+      },
+      {
+        "mode": "hip",
+        "round": 2,
+        "wall": 112.34031269999832,
+        "negotiation": 74.36735,
+        "second_chance": 19.2928,
+        "combined": 93.66015
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 2,
+        "wall": 111.57138519999717,
+        "negotiation": 72.48068,
+        "second_chance": 19.869,
+        "combined": 92.34968
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 2,
+        "wall": 122.99404110000614,
+        "negotiation": 79.41268,
+        "second_chance": 22.9285,
+        "combined": 102.34118
+      },
+      {
+        "mode": "hip",
+        "round": 3,
+        "wall": 120.0649052000008,
+        "negotiation": 78.95828,
+        "second_chance": 21.2649,
+        "combined": 100.22318
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 3,
+        "wall": 119.05554780000239,
+        "negotiation": 77.10509,
+        "second_chance": 21.7662,
+        "combined": 98.87129
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 3,
+        "wall": 120.45650169999863,
+        "negotiation": 78.67273,
+        "second_chance": 21.6421,
+        "combined": 100.31483
+      },
+      {
+        "mode": "cpu",
+        "round": 3,
+        "wall": 121.14569179999671,
+        "negotiation": 78.64147,
+        "second_chance": 21.8008,
+        "combined": 100.44227
+      }
+    ],
+    "arms": {
+      "candidate-hip": {
+        "negotiation": {
+          "median": 78.67273,
+          "low": 74.13257,
+          "high": 79.41268
+        },
+        "second_chance": {
+          "median": 21.6421,
+          "low": 20.4167,
+          "high": 22.9285
+        },
+        "combined": {
+          "median": 100.31483,
+          "low": 94.54927,
+          "high": 102.34118
+        },
+        "wall": {
+          "median": 120.45650169999863,
+          "low": 114.26828599999862,
+          "high": 122.99404110000614
+        }
+      },
+      "cpu": {
+        "negotiation": {
+          "median": 75.80926,
+          "low": 73.56879,
+          "high": 78.64147
+        },
+        "second_chance": {
+          "median": 20.805,
+          "low": 20.407,
+          "high": 21.8008
+        },
+        "combined": {
+          "median": 96.61426,
+          "low": 93.97579,
+          "high": 100.44227
+        },
+        "wall": {
+          "median": 115.68889740000304,
+          "low": 113.12307499999588,
+          "high": 121.14569179999671
+        }
+      },
+      "hip": {
+        "negotiation": {
+          "median": 74.61407,
+          "low": 74.36735,
+          "high": 78.95828
+        },
+        "second_chance": {
+          "median": 20.5215,
+          "low": 19.2928,
+          "high": 21.2649
+        },
+        "combined": {
+          "median": 95.13557,
+          "low": 93.66015,
+          "high": 100.22318
+        },
+        "wall": {
+          "median": 114.18449669999973,
+          "low": 112.34031269999832,
+          "high": 120.0649052000008
+        }
+      },
+      "candidate-cpu": {
+        "negotiation": {
+          "median": 74.15107,
+          "low": 72.48068,
+          "high": 77.10509
+        },
+        "second_chance": {
+          "median": 20.3971,
+          "low": 19.869,
+          "high": 21.7662
+        },
+        "combined": {
+          "median": 94.54817,
+          "low": 92.34968,
+          "high": 98.87129
+        },
+        "wall": {
+          "median": 113.60270599999785,
+          "low": 111.57138519999717,
+          "high": 119.05554780000239
+        }
+      }
+    }
+  },
+  "Retained radix pivot": {
+    "archive": "queue-replay/studypc-retained-pivot-timings.zip",
+    "board": "video",
+    "trials": [
+      {
+        "mode": "candidate-hip",
+        "round": 1,
+        "wall": 123.07664530000329,
+        "negotiation": 79.92718,
+        "second_chance": 22.5902,
+        "combined": 102.51738
+      },
+      {
+        "mode": "cpu",
+        "round": 1,
+        "wall": 120.84967450000113,
+        "negotiation": 78.93249,
+        "second_chance": 21.9668,
+        "combined": 100.89929000000001
+      },
+      {
+        "mode": "hip",
+        "round": 1,
+        "wall": 122.59285210000235,
+        "negotiation": 79.63068,
+        "second_chance": 21.8891,
+        "combined": 101.51978
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 1,
+        "wall": 121.60149749999982,
+        "negotiation": 78.87711,
+        "second_chance": 22.2821,
+        "combined": 101.15921
+      },
+      {
+        "mode": "cpu",
+        "round": 2,
+        "wall": 120.89279130000068,
+        "negotiation": 78.79959,
+        "second_chance": 21.9376,
+        "combined": 100.73719
+      },
+      {
+        "mode": "hip",
+        "round": 2,
+        "wall": 119.54826440000033,
+        "negotiation": 78.35828000000001,
+        "second_chance": 21.4048,
+        "combined": 99.76308
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 2,
+        "wall": 120.9292387999958,
+        "negotiation": 78.84181,
+        "second_chance": 21.744,
+        "combined": 100.58581
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 2,
+        "wall": 120.44932379999955,
+        "negotiation": 78.82213,
+        "second_chance": 21.6868,
+        "combined": 100.50893
+      },
+      {
+        "mode": "hip",
+        "round": 3,
+        "wall": 120.63565120000567,
+        "negotiation": 79.27622,
+        "second_chance": 21.373,
+        "combined": 100.64922
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 3,
+        "wall": 122.20492419999937,
+        "negotiation": 79.84165,
+        "second_chance": 21.9485,
+        "combined": 101.79015
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 3,
+        "wall": 121.40339680000034,
+        "negotiation": 78.98634,
+        "second_chance": 22.0154,
+        "combined": 101.00174
+      },
+      {
+        "mode": "cpu",
+        "round": 3,
+        "wall": 121.40471119999711,
+        "negotiation": 79.82574,
+        "second_chance": 21.4198,
+        "combined": 101.24553999999999
+      }
+    ],
+    "arms": {
+      "candidate-hip": {
+        "negotiation": {
+          "median": 78.98634,
+          "low": 78.82213,
+          "high": 79.92718
+        },
+        "second_chance": {
+          "median": 22.0154,
+          "low": 21.6868,
+          "high": 22.5902
+        },
+        "combined": {
+          "median": 101.00174,
+          "low": 100.50893,
+          "high": 102.51738
+        },
+        "wall": {
+          "median": 121.40339680000034,
+          "low": 120.44932379999955,
+          "high": 123.07664530000329
+        }
+      },
+      "cpu": {
+        "negotiation": {
+          "median": 78.93249,
+          "low": 78.79959,
+          "high": 79.82574
+        },
+        "second_chance": {
+          "median": 21.9376,
+          "low": 21.4198,
+          "high": 21.9668
+        },
+        "combined": {
+          "median": 100.89929000000001,
+          "low": 100.73719,
+          "high": 101.24553999999999
+        },
+        "wall": {
+          "median": 120.89279130000068,
+          "low": 120.84967450000113,
+          "high": 121.40471119999711
+        }
+      },
+      "hip": {
+        "negotiation": {
+          "median": 79.27622,
+          "low": 78.35828000000001,
+          "high": 79.63068
+        },
+        "second_chance": {
+          "median": 21.4048,
+          "low": 21.373,
+          "high": 21.8891
+        },
+        "combined": {
+          "median": 100.64922,
+          "low": 99.76308,
+          "high": 101.51978
+        },
+        "wall": {
+          "median": 120.63565120000567,
+          "low": 119.54826440000033,
+          "high": 122.59285210000235
+        }
+      },
+      "candidate-cpu": {
+        "negotiation": {
+          "median": 78.87711,
+          "low": 78.84181,
+          "high": 79.84165
+        },
+        "second_chance": {
+          "median": 21.9485,
+          "low": 21.744,
+          "high": 22.2821
+        },
+        "combined": {
+          "median": 101.15921,
+          "low": 100.58581,
+          "high": 101.79015
+        },
+        "wall": {
+          "median": 121.60149749999982,
+          "low": 120.9292387999958,
+          "high": 122.20492419999937
+        }
+      }
+    }
+  },
+  "Eight-key batch": {
+    "archive": "queue-replay/studypc-batch-refill-timings.zip",
+    "board": "video",
+    "trials": [
+      {
+        "mode": "candidate-hip",
+        "round": 1,
+        "wall": 124.73865469999873,
+        "negotiation": 80.51668,
+        "second_chance": 23.055,
+        "combined": 103.57167999999999
+      },
+      {
+        "mode": "cpu",
+        "round": 1,
+        "wall": 120.92191240000102,
+        "negotiation": 78.75607,
+        "second_chance": 22.1933,
+        "combined": 100.94936999999999
+      },
+      {
+        "mode": "hip",
+        "round": 1,
+        "wall": 122.95429729999887,
+        "negotiation": 80.11492,
+        "second_chance": 22.1009,
+        "combined": 102.21582
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 1,
+        "wall": 122.86576770000102,
+        "negotiation": 80.35466,
+        "second_chance": 22.0289,
+        "combined": 102.38355999999999
+      },
+      {
+        "mode": "cpu",
+        "round": 2,
+        "wall": 121.88737320000655,
+        "negotiation": 79.37307,
+        "second_chance": 21.8568,
+        "combined": 101.22987
+      },
+      {
+        "mode": "hip",
+        "round": 2,
+        "wall": 121.95963219999976,
+        "negotiation": 79.40185,
+        "second_chance": 22.1085,
+        "combined": 101.51034999999999
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 2,
+        "wall": 124.38395820000005,
+        "negotiation": 80.5592,
+        "second_chance": 22.9064,
+        "combined": 103.46560000000001
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 2,
+        "wall": 123.10343779999675,
+        "negotiation": 80.3096,
+        "second_chance": 22.2827,
+        "combined": 102.5923
+      },
+      {
+        "mode": "hip",
+        "round": 3,
+        "wall": 122.04452770000353,
+        "negotiation": 80.17767,
+        "second_chance": 22.0849,
+        "combined": 102.26257000000001
+      },
+      {
+        "mode": "candidate-cpu",
+        "round": 3,
+        "wall": 121.36469959999522,
+        "negotiation": 79.27672,
+        "second_chance": 22.099,
+        "combined": 101.37572
+      },
+      {
+        "mode": "candidate-hip",
+        "round": 3,
+        "wall": 121.49017319999984,
+        "negotiation": 79.44613,
+        "second_chance": 22.0405,
+        "combined": 101.48662999999999
+      },
+      {
+        "mode": "cpu",
+        "round": 3,
+        "wall": 120.15285569999833,
+        "negotiation": 78.35323,
+        "second_chance": 21.6354,
+        "combined": 99.98863
+      }
+    ],
+    "arms": {
+      "candidate-hip": {
+        "negotiation": {
+          "median": 80.3096,
+          "low": 79.44613,
+          "high": 80.51668
+        },
+        "second_chance": {
+          "median": 22.2827,
+          "low": 22.0405,
+          "high": 23.055
+        },
+        "combined": {
+          "median": 102.5923,
+          "low": 101.48662999999999,
+          "high": 103.57167999999999
+        },
+        "wall": {
+          "median": 123.10343779999675,
+          "low": 121.49017319999984,
+          "high": 124.73865469999873
+        }
+      },
+      "cpu": {
+        "negotiation": {
+          "median": 78.75607,
+          "low": 78.35323,
+          "high": 79.37307
+        },
+        "second_chance": {
+          "median": 21.8568,
+          "low": 21.6354,
+          "high": 22.1933
+        },
+        "combined": {
+          "median": 100.94936999999999,
+          "low": 99.98863,
+          "high": 101.22987
+        },
+        "wall": {
+          "median": 120.92191240000102,
+          "low": 120.15285569999833,
+          "high": 121.88737320000655
+        }
+      },
+      "hip": {
+        "negotiation": {
+          "median": 80.11492,
+          "low": 79.40185,
+          "high": 80.17767
+        },
+        "second_chance": {
+          "median": 22.1009,
+          "low": 22.0849,
+          "high": 22.1085
+        },
+        "combined": {
+          "median": 102.21582,
+          "low": 101.51034999999999,
+          "high": 102.26257000000001
+        },
+        "wall": {
+          "median": 122.04452770000353,
+          "low": 121.95963219999976,
+          "high": 122.95429729999887
+        }
+      },
+      "candidate-cpu": {
+        "negotiation": {
+          "median": 80.35466,
+          "low": 79.27672,
+          "high": 80.5592
+        },
+        "second_chance": {
+          "median": 22.099,
+          "low": 22.0289,
+          "high": 22.9064
+        },
+        "combined": {
+          "median": 102.38355999999999,
+          "low": 101.37572,
+          "high": 103.46560000000001
+        },
+        "wall": {
+          "median": 122.86576770000102,
+          "low": 121.36469959999522,
+          "high": 124.38395820000005
+        }
+      }
+    }
+  }
+}

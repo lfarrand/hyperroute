@@ -1,0 +1,49 @@
+phase,stratum,split,window,policy,tiles,cap,reach,kept,floor,spatial,queue,denial,ceiling
+negotiation,1,train,1811,selected,81,128,8,128,14061442530165539619,480,480,480,480
+negotiation,1,train,1811,control,81,256,0,256,14062238662483402255,480,480,480,480
+negotiation,2,train,3393,selected,81,128,8,57,,428,480,480,428
+negotiation,2,train,3393,control,81,256,0,57,,307,480,480,307
+negotiation,3,train,4956,selected,81,128,8,2,,480,480,222,222
+negotiation,3,train,4956,control,81,256,0,2,,480,480,222,222
+negotiation,4,train,6445,selected,81,128,8,128,14084163409685340579,75,480,480,75
+negotiation,4,train,6445,control,81,256,0,132,,35,480,480,35
+negotiation,5,train,7971,selected,81,128,8,59,,286,480,480,286
+negotiation,5,train,7971,control,81,256,0,59,,96,480,480,96
+negotiation,6,train,9576,selected,81,128,8,58,,295,480,480,295
+negotiation,6,train,9576,control,81,256,0,58,,480,480,480,480
+negotiation,7,held,10984,selected,81,128,8,60,,480,480,480,480
+negotiation,7,held,10984,control,81,256,0,60,,480,480,480,480
+negotiation,8,held,12581,selected,81,128,8,57,,480,480,480,480
+negotiation,8,held,12581,control,81,256,0,57,,466,480,480,466
+negotiation,9,held,13982,selected,81,128,8,76,,480,480,480,480
+negotiation,9,held,13982,control,81,256,0,76,,156,480,480,156
+negotiation,10,held,15609,selected,81,128,8,57,,480,480,480,480
+negotiation,10,held,15609,control,81,256,0,57,,480,480,480,480
+negotiation,11,held,16982,selected,81,128,8,57,,270,270,270,270
+negotiation,11,held,16982,control,81,256,0,57,,92,270,270,92
+negotiation,12,held,18304,selected,81,128,8,57,,98,480,480,98
+negotiation,12,held,18304,control,81,256,0,57,,320,480,480,320
+second chance,1,train,19937,selected,81,128,4,57,,480,480,480,480
+second chance,1,train,19937,control,81,256,0,57,,243,480,480,243
+second chance,2,train,19997,selected,81,128,4,60,,480,480,480,480
+second chance,2,train,19997,control,81,256,0,60,,480,480,480,480
+second chance,3,train,20032,selected,81,128,4,75,,480,480,480,480
+second chance,3,train,20032,control,81,256,0,75,,480,480,480,480
+second chance,4,train,20068,selected,81,128,4,57,,480,480,480,480
+second chance,4,train,20068,control,81,256,0,57,,282,480,480,282
+second chance,5,train,20128,selected,81,128,4,58,,110,480,480,110
+second chance,5,train,20128,control,81,256,0,58,,123,480,480,123
+second chance,6,train,20198,selected,81,128,4,128,14107800736417054971,250,480,480,250
+second chance,6,train,20198,control,81,256,0,256,14108140506984867346,218,480,480,218
+second chance,7,held,20271,selected,81,128,4,128,14099413069014989227,480,480,480,480
+second chance,7,held,20271,control,81,256,0,256,14099752839582801602,129,480,480,129
+second chance,8,held,20316,selected,81,128,4,15,,334,348,348,334
+second chance,8,held,20316,control,81,256,0,15,,348,348,348,348
+second chance,9,held,20361,selected,81,128,4,57,,361,480,480,361
+second chance,9,held,20361,control,81,256,0,57,,376,480,480,376
+second chance,10,held,20404,selected,81,128,4,60,,480,480,480,480
+second chance,10,held,20404,control,81,256,0,60,,480,480,480,480
+second chance,11,held,20830,selected,81,128,4,128,14063432860968882391,480,480,480,480
+second chance,11,held,20830,control,81,256,0,256,14064140688759149594,480,480,480,480
+second chance,12,held,21004,selected,81,128,4,128,14029838739172134170,234,260,260,234
+second chance,12,held,21004,control,81,256,0,256,14031197821447486653,218,260,260,218

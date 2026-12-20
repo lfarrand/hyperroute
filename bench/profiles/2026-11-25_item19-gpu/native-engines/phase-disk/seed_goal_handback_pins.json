@@ -1,0 +1,27 @@
+{
+  "archive_sha256": "66e7d8185f484bac04d77ddb13425d46cf91d542f4ccb4e83c8f23181b0ff681",
+  "files": {
+    "seed_coupled_route.zip": "780d8e12562ff4365e35b383016889e380db121cd195060ee79e9c0ab486e7b3",
+    "m5-seed-edge-demand.zip": "5db0f00997f05e34e5ef43a5dd56cf55e30aee5043bc9af241e01c2504557602",
+    "m4-path-only-exit.zip": "6d49620907d98de5dda7d83851cd753710744b7d32ab3f80f69aa90332bca2a8",
+    "seed_goal_handback.patch": "a15c4b1500020c707636c69c4c58c463e30456da8285910ac4f2871b97f59ad6",
+    "seed_goal_handback_test.cpp": "938748aa113d295921317d7cf20ace77f1efc3ca01c5855942a52d827f66bcf5",
+    "seed_goal_handback_tests.py": "2f18ce757df93dd47ef44145c2902601a90c97ecf5f5199c86c2d84b47da535d",
+    "seed_goal_handback_result.json": "951813e39011d9de618a41fcfd21a6e946e5e0e70c2f337fd10b3edc04dd0759",
+    "seed_goal_handback_verify.py": "4e885a7a988aff8159363b6b7d36e84802b4b44fb4dba4f92a98853ea3d3b8c7",
+    "seed_goal_handback_run.py": "79e9725cf50378c04d5a927fcfe23e55a11e70732f00004e429214a0dc2f8ae7",
+    "seed_coupled_route_import.py": "a16e1d73fd9f57a20fcafcdc2151b3204ce6bc6195f9b6a6f665428d3398b79b",
+    "m4-pop-callbacks.zip": "b6b97e5f020ca242e91712ee09466375c8f59a519e1e8a9e5bd57633867ae845"
+  },
+  "patched": {
+    "src/patch_live.hpp": "05cafdab76bdfbbaa92bf18425febeec0b4c4ea9f2c0796136eeb03724027f62",
+    "src/prefix_search.hip.hpp": "f4e76fabea45755e859a7fb170c474503b823d7c37a9cfa798fce6a03ceed229",
+    "src/portable_run.hpp": "5c031de03948ba306573a098543ba093ba0a037e799eb88b9f8d7466dd04dc23",
+    "src/radeon_prefix_host.cpp": "ba32c5f0e192150796854aee5f6099535ee8bc461fba4b73679bffa1983fd560",
+    "src/router_internal.hpp": "8668038b5ebceb59a1c76380752c336e15daff251475e7bf9c0ccae6300030da",
+    "src/router_search.cpp": "3ce8f74c7bc889fc20fe494a8836b5882b704ee87fa9539a864a9f9ad8095416",
+    "src/seed_host_handback.hpp": "7b228f30a0ead21070257c11665592cb53929e633872df045f3b34468b44ef7f",
+    "src/seed_goal_handback.hpp": "50c8accf47be226b4c8ba767457d8dac5b1eeaac397678ace34f92bf4886113e"
+  },
+  "image": "ee0de2bbbef08703ccf8369a2a7f8a18ae30fd3db0a9362d8043c0e87e3e2c6b"
+}

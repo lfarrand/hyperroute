@@ -1,0 +1,76 @@
+Hypergraph partitioning methods appear in two distinct but related roles for PCB/VLSI work: (1) classic netlist partitioning used in placement and hierarchical decomposition, and (2) a specialized geometric hypergraph representation developed specifically for autorouting.
+
+1. HyperGraph Autorouting (Geometric / Topological Approach)
+This is the approach most directly relevant to hierarchical PCB routing. It was popularized by Seve Ibarluzea and implemented in the open-source tscircuit stack.
+
+A hypergraph generalizes a normal graph so that a hyperedge can connect any number of vertices. The useful specialization for routing is a 2-regular hypergraph: every vertex belongs to exactly two hyperedges.
+
+In the PCB model:
+
+Regions (hyperedges) represent contiguous free space on the board.
+Vertices / ports sit on the boundaries of those regions and represent the places a trace can cross from one region into another (bottlenecks created by pads, keep-outs, component outlines, etc.).
+Any board can be converted into this structure. The resulting graph is far smaller than a fine grid. Pathfinding then becomes an A* search over the ports and region transitions rather than over every grid cell.
+
+Key practical differences from grid routers:
+
+Occupancy/intersection tests use fast vector geometry against the few traces already using a port or region, instead of cell-by-cell lookups.
+Because you hop across whole regions in one step, the number of search iterations needed to cross a board is tiny.
+Multi-layer handling is natural: ports are duplicated per layer, and vias appear as transitions between those layer-specific ports.
+Crossings inside a region are allowed but penalized; they are later resolved by a cheap “zero-obstacle” local router (often a small grid A* or vector method) that only has to place vias inside that single region.
+Cost functions on regions can estimate remaining via capacity or congestion, so the global A* stage prefers corridors that are likely to be solvable in the detailed stage. Ripping (rip-up and reroute) is supported by tracking port usage and re-queuing conflicting paths.
+
+An open-source TypeScript implementation of the solver lives at tscircuit/hypergraph; the full autorouter is at tscircuit/tscircuit-autorouter. The same ideas map cleanly onto a C++ engine: the abstract hypergraph is tiny, while the detailed refinement inside regions reuses the cache-friendly grids, indexed open sets, and bit-packed occupancy structures discussed earlier.
+
+2. Classic Hypergraph Partitioning (VLSI Netlist Style)
+In traditional EDA the netlist itself is modeled as a hypergraph:
+
+Vertices = cells / modules / pins
+Hyperedges = nets (which connect more than two pins)
+The balanced hypergraph partitioning problem asks for a division of the vertices into 
+k
+k blocks of roughly equal size while minimizing an objective on the hyperedges (most commonly the connectivity metric 
+λ
+−
+1
+λ−1, or the cut-net metric).
+
+The dominant algorithmic paradigm for more than two decades is the multilevel scheme:
+
+Coarsening — repeatedly contract vertices (or small clusters) into super-vertices, producing a hierarchy of successively smaller hypergraphs.
+Initial partitioning — solve the tiny coarsest instance (recursive bisection, portfolio of simple heuristics, etc.).
+Uncoarsening / refinement — project the solution back down the hierarchy, refining it at every level with local-search moves.
+The workhorse refinement algorithm is the Fiduccia–Mattheyses (FM) heuristic (a linear-time, single-pass improvement of Kernighan–Lin). Modern high-quality tools add flow-based refinement, label propagation, and (in the highest-quality configurations) memetic / evolutionary frameworks.
+
+Well-known packages:
+
+hMetis — the classic multilevel hypergraph partitioner from the late 1990s.
+PaToH — fast multilevel partitioner widely used for sparse-matrix and VLSI work.
+KaHyPar and its shared-memory parallel successor Mt-KaHyPar — currently among the strongest sequential and parallel tools; they support both recursive bisection and direct 
+k
+k-way partitioning, and can optimize connectivity, cut, or even a Steiner-tree wirelength metric.
+These methods are routinely used for:
+
+Top-down placement (partition the netlist, then place the blocks),
+Multi-FPGA prototyping (keep critical paths inside single devices),
+Hierarchical decomposition of large designs so that subsequent routing or placement stages see smaller subproblems.
+Recent research has also produced direct 
+k
+k-way algorithms that optimize the Steiner-tree metric (explicit wirelength) rather than only the implicit connectivity objective, yielding measurable improvements on VLSI benchmarks.
+
+How the Two Ideas Relate to Hierarchical PCB Routing
+Aspect	Geometric HyperGraph Autorouting	Classic Netlist Hypergraph Partitioning
+What is modeled	Free space & bottlenecks	Logical connectivity of the netlist
+Primary goal	Fast global pathfinding	Balanced cut minimization (placement/hier.)
+Typical algorithm	A* on regions/ports	Multilevel + FM refinement
+Scale of search	Very small (ports only)	Coarsened netlist
+Detailed geometry	Resolved later inside regions	Usually handled by a separate router
+
+
+In a practical high-performance PCB autorouter you can combine both:
+
+Use classic multilevel partitioning (or simpler clustering) to break a large board or netlist into hierarchical subregions or clusters.
+Inside each cluster, or for the global stage, build a geometric 2-regular hypergraph of free-space regions and run the fast A*-on-ports algorithm.
+Fall back to highly optimized grid-based detailed routing only inside the corridors or regions that the abstract stages have already selected.
+This keeps the expensive geometric work localized while still giving the global stages a clear view of capacity and congestion—the same principle that makes multilevel VLSI routers and HPA*-style hierarchical pathfinders effective.
+
+The geometric hypergraph approach is especially attractive for a from-scratch C++ autorouter because the abstract search is almost free, the data structures stay simple, and all the low-level cache and algorithmic wins you already explored apply directly to the local refinement stage.

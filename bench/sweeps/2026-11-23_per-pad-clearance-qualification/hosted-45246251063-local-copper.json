@@ -1,0 +1,486 @@
+{
+  "source_run": "45246251063",
+  "method": "On each original routed board, native tracks/arcs/vias on the corresponding copper layer with a bounding box intersecting the fixed graphic bounds expanded by 2 mm; counts compare full geometry and net. The independent zero-clearance native effective-shape collision applies only to copper graphics.",
+  "contrasts": {
+    "main_to_candidate": {
+      "ulx3s": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {
+          "ref": "RP1",
+          "layer": "B.Cu",
+          "nearby_items": [
+            7,
+            7
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {
+          "ref": "RP1",
+          "layer": "B.Mask",
+          "nearby_items": [
+            9,
+            9
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {
+          "ref": "RP3",
+          "layer": "B.Cu",
+          "nearby_items": [
+            14,
+            14
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {
+          "ref": "RP3",
+          "layer": "B.Mask",
+          "nearby_items": [
+            17,
+            17
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {
+          "ref": "RP2",
+          "layer": "B.Cu",
+          "nearby_items": [
+            4,
+            4
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "b852323d-c569-441d-abdb-36389f25255e": {
+          "ref": "RP2",
+          "layer": "B.Mask",
+          "nearby_items": [
+            9,
+            9
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        }
+      },
+      "esp_prog": {
+        "977551d5-4fec-461a-bbe5-47b5f15f9e0c": {
+          "ref": "U2",
+          "layer": "F.Cu",
+          "nearby_items": [
+            26,
+            24
+          ],
+          "only_left_nearby": 5,
+          "only_right_nearby": 3,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "ea372e2b-574f-4f26-bd71-4293918f1ee8": {
+          "ref": "U2",
+          "layer": "F.Mask",
+          "nearby_items": [
+            26,
+            24
+          ],
+          "only_left_nearby": 5,
+          "only_right_nearby": 3,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        }
+      }
+    },
+    "main_to_alias": {
+      "ulx3s": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {
+          "ref": "RP1",
+          "layer": "B.Cu",
+          "nearby_items": [
+            7,
+            8
+          ],
+          "only_left_nearby": 1,
+          "only_right_nearby": 2,
+          "native_copper_overlap_difference": {
+            "only_left": {
+              "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1
+            },
+            "only_right": {
+              "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[150779700,97800000],[151679700,97800000]]]": 1
+            }
+          }
+        },
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {
+          "ref": "RP1",
+          "layer": "B.Mask",
+          "nearby_items": [
+            9,
+            10
+          ],
+          "only_left_nearby": 2,
+          "only_right_nearby": 3,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {
+          "ref": "RP3",
+          "layer": "B.Cu",
+          "nearby_items": [
+            14,
+            14
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {
+          "ref": "RP3",
+          "layer": "B.Mask",
+          "nearby_items": [
+            17,
+            17
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {
+          "ref": "RP2",
+          "layer": "B.Cu",
+          "nearby_items": [
+            4,
+            3
+          ],
+          "only_left_nearby": 1,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "b852323d-c569-441d-abdb-36389f25255e": {
+          "ref": "RP2",
+          "layer": "B.Mask",
+          "nearby_items": [
+            9,
+            8
+          ],
+          "only_left_nearby": 3,
+          "only_right_nearby": 2,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        }
+      },
+      "esp_prog": {
+        "977551d5-4fec-461a-bbe5-47b5f15f9e0c": {
+          "ref": "U2",
+          "layer": "F.Cu",
+          "nearby_items": [
+            26,
+            26
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "ea372e2b-574f-4f26-bd71-4293918f1ee8": {
+          "ref": "U2",
+          "layer": "F.Mask",
+          "nearby_items": [
+            26,
+            26
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        }
+      }
+    },
+    "alias_to_integrated": {
+      "ulx3s": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {
+          "ref": "RP1",
+          "layer": "B.Cu",
+          "nearby_items": [
+            8,
+            8
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {
+          "ref": "RP1",
+          "layer": "B.Mask",
+          "nearby_items": [
+            10,
+            10
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {
+          "ref": "RP3",
+          "layer": "B.Cu",
+          "nearby_items": [
+            14,
+            14
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {
+          "ref": "RP3",
+          "layer": "B.Mask",
+          "nearby_items": [
+            17,
+            17
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {
+          "ref": "RP2",
+          "layer": "B.Cu",
+          "nearby_items": [
+            3,
+            3
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "b852323d-c569-441d-abdb-36389f25255e": {
+          "ref": "RP2",
+          "layer": "B.Mask",
+          "nearby_items": [
+            8,
+            8
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        }
+      },
+      "esp_prog": {
+        "977551d5-4fec-461a-bbe5-47b5f15f9e0c": {
+          "ref": "U2",
+          "layer": "F.Cu",
+          "nearby_items": [
+            26,
+            24
+          ],
+          "only_left_nearby": 5,
+          "only_right_nearby": 3,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "ea372e2b-574f-4f26-bd71-4293918f1ee8": {
+          "ref": "U2",
+          "layer": "F.Mask",
+          "nearby_items": [
+            26,
+            24
+          ],
+          "only_left_nearby": 5,
+          "only_right_nearby": 3,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        }
+      }
+    },
+    "candidate_to_integrated": {
+      "ulx3s": {
+        "8cfecd9d-9572-4079-bdf0-46d8d38c332d": {
+          "ref": "RP1",
+          "layer": "B.Cu",
+          "nearby_items": [
+            7,
+            8
+          ],
+          "only_left_nearby": 1,
+          "only_right_nearby": 2,
+          "native_copper_overlap_difference": {
+            "only_left": {
+              "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1
+            },
+            "only_right": {
+              "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[150779700,97800000],[151679700,97800000]]]": 1
+            }
+          }
+        },
+        "ca44994d-471b-443a-8acb-a8702c2172c3": {
+          "ref": "RP1",
+          "layer": "B.Mask",
+          "nearby_items": [
+            9,
+            10
+          ],
+          "only_left_nearby": 2,
+          "only_right_nearby": 3,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "6e004b07-eea2-4540-96a3-af1dd8c97c78": {
+          "ref": "RP3",
+          "layer": "B.Cu",
+          "nearby_items": [
+            14,
+            14
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "8e50c73c-3a09-42e0-b53a-c02f4723abaf": {
+          "ref": "RP3",
+          "layer": "B.Mask",
+          "nearby_items": [
+            17,
+            17
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "e722cc8a-e893-416c-bb54-8f33bf5a8bb4": {
+          "ref": "RP2",
+          "layer": "B.Cu",
+          "nearby_items": [
+            4,
+            3
+          ],
+          "only_left_nearby": 1,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "b852323d-c569-441d-abdb-36389f25255e": {
+          "ref": "RP2",
+          "layer": "B.Mask",
+          "nearby_items": [
+            9,
+            8
+          ],
+          "only_left_nearby": 3,
+          "only_right_nearby": 2,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        }
+      },
+      "esp_prog": {
+        "977551d5-4fec-461a-bbe5-47b5f15f9e0c": {
+          "ref": "U2",
+          "layer": "F.Cu",
+          "nearby_items": [
+            24,
+            24
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        },
+        "ea372e2b-574f-4f26-bd71-4293918f1ee8": {
+          "ref": "U2",
+          "layer": "F.Mask",
+          "nearby_items": [
+            24,
+            24
+          ],
+          "only_left_nearby": 0,
+          "only_right_nearby": 0,
+          "native_copper_overlap_difference": {
+            "only_left": {},
+            "only_right": {}
+          }
+        }
+      }
+    }
+  }
+}

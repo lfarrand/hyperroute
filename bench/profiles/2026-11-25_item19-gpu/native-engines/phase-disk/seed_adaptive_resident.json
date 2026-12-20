@@ -1,0 +1,291 @@
+{
+  "window": 19903,
+  "capture_sha256": "b93d8bdcb4dfae06b17f141b849488c849b9148b2cd9a8731556cdd71612379f",
+  "rekey_archive_sha256": "48bae840dbd0f5bb4d6e194fbe06b3a902ac34e892ffffc123186115e95a955a",
+  "input": {
+    "window": 19903,
+    "input_bytes": 19513248,
+    "files": {
+      "meta": {
+        "bytes": 496,
+        "sha256": "1283ac848aeeb141e9dcf22c8125296b177b587922b7c1148e5e3d0316431a38"
+      },
+      "labels": {
+        "bytes": 280800,
+        "sha256": "a2733706102383f97498b142ee319477884a67089baac3c364a2a70173c793cf"
+      },
+      "nodes": {
+        "bytes": 15502240,
+        "sha256": "4fdb9981d64dcdca357fbd813b479889d29e75b731a8f9b0d3aa1d4f8267cec3"
+      },
+      "queue": {
+        "bytes": 74224,
+        "sha256": "b43788436fb04167504b195be1b13e7fd86ca4fb7cb06d83105d1430370c72ad"
+      },
+      "edges": {
+        "bytes": 2528,
+        "sha256": "573a6ad1bf7a8ec30029b81714111fffd0b86347d12ea1e6ebbfc19442569e08"
+      },
+      "sites": {
+        "bytes": 3652960,
+        "sha256": "0c9264a0507107156678ad302f7b67d0845e18a8549a954cfbe19a61b5790786"
+      }
+    },
+    "sparse_node_slots": 387556,
+    "field_atoms": 412710,
+    "rekey_samples": [
+      5848,
+      81592
+    ],
+    "edge_calls": {
+      "0": 326,
+      "1": 2
+    },
+    "directed_edge_keys": 316,
+    "edge_conflicts": 0,
+    "via_calls": {
+      "1": 105352,
+      "2": 23010,
+      "-1": 33197,
+      "0": 18916
+    },
+    "via_site_keys": 91686,
+    "via_conflicts": 0,
+    "cell_occupancy": {
+      "0": 291319,
+      "1": 85244,
+      "2": 2293
+    },
+    "history_range": [
+      0.0,
+      9.5
+    ]
+  },
+  "host_audit": {
+    "ok": true,
+    "first_divergence": null,
+    "counter_mismatches": {},
+    "controls": {
+      "raw": {
+        "records": 382221,
+        "bytes": 4586652,
+        "sha256": "4ee344d03351abd2633dd0bace8f3317b67eea773828fda159039a1975a90452"
+      },
+      "offers": {
+        "records": 667483,
+        "bytes": 18689524,
+        "sha256": "2d547644cfed7c6e2184c21470125d0d7c750699614bc9534955887153a54fe7"
+      },
+      "pre1": {
+        "records": 9278,
+        "bytes": 74224,
+        "sha256": "b43788436fb04167504b195be1b13e7fd86ca4fb7cb06d83105d1430370c72ad"
+      },
+      "post1": {
+        "records": 5848,
+        "bytes": 46784,
+        "sha256": "39a876e54eefef064f10e5e9d095994deb204ed02f08f724c17fd7fa0fd78f30"
+      },
+      "pre2": {
+        "records": 182665,
+        "bytes": 1461320,
+        "sha256": "33b69995641f31e88ec8f4d84b3190f8d76ed2e92dc190c7e815340d79ffb565"
+      },
+      "post2": {
+        "records": 81592,
+        "bytes": 652736,
+        "sha256": "54236ebb30b14cf13fceb33d78e9584a882415746350063436b628a690effa49"
+      },
+      "exit": {
+        "records": 501,
+        "bytes": 2004,
+        "sha256": "0ebe23c9f59ced7be53f28c2c820792eeff4be06ff83e29ae4fe94cd4e799c6b"
+      },
+      "exit-labels": {
+        "records": 339041,
+        "bytes": 6780820,
+        "sha256": "962b18ddb28cbaa97956ed9d1b4747ed1ad620122b16b2a087acac82727c0121"
+      },
+      "exit-flags": {
+        "records": 56,
+        "bytes": 448,
+        "sha256": "a7f4765e0eba515248e8c4a2ad6fec6f4629894543675751d5f11b252bf40ce3"
+      },
+      "exit-queue": {
+        "records": 190037,
+        "bytes": 1520296,
+        "sha256": "6f62b9234abee1358d1744bb084096c009f82707a2334dd5f0738f3c3070cb7d"
+      },
+      "accepted": {
+        "records": 223692,
+        "bytes": 1789536,
+        "sha256": "3f5fb592b59fce6cdbb06dac9baf9c8f7274fecd951cc3dea264edc027d802dd"
+      },
+      "forward-sites": {
+        "records": 182648,
+        "bytes": 2922368,
+        "sha256": "0e4490bfe7b3ccfc9da571d09ef4f58aa8df5f0268df63cd2bd9045a37f11f37"
+      }
+    },
+    "backward_only_sites": 24468,
+    "observed_costs": {
+      "pressure": 1000.0,
+      "via_cost": 24.229921340942383,
+      "grid": 90.71428571428571,
+      "via_spacing": 889.0,
+      "via_spacing_steps": 12,
+      "bends": [
+        0.0,
+        0.25,
+        0.5,
+        2.0
+      ],
+      "steps": [
+        1.0,
+        1.4142135381698608
+      ],
+      "track_with_positive_occupancy": 25945,
+      "track_with_history": 23159,
+      "via_with_positive_occupancy": 221016,
+      "via_with_history": 13480
+    },
+    "control_bytes": 38526712,
+    "state": {
+      "status": 1,
+      "row": 231884,
+      "stage": 1,
+      "phase": 4,
+      "cursor": 22245,
+      "bad_node": 0,
+      "detail": 0,
+      "peak_keys": 190736,
+      "raw": 382221,
+      "accepted": 223692,
+      "track_offers": 390759,
+      "via_offers": 276724,
+      "edge_calls": 328,
+      "via_calls": 180475,
+      "near_checks": 147278,
+      "near_blocks": 4347,
+      "coarse_accepted": 122880,
+      "fine_accepted": 100812,
+      "goal": 1837118,
+      "border": 0,
+      "path_nodes": 498,
+      "quota": 1024,
+      "dispatches": 1404,
+      "allocated_bytes": 132340576,
+      "initial_buffer_upload_bytes": 25432960,
+      "dispatch_arg_field_bytes": 668,
+      "status_poll_bytes": 5616,
+      "final_state_bytes": 112,
+      "path_return_bytes": 1992,
+      "audit_readback_bytes": 38674928,
+      "exit_queue_keys": 190037
+    }
+  },
+  "host_no_audit": {
+    "status": 1,
+    "row": 231884,
+    "stage": 1,
+    "phase": 4,
+    "cursor": 22245,
+    "bad_node": 0,
+    "detail": 0,
+    "peak_keys": 190736,
+    "raw": 382221,
+    "accepted": 223692,
+    "track_offers": 390759,
+    "via_offers": 276724,
+    "edge_calls": 328,
+    "via_calls": 180475,
+    "near_checks": 147278,
+    "near_blocks": 4347,
+    "coarse_accepted": 122880,
+    "fine_accepted": 100812,
+    "goal": 1837118,
+    "border": 0,
+    "path_nodes": 498,
+    "quota": 1024,
+    "dispatches": 1319,
+    "allocated_bytes": 33126240,
+    "initial_buffer_upload_bytes": 25432960,
+    "dispatch_arg_field_bytes": 668,
+    "status_poll_bytes": 5276,
+    "final_state_bytes": 112,
+    "path_return_bytes": 1992,
+    "audit_readback_bytes": 0,
+    "exit_queue_keys": 190037
+  },
+  "negative_controls": {
+    "shuffled_queue_dispatches": 19688,
+    "control_bit_flip": {
+      "stream": "offers",
+      "accepted_row": 12073,
+      "record_index": 12345,
+      "byte_offset": 345668,
+      "expected": [
+        12073,
+        14525018,
+        3288741718,
+        95.1208267211914,
+        14528464,
+        19904,
+        5,
+        0,
+        23,
+        0
+      ],
+      "actual": [
+        12073,
+        14525018,
+        3288741719,
+        95.1208267211914,
+        14528464,
+        19904,
+        5,
+        0,
+        23,
+        0
+      ]
+    },
+    "missing_directed_edge": {
+      "status": 6,
+      "row": 26035,
+      "phase": 0,
+      "bad_node": 2336695,
+      "detail": 10
+    },
+    "conflicting_directed_edge": {
+      "status": 8,
+      "row": 26035,
+      "phase": 0,
+      "bad_node": 2336695,
+      "detail": 10
+    },
+    "missing_via": {
+      "status": 7,
+      "row": 15714,
+      "phase": 0,
+      "bad_node": 2378030,
+      "detail": 2378030
+    },
+    "conflicting_via": {
+      "status": 8,
+      "row": 15714,
+      "phase": 0,
+      "bad_node": 2378030,
+      "detail": 2378030
+    },
+    "missing_fine_field": {
+      "status": 5,
+      "row": 131072,
+      "phase": 2,
+      "bad_node": 11069591,
+      "detail": 1
+    }
+  },
+  "host_compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "hip_frontend": "gfx1201 amdgcn-amd-amdhsa HIP device LLVM IR",
+  "native_kit_sha256": "a524a921d67bf4d3c44f740f1012ebf8bae2d905908d9c31e5801c64dc451fe8"
+}

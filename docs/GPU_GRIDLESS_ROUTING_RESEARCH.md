@@ -1,0 +1,23 @@
+# GPU acceleration for gridless PCB routing
+
+27 November 2026. Parallel Deep Research response `resp_9e822051-7de5-4262-a884-59c47808ef18`.
+
+**Start with batches of proposed tracks and via sites.** A gridless router can propose segments that run up to the next obstacle and vias where free regions on different layers overlap. Each proposal needs geometry checks. A GPU can find nearby obstacles for many proposals at once. The CPU can apply the detailed rules and commit accepted copper in the usual order.
+
+The reviewed papers establish speedups for individual geometry operations. Whole-board speed for a gridless multilayer PCB router remains an open measurement. OrthoRoute provides an example of GPU PCB routing on a Manhattan lattice. [OrthoRoute author's description](https://bbenchoff.com/pages/OrthoRoute.html)
+
+## Three operations worth testing
+
+1. **Filter track and via candidates against nearby obstacles.** PDRC performs parallel spacing checks on industrial PCB layouts exported from Allegro. Table 2 gives 7 ms on an RTX 3090 versus 146 ms for eight-thread KLayout tile mode on a 39,368-segment case. The authors approximated curves with line segments. RayJoin provides a second implementation pattern. It builds a bounding-volume hierarchy over one set of segments, traverses it for many queries, and refines possible intersections. Its author code uses CUDA and OptiX. For the project’s AMD and Apple targets, a portable compute implementation would need its own measurements. [PDRC, Table 2](https://doi.org/10.1145/3649329.3657367) · [RayJoin paper](https://dl.acm.org/doi/10.1145/3650200.3656610) · [RayJoin source](https://github.com/pwrliang/RayJoin)
+
+2. **Build a reusable navigation mesh from fixed geometry.** A constrained Delaunay triangulation keeps specified obstacle edges in the mesh. The gCDT authors report about 25× faster construction than the earlier GPU implementation gDel2D on the Letters case with about 900,000 vertices. This measures one mesh build. For a PCB, construct each layer’s mesh from fixed obstacles and query a separate index for new copper. Rounded pads and arcs need conservative boundaries. Narrow passages need checks for the actual track class. Count how many searches reuse the mesh and how often new copper blocks its proposed passages. [gCDT, Figure 1](https://min-tang.github.io/gCDT/files/gcdt.pdf) · [Earlier GPU-CDT method](https://www.comp.nus.edu.sg/~tants/cdt.html)
+
+3. **Generate visible exits for a free region in parallel.** Shoja and Ghodsi compute the visible boundary from one point inside a simple polygon on a GPU. A router could use this inside a decomposed room to propose several exits at once. PCB regions can contain holes, and a clear centerline can still put the edge of a track too close to a pad. Use visibility to propose exits, then check the swept copper. Time local room queries at the number of entries the CPU actually requests. [GPU point visibility paper](https://doi.org/10.1016/j.cag.2015.02.010)
+
+## A first experiment for HyperRoute
+
+Replay proposed segments and vias from an open window and a dense pin field. Compare a CPU spatial index with a GPU filter on identical candidates, geometry and board revisions. Keep fixed objects resident on the GPU. Track additions and removals of routed copper separately. Expand query bounds outward for track width, clearance and numeric error. For vias, include the pad and hole rules on all affected layers. Send every possible collision to the CPU checker. Extra candidates cost time. A missed collision fails the filter.
+
+Check one boundary case explicitly. Two same-net through vias with 600 µm copper diameters and 300 µm drills require a centre distance of 700 µm for a 400 µm hole gap. The CPU verifier should reject 699 µm and accept 700 and 701 µm on an otherwise empty board. Try both newly routed vias and one fixed via. The same-net copper exception still requires the hole-spacing test. [CPU verifier](../src/verify.cpp) · [Router tests](../tests/test_router.cpp)
+
+Record real batch sizes, time waiting for a batch, index build and update time, transfers, CPU checks and total elapsed time. The filter must return every obstacle that causes a CPU violation. Check zero differences in final legality, including after a rip-up. Advance to a whole-board test only if the combined path saves elapsed time at observed batch sizes. For item 19, run the CPU and GPU variants on Lee’s PC across all 29 boards and apply the existing 3× end-to-end target on video with identical output. [Project gates](../AGENTS.md) · [GPU plan](PLAN.md#19-gpu-backend-spike-with-a-gono-go)

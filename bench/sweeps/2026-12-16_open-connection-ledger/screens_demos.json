@@ -1,0 +1,2853 @@
+[
+ {
+  "screen": "default",
+  "router_args": "",
+  "boards": [
+   {
+    "board": "ecc83-pp",
+    "connections": 20,
+    "routed": 20,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 0,
+    "tracks": 36,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 51955,
+    "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 198,
+    "open": 2,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 86,
+    "tracks": 1048,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 33986714,
+    "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+    "open_by_net": {
+     "/PC-A5": 1,
+     "/DONE": 1
+    },
+    "causes": {
+     "congestion": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 2,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/DONE",
+      "pad": "U9-L11",
+      "kind": "blocked by other nets",
+      "conflict_cells": 2,
+      "reverse_cells": 5,
+      "in_way": [
+       "/LED1",
+       "GND"
+      ]
+     },
+     {
+      "net": "/PC-A5",
+      "pad": "BUS1-57",
+      "kind": "blocked by other nets",
+      "conflict_cells": 16,
+      "reverse_cells": 15,
+      "in_way": [
+       "/PC-A4",
+       "/PC-A3"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "pic_programmer",
+    "connections": 125,
+    "routed": 125,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 4,
+    "tracks": 334,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 3247439,
+    "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   },
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 222,
+    "open": 4,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 50,
+    "tracks": 553,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 8980890,
+    "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+    "open_by_net": {
+     "/U7D-": 1,
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 3,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 2,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 13,
+      "reverse_cells": 14,
+      "in_way": [
+       "GND",
+       "/U3D+"
+      ]
+     },
+     {
+      "net": "/U7D-",
+      "pad": "U1-37",
+      "kind": "blocked by other nets",
+      "conflict_cells": 9,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "connections": 160,
+    "routed": 160,
+    "open": 0,
+    "off_board": 40,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 38,
+    "tracks": 424,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 4342918,
+    "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+    "open_by_net": {
+     "+12V": 2,
+     "GND": 3,
+     "Net-(C16-Pad2)": 2,
+     "Net-(C18-Pad1)": 1,
+     "Net-(C16-Pad1)": 2,
+     "vbias": 2,
+     "Net-(C22-Pad1)": 1,
+     "Net-(C17-Pad2)": 2,
+     "Net-(R22-Pad1)": 1,
+     "Net-(C17-Pad1)": 2,
+     "Net-(C14-Pad1)": 1,
+     "Net-(R25-Pad1)": 1,
+     "Net-(IC3B-OUT)": 4,
+     "Net-(R19-Pad1)": 1,
+     "Net-(C19-Pad1)": 1,
+     "Net-(R23-Pad2)": 1,
+     "Net-(IC3A-IN-)": 3,
+     "Net-(IC3A-OUT)": 5,
+     "Net-(C20-Pad2)": 1,
+     "Net-(IC3B-IN-)": 4
+    },
+    "causes": {
+     "off-board": 40
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   },
+   {
+    "board": "complex_hierarchy",
+    "connections": 112,
+    "routed": 112,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 1,
+    "tracks": 289,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 1029658,
+    "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "connections": 534,
+    "routed": 534,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 359,
+    "tracks": 2552,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 251654514,
+    "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   },
+   {
+    "board": "video",
+    "connections": 1458,
+    "routed": 1432,
+    "open": 26,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 923,
+    "tracks": 7195,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 1129110550,
+    "ses_sha256": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665",
+    "open_by_net": {
+     "/IRQ_SRL": 1,
+     "/buspci.sch/EA9": 1,
+     "/DQ1": 2,
+     "/DQ5": 1,
+     "/DQ12": 1,
+     "/graphic/HDOUT": 1,
+     "/graphic/HDREFOUT": 1,
+     "/TVG6": 1,
+     "/TVG4": 1,
+     "/TVG3": 1,
+     "/TVG1": 1,
+     "/TVR5": 1,
+     "/TVR1": 1,
+     "/TVR0": 1,
+     "/CSYNC-OUT": 1,
+     "/CLKCDA": 1,
+     "/BT812_WR-": 1,
+     "/F_PALIN": 1,
+     "/BE-2": 1,
+     "/ADR4": 1,
+     "/PTWR": 1,
+     "/PTBE-1": 2,
+     "/ADR6": 1,
+     "/X_CLK": 1
+    },
+    "causes": {
+     "fine-pitch": 22,
+     "congestion": 1,
+     "no-blocker": 3
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 22,
+     "congestion": 4,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/IRQ_SRL",
+      "pad": "U24-134",
+      "kind": "blocked by other nets",
+      "conflict_cells": 33,
+      "reverse_cells": 26,
+      "in_way": [
+       "/SELECT-",
+       "/buspci.sch/P_INTA#",
+       "/DQ16",
+       "/ADR5",
+       "/DQ7"
+      ]
+     },
+     {
+      "net": "/buspci.sch/EA9",
+      "pad": "U11-113",
+      "kind": "blocked by other nets",
+      "conflict_cells": 8,
+      "reverse_cells": 41,
+      "in_way": [
+       "/X_IRQ",
+       "/DQ21",
+       "/PTRDY-",
+       "/DQ1"
+      ]
+     },
+     {
+      "net": "/DQ1",
+      "pad": "U10-93",
+      "kind": "blocked by other nets",
+      "conflict_cells": 17,
+      "reverse_cells": 16,
+      "in_way": [
+       "/DQ4",
+       "/DQ2"
+      ]
+     },
+     {
+      "net": "/DQ1",
+      "pad": "U24-22",
+      "kind": "blocked by other nets",
+      "conflict_cells": 20,
+      "reverse_cells": 18,
+      "in_way": [
+       "/DQ2",
+       "+5V"
+      ]
+     },
+     {
+      "net": "/DQ5",
+      "pad": "U10-97",
+      "kind": "blocked by other nets",
+      "conflict_cells": 12,
+      "reverse_cells": 7,
+      "in_way": [
+       "/DQ6",
+       "/DQ7"
+      ]
+     },
+     {
+      "net": "/DQ12",
+      "pad": "U4-6",
+      "kind": "blocked by other nets",
+      "conflict_cells": 34,
+      "reverse_cells": 33,
+      "in_way": [
+       "/DQ14",
+       "/DQ10"
+      ]
+     },
+     {
+      "net": "/graphic/HDOUT",
+      "pad": "U24-7",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/graphic/HDREFOUT",
+      "pad": "U24-6",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/TVG6",
+      "pad": "U10-68",
+      "kind": "blocked by other nets",
+      "conflict_cells": 16,
+      "reverse_cells": 15,
+      "in_way": [
+       "/TVR6",
+       "+5V"
+      ]
+     },
+     {
+      "net": "/TVG4",
+      "pad": "U10-70",
+      "kind": "blocked by other nets",
+      "conflict_cells": 22,
+      "reverse_cells": 9,
+      "in_way": [
+       "/SYSRST-",
+       "/TVG7",
+       "/TVB6",
+       "/TVR3"
+      ]
+     },
+     {
+      "net": "/TVG3",
+      "pad": "U10-71",
+      "kind": "blocked by other nets",
+      "conflict_cells": 16,
+      "reverse_cells": 15,
+      "in_way": [
+       "/TVG2",
+       "+5V"
+      ]
+     },
+     {
+      "net": "/TVG1",
+      "pad": "U10-73",
+      "kind": "blocked by other nets",
+      "conflict_cells": 8,
+      "reverse_cells": 7,
+      "in_way": [
+       "+5V"
+      ]
+     },
+     {
+      "net": "/TVR5",
+      "pad": "U10-60",
+      "kind": "blocked by other nets",
+      "conflict_cells": 11,
+      "reverse_cells": 30,
+      "in_way": [
+       "/TVR6",
+       "/TVR4",
+       "/TVG7"
+      ]
+     },
+     {
+      "net": "/TVR1",
+      "pad": "U10-64",
+      "kind": "blocked by other nets",
+      "conflict_cells": 9,
+      "reverse_cells": 9,
+      "in_way": [
+       "/TVR6"
+      ]
+     },
+     {
+      "net": "/TVR0",
+      "pad": "U10-65",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 21,
+      "in_way": [
+       "/TVR6",
+       "/TVR3"
+      ]
+     },
+     {
+      "net": "/CSYNC-OUT",
+      "pad": "U24-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 60,
+      "reverse_cells": 60,
+      "in_way": [
+       "/DQ15",
+       "/PCA0",
+       "/PTBURST",
+       "/PTNUM1",
+       "/graphic/X_DIN",
+       "/PTADR-",
+       "GND"
+      ]
+     },
+     {
+      "net": "/CLKCDA",
+      "pad": "U22-79",
+      "kind": "blocked by other nets",
+      "conflict_cells": 7,
+      "reverse_cells": 6,
+      "in_way": [
+       "+5V"
+      ]
+     },
+     {
+      "net": "/BT812_WR-",
+      "pad": "U23-70",
+      "kind": "blocked by other nets",
+      "conflict_cells": 41,
+      "reverse_cells": 35,
+      "in_way": [
+       "/WRAM-",
+       "/MXA4",
+       "/CAS0-",
+       "/pal-ntsc.sch/VAF"
+      ]
+     },
+     {
+      "net": "/F_PALIN",
+      "pad": "U24-43",
+      "kind": "blocked by other nets",
+      "conflict_cells": 26,
+      "reverse_cells": 96,
+      "in_way": [
+       "/TVB5",
+       "/TVB1",
+       "/TVG7",
+       "/DQ15",
+       "/DQ10",
+       "/TVB4",
+       "/TVR0",
+       "/TVR1",
+       "/graphic/RESERV1"
+      ]
+     },
+     {
+      "net": "/BE-2",
+      "pad": "U11-62",
+      "kind": "blocked by other nets",
+      "conflict_cells": 49,
+      "reverse_cells": 76,
+      "in_way": [
+       "/DQ3",
+       "/RDFIFO-",
+       "/BE-1",
+       "/DQ5",
+       "/IRQ-",
+       "/BE-3",
+       "/DQ6",
+       "GND",
+       "/DQ4"
+      ]
+     },
+     {
+      "net": "/ADR4",
+      "pad": "U11-66",
+      "kind": "blocked by other nets",
+      "conflict_cells": 49,
+      "reverse_cells": 117,
+      "in_way": [
+       "/BE-3",
+       "/ADR5",
+       "+5V",
+       "/ADR3",
+       "/DQ3",
+       "/buspci.sch/EA5",
+       "GND",
+       "/PTADR-",
+       "/DQ15",
+       "/DQ11"
+      ]
+     },
+     {
+      "net": "/PTWR",
+      "pad": "U23-16",
+      "kind": "blocked by other nets",
+      "conflict_cells": 21,
+      "reverse_cells": 46,
+      "in_way": [
+       "/PTATN-",
+       "GND",
+       "/PTBE-2",
+       "/BE-3",
+       "/PTADR-"
+      ]
+     },
+     {
+      "net": "/PTBE-1",
+      "pad": "U23-21",
+      "kind": "blocked by other nets",
+      "conflict_cells": 21,
+      "reverse_cells": 14,
+      "in_way": [
+       "/PTBE-2",
+       "/PTBE-0",
+       "/PTBE-3"
+      ]
+     },
+     {
+      "net": "/PTBE-1",
+      "pad": "U24-157",
+      "kind": "blocked by other nets",
+      "conflict_cells": 35,
+      "reverse_cells": 36,
+      "in_way": [
+       "/PTBE-0",
+       "/PTRDY-",
+       "/graphic/CSIO-"
+      ]
+     },
+     {
+      "net": "/ADR6",
+      "pad": "U23-39",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 38,
+      "in_way": [
+       "/ADR3",
+       "+5V",
+       "/DQ15",
+       "/DQ14",
+       "/PTNUM1"
+      ]
+     },
+     {
+      "net": "/X_CLK",
+      "pad": "U23-86",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "no-wide-batch",
+  "router_args": "--no-wide-batch",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 223,
+    "open": 3,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 44,
+    "tracks": 531,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 3760146,
+    "ses_sha256": "94ec86e4ccf15f2b477447183a30c82ea9b6cdf02b3ce47394a4a6ff1c4bb274",
+    "open_by_net": {
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 2,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 1,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 16,
+      "reverse_cells": 16,
+      "in_way": [
+       "GND"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 197,
+    "open": 3,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 66,
+    "tracks": 962,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 30701375,
+    "ses_sha256": "41ac44db61abe0472843e14df9f9bf8c3bfc2904d483f0087c2d154e76481601",
+    "open_by_net": {
+     "/PC-A3": 2,
+     "/MA15": 1
+    },
+    "causes": {
+     "no-blocker": 1,
+     "congestion": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 3,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/MA15",
+      "pad": "U9-F1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 38,
+      "reverse_cells": 37,
+      "in_way": [
+       "/MA11",
+       "/MD2",
+       "/MA1",
+       "/MD1"
+      ]
+     },
+     {
+      "net": "/PC-A3",
+      "pad": "U9-K2",
+      "kind": "blocked by other nets",
+      "conflict_cells": 15,
+      "reverse_cells": 12,
+      "in_way": [
+       "VCC",
+       "/PC-AEN"
+      ]
+     },
+     {
+      "net": "/PC-A3",
+      "pad": "BUS1-59",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "no-escape-planner",
+  "router_args": "--no-escape-planner",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 222,
+    "open": 4,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 50,
+    "tracks": 553,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 8980890,
+    "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+    "open_by_net": {
+     "/U7D-": 1,
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 3,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 2,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 13,
+      "reverse_cells": 14,
+      "in_way": [
+       "GND",
+       "/U3D+"
+      ]
+     },
+     {
+      "net": "/U7D-",
+      "pad": "U1-37",
+      "kind": "blocked by other nets",
+      "conflict_cells": 9,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 198,
+    "open": 2,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 86,
+    "tracks": 1048,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 33986714,
+    "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+    "open_by_net": {
+     "/PC-A5": 1,
+     "/DONE": 1
+    },
+    "causes": {
+     "congestion": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 2,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/DONE",
+      "pad": "U9-L11",
+      "kind": "blocked by other nets",
+      "conflict_cells": 2,
+      "reverse_cells": 5,
+      "in_way": [
+       "/LED1",
+       "GND"
+      ]
+     },
+     {
+      "net": "/PC-A5",
+      "pad": "BUS1-57",
+      "kind": "blocked by other nets",
+      "conflict_cells": 16,
+      "reverse_cells": 15,
+      "in_way": [
+       "/PC-A4",
+       "/PC-A3"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "no-wide-batch-no-escape-planner",
+  "router_args": "--no-wide-batch --no-escape-planner",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 223,
+    "open": 3,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 44,
+    "tracks": 531,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 3760146,
+    "ses_sha256": "94ec86e4ccf15f2b477447183a30c82ea9b6cdf02b3ce47394a4a6ff1c4bb274",
+    "open_by_net": {
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 2,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 1,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 16,
+      "reverse_cells": 16,
+      "in_way": [
+       "GND"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 197,
+    "open": 3,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 66,
+    "tracks": 962,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 30701375,
+    "ses_sha256": "41ac44db61abe0472843e14df9f9bf8c3bfc2904d483f0087c2d154e76481601",
+    "open_by_net": {
+     "/PC-A3": 2,
+     "/MA15": 1
+    },
+    "causes": {
+     "no-blocker": 1,
+     "congestion": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 3,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/MA15",
+      "pad": "U9-F1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 38,
+      "reverse_cells": 37,
+      "in_way": [
+       "/MA11",
+       "/MD2",
+       "/MA1",
+       "/MD1"
+      ]
+     },
+     {
+      "net": "/PC-A3",
+      "pad": "U9-K2",
+      "kind": "blocked by other nets",
+      "conflict_cells": 15,
+      "reverse_cells": 12,
+      "in_way": [
+       "VCC",
+       "/PC-AEN"
+      ]
+     },
+     {
+      "net": "/PC-A3",
+      "pad": "BUS1-59",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "portfolio-8",
+  "router_args": "--portfolio 8",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 225,
+    "open": 1,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 54,
+    "tracks": 571,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 7013213,
+    "ses_sha256": "491c51e8448c4ba3867e763467259dd27952c8fdf2e3707ed89efe0936970f99",
+    "open_by_net": {
+     "+5V": 1
+    },
+    "causes": {
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 1,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+5V",
+      "pad": "R1-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 5,
+      "in_way": [
+       "+3.3V"
+      ]
+     }
+    ],
+    "portfolio": {
+     "size": 8,
+     "winner_index": 6,
+     "winner_label": "slow-ramp-hist",
+     "attempts": [
+      {
+       "index": 0,
+       "label": "baseline",
+       "routed": 222,
+       "connections": 226,
+       "violations": 0,
+       "vias": 50,
+       "expansions": 8980890,
+       "stopped_early": false
+      },
+      {
+       "index": 1,
+       "label": "no-escape-planner",
+       "routed": 222,
+       "connections": 226,
+       "violations": 0,
+       "vias": 50,
+       "expansions": 8980890,
+       "stopped_early": false
+      },
+      {
+       "index": 2,
+       "label": "soft-margin",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 51,
+       "expansions": 5871968,
+       "stopped_early": false
+      },
+      {
+       "index": 3,
+       "label": "sequential",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 44,
+       "expansions": 3760146,
+       "stopped_early": false
+      },
+      {
+       "index": 4,
+       "label": "escape-soft-margin",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 51,
+       "expansions": 5871968,
+       "stopped_early": false
+      },
+      {
+       "index": 5,
+       "label": "two-phase",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 48,
+       "expansions": 4831171,
+       "stopped_early": false
+      },
+      {
+       "index": 6,
+       "label": "slow-ramp-hist",
+       "routed": 225,
+       "connections": 226,
+       "violations": 0,
+       "vias": 54,
+       "expansions": 7013213,
+       "stopped_early": false
+      },
+      {
+       "index": 7,
+       "label": "big-partial-order",
+       "routed": 219,
+       "connections": 226,
+       "violations": 0,
+       "vias": 43,
+       "expansions": 5270881,
+       "stopped_early": false
+      }
+     ]
+    }
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 199,
+    "open": 1,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 88,
+    "tracks": 1073,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 45937598,
+    "ses_sha256": "1fa9f3ddfac02bb7a533c6a135468aa5107da69089471541522e402b804d9bfc",
+    "open_by_net": {
+     "/PC-A8": 1
+    },
+    "causes": {
+     "no-blocker": 1
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 1,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/PC-A8",
+      "pad": "U9-H1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     }
+    ],
+    "portfolio": {
+     "size": 8,
+     "winner_index": 6,
+     "winner_label": "slow-ramp-hist",
+     "attempts": [
+      {
+       "index": 0,
+       "label": "baseline",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 86,
+       "expansions": 33986714,
+       "stopped_early": false
+      },
+      {
+       "index": 1,
+       "label": "no-escape-planner",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 86,
+       "expansions": 33986714,
+       "stopped_early": false
+      },
+      {
+       "index": 2,
+       "label": "soft-margin",
+       "routed": 197,
+       "connections": 200,
+       "violations": 0,
+       "vias": 66,
+       "expansions": 40944885,
+       "stopped_early": false
+      },
+      {
+       "index": 3,
+       "label": "sequential",
+       "routed": 197,
+       "connections": 200,
+       "violations": 0,
+       "vias": 66,
+       "expansions": 30701375,
+       "stopped_early": false
+      },
+      {
+       "index": 4,
+       "label": "escape-soft-margin",
+       "routed": 197,
+       "connections": 200,
+       "violations": 0,
+       "vias": 66,
+       "expansions": 40944885,
+       "stopped_early": false
+      },
+      {
+       "index": 5,
+       "label": "two-phase",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 83,
+       "expansions": 43425160,
+       "stopped_early": false
+      },
+      {
+       "index": 6,
+       "label": "slow-ramp-hist",
+       "routed": 199,
+       "connections": 200,
+       "violations": 0,
+       "vias": 88,
+       "expansions": 45937598,
+       "stopped_early": false
+      },
+      {
+       "index": 7,
+       "label": "big-partial-order",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 86,
+       "expansions": 33986714,
+       "stopped_early": false
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "screen": "portfolio-16",
+  "router_args": "--portfolio 16",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 226,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 61,
+    "tracks": 577,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 4958437,
+    "ses_sha256": "79fb9a1b787fb448636dc6d4b6aea28b400fb45bf1a7a54215526d6aa9e93d8b",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [],
+    "portfolio": {
+     "size": 16,
+     "winner_index": 11,
+     "winner_label": "spread-repair",
+     "attempts": [
+      {
+       "index": 0,
+       "label": "baseline",
+       "routed": 222,
+       "connections": 226,
+       "violations": 0,
+       "vias": 50,
+       "expansions": 8980890,
+       "stopped_early": false
+      },
+      {
+       "index": 1,
+       "label": "no-escape-planner",
+       "routed": 222,
+       "connections": 226,
+       "violations": 0,
+       "vias": 50,
+       "expansions": 8980890,
+       "stopped_early": false
+      },
+      {
+       "index": 2,
+       "label": "soft-margin",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 51,
+       "expansions": 5871968,
+       "stopped_early": false
+      },
+      {
+       "index": 3,
+       "label": "sequential",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 44,
+       "expansions": 3760146,
+       "stopped_early": false
+      },
+      {
+       "index": 4,
+       "label": "escape-soft-margin",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 51,
+       "expansions": 5871968,
+       "stopped_early": false
+      },
+      {
+       "index": 5,
+       "label": "two-phase",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 48,
+       "expansions": 4831171,
+       "stopped_early": false
+      },
+      {
+       "index": 6,
+       "label": "slow-ramp-hist",
+       "routed": 225,
+       "connections": 226,
+       "violations": 0,
+       "vias": 54,
+       "expansions": 7013213,
+       "stopped_early": false
+      },
+      {
+       "index": 7,
+       "label": "big-partial-order",
+       "routed": 219,
+       "connections": 226,
+       "violations": 0,
+       "vias": 43,
+       "expansions": 5270881,
+       "stopped_early": false
+      },
+      {
+       "index": 8,
+       "label": "hv-dir-soft-margin",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 52,
+       "expansions": 10583806,
+       "stopped_early": false
+      },
+      {
+       "index": 9,
+       "label": "fast-ramp-order",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 55,
+       "expansions": 5892580,
+       "stopped_early": false
+      },
+      {
+       "index": 10,
+       "label": "wide-escape",
+       "routed": 222,
+       "connections": 226,
+       "violations": 0,
+       "vias": 50,
+       "expansions": 8980890,
+       "stopped_early": false
+      },
+      {
+       "index": 11,
+       "label": "spread-repair",
+       "routed": 226,
+       "connections": 226,
+       "violations": 0,
+       "vias": 61,
+       "expansions": 4958437,
+       "stopped_early": false
+      },
+      {
+       "index": 12,
+       "label": "low-via-soft-margin",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 58,
+       "expansions": 6651678,
+       "stopped_early": false
+      },
+      {
+       "index": 13,
+       "label": "hv-dir-escape",
+       "routed": 224,
+       "connections": 226,
+       "violations": 0,
+       "vias": 58,
+       "expansions": 4427846,
+       "stopped_early": false
+      },
+      {
+       "index": 14,
+       "label": "tail-partial-order",
+       "routed": 224,
+       "connections": 226,
+       "violations": 0,
+       "vias": 57,
+       "expansions": 3725873,
+       "stopped_early": false
+      },
+      {
+       "index": 15,
+       "label": "wide-soft-margin",
+       "routed": 223,
+       "connections": 226,
+       "violations": 0,
+       "vias": 51,
+       "expansions": 5871968,
+       "stopped_early": false
+      }
+     ]
+    }
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 199,
+    "open": 1,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 88,
+    "tracks": 1073,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 45937598,
+    "ses_sha256": "1fa9f3ddfac02bb7a533c6a135468aa5107da69089471541522e402b804d9bfc",
+    "open_by_net": {
+     "/PC-A8": 1
+    },
+    "causes": {
+     "no-blocker": 1
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 1,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/PC-A8",
+      "pad": "U9-H1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     }
+    ],
+    "portfolio": {
+     "size": 16,
+     "winner_index": 6,
+     "winner_label": "slow-ramp-hist",
+     "attempts": [
+      {
+       "index": 0,
+       "label": "baseline",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 86,
+       "expansions": 33986714,
+       "stopped_early": false
+      },
+      {
+       "index": 1,
+       "label": "no-escape-planner",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 86,
+       "expansions": 33986714,
+       "stopped_early": false
+      },
+      {
+       "index": 2,
+       "label": "soft-margin",
+       "routed": 197,
+       "connections": 200,
+       "violations": 0,
+       "vias": 66,
+       "expansions": 40944885,
+       "stopped_early": false
+      },
+      {
+       "index": 3,
+       "label": "sequential",
+       "routed": 197,
+       "connections": 200,
+       "violations": 0,
+       "vias": 66,
+       "expansions": 30701375,
+       "stopped_early": false
+      },
+      {
+       "index": 4,
+       "label": "escape-soft-margin",
+       "routed": 197,
+       "connections": 200,
+       "violations": 0,
+       "vias": 66,
+       "expansions": 40944885,
+       "stopped_early": false
+      },
+      {
+       "index": 5,
+       "label": "two-phase",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 83,
+       "expansions": 43425160,
+       "stopped_early": false
+      },
+      {
+       "index": 6,
+       "label": "slow-ramp-hist",
+       "routed": 199,
+       "connections": 200,
+       "violations": 0,
+       "vias": 88,
+       "expansions": 45937598,
+       "stopped_early": false
+      },
+      {
+       "index": 7,
+       "label": "big-partial-order",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 86,
+       "expansions": 33986714,
+       "stopped_early": false
+      },
+      {
+       "index": 8,
+       "label": "hv-dir-soft-margin",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 83,
+       "expansions": 36542806,
+       "stopped_early": false
+      },
+      {
+       "index": 9,
+       "label": "fast-ramp-order",
+       "routed": 197,
+       "connections": 200,
+       "violations": 0,
+       "vias": 89,
+       "expansions": 32056735,
+       "stopped_early": false
+      },
+      {
+       "index": 10,
+       "label": "wide-escape",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 86,
+       "expansions": 33986714,
+       "stopped_early": false
+      },
+      {
+       "index": 11,
+       "label": "spread-repair",
+       "routed": 195,
+       "connections": 200,
+       "violations": 0,
+       "vias": 83,
+       "expansions": 48484603,
+       "stopped_early": false
+      },
+      {
+       "index": 12,
+       "label": "low-via-soft-margin",
+       "routed": 195,
+       "connections": 200,
+       "violations": 0,
+       "vias": 70,
+       "expansions": 44393419,
+       "stopped_early": false
+      },
+      {
+       "index": 13,
+       "label": "hv-dir-escape",
+       "routed": 198,
+       "connections": 200,
+       "violations": 0,
+       "vias": 93,
+       "expansions": 35650440,
+       "stopped_early": false
+      },
+      {
+       "index": 14,
+       "label": "tail-partial-order",
+       "routed": 199,
+       "connections": 200,
+       "violations": 0,
+       "vias": 92,
+       "expansions": 45527174,
+       "stopped_early": false
+      },
+      {
+       "index": 15,
+       "label": "wide-soft-margin",
+       "routed": 197,
+       "connections": 200,
+       "violations": 0,
+       "vias": 66,
+       "expansions": 40944885,
+       "stopped_early": false
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "screen": "repair-bar-locked",
+  "router_args": "--repair-bar-locked",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 222,
+    "open": 4,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 50,
+    "tracks": 553,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 7976890,
+    "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+    "open_by_net": {
+     "/U7D-": 1,
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 3,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 2,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 13,
+      "reverse_cells": 14,
+      "in_way": [
+       "GND",
+       "/U3D+"
+      ]
+     },
+     {
+      "net": "/U7D-",
+      "pad": "U1-37",
+      "kind": "blocked by other nets",
+      "conflict_cells": 9,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 200,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 94,
+    "tracks": 1097,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 31465869,
+    "ses_sha256": "bd10eeff6bea5c16c029822dad078a60462e53a8f4e976c81b67e762ef6c6074",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   }
+  ]
+ },
+ {
+  "screen": "repair-rounds-5",
+  "router_args": "--repair-rounds 5",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 222,
+    "open": 4,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 50,
+    "tracks": 553,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 8980890,
+    "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+    "open_by_net": {
+     "/U7D-": 1,
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 3,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 2,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 13,
+      "reverse_cells": 14,
+      "in_way": [
+       "GND",
+       "/U3D+"
+      ]
+     },
+     {
+      "net": "/U7D-",
+      "pad": "U1-37",
+      "kind": "blocked by other nets",
+      "conflict_cells": 9,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 198,
+    "open": 2,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 86,
+    "tracks": 1048,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 33986714,
+    "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+    "open_by_net": {
+     "/PC-A5": 1,
+     "/DONE": 1
+    },
+    "causes": {
+     "congestion": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 2,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/DONE",
+      "pad": "U9-L11",
+      "kind": "blocked by other nets",
+      "conflict_cells": 2,
+      "reverse_cells": 5,
+      "in_way": [
+       "/LED1",
+       "GND"
+      ]
+     },
+     {
+      "net": "/PC-A5",
+      "pad": "BUS1-57",
+      "kind": "blocked by other nets",
+      "conflict_cells": 16,
+      "reverse_cells": 15,
+      "in_way": [
+       "/PC-A4",
+       "/PC-A3"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "repair-bar-locked-rounds-5",
+  "router_args": "--repair-bar-locked --repair-rounds 5",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 222,
+    "open": 4,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 50,
+    "tracks": 553,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 7976890,
+    "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+    "open_by_net": {
+     "/U7D-": 1,
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 3,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 2,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 13,
+      "reverse_cells": 14,
+      "in_way": [
+       "GND",
+       "/U3D+"
+      ]
+     },
+     {
+      "net": "/U7D-",
+      "pad": "U1-37",
+      "kind": "blocked by other nets",
+      "conflict_cells": 9,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 200,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 94,
+    "tracks": 1097,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 31465869,
+    "ses_sha256": "bd10eeff6bea5c16c029822dad078a60462e53a8f4e976c81b67e762ef6c6074",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   }
+  ]
+ },
+ {
+  "screen": "spread",
+  "router_args": "--converge spread",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 223,
+    "open": 3,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 51,
+    "tracks": 561,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 4533871,
+    "ses_sha256": "1a4627a6a75e07e5b06d3cef2584c338bca896a870bdc872cc38e98dee736b7e",
+    "open_by_net": {
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 2,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 1,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 7,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 7,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 10,
+      "in_way": [
+       "/U3D+"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 196,
+    "open": 4,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 84,
+    "tracks": 1051,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 56252543,
+    "ses_sha256": "fa5c54ae7b153293021bf4458f4db74dd24701f4acca5f2965decad0a5824d69",
+    "open_by_net": {
+     "/PC-A7": 2,
+     "/MA5": 1,
+     "/CS1-": 1
+    },
+    "causes": {
+     "congestion": 2,
+     "no-blocker": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 4,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/CS1-",
+      "pad": "U9-A10",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/MA5",
+      "pad": "U9-C13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/PC-A7",
+      "pad": "U9-H2",
+      "kind": "blocked by other nets",
+      "conflict_cells": 13,
+      "reverse_cells": 13,
+      "in_way": [
+       "GND",
+       "/PC-A6"
+      ]
+     },
+     {
+      "net": "/PC-A7",
+      "pad": "BUS1-55",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 5,
+      "in_way": [
+       "/PC-A9"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "spread-repair-bar-locked",
+  "router_args": "--converge spread --repair-bar-locked",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 226,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 61,
+    "tracks": 577,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 4958437,
+    "ses_sha256": "79fb9a1b787fb448636dc6d4b6aea28b400fb45bf1a7a54215526d6aa9e93d8b",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 195,
+    "open": 5,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 83,
+    "tracks": 1057,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 48484603,
+    "ses_sha256": "0acfb88a416db7591ed2c880e293b6f2e89b7a20308f75e7d9f515c369df4781",
+    "open_by_net": {
+     "/PC-A8": 1,
+     "/PC-A7": 2,
+     "/MA5": 1,
+     "/CS1-": 1
+    },
+    "causes": {
+     "no-blocker": 3,
+     "congestion": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 5,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/CS1-",
+      "pad": "U9-A10",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/MA5",
+      "pad": "U9-C13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 42,
+      "reverse_cells": 40,
+      "in_way": [
+       "/MA16",
+       "/MD0",
+       "/MD1",
+       "/MA15",
+       "/MA3"
+      ]
+     },
+     {
+      "net": "/PC-A7",
+      "pad": "U9-H2",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/PC-A7",
+      "pad": "BUS1-55",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 5,
+      "in_way": [
+       "/PC-A9"
+      ]
+     },
+     {
+      "net": "/PC-A8",
+      "pad": "U9-H1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "spread-repair-rounds-5",
+  "router_args": "--converge spread --repair-rounds 5",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 223,
+    "open": 3,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 51,
+    "tracks": 561,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 4533871,
+    "ses_sha256": "1a4627a6a75e07e5b06d3cef2584c338bca896a870bdc872cc38e98dee736b7e",
+    "open_by_net": {
+     "/U3D-": 1,
+     "+1V8": 2
+    },
+    "causes": {
+     "fine-pitch": 2,
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 1,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 7,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 7,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 10,
+      "reverse_cells": 10,
+      "in_way": [
+       "/U3D+"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 196,
+    "open": 4,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 84,
+    "tracks": 1051,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 56252543,
+    "ses_sha256": "fa5c54ae7b153293021bf4458f4db74dd24701f4acca5f2965decad0a5824d69",
+    "open_by_net": {
+     "/PC-A7": 2,
+     "/MA5": 1,
+     "/CS1-": 1
+    },
+    "causes": {
+     "congestion": 2,
+     "no-blocker": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 4,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/CS1-",
+      "pad": "U9-A10",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/MA5",
+      "pad": "U9-C13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/PC-A7",
+      "pad": "U9-H2",
+      "kind": "blocked by other nets",
+      "conflict_cells": 13,
+      "reverse_cells": 13,
+      "in_way": [
+       "GND",
+       "/PC-A6"
+      ]
+     },
+     {
+      "net": "/PC-A7",
+      "pad": "BUS1-55",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 5,
+      "in_way": [
+       "/PC-A9"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "spread-repair-bar-locked-rounds-5",
+  "router_args": "--converge spread --repair-bar-locked --repair-rounds 5",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 226,
+    "open": 0,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 61,
+    "tracks": 577,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 4958437,
+    "ses_sha256": "79fb9a1b787fb448636dc6d4b6aea28b400fb45bf1a7a54215526d6aa9e93d8b",
+    "open_by_net": {},
+    "causes": {},
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": []
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 195,
+    "open": 5,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 83,
+    "tracks": 1057,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 48484603,
+    "ses_sha256": "0acfb88a416db7591ed2c880e293b6f2e89b7a20308f75e7d9f515c369df4781",
+    "open_by_net": {
+     "/PC-A8": 1,
+     "/PC-A7": 2,
+     "/MA5": 1,
+     "/CS1-": 1
+    },
+    "causes": {
+     "no-blocker": 3,
+     "congestion": 2
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 5,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/CS1-",
+      "pad": "U9-A10",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/MA5",
+      "pad": "U9-C13",
+      "kind": "blocked by other nets",
+      "conflict_cells": 42,
+      "reverse_cells": 40,
+      "in_way": [
+       "/MA16",
+       "/MD0",
+       "/MD1",
+       "/MA15",
+       "/MA3"
+      ]
+     },
+     {
+      "net": "/PC-A7",
+      "pad": "U9-H2",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     },
+     {
+      "net": "/PC-A7",
+      "pad": "BUS1-55",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 5,
+      "in_way": [
+       "/PC-A9"
+      ]
+     },
+     {
+      "net": "/PC-A8",
+      "pad": "U9-H1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "slow-ramp",
+  "router_args": "--pres-growth 1.5 --hist-increment 0.7",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 224,
+    "open": 2,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 53,
+    "tracks": 568,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 5966017,
+    "ses_sha256": "d9fefa8646bb420ff55b087fb4c47604c1bd9db2ed101a41a9c041dcbd0e09ac",
+    "open_by_net": {
+     "+1V8": 2
+    },
+    "causes": {
+     "congestion": 1,
+     "fine-pitch": 1
+    },
+    "groups": {
+     "stripped_pour": 2,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+1V8",
+      "pad": "U1-28",
+      "kind": "blocked by other nets",
+      "conflict_cells": 9,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     },
+     {
+      "net": "+1V8",
+      "pad": "C13-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 9,
+      "reverse_cells": 9,
+      "in_way": [
+       "+3.3V"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 199,
+    "open": 1,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 92,
+    "tracks": 1070,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 45527174,
+    "ses_sha256": "c58ec21214c5e37d421b2648a4e727e9cf9ab492bfcf9b0886ad2e33cef77689",
+    "open_by_net": {
+     "/PC-A8": 1
+    },
+    "causes": {
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 1,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/PC-A8",
+      "pad": "U9-H1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 36,
+      "reverse_cells": 38,
+      "in_way": [
+       "/REF10",
+       "/PC-A6",
+       "/REF9",
+       "/MD2",
+       "/PC-A7"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "screen": "slow-ramp-repair-bar-locked",
+  "router_args": "--pres-growth 1.5 --hist-increment 0.7 --repair-bar-locked",
+  "boards": [
+   {
+    "board": "StickHub",
+    "connections": 226,
+    "routed": 225,
+    "open": 1,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 54,
+    "tracks": 571,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 7013213,
+    "ses_sha256": "491c51e8448c4ba3867e763467259dd27952c8fdf2e3707ed89efe0936970f99",
+    "open_by_net": {
+     "+5V": 1
+    },
+    "causes": {
+     "congestion": 1
+    },
+    "groups": {
+     "stripped_pour": 1,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "+5V",
+      "pad": "R1-1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 6,
+      "reverse_cells": 5,
+      "in_way": [
+       "+3.3V"
+      ]
+     }
+    ]
+   },
+   {
+    "board": "interf_u",
+    "connections": 200,
+    "routed": 199,
+    "open": 1,
+    "off_board": 0,
+    "new_violations": 0,
+    "new_violation_types": {},
+    "vias": 88,
+    "tracks": 1073,
+    "timed_out": false,
+    "stopped_early": false,
+    "expansions": 45937598,
+    "ses_sha256": "1fa9f3ddfac02bb7a533c6a135468aa5107da69089471541522e402b804d9bfc",
+    "open_by_net": {
+     "/PC-A8": 1
+    },
+    "causes": {
+     "no-blocker": 1
+    },
+    "groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 1,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "open_not_reported": 0,
+    "used_fab_floor_escalation": false,
+    "escalated_nets": 0,
+    "open_pads": [
+     {
+      "net": "/PC-A8",
+      "pad": "U9-H1",
+      "kind": "blocked by other nets",
+      "conflict_cells": 0,
+      "reverse_cells": 0,
+      "in_way": []
+     }
+    ]
+   }
+  ]
+ }
+]

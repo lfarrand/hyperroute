@@ -1,0 +1,162 @@
+[
+ {
+  "board": "ecc83-pp",
+  "variant": "default",
+  "expansions": 51968,
+  "searches": 35,
+  "routed": 20,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "interf_u",
+  "variant": "default",
+  "expansions": 57178706,
+  "searches": 5492,
+  "routed": 198,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "pic_programmer",
+  "variant": "default",
+  "expansions": 5311093,
+  "searches": 1838,
+  "routed": 125,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "StickHub",
+  "variant": "default",
+  "expansions": 6632984,
+  "searches": 4682,
+  "routed": 231,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "multichannel_mixer-unrouted",
+  "variant": "default",
+  "expansions": 5026043,
+  "searches": 1439,
+  "routed": 160,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "complex_hierarchy",
+  "variant": "default",
+  "expansions": 1020459,
+  "searches": 573,
+  "routed": 112,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "kit-dev-coldfire-xilinx_5213",
+  "variant": "default",
+  "expansions": 192474031,
+  "searches": 17347,
+  "routed": 525,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "ecc83-pp",
+  "variant": "planner",
+  "expansions": 51968,
+  "searches": 35,
+  "routed": 20,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "interf_u",
+  "variant": "planner",
+  "expansions": 57178706,
+  "searches": 5492,
+  "routed": 198,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "pic_programmer",
+  "variant": "planner",
+  "expansions": 5311093,
+  "searches": 1838,
+  "routed": 125,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "StickHub",
+  "variant": "planner",
+  "expansions": 6632984,
+  "searches": 4682,
+  "routed": 231,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "multichannel_mixer-unrouted",
+  "variant": "planner",
+  "expansions": 5026043,
+  "searches": 1439,
+  "routed": 160,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "complex_hierarchy",
+  "variant": "planner",
+  "expansions": 1020459,
+  "searches": 573,
+  "routed": 112,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "kit-dev-coldfire-xilinx_5213",
+  "variant": "planner",
+  "expansions": 287853392,
+  "searches": 16776,
+  "routed": 541,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "video",
+  "variant": "default",
+  "expansions": 715031871,
+  "searches": 37011,
+  "routed": 1360,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ },
+ {
+  "board": "video",
+  "variant": "planner",
+  "expansions": 1433824185,
+  "searches": 31027,
+  "routed": 1378,
+  "same_session": true,
+  "same_expansions": true,
+  "same_searches": true
+ }
+]

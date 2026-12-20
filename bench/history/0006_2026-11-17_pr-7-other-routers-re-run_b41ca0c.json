@@ -1,0 +1,586 @@
+{
+ "schema": 1,
+ "label": "PR #7, other routers re-run",
+ "commit": "b41ca0c",
+ "date": "2026-11-17",
+ "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "kicad": "10.0.8",
+ "settings": "all threads, no time limit for hyperroute; 1200 s cap for every router; pours stripped",
+ "notes": "Completes PR #7's record: the same routing (main b41ca0c, reproduced exactly: 2691/2875, 0 new DRC) with every other router fetched and built at its latest version the same evening. The hyperroute rows ran alone on the VM; the other routers ran while the VM was also building and routing, so their times are inflated and KiCad Routing Tools (Python, 1018 vs 1488 last time, mostly on video) may have been cut short by its own time handling: treat its result as provisional.",
+ "versions": {
+  "freerouting": "2.5.0",
+  "fastroute": "tip v0.1.14-1-g368a815",
+  "autoroute": "tip (e4b3e4a)",
+  "krt": "tip v0.24.1-9-g0c93c129"
+ },
+ "routers": {
+  "hyperroute": [
+   {
+    "board": "ecc83-pp",
+    "routed": 20,
+    "connections": 20,
+    "measure": "kicad",
+    "seconds": 0.07,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 36,
+    "track_mm": 206.0
+   },
+   {
+    "board": "interf_u",
+    "routed": 193,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 31.89,
+    "new_violations": 0,
+    "vias": 59,
+    "tracks": 865,
+    "track_mm": 4163.5
+   },
+   {
+    "board": "pic_programmer",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 6.28,
+    "new_violations": 0,
+    "vias": 9,
+    "tracks": 311,
+    "track_mm": 1698.6
+   },
+   {
+    "board": "StickHub",
+    "routed": 224,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 10.26,
+    "new_violations": 0,
+    "vias": 65,
+    "tracks": 518,
+    "track_mm": 472.2
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "routed": 160,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 3.59,
+    "new_violations": 0,
+    "vias": 37,
+    "tracks": 396,
+    "track_mm": 1612.0
+   },
+   {
+    "board": "complex_hierarchy",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 1.78,
+    "new_violations": 0,
+    "vias": 3,
+    "tracks": 259,
+    "track_mm": 1142.8
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "routed": 514,
+    "connections": 534,
+    "measure": "kicad",
+    "seconds": 299.95,
+    "new_violations": 0,
+    "vias": 273,
+    "tracks": 1859,
+    "track_mm": 6854.3
+   },
+   {
+    "board": "video",
+    "routed": 1343,
+    "connections": 1458,
+    "measure": "kicad",
+    "seconds": 913.44,
+    "new_violations": 0,
+    "vias": 705,
+    "tracks": 5381,
+    "track_mm": 26695.9
+   }
+  ],
+  "freerouting": [
+   {
+    "board": "ecc83-pp",
+    "routed": 20,
+    "connections": 20,
+    "measure": "kicad",
+    "seconds": 8.52,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 48,
+    "track_mm": 251.5
+   },
+   {
+    "board": "interf_u",
+    "routed": 200,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 90.51,
+    "new_violations": 0,
+    "vias": 48,
+    "tracks": 1116,
+    "track_mm": 4836.8
+   },
+   {
+    "board": "pic_programmer",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 7.59,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 415,
+    "track_mm": 2087.2
+   },
+   {
+    "board": "StickHub",
+    "routed": 219,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 163.92,
+    "new_violations": 122,
+    "violation_types": {
+     "track_width": 122
+    },
+    "vias": 47,
+    "tracks": 782,
+    "track_mm": 727.0
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "routed": 200,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 69.81,
+    "new_violations": 73,
+    "violation_types": {
+     "track_width": 56,
+     "copper_edge_clearance": 16,
+     "clearance": 1
+    },
+    "vias": 64,
+    "tracks": 901,
+    "track_mm": 3711.2
+   },
+   {
+    "board": "complex_hierarchy",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 10.26,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 320,
+    "track_mm": 1387.9
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "error": "timeout",
+    "seconds": 1200.4
+   },
+   {
+    "board": "video",
+    "error": "timeout",
+    "seconds": 1200.52
+   }
+  ],
+  "fastroute": [
+   {
+    "board": "ecc83-pp",
+    "routed": 20,
+    "connections": 20,
+    "measure": "kicad",
+    "seconds": 0.38,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 48,
+    "track_mm": 251.5
+   },
+   {
+    "board": "interf_u",
+    "routed": 200,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 23.8,
+    "new_violations": 0,
+    "vias": 47,
+    "tracks": 1117,
+    "track_mm": 4838.6
+   },
+   {
+    "board": "pic_programmer",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 0.59,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 415,
+    "track_mm": 2087.2
+   },
+   {
+    "board": "StickHub",
+    "routed": 225,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 264.4,
+    "new_violations": 108,
+    "violation_types": {
+     "track_width": 108
+    },
+    "vias": 56,
+    "tracks": 793,
+    "track_mm": 741.1
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "routed": 165,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 162.23,
+    "new_violations": 64,
+    "violation_types": {
+     "track_width": 64
+    },
+    "vias": 24,
+    "tracks": 687,
+    "track_mm": 2127.2
+   },
+   {
+    "board": "complex_hierarchy",
+    "routed": 101,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 21.09,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 411,
+    "track_mm": 1541.8
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "routed": 524,
+    "connections": 534,
+    "measure": "kicad",
+    "seconds": 1190.17,
+    "new_violations": 199,
+    "drc_truncated": [
+     "track_width"
+    ],
+    "violation_types": {
+     "track_width": 199
+    },
+    "vias": 241,
+    "tracks": 2675,
+    "track_mm": 9390.8
+   },
+   {
+    "board": "video",
+    "routed": 1458,
+    "connections": 1458,
+    "measure": "kicad",
+    "seconds": 907.8,
+    "new_violations": 199,
+    "drc_truncated": [
+     "track_width"
+    ],
+    "violation_types": {
+     "track_width": 199
+    },
+    "vias": 734,
+    "tracks": 8380,
+    "track_mm": 35636.4
+   }
+  ],
+  "autoroute": [
+   {
+    "board": "ecc83-pp",
+    "routed": 20,
+    "connections": 20,
+    "measure": "kicad",
+    "seconds": 0.37,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 26,
+    "track_mm": 239.7
+   },
+   {
+    "board": "interf_u",
+    "routed": 198,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 13.46,
+    "new_violations": 26,
+    "violation_types": {
+     "hole_to_hole": 10,
+     "clearance": 2,
+     "tracks_crossing": 11,
+     "shorting_items": 3
+    },
+    "vias": 111,
+    "tracks": 879,
+    "track_mm": 5169.4
+   },
+   {
+    "board": "pic_programmer",
+    "routed": 123,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 0.55,
+    "new_violations": 9,
+    "violation_types": {
+     "hole_to_hole": 8,
+     "clearance": 1
+    },
+    "vias": 18,
+    "tracks": 266,
+    "track_mm": 1908.0
+   },
+   {
+    "board": "StickHub",
+    "routed": 103,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 5.43,
+    "new_violations": 452,
+    "drc_truncated": [
+     "solder_mask_bridge"
+    ],
+    "violation_types": {
+     "solder_mask_bridge": 199,
+     "shorting_items": 168,
+     "tracks_crossing": 24,
+     "clearance": 61
+    },
+    "vias": 75,
+    "tracks": 627,
+    "track_mm": 772.2
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "routed": 86,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 21.23,
+    "new_violations": 195,
+    "violation_types": {
+     "solder_mask_bridge": 90,
+     "shorting_items": 89,
+     "clearance": 2,
+     "hole_clearance": 14
+    },
+    "vias": 51,
+    "tracks": 410,
+    "track_mm": 2038.2
+   },
+   {
+    "board": "complex_hierarchy",
+    "routed": 105,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 1.18,
+    "new_violations": 26,
+    "violation_types": {
+     "clearance": 15,
+     "tracks_crossing": 10,
+     "shorting_items": 1
+    },
+    "vias": 0,
+    "tracks": 305,
+    "track_mm": 1667.4
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "routed": 476,
+    "connections": 534,
+    "measure": "kicad",
+    "seconds": 260.04,
+    "new_violations": 56,
+    "violation_types": {
+     "hole_to_hole": 5,
+     "clearance": 12,
+     "shorting_items": 39
+    },
+    "vias": 247,
+    "tracks": 1608,
+    "track_mm": 8410.4
+   },
+   {
+    "board": "video",
+    "routed": 1348,
+    "connections": 1458,
+    "measure": "kicad",
+    "seconds": 244.0,
+    "new_violations": 184,
+    "violation_types": {
+     "hole_to_hole": 72,
+     "clearance": 26,
+     "shorting_items": 83,
+     "tracks_crossing": 3
+    },
+    "vias": 797,
+    "tracks": 5029,
+    "track_mm": 33504.5
+   }
+  ],
+  "krt": [
+   {
+    "board": "ecc83-pp",
+    "routed": 20,
+    "connections": 20,
+    "measure": "kicad",
+    "seconds": 9.37,
+    "new_violations": 30,
+    "violation_types": {
+     "track_width": 26,
+     "clearance": 4
+    },
+    "vias": 0,
+    "tracks": 26,
+    "track_mm": 160.3
+   },
+   {
+    "board": "interf_u",
+    "routed": 200,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 42.55,
+    "new_violations": 637,
+    "drc_truncated": [
+     "clearance",
+     "track_width"
+    ],
+    "violation_types": {
+     "silk_overlap": 1,
+     "track_width": 199,
+     "clearance": 437
+    },
+    "vias": 116,
+    "tracks": 851,
+    "track_mm": 4303.8
+   },
+   {
+    "board": "pic_programmer",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 18.42,
+    "new_violations": 383,
+    "drc_truncated": [
+     "track_width"
+    ],
+    "violation_types": {
+     "silk_overlap": 6,
+     "track_width": 199,
+     "clearance": 178
+    },
+    "vias": 23,
+    "tracks": 353,
+    "track_mm": 1476.3
+   },
+   {
+    "board": "StickHub",
+    "routed": 225,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 473.45,
+    "new_violations": 545,
+    "drc_truncated": [
+     "clearance",
+     "track_width"
+    ],
+    "violation_types": {
+     "diff_pair_gap_out_of_range": 27,
+     "via_diameter": 19,
+     "track_width": 199,
+     "drill_out_of_range": 19,
+     "clearance": 263,
+     "annular_width": 18
+    },
+    "vias": 123,
+    "tracks": 1018,
+    "track_mm": 807.3
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "routed": 160,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 33.24,
+    "new_violations": 422,
+    "drc_truncated": [
+     "track_width"
+    ],
+    "violation_types": {
+     "via_diameter": 86,
+     "track_width": 199,
+     "drill_out_of_range": 86,
+     "clearance": 51
+    },
+    "vias": 86,
+    "tracks": 430,
+    "track_mm": 1534.2
+   },
+   {
+    "board": "complex_hierarchy",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 16.08,
+    "new_violations": 291,
+    "drc_truncated": [
+     "track_width"
+    ],
+    "violation_types": {
+     "track_width": 199,
+     "clearance": 92
+    },
+    "vias": 13,
+    "tracks": 258,
+    "track_mm": 1067.4
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "routed": 62,
+    "connections": 534,
+    "measure": "kicad",
+    "seconds": 219.04,
+    "new_violations": 227,
+    "drc_truncated": [
+     "track_width"
+    ],
+    "violation_types": {
+     "track_width": 199,
+     "clearance": 28
+    },
+    "vias": 0,
+    "tracks": 316,
+    "track_mm": 461.8
+   },
+   {
+    "board": "video",
+    "routed": 114,
+    "connections": 1458,
+    "measure": "kicad",
+    "seconds": 1082.49,
+    "new_violations": 208,
+    "drc_truncated": [
+     "track_width"
+    ],
+    "violation_types": {
+     "track_width": 199,
+     "clearance": 9
+    },
+    "vias": 0,
+    "tracks": 946,
+    "track_mm": 1908.0
+   }
+  ]
+ }
+}

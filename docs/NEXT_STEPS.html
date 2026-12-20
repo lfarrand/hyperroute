@@ -1,0 +1,1348 @@
+<!doctype html>
+<!-- The steps and their links are the JSON block below. docs/NEXT_STEPS.md holds the same steps
+as tables, and tests/python/test_briefs.py fails if the two disagree. The page computes the
+layout itself: a lane per row, a column per depth. No external tool or library is used. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HyperRoute · Next steps</title><style>
+:root{color-scheme:light dark;--panel:var(--card,light-dark(#fff,#1a2029));--txt:var(--foreground,light-dark(#1c2430,#e8edf3));--muted:var(--muted-foreground,light-dark(#5b6675,#9aa7b6));--line:var(--border,light-dark(#cfd6de,#3a4656));--accent:var(--primary,light-dark(#2459c9,#8db4ff));--ready:light-dark(#18794a,#6fd39a);--done-bg:light-dark(rgba(24,121,74,.11),rgba(111,211,154,.14));--busy:light-dark(#9a6200,#f0c35a);--lee:light-dark(#7440bd,#c6a6ff);--band:light-dark(rgba(20,40,70,.035),rgba(255,255,255,.03));font-family:var(--font-sans,"Segoe UI",system-ui,sans-serif)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--txt);font-size:14px;line-height:1.45}
+main{max-width:1500px;margin:0 auto;padding:4px 2px 24px}
+h1{font-size:clamp(20px,2.6vw,30px);margin:0 0 2px;line-height:1.15;text-wrap:balance}
+p{margin:4px 0 10px}
+.lede{color:var(--muted);max-width:76ch}
+button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 6px}
+.bar button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:650}
+.bar .gap{flex:1}
+.bar .zoomset{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.bar select{max-width:min(100%,300px)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--muted);margin:6px 0 8px}
+.legend span{white-space:nowrap}
+.key{display:inline-block;width:22px;height:12px;border-radius:4px;border:2px solid var(--line);vertical-align:-2px;margin-right:5px}
+.key.done{border-color:var(--ready);background:var(--done-bg)}.key.ready{border-color:var(--ready)}.key.busy{border-color:var(--busy)}.key.lee{border-color:var(--lee);border-style:dashed}.key.cond{border-style:dotted}
+.key.ln{width:26px;height:0;border:0;border-top:2px solid var(--muted);border-radius:0;vertical-align:3px}.key.ln.after{border-top-style:dashed}
+.surface{border:1px solid var(--line);border-radius:var(--radius,10px);overflow:auto;max-height:720px;background:var(--panel)}
+.canvas{position:relative}
+.band{position:absolute;left:0;right:0}
+.band:nth-of-type(odd){background:var(--band)}
+.labels{position:sticky;left:0;width:0;height:0;z-index:3}
+.label{position:absolute;left:0;width:132px;padding:6px 8px;font-size:12px;line-height:1.25;color:var(--muted);background:var(--panel);border-right:3px solid var(--hue);cursor:pointer;display:flex;flex-direction:column;justify-content:center;border-top:0;border-bottom:0;border-left:0;border-radius:0;text-align:left}
+.label b{color:var(--txt);font-size:15px}
+svg.edges{position:absolute;left:0;top:0;pointer-events:none}
+.e .ln{fill:none;stroke:var(--muted);stroke-width:1.4;stroke-opacity:.55}.e .hd{fill:var(--muted);fill-opacity:.55;stroke:none}
+.e.after .ln{stroke-dasharray:5 4}
+.e.hot .ln{stroke:var(--accent);stroke-width:2.4;stroke-opacity:1}.e.hot .hd{fill:var(--accent);fill-opacity:1}
+.e.dim .ln{stroke-opacity:.07}.e.dim .hd{fill-opacity:.07}
+.node{position:absolute;width:176px;height:50px;padding:4px 8px 4px 11px;text-align:left;border:2px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden;z-index:2;display:grid;grid-template-columns:auto 1fr;gap:0 6px;align-content:center;line-height:1.2;transition:opacity .12s}
+.node::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--hue)}
+.node b{font-size:13px}
+.node span{font-size:11.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.node.done{border-color:var(--ready);background:var(--done-bg);color:var(--muted)}
+.node.done b::after{content:" ✓";color:var(--ready)}
+.node.ready{border-color:var(--ready)}
+.node.busy{border-color:var(--busy)}
+.node.lee{border-color:var(--lee);border-style:dashed}
+.node.cond{border-style:dotted}
+.node.sel{outline:3px solid var(--accent);outline-offset:1px}
+.node.dim{opacity:.16}
+#details{border:1px solid var(--line);border-radius:var(--radius,10px);background:var(--panel);padding:12px 14px;margin-top:10px;min-height:92px}
+#details h2{font-size:17px;margin:2px 0 6px;text-wrap:balance}
+#details .meta{color:var(--muted);font-size:12.5px;margin:0}
+#details p{max-width:92ch}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px;font-size:12.5px}
+.chips b{min-width:118px;color:var(--muted);font-weight:600}
+.chips button{padding:2px 8px;font-size:12.5px}
+@media (prefers-reduced-motion:reduce){.node{transition:none}}
+</style></head>
+<body><main>
+<h1>HyperRoute: the next steps</h1>
+<p class="lede">Each box is one pull request or one decision. Columns run from what can start now, on the left, to what comes last. Review of main at <span id="reviewed"></span>.</p>
+<div class="bar" role="toolbar" aria-label="Graph controls">
+<button data-mode="all" aria-pressed="true">All steps</button>
+<button data-mode="ready" aria-pressed="false">Ready now</button>
+<button data-mode="lee" aria-pressed="false">Waiting for Lee</button>
+<button data-mode="done" aria-pressed="false">Done</button>
+<select id="lane" aria-label="Lane"><option value="">All lanes</option></select>
+<select id="jump" aria-label="Go to a step"><option value="">Go to a step…</option></select>
+<span class="gap"></span><span id="counts" class="lede"></span>
+<span class="zoomset"><button id="zout" aria-label="Zoom out">−</button><span id="zoom">100%</span><button id="zin" aria-label="Zoom in">+</button><button id="fit">Fit width</button></span>
+</div>
+<div class="legend">
+<span><i class="key done"></i>Done</span><span><i class="key ready"></i>Ready</span><span><i class="key busy"></i>In progress</span><span><i class="key"></i>Waits for its needs</span><span><i class="key lee"></i>Waiting for Lee</span><span><i class="key cond"></i>Conditional</span>
+<span><i class="key ln"></i>Needs</span><span><i class="key ln after"></i>Better after</span>
+</div>
+<div class="surface" id="surface"><div class="canvas" id="canvas"></div></div>
+<aside id="details" aria-live="polite"></aside>
+</main>
+<script id="plan" type="application/json">
+{
+ "reviewed": "d59a3ce9, 16 December 2026 (review and research round)",
+ "lanes": [
+  [
+   "H",
+   "Keep the record true"
+  ],
+  [
+   "M",
+   "Measure speed reliably"
+  ],
+  [
+   "S",
+   "Raw speed"
+  ],
+  [
+   "MC",
+   "Multicore compute"
+  ],
+  [
+   "GPU",
+   "Scoped GPU compute"
+  ],
+  [
+   "C",
+   "Finish the demos"
+  ],
+  [
+   "K",
+   "KRT boards"
+  ],
+  [
+   "E",
+   "Evidence tools"
+  ],
+  [
+   "R",
+   "Research screens"
+  ],
+  [
+   "P",
+   "Plugin and harness"
+  ],
+  [
+   "W",
+   "Power and current"
+  ],
+  [
+   "D",
+   "Native I/O and pairs"
+  ],
+  [
+   "V",
+   "Release"
+  ],
+  [
+   "T",
+   "Placement with thermals"
+  ]
+ ],
+ "steps": [
+  {
+   "id": "H1",
+   "lane": "H",
+   "title": "Reconcile the briefs with the 13 December merges",
+   "item": "none",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Reconciled STATUS.md's header, merged list, open list, Lee-decision list and headline measurements to main at 25380761 (#112, #113, #134, #135, #140, #142, #143, #144, #145) with pc/0015 and krt-boards/0008, worded decision 28 as settled in AGENTS.md, asked Lee under Still needs Lee whether the temporary DRC exception for esp_prog, watchy and ulx3s can be removed now that krt-boards/0008 has zero new violations on all 21 boards, and added done status support to NEXT_STEPS.md, NEXT_STEPS.html and test_briefs.py."
+  },
+  {
+   "id": "H2",
+   "lane": "H",
+   "title": "Point the dashboard at this roadmap",
+   "item": "none",
+   "needs": [],
+   "after": [
+    "H1"
+   ],
+   "status": "done",
+   "text": "Merged in #156 (e888f58a): tools/dev_dashboard.py now reads docs/NEXT_STEPS.html directly with both edge types; NEXT_50 and RAW_SPEED marked as history."
+  },
+  {
+   "id": "H3",
+   "lane": "H",
+   "title": "Decide what happens to the evidence branches",
+   "item": "decision 8",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Settled by Lee on 2026-12-15 (decision 8 closed): #145 archived all 54 unmerged branches and deleted the 51 shared-history remote branches; the 3 remaining separate-root branches were preserved as tags archive/feature-split-router (52ae434e), archive/feature-track-pcb-routing (6ee752ed), and archive/wip-items-1-2 (e10c8842) and deleted from origin."
+  },
+  {
+   "id": "H4",
+   "lane": "H",
+   "title": "Finish the DSN limit tests and name the padstack in drill errors",
+   "item": "issue 139",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #149 (0eb2fa10): exact 2,147,483,647 nm limit and ceil_to_cell saturation tests, plus offending padstack name and line in via drill errors (issue #139 parts 2–3)."
+  },
+  {
+   "id": "H5",
+   "lane": "H",
+   "title": "Bound clearance memory for large, valid rules",
+   "item": "issue 139",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #152 (182ad80f): bounded O(min(r, ny)) DiskSpans and stamp tables (432 MB to 159 KB on 1,000x1,000), byte-identical on all 29 boards (issue #139 part 1)."
+  },
+  {
+   "id": "M1",
+   "lane": "M",
+   "title": "Explain the Windows large-page refusal",
+   "item": "none",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #165 (14dee0d3): structured large-page allocation diagnostic with first_refusal and OS memory snapshots; traced Windows error 1450 to 2 MiB physical-frame fragmentation under high commit bursts."
+  },
+  {
+   "id": "M2",
+   "lane": "M",
+   "title": "Adopt one PC timing protocol",
+   "item": "none",
+   "needs": [],
+   "after": [
+    "M1"
+   ],
+   "status": "done",
+   "text": "Merged in #174 (a8a4548a): unified PC timing protocol adopted in AGENTS.md and docs/BENCHMARKS.md; validated on exclusive-slot video at 0.366% spread across 5 ordinary-page runs (<= 5% exit bar)."
+  },
+  {
+   "id": "M3",
+   "lane": "M",
+   "title": "Decide main-thread pinning",
+   "item": "none",
+   "needs": [
+    "M2"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #185 (db388ae7) and closed in #196 (2b50986d): 78-run balanced CCD1 pinning sweep won 14/15 rounds per core across interf_u, coldfire and video (+5.3% to +15.3%), deployed opt-in tools/ab_bench.py --pin-main-cpu <N> (normal OS scheduling remains default), and passed separate-day 2026-12-15 Ticket Step 10 verification on interf_u (+16.82%, 3/3) and coldfire (+16.05%, 3/3, 0.87% spread) with ci_regression.py and determinism.py 8/8 PASS."
+  },
+  {
+   "id": "M4",
+   "lane": "M",
+   "title": "Finish item 32's two build comparisons",
+   "item": "32",
+   "needs": [
+    "M2"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Closed by Lee on 2026-12-15 (item 32 done): mimalloc, LTO, PGO, and MSVC vs Clang baseline results from #69 stand (not kept as defaults); remaining clang-cl ISA and #42 norm() 29-board repeat sweeps waived."
+  },
+  {
+   "id": "M5",
+   "lane": "M",
+   "title": "Profile the router as it is now",
+   "item": "40",
+   "needs": [],
+   "after": [
+    "M2"
+   ],
+   "status": "done",
+   "text": "Merged in #175 (26086991): interleaved quiet-PC profile of d65d7b4 vs 95482ad and main on 4 boards; proved #112 exact-copper rim and diagonal checks were 41.17% of active CPU (~93% of ns/exp slowdown), RadixHeap 9.69%, route_connection tree scans 1.63%, and translated Step S11 tail cuts into PC seconds."
+  },
+  {
+   "id": "S1",
+   "lane": "S",
+   "title": "Cut the cost of the exact-copper rim check",
+   "item": "40",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #181 (47c3bcb8): board-wide 8x8 exact-copper spatial index, L1 bitmaps, exact-integer squared-distance bounds and scalar min/max in geometry.cpp; qualified KEEP in S4 (#182) at 1.525x (-34.42%) across all 29 boards with 29/29 SHA-256 identity and 0 slowdowns."
+  },
+  {
+   "id": "S2",
+   "lane": "S",
+   "title": "Cut repeated tree scans in route_connection",
+   "item": "none",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Reopened and merged in #179 (e11bff3e) per Lee's 2026-12-16 approval: cut tree visits by 89.7%, dist_to_pad by 92.4%, FastDiv by 94.6%, and reallocations by 99.95% with 29/29 SHA-256 byte-identical output."
+  },
+  {
+   "id": "S3",
+   "lane": "S",
+   "title": "Cut radix-heap refill work",
+   "item": "none",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #180 (e9972f19): base-16 monotone RadixHeap with inline per-bucket minimum tracking (-100% min-scan, -42.3% multi refills, -44.4% keys moved); qualified KEEP in S4 (#182) at 1.038x (-3.62%) across all 29 boards with 29/29 SHA-256 identity and 0 slowdowns."
+  },
+  {
+   "id": "S4",
+   "lane": "S",
+   "title": "Qualify each exact candidate on all 29 boards",
+   "item": "none",
+   "needs": [
+    "M2"
+   ],
+   "after": [
+    "S1",
+    "S2",
+    "S3",
+    "M4"
+   ],
+   "status": "done",
+   "text": "Merged in #182 (de30bff3): 424 exclusive-slot timed runs across all 29 boards under the M2 protocol with 29/29 SHA-256 + expansion identity and 0 new KiCad 10.0.8 DRC — KEEP S1 (#181, 1.525x), KEEP S3 (#180, 1.038x), REJECT S2 (#179, +3.89% video slowdown)."
+  },
+  {
+   "id": "S5",
+   "lane": "S",
+   "title": "Record --wide-batch on all 29 boards on current main",
+   "item": "64",
+   "needs": [
+    "M2"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #184 (3ee6f87c): pc/0019 (2,780/2,835, 1,285 vias, 0 new DRC) and krt-boards/0012 (3,786/4,688, 1,525 vias, 6 new copper_edge_clearance DRC on watchy); 29/29 1t==8t==32t SHA-256 PASS; interleaved M2 A/B video 2.73x (139.05 s vs 379.85 s, capped at 4 workers by 2 GiB scratch), coldfire 1.31x, interf_u 1.19x; flagged watchy 6-DRC blocker and 10 boards below default routed floor for S7."
+  },
+  {
+   "id": "S6",
+   "lane": "S",
+   "title": "Run rip-up repair's attempts in parallel",
+   "item": "64",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #146 (b63bff81): parallel rip-up repair under --wide-batch with per-worker sparse RepairOverlay, deterministic fixed-order commit across 1t/4t/8t, and byte-identical default routing; 29-board --wide-batch timing follows in S5/S10."
+  },
+  {
+   "id": "S7",
+   "lane": "S",
+   "title": "Hold every routed floor under --wide-batch",
+   "item": "64",
+   "needs": [
+    "S5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #191 (f296b042): fixed board cutout edge-clearance enforcement in src/obstacles.cpp (0 new KiCad 10.0.8 DRC across all 29/29 boards under --wide-batch, down from 6 on watchy, and 0 on watchy under --escape-planner, down from 7; default routing bit-identical on BASELINES and test_golden). Raised --wide-batch default --max-iterations 14->20 with best-conflict-pass restoration in src/router_negotiate.cpp and chunked penalised second-chance waves with interference-filtered retries in src/router_endgame.cpp: recovered +33 connections vs S5 (6,599/7,523 vs 6,566; demos 2,792/2,835 +12 with 7/8 at or above default: StickHub 224 recovered, interf_u 198 +1, coldfire 533 +2, video 1,420 +10; KRT 3,807/4,688 +21: glasgow_revC +10, ulx3s +8, fb_t2q_pairs2 +6; -105 vias vs default), 1t==8t==16t SHA-256 PASS, and signed 9-board remaining trade list recorded in bench/sweeps/2026-12-14_s7-wide-batch-drc-floors/README.md for S8."
+  },
+  {
+   "id": "S8",
+   "lane": "S",
+   "title": "Decide the wide-batch default",
+   "item": "64",
+   "needs": [
+    "S5",
+    "S6",
+    "S7"
+   ],
+   "after": [
+    "MC2"
+   ],
+   "status": "done",
+   "text": "Merged in #254 (70dd1357, item 64 done 2026-12-16): promoted --wide-batch to default, added --no-wide-batch, updated BASELINES/FULL_BASELINES/golden hashes, and recorded pc/0023 (2,783/2,835 in 104.30 s, 2.46x vs pc/0022) and krt-boards/0016 (3,892/4,688 in 221.32 s, 2.55x vs krt-boards/0015) with 0/29 new KiCad 10.0.9 DRC."
+  },
+  {
+   "id": "S9",
+   "lane": "S",
+   "title": "Judge item 12 at eight threads",
+   "item": "12",
+   "needs": [
+    "S5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #187 (7d131e35), refined by S7 (#191) and MC3 (#193/#196): exclusive-PC pinned scaling on video measured 3.43x negotiation capped at 2 GiB (4w), 5.01x uncapped at 8w (83.66->16.69 s, MET) and 5.86x at 16w with -36.57% expansions (MET); S7 cut video routed deficit from -19 to -9 (1,420/1,458, -26.53% exp) and hybrid MC3 unlocked 16w inside default 2 GiB. Item 12 closed 2026-12-15 with figures; remaining -9 trade handed to Lee in S8."
+  },
+  {
+   "id": "S10",
+   "lane": "S",
+   "title": "Judge item 13 with batched late phases",
+   "item": "13",
+   "needs": [
+    "S5",
+    "S6"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #187 (7d131e35) and re-scored after MC2 (#190) in #194 (842c6d68): full late phases 8t vs 1t rose from 1.29x coldfire / 1.69x video pre-MC2 to 2.54x coldfire (11.61->4.57 s) and 2.11x video (84.11->39.87 s) post-MC2 — closed short of 3.0x due to serial endgame (14.52 s on video) and narrow late tails. Item 13 closed short 2026-12-15; solo single-net A* scaling moves to MC5 (item 77)."
+  },
+  {
+   "id": "S11",
+   "lane": "S",
+   "title": "Price the negotiation tail",
+   "item": "39, 40",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #171 (5785ea15): tools/tail_pricing.py marginal-yield curves and Decision 32 stop-rule menu on video and coldfire; M5 (#175) translated M=40M (0 lost) to 384.1 s (-28.0%) and M=20M (-2 lost) to 324.0 s (-39.3%) for Lee to pick in S12."
+  },
+  {
+   "id": "S12",
+   "lane": "S",
+   "title": "Apply the stop rule Lee picks",
+   "item": "40",
+   "needs": [
+    "S11"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #252 (8d88aa04, 2026-12-16): applied M = 40M sequential negotiation marginal-yield stop rule (yield_w4_m40M_p10) with KiCad 10.0.9 alignment and recorded pc/0022 (2,792/2,835, 879.0M exp, 256.27 s) and krt-boards/0015 (3,935/4,688, 2,402.5M exp, 564.26 s) at 0/29 new DRC."
+  },
+  {
+   "id": "S13",
+   "lane": "S",
+   "title": "Re-measure --global-route on current main",
+   "item": "11",
+   "needs": [],
+   "after": [
+    "S12"
+   ],
+   "status": "done",
+   "text": "Merged in #204 (c76daf1b, item 11 done 2026-12-15): 48-run exclusive M2/M3 A/B on all 8 demos (video 1.621x faster at -6 routed, pic_programmer 1.190x, coldfire 0.505x slower / -7 routed, interf_u 0.439x slower / +1 routed due to repair blow-up, 0 new DRC, 1t==32t deterministic). Lee closed default promotion NO-GO and kept --global-route opt-in as-is."
+  },
+  {
+   "id": "S14",
+   "lane": "S",
+   "title": "Time two levels across the tiled inputs",
+   "item": "31",
+   "needs": [
+    "S13",
+    "M2"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Completed in PR #205 (2026-12-15, item 31): 21 timed runs on 1x–16x synthetic tiled video (1,458–23,328 connections) with 0 new KiCad 10.0.8 DRC on 17/17 boards and verified multilevel sources in docs/LITERATURE.md. Coarse stage stays <= 1.371% (9.40 s / 685.48 s, 2.36M coarse nodes, 99.64% hit rate at 16x), peak RAM <= 11.21 GiB, video-2x wb_global 1.492x faster (-45 routed), max_cells=60M coarsens fine grid at 4x–16x; 16x census exposed 60.8%–70.6% serial endgame+second_chance and 2 GiB cap throttling 16->7 workers at 701 MiB slabs."
+  },
+  {
+   "id": "S15",
+   "lane": "S",
+   "title": "Make the multilevel go or no-go call",
+   "item": "31",
+   "needs": [
+    "S14"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Closed NO-GO in PR #205 (2026-12-15, item 31 done): third coarse level closed NO-GO with N left unset because two levels scale cleanly through 16x (<= 1.371% coarse time, <= 11.21 GiB RAM) and max_cells=60M is a fine-grid representation cap rather than a coarse-graph limit; unblocks MC9 and GPU1."
+  },
+  {
+   "id": "MC1",
+   "lane": "MC",
+   "title": "Unblock --wide-batch worker cap and thread/memory scaling",
+   "item": "73",
+   "needs": [
+    "S5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #187 (7d131e35, item 73 done 2026-12-14): 35-run pinned M2 scaling on video and coldfire passed the >= 25% kill bar on video (8w -31.6% / 5.01x neg / 3.31x total and 16w -41.5% / 5.86x neg / 3.50x total PASS; coldfire -12.6% MISS; 32w regressed at 18.0 GiB commit; 1t==4t==8t==16t==32t bit-identical) and exposed 39%–41% serial layer-change reroute for MC2 and MC3."
+  },
+  {
+   "id": "MC2",
+   "lane": "MC",
+   "title": "Parallelize layer-change reroute via RepairOverlay and DROP-LNS / checkerboard",
+   "item": "74",
+   "needs": [
+    "C6",
+    "S6",
+    "MC1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #190 (59d8b892) and qualified in #194 (842c6d68, item 74 done 2026-12-15): 100% parallel layer-change reroute under --wide-batch via sparse RepairOverlay and canonical net-order commit; exclusive M2 8t vs 1t hit 2.56x on both video (26.90->10.53 s) and coldfire (7.71->3.01 s), PASS >= 2.5x kill bar, 1t==4t==8t==16t bit-identical, 0 new DRC."
+  },
+  {
+   "id": "MC3",
+   "lane": "MC",
+   "title": "Replace flat worker scratch with 2-level 32x32 tile-paged A* scratch",
+   "item": "75",
+   "needs": [
+    "MC1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #193 (fe54818a) and qualified KEEP in #196 (2b50986d, item 75 done 2026-12-15): hybrid 32x32 tile-paged per-worker A* scratch with zero-overhead flat dispatch and recycle_warm(); <= 3% 1t overhead PASS on all 4 boards, video default 2 GiB 4w->16w 1.41x / -29.01% (93.01->66.03 s), 2.62x less RAM vs 24 GiB flat (11,752->4,492 MiB Peak PF), 100% bit-identical, 0 new DRC."
+  },
+  {
+   "id": "MC4",
+   "lane": "MC",
+   "title": "Speculatively parallelize default sequential routing with read-set TLS",
+   "item": "76",
+   "needs": [
+    "S6"
+   ],
+   "after": [
+    "MC3"
+   ],
+   "status": "done",
+   "text": "Closed NO-GO in #189 (22f3de25, item 76 done 2026-12-14): offline 3d_8x8 Read-Set TLS replay screen failed >= 60% survival / >= 1.80x speedup on 0/3 targets (video 1.19x / 15.8%, coldfire 1.25x / 27.5%, ulx3s 1.58x / 23.6% at W=8; lockstep < 1.0x on all 5 boards); tools/tls_replay.py (99% coverage) archived for future multi-thousand-net modular boards."
+  },
+  {
+   "id": "MC5",
+   "lane": "MC",
+   "title": "Break single-net A* Amdahl wall with single-CCD deterministic MultiQueue / epoch-KBFS",
+   "item": "77",
+   "needs": [
+    "M3"
+   ],
+   "after": [
+    "MC3"
+   ],
+   "status": "done",
+   "text": "Merged in #200 (76149457) and qualified in #201 (c79bdf73, item 77 done 2026-12-15): Design C single-CCD Q=8 sharded-ownership deterministic parallel A* gated behind opt-in --parallel-astar (default OFF, preserving 100% SHA-256 bit-identity on default and plain --wide-batch and restoring video --wide-batch 1,420/1,458), with par_spin_wait backoff, hardware_concurrency() cap, and safe Windows CCD pinning; 2.57x–3.23x pure A* on coldfire/video solo >= 100K searches, 1.26x–1.46x faster endgame on heavy --wide-batch boards, 1t==4t==8t==32t deterministic, 0 new KiCad 10.0.8 DRC."
+  },
+  {
+   "id": "MC6",
+   "lane": "MC",
+   "title": "Vectorize exact-clearance with Zen 5 AVX-512 SoA and add deterministic --portfolio N",
+   "item": "78",
+   "needs": [
+    "S1"
+   ],
+   "after": [
+    "MC2",
+    "MC3"
+   ],
+   "status": "done",
+   "text": "Merged in #195 (924e203b), #199 (d22b3b3d), and qualified in #201 (c79bdf73, item 78 done 2026-12-15): MC6(b) opt-in deterministic --portfolio N closed +40 additional KiCad-clean connections across 11 boards (StickHub 226/226, coldfire 534/534, interf_u 199/200, video 1,439/1,458 -37 vias, +23 KRT, 0 new DRC, 1t==8t==16t identical, 4.0x over kill bar); MC6(a) Zen 5 AVX-512 / AVX2 SoA exact-copper clearance (src/exact_copper_simd*) with runtime CPUID + OS XGETBV dispatch passed 29/29 default + 2/2 --wide-batch SHA-256 bit-identity and 2.75x–6.35x kernel micro-screen, merged under Lee's relaxed memory/architecture keep criterion."
+  },
+  {
+   "id": "MC7",
+   "lane": "MC",
+   "title": "Parallel, AVX-512, and cached backward-heuristic rekey",
+   "item": "79",
+   "needs": [
+    "MC5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #211 (c88f3d31) and qualified on Lee's PC in #258 (713f881e, item 79 closed short of kill bar 2026-12-16): 2/2 .ses SHA-256 bit-identical, coldfire +8.57% not resolved, video -5.11% not resolved (endgame+second_chance -8.48% vs >= 20% bar); retained as harmless opt-in infrastructure behind --parallel-astar."
+  },
+  {
+   "id": "MC8",
+   "lane": "MC",
+   "title": "Two-CCD spatial job ownership (ForkGraph) and AVX-512 neighbor generation",
+   "item": "80",
+   "needs": [
+    "MC3"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #213 (4b9bb85c) and qualified across all 8 demos on Lee's PC in #258 (713f881e, item 80 closed short of >= 8% kill bar 2026-12-16): 8/8 .ses SHA-256 & exp bit-identical, 0/8 resolved faster (video -2.72%, coldfire -6.59%, 8-demo median sum -3.72%)."
+  },
+  {
+   "id": "MC9",
+   "lane": "MC",
+   "title": "Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals",
+   "item": "81",
+   "needs": [
+    "S14"
+   ],
+   "after": [
+    "MC8"
+   ],
+   "status": "in progress",
+   "text": "In progress (item 81): fixed-tree RND spatial decomposition & portals (#228, 13e3c5ff), paged-scratch worker-count cap & hysteresis churn fix (#232, 59f4e238), and RND portal wiring into global router + deterministic parallel endgame waves (#245, 9f347dd3) are merged. On 17 December, #262 preserved all 29 default sessions but each opt-in setting lost connections on three boards and on synthetic video-4x. That fails the quality requirement. No timing claim."
+  },
+  {
+   "id": "MC10",
+   "lane": "MC",
+   "title": "uProf IBS miss profile, conditional AMAC vs SMT, and CP-SAT conflict repair",
+   "item": "82",
+   "needs": [
+    "MC8"
+   ],
+   "after": [
+    "S14"
+   ],
+   "status": "in progress",
+   "text": "Item 82 remains in progress. PR #271 adds --conflict-repair. The option uses the solver from #229 and checks clearance and connectivity before each commit. The 29 boards gained two connections with zero new KiCad 10.0.9 DRC violations. One and eight threads gave identical sessions. Track A needs exclusive AMD uProf IBS measurements before the AMAC decision."
+  },
+  {
+   "id": "GPU1",
+   "lane": "GPU",
+   "title": "CPU-authoritative bulk GPU conflict-graph corridor/track MIS and candidate scoring",
+   "item": "83",
+   "needs": [
+    "S14",
+    "M2"
+   ],
+   "after": [
+    "MC9"
+   ],
+   "status": "in progress",
+   "text": "In progress (item 83): Phase 1 S14 batch census & CPU-authoritative MIS engine merged in #230 (48965497). Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after MC9 4x–16x timing. Review of 2026-12-16: negotiation does not call the MIS library yet. Use MC9 timing to decide whether bulk conflict batches dominate."
+  },
+  {
+   "id": "GPU2",
+   "lane": "GPU",
+   "title": "Batched GPU dense BGA escape and multi-layer assignment macros",
+   "item": "84",
+   "needs": [
+    "R6",
+    "W4"
+   ],
+   "after": [],
+   "status": "in progress",
+   "text": "PR #243 added the CPU library. The RX 9070 XT passed the synthetic Phase 2 screen with KiCad 10.0.9. The full routing comparison needs exclusive Step M2 tests. Real boards need W4."
+  },
+  {
+   "id": "C1",
+   "lane": "C",
+   "title": "Refresh the cause ledger for the 43 open demo connections",
+   "item": "38, 41",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #147 (ce3f3a72): refreshed cause ledger for all 43 open demo connections on pc/0015; reverse-only class confirmed empty."
+  },
+  {
+   "id": "C2",
+   "lane": "C",
+   "title": "Close item 40",
+   "item": "40",
+   "needs": [
+    "C1"
+   ],
+   "after": [
+    "S11"
+   ],
+   "status": "done",
+   "text": "Merged in #161 (30798399): closed plan item 40 with post-pull-tight --explain-unrouted and 8-demo self_check (including video) with 0 failures."
+  },
+  {
+   "id": "C3",
+   "lane": "C",
+   "title": "Close or re-scope item 39",
+   "item": "39",
+   "needs": [
+    "C1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #164 (652045bc, plan item 39): clean-component retention and bounded exact-hard starved clear-path recovery with pc/0017 (2,798/2,835, +6 demos, +0.229% exp) and krt-boards/0010 (3,850/4,688, +17 KRT vs krt-boards/0009, +23 total across 29 boards), 0 new DRC on all 29 boards."
+  },
+  {
+   "id": "C4",
+   "lane": "C",
+   "title": "Choose the next move on regional repair",
+   "item": "14",
+   "needs": [
+    "C1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Settled by Lee on 2026-12-15: approved funding a third bounded regional-repair candidate (moving to C5 and bounded deterministic CP-SAT / UNSAT-core repair in MC10). Target bars remain interf_u 200/200 and StickHub 226/226 with 0 new DRC."
+  },
+  {
+   "id": "C5",
+   "lane": "C",
+   "title": "Repair an open connection inside a witnessed neighbourhood",
+   "item": "53",
+   "needs": [
+    "C4",
+    "E3"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #239 (90aaee99, items 14 and 53 done 2026-12-16): witnessed-neighbourhood legal-approach & bounded multi-tree regional repair with exclusive PC records pc/0026 (2,803/2,835, 1,461 vias, 111.99 s) and krt-boards/0019 (3,932/4,688, 1,711 vias, 251.61 s) at 0/29 new KiCad 10.0.9 DRC."
+  },
+  {
+   "id": "C6",
+   "lane": "C",
+   "title": "Explain the via rise after #112 and finish item 16",
+   "item": "16",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #157 (73110c89, plan item 16): explained #112 +358 via rise, shipped 4-tier via reduction, 4-stage pull-tight and #144 final-copper audit with pc/0018 (2,798/2,835, 1,309 vias -114/-8.01% vs pc/0017, 324.1 s) and krt-boards/0011 (3,849/4,688, 1,575 vias -159/-9.17% vs krt-boards/0010, 506.5 s; -273 vias combined), 0 new DRC on all 29 boards."
+  },
+  {
+   "id": "C7",
+   "lane": "C",
+   "title": "Re-measure the escape planner on both suites",
+   "item": "15, 29",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #186 (c818e5cb, items 15 and 29): pc/0020 (2,799/2,835, coldfire 534/534 PASS, video -2, 1,791 vias +36.82% FAIL, 0 demo DRC) and krt-boards/0013 (orangecrab/ulx3s fixed at 0 DRC, watchy 7 copper_edge_clearance DRC FAIL, haasoscope 1,200 s timeout FAIL); interleaved A/B video 2.60x slower FAIL; Step C8 pad_map.json saved."
+  },
+  {
+   "id": "C8",
+   "lane": "C",
+   "title": "Improve access to fine-pitch pads",
+   "item": "15",
+   "needs": [
+    "C1",
+    "C7"
+   ],
+   "after": [
+    "R4"
+   ],
+   "status": "done",
+   "text": "Merged in #192 (9476c0f0) and timed in #196 (2b50986d): selective 4-sided hollow QFP filter + gap <= w_def_ + dead-end 1-layer via omission gives coldfire 534/534 (354 vias), video 1,435/1,458 (+6 / -320 vias / -57.4% exp vs C7), 8-demo vias +10.92% <= +15%, haasoscope completes (318/544), 0 new DRC across 8 demos + 5 key KRT; #196 measured exclusive video M2 A/B 1.189x (+18.88%), delivering a 3/4 Step C9 scorecard for Lee."
+  },
+  {
+   "id": "C9",
+   "lane": "C",
+   "title": "Decide the planner default",
+   "item": "15",
+   "needs": [
+    "C7",
+    "C8"
+   ],
+   "after": [
+    "C6"
+   ],
+   "status": "done",
+   "text": "Merged in #255 (664f6df4, item 15 done 2026-12-16): promoted --escape-planner to default with KiCad 10.0.9 1 nm RoundRect QFP fix (eb6850dd), recording pc/0024 (2,803/2,835, 5/8 demos complete incl. coldfire 534/534, video 1,432/1,458, 1,461 vias, 117.07 s) and krt-boards/0017 (3,892/4,688, 226.46 s) at 0/29 new KiCad 10.0.9 DRC."
+  },
+  {
+   "id": "C10",
+   "lane": "C",
+   "title": "Account for every remaining demo gap",
+   "item": "41",
+   "needs": [
+    "C2",
+    "C3",
+    "C4",
+    "C9"
+   ],
+   "after": [
+    "C5"
+   ],
+   "status": "open",
+   "text": "PR #274 connects two fine-pitch pads on video. Compare the 30 open connections in pc/0027 with the ledger. For each connection, give a fix with a test or physical evidence for a limit under decision 33."
+  },
+  {
+   "id": "C11",
+   "lane": "C",
+   "title": "Raise the proven floors and re-run the full gate",
+   "item": "41",
+   "needs": [
+    "C10"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 30. Set BASELINES and FULL_BASELINES from the new PC record: the targets are 200/200, 226/226, 160/160, 534/534 and 1458/1458, or the alternates Lee accepts. Exit: a green full gate on the result, and item 41 done."
+  },
+  {
+   "id": "C12",
+   "lane": "C",
+   "title": "Soft high-via-cost renegotiation (2.5x/1.6x), unroutable pruning, and bad-pass rollback",
+   "item": "87",
+   "needs": [
+    "S8"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #226 (405da094) and qualified across all 29 boards x 4 configs = 116 KiCad 10.0.9 round-trips in #258 (713f881e, item 87 done 2026-12-16): 0/116 new DRC, 6/6 1t==32t PASS — --via-renegotiate DROP (0/41 commits, +3.08% exp), --pass-rollback PROMOTE CANDIDATE (+7 on haasoscope_pro_max_test, 0/29 regressions, +0.14% exp), --prune-unroutable KEEP as opt-in (+12 net, orangecrab -8, +8.01% exp), combined DO NOT BUNDLE."
+  },
+  {
+   "id": "K1",
+   "lane": "K",
+   "title": "Classify the 1,045 open connections on the KRT boards",
+   "item": "proposed",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #154 (e03d5fbd): extended tools/gap_report.py to classify all 1,045 open KRT connections on krt-boards/0008 (666 boxed-in, 202 no-terminal, 80 fine-pitch, 68 congestion, 29 no-blocker, 0 indeterminate)."
+  },
+  {
+   "id": "K2",
+   "lane": "K",
+   "title": "Fix the leading KRT causes, one pull request per cause",
+   "item": "proposed",
+   "needs": [
+    "K1"
+   ],
+   "after": [],
+   "status": "in progress",
+   "text": "In progress: Cause #1 (boxed-in SMD/BGA pad access) merged in #168 (33ab055b, +190 KRT); Cause #2 (no-terminal off-grid access + wide-class neck-down) merged in #198 (ab7b391f, +102 KRT, tigard 290/290); Cause #3 (fine-pitch pad access) merged in #235 (bea368c7, +40 KRT to 3,932/4,688, pc/0025 & krt-boards/0018, 0/29 new KiCad 10.0.9 DRC). Remaining (review of 2026-12-16): 756 open on krt-boards/0019: haasoscope_pro_max_test 210, orangecrab_ext_pll 188, ulx3s 138, glasgow_revC 69, rp2350_fpga_eensy_prePlane 46, the four fb_t2q boards 90, watchy 14, esp_prog 1. PR #263 supplies the updated ledger. Item 127 checks it against main and tests pad access with exact geometry before choosing the next cause."
+  },
+  {
+   "id": "K3",
+   "lane": "K",
+   "title": "Turn KRT parity into costed plan items",
+   "item": "decision K4",
+   "needs": [
+    "K1"
+   ],
+   "after": [
+    "S8",
+    "C11"
+   ],
+   "status": "done",
+   "text": "Merged in #169 (60767182): turned docs/KRT_PARITY.md into costed plan items 65–72 (Phase N) grounded in K1 and cross-checked TopoR 15 gaps in decision 41."
+  },
+  {
+   "id": "E1",
+   "lane": "E",
+   "title": "Score whole nets and independent pad connections",
+   "item": "50",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #151 (a1451a8a, plan item 50): tools/connectivity_score.py with fixed physical pad identities, separate net/pad denominators, and 29/29 exact KiCad reconciliation."
+  },
+  {
+   "id": "E2",
+   "lane": "E",
+   "title": "Resume interrupted paired benchmark runs",
+   "item": "51",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #153 (a2eb4604, plan item 51): tools/paired_bench.py atomic checkpoint/resume keyed on board, rules, DSN, binary, options, workers and KiCad build."
+  },
+  {
+   "id": "E3",
+   "lane": "E",
+   "title": "Explain changed connectivity at the affected pads",
+   "item": "52",
+   "needs": [
+    "E1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #159 (fa83d77b, plan item 52): tools/connectivity_diff.py reporting split and joined native pad groups by net, layer and location with 3-way trace evidence."
+  },
+  {
+   "id": "E4",
+   "lane": "E",
+   "title": "Test on a held-out native KiCad corpus",
+   "item": "54",
+   "needs": [
+    "E1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #160 (93732259, plan item 54): tools/heldout_corpus.py and 17-board stratified held-out native KiCad corpus under bench/corpus/heldout/ with 0 new DRC."
+  },
+  {
+   "id": "E5",
+   "lane": "E",
+   "title": "Complete the TraceMaker comparison on the demos",
+   "item": "none",
+   "needs": [],
+   "after": [
+    "E2"
+   ],
+   "status": "done",
+   "text": "Merged in #167 (9891e0b8): diagnosed hosted OOM on video across 6 runs and split TraceMaker demos job in .github/workflows/benchmark.yml into 3 parallel shards with cgroup memory guard."
+  },
+  {
+   "id": "R1",
+   "lane": "R",
+   "title": "Replay: choose among earlier paths with a conflict graph",
+   "item": "proposed",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #177 (4b613ad7): tools/conflict_graph_replay.py verified 100% clearance parity across 13 checkpoints on video and StickHub; NO-GO (0/21 video and 0/13 StickHub clusters resolved due to single coupled conflict web and frozen-board drift)."
+  },
+  {
+   "id": "R2",
+   "lane": "R",
+   "title": "Replay: long legal segments and free rectangles in hard windows",
+   "item": "proposed",
+   "needs": [
+    "M5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #176 (1e349e14): tools/gridless_window_replay.py across 9 real video and coldfire windows (27/27 verified paths); Line Exploration and Expansion Rectangles do not beat Grid A* when full work is charged, and per-decision batches (7–11, wave median 20–104) confirm R7 GPU filter remains NO-GO."
+  },
+  {
+   "id": "R3",
+   "lane": "R",
+   "title": "Run four cheap screens",
+   "item": "proposed",
+   "needs": [
+    "M5"
+   ],
+   "after": [
+    "C4"
+   ],
+   "status": "done",
+   "text": "Merged in #178 (14817dfb): tools/cheap_screens.py across 16 saved boards (2.65B exp) — Screen 3 contested-exit trunk check (13.30% demos) earns a prototype; Screen 4 conflict-linked repair holds (conditional C4); Screen 2 pin-bank flow cut holds (0 FP); Screen 1 channel copy is no-go."
+  },
+  {
+   "id": "R4",
+   "lane": "R",
+   "title": "Solve the legal pad-contact interval between samples",
+   "item": "proposed",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #166 (7914bbbd): exact geometric pad-contact interval solver fallback in plan_graphic_access() with permanent Catch2 regression fixtures and 0 new DRC."
+  },
+  {
+   "id": "R5",
+   "lane": "R",
+   "title": "Pin the via hole-spacing boundary in the verifier",
+   "item": "proposed",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #155 (6ff701da): pinned the 699/700/701 um same-net via hole-spacing boundary in tests/test_router.cpp for routed-routed and routed-fixed vias."
+  },
+  {
+   "id": "R6",
+   "lane": "R",
+   "title": "Test directional escape lanes and ordered bus fan-outs",
+   "item": "55",
+   "needs": [
+    "C9",
+    "E4"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #223 (5a6b2f42, item 55 done 2026-12-16): opt-in directional escape lanes and ordered bus fan-outs (--escape-lanes) with BGA/connector/backplane tests and unchanged default routing."
+  },
+  {
+   "id": "R7",
+   "lane": "R",
+   "title": "Go or no-go on a GPU filter for gridless candidates",
+   "item": "19 (closed)",
+   "needs": [
+    "R2",
+    "M2"
+   ],
+   "after": [],
+   "status": "conditional",
+   "text": "Item 19 closed as a no-go (#118, #133), and R2 (#176) confirmed per-decision batches of 7–11 (wave median 20–104) — no-go stands unless lockstep multi-net batches >= 2,048 arise on large multi-thousand-net boards."
+  },
+  {
+   "id": "P1",
+   "lane": "P",
+   "title": "Prove the plugin edit loop in KiCad's window",
+   "item": "7",
+   "needs": [],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Old step 05; the rehearsal on a public board merged in #94. On one of Lee's boards in the visible KiCad 10 editor: move a part, choose Re-route selected parts, time it to a reviewable board, undo once. Exit: under 10 seconds and one undo, recorded with the board and the edit; item 7 done."
+  },
+  {
+   "id": "P2",
+   "lane": "P",
+   "title": "Preview a route in KiCad before applying it",
+   "item": "63",
+   "needs": [
+    "E3"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #162 (e12416c5, plan item 63): kicad_plugin/hyperroute_ipc/route_preview.py copy-based KiCad preview with zone refill, DRC and pad-group diff, Apply stale-board guard and single undo."
+  },
+  {
+   "id": "P3",
+   "lane": "P",
+   "title": "Answer why a selected pad is open",
+   "item": "62",
+   "needs": [
+    "E1",
+    "E3",
+    "P2",
+    "D1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #172 (508446d4, plan item 62): kicad_plugin/hyperroute_ipc/pad_explain.py selected-pad explanations, path-free shareable findings, stale-revision detection and tools/board_fact_verify.py."
+  },
+  {
+   "id": "P4",
+   "lane": "P",
+   "title": "Remove SWIG from the harness path",
+   "item": "18",
+   "needs": [
+    "P1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #212 (8a723a95, item 18 done 2026-12-16): SWIG-free pure-Python + kicad-cli harness backend (tools/kicad_noswig.py) with round-trip parity tests; remaining compare_routes/connectivity_score migration tracked in item 89."
+  },
+  {
+   "id": "P5",
+   "lane": "P",
+   "title": "Live browser routing viewer (--live)",
+   "item": "85",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #207 (6014c36e, item 85 done 2026-12-16): embedded zero-dependency 127.0.0.1 HTTP/SSE canvas viewer (--live[=PORT]) with live traces/airlines, pass charts, layer toggles, net highlight, interactive Stop-keep-best, loopback tests, and bit-identical .ses output."
+  },
+  {
+   "id": "P6",
+   "lane": "P",
+   "title": "Best-so-far checkpoints, graceful Ctrl+C, watchdog, and --initial-session resume",
+   "item": "86",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #209 (06a74542, item 86 done 2026-12-16): atomic best-so-far checkpoints, signal-safe SIGINT/SIGTERM flush, 30 s active stage/net watchdog, and --initial-session resume with unit + KiCad round-trip tests and byte-identical defaults."
+  },
+  {
+   "id": "W1",
+   "lane": "W",
+   "title": "Settle the current contract's open choices",
+   "item": "17",
+   "needs": [],
+   "after": [],
+   "status": "done",
+   "text": "Settled by Lee on 2026-12-15 in docs/POWER_CURRENT.md: opt-in --auto-planes + --plane NET:LAYER; whole-board + multi-net split inner planes + local pours; geometric/rail selection paired with IPC-2152 (10 C rise, native KiCadStackup thickness_um with flagged 1 oz / 0.5 oz fallback); native (zone ...) thermal reliefs / solid-connect, off-layer stubs + power vias (--plane-share R), and automated KiCad 10.0.8 refill + DRC. Unblocks W2, W3, and Wave 1 priority step W6."
+  },
+  {
+   "id": "W2",
+   "lane": "W",
+   "title": "Estimate track width from current before routing",
+   "item": "17",
+   "needs": [
+    "W1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #208 (a7a70aef, 2026-12-16): IPC-2152 per-layer copper-weight ampacity estimator and calibration in src/current_sizing.cpp with explicit assumptions and hard width-floor preservation."
+  },
+  {
+   "id": "W3",
+   "lane": "W",
+   "title": "Choose copper from design current",
+   "item": "17",
+   "needs": [
+    "W1",
+    "W2"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged across #210 (c1a0c8af), #225 (ab1284d6), and #240 (c72a115f, 2026-12-16): IPC-2152 copper-weight sizing, multi-via taps, automatic power/split planes, --obstacle-zones, post-refill thermal auditor, and production hardening with unchanged defaults when no current is supplied."
+  },
+  {
+   "id": "W4",
+   "lane": "W",
+   "title": "Admit Lee's board corpus",
+   "item": "5",
+   "needs": [],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Old step 31. One private board has a trial record (#115). Lee supplies the rest, their rules, permission, and currents known from elsewhere. Exit: provenance and hashes recorded, each board round-tripped with zero new DRC, every gap mapped to an item."
+  },
+  {
+   "id": "W5",
+   "lane": "W",
+   "title": "Verify power copper after refill on Lee's boards",
+   "item": "17",
+   "needs": [
+    "W3",
+    "W4"
+   ],
+   "after": [],
+   "status": "open",
+   "text": "Old step 33. Refill in KiCad and check isolated pads, the narrowest routed copper, vias and pour bottlenecks against the given currents. Exit: zero new DRC, no connection narrower than its current needs, and item 17 done."
+  },
+  {
+   "id": "W6",
+   "lane": "W",
+   "title": "Automatic native power planes and split planes (--auto-planes / --plane-share)",
+   "item": "68",
+   "needs": [
+    "W1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged across #210 (c1a0c8af), #222 (bf3faddc), #225 (ab1284d6), and #240 (c72a115f, item 68 done 2026-12-16): opt-in --auto-planes, --plane NET:LAYER, split planes, --plane-share R, native KiCad 10 zone I/O, pico-ice & ESP32-C3-DevKit-Lipo validation, stitching/return vias, --obstacle-zones, and P0-1..P2-7 production hardening."
+  },
+  {
+   "id": "D1",
+   "lane": "D",
+   "title": "Carry pair and stackup intent through native KiCad I/O",
+   "item": "56",
+   "needs": [],
+   "after": [
+    "K3"
+   ],
+   "status": "done",
+   "text": "Merged in #150 (cca51065, plan item 56): lossless native .kicad_pcb/.kicad_pro/.kicad_dru reader/writer carrying pair intent, stackup, reference layers and rule-floor checks."
+  },
+  {
+   "id": "D2",
+   "lane": "D",
+   "title": "Route coupled differential pairs and paired vias",
+   "item": "57",
+   "needs": [
+    "D1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #158 (3431770a, plan item 57): native coupled differential-pair and paired-via router (Joint and LeadAndFollow) with atomic pair rip-up and 0 new KiCad DRC."
+  },
+  {
+   "id": "D3",
+   "lane": "D",
+   "title": "Report differential delay and signed skew",
+   "item": "58",
+   "needs": [
+    "D2"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #170 (96271a92, plan item 58): read-only differential delay, signed skew, impedance and return-via inspector (--inspect-diff-pair) with estimated vs calibrated separation."
+  },
+  {
+   "id": "D4",
+   "lane": "D",
+   "title": "Validate meander geometries with offline field solutions",
+   "item": "59",
+   "needs": [
+    "D1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #163 (033a9a8c, plan item 59): tools/meander_validation.py offline 4-port S-parameter validator across 30 Copperhead .s4p files + independent stackup with Roache GCI uncertainty."
+  },
+  {
+   "id": "D5",
+   "lane": "D",
+   "title": "Tune skew locally against impedance and area budgets",
+   "item": "60",
+   "needs": [
+    "D3",
+    "D4"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #173 (1342d1ca, plan item 60): deterministic local differential-pair skew tuner grounded in D3/D4 with in-budget guard, locked-span cleanup preservation and 0 new KiCad DRC."
+  },
+  {
+   "id": "V1",
+   "lane": "V",
+   "title": "Qualify the v0.2 release candidate",
+   "item": "20",
+   "needs": [
+    "H1",
+    "H4",
+    "P1"
+   ],
+   "after": [
+    "S8",
+    "C11",
+    "P4"
+   ],
+   "status": "open",
+   "text": "Old step 39. Items 19, 21, 26 and 88 are done. Item 20 still needs the live plugin check (P1, item 7). Build the six archives, install the packaged plugin on a clean Windows with KiCad 10, check the changelog, the bundled README and the version. Exit: a green full gate and a green release dry run at one commit, and the five KRT files with no stated licence reviewed before anything public."
+  },
+  {
+   "id": "V2",
+   "lane": "V",
+   "title": "Hand the verified tag to Lee",
+   "item": "20",
+   "needs": [
+    "V1"
+   ],
+   "after": [],
+   "status": "waiting for Lee",
+   "text": "Old step 40. Give Lee the commit, both run links and the archive evidence. Lee tags v0.2.0. Exit: the tag and its assets recorded, and item 20 done."
+  },
+  {
+   "id": "T1",
+   "lane": "T",
+   "title": "Round-trip placement without moving parts",
+   "item": "42",
+   "needs": [
+    "D1"
+   ],
+   "after": [
+    "V2",
+    "C11",
+    "W5",
+    "S15"
+   ],
+   "status": "done",
+   "text": "Merged in #233 (a246bffe, item 42 done 2026-12-16): placement board I/O, part classification, KiCad group/sheet preservation, and lossless write-back in src/placement_io.cpp with unchanged --place off sessions."
+  },
+  {
+   "id": "T2",
+   "lane": "T",
+   "title": "Fetch and cache part data in the run",
+   "item": "43",
+   "needs": [
+    "T1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #241 (984a41a6, item 43 done 2026-12-16): part data lookup, provenance tracking, and deterministic local cache in src/part_data.cpp with offline tests and zero network calls when placement is off."
+  },
+  {
+   "id": "T3",
+   "lane": "T",
+   "title": "Infer branch currents and part power",
+   "item": "44",
+   "needs": [
+    "T2"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #242 (b6caad66, item 44 done 2026-12-16): circuit-inferred per-connection design current & per-part power model with derivation chains and overrides in src/current_infer.cpp."
+  },
+  {
+   "id": "T4",
+   "lane": "T",
+   "title": "Verify the thermal and DC solver",
+   "item": "45",
+   "needs": [
+    "T1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #234 (21298e68, item 45 done 2026-12-16): coupled steady-state DC IR-drop, multi-layer thermal solver, closed-form verification, and min-cut bottleneck analyzer in src/thermal_dc.cpp with simulated labels."
+  },
+  {
+   "id": "T5",
+   "lane": "T",
+   "title": "Place parts with hard constraints",
+   "item": "46",
+   "needs": [
+    "T1"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #237 (0575ea92) and #251 (cc77bd42, item 46 done 2026-12-16): deterministic analytical global placer, legalizer (incl. PlacerMode::Missing fix), refiner, floorplan schema, and unified CLI wiring."
+  },
+  {
+   "id": "T6",
+   "lane": "T",
+   "title": "Test power and digital region weights",
+   "item": "47",
+   "needs": [
+    "T3",
+    "T5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #236 (23ab36c1, item 47 done 2026-12-16): functional-region & net classification, placement rule synthesis, and deterministic SVG floorplan preview in src/region_infer.cpp."
+  },
+  {
+   "id": "T7",
+   "lane": "T",
+   "title": "Check thermal placement rankings",
+   "item": "48",
+   "needs": [
+    "T3",
+    "T4",
+    "T5"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #244 (8f22ce48, item 48 done 2026-12-16): superposed thermal kernel, full-solver correction, and inductor/capacitor derating benchmark in src/thermal_placement.cpp."
+  },
+  {
+   "id": "T8",
+   "lane": "T",
+   "title": "Score placement alternatives by routing them",
+   "item": "61",
+   "needs": [
+    "T5",
+    "E1",
+    "E4"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #238 (cd9c75dd, item 61 done 2026-12-16): zero-SWIG route-scored placement evaluator in tools/placement_eval.py with LED orientation and reference-free block-vs-flat evaluation."
+  },
+  {
+   "id": "T9",
+   "lane": "T",
+   "title": "Close the place, route and solve loop",
+   "item": "49",
+   "needs": [
+    "W5",
+    "T6",
+    "T7"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #250 (92513140) and #251 (cc77bd42, item 49 done 2026-12-16): closed-loop place-route-solve-verify over real copper in src/place_route_loop.cpp with unified CLI wiring."
+  },
+  {
+   "id": "T10",
+   "lane": "T",
+   "title": "Qualify the integrated workflow",
+   "item": "49",
+   "needs": [
+    "T9"
+   ],
+   "after": [],
+   "status": "done",
+   "text": "Merged in #250 (92513140) and #251 (cc77bd42, item 49 done 2026-12-16): integrated workflow tests, copper-weight width feedback, simulated thermal labeling, and unified CLI qualification."
+  }
+ ]
+}
+</script>
+<script>
+const P=JSON.parse(document.getElementById('plan').textContent),S=P.steps,by=Object.fromEntries(S.map(s=>[s.id,s]));
+const $=id=>document.getElementById(id),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const laneName=Object.fromEntries(P.lanes),laneAt=Object.fromEntries(P.lanes.map((l,i)=>[l[0],i]));
+const hue=l=>'oklch(0.66 0.14 '+Math.round(laneAt[l]*360/P.lanes.length+25)+')';
+const deps=s=>s.needs.concat(s.after);
+const rank={};const rk=id=>rank[id]!=null?rank[id]:(rank[id]=deps(by[id]).reduce((a,d)=>Math.max(a,rk(d)+1),0));S.forEach(s=>rk(s.id));
+const done=new Set(S.filter(s=>s.status==='done').map(s=>s.id));
+const kind=s=>s.status==='done'?'done':s.status==='waiting for Lee'?'lee':s.status==='conditional'?'cond':!s.needs.every(d=>done.has(d))?'wait':s.status==='in progress'?'busy':'ready';
+const label={ready:'Ready',busy:'In progress',lee:'Waiting for Lee',cond:'Conditional',wait:'Waits for its needs',done:'Done'};
+const out={};S.forEach(s=>out[s.id]=[]);S.forEach(s=>deps(s).forEach(d=>out[d].push(s.id)));
+const reach=(id,next)=>{const seen=new Set,q=[id];while(q.length)for(const n of next(q.pop()))if(!seen.has(n)){seen.add(n);q.push(n)}return seen};
+const W=176,H=50,CX=204,RY=60,X0=150,PAD=10;
+const slot={},rows={};
+for(const s of S){const k=s.lane+rank[s.id];slot[s.id]=rows[k]=(rows[k]||0)+1}
+const bandRows=P.lanes.map(l=>Math.max(1,...S.filter(s=>s.lane===l[0]).map(s=>rows[s.lane+rank[s.id]])));
+const bandTop=[];let y=0;bandRows.forEach((r,i)=>{bandTop[i]=y;y+=r*RY+PAD});
+const maxRank=Math.max(...Object.values(rank)),CW=X0+(maxRank+1)*CX+10,CH=y;
+const pos={};for(const s of S){const i=laneAt[s.lane],n=rows[s.lane+rank[s.id]];pos[s.id]=[X0+rank[s.id]*CX,bandTop[i]+PAD/2+(bandRows[i]-n)*RY/2+(slot[s.id]-1)*RY+(RY-H)/2]}
+const canvas=$('canvas');canvas.style.width=CW+'px';canvas.style.height=CH+'px';
+P.lanes.forEach((l,i)=>{const b=el('div','band');b.style.top=bandTop[i]+'px';b.style.height=bandRows[i]*RY+PAD+'px';canvas.append(b)});
+const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('class','edges');svg.setAttribute('width',CW);svg.setAttribute('height',CH);svg.setAttribute('aria-hidden','true');
+
+const edges=[];
+for(const s of S)for(const [d,type] of s.needs.map(d=>[d,'needs']).concat(s.after.map(d=>[d,'after']))){const [x1,y1]=pos[d],[x2,y2]=pos[s.id],a=x1+W,b=y1+H/2,c=x2-2,e=y2+H/2,k=Math.max(34,(c-a)*.45);const p=document.createElementNS(NS,'g'),ln=document.createElementNS(NS,'path'),hd=document.createElementNS(NS,'path');ln.setAttribute('d','M'+a+' '+b+'C'+(a+k)+' '+b+' '+(c-k)+' '+e+' '+(c-6)+' '+e);ln.setAttribute('class','ln');hd.setAttribute('d','M'+c+' '+e+'L'+(c-7)+' '+(e-3.5)+'L'+(c-7)+' '+(e+3.5)+'z');hd.setAttribute('class','hd');p.setAttribute('class','e '+type);p.append(ln,hd);svg.append(p);edges.push([d,s.id,p])}
+canvas.append(svg);
+const labels=el('div','labels');canvas.append(labels);
+P.lanes.forEach((l,i)=>{const b=el('button','label');b.style.top=bandTop[i]+'px';b.style.height=bandRows[i]*RY+PAD+'px';b.style.setProperty('--hue',hue(l[0]));b.append(el('b','',l[0]),el('span','',l[1]));b.title='Show only lane '+l[0];b.onclick=()=>{$('lane').value=$('lane').value===l[0]?'':l[0];paint()};labels.append(b)});
+const nodes={};
+for(const s of S){const b=el('button','node '+kind(s));b.id='n-'+s.id;b.style.left=pos[s.id][0]+'px';b.style.top=pos[s.id][1]+'px';b.style.setProperty('--hue',hue(s.lane));b.append(el('b','',s.id),el('span','',s.title));b.setAttribute('aria-label',s.id+': '+s.title+'. '+label[kind(s)]);b.onclick=()=>choose(sel===s.id?'':s.id);canvas.append(b);nodes[s.id]=b}
+let sel='',mode='all',zoom=1;
+function paint(){const lane=$('lane').value,up=sel?reach(sel,id=>deps(by[id])):new Set,down=sel?reach(sel,id=>out[id]):new Set;
+for(const s of S){const k=kind(s),inMode=mode==='all'||(mode==='ready'&&(k==='ready'||k==='busy'))||(mode==='lee'&&k==='lee')||(mode==='done'&&k==='done'),inLane=!lane||s.lane===lane,rel=!sel||s.id===sel||up.has(s.id)||down.has(s.id);const n=nodes[s.id];n.classList.toggle('sel',s.id===sel);n.classList.toggle('dim',!(rel&&(sel?true:inMode&&inLane)));n.setAttribute('aria-pressed',String(s.id===sel))}
+for(const [a,b,p] of edges){const hot=sel&&((b===sel||up.has(b))&&(a===sel||up.has(a))||(a===sel||down.has(a))&&(b===sel||down.has(b)));p.classList.toggle('hot',!!hot);p.classList.toggle('dim',sel?!hot:nodes[a].classList.contains('dim')||nodes[b].classList.contains('dim'))}
+for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode))}
+function chips(box,name,list){if(!list.length)return;const row=el('div','chips');row.append(el('b','',name));for(const id of list){const b=el('button','',id+' · '+by[id].title);b.onclick=()=>choose(id,true);row.append(b)}box.append(row)}
+function choose(id,jump){sel=id;$('jump').value=id;const box=$('details');box.replaceChildren();
+if(!id){box.append(el('p','meta','Select a step to see what it delivers, what it needs and what it unlocks. Select a lane label to show one lane.'))}
+else{const s=by[id];box.append(el('p','meta',s.id+'  ·  '+laneName[s.lane]+'  ·  '+(/^\d/.test(s.item)?'plan item '+s.item:s.item==='none'?'no plan item':s.item)+'  ·  '+label[kind(s)]),el('h2','',s.title),el('p','',s.text));chips(box,'Needs',s.needs);chips(box,'Better after',s.after);chips(box,'Unlocks',S.filter(t=>t.needs.includes(id)).map(t=>t.id));chips(box,'Then, in order',S.filter(t=>t.after.includes(id)).map(t=>t.id));
+if(jump)nodes[id].scrollIntoView({block:'center',inline:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+history.replaceState(null,'',id?'#'+id:location.pathname+location.search);paint()}
+function setZoom(z){zoom=Math.min(1.4,Math.max(.3,z));canvas.style.zoom=zoom;$('zoom').textContent=Math.round(zoom*100)+'%'}
+for(const s of S){const o=el('option','',s.id+' · '+s.title);o.value=s.id;$('jump').append(o)}
+for(const l of P.lanes){const o=el('option','',l[0]+' · '+l[1]);o.value=l[0];$('lane').append(o)}
+$('jump').onchange=e=>choose(e.target.value,true);$('lane').onchange=paint;
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;sel&&choose('');paint()};
+$('zin').onclick=()=>setZoom(zoom+.1);$('zout').onclick=()=>setZoom(zoom-.1);$('fit').onclick=()=>setZoom(($('surface').clientWidth-4)/CW);
+addEventListener('keydown',e=>{if(e.key==='Escape')choose('')});
+const n=k=>S.filter(s=>kind(s)===k).length;
+$('counts').textContent=S.length+' steps · '+n('done')+' done · '+(n('ready')+n('busy'))+' ready · '+n('lee')+' waiting for Lee · '+edges.length+' links';
+$('reviewed').textContent=P.reviewed;
+choose(by[location.hash.slice(1)]?location.hash.slice(1):'',true);
+</script>
+</body></html>

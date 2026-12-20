@@ -1,0 +1,304 @@
+--- a/src/router_internal.hpp
++++ b/src/router_internal.hpp
+@@ -775,6 +775,8 @@
+ 
+     static constexpr int32_t kUnknown = std::numeric_limits<int32_t>::min();
+ 
++    bool seed_edge(Ctx& cx, int net, int from, int dir, bool inspect, bool& terminal);
++
+     // Exact static clearance of the grid edge n -> n+dir for default-class nets:
+     // kFree, the single net whose copper it may touch, or kBlocked.
+     int32_t edge_blocker(Ctx& cx, int n, int d, bool inspect=false);
+--- a/src/router_search.cpp
++++ b/src/router_search.cpp
+@@ -5,6 +5,7 @@
+ // Part of GridRouter: see router_internal.hpp.
+ #include "router_internal.hpp"
+ #include "forward_changed_tiles.hpp"
++#include "seed_host_handback.hpp"
+ #include <optional>
+ #include <fstream>
+ #include "live_queue_trace.hpp"
+@@ -1098,6 +1099,20 @@
+     return ok;
+ }
+ 
++bool GridRouter::seed_edge(Ctx& cx, int net, int from, int dir, bool inspect, bool& terminal) {
++    const int target = from + kDy[dir] * nx_ + kDx[dir];
++    terminal = (cx.nodes[from].flags | cx.nodes[target].flags) & kFlagTerm;
++    if (terminal) {
++        int layer, x, y;
++        decode(from, layer, x, y);
++        const auto a = center(x, y), b = center(x + kDx[dir], y + kDy[dir]);
++        return inspect ? exact_ok_ro(cx.qs, net, layer, a, b, plans_[net].w)
++                       : exact_ok(cx, net, layer, a, b, plans_[net].w);
++    }
++    const int blocker = edge_blocker(cx, from, dir, inspect);
++    return blocker == kFree || blocker == net;
++}
++
+ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1,
+                                int ry1, std::vector<int>& path) {
+     if (opt_.threads != 1) throw std::logic_error("window mode audit requires one worker");
+@@ -1333,9 +1348,32 @@
+     }
+     const int layer_stride = nx_ * ny_;
+     const long long e_start = cx.expansions;
++    auto position = [&] {
++        return seed_host_handback::Position{
++            {ordinal, cx.search_gen, unsigned(heur_b4_active) | (unsigned(heur_fine_active) << 1),
++             cx.corr_gen, cx.forbid_gen, net, map_epoch_, cx.goal_hash, cx.own_hash, cx.forbid_bars},
++            cx.expansions};
++    };
++    seed_host_handback::Position entry{};
++    auto geometry = [&](const patch_live::Pop& pop, bool inspect, size_t at) {
++        const int from = int(pop.words[0]);
++        for (int dir = 0; dir < 8; ++dir) if (pop.geometry_requests & (1u << dir)) {
++            bool terminal;
++            const bool allowed = seed_edge(cx, net, from, dir, inspect, terminal);
++            if (inspect)
++                std::fprintf(stderr, "hr_checked_edge %u %zu %d %d %d %d\n",
++                             ordinal, at, from, dir, int(terminal), int(allowed));
++            if (!allowed) {
++                if (inspect) return false;
++                throw std::runtime_error("validated seed edge changed under exclusive ownership");
++            }
++        }
++        return true;
++    };
+     while (!open.empty()) {
+         auto trigger_rekey = [&](bool fine_stage) -> bool {
+             installed_bounds.clear();
++            if (handoff) patch_live::discard_speculative_snapshot();
+             if (handoff==1) rekeyed=true;
+             record_offers=false;
+             device.pops.clear(); cursor=0;
+@@ -1625,32 +1663,14 @@
+             std::fprintf(stderr,"hr_span_gather %u %d %zu %zu %u %zu %zu\n",ordinal,part,
+                          input.size()*4,input.capacity()*4,spans.omitted*4,spans.entries.size(),
+                          spans.entries.capacity()*sizeof(patch_live::SharedSpan));
++            entry = position();
+             device=patch_live::run(input,wire,reuse ? &changes : nullptr,reuse ? &spans : nullptr);
+             const auto validation_start=std::chrono::steady_clock::now();
+             const size_t proposed=device.pops.size();
+-            size_t accepted=0;
+-            for (const auto& pop : device.pops) {
+-                const int from=int(pop.words[0]);
+-                int layer, sx, sy;
+-                decode(from, layer, sx, sy);
+-                bool accepted_row=true;
+-                for (int dir=0; dir<8; ++dir) if (pop.geometry_requests & (1u << dir)) {
+-                    const int ex=sx+kDx[dir], ey=sy+kDy[dir];
+-                    const int target=from+step_n[dir];
+-                    const bool terminal=(cx.nodes[from].flags|cx.nodes[target].flags)&kFlagTerm;
+-                    bool allowed;
+-                    if (terminal) {
+-                        allowed=exact_ok_ro(cx.qs,net,layer,center(sx,sy),center(ex,ey),p.w);
+-                    } else {
+-                        const int blocker=edge_blocker(cx,from,dir,true);
+-                        allowed=blocker==kFree || blocker==net;
+-                    }
+-                    std::fprintf(stderr,"hr_checked_edge %u %zu %d %d %d %d\n",ordinal,accepted+1,from,dir,int(terminal),int(allowed));
+-                    if (!allowed) { accepted_row=false; break; }
+-                }
+-                if (!accepted_row) break;
+-                ++accepted;
+-            }
++            size_t inspected = 0;
++            const size_t accepted = seed_host_handback::accepted_prefix(device, [&](const auto& pop) {
++                return geometry(pop, true, ++inspected);
++            });
+             const auto validation_end=std::chrono::steady_clock::now();
+             std::fprintf(stderr,"hr_seed_proposal %u %zu %zu %u %lld\n",ordinal,proposed,accepted,device.stop,
+                 (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(validation_end-validation_start).count());
+@@ -1664,10 +1684,36 @@
+             for (const auto& pop:device.pops)
+                 result.insert(result.end(),pop.words.begin(),pop.words.begin()+7+6*pop.words[2]);
+             write(stem+".device",result);
++            // Stage zero's octile probes are pure. A rekey after the last accepted
++            // pop can still run before trailing stale keys disappear on the host.
++            const long long end_pop = at - 1 + static_cast<long long>(accepted);
++            bool fixed_stage = at == 1 && !part && !prof_corr && !cx.spec_record
++                && seed_host_handback::before_triggers(end_pop, lazy_trigger, active_trigger,
++                                                       stage2_pending, s2_trig);
++#ifdef KR_NATIVE_GPU
++            fixed_stage = false; // preserve price polling in a native build
++#endif
++            if (seed_host_handback::retire_empty(device, accepted, entry, position(), top,
++                    !truncated, fixed_stage,
++                    [&](const auto& pop) { geometry(pop, false, 0); },
++                    [&](uint64_t k, unsigned fresh_vias) {
++                        const int node = detail::heap_node(k);
++                        seed_host_handback::account_empty(k, fresh_vias, trace, mode, cx,
++                            node_x(node), node_y(node), rx0, ry0, rx1, ry1);
++                    },
++                    [&] {
++                        open.clear();
++                        patch_live::discard_speculative_snapshot();
++                    })) {
++                std::fprintf(stderr, "hr_seed_empty %u %zu %d\n", ordinal, accepted, int(cx.met_edge));
++                return false;
++            }
+             device.pops.resize(accepted);
+             cursor=0;
+             std::fprintf(stderr,"hr_patch_batch %u %d %zu %u %zu\n",ordinal,part,device.pops.size(),device.stop,(input.size()+spans.omitted)*4);
+         }
++        if (cursor < device.pops.size())
++            seed_host_handback::check_row(entry, position(), cursor, top, device.pops[cursor]);
+         trace.accepted(top);
+         const unsigned stage = unsigned(heur_b4_active) | (unsigned(heur_fine_active) << 1);
+         ++mode.stages[stage];
+@@ -1696,33 +1742,25 @@
+             const int part=handoff-1;
+             const auto& pop=device.pops[cursor++];
+             const auto& row=pop.words;
+-            if (top!=((uint64_t(row[1])<<32)|row[0]) || part<0)
+-                throw std::runtime_error("live patch prefix disagrees with ordered heap");
+-            for (int dir=0; dir<8; ++dir) if (pop.geometry_requests & (1u<<dir)) {
+-                const int nb=n+step_n[dir];
+-                bool ok;
+-                if ((nrec.flags | cx.nodes[nb].flags) & kFlagTerm) {
+-                    ok=exact_ok(cx,net,l,center(x,y),center(x+kDx[dir],y+kDy[dir]),p.w);
+-                } else {
+-                    const int blocker=edge_blocker(cx,n,dir);
+-                    ok=blocker==kFree || blocker==net;
+-                }
+-                if (!ok) throw std::runtime_error("validated seed edge changed before commit");
+-            }
+-            for (uint32_t j=0;j<pop.probes[0];++j) {
+-                int el,ex,ey;
+-                decode(int(pop.probes[j+1]),el,ex,ey);
+-                (void)h(el,ex,ey);
+-            }
+-            for (uint32_t j=0;j<row[2];++j) {
+-                const auto* data=row.data()+7+6*j;
+-                auto& dest=cx.nodes[data[0]];
+-                std::memcpy(&dest,data+2,sizeof(dest));
+-                open.push((uint64_t(data[1])<<32)|data[0]);
+-            }
+-            via_cache_valid=row[3]!=0; cx.via_checks+=row[4];
+-            auto& site=cx.sites[y*nx_+x];
+-            site.seen=row[5]; std::memcpy(&site.occ,row.data()+6,4);
++            seed_host_handback::apply_row(pop,
++                [&](const auto& accepted) { geometry(accepted, false, 0); },
++                [&](unsigned node) {
++                    int el, ex, ey;
++                    decode(int(node), el, ex, ey);
++                    (void)h(el, ex, ey);
++                },
++                [&](unsigned node, uint64_t k, const uint32_t* label) {
++                    auto& dest = cx.nodes[node];
++                    std::memcpy(&dest, label, sizeof(dest));
++                    open.push(k);
++                },
++                [&](bool valid, unsigned fresh, unsigned gen, unsigned packed) {
++                    via_cache_valid = valid;
++                    cx.via_checks += fresh;
++                    auto& site = cx.sites[y * nx_ + x];
++                    site.seen = gen;
++                    std::memcpy(&site.occ, &packed, sizeof(packed));
++                });
+             std::fprintf(stderr,"hr_patch_commit %u %d %d %llu %u %u %u\n",
+                          ordinal,part,at,static_cast<unsigned long long>(top),row[2],row[4],pop.probes[0]);
+             continue;
+--- /dev/null
++++ b/src/seed_host_handback.hpp
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "patch_live.hpp"
++
++namespace seed_host_handback {
++// This synchronous command belongs to one search on one worker with frozen maps.
++// No persisted token may be reused for a different router or worker.
++struct World {
++    unsigned window, generation, stage, corridor, forbid;
++    int net;
++    long long map_epoch;
++    uint64_t goals, own_vias, barred_cells;
++    bool operator==(const World&) const = default;
++};
++struct Position {
++    World world;
++    long long expansions;
++};
++inline uint64_t key(const patch_live::Pop& pop) {
++    return uint64_t(pop.words[1]) << 32 | pop.words[0];
++}
++inline void check_row(Position entry, Position live, size_t index, uint64_t top,
++                      const patch_live::Pop& row) {
++    if (entry.world != live.world || live.expansions - entry.expansions != static_cast<long long>(index)
++        || top != key(row)) {
++        patch_live::discard_speculative_snapshot();
++        throw std::logic_error("stale seed handback at retirement");
++    }
++}
++
++// Validate in order, never charging calls made on a rejected row.
++template<class Inspect>
++size_t accepted_prefix(const patch_live::Batch& batch, Inspect inspect) {
++    size_t count = 0;
++    for (const auto& pop : batch.pops) {
++        if (!inspect(pop)) break;
++        ++count;
++    }
++    return count;
++}
++
++// Live same-generation continuation needs every ordered probe, label and key,
++// including repeated writes. Preserve the site's packed owner byte.
++template<class Geometry, class Probe, class Offer, class Memo>
++void apply_row(const patch_live::Pop& pop, Geometry geometry, Probe probe, Offer offer, Memo memo) {
++    geometry(pop);
++    for (unsigned j = 0; j < pop.probes[0]; ++j) probe(pop.probes[j + 1]);
++    const auto& r = pop.words;
++    for (unsigned j = 0; j < r[2]; ++j) {
++        const auto* v = r.data() + 7 + 6 * j;
++        offer(v[0], uint64_t(v[1]) << 32 | v[0], v + 2);
++    }
++    memo(r[3] != 0, r[4], r[5], r[6]);
++}
++
++inline bool before_triggers(long long last, bool lazy, long long coarse,
++                            bool pending_fine, long long fine) {
++    // The host can encounter a trigger while draining trailing stale keys.
++    return (!lazy || coarse > last) && (!pending_fine || fine > last);
++}
++
++template<class Trace, class Mode, class Context>
++void account_empty(uint64_t k, unsigned fresh, Trace& trace, Mode& mode, Context& cx,
++                   int x, int y, int x0, int y0, int x1, int y1) {
++    trace.accepted(k);
++    ++mode.stages[0];
++    if (++mode.pops > 8192) ++mode.suffix[0];
++    ++cx.expansions;
++    cx.via_checks += fresh;
++    cx.met_edge |= x == x0 || x == x1 || y == y0 || y == y1;
++}
++
++// A stop at a goal does not include the goal pop or its path in this protocol.
++// Only an untruncated empty queue can release the search's working storage.
++// The callbacks run synchronously under the same one-worker ownership.
++template<class Replay, class Account, class Release>
++bool retire_empty(const patch_live::Batch& batch, size_t accepted, Position entry,
++                  Position live, uint64_t top, bool all_seeds, bool fixed_stage,
++                  Replay replay, Account account, Release release) {
++    if (accepted == 0) {
++        if (entry.world != live.world || entry.expansions != live.expansions) {
++            patch_live::discard_speculative_snapshot();
++            throw std::logic_error("stale seed handback before scalar fallback");
++        }
++        return false;
++    }
++    check_row(entry, live, 0, top, batch.pops.at(0));
++    constexpr unsigned empty_queue = 6;
++    if (batch.stop != empty_queue || accepted != batch.pops.size()
++        || !all_seeds || !fixed_stage || live.world.stage != 0) return false;
++    for (const auto& pop : batch.pops) {
++        replay(pop);
++        account(key(pop), pop.words[4]);
++    }
++    release();
++    return true;
++}
++}

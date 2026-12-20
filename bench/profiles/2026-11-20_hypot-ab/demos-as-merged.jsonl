@@ -1,0 +1,8 @@
+{"board": "ecc83-pp", "routed": 20, "connections": 20, "new_drc_violations": 0, "expansions": 52290, "route_seconds_cloud_vm": 0.0}
+{"board": "interf_u", "routed": 194, "connections": 200, "new_drc_violations": 0, "expansions": 64308313, "route_seconds_cloud_vm": 26.0}
+{"board": "pic_programmer", "routed": 125, "connections": 125, "new_drc_violations": 0, "expansions": 5975912, "route_seconds_cloud_vm": 4.5}
+{"board": "StickHub", "routed": 224, "connections": 226, "new_drc_violations": 0, "expansions": 6672479, "route_seconds_cloud_vm": 7.1}
+{"board": "multichannel_mixer-unrouted", "routed": 160, "connections": 200, "new_drc_violations": 0, "expansions": 5776850, "route_seconds_cloud_vm": 2.7}
+{"board": "complex_hierarchy", "routed": 112, "connections": 112, "new_drc_violations": 0, "expansions": 1234017, "route_seconds_cloud_vm": 1.4}
+{"board": "kit-dev-coldfire-xilinx_5213", "routed": 516, "connections": 534, "new_drc_violations": 0, "expansions": 293620764, "route_seconds_cloud_vm": 242.5}
+{"board": "video", "routed": 1347, "connections": 1458, "new_drc_violations": 0, "expansions": 1121643719, "route_seconds_cloud_vm": 625.7}

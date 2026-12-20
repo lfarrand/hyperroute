@@ -1,0 +1,15 @@
+{"board": "interf_u", "weight": "1", "route_s": 26.035, "exp": 64367582, "routed": 194, "conns": 200, "new_viol": 0, "vias": 67, "track_mm": 4399.2}
+{"board": "interf_u", "weight": "1.1", "route_s": 27.663, "exp": 68186695, "routed": 197, "conns": 200, "new_viol": 0, "vias": 101, "track_mm": 5073.4}
+{"board": "interf_u", "weight": "1.25", "route_s": 26.61, "exp": 75542942, "routed": 194, "conns": 200, "new_viol": 0, "vias": 75, "track_mm": 4526.5}
+{"board": "interf_u", "weight": "1.5", "route_s": 37.404, "exp": 121604447, "routed": 194, "conns": 200, "new_viol": 0, "vias": 86, "track_mm": 4643.7}
+{"board": "interf_u", "weight": "2", "route_s": 60.31, "exp": 233820057, "routed": 188, "conns": 200, "new_viol": 0, "vias": 82, "track_mm": 4404.4}
+{"board": "StickHub", "weight": "1", "route_s": 7.978, "exp": 6901002, "routed": 224, "conns": 226, "new_viol": 0, "vias": 65, "track_mm": 472.2}
+{"board": "StickHub", "weight": "1.1", "route_s": 12.96, "exp": 14197628, "routed": 218, "conns": 226, "new_viol": 0, "vias": 68, "track_mm": 485.9}
+{"board": "StickHub", "weight": "1.25", "route_s": 61.315, "exp": 78110857, "routed": 220, "conns": 226, "new_viol": 0, "vias": 67, "track_mm": 439.3}
+{"board": "StickHub", "weight": "1.5", "route_s": 70.201, "exp": 86519335, "routed": 216, "conns": 226, "new_viol": 0, "vias": 57, "track_mm": 464.8}
+{"board": "StickHub", "weight": "2", "route_s": 21.835, "exp": 41092574, "routed": 217, "conns": 226, "new_viol": 0, "vias": 52, "track_mm": 452.1}
+{"board": "pic_programmer", "weight": "1", "route_s": 4.608, "exp": 5975912, "routed": 125, "conns": 125, "new_viol": 0, "vias": 9, "track_mm": 1698.6}
+{"board": "pic_programmer", "weight": "1.1", "route_s": 3.561, "exp": 6979051, "routed": 125, "conns": 125, "new_viol": 0, "vias": 11, "track_mm": 1695.6}
+{"board": "pic_programmer", "weight": "1.25", "route_s": 3.279, "exp": 7220682, "routed": 125, "conns": 125, "new_viol": 0, "vias": 10, "track_mm": 1702.3}
+{"board": "pic_programmer", "weight": "1.5", "route_s": 3.226, "exp": 6496422, "routed": 125, "conns": 125, "new_viol": 0, "vias": 10, "track_mm": 1698.1}
+{"board": "pic_programmer", "weight": "2", "route_s": 4.441, "exp": 5922998, "routed": 125, "conns": 125, "new_viol": 0, "vias": 10, "track_mm": 1743.0}

@@ -1,0 +1,693 @@
+{
+ "demos": [
+  {
+   "board": "complex_hierarchy",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "4a96742d7281d741b1d6b2ae7ffc258f3ea44970cb4828332c032d32d1d12745",
+    ".routed.drc.json": "8dd5faf96d4bfdedda9bd408289d554e765929db637995ca5ccfe09b3a2fa427",
+    ".routed.kicad_pcb": "c843e9da25607076fc8a92097e19b7b6dcec12662e7d0eaf51927981bdf83cbd",
+    ".dsn": "5d89315a1f6e717227f8c246ea4e74ca247f4a02790571039cd3bc95e5fb470b"
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "6a932a6737e7f6586458f153a65c99a0a8e048ee6b1fa2a6b3315ba9e7f83402",
+    ".routed.drc.json": "0a859dcee45ef5f87497ae98946feb11683bbfc866ea92f179cba59b811ddc00",
+    ".routed.kicad_pcb": "35ac8ecb4d2544e33d784462b6b72c766fd97399b6e2ea9f96b9bbac443ebf5e",
+    ".dsn": "df638c51956332483e2470c826cf1aa24e7e70f3f6546300499ace36476e4da2"
+   }
+  },
+  {
+   "board": "interf_u",
+   "router_open": 2,
+   "drc_listed": 2,
+   "kicad_all_open": 2,
+   "kicad_on_board_open": 2,
+   "counts": {
+    "indeterminate": 2
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "4d742742502ea074705c0d2487106e59dbb763a6a46b4df21e76f3cf22226f99",
+    ".routed.drc.json": "ebe32aa846fa984c411d7c7f7c0e3588acf0eef5b620934191a4c180c81a491d",
+    ".routed.kicad_pcb": "b0253ca29a5de4036128b5a8ec4a2b8a72cf7679547324f475d19cd00fa45048",
+    ".dsn": "d13f0ba3ae8557141c4647e75c243576b55a59abc188d266ebef00b67e51a348"
+   }
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "router_open": 17,
+   "drc_listed": 17,
+   "kicad_all_open": 17,
+   "kicad_on_board_open": 17,
+   "counts": {
+    "indeterminate": 17
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "a9f51ef14047eb5db64e497a8001df492e3d4bd59d605abc8c7f25f50bcc306c",
+    ".routed.drc.json": "9dab6c6a294c0a3ecfd9c5a4b13ab52eb0421ef4a6ec39a2ce97fd966d28cb8c",
+    ".routed.kicad_pcb": "5994d0e2ba8e5eb68c1c98f8d9e213a21211a9b6bf384d49c7bebccabadefc8c",
+    ".dsn": "37e709a1a4ad3db13a8aa785ec0bf67da54b29273da1ce0b3937f7ec6fc11541"
+   }
+  },
+  {
+   "board": "multichannel_mixer-unrouted",
+   "router_open": 0,
+   "drc_listed": 40,
+   "kicad_all_open": 40,
+   "kicad_on_board_open": 0,
+   "counts": {
+    "off-board": 40
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "922cc4ac97367403a88d76f4e0614573899cfd8b2cd10d10641c5476dfb0b0e3",
+    ".routed.drc.json": "92bb5c68598f43664f516d80dc77fcb37c08e7436bceed905bd42b65009d0177",
+    ".routed.kicad_pcb": "b8ecea824df2334588715d996adaa778e33319779cf3a42d900745ec64ba19bc",
+    ".dsn": "565edb4e6ac9dea341423d7c16792ee26520634d5bb51856f2e2a703bb7618f8"
+   }
+  },
+  {
+   "board": "pic_programmer",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "7a4238e0d17df07e6b09fd57cabaa8c413be55bdfcb012fbf298538155e2c30e",
+    ".routed.drc.json": "d7f48d25eb456a31e592b8d8f20e91bd0695fcb017e8750443273757a548dc58",
+    ".routed.kicad_pcb": "0575dd99b71fad20b7ee29a5348eb47cd6b7f040af0b713eb8f0cb32a3159a55",
+    ".dsn": "7222a94b64a2aec6fdc94502cf1ec0ae874898aac1e5edb0d09131137701dacb"
+   }
+  },
+  {
+   "board": "StickHub",
+   "router_open": 2,
+   "drc_listed": 2,
+   "kicad_all_open": 2,
+   "kicad_on_board_open": 2,
+   "counts": {
+    "indeterminate": 2
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "15668f99b5ac2489bd69d7e86ed2361a49beb4d62cc618c1ff325ae2cdb12cfc",
+    ".routed.drc.json": "b3287cff1b7407c1fbcec9f8231127b5bf58935f8b136c8ab8c1566c9f529b5d",
+    ".routed.kicad_pcb": "83d500e91ab83aac83fcb3f51f88618bafecbfe0f240e7a64f48f23e80effeb3",
+    ".dsn": "fbdb3abeab2bc0426c16cdc4cc9b7421e197ac0435eb9918b6ca47578530b9d1"
+   }
+  },
+  {
+   "board": "video",
+   "router_open": 111,
+   "drc_listed": 111,
+   "kicad_all_open": 111,
+   "kicad_on_board_open": 111,
+   "counts": {
+    "indeterminate": 111
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "c16aa3d71d08e3916fe4375a894fdeca22097925571355a73cd9471ab2acf8e7",
+    ".routed.drc.json": "7f42f533db98bbfeb7f014458a35862ad7038c4f238dde406f0ef2f656c1a025",
+    ".routed.kicad_pcb": "61b40264c236b82596637e2d03c683de3ca14fa7866d9a90f897d564ecc07193",
+    ".dsn": "cb1364ff16684843198d81f7227014335f64b5a0087b65746c180ffbf8072ff1"
+   }
+  }
+ ],
+ "boards": [
+  {
+   "board": "cap_chain",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "225dffe2504fd5c0a2e99419fd4b06b678cbf42664b61b2f98461cc27a8242ee",
+    ".routed.drc.json": "cbbcaf2090331fbe6b37e8410dc943121b2b5f9c92daa379be3a171310c817b5",
+    ".routed.kicad_pcb": "2cbcd3e11d7e18fdb31608a511981b63198d044653b030bdf529ad0dace3d51c",
+    ".dsn": "fcd69f1a864d1117948d3d37df9a7d5ed132ab9ca198be66acde83875e398659"
+   }
+  },
+  {
+   "board": "esp_prog",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "f377f8ac6afa7846d970b0af79a79fabd901261b893830decd0f2089112723df",
+    ".routed.drc.json": "a192b0090b467835612dbed648515b87fb24367ec0b8681ae80f2c89a250b7e0",
+    ".routed.kicad_pcb": "638f3a020f17295c5edb92a7a73f9dfda7c8ea042c3007133d02dd35b635ec50",
+    ".dsn": "5c362f61748395d076314029886188b79edb46783c763383393111a3a4eea25c"
+   }
+  },
+  {
+   "board": "fb_t2q_fresh",
+   "router_open": 28,
+   "drc_listed": 28,
+   "kicad_all_open": 28,
+   "kicad_on_board_open": 28,
+   "counts": {
+    "indeterminate": 28
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "d890c2251abda10f5984d04e945e9fb16613e622b1e5d1022c4b29b457b9c70f",
+    ".routed.drc.json": "cc3f04f73db53cb6077b7d61fa7e5c887b0da7706e9947554931eaed44d21b0c",
+    ".routed.kicad_pcb": "2b656f779a9b67fe303a973e4f6937cc5ca1aafea5f81a293378be9cf92a59a6",
+    ".dsn": "7634c3929b6e2bf9acf9e008103490048046637e799ac4c4f9866a8dbae1e6fd"
+   }
+  },
+  {
+   "board": "fb_t2q_human",
+   "router_open": 24,
+   "drc_listed": 24,
+   "kicad_all_open": 24,
+   "kicad_on_board_open": 24,
+   "counts": {
+    "indeterminate": 24
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "c83ffda0493bb813bd4ac2c0e762960a77c99d5e2d5919d3ff91bde126956e47",
+    ".routed.drc.json": "d7b3ab15d4ed53ff9f2147a78be0dc4dfaa78fbaa92637dc0410ab2b26d0fd32",
+    ".routed.kicad_pcb": "30af57bd13507ad34da36ad4cda78e99359bea3dd5fa960cbef228d34affad00",
+    ".dsn": "d77da1142be2866d2fc4ea0bf97c33971d5a0d4af23d252b6d96c9ac5e23273e"
+   }
+  },
+  {
+   "board": "fb_t2q_pairs",
+   "router_open": 28,
+   "drc_listed": 28,
+   "kicad_all_open": 28,
+   "kicad_on_board_open": 28,
+   "counts": {
+    "indeterminate": 28
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "c57d357989daa99a56dc50b4bc71adebb8e50bd5cd988e603ee655ac9afab865",
+    ".routed.drc.json": "a0bfdcdae926ac0347706dd163f9e07c440eed4ddbf0d50d370dcee9fdbe44b2",
+    ".routed.kicad_pcb": "acb1756f06d670a3e28a6cee1dcc5a954ac6b84b7723f80404b5163abfba2b3b",
+    ".dsn": "f7c9cf7d670eca0366f9c33052d1fa65ad53a70be259e2a8878860bb71b58084"
+   }
+  },
+  {
+   "board": "fb_t2q_pairs2",
+   "router_open": 28,
+   "drc_listed": 28,
+   "kicad_all_open": 28,
+   "kicad_on_board_open": 28,
+   "counts": {
+    "indeterminate": 28
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "7c809dc5cf2d0048f28998433ad1da77990fcaced379497c4b5382709819d248",
+    ".routed.drc.json": "2cd01c4f8afb6ef18f7a5d1905cac8a08ba42b533d89faed1ef121746e291b12",
+    ".routed.kicad_pcb": "f6dd13a9fb0d761e33a52a41cda3a61042017891442269d48641c8ef8bc9bcd4",
+    ".dsn": "a42b12e35da69e3c76377467ba80ce762f8cbd32fe6345dc053b33100617406c"
+   }
+  },
+  {
+   "board": "flat_hierarchy",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "d5f17488626803354997aad90883538e9ae16cdcf62c96f48a68e34e33470832",
+    ".routed.drc.json": "c701266c94120007430b707cb2ca4afa4a4d7090e584f844482e42360b983641",
+    ".routed.kicad_pcb": "1cc081d895a44ced730b072e4465afbf6ec77102161c55aac7412e2efdc7332d",
+    ".dsn": "6df0d1bb112207a7be934d6ca87806b6daf41e32065739b30529efc1e1be7fcf"
+   }
+  },
+  {
+   "board": "glasgow_revC",
+   "router_open": 783,
+   "drc_listed": 499,
+   "kicad_all_open": 767,
+   "kicad_on_board_open": 767,
+   "counts": {
+    "indeterminate": 767
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "2f16839a8d7e6e79f25d065dfed99f7ccdaaa0129fc99701ee31b05b5dde5de5",
+    ".routed.drc.json": "3b680aea57eccb12aa9c5b4ee38c9b6e7e002a1c83635aa22c3eb49a5f87b7df",
+    ".routed.kicad_pcb": "d616e136aaffdec7c1a39a9cb990c1582f63867a97f3b8ad3c350439b8903406",
+    ".dsn": "5c1da9da4d5dd6ffa2c1e22026606289a59675f92f76a7cecc3131ae30c7c47c"
+   }
+  },
+  {
+   "board": "haasoscope_pro_max_test",
+   "router_open": 288,
+   "drc_listed": 288,
+   "kicad_all_open": 288,
+   "kicad_on_board_open": 288,
+   "counts": {
+    "indeterminate": 288
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "67fe740e91298016e5162654a338a451c64c08270bd719dfae78c6daa395a44c",
+    ".routed.drc.json": "0092e7cb2edba81bac7e4aa56c4e7cbc73bbdbe9b14e5f84a83992a29700a315",
+    ".routed.kicad_pcb": "87dd79b1872fae7253360499f2613883822e74fb67f707f446dd531788602ed9",
+    ".dsn": "6210a194ae7f303cdcf1ca97caf55f0cfade314dd8c1f700a47732ec5660ef89"
+   }
+  },
+  {
+   "board": "lvds_converter_dualclk",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "b627560ed16e637f9a86e56e4ce0bef00f014726b48f474472547c4c8dbad215",
+    ".routed.drc.json": "24b5f58a85467d37d1602230e38c216f15897cb762ebbcf6b2eb9d00605b086c",
+    ".routed.kicad_pcb": "541d036777e6edcbbe92c8e78012245010cbb5256fa97b8e6e1ba687adda2ac9",
+    ".dsn": "25fe516922a8ea5196cf70de5f5a06a73314148d36650b444ad0e1f9c45989b2"
+   }
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "router_open": 242,
+   "drc_listed": 241,
+   "kicad_all_open": 241,
+   "kicad_on_board_open": 241,
+   "counts": {
+    "indeterminate": 241
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "c55abfdbe769b8e5a9a68bc6d2c5c2759c72035873cc76aab07402a97321d30b",
+    ".routed.drc.json": "9e58986d6b40276d8454921f1df6f2fb816ae229efb5fea6593e19a22c78db83",
+    ".routed.kicad_pcb": "7ab0d38c03a755cdaa9bc40e69ab26afbf405504a7b47a2d183894b354f0974e",
+    ".dsn": "2e23340e210c74332472fd141079555bc89c7d13d55de7907c630bbff2feac84"
+   }
+  },
+  {
+   "board": "qfn_csi_underpad_diff",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "74820bc452b0932aa1294a44dd77c5be41a6bf4d8fdb339c44fd4e23b13b4869",
+    ".routed.drc.json": "1ce7e53f1c1668366384c90c1c2e8972984527f6f6a85834ae407a13da777720",
+    ".routed.kicad_pcb": "457106baa535d3eb0fa77d44c9c30680ea007d9420dd83a72045a12b7969fe99",
+    ".dsn": "10b08fc8e6439c5a036600197a07228694f7a41cbfa10a1fa6f483a6f71d6b51"
+   }
+  },
+  {
+   "board": "qfn_diffpair_escape",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "9d86162a45f9c1ca8bbc584568e5112a59b73e6e67d79c4cd951d015332d1645",
+    ".routed.drc.json": "4e9eb01ebbf83210a8f5a5e6535f0acc3f5d0264a8f878bd94f73d0d49fc5e12",
+    ".routed.kicad_pcb": "542a23381bdbdc44767642839a084c07d8041cbaa472524110cf818329ece210",
+    ".dsn": "77377db663d2b765db1b3aa95a5d2121bc474f11e364ed9bf0ba61ef26ef3823"
+   }
+  },
+  {
+   "board": "qfn_interior_pads",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "5dab8761cffc922233df9ee80a09d75d1a0c1226c8f017aa80634358b8d8151a",
+    ".routed.drc.json": "3aeac80e3c727d1d4dfdc2947c855a97c1665c6b39eabe2efe48eb514746dc4e",
+    ".routed.kicad_pcb": "30a94b7c98955deadbeb50baebcc1820583638a4fcada9b7e6d515e5cfed8158",
+    ".dsn": "9d442bb12b0e9a2c1abad3fb72d3ac7867d3f1e0d11a10e4b8bf10c6319feac7"
+   }
+  },
+  {
+   "board": "qfn_underpad_coupling",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "d7c4670ba0c53cbb332e26ca98864666a45af0267d5d7ccc0c7d4f06f619b846",
+    ".routed.drc.json": "8691a21598d8b76c4efd6aa90be10f332d03a630f1d4bd47b5343cc766f5f0ea",
+    ".routed.kicad_pcb": "c47538e9f590e944b893563fa93fad586a06ff29a328015e5fca938b30cbf9b7",
+    ".dsn": "ac4a964b2d5701a8e798b8c758ca9eae41ac0b5b76434e3f96180e3c1782da84"
+   }
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "router_open": 91,
+   "drc_listed": 88,
+   "kicad_all_open": 88,
+   "kicad_on_board_open": 88,
+   "counts": {
+    "indeterminate": 88
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "15631a3896569c9fa06a18ef61aa41405801d168c143a9db76914f78de876e27",
+    ".routed.drc.json": "bee35c13647c658256b693d9a93e32418a33d61674b3bb88f214c7d2ba28d802",
+    ".routed.kicad_pcb": "f2d1a3f9134781c840ccdcafc1bbcf3167ac018d94cd9456fa728759fa8bec91",
+    ".dsn": "a2f31f17df85c7b48d1486fb0798fb9a8e6932993846bc95882f908ffef275b6"
+   }
+  },
+  {
+   "board": "sonde_u",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "1d651314ce063af4da422976711be20b38209f1dab03f566c5e4ac2d60ebbe5b",
+    ".routed.drc.json": "2a86eb68d8a9bf6eeb30c09b0f3a9b676ad72f42d14f76d178f164f285e7a865",
+    ".routed.kicad_pcb": "fe06330066be730688be28a16a659df3cdd9941d234b3b729a5b593357963cf8",
+    ".dsn": "17fadd7b7e10487cf679e4726784645af10b5d82d90ff930510e616cde725512"
+   }
+  },
+  {
+   "board": "splitflap_driver",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "a91d1a5f954e97c28ae3512853e5381e6cf334d3221d40519f8db4467c7f49d6",
+    ".routed.drc.json": "31a410d8b287f55b72b906f456ba1677c91f0ae279b5c0947d79ccd996a7237c",
+    ".routed.kicad_pcb": "59c14980db252313897fc641404840192e8bb73beae7c0c08e4b95893093badd",
+    ".dsn": "f4c4e8a68db47a39490f5a83463746617733ad0dc49fdb81c66a5832564b98c8"
+   }
+  },
+  {
+   "board": "tigard",
+   "router_open": 29,
+   "drc_listed": 29,
+   "kicad_all_open": 29,
+   "kicad_on_board_open": 29,
+   "counts": {
+    "indeterminate": 29
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "14e4ce783abef3de0966dc14285610d5ea538bf8d43b751b9fb6c538b0b10a30",
+    ".routed.drc.json": "712246fc7c59296ad5d3057a404571fd50fa52e2ce965a642eb3ce225115c5d5",
+    ".routed.kicad_pcb": "46dad1f43d78bfb25eabc8a78bdaf8fe83e2b03dd1bd8837579a0c32b773a5dc",
+    ".dsn": "1f6d31df8f3fe5315db5b30a51e9e639aa7c6e42cab20c00fabeae1d0fb03c3b"
+   }
+  },
+  {
+   "board": "ulx3s",
+   "router_open": 222,
+   "drc_listed": 218,
+   "kicad_all_open": 218,
+   "kicad_on_board_open": 218,
+   "counts": {
+    "indeterminate": 218
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "215d3ae395b02c5957204b852c7cf7adb6a7250c730e201450a2b61d9ba12c84",
+    ".routed.drc.json": "0ac8c60aeecdb503418a6846ac9b053df9b494e16a387e548d6c1b547e3e4b57",
+    ".routed.kicad_pcb": "4b972d29222eb944bdd7e800fe242c09d8e8f09f7740c51a11ff23f50b418e25",
+    ".dsn": "bf48f45910564c55850e473b987fcc0ed3df465ee519949fbb30081afce82264"
+   }
+  },
+  {
+   "board": "watchy",
+   "router_open": 33,
+   "drc_listed": 33,
+   "kicad_all_open": 33,
+   "kicad_on_board_open": 33,
+   "counts": {
+    "indeterminate": 33
+   },
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "b2a5a3ad8b8d329c3642708881dcf68536ab49bee49b5547add6f9c94fe1ad06",
+    ".routed.drc.json": "68d9a69db7caddecf7e3f2f6cccc5b05e232028a195d1a63687368cfaea4af3b",
+    ".routed.kicad_pcb": "ecf5df37492b55329c52f553c0c9729d4b8fdeac14f44ef12f3c6c6e6c261d44",
+    ".dsn": "8c933c86b863690a9e1573f5b6f9748eaf8d2c34f10a2fd288a4c53f40a538ae"
+   }
+  }
+ ],
+ "item24": [
+  {
+   "board": "interf_u",
+   "router_open": 2,
+   "drc_listed": 2,
+   "kicad_all_open": 2,
+   "kicad_on_board_open": 2,
+   "counts": {
+    "congestion": 2
+   },
+   "congestion_by_blockers": {
+    "3": 1,
+    "2": 1
+   },
+   "explanations": 2,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "6a910f7891e6965dea260665f29417e6a5cb76535bde18fbd0fefe5e9eef9a20",
+    ".routed.drc.json": "3f31341cd039fb3bbe24a3bd12e59300d62c73c1c270a3a3cdc06f9bc8a0f44e",
+    ".routed.kicad_pcb": "e60f872130b946a28bed4f9892f1b85a63ea5742f95159bffc48377679a9e062",
+    ".dsn": "1ce04912dd141ecc645b552510f3b3a28c8012c1233502549f47989016bdbe14"
+   }
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "router_open": 17,
+   "drc_listed": 17,
+   "kicad_all_open": 17,
+   "kicad_on_board_open": 17,
+   "counts": {
+    "no-blocker": 1,
+    "fine-pitch": 10,
+    "reverse-only": 6
+   },
+   "congestion_by_blockers": {},
+   "explanations": 17,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "88c8aa12781f8c70c67e66b280d0c4008383c141dee742da3054eb149e4a09d0",
+    ".routed.drc.json": "8311bf7ba53f24a4a3a983c86c503b927960800fe24766d55ad09f6272a0bf7f",
+    ".routed.kicad_pcb": "0740ed3ea163c47d4e320859f5e0099d58933a8a4c5c1a57e7f15f4db0d3c019",
+    ".dsn": "43bb350059780b51e2282153074a8c5a14a734bd2f5a36e14bf06df185b89c37"
+   }
+  },
+  {
+   "board": "multichannel_mixer-unrouted",
+   "router_open": 40,
+   "drc_listed": 40,
+   "kicad_all_open": 40,
+   "kicad_on_board_open": 0,
+   "counts": {
+    "off-board": 40
+   },
+   "congestion_by_blockers": {},
+   "explanations": 44,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 44,
+   "artifact_sha256": {
+    ".route.json": "f8bf6672330caab2bb48f85c4a9129d1d793f00eec14d0eb5793fad058b23e8a",
+    ".routed.drc.json": "44ea44442ffcfa7deeabfd63bca10321d87cb6eb516e94bc5e33ea36244fc20f",
+    ".routed.kicad_pcb": "657ccad57c94867b2b99204eec7d54628db396a4d53995068922916166d17d29",
+    ".dsn": "eb847624a68d99d8628e4362c55cdb2f103edd1fdbd240ee581fdacc6ce343b8"
+   }
+  },
+  {
+   "board": "pic_programmer",
+   "router_open": 0,
+   "drc_listed": 0,
+   "kicad_all_open": 0,
+   "kicad_on_board_open": 0,
+   "counts": {},
+   "congestion_by_blockers": {},
+   "explanations": 0,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "0e23569cd1635cf19511f1c976f908e7688b78ee095ad3fcebbbc19fe5265b6f",
+    ".routed.drc.json": "5212eb2a96def5ca10d3dcd7b2a434779784ef86dc6d1a7b0deb618e88501835",
+    ".routed.kicad_pcb": "9daa71be4bad6497b3efd574ac7107c70bba17364b06cddacef40530b23f248d",
+    ".dsn": "c11cc1456ab944a8f7999d3b7c4fe0d74ad83ba9a690cc623655fa15ee571fbf"
+   }
+  },
+  {
+   "board": "StickHub",
+   "router_open": 2,
+   "drc_listed": 2,
+   "kicad_all_open": 2,
+   "kicad_on_board_open": 2,
+   "counts": {
+    "congestion": 1,
+    "fine-pitch": 1
+   },
+   "congestion_by_blockers": {
+    "1": 1
+   },
+   "explanations": 2,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "cfaab9ae4f6a8e2cc19da217017478a88e3ac1bcb5270a6db30ee2be6e1a1dcd",
+    ".routed.drc.json": "e493dff5ad12eb87d80d6419e43cd61450bc4ae45eb40875c6d7a60ccbce6900",
+    ".routed.kicad_pcb": "0c005af83cc982eb69a07fef2958d9644f130db874977724165192d3ece9682a",
+    ".dsn": "a0b5a90d4cfdbc3b5efcadd9d33a05b3666103f23c87f648d03dfc1b39a63e0e"
+   }
+  },
+  {
+   "board": "video",
+   "router_open": 111,
+   "drc_listed": 111,
+   "kicad_all_open": 111,
+   "kicad_on_board_open": 111,
+   "counts": {
+    "reverse-only": 29,
+    "fine-pitch": 71,
+    "no-blocker": 10,
+    "congestion": 1
+   },
+   "congestion_by_blockers": {
+    "1": 1
+   },
+   "explanations": 111,
+   "unmatched_explanations": 0,
+   "excluded_explanations": 0,
+   "artifact_sha256": {
+    ".route.json": "9142d07cf444cef5683a0fec1915e2dd9b9d2584c78099636ba39a95e77a7f00",
+    ".routed.drc.json": "b5ae88932d71a3191440e6f6fc1737c23680b0b2ba79295231579c6a27096555",
+    ".routed.kicad_pcb": "4cb7511e941ccad7bc09afa22fa3041daf334446a6c64691a1ca28f3059a678c",
+    ".dsn": "37b50e24b31f51397496c83a7d4471ffc57cd43e39dc66bd544fb216ab8f8fe1"
+   }
+  }
+ ]
+}

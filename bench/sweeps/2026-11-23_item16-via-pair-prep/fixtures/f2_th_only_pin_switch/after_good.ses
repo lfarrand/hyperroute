@@ -1,0 +1,23 @@
+(session f2_th_only_pin_switch.ses
+  (base_design f2_th_only_pin_switch.dsn)
+  (routes
+    (resolution um 10)
+    (parser
+      (host_cad "item16-prep")
+    )
+    (library_out
+    )
+    (network_out
+      (net N_BAR_B
+        (wire (path B.Cu 2500  1067500 -925000  1067500 -1035000))
+      )
+      (net N_BAR_F
+        (wire (path F.Cu 2500  1132500 -925000  1132500 -1035000))
+      )
+      (net N_TH3
+        (wire (path F.Cu 2500  1035000 -980000  1100000 -980000))
+        (wire (path B.Cu 2500  1100000 -980000  1165000 -980000))
+      )
+    )
+  )
+)

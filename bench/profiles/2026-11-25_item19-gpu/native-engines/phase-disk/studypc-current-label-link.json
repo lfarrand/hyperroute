@@ -1,0 +1,129 @@
+{
+  "device": {
+    "captured_utc": "2026-11-27T07:49:04.7516063Z",
+    "host_name": "STUDYPC",
+    "adapter": "AMD Radeon RX 9070 XT",
+    "device_id": "PCI\\VEN_1002&DEV_7550&SUBSYS_061A1043&REV_C0\\6&34506B27&0&00000009",
+    "properties": [
+      {
+        "KeyName": "DEVPKEY_PciDevice_CurrentLinkSpeed",
+        "Type": 7,
+        "Data": 5
+      },
+      {
+        "KeyName": "DEVPKEY_PciDevice_CurrentLinkWidth",
+        "Type": 7,
+        "Data": 16
+      },
+      {
+        "KeyName": "DEVPKEY_PciDevice_MaxLinkSpeed",
+        "Type": 7,
+        "Data": 5
+      },
+      {
+        "KeyName": "DEVPKEY_PciDevice_MaxLinkWidth",
+        "Type": 7,
+        "Data": 16
+      }
+    ]
+  },
+  "query": [
+    "$gpu = @(Get-PnpDevice -Class Display -PresentOnly | Where-Object { $_.FriendlyName -eq 'AMD Radeon RX 9070 XT' })",
+    "if ($gpu.Count -ne 1) { throw 'Expected one RX 9070 XT' }",
+    "$keys = 'DEVPKEY_PciDevice_CurrentLinkSpeed', 'DEVPKEY_PciDevice_CurrentLinkWidth', 'DEVPKEY_PciDevice_MaxLinkSpeed', 'DEVPKEY_PciDevice_MaxLinkWidth'",
+    "$props = Get-PnpDeviceProperty -InstanceId $gpu[0].InstanceId -KeyName $keys",
+    "[pscustomobject]@{",
+    "    captured_utc = [DateTime]::UtcNow.ToString('o')",
+    "    host_name = $env:COMPUTERNAME",
+    "    adapter = $gpu[0].FriendlyName",
+    "    device_id = $gpu[0].InstanceId",
+    "    properties = @($props | Select-Object KeyName, Type, Data)",
+    "} | ConvertTo-Json -Depth 5"
+  ],
+  "gigatransfers_per_lane_s": 32,
+  "line_code": "128b/130b",
+  "one_way_GB_s_before_protocol": 63.01538461538462,
+  "trials": [
+    {
+      "round": 1,
+      "negotiation_s": 78.82869,
+      "second_chance_s": 21.0376,
+      "combined_s": 99.86628999999999,
+      "whole_s": 120.51281580000068,
+      "negotiation": {
+        "input_bytes": 1156132,
+        "committed_pops": 1766,
+        "allowance_ns_per_pop": 7.762542434759168,
+        "max_input_bytes": 863855,
+        "minimum_bytes_to_avoid": 292277,
+        "minimum_fraction_to_avoid": 0.25280590797590585,
+        "minimum_pops_at_same_bytes": 2364,
+        "required_input_GB_s": 84.3359488409373
+      },
+      "second chance": {
+        "input_bytes": 1611948,
+        "committed_pops": 2415,
+        "allowance_ns_per_pop": 10.435855017404,
+        "max_input_bytes": 1588150,
+        "minimum_bytes_to_avoid": 23798,
+        "minimum_fraction_to_avoid": 0.014763503537334952,
+        "minimum_pops_at_same_bytes": 2452,
+        "required_input_GB_s": 63.95961718635537
+      }
+    },
+    {
+      "round": 2,
+      "negotiation_s": 75.55769000000001,
+      "second_chance_s": 20.3081,
+      "combined_s": 95.86579,
+      "whole_s": 114.98370150000119,
+      "negotiation": {
+        "input_bytes": 1156132,
+        "committed_pops": 1766,
+        "allowance_ns_per_pop": 7.608866500891449,
+        "max_input_bytes": 846753,
+        "minimum_bytes_to_avoid": 309379,
+        "minimum_fraction_to_avoid": 0.2675983365221272,
+        "minimum_pops_at_same_bytes": 2412,
+        "required_input_GB_s": 86.03927819955238
+      },
+      "second chance": {
+        "input_bytes": 1611948,
+        "committed_pops": 2415,
+        "allowance_ns_per_pop": 10.129460992275028,
+        "max_input_bytes": 1541523,
+        "minimum_bytes_to_avoid": 70425,
+        "minimum_fraction_to_avoid": 0.043689374595210266,
+        "minimum_pops_at_same_bytes": 2526,
+        "required_input_GB_s": 65.89425562075782
+      }
+    },
+    {
+      "round": 3,
+      "negotiation_s": 74.42191,
+      "second_chance_s": 19.9888,
+      "combined_s": 94.41071,
+      "whole_s": 113.18865440000081,
+      "negotiation": {
+        "input_bytes": 1156132,
+        "committed_pops": 1766,
+        "allowance_ns_per_pop": 7.5295063129600255,
+        "max_input_bytes": 837922,
+        "minimum_bytes_to_avoid": 318210,
+        "minimum_fraction_to_avoid": 0.27523673767355283,
+        "minimum_pops_at_same_bytes": 2437,
+        "required_input_GB_s": 86.94612295186342
+      },
+      "second chance": {
+        "input_bytes": 1611948,
+        "committed_pops": 2415,
+        "allowance_ns_per_pop": 10.042576726328782,
+        "max_input_bytes": 1528300,
+        "minimum_bytes_to_avoid": 83648,
+        "minimum_fraction_to_avoid": 0.05189249280994176,
+        "minimum_pops_at_same_bytes": 2548,
+        "required_input_GB_s": 66.46434576651434
+      }
+    }
+  ]
+}

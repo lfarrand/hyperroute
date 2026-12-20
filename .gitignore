@@ -1,0 +1,12 @@
+build/
+build-*/
+out/
+.vs/
+.vscode/
+*.user
+/bench-out/
+__pycache__/
+
+# Python coverage data
+.coverage
+htmlcov/

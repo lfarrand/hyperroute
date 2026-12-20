@@ -1,0 +1,32 @@
+Total: 3470 samples
+    1072  30.9%  30.9%     3210  92.5% kr::grid_router::GridRouter::search_window
+     412  11.9%  42.8%      681  19.6% kr::detail::RadixHeap::pop
+     326   9.4%  52.2%      339   9.8% std::vector::push_back (inline)
+     189   5.4%  57.6%      262   7.6% kr::grid_router::GridRouter::via_check
+     169   4.9%  62.5%      210   6.1% kr::grid_router::GridRouter::class_edge_ok
+     140   4.0%  66.5%     2667  76.9% operator (inline)
+     130   3.7%  70.3%      238   6.9% kr::grid_router::GridRouter::class_occupancy
+      82   2.4%  72.6%      198   5.7% kr::detail::RadixHeap::push
+      82   2.4%  75.0%       82   2.4% std::max (inline)
+      80   2.3%  77.3%      103   3.0% kr::grid_router::GridRouter::class_disk_ok
+      74   2.1%  79.4%       75   2.2% std::vector::operator[] (inline)
+      58   1.7%  81.1%      101   2.9% kr::grid_router::GridRouter::occupancy
+      56   1.6%  82.7%       90   2.6% kr::grid_router::GridRouter::decode (inline)
+      41   1.2%  83.9%       51   1.5% kr::grid_router::GridRouter::node_cost (inline)
+      40   1.2%  85.0%       40   1.2% kr::grid_router::GridRouter::idx (inline)
+      37   1.1%  86.1%       43   1.2% kr::grid_router::GridRouter::edge_blocker
+      37   1.1%  87.2%       71   2.0% kr::grid_router::GridRouter::stamp_net::{lambda#1}::operator
+      31   0.9%  88.1%       31   0.9% kr::detail::FastDiv::mulhi (inline)
+      29   0.8%  88.9%       60   1.7% kr::detail::FastDiv::div (inline)
+      25   0.7%  89.6%       40   1.2% query (inline)
+      21   0.6%  90.2%       29   0.8% kr::detail::heap_key (inline)
+      20   0.6%  90.8%       20   0.6% std::__countl_zero (inline)
+      18   0.5%  91.3%       29   0.8% kr::grid_router::GridRouter::add_count (inline)
+      18   0.5%  91.8%       20   0.6% kr::grid_router::GridRouter::recent_via_near
+      17   0.5%  92.3%       21   0.6% kr::grid_router::GridRouter::search_window (inline)
+      17   0.5%  92.8%       17   0.5% std::vector::_M_erase_at_end (inline)
+      16   0.5%  93.3%       24   0.7% kr::grid_router::GridRouter::add_count_m (inline)
+      16   0.5%  93.7%       21   0.6% std::construct_at (inline)
+      15   0.4%  94.2%       15   0.4% std::min (inline)
+      13   0.4%  94.6%       13   0.4% kr::grid_router::GridRouter::cell_track_ok (inline)
+      12   0.3%  94.9%       14   0.4% kr::grid_router::GridRouter::build_via_classes

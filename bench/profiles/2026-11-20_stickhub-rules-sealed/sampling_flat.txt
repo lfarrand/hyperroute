@@ -1,0 +1,32 @@
+Total: 27447 samples
+    9759  35.6%  35.6%     9759  35.6% kernel
+    2938  10.7%  46.3%     2938  10.7% __hypot
+    1425   5.2%  51.5%    19989  72.8% kr::dist_segment_segment
+    1317   4.8%  56.3%     1317   4.8% kr::point_in_polygon
+    1315   4.8%  61.0%     1315   4.8% kr::dot (inline)
+    1304   4.8%  65.8%     2572   9.4% orient (inline)
+    1133   4.1%  69.9%     1133   4.1% kr::point_in_polygon (inline)
+     894   3.3%  73.2%    22090  80.5% kr::dist_segment_shape
+     788   2.9%  76.0%     1258   4.6% kr::grid_router::GridRouter::occupancy
+     639   2.3%  78.4%      639   2.3% std::__max_element (inline)
+     606   2.2%  80.6%     2782  10.1% kr::dist_point_segment
+     556   2.0%  82.6%      556   2.0% kr::operator+ (inline)
+     526   1.9%  84.5%    23117  84.2% query (inline)
+     396   1.4%  86.0%      396   1.4% kr::grid_router::GridRouter::idx
+     334   1.2%  87.2%      334   1.2% kr::operator- (inline)
+     333   1.2%  88.4%      972   3.5% std::max (inline)
+     330   1.2%  89.6%     3208  11.7% kr::segments_intersect
+     325   1.2%  90.8%      325   1.2% kr::cross (inline)
+     306   1.1%  91.9%      306   1.1% kr::segments_intersect (inline)
+     299   1.1%  93.0%      299   1.1% std::vector::operator[] (inline)
+     255   0.9%  93.9%      425   1.5% kr::grid_router::GridRouter::static_ok
+     249   0.9%  94.8%    22542  82.1% operator (inline)
+     223   0.8%  95.6%      284   1.0% kr::grid_router::GridRouter::wire_ok
+     201   0.7%  96.4%    27141  98.9% kr::grid_router::GridRouter::search_window
+     157   0.6%  96.9%      203   0.7% std::min (inline)
+     106   0.4%  97.3%      106   0.4% kr::operator* (inline)
+      94   0.3%  97.7%       94   0.3% kr::detail::floor_to_cell (inline)
+      71   0.3%  97.9%      124   0.5% kr::detail::RadixHeap::pop (inline)
+      48   0.2%  98.1%       48   0.2% __gnu_cxx::__normal_iterator::__normal_iterator (inline)
+      48   0.2%  98.3%       48   0.2% kr::grid_router::GridRouter::node_cost
+      46   0.2%  98.4%       46   0.2% std::__min_element (inline)

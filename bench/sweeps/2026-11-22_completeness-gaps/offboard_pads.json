@@ -1,0 +1,479 @@
+[
+ {
+  "board": "ecc83-pp.kicad_pcb",
+  "outline_ok": true,
+  "outline_count": 1,
+  "holes": 0,
+  "pads": 33,
+  "pads_net": 33,
+  "wholly_outside": [],
+  "straddling": []
+ },
+ {
+  "board": "interf_u.kicad_pcb",
+  "outline_ok": true,
+  "outline_count": 1,
+  "holes": 0,
+  "pads": 379,
+  "pads_net": 373,
+  "wholly_outside": [],
+  "straddling": []
+ },
+ {
+  "board": "pic_programmer.kicad_pcb",
+  "outline_ok": true,
+  "outline_count": 1,
+  "holes": 0,
+  "pads": 247,
+  "pads_net": 236,
+  "wholly_outside": [],
+  "straddling": []
+ },
+ {
+  "board": "StickHub.kicad_pcb",
+  "outline_ok": true,
+  "outline_count": 1,
+  "holes": 0,
+  "pads": 278,
+  "pads_net": 273,
+  "wholly_outside": [],
+  "straddling": []
+ },
+ {
+  "board": "multichannel_mixer-unrouted.kicad_pcb",
+  "outline_ok": true,
+  "outline_count": 1,
+  "holes": 0,
+  "pads": 327,
+  "pads_net": 280,
+  "wholly_outside": [
+   {
+    "ref": "R16",
+    "pad": "1",
+    "net": "Net-(IC3A-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 39.665,
+    "y_mm": 73.965
+   },
+   {
+    "ref": "R16",
+    "pad": "2",
+    "net": "Net-(IC3A-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 36.765,
+    "y_mm": 73.965
+   },
+   {
+    "ref": "R23",
+    "pad": "1",
+    "net": "Net-(IC3B-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 32.765,
+    "y_mm": 133.465
+   },
+   {
+    "ref": "R23",
+    "pad": "2",
+    "net": "Net-(R23-Pad2)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 35.665,
+    "y_mm": 133.465
+   },
+   {
+    "ref": "C20",
+    "pad": "1",
+    "net": "GND",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 43.615,
+    "y_mm": 111.865
+   },
+   {
+    "ref": "C20",
+    "pad": "2",
+    "net": "Net-(C20-Pad2)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 43.615,
+    "y_mm": 114.865
+   },
+   {
+    "ref": "R22",
+    "pad": "1",
+    "net": "Net-(R22-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.215,
+    "y_mm": 92.015
+   },
+   {
+    "ref": "R22",
+    "pad": "2",
+    "net": "Net-(IC3B-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.215,
+    "y_mm": 89.115
+   },
+   {
+    "ref": "C21",
+    "pad": "1",
+    "net": "GND",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 31.715,
+    "y_mm": 81.965
+   },
+   {
+    "ref": "C21",
+    "pad": "2",
+    "net": "+12V",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 34.715,
+    "y_mm": 81.965
+   },
+   {
+    "ref": "R18",
+    "pad": "1",
+    "net": "Net-(IC3A-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 43.065,
+    "y_mm": 97.765
+   },
+   {
+    "ref": "R18",
+    "pad": "2",
+    "net": "Net-(C17-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 40.165,
+    "y_mm": 97.765
+   },
+   {
+    "ref": "C19",
+    "pad": "1",
+    "net": "Net-(C19-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.215,
+    "y_mm": 128.065
+   },
+   {
+    "ref": "C19",
+    "pad": "2",
+    "net": "Net-(IC3B-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.215,
+    "y_mm": 125.065
+   },
+   {
+    "ref": "R17",
+    "pad": "1",
+    "net": "Net-(IC3A-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 43.065,
+    "y_mm": 100.365
+   },
+   {
+    "ref": "R17",
+    "pad": "2",
+    "net": "Net-(C16-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 40.165,
+    "y_mm": 100.365
+   },
+   {
+    "ref": "C15",
+    "pad": "1",
+    "net": "Net-(IC3A-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 39.715,
+    "y_mm": 76.465
+   },
+   {
+    "ref": "C15",
+    "pad": "2",
+    "net": "Net-(IC3A-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 36.715,
+    "y_mm": 76.465
+   },
+   {
+    "ref": "R21",
+    "pad": "1",
+    "net": "Net-(C17-Pad2)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 32.815,
+    "y_mm": 109.715
+   },
+   {
+    "ref": "R21",
+    "pad": "2",
+    "net": "Net-(IC3B-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 32.815,
+    "y_mm": 112.615
+   },
+   {
+    "ref": "R25",
+    "pad": "1",
+    "net": "Net-(R25-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.165,
+    "y_mm": 146.415
+   },
+   {
+    "ref": "R25",
+    "pad": "2",
+    "net": "Net-(C22-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.165,
+    "y_mm": 143.515
+   },
+   {
+    "ref": "C18",
+    "pad": "1",
+    "net": "Net-(C18-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.215,
+    "y_mm": 119.765
+   },
+   {
+    "ref": "C18",
+    "pad": "2",
+    "net": "Net-(IC3B-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.215,
+    "y_mm": 122.765
+   },
+   {
+    "ref": "C16",
+    "pad": "1",
+    "net": "Net-(C16-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 41.215,
+    "y_mm": 115.465
+   },
+   {
+    "ref": "C16",
+    "pad": "2",
+    "net": "Net-(C16-Pad2)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.215,
+    "y_mm": 115.465
+   },
+   {
+    "ref": "R20",
+    "pad": "1",
+    "net": "Net-(C16-Pad2)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 35.665,
+    "y_mm": 115.465
+   },
+   {
+    "ref": "R20",
+    "pad": "2",
+    "net": "Net-(IC3B-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 32.765,
+    "y_mm": 115.465
+   },
+   {
+    "ref": "C17",
+    "pad": "1",
+    "net": "Net-(C17-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 36.715,
+    "y_mm": 100.365
+   },
+   {
+    "ref": "C17",
+    "pad": "2",
+    "net": "Net-(C17-Pad2)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 33.715,
+    "y_mm": 100.365
+   },
+   {
+    "ref": "IC3",
+    "pad": "1",
+    "net": "Net-(IC3A-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 37.675,
+    "y_mm": 78.965
+   },
+   {
+    "ref": "IC3",
+    "pad": "2",
+    "net": "Net-(IC3A-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.945,
+    "y_mm": 78.965
+   },
+   {
+    "ref": "IC3",
+    "pad": "3",
+    "net": "vbias",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 40.215,
+    "y_mm": 78.965
+   },
+   {
+    "ref": "IC3",
+    "pad": "4",
+    "net": "GND",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 41.485,
+    "y_mm": 78.965
+   },
+   {
+    "ref": "IC3",
+    "pad": "5",
+    "net": "vbias",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 41.485,
+    "y_mm": 84.365
+   },
+   {
+    "ref": "IC3",
+    "pad": "6",
+    "net": "Net-(IC3B-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 40.215,
+    "y_mm": 84.365
+   },
+   {
+    "ref": "IC3",
+    "pad": "7",
+    "net": "Net-(IC3B-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 38.945,
+    "y_mm": 84.365
+   },
+   {
+    "ref": "IC3",
+    "pad": "8",
+    "net": "+12V",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 37.675,
+    "y_mm": 84.365
+   },
+   {
+    "ref": "R15",
+    "pad": "1",
+    "net": "Net-(C14-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 31.765,
+    "y_mm": 73.965
+   },
+   {
+    "ref": "R15",
+    "pad": "2",
+    "net": "Net-(IC3A-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 34.665,
+    "y_mm": 73.965
+   },
+   {
+    "ref": "R24",
+    "pad": "1",
+    "net": "Net-(C20-Pad2)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 43.665,
+    "y_mm": 118.565
+   },
+   {
+    "ref": "R24",
+    "pad": "2",
+    "net": "Net-(IC3B-IN-)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 40.765,
+    "y_mm": 118.565
+   },
+   {
+    "ref": "R19",
+    "pad": "1",
+    "net": "Net-(R19-Pad1)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 40.765,
+    "y_mm": 133.465
+   },
+   {
+    "ref": "R19",
+    "pad": "2",
+    "net": "Net-(IC3A-OUT)",
+    "frac_inside": 0.0,
+    "centre_inside": false,
+    "x_mm": 43.665,
+    "y_mm": 133.465
+   }
+  ],
+  "straddling": []
+ },
+ {
+  "board": "complex_hierarchy.kicad_pcb",
+  "outline_ok": true,
+  "outline_count": 1,
+  "holes": 0,
+  "pads": 165,
+  "pads_net": 165,
+  "wholly_outside": [],
+  "straddling": []
+ },
+ {
+  "board": "kit-dev-coldfire-xilinx_5213.kicad_pcb",
+  "outline_ok": true,
+  "outline_count": 1,
+  "holes": 0,
+  "pads": 825,
+  "pads_net": 812,
+  "wholly_outside": [],
+  "straddling": []
+ },
+ {
+  "board": "video.kicad_pcb",
+  "outline_ok": true,
+  "outline_count": 1,
+  "holes": 0,
+  "pads": 2118,
+  "pads_net": 2046,
+  "wholly_outside": [],
+  "straddling": []
+ }
+]

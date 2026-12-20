@@ -1,0 +1,114 @@
+clearance	board	2	4	0
+clearance	violation	SIG1	SIG2	clearance 50 um < 201 um between SIG1 and SIG2
+clearance	net	GND	2	0	0
+clearance	net	SIG1	1	2	0
+clearance	net	SIG2	1	2	0
+completion	board	2	0	0
+completion	net	GND	4	0	0
+completion	net	SIG1	2	0	0
+completion	net	SIG2	2	0	0
+completion	net	VCC	4	0	0
+completion	net	XI	1	0	0
+completion	net	XO	1	0	0
+congestion	board	2	0	0
+congestion	net	GND	2	0	0
+congestion	net	PU	1	0	0
+congestion	net	S1	1	0	0
+congestion	net	S10	1	0	0
+congestion	net	S11	1	0	0
+congestion	net	S12	1	0	0
+congestion	net	S13	1	0	0
+congestion	net	S14	1	0	0
+congestion	net	S15	1	0	0
+congestion	net	S16	1	0	0
+congestion	net	S2	1	0	0
+congestion	net	S3	1	0	0
+congestion	net	S4	1	0	0
+congestion	net	S5	1	0	0
+congestion	net	S6	1	0	0
+congestion	net	S7	1	0	0
+congestion	net	S8	1	0	0
+congestion	net	S9	1	0	0
+congestion	net	VCC	2	0	0
+crystal	board	2	0	0
+crystal	net	GND	4	0	0
+crystal	net	XI	2	0	0
+crystal	net	XO	2	0	0
+decoupling-far	board	2	0	0
+decoupling-far	net	GND	1	0	0
+decoupling-far	net	VCC	1	0	0
+decoupling-qfn	board	2	0	0
+decoupling-qfn	net	GND	2	0	0
+decoupling-qfn	net	VDD	1	0	0
+decoupling-qfn	net	VDDA	1	0	0
+fixed-connector	board	2	0	0
+fixed-connector	net	GND	1	0	0
+fixed-connector	net	SIG1	1	0	0
+fixed-connector	net	SIG2	1	0	0
+fixed-connector	net	VCC	1	0	0
+four-layer	board	4	0	0
+four-layer	net	GND	4	0	0
+four-layer	net	SIG1	2	0	0
+four-layer	net	SIG2	2	0	0
+four-layer	net	VCC	4	0	0
+four-layer	net	XI	1	0	0
+four-layer	net	XO	1	0	0
+keepout	board	2	0	0
+keepout	net	SIG	1	0	0
+keepout	net	VCC	1	0	0
+ldo-caps	board	2	0	0
+ldo-caps	net	GND	2	0	0
+ldo-caps	net	VIN	1	0	0
+ldo-caps	net	VOUT	2	0	0
+open	board	2	1	0
+open	net	GND	1	0	0
+open	net	SIG1	1	1	0
+outside-board	board	2	0	0
+outside-board	net	GND	1	0	0
+outside-board	net	SIG	1	0	0
+outside-board	placement	out_of_bounds	R1
+overlap	board	2	0	0
+overlap	net	GND	1	0	0
+overlap	net	VCC	1	0	0
+overlap	placement	courtyard_overlap	C1	U1
+power-width	board	2	2	0
+power-width	net	GND	1	0	0
+power-width	net	VIN	1	2	0
+separation	board	2	0	0
+separation	net	AIN	1	0	0
+separation	net	GND	3	0	0
+separation	net	IO	1	0	0
+separation	net	SIG	1	0	0
+short	board	2	1	0
+short	violation	VCC	GND	clearance 0 um < 210 um between VCC and GND
+short	net	GND	1	0	0
+short	net	VCC	1	1	0
+six-layer	board	6	0	0
+six-layer	net	GND	2	0	0
+six-layer	net	PU	1	0	0
+six-layer	net	S1	1	0	0
+six-layer	net	S10	1	0	0
+six-layer	net	S11	1	0	0
+six-layer	net	S12	1	0	0
+six-layer	net	S13	1	0	0
+six-layer	net	S14	1	0	0
+six-layer	net	S15	1	0	0
+six-layer	net	S16	1	0	0
+six-layer	net	S2	1	0	0
+six-layer	net	S3	1	0	0
+six-layer	net	S4	1	0	0
+six-layer	net	S5	1	0	0
+six-layer	net	S6	1	0	0
+six-layer	net	S7	1	0	0
+six-layer	net	S8	1	0	0
+six-layer	net	S9	1	0	0
+six-layer	net	VCC	2	0	0
+via-span	board	4	1	2
+via-span	net	GND	4	0	0
+via-span	net	SIG1	2	0	0
+via-span	net	SIG2	2	0	0
+via-span	net	VCC	4	0	0
+via-span	net	XI	1	1	2
+via-span	net	XO	1	0	0
+via-span	profile	forbidden_drill_pair	XI	via buried [1,2] is not in allowed drill-pair rules
+via-span	profile	forbidden_drill_pair	XI	via buried [1,2] is not in allowed drill-pair rules

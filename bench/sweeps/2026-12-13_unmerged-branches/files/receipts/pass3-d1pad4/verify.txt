@@ -1,0 +1,11 @@
+FID1 from board: {'layer': 'B.Cu', 'x': 137427, 'y': -97425, 'r': 375.0, 'clearance': 375.0}
+candidate DSN floors: 6; via copper 600 um on ['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'B.Cu']
+control pass-3 path: 26 nodes; elements within floor+10 um of a floored pad: 1
+  350.258016 um  via k=4 at (137450, -98450) vs pad (137427,-97425) layer 5  (floor 375, with margin 385)
+  1244.206607 um  via k=23 at (135650, -98150) vs pad (137427,-97425) layer 5  (floor 375, with margin 385)
+  7360.325711 um  segment k=0 on layer 0 vs pad (144527,-94350)  (floor 375, with margin 385)
+ctrl_capture vs hosted arm_d_pr100_bin_on_control_dsn: expansions 256191093 vs 256191093; 75 of 1909 fields differ; pool_stolen in 3 phases; route-dependent fields that differ: []
+cand_capture_eval vs hosted arm_c_pr100_3cc3823: expansions 202475449 vs 202475449; 61 of 1681 fields differ; pool_stolen in 4 phases; route-dependent fields that differ: []
+ctrl_eval vs hosted arm_d_pr100_bin_on_control_dsn: expansions 256191093 vs 256191093; 74 of 1909 fields differ; pool_stolen in 2 phases; route-dependent fields that differ: []
+final ctrl_capture Net-(D1-Pad4) vias (um): [(139250.0, -96050.0), (135650.0, -98150.0)]; copper gap to FID1: [1608.408, 1244.207]
+final cand_capture_eval Net-(D1-Pad4) vias (um): [(137350.0, -98650.0), (135650.0, -98150.0)]; copper gap to FID1: [552.418, 1244.207]

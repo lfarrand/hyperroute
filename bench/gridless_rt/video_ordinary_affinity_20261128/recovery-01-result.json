@@ -1,0 +1,91 @@
+{
+  "raw": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01",
+  "warmup_wall_s": 228.8677937000175,
+  "calibration": [
+    {
+      "pair": 1,
+      "wall_s": [
+        227.24356380000245,
+        258.51254289998906
+      ],
+      "signed_percent": -13.76011649223496,
+      "absolute_percent": 13.76011649223496
+    },
+    {
+      "pair": 2,
+      "wall_s": [
+        232.2743868000107,
+        236.20185040001525
+      ],
+      "signed_percent": -1.690872443626822,
+      "absolute_percent": 1.690872443626822
+    },
+    {
+      "pair": 3,
+      "wall_s": [
+        153.67860129999463,
+        148.54088539999793
+      ],
+      "signed_percent": 3.3431563383163563,
+      "absolute_percent": 3.3431563383163563
+    },
+    {
+      "pair": 4,
+      "wall_s": [
+        150.16298059999826,
+        142.13503440000932
+      ],
+      "signed_percent": 5.346155335963703,
+      "absolute_percent": 5.346155335963703
+    }
+  ],
+  "median_absolute_percent": 4.34465583714003,
+  "threshold_percent": 3,
+  "status": "calibration failed",
+  "diagnostic_wall_s": [
+    157.71028959998512,
+    151.6183602999954
+  ],
+  "diagnostic_signed_percent": 3.862734204243253,
+  "diagnostic_main_cpu_s": [
+    143.46875,
+    139.0625
+  ],
+  "diagnostic_phases": [
+    {
+      "negotiate 1": 3.39382,
+      "negotiate 2": 7.11166,
+      "negotiate 3": 6.46956,
+      "negotiate 4": 6.52065,
+      "negotiate 5": 6.78514,
+      "negotiate 6": 7.13658,
+      "negotiate 7": 5.86137,
+      "negotiate 8": 6.15347,
+      "negotiate 9": 6.36533,
+      "negotiate 10": 6.54169,
+      "negotiate 11": 6.46865,
+      "negotiate 12": 7.64352,
+      "negotiate 13": 6.57104,
+      "negotiate 14": 6.93636,
+      "negotiate 15": 6.54946
+    },
+    {
+      "negotiate 1": 3.72794,
+      "negotiate 2": 7.26356,
+      "negotiate 3": 6.56847,
+      "negotiate 4": 8.23439,
+      "negotiate 5": 6.58841,
+      "negotiate 6": 6.75743,
+      "negotiate 7": 5.91653,
+      "negotiate 8": 5.93945,
+      "negotiate 9": 6.34373,
+      "negotiate 10": 6.1925,
+      "negotiate 11": 5.77633,
+      "negotiate 12": 6.44623,
+      "negotiate 13": 5.97868,
+      "negotiate 14": 6.21512,
+      "negotiate 15": 5.83563
+    }
+  ],
+  "confirmation_pairs": 0
+}

@@ -1,0 +1,193 @@
+board,variant,phase,round_1_s,round_2_s,round_3_s
+StickHub,default,cleanup,0.111753,0.0912168,0.104065
+StickHub,default,cleanup second chance,0.0020707,0.0015591,0.0021382
+StickHub,default,endgame,0.0005938,0.000459,0.00045
+StickHub,default,export,0.000448,0.000303,0.0004556
+StickHub,default,negotiation,1.9333409,1.7880098,1.8354188
+StickHub,default,repair,0.0620473,0.0501499,0.0646608
+StickHub,default,second chance,0.0032101,0.002544,0.0028949
+StickHub,default,setup,0.0001764,0.0001231,0.0001003
+StickHub,default,smoothing,0.0057696,0.0039244,0.0059199
+StickHub,default,static build,0.0300458,0.0280276,0.0281098
+StickHub,default,verify,0.0013761,0.0010318,0.0014178
+StickHub,planner,cleanup,0.10835,0.10737,0.0937985
+StickHub,planner,cleanup second chance,0.0021988,0.0015888,0.001583
+StickHub,planner,endgame,0.000873,0.0004715,0.0005188
+StickHub,planner,escape planning,0.0628401,0.0596596,0.0437415
+StickHub,planner,export,0.0004805,0.0003036,0.000419
+StickHub,planner,finish escapes,0.0000017,0.0000021,0.0000016
+StickHub,planner,negotiation,1.9537964,1.8704649,1.7912163
+StickHub,planner,repair,0.0618789,0.050382,0.0497922
+StickHub,planner,second chance,0.0034574,0.0025358,0.0025181
+StickHub,planner,setup,0.0001469,0.0000945,0.0000915
+StickHub,planner,smoothing,0.0060124,0.0040955,0.0042676
+StickHub,planner,static build,0.0347967,0.0274587,0.0276332
+StickHub,planner,verify,0.0014298,0.0011278,0.0010257
+complex_hierarchy,default,cleanup,0.0315672,0.0263456,0.0311375
+complex_hierarchy,default,cleanup second chance,0.000009,0.0000076,0.0000073
+complex_hierarchy,default,endgame,0.0001155,0.0000798,0.0001349
+complex_hierarchy,default,export,0.0002673,0.0002779,0.0002
+complex_hierarchy,default,negotiation,0.2037196,0.1790625,0.209201
+complex_hierarchy,default,repair,0.0000083,0.0000066,0.0000089
+complex_hierarchy,default,second chance,0.000003,0.0000024,0.0000031
+complex_hierarchy,default,setup,0.0001764,0.0001123,0.0001101
+complex_hierarchy,default,smoothing,0.0010955,0.0011081,0.000875
+complex_hierarchy,default,static build,0.0386871,0.0265898,0.0306389
+complex_hierarchy,default,verify,0.0002217,0.0002255,0.0001836
+complex_hierarchy,planner,cleanup,0.032485,0.0250806,0.025847
+complex_hierarchy,planner,cleanup second chance,0.0000066,0.0000071,0.0000077
+complex_hierarchy,planner,endgame,0.0001171,0.0000821,0.0000821
+complex_hierarchy,planner,escape planning,0.0001596,0.0001356,0.000195
+complex_hierarchy,planner,export,0.0002992,0.0002094,0.0002038
+complex_hierarchy,planner,finish escapes,0.000005,0.0000024,0.0000024
+complex_hierarchy,planner,negotiation,0.2020644,0.1894715,0.1944712
+complex_hierarchy,planner,repair,0.0000098,0.0000082,0.0000089
+complex_hierarchy,planner,second chance,0.000003,0.0000025,0.0000026
+complex_hierarchy,planner,setup,0.000148,0.0001158,0.0001594
+complex_hierarchy,planner,smoothing,0.0012205,0.0008063,0.0008076
+complex_hierarchy,planner,static build,0.0335167,0.027117,0.0360366
+complex_hierarchy,planner,verify,0.0002662,0.0001784,0.0001765
+ecc83-pp,default,cleanup,0.0000056,0.0000059,0.0000059
+ecc83-pp,default,cleanup second chance,0.0000025,0.0000026,0.0000024
+ecc83-pp,default,endgame,0.0000114,0.0000158,0.0000106
+ecc83-pp,default,export,0.0000331,0.0000349,0.0000349
+ecc83-pp,default,negotiation,0.006894,0.0089547,0.0067097
+ecc83-pp,default,repair,0.0000077,0.0000078,0.0000079
+ecc83-pp,default,second chance,0.0000024,0.000003,0.0000025
+ecc83-pp,default,setup,0.0000539,0.0000467,0.0000402
+ecc83-pp,default,smoothing,0.0000839,0.0000864,0.0000811
+ecc83-pp,default,static build,0.005294,0.005087,0.0050017
+ecc83-pp,default,verify,0.0000329,0.0000329,0.0000326
+ecc83-pp,planner,cleanup,0.0000079,0.0000055,0.0000055
+ecc83-pp,planner,cleanup second chance,0.0000031,0.0000027,0.0000026
+ecc83-pp,planner,endgame,0.0000166,0.000013,0.0000111
+ecc83-pp,planner,escape planning,0.000055,0.0000466,0.0000447
+ecc83-pp,planner,export,0.0000534,0.0000365,0.0000331
+ecc83-pp,planner,finish escapes,0.0000023,0.0000018,0.000002
+ecc83-pp,planner,negotiation,0.0100099,0.0068551,0.0066593
+ecc83-pp,planner,repair,0.000009,0.0000078,0.000008
+ecc83-pp,planner,second chance,0.0000025,0.0000023,0.0000021
+ecc83-pp,planner,setup,0.0000429,0.0000382,0.0000394
+ecc83-pp,planner,smoothing,0.0001169,0.0000816,0.0000807
+ecc83-pp,planner,static build,0.0061752,0.0048349,0.0049108
+ecc83-pp,planner,verify,0.0000416,0.0000311,0.0000314
+interf_u,default,cleanup,0.634004,0.558483,0.603432
+interf_u,default,cleanup second chance,0.154883,0.164923,0.159686
+interf_u,default,endgame,0.354826,0.338434,0.352908
+interf_u,default,export,0.0005295,0.0005335,0.0007411
+interf_u,default,negotiation,3.875096,3.436395,3.661669
+interf_u,default,repair,3.60174,3.20869,3.27722
+interf_u,default,second chance,1.82548,1.55561,1.62927
+interf_u,default,setup,0.0002173,0.0001904,0.0002501
+interf_u,default,smoothing,0.0071326,0.0056928,0.0061521
+interf_u,default,static build,0.0573181,0.0415501,0.0382625
+interf_u,default,verify,0.0008369,0.000687,0.0006998
+interf_u,planner,cleanup,0.672302,0.612514,0.647158
+interf_u,planner,cleanup second chance,0.155708,0.16401,0.145968
+interf_u,planner,endgame,0.419071,0.325478,0.327967
+interf_u,planner,escape planning,0.0058448,0.005687,0.0049466
+interf_u,planner,export,0.0005198,0.0007963,0.0005531
+interf_u,planner,finish escapes,0.0000085,0.0000085,0.0000084
+interf_u,planner,negotiation,3.846673,3.463374,3.493348
+interf_u,planner,repair,3.65781,3.2298,3.1821
+interf_u,planner,second chance,1.83364,1.59153,1.60336
+interf_u,planner,setup,0.0002252,0.0003278,0.0001919
+interf_u,planner,smoothing,0.0058086,0.0088564,0.0068395
+interf_u,planner,static build,0.0518443,0.0491582,0.0371022
+interf_u,planner,verify,0.0006876,0.000881,0.0008677
+kit-dev-coldfire-xilinx_5213,default,cleanup,2.5048,2.45146,2.41553
+kit-dev-coldfire-xilinx_5213,default,cleanup second chance,2.03494,2.24032,2.09779
+kit-dev-coldfire-xilinx_5213,default,endgame,1.42262,1.35598,1.33843
+kit-dev-coldfire-xilinx_5213,default,export,0.0087699,0.0109315,0.0085595
+kit-dev-coldfire-xilinx_5213,default,negotiation,28.14689,25.26963,25.67799
+kit-dev-coldfire-xilinx_5213,default,repair,12.5324,12.4046,12.5235
+kit-dev-coldfire-xilinx_5213,default,second chance,7.09734,7.34114,7.1077
+kit-dev-coldfire-xilinx_5213,default,setup,0.0005154,0.0003101,0.0003399
+kit-dev-coldfire-xilinx_5213,default,smoothing,0.0193519,0.0264871,0.0199275
+kit-dev-coldfire-xilinx_5213,default,static build,0.26326,0.238662,0.237675
+kit-dev-coldfire-xilinx_5213,default,verify,0.0023057,0.002853,0.002283
+kit-dev-coldfire-xilinx_5213,planner,cleanup,4.03043,4.46594,4.04481
+kit-dev-coldfire-xilinx_5213,planner,cleanup second chance,1.75733,2.05137,1.86723
+kit-dev-coldfire-xilinx_5213,planner,endgame,2.20734,2.33168,2.18765
+kit-dev-coldfire-xilinx_5213,planner,escape planning,0.324323,0.363257,0.288711
+kit-dev-coldfire-xilinx_5213,planner,export,0.0013551,0.0013902,0.0020824
+kit-dev-coldfire-xilinx_5213,planner,finish escapes,0.0014025,0.0010286,0.0010236
+kit-dev-coldfire-xilinx_5213,planner,negotiation,45.71842,45.04476,45.29494
+kit-dev-coldfire-xilinx_5213,planner,repair,3.79371,4.10932,3.94619
+kit-dev-coldfire-xilinx_5213,planner,second chance,4.39288,4.05308,4.30376
+kit-dev-coldfire-xilinx_5213,planner,setup,0.0004535,0.000418,0.0003063
+kit-dev-coldfire-xilinx_5213,planner,smoothing,0.0169178,0.0163788,0.0168697
+kit-dev-coldfire-xilinx_5213,planner,static build,0.276495,0.241421,0.239574
+kit-dev-coldfire-xilinx_5213,planner,verify,0.0033979,0.002688,0.002724
+multichannel_mixer-unrouted,default,cleanup,0.096578,0.12323,0.127059
+multichannel_mixer-unrouted,default,cleanup second chance,0.0488775,0.0550735,0.0554892
+multichannel_mixer-unrouted,default,endgame,0.0001019,0.0000958,0.0003028
+multichannel_mixer-unrouted,default,export,0.0025687,0.0016756,0.0018064
+multichannel_mixer-unrouted,default,negotiation,0.6551367,0.6479556,0.6100871
+multichannel_mixer-unrouted,default,repair,0.0066404,0.0064633,0.0064547
+multichannel_mixer-unrouted,default,second chance,0.101767,0.109453,0.0968571
+multichannel_mixer-unrouted,default,setup,0.0001197,0.0001194,0.0001475
+multichannel_mixer-unrouted,default,smoothing,0.0019816,0.001329,0.0013319
+multichannel_mixer-unrouted,default,static build,0.0570564,0.0582503,0.0630218
+multichannel_mixer-unrouted,default,verify,0.0003892,0.000287,0.0002734
+multichannel_mixer-unrouted,planner,cleanup,0.109488,0.11991,0.0964306
+multichannel_mixer-unrouted,planner,cleanup second chance,0.0484303,0.0479435,0.0469961
+multichannel_mixer-unrouted,planner,endgame,0.000095,0.0000944,0.0000941
+multichannel_mixer-unrouted,planner,escape planning,0.0005,0.0003154,0.0004899
+multichannel_mixer-unrouted,planner,export,0.0018781,0.0017667,0.0020243
+multichannel_mixer-unrouted,planner,finish escapes,0.0000037,0.000004,0.0000052
+multichannel_mixer-unrouted,planner,negotiation,0.6070763,0.6486206,0.6314004
+multichannel_mixer-unrouted,planner,repair,0.0044739,0.0051429,0.0048093
+multichannel_mixer-unrouted,planner,second chance,0.0891676,0.0938825,0.0875322
+multichannel_mixer-unrouted,planner,setup,0.0001767,0.0001217,0.0001984
+multichannel_mixer-unrouted,planner,smoothing,0.0013713,0.0014622,0.0013767
+multichannel_mixer-unrouted,planner,static build,0.0584319,0.0560232,0.0672907
+multichannel_mixer-unrouted,planner,verify,0.0002719,0.0002736,0.000277
+pic_programmer,default,cleanup,0.0470146,0.0465905,0.0515791
+pic_programmer,default,cleanup second chance,0.0000086,0.0000108,0.0000092
+pic_programmer,default,endgame,0.007471,0.0052578,0.0054512
+pic_programmer,default,export,0.0002386,0.0003864,0.0002324
+pic_programmer,default,negotiation,0.9946942,0.9468555,1.0185991
+pic_programmer,default,repair,0.0000098,0.0000093,0.0000088
+pic_programmer,default,second chance,0.0000065,0.0000046,0.0000058
+pic_programmer,default,setup,0.0000987,0.0000937,0.0000998
+pic_programmer,default,smoothing,0.0011166,0.0016437,0.0011286
+pic_programmer,default,static build,0.0521967,0.0469651,0.0483501
+pic_programmer,default,verify,0.0002273,0.0002881,0.0002189
+pic_programmer,planner,cleanup,0.0479661,0.040083,0.0440529
+pic_programmer,planner,cleanup second chance,0.0000095,0.0000092,0.0000093
+pic_programmer,planner,endgame,0.007584,0.0052207,0.0054101
+pic_programmer,planner,escape planning,0.0001321,0.0001455,0.000207
+pic_programmer,planner,export,0.0002465,0.0002846,0.0002639
+pic_programmer,planner,finish escapes,0.0000048,0.0000062,0.0000045
+pic_programmer,planner,negotiation,0.9934842,0.9889414,0.9995686
+pic_programmer,planner,repair,0.0000083,0.0000074,0.000009
+pic_programmer,planner,second chance,0.0000037,0.000003,0.0000059
+pic_programmer,planner,setup,0.000101,0.0000948,0.0001184
+pic_programmer,planner,smoothing,0.001167,0.0015693,0.0012043
+pic_programmer,planner,static build,0.0498148,0.0696664,0.0566083
+pic_programmer,planner,verify,0.0002226,0.0002921,0.0002241
+video,default,cleanup,12.6183,12.4488,12.7789
+video,default,cleanup second chance,0.0153153,0.0146253,0.012104
+video,default,endgame,11.5089,11.2938,11.7283
+video,default,export,0.0209872,0.015791,0.0151607
+video,default,negotiation,103.20953,106.4268,102.95374
+video,default,repair,0.0000221,0.0000192,0.0000252
+video,default,second chance,25.878,25.5579,25.8376
+video,default,setup,0.0008799,0.0006993,0.0008148
+video,default,smoothing,0.0827929,0.062097,0.0662029
+video,default,static build,0.493891,0.50217,0.414823
+video,default,verify,0.0069607,0.0055698,0.0071309
+video,planner,cleanup,14.1866,14.1224,14.0633
+video,planner,cleanup second chance,0.0100833,0.0077534,0.0100267
+video,planner,endgame,24.091,24.3535,28.481
+video,planner,escape planning,1.01512,1.03996,1.09643
+video,planner,export,0.0132126,0.0119414,0.0160029
+video,planner,finish escapes,0.0026942,0.0027087,0.002552
+video,planner,negotiation,204.4463,203.10892,203.39902
+video,planner,repair,0.0000245,0.0000224,0.0000172
+video,planner,second chance,41.8152,40.9379,44.364
+video,planner,setup,0.0006925,0.0007272,0.0007254
+video,planner,smoothing,0.04725,0.0508307,0.0487249
+video,planner,static build,0.458068,0.436067,0.457039
+video,planner,verify,0.0068653,0.0067362,0.0062009

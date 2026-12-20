@@ -1,0 +1,60 @@
+{
+  "run": 45264714645,
+  "head": "df41e77bf26d917529d1d0407c8bdc447da1c5fb",
+  "workflow": ".github/workflows/item40-native-recheck.yml",
+  "raw_capture_run": 45249188364,
+  "raw_capture_head": "a88de9a277d85f70eb09094020da0846fa2677ef",
+  "jobs": {
+    "kit-dev-coldfire-xilinx_5213": 138008459205,
+    "video": 138008459828,
+    "all-35": 138040785130
+  },
+  "artifacts": {
+    "kit-dev-coldfire-xilinx_5213": {
+      "file": "board-kit-dev-coldfire-xilinx_5213.zip",
+      "artifact_id": 14866326632,
+      "artifact_name": "board-kit-dev-coldfire-xilinx_5213",
+      "sha256": "716d850b6da1085bf0a3e83e376eb15a803253b12eb4f8b4cbe7bb60e3d7a946",
+      "bytes": 58100
+    },
+    "video": {
+      "file": "board-video.zip",
+      "artifact_id": 14866352832,
+      "artifact_name": "board-video",
+      "sha256": "157f8a5eb7205089e47b2c37ebb269de3a7709b9e6960296859e583482ee6fe0",
+      "bytes": 230463
+    },
+    "all-35": {
+      "file": "all-35.zip",
+      "artifact_id": 14869492076,
+      "artifact_name": "all-35",
+      "sha256": "12dc3f16d2f96f55df86c8415dd601687bf83af099ec36c4a8bc7e880f8820fd",
+      "bytes": 13926
+    }
+  },
+  "failed_follow_up_run": {
+    "run": 45268188457,
+    "head": "458ff87419a1750d454fc3fc19bce5ec1fa4c5a2",
+    "failing_step": "Exercise the paired native via regression",
+    "cause": "evidence/item40-native-recheck commit 458ff87 updated audit.py and recheck.py without tests/python/test_reverse_path_evidence.py; Step 7 and all-35 were skipped",
+    "jobs": {
+      "video": 138020605296,
+      "kit-dev-coldfire-xilinx_5213": 138020605619,
+      "all-35": 138064785202
+    },
+    "empty_diagnostic_artifacts": {
+      "video": {
+        "artifact_id": 14867552454,
+        "artifact_name": "diagnostics-video",
+        "sha256": "c2ec47ab623d2e4584bcacba22e4c45dfdd39b317f31b5bfe565acf0cfb6f597",
+        "bytes": 335
+      },
+      "kit-dev-coldfire-xilinx_5213": {
+        "artifact_id": 14869681263,
+        "artifact_name": "diagnostics-kit-dev-coldfire-xilinx_5213",
+        "sha256": "04f45e67d9635d1d13db1fe75b97d2ab931264ef43d46ad1ba02a8abfa867774",
+        "bytes": 381
+      }
+    }
+  }
+}

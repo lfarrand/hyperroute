@@ -1,0 +1,21 @@
+{
+  "records": {
+    "B": 2619,
+    "R": 2619,
+    "G": 1,
+    "W": 22410,
+    "S": 9120,
+    "tile_ids": 4254111,
+    "E": 2619
+  },
+  "grid": [
+    3445,
+    1181,
+    4
+  ],
+  "read_reach": 6,
+  "passes": 15,
+  "distinct_solo_with_windows": 0,
+  "negotiation_windows": 19225,
+  "selected": 6276
+}

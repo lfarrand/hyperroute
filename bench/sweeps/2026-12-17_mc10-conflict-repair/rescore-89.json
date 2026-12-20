@@ -1,0 +1,688 @@
+{
+  "source": "abfef32893c6ff596c3b0865d64626eb7cc22739",
+  "original_binary_sha256": "95b7b387970c69a5f6cdaf8d7dee9dc669715755bf2a0a0c29fe2679cb36d47e",
+  "source_files": {
+    "tools/bench.py": "42736f7b9b79b375e57ed0a6891427b6300f72dec34e5651c983a264ad510397",
+    "tools/kicad_roundtrip.py": "c8602513ae13cc0a8b2904d5d20dd3a9a31e117ba56475c0838316fe3de326ab",
+    "tools/determinism.py": "d03aa3844482d9865fdf705dfb8e20949a136a7ed22edd011ba1f3783b9fba60",
+    "tools/connectivity_score.py": "10d5ed0f10b62f44d51fca6189f4e715b208cf948272f5f7016dd136677f5496",
+    "tools/kicad_noswig.py": "90791b0607e0ee94a6d770e376c6c49811dd67926bbed5ea46f356955aee79f4"
+  },
+  "kicad_cli": "10.0.9",
+  "pcbnew": "10.0.9",
+  "input_manifest_commit": "f9151c12d6697a9d5d07c38bbbaec35868fbb451",
+  "original_router_commit": "f96953920095273d768ae31511eec7e71a891f0e",
+  "original_tool_files": {
+    "tools/bench.py": "f0c06668b6950f9a5b88de260cfd3694dd4cfc61018b28be346f20c1e303d84e",
+    "tools/kicad_roundtrip.py": "3d10104752d7c95d403109fe6428278a323a0644577dd718abee8b0dd770ee4a",
+    "tools/determinism.py": "d03aa3844482d9865fdf705dfb8e20949a136a7ed22edd011ba1f3783b9fba60",
+    "tools/connectivity_score.py": "30b9bc6bbc523dd6ad0ed010639875f52ca81e0ee5068218c49484a20966781f",
+    "tools/kicad_noswig.py": "ee595ce3c3a52d4f8ddca06b201751971b70cee7b71e249873d36848a57b4c45"
+  },
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "sha256": {
+        "ecc83-pp.dsn": "c528526b84a089e768285e097962a8117e0bd9f0d835f9879344410e40a574da",
+        "ecc83-pp.kicad_pcb": "ee337a5120eea008afcd4bce41050b7e653e7436806e09aac869690ef29efe36",
+        "ecc83-pp.kicad_pro": "84cf9a3cbd96164bfb9c381c84772341f9a70b35f7645d03efef32a12503d9eb",
+        "ecc83-pp.routed.drc.json": "e3b422ee94f5600caa88d681db06a456b1cc10848930913e39a6a337659df314",
+        "ecc83-pp.routed.kicad_pcb": "3570b4beb700a715fc841519fdff46405a59b8b9ba955652f605c9e268c6470e",
+        "ecc83-pp.routed.kicad_pro": "84cf9a3cbd96164bfb9c381c84772341f9a70b35f7645d03efef32a12503d9eb",
+        "ecc83-pp.ses": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "ecc83-pp.unrouted.drc.json": "1a469e3593b10482090f00851a67911d93bcb80a2804db89223bbd2ea556ef56"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 20,
+        "routed": 20,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "interf_u",
+      "sha256": {
+        "interf_u.dsn": "0455f2e219a7e62d20186613361cca779820241f8ecbf8de1f11e907caf447e7",
+        "interf_u.kicad_pcb": "d1ebc86536d17615b5dfaa7f4f43435aa7df4f05cb5b5e7d918da27fdc88bee8",
+        "interf_u.kicad_pro": "6ec86bdd3ffc65ab45bf158a991fcea421b472da3022ce90979f31e98d76e379",
+        "interf_u.routed.drc.json": "c963ac5253f1dcea754a611cea29a7ee8d4998e3598e8b1d6ae69fe404dbfe40",
+        "interf_u.routed.kicad_pcb": "2586a0b4bd9a13da83b62c5e7dc8da7b75c1e77ab875276d2a1fbe3a23b743c0",
+        "interf_u.routed.kicad_pro": "6ec86bdd3ffc65ab45bf158a991fcea421b472da3022ce90979f31e98d76e379",
+        "interf_u.ses": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+        "interf_u.unrouted.drc.json": "e0a5680c3184a0ccedc35a8279cf662f54ea8a652b28fcc1550225f3a766223a"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 200,
+        "routed": 198,
+        "unconnected": 2,
+        "percent": 99.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "pic_programmer",
+      "sha256": {
+        "pic_programmer.dsn": "c862918e379b3b44f24e9860f3aa2932093cb32db47028d6969e567138423b05",
+        "pic_programmer.kicad_pcb": "033bf2b7f18fbd28b8d9a81fb7d6bc12fa5798f010a43c5e8ad9fa80590ea52d",
+        "pic_programmer.kicad_pro": "af03568672387ff66ed600a8f5b125075bf3f70b5c6a8204059628dd0d72aafc",
+        "pic_programmer.routed.drc.json": "c9be0625df7061dba8b5db68f08796aa99f067014b4c95f4da341b58d645ae02",
+        "pic_programmer.routed.kicad_pcb": "ce7d217afc14ebb78ed29dddd145179b374f04857978fcec3c4c41d8ccb3b8f9",
+        "pic_programmer.routed.kicad_pro": "af03568672387ff66ed600a8f5b125075bf3f70b5c6a8204059628dd0d72aafc",
+        "pic_programmer.ses": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+        "pic_programmer.unrouted.drc.json": "37a9c7952aaa739edc79a7cfd10a92101176a6a839cd8bda1d4cc64adbee5260"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 125,
+        "routed": 125,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "StickHub",
+      "sha256": {
+        "StickHub.dsn": "e3219bccc7a99e8dfa55d7a94a8d78e2ede52d9433f57a74cd3d7ab27e928208",
+        "StickHub.kicad_pcb": "574c9558b2bb03bb8253974ecb9b3f9a658ac5f37ba5805647c914afc881f48c",
+        "StickHub.kicad_pro": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904",
+        "StickHub.routed.drc.json": "9cb54846b8bbd5b14db13ec3dd10ce1d370f1d0955b0f05ae0297719312bc847",
+        "StickHub.routed.kicad_pcb": "5fa0ef216945dfc6c982a27a90ccf21b03dd13072b0e32ca7da0db0dcf4f37fa",
+        "StickHub.routed.kicad_pro": "8907bce944f0933398c0a55a4a1a43d191632e13ae5db3515578fe8a25d95904",
+        "StickHub.ses": "ac533819c68fd8453e9917911ca64bd015493932ca51820647fe71040a16ba8b",
+        "StickHub.unrouted.drc.json": "959ca15b2de22232be176ef661bae58cfd0556e9312d3104e5811ea4cfc73c60"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 226,
+        "routed": 223,
+        "unconnected": 3,
+        "percent": 98.67,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "sha256": {
+        "multichannel_mixer-unrouted.dsn": "5ac6d4219ef6a44c47e4290219f49ec77ab107eb22d6d1a09d8d1ad316d3e6b0",
+        "multichannel_mixer-unrouted.kicad_pcb": "fa25803352224a84ab05527b1ce3568dc262c3dd6ec38a428ad6eb1014aad35c",
+        "multichannel_mixer-unrouted.routed.drc.json": "e88d315fe28285457385795349b9142c79465fbeaca72e574440a7a77723572d",
+        "multichannel_mixer-unrouted.routed.kicad_pcb": "d1254fe23a6233d59884eec7d103ae7e2f340bf1e5e9cb9abefe6cdb8ad70f9a",
+        "multichannel_mixer-unrouted.ses": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+        "multichannel_mixer-unrouted.unrouted.drc.json": "a2260ae3f2fb26ac34fde857a768113a895b772b05888f0728f76299a7a84486"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 160,
+        "routed": 160,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 40
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "complex_hierarchy",
+      "sha256": {
+        "complex_hierarchy.dsn": "56d9ad87ec1fd3aa3258a2b5c9cb7bd06124ccd13d282748b38a80225c56599c",
+        "complex_hierarchy.kicad_pcb": "df75faa25d53a189660dda0b82106b20ffe3c96b1128f3aead7edc57d58c2a49",
+        "complex_hierarchy.kicad_pro": "8f5cb40fd1e8d353e2630f3865aedeebbf3438c2707bab672c80165e30f8d335",
+        "complex_hierarchy.routed.drc.json": "237cd1738a92784347696da8b4a4641ccb322a4b1f36615feaa6ed6e025973d2",
+        "complex_hierarchy.routed.kicad_pcb": "def47711d2b9978e981b4dc01793cd9a2073a01ffe03f42ece2a46474ec55080",
+        "complex_hierarchy.routed.kicad_pro": "8f5cb40fd1e8d353e2630f3865aedeebbf3438c2707bab672c80165e30f8d335",
+        "complex_hierarchy.ses": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+        "complex_hierarchy.unrouted.drc.json": "d230c8d2b0e5c66c9a29020b548a43566940778db69149e1959091244b6c0c3e"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 112,
+        "routed": 112,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "sha256": {
+        "kit-dev-coldfire-xilinx_5213.dsn": "a77b73ab1065de363f3e38a96d1676e0903ffa9ab938b0e4e06e4432a332dc39",
+        "kit-dev-coldfire-xilinx_5213.kicad_pcb": "856a5fab7990dfd91a93aff305031e9f580814ab6abeb3e99e469c4a409763af",
+        "kit-dev-coldfire-xilinx_5213.kicad_pro": "5021b698c318134d96686bd7c31bb28086d23e6657cd1f21ec1f531599c5d8aa",
+        "kit-dev-coldfire-xilinx_5213.routed.drc.json": "ffad53fe48d60d091032be72ee42889cc8caddeddbdc9ca7574ec52ed21b030c",
+        "kit-dev-coldfire-xilinx_5213.routed.kicad_pcb": "9a334893d114286f503b3ec18c8bd073497cd2c8da3652cb75601a8d25d9986f",
+        "kit-dev-coldfire-xilinx_5213.routed.kicad_pro": "5021b698c318134d96686bd7c31bb28086d23e6657cd1f21ec1f531599c5d8aa",
+        "kit-dev-coldfire-xilinx_5213.ses": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+        "kit-dev-coldfire-xilinx_5213.unrouted.drc.json": "8482329a84d980bdf6ec9dfde9fa0f44e782c76a7d09b1163ad73d881cd73ddc"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 534,
+        "routed": 534,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "video",
+      "sha256": {
+        "video.dsn": "ba7aaad1fc49a6110206bffd4dc77f0413db96f166d30f7aff9a9bbd798743ea",
+        "video.kicad_pcb": "9c92ef68fbf3a2d9fa0f342aeef1ed7f103068d6d5ef7cdca184eaafa1d87e24",
+        "video.kicad_pro": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+        "video.routed.drc.json": "8c524597afed2181fe0a2fdfae19dd4957fd343db2ada88a815e8175df47140a",
+        "video.routed.kicad_pcb": "a640180584da9c9ba83e1bb160e13cae43b65f1a6284dc73050c4f2c2c6bcb1a",
+        "video.routed.kicad_pro": "5a0732032ea014e4885511256e165f55191a4d13d00b77a47a590390f0c7b140",
+        "video.ses": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665",
+        "video.unrouted.drc.json": "0afcbc898cb2b939c919899a523af32c40a52c9a5bd1a068754f4b34e1f1a393"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 1458,
+        "routed": 1432,
+        "unconnected": 26,
+        "percent": 98.22,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "cap_chain",
+      "sha256": {
+        "cap_chain.dsn": "ccdfc863ed18fecbcc5638f57009c0a39277b7949533116eb7c71568b3afd4bc",
+        "cap_chain.kicad_pcb": "f647eaddb941d4cc25190aa949a6d9ff9298b8dc37a09657dfdba4797a30dda3",
+        "cap_chain.routed.drc.json": "8a4334c9ab519123e3ff3906928eba8a9a9c383f5ed90ec073d7a10d14d2f6b2",
+        "cap_chain.routed.kicad_pcb": "74f2542f913e1fba4653db9e19739d275d93b392fbab2eb220d5ea1ef115733a",
+        "cap_chain.ses": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "cap_chain.unrouted.drc.json": "97e45c1eed510076dd7b3232e198b0dcf6a8d22aed2b94449ba665afbf812d59"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 4,
+        "routed": 4,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "esp_prog",
+      "sha256": {
+        "esp_prog.dsn": "cfd79e48c09c7ba3062499d9c2c4f8773c8ef70b2ab45336e99961bd5086d2ca",
+        "esp_prog.kicad_pcb": "b9107df1caf09df41dabbc2c9a6be11ce70b664dd2108a04d01191ac05bf6354",
+        "esp_prog.routed.drc.json": "1120e2a94f76563ccc08c7ad3fe2608313c594cec2966c8d8bef924cfcba1d2b",
+        "esp_prog.routed.kicad_pcb": "138190b8a3a64cba1517c8d65dc75e6342ff071652e1f14d6dc1bc9f7ecaafad",
+        "esp_prog.ses": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+        "esp_prog.unrouted.drc.json": "fb8aff8ecdb61cbdaf745e5ebe368cf65088351acb227ad3159473b790237c3a"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 46,
+        "routed": 45,
+        "unconnected": 1,
+        "percent": 97.83,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "sha256": {
+        "fb_t2q_fresh.dsn": "ec4b286bda2d799ba89da9d4e2ac9888f8df7750e92fcd4acc0e986179ec8e17",
+        "fb_t2q_fresh.kicad_pcb": "87d7147e690446f9d2c639a18e3d61c8bff8a9935288818bdc61bb518ddd1c24",
+        "fb_t2q_fresh.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+        "fb_t2q_fresh.routed.drc.json": "8c75ba29d1dff1da702092ce378bc4004dc80ef0116322bc5230b83ad88c4a43",
+        "fb_t2q_fresh.routed.kicad_pcb": "a4e4c86c9034b3e5fcf529d38b23caa6e43f0354ce74f2e08bf6028bdbd86261",
+        "fb_t2q_fresh.routed.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+        "fb_t2q_fresh.ses": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac",
+        "fb_t2q_fresh.unrouted.drc.json": "9b0e1a23c92f4221d15d7ec7074f478378961fdaa9186c9aab138430a28e3d3a"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 139,
+        "routed": 115,
+        "unconnected": 24,
+        "percent": 82.73,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "fb_t2q_human",
+      "sha256": {
+        "fb_t2q_human.dsn": "25da0fb5a55eafc1b397dff4383c67d032a1472aac48cadc11dc43ad34897535",
+        "fb_t2q_human.kicad_pcb": "6640fca2526ddd6819f058cf796d002c73a24267fed6e68a11c33da01b4706fb",
+        "fb_t2q_human.kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+        "fb_t2q_human.routed.drc.json": "1d27005f7390fdb86784d4f4cd1f24c3fbad9814e522deea4c6f2d61b5a81f56",
+        "fb_t2q_human.routed.kicad_pcb": "ea5c8f8c532f7b84a578d5936efc2e8861adfaa131dc51b70fc2cf836a180cf0",
+        "fb_t2q_human.routed.kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+        "fb_t2q_human.ses": "f6fffd3789e3b177101624510e16fd8de7cbb28b549233cd362fcf00049e90a4",
+        "fb_t2q_human.unrouted.drc.json": "15d610452ca4b82984c6d194329449bff2f6158e34c55ced2b4718a889615596"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 139,
+        "routed": 119,
+        "unconnected": 20,
+        "percent": 85.61,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "sha256": {
+        "fb_t2q_pairs.dsn": "cdcdd5c8b7a2716c3132c2c6f120dd72c44a976e1b2f6ba17dbd235a6dfeb4ba",
+        "fb_t2q_pairs.kicad_pcb": "87d7147e690446f9d2c639a18e3d61c8bff8a9935288818bdc61bb518ddd1c24",
+        "fb_t2q_pairs.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+        "fb_t2q_pairs.routed.drc.json": "fd6f0b50f9e8fe46b4878b13dbba1e727e3fa9cb56e67bebff153baaf568abe0",
+        "fb_t2q_pairs.routed.kicad_pcb": "6053d6138f2961a865566544c21ec939ed2cb241d78a427587e515f38ab4f4ba",
+        "fb_t2q_pairs.routed.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+        "fb_t2q_pairs.ses": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+        "fb_t2q_pairs.unrouted.drc.json": "5e8a4140a51f213c04069bce99bb1f2a7365f115cbcdf95bab1dc4e4e9595240"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 139,
+        "routed": 115,
+        "unconnected": 24,
+        "percent": 82.73,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "sha256": {
+        "fb_t2q_pairs2.dsn": "8466708ae24e4a8508582bba3b1fc744a2df9f2e89f50940f5e58ef727619475",
+        "fb_t2q_pairs2.kicad_pcb": "87d7147e690446f9d2c639a18e3d61c8bff8a9935288818bdc61bb518ddd1c24",
+        "fb_t2q_pairs2.kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+        "fb_t2q_pairs2.routed.drc.json": "e099276cfedd380cf2829e49ba11621d5c464159ab05ec25b4d2e4b0920b0eb7",
+        "fb_t2q_pairs2.routed.kicad_pcb": "b333cd7be1cce81cb2b566d99966fdbadce89018ff9f08f32cc02c7e46779112",
+        "fb_t2q_pairs2.routed.kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+        "fb_t2q_pairs2.ses": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852",
+        "fb_t2q_pairs2.unrouted.drc.json": "77887040080ce662b589a197eabbd9e04acc5a7d1ba84d0a508f76433bff442d"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 139,
+        "routed": 118,
+        "unconnected": 21,
+        "percent": 84.89,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "flat_hierarchy",
+      "sha256": {
+        "flat_hierarchy.dsn": "8b43e58e857dfcb6385888e1711e4bdfe97aaa791823ec54fb7fd8fc3b5edd32",
+        "flat_hierarchy.kicad_pcb": "c1e46333693190953a7bb736e823a6150ef4db1f75a0bf2e01b822212c592180",
+        "flat_hierarchy.kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+        "flat_hierarchy.routed.drc.json": "193a5762097ee80339861700cf4fc60a28a298e258c46420cd4f562c6df13c7d",
+        "flat_hierarchy.routed.kicad_pcb": "0ce716af694199f817b5135fbdf28e901e03fa3e6f2f6889fe4922cf998a3a2c",
+        "flat_hierarchy.routed.kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+        "flat_hierarchy.ses": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+        "flat_hierarchy.unrouted.drc.json": "71302108a840f0717effc683e748a6291ecd78aabe89e1759f9a07c8e1a14ed0"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 127,
+        "routed": 127,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "glasgow_revC",
+      "sha256": {
+        "glasgow_revC.dsn": "ee09253e0fbc12129fb1df62579e193cb129db24280a8d56d6081e5de5219a53",
+        "glasgow_revC.kicad_pcb": "53723c29af71f0990c3f966eb39e84cfd0c34633a993b4223de5c5f9a4fa5c43",
+        "glasgow_revC.kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714",
+        "glasgow_revC.routed.drc.json": "c7bad9350dbd183a82dff435ada501b372c8d7d7382c001d5ddfbf26866c4b69",
+        "glasgow_revC.routed.kicad_pcb": "7693765074ccc0a20c8c3367740c6c5e6633e33f65c329be9d499f5842667fdf",
+        "glasgow_revC.routed.kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714",
+        "glasgow_revC.ses": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad",
+        "glasgow_revC.unrouted.drc.json": "bb6d6f8c8de1c3c93eb559b67fa4367ffcdc0b54d1ab9cc8523514c960bb3f47"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 811,
+        "routed": 742,
+        "unconnected": 69,
+        "percent": 91.49,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "sha256": {
+        "haasoscope_pro_max_test.dsn": "bc1595317cc33a2c0310cb44febbaae4e709c33f23db93838e59606b2b088682",
+        "haasoscope_pro_max_test.kicad_pcb": "c5015a1abd35f7183c0d81fbc446980df9ca4130c1fd12d5c890bc4d3184fb48",
+        "haasoscope_pro_max_test.routed.drc.json": "a64e3c06f5d58fec758ad707438896417aa8c459d711a1d6c867a5032baea82b",
+        "haasoscope_pro_max_test.routed.kicad_pcb": "d51a604a1386ab1dbf47264967907619c556a04ff83b5998545b0cd3b5aba093",
+        "haasoscope_pro_max_test.ses": "a2daa3c66ecda09439582b16f19ce40154648e1a76a2eeeafbf6f8c10dac12de",
+        "haasoscope_pro_max_test.unrouted.drc.json": "a185bb641af65317e56b44ce1291aecd4b166a1286e97f374f8dcd1289d6f940"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 544,
+        "routed": 334,
+        "unconnected": 210,
+        "percent": 61.4,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "sha256": {
+        "lvds_converter_dualclk.dsn": "39fb28906526b2ef7deacc058f841e60bea41915f0e8fcc8d68f85828c96e1b0",
+        "lvds_converter_dualclk.kicad_pcb": "f8c198c95e13c44d1c6f0493e2983dbbc1b3b598a0f4285dac7e696c3d3033d6",
+        "lvds_converter_dualclk.routed.drc.json": "ae7a6b17b9315647926a32b4a612e9275338287b682132f0284d8c1d5986f3ad",
+        "lvds_converter_dualclk.routed.kicad_pcb": "43ba61b085cea216cefc1dc3cf010e15f7f98e518d27f7a2d2370ccb5f1bc895",
+        "lvds_converter_dualclk.ses": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+        "lvds_converter_dualclk.unrouted.drc.json": "23021cb107154b09d319dd271e76703db512264dc621630c5a4e5a47d670b10d"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 54,
+        "routed": 54,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "sha256": {
+        "orangecrab_ext_pll.dsn": "bf7144cce552074c9fc587b577a45da233df9dff195d505dec787a4c088cfe38",
+        "orangecrab_ext_pll.kicad_pcb": "eee1251e411ea6f653edf2964429e63646cd03595a003ad9f4d15a48966012a7",
+        "orangecrab_ext_pll.routed.drc.json": "551aa34e975767e29cf819d67e22f3ed07ed1b9f9f74b8919fbd9fe7a10e0b29",
+        "orangecrab_ext_pll.routed.kicad_pcb": "e3882183fb8bffd80a3a0adcd3344370e3b428977da37e7d6eed3e00fb062990",
+        "orangecrab_ext_pll.ses": "3309b8d3655252ed67e8a984f305ad9e19228394f06a731fb868900b62f765f3",
+        "orangecrab_ext_pll.unrouted.drc.json": "677c75f9195947b0d5dc0adffbdffd328f6bfebf3f71d8b013f1afd0fea1ee2d"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 735,
+        "routed": 547,
+        "unconnected": 188,
+        "percent": 74.42,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "sha256": {
+        "qfn_csi_underpad_diff.dsn": "520447b07c1b3fb4b5778b04b0741d7fb894eaa249c690ba91ea93606bba6a22",
+        "qfn_csi_underpad_diff.kicad_pcb": "2f752d67a7a2723358e2c8aa030ff8d966b3a8df174efd6a880ffd426dbc0746",
+        "qfn_csi_underpad_diff.routed.drc.json": "f6b1d62f08b5d67a4407af466b2e3d710e3aa7eb92dab504e10f6ea7c30d1380",
+        "qfn_csi_underpad_diff.routed.kicad_pcb": "208e7130dce4e1f6c5fdd59b0663ff3b4e534a54a1ce4bd769d08175acd9ee30",
+        "qfn_csi_underpad_diff.ses": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+        "qfn_csi_underpad_diff.unrouted.drc.json": "7f383e5407f1c0142ba3e053d583538edb4717ad770fab22a5a22825eb7bf8bb"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 4,
+        "routed": 4,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "sha256": {
+        "qfn_diffpair_escape.dsn": "be6ada60845288560f72dbe151de4342fc0b3b312068ae1229f72477a09ae1eb",
+        "qfn_diffpair_escape.kicad_pcb": "2529e90a63997238e4b4de6ebc78d682890647ebd7300eaa2a46509c5930841c",
+        "qfn_diffpair_escape.routed.drc.json": "75c31af07b68e3644103b9327166609897d7ab99d1d1679be004654790b53e79",
+        "qfn_diffpair_escape.routed.kicad_pcb": "9d73935b1ed0863a2beabca98f305c3d32a288e765fd267dc641a64a8dce169b",
+        "qfn_diffpair_escape.ses": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "qfn_diffpair_escape.unrouted.drc.json": "b5688f3484bdb4227e5dd9f7c97d8369744f924495391d574742d55e4984d0c1"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 1,
+        "routed": 1,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "qfn_interior_pads",
+      "sha256": {
+        "qfn_interior_pads.dsn": "4876151af2a51e7f87c9f5c906eaf327916349430e0b9291c87a453802189122",
+        "qfn_interior_pads.kicad_pcb": "18785aa8b1b2bfa39cb169dcd9341a7624b889d7aaadb29e187bd9ce9f8d94ce",
+        "qfn_interior_pads.routed.drc.json": "cb45b5885d3e54c4edf6a3040ed83a020d58d61f25f6cdc8daf7b6069f3bd8ea",
+        "qfn_interior_pads.routed.kicad_pcb": "29a25a2f5b39507c97a01f98c1d4bd38893ea3325b6cfc22bbfccc5dd7223667",
+        "qfn_interior_pads.ses": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "qfn_interior_pads.unrouted.drc.json": "511c0d822c797af40f06eeba89b5f2ccf538fdee5d01cbcb09b55878351052e7"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 3,
+        "routed": 3,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "sha256": {
+        "qfn_underpad_coupling.dsn": "a812bf13d0b9c296b72289a52ced0c6645f8a0d056bd6e858ec2c592a405848e",
+        "qfn_underpad_coupling.kicad_pcb": "c47538e9f590e944b893563fa93fad586a06ff29a328015e5fca938b30cbf9b7",
+        "qfn_underpad_coupling.routed.drc.json": "00fb08eeca79dd9625a2b6b3282c38f3669b7c3400056637226b3e2b7e5db147",
+        "qfn_underpad_coupling.routed.kicad_pcb": "c47538e9f590e944b893563fa93fad586a06ff29a328015e5fca938b30cbf9b7",
+        "qfn_underpad_coupling.ses": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "qfn_underpad_coupling.unrouted.drc.json": "5f2a8df8d56897d577a179b0cedc84ebdb3dcba7e96773088f16eeadc3d36368"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 0,
+        "routed": 0,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "sha256": {
+        "rp2350_fpga_eensy_prePlane.dsn": "0322b2f745c77ca5ff9946b7ddbacb3b69cb2aab5f8a7fecaad80aa3b867eb07",
+        "rp2350_fpga_eensy_prePlane.kicad_pcb": "5e9ddda3847935511d4706663e28fcee438450560736a8c3c56e96d14344ecd9",
+        "rp2350_fpga_eensy_prePlane.routed.drc.json": "cde54bf8f2762824681e0be00e263db514224d14a6496e6a71416ff8447c0eb9",
+        "rp2350_fpga_eensy_prePlane.routed.kicad_pcb": "1981257accd4923e399558ee65cb99aa060f659ce971dc7481b75bce296db089",
+        "rp2350_fpga_eensy_prePlane.ses": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+        "rp2350_fpga_eensy_prePlane.unrouted.drc.json": "c3e5043558808704205dd2c985c18f3f2f71a813a549ad02eac407c3039313ab"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 227,
+        "routed": 181,
+        "unconnected": 46,
+        "percent": 79.74,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "sonde_u",
+      "sha256": {
+        "sonde_u.dsn": "2bea24d28a64a65b952e7c5edccc28b38274188463704439e898033c74daeeb0",
+        "sonde_u.kicad_pcb": "6a34af8683bc007a96269e3bb481bbdce1a472dcb2de4ee92b82d3597aa92b95",
+        "sonde_u.routed.drc.json": "e131243d7905ff9ebe6002a86032d6ad5ff913429bebc9ceea30b8c9fc59b305",
+        "sonde_u.routed.kicad_pcb": "5c523bfff71ffb3b78e83fb747302098fb4014eac49cdcb29a2ae239868b19ce",
+        "sonde_u.ses": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+        "sonde_u.unrouted.drc.json": "ec929e6c59aa552218196de8b04a4f8bff7945f05753ddef96baa62ab50d3853"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 66,
+        "routed": 66,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "splitflap_driver",
+      "sha256": {
+        "splitflap_driver.dsn": "8c14e26ef187e21a1116bf2de9e8ac9ea0fc5855c2010d61296b52e70690d5e6",
+        "splitflap_driver.kicad_pcb": "a9fd165133aebae844630422dc6ed0d93918c0cd9754ca14074645210af4c74a",
+        "splitflap_driver.routed.drc.json": "8975cee012687a23bb52ce3068c52fb845a33abccc16545cba3e704e91fe736f",
+        "splitflap_driver.routed.kicad_pcb": "87dbd9a8ac55e187ad18cb023700772a3bc7bdbe0ba289f49b76cb4d9b9dde21",
+        "splitflap_driver.ses": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+        "splitflap_driver.unrouted.drc.json": "11bccb4614ed8778b8d52762dd46d04567d95750157fa5577ddc8bcbf41d43b7"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 201,
+        "routed": 201,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "tigard",
+      "sha256": {
+        "tigard.dsn": "8c9025ddac8580263a7a646186b0830a2b958d16be6f65eafedc81d5d0117501",
+        "tigard.kicad_pcb": "d8232a4f747964a23820227d49ebc95c22f017f2739507aad932a21a53192ef3",
+        "tigard.routed.drc.json": "582a4f5c20a912ab7ee914aac7fb849d49d7a35fd3f37f2f0cb7573f9fc39421",
+        "tigard.routed.kicad_pcb": "f864f36b1d8831dd258368371e0b0a83182746bf56f26b1e055116326abfd4f3",
+        "tigard.ses": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+        "tigard.unrouted.drc.json": "f217dd41f2372acb63cd9b0f82d2326a425ba0684a8bfe89cf198e0e1e853f8f"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 290,
+        "routed": 290,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "ulx3s",
+      "sha256": {
+        "ulx3s.dsn": "c906427797ac67302e29cc5f120a0533aeab618011b788444dc08647e9b533a2",
+        "ulx3s.kicad_pcb": "ed671c8e9aa8fde7a46e57836366801f947744f8359b223018c42ce14e4aeed7",
+        "ulx3s.routed.drc.json": "a47b3e31f582b21aadfbf519b600d4985e8d8f8f2a112e3a42a684ef7d665f82",
+        "ulx3s.routed.kicad_pcb": "a93f5b3eff8da4261f853bcd07e6f2d866557b5b7b16365626b173b6538da240",
+        "ulx3s.ses": "cf99e54eb8576bc4abb78552189f46f4c76ac06f8db6368a250a99232c08f7b5",
+        "ulx3s.unrouted.drc.json": "af4968847f61dbbcc3df5d736a1b1403af0c68f57f5fa224cab5e2fdd2b155b8"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 827,
+        "routed": 689,
+        "unconnected": 138,
+        "percent": 83.31,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    },
+    {
+      "board": "watchy",
+      "sha256": {
+        "watchy.dsn": "d6d3010b0c14c1cc1f650d333d27c1751be7b79c1ab8757518aca1ef917b4a07",
+        "watchy.kicad_pcb": "15a5dda8af61ab11f5c814e4a5cdfcca6897eff1060319642f2b3c61706c9309",
+        "watchy.routed.drc.json": "f704560634b3b5b983655709f173c54b83537e42377d03a2f22c0262483bc56c",
+        "watchy.routed.kicad_pcb": "25fdedbcc305c3bf04d4b0dd3fc697a366103a21e6c4d19a298ab0b28a6e970d",
+        "watchy.ses": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+        "watchy.unrouted.drc.json": "b56b3734352bbd5f364c5aa1685c74bf9aaefada61021437aa196d8f0db12b75"
+      },
+      "refill_baseline": false,
+      "refill_routed": false,
+      "score": {
+        "connections": 192,
+        "routed": 178,
+        "unconnected": 14,
+        "percent": 92.71,
+        "off_board": 0
+      },
+      "same_off_board": true,
+      "same_copper": true
+    }
+  ]
+}

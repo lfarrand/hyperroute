@@ -1,0 +1,103 @@
+{
+ "schema": 1,
+ "label": "Plan item 1 (dense negotiation)",
+ "commit": "edc8ac2",
+ "date": "2026-11-18",
+ "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "kicad": "10.0.8",
+ "settings": "hyperroute with all threads and no time limit; 1200 s wall-clock cap; pours stripped",
+ "notes": "Plan item 1: the dense-negotiation branch (a penalised whole-board search re-run after barring cells inside a wider net's clearance; penalised passes again after clean-up). Against main ad2ffbd (2691/2875, 1267 s): interf_u 193 -> 194 (/PROG-), coldfire 514 -> 516, video 1343 -> 1347; 2698/2875 in 1355 s, 0 new DRC on all 8. Alone on the VM. hyperroute only: every other router's latest version is unchanged since record 0006 (checked 2026-11-18 with git ls-remote: fastroute 368a815, AutoRoute e4b3e4a, KiCad Routing Tools 0c93c12, Freerouting v2.5.0), so 0006 stands as the comparison.",
+ "versions": {},
+ "routers": {
+  "hyperroute": [
+   {
+    "board": "ecc83-pp",
+    "routed": 20,
+    "connections": 20,
+    "measure": "kicad",
+    "seconds": 0.06,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 36,
+    "track_mm": 206.0
+   },
+   {
+    "board": "interf_u",
+    "routed": 194,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 38.16,
+    "new_violations": 0,
+    "vias": 67,
+    "tracks": 894,
+    "track_mm": 4399.2
+   },
+   {
+    "board": "pic_programmer",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 5.93,
+    "new_violations": 0,
+    "vias": 9,
+    "tracks": 311,
+    "track_mm": 1698.6
+   },
+   {
+    "board": "StickHub",
+    "routed": 224,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 9.72,
+    "new_violations": 0,
+    "vias": 65,
+    "tracks": 518,
+    "track_mm": 472.2
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "routed": 160,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 3.59,
+    "new_violations": 0,
+    "vias": 37,
+    "tracks": 396,
+    "track_mm": 1612.0
+   },
+   {
+    "board": "complex_hierarchy",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 1.33,
+    "new_violations": 0,
+    "vias": 3,
+    "tracks": 259,
+    "track_mm": 1142.8
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "routed": 516,
+    "connections": 534,
+    "measure": "kicad",
+    "seconds": 349.75,
+    "new_violations": 0,
+    "vias": 276,
+    "tracks": 1872,
+    "track_mm": 6900.3
+   },
+   {
+    "board": "video",
+    "routed": 1347,
+    "connections": 1458,
+    "measure": "kicad",
+    "seconds": 946.55,
+    "new_violations": 0,
+    "vias": 711,
+    "tracks": 5424,
+    "track_mm": 26855.3
+   }
+  ]
+ }
+}

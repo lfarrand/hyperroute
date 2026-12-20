@@ -1,0 +1,67 @@
+{
+  "terminal_extension_closed_utc": "2026-11-27T08:09:55.4661491Z",
+  "foreign_harness_started_utc": "2026-11-27T08:09:56.9688430Z",
+  "foreign_harness_pid": 68800,
+  "foreign_command": "python bench/gridless_rt/time_board.py --include-async",
+  "owned_harness_pid": 27616,
+  "held_processes": [
+    {
+      "id": 27616,
+      "started": "2026-11-27T08:16:02.8747017Z"
+    },
+    {
+      "id": 82736,
+      "started": "2026-11-27T08:16:14.4020684Z"
+    }
+  ],
+  "suspended_utc": "2026-11-27T08:18:11.6558192Z",
+  "resumed_utc": "2026-11-27T08:34:40.9370804Z",
+  "suspended_seconds": 989.281261,
+  "affected": [
+    {
+      "stem": "ecc83-pp-1-hip",
+      "session_written_utc": "2026-11-27T08:16:05.0575472Z",
+      "report_written_utc": "2026-11-27T08:16:05.0587664Z"
+    },
+    {
+      "stem": "ecc83-pp-1-candidate-cpu",
+      "session_written_utc": "2026-11-27T08:16:06.7439342Z",
+      "report_written_utc": "2026-11-27T08:16:06.7449358Z"
+    },
+    {
+      "stem": "ecc83-pp-1-candidate-hip",
+      "session_written_utc": "2026-11-27T08:16:07.4425972Z",
+      "report_written_utc": "2026-11-27T08:16:07.4451031Z"
+    },
+    {
+      "stem": "ecc83-pp-1-cpu",
+      "session_written_utc": "2026-11-27T08:16:07.6451300Z",
+      "report_written_utc": "2026-11-27T08:16:07.6471290Z"
+    },
+    {
+      "stem": "StickHub-1-candidate-cpu",
+      "session_written_utc": "2026-11-27T08:16:09.1812836Z",
+      "report_written_utc": "2026-11-27T08:16:09.1832901Z"
+    },
+    {
+      "stem": "StickHub-1-candidate-hip",
+      "session_written_utc": "2026-11-27T08:16:11.0765343Z",
+      "report_written_utc": "2026-11-27T08:16:11.0777759Z"
+    },
+    {
+      "stem": "StickHub-1-cpu",
+      "session_written_utc": "2026-11-27T08:16:12.4231655Z",
+      "report_written_utc": "2026-11-27T08:16:12.4264379Z"
+    },
+    {
+      "stem": "StickHub-1-hip",
+      "session_written_utc": "2026-11-27T08:16:14.3440356Z",
+      "report_written_utc": "2026-11-27T08:16:14.3455393Z"
+    },
+    {
+      "stem": "video-1-candidate-hip",
+      "session_written_utc": "2026-11-27T08:34:56.4902074Z",
+      "report_written_utc": "2026-11-27T08:34:56.4937290Z"
+    }
+  ]
+}

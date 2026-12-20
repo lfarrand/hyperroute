@@ -1,0 +1,1502 @@
+{
+  "schema": 1,
+  "board": "ulx3s",
+  "board_path": "bench/corpus/krt/ulx3s.kicad_pcb",
+  "board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+  "kicad_version": "10.0.8",
+  "has_project_file": false,
+  "has_custom_rules_file": false,
+  "embedded_setup_rules": {
+    "pad_to_mask_clearance_mm": 0.05,
+    "solder_mask_min_width_mm": 0.25,
+    "allow_soldermask_bridges_in_footprints": false
+  },
+  "effective_default_rules_mm": {
+    "min_clearance": 0.2,
+    "track_width": 0.2,
+    "via_diameter": 0.6,
+    "via_drill": 0.3,
+    "hole_clearance": 0.25,
+    "edge_clearance": 0.5
+  },
+  "dsn_exported_rules_um": {
+    "structure_width": 200,
+    "structure_clearance": 200,
+    "structure_smd_smd_clearance": 50,
+    "default_class_clearance": 200,
+    "project_rules_cli_args": [],
+    "per_pad_clearance_overrides_exported": false,
+    "nc_jumper_fp_poly_exported": false,
+    "nc_jumper_bmask_keepout_exported": false
+  },
+  "runs": {
+    "windows_baseline_9557422": {
+      "source": "D:/hr-krt-9557422-2026-11-23/boards/ulx3s*",
+      "commit": "9557422",
+      "platform": "Windows 11 Pro, Ryzen 9 9950X3D2 (32t), Clang 23.1.6, --large-pages",
+      "route_timeout_s": 1200,
+      "stopped_early": false,
+      "kicad_routed": 609,
+      "kicad_connections": 827,
+      "router_routed": 645,
+      "router_connections": 867,
+      "expansions": 517951907,
+      "searches": 30962,
+      "tracks": 1397,
+      "vias": 217,
+      "track_mm": 3147.7,
+      "original_drc_total": 283,
+      "stripped_drc_total": 283,
+      "routed_drc_total": 303,
+      "new_drc_total": 20,
+      "new_drc_by_type": {
+        "clearance": 8,
+        "shorting_items": 1,
+        "hole_clearance": 2,
+        "solder_mask_bridge": 9
+      }
+    },
+    "ci_benchmark_45143482009": {
+      "source": "GitHub Actions run 45143482009 artifact benchmark-krt-boards-hyperroute (PR #83)",
+      "platform": "Ubuntu 24.04 shared runner, GCC",
+      "route_timeout_s": 1200,
+      "stopped_early": false,
+      "kicad_routed": 609,
+      "kicad_connections": 827,
+      "router_routed": 645,
+      "router_connections": 867,
+      "expansions": 517951907,
+      "searches": 30962,
+      "tracks": 1397,
+      "vias": 217,
+      "track_mm": 3147.7,
+      "stripped_drc_total": 283,
+      "routed_drc_total": 303,
+      "new_drc_total": 20,
+      "new_drc_by_type": {
+        "solder_mask_bridge": 9,
+        "clearance": 8,
+        "shorting_items": 1,
+        "hole_clearance": 2
+      }
+    },
+    "historical_capped_first_look_94b14aa": {
+      "source": "bench/sweeps/2026-11-23_krt-boards-first-look/results.json",
+      "commit": "94b14aa",
+      "platform": "2-core Linux cloud machine, GCC 13.3",
+      "time_limit_s": 170,
+      "stopped_early": true,
+      "kicad_routed": 259,
+      "kicad_connections": 827,
+      "router_routed": 272,
+      "router_connections": 867,
+      "expansions": 364316265,
+      "vias": 80,
+      "track_mm": 1755.4,
+      "stripped_drc_total": 283,
+      "new_drc_total": 12,
+      "new_drc_by_type": {
+        "clearance": 5,
+        "hole_clearance": 1,
+        "solder_mask_bridge": 6
+      },
+      "per_violation_drc_json_retained": false
+    }
+  },
+  "drc_cross_comparisons": {
+    "original_vs_stripped": {
+      "uuid": {
+        "only_a": 0,
+        "only_b": 0
+      },
+      "geometry": {
+        "only_a": 0,
+        "only_b": 0
+      }
+    },
+    "windows_stripped_vs_ci_stripped": {
+      "uuid": {
+        "only_a": 0,
+        "only_b": 0
+      },
+      "geometry": {
+        "only_a": 0,
+        "only_b": 0
+      }
+    },
+    "windows_routed_vs_reimported_same_ses": {
+      "uuid": {
+        "only_a": 17,
+        "only_b": 17
+      },
+      "geometry": {
+        "only_a": 3,
+        "only_b": 3
+      },
+      "aperture_and_net": {
+        "only_a": 0,
+        "only_b": 0
+      },
+      "classification": {
+        "different_uuid_signatures_each_direction": 17,
+        "unchanged_uuid_multiplicity_increases": 3,
+        "kicad_representative_track_flips_on_same_aperture": 3
+      }
+    },
+    "windows_routed_vs_ci_routed": {
+      "uuid": {
+        "only_a": 17,
+        "only_b": 17
+      },
+      "geometry": {
+        "only_a": 3,
+        "only_b": 3
+      },
+      "aperture_and_net": {
+        "only_a": 0,
+        "only_b": 0
+      }
+    }
+  },
+  "cause_summary": {
+    "bat1_local_pad_clearance_copper": 4,
+    "nc_jumper_copper_poly_clearance": 4,
+    "nc_jumper_copper_poly_short": 1,
+    "bat1_local_pad_clearance_hole": 2,
+    "nc_jumper_mask_bridge_track": 6,
+    "nc_jumper_mask_bridge_multiplicity": 3
+  },
+  "new_violations": [
+    {
+      "id": "ulx3s-01",
+      "type": "clearance",
+      "severity": "error",
+      "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)",
+      "required_mm": 0.7,
+      "actual_mm": 0.5553,
+      "footprints": [
+        "BAT1"
+      ],
+      "nets": [
+        "/power/VBAT",
+        "GND"
+      ],
+      "signature_win": "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|d7f2e6a1-ea5f-403c-a8c5-e5dd6d891838",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "bat1_local_pad_clearance_copper",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_and_router_obstacle_model",
+      "notes": "BAT1 Pad 1 has local (clearance 0.7) in .kicad_pcb; routed copper clears 0.20 mm board default but violates 0.70 mm pad override omitted by ExportSpecctraDSN.",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+          "pos_mm": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "net": "/power/VBAT",
+          "footprint": "BAT1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Track [GND] on B.Cu, length 1.1000 mm",
+          "uuid": "d7f2e6a1-ea5f-403c-a8c5-e5dd6d891838",
+          "pos_mm": {
+            "x": 168.8797,
+            "y": 104.6
+          },
+          "net": "GND",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              168.8797,
+              104.6
+            ],
+            "end_mm": [
+              169.9797,
+              104.6
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "GND"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-02",
+      "type": "clearance",
+      "severity": "error",
+      "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)",
+      "required_mm": 0.7,
+      "actual_mm": 0.3553,
+      "footprints": [
+        "BAT1"
+      ],
+      "nets": [
+        "/power/VBAT",
+        "GND"
+      ],
+      "signature_win": "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|d32b0b34-d4c4-4bdd-afc5-9fdd87190cef",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "bat1_local_pad_clearance_copper",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_and_router_obstacle_model",
+      "notes": "BAT1 Pad 1 has local (clearance 0.7) in .kicad_pcb; routed copper clears 0.20 mm board default but violates 0.70 mm pad override omitted by ExportSpecctraDSN.",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+          "pos_mm": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "net": "/power/VBAT",
+          "footprint": "BAT1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Via [GND] on F.Cu - B.Cu",
+          "uuid": "d32b0b34-d4c4-4bdd-afc5-9fdd87190cef",
+          "pos_mm": {
+            "x": 169.9797,
+            "y": 104.6
+          },
+          "net": "GND",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "via",
+            "at_mm": [
+              169.9797,
+              104.6
+            ],
+            "size_mm": 0.6,
+            "drill_mm": 0.3,
+            "net": "GND"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-03",
+      "type": "clearance",
+      "severity": "error",
+      "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)",
+      "required_mm": 0.2,
+      "actual_mm": 0.0047,
+      "footprints": [
+        "RP3"
+      ],
+      "nets": [
+        "/power/P3V3",
+        "<no net>"
+      ],
+      "signature_win": "clearance|5779fb17-2656-48ea-bce6-76c9ac573144|6e004b07-eea2-4540-96a3-af1dd8c97c78",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_copper_poly_clearance",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track violates 0.20 mm clearance against NC-jumper <no net> B.Cu fp_poly omitted by ExportSpecctraDSN and skipped by add_graphic_keepouts() (line 678).",
+      "items": [
+        {
+          "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+          "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144",
+          "pos_mm": {
+            "x": 150.0797,
+            "y": 77.8
+          },
+          "net": "/power/P3V3",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              150.0797,
+              77.8
+            ],
+            "end_mm": [
+              151.1797,
+              77.8
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P3V3"
+          }
+        },
+        {
+          "description": "Polygon [<no net>] of RP3 on B.Cu",
+          "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78",
+          "pos_mm": {
+            "x": 148.972,
+            "y": 77.911
+          },
+          "net": "<no net>",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-04",
+      "type": "clearance",
+      "severity": "error",
+      "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)",
+      "required_mm": 0.2,
+      "actual_mm": 0.0348,
+      "footprints": [
+        "RP2"
+      ],
+      "nets": [
+        "/power/P2V5",
+        "<no net>"
+      ],
+      "signature_win": "clearance|4c7351e5-066d-40ac-9c95-1d4549f20771|e722cc8a-e893-416c-bb54-8f33bf5a8bb4",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_copper_poly_clearance",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track violates 0.20 mm clearance against NC-jumper <no net> B.Cu fp_poly omitted by ExportSpecctraDSN and skipped by add_graphic_keepouts() (line 678).",
+      "items": [
+        {
+          "description": "Track [/power/P2V5] on B.Cu, length 2.1000 mm",
+          "uuid": "4c7351e5-066d-40ac-9c95-1d4549f20771",
+          "pos_mm": {
+            "x": 107.0797,
+            "y": 80.0
+          },
+          "net": "/power/P2V5",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              107.0797,
+              80.0
+            ],
+            "end_mm": [
+              109.1797,
+              80.0
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P2V5"
+          }
+        },
+        {
+          "description": "Polygon [<no net>] of RP2 on B.Cu",
+          "uuid": "e722cc8a-e893-416c-bb54-8f33bf5a8bb4",
+          "pos_mm": {
+            "x": 109.309,
+            "y": 80.132
+          },
+          "net": "<no net>",
+          "footprint": "RP2",
+          "pre_existing_item": true
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-05",
+      "type": "clearance",
+      "severity": "error",
+      "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)",
+      "required_mm": 0.2,
+      "actual_mm": 0.178,
+      "footprints": [
+        "RP1"
+      ],
+      "nets": [
+        "/power/P1V1",
+        "<no net>"
+      ],
+      "signature_win": "clearance|1cd2d4e1-116b-4399-adb8-6bd0dba20f2c|8cfecd9d-9572-4079-bdf0-46d8d38c332d",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_copper_poly_clearance",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track violates 0.20 mm clearance against NC-jumper <no net> B.Cu fp_poly omitted by ExportSpecctraDSN and skipped by add_graphic_keepouts() (line 678).",
+      "items": [
+        {
+          "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+          "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c",
+          "pos_mm": {
+            "x": 152.9797,
+            "y": 96.7
+          },
+          "net": "/power/P1V1",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              152.9797,
+              96.7
+            ],
+            "end_mm": [
+              153.6797,
+              96.7
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P1V1"
+          }
+        },
+        {
+          "description": "Polygon [<no net>] of RP1 on B.Cu",
+          "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d",
+          "pos_mm": {
+            "x": 151.781,
+            "y": 96.961
+          },
+          "net": "<no net>",
+          "footprint": "RP1",
+          "pre_existing_item": true
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-06",
+      "type": "shorting_items",
+      "severity": "error",
+      "description": "Items shorting two nets (nets <no net> and +1V1)",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP1"
+      ],
+      "nets": [
+        "+1V1",
+        "<no net>"
+      ],
+      "signature_win": "shorting_items|8cfecd9d-9572-4079-bdf0-46d8d38c332d|b7796d92-164a-4b73-a0ce-49748cb906d1",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_copper_poly_short",
+      "validity": "valid_physical_short",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed +1V1 B.Cu track physically overlaps RP1 <no net> B.Cu fp_poly (by 0.0487 mm); fp_poly is omitted by ExportSpecctraDSN and skipped by add_graphic_keepouts() (line 678).",
+      "items": [
+        {
+          "description": "Polygon [<no net>] of RP1 on B.Cu",
+          "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d",
+          "pos_mm": {
+            "x": 151.781,
+            "y": 96.961
+          },
+          "net": "<no net>",
+          "footprint": "RP1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Track [+1V1] on B.Cu, length 5.2326 mm",
+          "uuid": "b7796d92-164a-4b73-a0ce-49748cb906d1",
+          "pos_mm": {
+            "x": 151.6797,
+            "y": 97.8
+          },
+          "net": "+1V1",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              151.6797,
+              97.8
+            ],
+            "end_mm": [
+              147.9797,
+              94.1
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "+1V1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-07",
+      "type": "clearance",
+      "severity": "error",
+      "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)",
+      "required_mm": 0.7,
+      "actual_mm": 0.58,
+      "footprints": [
+        "BAT1"
+      ],
+      "nets": [
+        "/power/VBAT",
+        "/usb/ANT_433MHz"
+      ],
+      "signature_win": "clearance|18c80cd9-3844-4c94-8a3e-0af548b1ed68|21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "bat1_local_pad_clearance_copper",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_and_router_obstacle_model",
+      "notes": "BAT1 Pad 1 has local (clearance 0.7) in .kicad_pcb; routed copper clears 0.20 mm board default but violates 0.70 mm pad override omitted by ExportSpecctraDSN.",
+      "items": [
+        {
+          "description": "Track [/usb/ANT_433MHz] on B.Cu, length 4.5255 mm",
+          "uuid": "18c80cd9-3844-4c94-8a3e-0af548b1ed68",
+          "pos_mm": {
+            "x": 174.7797,
+            "y": 111.5
+          },
+          "net": "/usb/ANT_433MHz",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              174.7797,
+              111.5
+            ],
+            "end_mm": [
+              171.5797,
+              108.3
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/usb/ANT_433MHz"
+          }
+        },
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+          "pos_mm": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "net": "/power/VBAT",
+          "footprint": "BAT1",
+          "pre_existing_item": true
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-08",
+      "type": "clearance",
+      "severity": "error",
+      "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)",
+      "required_mm": 0.7,
+      "actual_mm": 0.38,
+      "footprints": [
+        "BAT1"
+      ],
+      "nets": [
+        "/power/VBAT",
+        "/usb/ANT_433MHz"
+      ],
+      "signature_win": "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|437f295b-083e-4a34-8851-47b90fa1cd40",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "bat1_local_pad_clearance_copper",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_and_router_obstacle_model",
+      "notes": "BAT1 Pad 1 has local (clearance 0.7) in .kicad_pcb; routed copper clears 0.20 mm board default but violates 0.70 mm pad override omitted by ExportSpecctraDSN.",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+          "pos_mm": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "net": "/power/VBAT",
+          "footprint": "BAT1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Via [/usb/ANT_433MHz] on F.Cu - B.Cu",
+          "uuid": "437f295b-083e-4a34-8851-47b90fa1cd40",
+          "pos_mm": {
+            "x": 171.5797,
+            "y": 108.3
+          },
+          "net": "/usb/ANT_433MHz",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "via",
+            "at_mm": [
+              171.5797,
+              108.3
+            ],
+            "size_mm": 0.6,
+            "drill_mm": 0.3,
+            "net": "/usb/ANT_433MHz"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-09",
+      "type": "clearance",
+      "severity": "error",
+      "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+      "required_mm": 0.2,
+      "actual_mm": 0.0,
+      "footprints": [
+        "RP3"
+      ],
+      "nets": [
+        "+3V3",
+        "<no net>"
+      ],
+      "signature_win": "clearance|653a4711-b866-44c3-aa02-37d2378a4a8b|6e004b07-eea2-4540-96a3-af1dd8c97c78",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_copper_poly_clearance",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track violates 0.20 mm clearance against NC-jumper <no net> B.Cu fp_poly omitted by ExportSpecctraDSN and skipped by add_graphic_keepouts() (line 678).",
+      "items": [
+        {
+          "description": "Track [+3V3] on B.Cu, length 0.8485 mm",
+          "uuid": "653a4711-b866-44c3-aa02-37d2378a4a8b",
+          "pos_mm": {
+            "x": 148.3797,
+            "y": 78.1
+          },
+          "net": "+3V3",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              148.3797,
+              78.1
+            ],
+            "end_mm": [
+              148.9797,
+              78.7
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "+3V3"
+          }
+        },
+        {
+          "description": "Polygon [<no net>] of RP3 on B.Cu",
+          "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78",
+          "pos_mm": {
+            "x": 148.972,
+            "y": 77.911
+          },
+          "net": "<no net>",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-10",
+      "type": "hole_clearance",
+      "severity": "error",
+      "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)",
+      "required_mm": 0.7,
+      "actual_mm": 0.53,
+      "footprints": [
+        "BAT1"
+      ],
+      "nets": [
+        "/power/VBAT",
+        "/usb/ANT_433MHz"
+      ],
+      "signature_win": "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|437f295b-083e-4a34-8851-47b90fa1cd40",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "bat1_local_pad_clearance_hole",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_and_router_obstacle_model",
+      "notes": "BAT1 Pad 1 has local (clearance 0.7) in .kicad_pcb; KiCad applies max(hole_clearance=0.25, pad_clearance=0.70)=0.70 mm. DSN omits per-pad clearance and Board::Pad has no per-pad clearance field.",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+          "pos_mm": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "net": "/power/VBAT",
+          "footprint": "BAT1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Via [/usb/ANT_433MHz] on F.Cu - B.Cu",
+          "uuid": "437f295b-083e-4a34-8851-47b90fa1cd40",
+          "pos_mm": {
+            "x": 171.5797,
+            "y": 108.3
+          },
+          "net": "/usb/ANT_433MHz",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "via",
+            "at_mm": [
+              171.5797,
+              108.3
+            ],
+            "size_mm": 0.6,
+            "drill_mm": 0.3,
+            "net": "/usb/ANT_433MHz"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-11",
+      "type": "hole_clearance",
+      "severity": "error",
+      "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)",
+      "required_mm": 0.7,
+      "actual_mm": 0.5053,
+      "footprints": [
+        "BAT1"
+      ],
+      "nets": [
+        "/power/VBAT",
+        "GND"
+      ],
+      "signature_win": "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|d32b0b34-d4c4-4bdd-afc5-9fdd87190cef",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "bat1_local_pad_clearance_hole",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_and_router_obstacle_model",
+      "notes": "BAT1 Pad 1 has local (clearance 0.7) in .kicad_pcb; KiCad applies max(hole_clearance=0.25, pad_clearance=0.70)=0.70 mm. DSN omits per-pad clearance and Board::Pad has no per-pad clearance field.",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+          "pos_mm": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "net": "/power/VBAT",
+          "footprint": "BAT1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Via [GND] on F.Cu - B.Cu",
+          "uuid": "d32b0b34-d4c4-4bdd-afc5-9fdd87190cef",
+          "pos_mm": {
+            "x": 169.9797,
+            "y": 104.6
+          },
+          "net": "GND",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "via",
+            "at_mm": [
+              169.9797,
+              104.6
+            ],
+            "size_mm": 0.6,
+            "drill_mm": 0.3,
+            "net": "GND"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-12",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP1"
+      ],
+      "nets": [
+        "/power/P1V1"
+      ],
+      "signature_win": "solder_mask_bridge|1cd2d4e1-116b-4399-adb8-6bd0dba20f2c|ca44994d-471b-443a-8acb-a8702c2172c3",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_track",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track enters NC-jumper B.Mask fp_line skipped by add_graphic_keepouts() (line 678) because its bbox intersects own-footprint pads.",
+      "items": [
+        {
+          "description": "Segment of RP1 on B.Mask",
+          "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3",
+          "pos_mm": {
+            "x": 152.281,
+            "y": 96.361
+          },
+          "net": "",
+          "footprint": "RP1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+          "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c",
+          "pos_mm": {
+            "x": 152.9797,
+            "y": 96.7
+          },
+          "net": "/power/P1V1",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              152.9797,
+              96.7
+            ],
+            "end_mm": [
+              153.6797,
+              96.7
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P1V1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-13",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP3"
+      ],
+      "nets": [
+        "/power/P3V3"
+      ],
+      "signature_win": "solder_mask_bridge|5779fb17-2656-48ea-bce6-76c9ac573144|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": false,
+      "matches_reimport_exact_geometry": false,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_track",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track enters NC-jumper B.Mask fp_line skipped by add_graphic_keepouts() (line 678) because its bbox intersects own-footprint pads.",
+      "items": [
+        {
+          "description": "Segment of RP3 on B.Mask",
+          "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "pos_mm": {
+            "x": 149.472,
+            "y": 77.311
+          },
+          "net": "",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+          "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144",
+          "pos_mm": {
+            "x": 150.0797,
+            "y": 77.8
+          },
+          "net": "/power/P3V3",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              150.0797,
+              77.8
+            ],
+            "end_mm": [
+              151.1797,
+              77.8
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P3V3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-14",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP3"
+      ],
+      "nets": [
+        "/power/P3V3"
+      ],
+      "signature_win": "solder_mask_bridge|5779fb17-2656-48ea-bce6-76c9ac573144|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": false,
+      "matches_reimport_exact_geometry": false,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_track",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track enters NC-jumper B.Mask fp_line skipped by add_graphic_keepouts() (line 678) because its bbox intersects own-footprint pads.",
+      "items": [
+        {
+          "description": "Segment of RP3 on B.Mask",
+          "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "pos_mm": {
+            "x": 149.472,
+            "y": 77.311
+          },
+          "net": "",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+          "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144",
+          "pos_mm": {
+            "x": 150.0797,
+            "y": 77.8
+          },
+          "net": "/power/P3V3",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              150.0797,
+              77.8
+            ],
+            "end_mm": [
+              151.1797,
+              77.8
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P3V3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-15",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP3"
+      ],
+      "nets": [
+        "/power/P3V3"
+      ],
+      "signature_win": "solder_mask_bridge|64be4f23-946d-406a-b4cb-9d48799232f0|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+      "pre_existing_signature_count": 1,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_multiplicity",
+      "validity": "valid_drc_violation_multiplicity_increase",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Pre-existing (B.Mask fp_line, Pad 1) signature whose multiplicity increases when routed tracks enter the skipped B.Mask capsule (RP1 1->2, RP3 1->3).",
+      "items": [
+        {
+          "description": "Segment of RP3 on B.Mask",
+          "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "pos_mm": {
+            "x": 149.472,
+            "y": 77.311
+          },
+          "net": "",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Pad 1 [/power/P3V3] of RP3 on B.Cu",
+          "uuid": "64be4f23-946d-406a-b4cb-9d48799232f0",
+          "pos_mm": {
+            "x": 149.472,
+            "y": 77.3435
+          },
+          "net": "/power/P3V3",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-16",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP2"
+      ],
+      "nets": [
+        "/power/P2V5"
+      ],
+      "signature_win": "solder_mask_bridge|4c7351e5-066d-40ac-9c95-1d4549f20771|b852323d-c569-441d-abdb-36389f25255e",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_track",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track enters NC-jumper B.Mask fp_line skipped by add_graphic_keepouts() (line 678) because its bbox intersects own-footprint pads.",
+      "items": [
+        {
+          "description": "Segment of RP2 on B.Mask",
+          "uuid": "b852323d-c569-441d-abdb-36389f25255e",
+          "pos_mm": {
+            "x": 109.809,
+            "y": 79.532
+          },
+          "net": "",
+          "footprint": "RP2",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Track [/power/P2V5] on B.Cu, length 2.1000 mm",
+          "uuid": "4c7351e5-066d-40ac-9c95-1d4549f20771",
+          "pos_mm": {
+            "x": 107.0797,
+            "y": 80.0
+          },
+          "net": "/power/P2V5",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              107.0797,
+              80.0
+            ],
+            "end_mm": [
+              109.1797,
+              80.0
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P2V5"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-17",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP1"
+      ],
+      "nets": [
+        "/power/P1V1"
+      ],
+      "signature_win": "solder_mask_bridge|070f7f6a-0741-45b6-a7dc-2e88efa46dab|ca44994d-471b-443a-8acb-a8702c2172c3",
+      "pre_existing_signature_count": 1,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_multiplicity",
+      "validity": "valid_drc_violation_multiplicity_increase",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Pre-existing (B.Mask fp_line, Pad 1) signature whose multiplicity increases when routed tracks enter the skipped B.Mask capsule (RP1 1->2, RP3 1->3).",
+      "items": [
+        {
+          "description": "Segment of RP1 on B.Mask",
+          "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3",
+          "pos_mm": {
+            "x": 152.281,
+            "y": 96.361
+          },
+          "net": "",
+          "footprint": "RP1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Pad 1 [/power/P1V1] of RP1 on B.Cu",
+          "uuid": "070f7f6a-0741-45b6-a7dc-2e88efa46dab",
+          "pos_mm": {
+            "x": 152.281,
+            "y": 96.3935
+          },
+          "net": "/power/P1V1",
+          "footprint": "RP1",
+          "pre_existing_item": true
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-18",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP1"
+      ],
+      "nets": [
+        "/power/P1V1"
+      ],
+      "signature_win": "solder_mask_bridge|1cd2d4e1-116b-4399-adb8-6bd0dba20f2c|ca44994d-471b-443a-8acb-a8702c2172c3",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_track",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track enters NC-jumper B.Mask fp_line skipped by add_graphic_keepouts() (line 678) because its bbox intersects own-footprint pads.",
+      "items": [
+        {
+          "description": "Segment of RP1 on B.Mask",
+          "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3",
+          "pos_mm": {
+            "x": 152.281,
+            "y": 96.361
+          },
+          "net": "",
+          "footprint": "RP1",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+          "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c",
+          "pos_mm": {
+            "x": 152.9797,
+            "y": 96.7
+          },
+          "net": "/power/P1V1",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              152.9797,
+              96.7
+            ],
+            "end_mm": [
+              153.6797,
+              96.7
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P1V1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-19",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP3"
+      ],
+      "nets": [
+        "/power/P3V3"
+      ],
+      "signature_win": "solder_mask_bridge|5779fb17-2656-48ea-bce6-76c9ac573144|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+      "pre_existing_signature_count": 0,
+      "matches_ci_exact_geometry": false,
+      "matches_reimport_exact_geometry": false,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_track",
+      "validity": "valid_drc_violation",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Routed B.Cu track enters NC-jumper B.Mask fp_line skipped by add_graphic_keepouts() (line 678) because its bbox intersects own-footprint pads.",
+      "items": [
+        {
+          "description": "Segment of RP3 on B.Mask",
+          "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "pos_mm": {
+            "x": 149.472,
+            "y": 77.311
+          },
+          "net": "",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+          "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144",
+          "pos_mm": {
+            "x": 150.0797,
+            "y": 77.8
+          },
+          "net": "/power/P3V3",
+          "footprint": "",
+          "pre_existing_item": false,
+          "routed_geometry": {
+            "kind": "segment",
+            "start_mm": [
+              150.0797,
+              77.8
+            ],
+            "end_mm": [
+              151.1797,
+              77.8
+            ],
+            "width_mm": 0.2,
+            "layer": "B.Cu",
+            "net": "/power/P3V3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ulx3s-20",
+      "type": "solder_mask_bridge",
+      "severity": "error",
+      "description": "Rear solder mask aperture bridges items with different nets",
+      "required_mm": null,
+      "actual_mm": null,
+      "footprints": [
+        "RP3"
+      ],
+      "nets": [
+        "/power/P3V3"
+      ],
+      "signature_win": "solder_mask_bridge|64be4f23-946d-406a-b4cb-9d48799232f0|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+      "pre_existing_signature_count": 1,
+      "matches_ci_exact_geometry": true,
+      "matches_reimport_exact_geometry": true,
+      "matches_ci_by_aperture_and_net": true,
+      "matches_reimport_by_aperture_and_net": true,
+      "cause_group": "nc_jumper_mask_bridge_multiplicity",
+      "validity": "valid_drc_violation_multiplicity_increase",
+      "owning_layer": "export_bridge_graphic_keepouts",
+      "notes": "Pre-existing (B.Mask fp_line, Pad 1) signature whose multiplicity increases when routed tracks enter the skipped B.Mask capsule (RP1 1->2, RP3 1->3).",
+      "items": [
+        {
+          "description": "Segment of RP3 on B.Mask",
+          "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "pos_mm": {
+            "x": 149.472,
+            "y": 77.311
+          },
+          "net": "",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        },
+        {
+          "description": "Pad 1 [/power/P3V3] of RP3 on B.Cu",
+          "uuid": "64be4f23-946d-406a-b4cb-9d48799232f0",
+          "pos_mm": {
+            "x": 149.472,
+            "y": 77.3435
+          },
+          "net": "/power/P3V3",
+          "footprint": "RP3",
+          "pre_existing_item": true
+        }
+      ]
+    }
+  ],
+  "latent_unhit_hazards": [
+    {
+      "footprints": [
+        "D9",
+        "D51",
+        "D52"
+      ],
+      "library_footprint": "jumper:D_SMA_Jumper_NC",
+      "mechanism": "Same <no net> B.Cu fp_poly + B.Mask fp_line skipped by add_graphic_keepouts(); avoided in this run only because routed B.Cu tracks entered outer pad corners outside the B.Mask capsule and >= 0.20 mm from fp_poly."
+    },
+    {
+      "footprints": [
+        "AUDIO1"
+      ],
+      "library_footprint": "audio-jack:CUI_SJ-43516-SMT",
+      "mechanism": "Two NPTH mounting holes carry local (clearance 0.4) in .kicad_pcb; ExportSpecctraDSN exports 2.20 mm circle keepouts (1.70 + 2*0.25 board default hole_clearance), dropping the 0.40 mm override."
+    },
+    {
+      "footprints": [
+        "BAT1"
+      ],
+      "pad_uuid": "a2d75067-fbca-4c65-865e-f568533b472c",
+      "mechanism": "Second Pad 1 (/power/VBAT) of BAT1 at (156.685, 105.87) also carries (clearance 0.7) omitted from DSN; no foreign track/via came within 0.70 mm of it in this run."
+    }
+  ],
+  "unresolved_differences": [
+    "KiCad 10.0.8 non-deterministically switches the representative /power/P3V3 track item in RP3's 3 solder_mask_bridge entries across SES re-imports (1.1000 mm segment at (150.0797, 77.8)->(151.1797, 77.8) vs 0.3000 mm segment at (149.8797, 76.4)->(149.8797, 76.7)), even on identical routed copper on the same Windows host. Both belong to the exact same bridged mask aperture (8e50c73c-3a09-42e0-b53a-c02f4723abaf) and net (/power/P3V3).",
+    "Historical 170 s capped screen (bench/sweeps/2026-11-23_krt-boards-first-look/results.json, commit 94b14aa) retained only per-type new violation counts (5 clearance, 1 hole_clearance, 6 solder_mask_bridge, 0 shorting_items) and did not retain per-violation DRC JSON, so item-for-item matching against the 170 s run is bounded to count-level and copper-volume reconciliation."
+  ],
+  "review_reimports": {
+    "kicad_version": "10.0.8",
+    "stripped_sha256": "89f4d5f8039f20c5f7b1abc16806492a950eb9aebb4ba86f6ca877e238a1f967",
+    "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+    "stripped_report_sha256": "8feed27ef9d109443786b45387f6b28955064328c0e04850d101e699ab0eadbc",
+    "saved_routed_report_sha256": "0ac8c60aeecdb503418a6846ac9b053df9b494e16a387e548d6c1b547e3e4b57",
+    "local_artifacts": "D:/hr-krt-review-2026-11-23/ulx3s-reimports",
+    "method": "ImportSpecctraSES on three fresh loads of the saved stripped board. Run kicad-cli pcb drc --severity-error independently on each board. Compare signature multisets against the same stripped and saved routed reports.",
+    "samples": [
+      {
+        "sample": 1,
+        "report_sha256": "83714525cf373e3166f5d7a66b6fa49771306ae23c720ed94a81851130f9dd5e",
+        "routed_board_sha256": "8ff591bd6f9e28d2745daf59d592594b741265c5dbb5134911c7f5c630775214",
+        "routed_total": 306,
+        "new_against_stripped": 24,
+        "gone_against_stripped": 1,
+        "new_by_type": {
+          "clearance": 8,
+          "shorting_items": 1,
+          "hole_clearance": 2,
+          "solder_mask_bridge": 13
+        },
+        "compared_with_saved_routed": {
+          "uuid": {
+            "only_a": 20,
+            "only_b": 23
+          },
+          "geometry": {
+            "only_a": 6,
+            "only_b": 9
+          },
+          "aperture_or_geometry_only_in_saved": {
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Track|/power/P3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Pad|/power/P3V3": 3
+          },
+          "aperture_or_geometry_only_in_reimport": {
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Via|+3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Pad|+3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Track|+3V3": 3
+          }
+        }
+      },
+      {
+        "sample": 2,
+        "report_sha256": "8163a51a3ad43edaf9ec649fa088333118c73eb6924c436df18a95a5088eb9cc",
+        "routed_board_sha256": "756a7181899d202e675720812cf812d11140e7fcf6221c0ae1affef55c82aeb7",
+        "routed_total": 303,
+        "new_against_stripped": 20,
+        "gone_against_stripped": 0,
+        "new_by_type": {
+          "clearance": 8,
+          "shorting_items": 1,
+          "hole_clearance": 2,
+          "solder_mask_bridge": 9
+        },
+        "compared_with_saved_routed": {
+          "uuid": {
+            "only_a": 17,
+            "only_b": 17
+          },
+          "geometry": {
+            "only_a": 2,
+            "only_b": 2
+          },
+          "aperture_or_geometry_only_in_saved": {
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"Polygon [<no net>] of RP1 on B.Cu\",151781,96961],[\"Track [+1V1] on B.Cu, length 5.2326 mm\",151680,97800]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"Polygon [<no net>] of RP3 on B.Cu\",148972,77911],[\"Track [+3V3] on B.Cu, length 0.8485 mm\",148380,78100]]]": 1
+          },
+          "aperture_or_geometry_only_in_reimport": {
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +3V3)\",[[\"Polygon [<no net>] of RP3 on B.Cu\",148972,77911],[\"Track [+3V3] on B.Cu, length 0.8485 mm\",148380,78100]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"Polygon [<no net>] of RP1 on B.Cu\",151781,96961],[\"Track [+1V1] on B.Cu, length 5.2326 mm\",151680,97800]]]": 1
+          }
+        }
+      },
+      {
+        "sample": 3,
+        "report_sha256": "042cca2908d31cdbf827430de3f84713a368107bae957d1c9ba0c102b2265327",
+        "routed_board_sha256": "9abfb84c3b6e6db662c940fdc2ed72d40a7eaeb94e9f188a3f94d3c493d0f4a2",
+        "routed_total": 306,
+        "new_against_stripped": 24,
+        "gone_against_stripped": 1,
+        "new_by_type": {
+          "clearance": 8,
+          "shorting_items": 1,
+          "hole_clearance": 2,
+          "solder_mask_bridge": 13
+        },
+        "compared_with_saved_routed": {
+          "uuid": {
+            "only_a": 20,
+            "only_b": 23
+          },
+          "geometry": {
+            "only_a": 7,
+            "only_b": 10
+          },
+          "aperture_or_geometry_only_in_saved": {
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Track|/power/P3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Pad|/power/P3V3": 3
+          },
+          "aperture_or_geometry_only_in_reimport": {
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Via|+3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Pad|+3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Track|+3V3": 3
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "source": "07d9e0378e72788f83e5e1485e28fdba498c6c73",
+  "regression": {
+    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51968, "seconds": 0.1},
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.9},
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5311093, "seconds": 5.9},
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 8.2},
+    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57178706, "seconds": 25.9},
+    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5057603, "seconds": 5.2},
+    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1443483, "seconds": 4.8},
+    "StickHub-rules": {"routed": 204, "kicad": 197, "expansions": 10401143, "seconds": 3.6}
+  },
+  "full": {
+    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51968, "seconds": 0.1},
+    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57178706, "seconds": 25.7},
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5311093, "seconds": 3.5},
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 7.7},
+    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 4414300, "seconds": 2.6},
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.1},
+    "kit-dev-coldfire-xilinx_5213": {"routed": 526, "kicad": 517, "expansions": 192475837, "seconds": 240.2},
+    "video": {"routed": 1360, "kicad": 1347, "expansions": 715031871, "seconds": 631.2}
+  }
+}
