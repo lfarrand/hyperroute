@@ -1267,10 +1267,11 @@ def parse_board(text, board_path=None):
     copper_layers.sort(key=lambda l: _copper_sort_key(l["canonical"]))
     copper_canonical = [l["canonical"] for l in copper_layers]
     canonical_to_dsn = {l["canonical"]: l["dsn_name"] for l in copper_layers}
-    dsn_to_canonical = {}
+    # An exported display name can match another layer's canonical name.
+    # Use canonical names only as a fallback for names absent from the DSN.
+    dsn_to_canonical = {name: name for name in copper_canonical}
     for l in copper_layers:
         dsn_to_canonical[l["dsn_name"]] = l["canonical"]
-        dsn_to_canonical[l["canonical"]] = l["canonical"]
 
     # Nets
     nets_by_id = {}

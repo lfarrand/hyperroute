@@ -270,6 +270,20 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertIn("(layer F.Cu", dsn)
         self.assertIn("(layer B.Cu", dsn)
 
+    def test_exported_copper_name_takes_priority_over_a_canonical_name(self):
+        # KiCad writes the display name in the DSN. The inner layer uses the
+        # old name of the back layer. Both display names are unique.
+        text = KICAD10_BOARD.replace('(2 "B.Cu" signal)',
+                                     '(4 "In1.Cu" signal "B.Cu") (6 "In2.Cu" power "Ground") '
+                                     '(2 "B.Cu" signal "Lower") (39 "User.1" signal "Notes.Cu")')
+        board = ns.parse_board(text)
+        self.assertEqual(board["copper_canonical"], ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+        self.assertEqual(board["canonical_to_dsn"]["In1.Cu"], "B.Cu")
+        self.assertEqual(board["dsn_to_canonical"]["B.Cu"], "In1.Cu")
+        self.assertEqual(board["dsn_to_canonical"]["Lower"], "B.Cu")
+        self.assertEqual(board["dsn_to_canonical"]["In2.Cu"], "In2.Cu")
+        self.assertNotIn("Notes.Cu", board["dsn_to_canonical"])
+
     def test_strip_prepare_and_export_dsn_kicad9(self):
         kr.set_no_swig(True)
         out = os.path.join(self.tmp.name, "prep")
