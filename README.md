@@ -279,6 +279,40 @@ tuning. For bus delays, use `--time-matching` with a tolerance in ps. Check the
 report for unmatched groups. Preview tuning or swaps by omitting `--output`.
 Reconcile accepted pin changes with the schematic before updating the PCB.
 
+### Check the board before routing
+
+Run `hyperroute --preflight --input board.kicad_pcb --report check.json`.
+Omit `--report` to print the JSON. The command reads the board and any
+`.kicad_pro` and `.kicad_dru` files with the same base name. It does not start
+the router or write a board or session. Exit code `0` means that the checks
+found no faults. Exit code `1` means that the command failed or found faults.
+Use each entry in `faults` to find the object and the reason.
+
+| Code | Condition |
+|---|---|
+| `preflight.courtyard` | A footprint has no courtyard on its side of the board. |
+| `preflight.annular` | A plated hole has no positive drill size or ring, or a via fails the minimum ring width. |
+| `preflight.pad-count` | A footprint has no pads. |
+| `preflight.unconnected-pin` | A numbered copper pad has no net. |
+| `preflight.outline` | The board has open edges or no positive area inside the outline. |
+| `preflight.parity` | A net number occurs twice or a pad disagrees with the numeric net table. |
+| `preflight.stack` | The copper layer count, order or specified thickness is invalid. |
+| `preflight.utilisation` | The sum of the courtyard areas on one side exceeds the board area less cutouts. |
+| `preflight.rules` | The project or rule reader reports an error. |
+
+Review intentional exceptions such as a logo with no pads or a spare pin.
+This check uses the board net table. It cannot compare the board with a
+schematic or replace the KiCad design rule check.
+
+For a run-time error, read `ok`, `code`, `object` and `message` in the report.
+The first fault supplies the top-level code. Use `input_revision` to compare
+the primary input bytes (FNV-1a, 64 bits). A null value means that the
+revision was unavailable. The codes `input.read`, `input.invalid`,
+`operation.failed` and `output.write` identify the failed step.
+`completed_outputs` lists files written before the error. A session in this
+list does not mean that all steps succeeded. If the report path is unsafe or
+the write fails, read the error on standard error.
+
 ### Check power, net limits and copper
 
 ```bash
@@ -425,6 +459,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--pin-order ORDER` | `prim` | Measurement option (plan item 33): order in which a net's pads join its growing tree: `prim` (nearest first, default), `farthest` (farthest first), or `dsn` (the order in the DSN). |
 | `--tune-diff-pair NAME` | | Adjust the skew of a pair on a native board. Use `--output` to save the board and `--report` to save the JSON report. |
 | `--pin-swap REF:PAD,PAD` | | Permit swaps only within the specified group on a native board. Repeat for each group. Use `--output` to save the board. The JSON report gives the pin changes. |
+| `--preflight` | | Check a native board and its rules. Write all faults to stdout or `--report` as JSON. |
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
 | `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
@@ -442,7 +477,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `0` | The route or audit passed. A fabrication tier requires an additional KiCad check. |
 | `2` | The route or audit is incomplete. Possible causes include a missing pin or an incomplete KiCad check. |
 | `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
-| `1` | An error prevented completion. |
+| `1` | An input or run-time error stopped the command. Only `--report` is written on failure. It lists any outputs already completed. |
 | `64` | The command line is incorrect. |
 
 With `--reuse-layout`, a placement error writes a delta and leaves the output board unchanged.

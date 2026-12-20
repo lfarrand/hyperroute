@@ -9,6 +9,7 @@
 #include <regex>
 #include <sstream>
 
+#include "strict_json.hpp"
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
 #include "kr/current_infer.hpp"
@@ -321,7 +322,8 @@ TEST_CASE("cli: native operations use separate inputs and atomic outputs", "[cli
         CHECK_THAT(replay.out, ContainsSubstring(canonical_part_key(keys[0])));
         CHECK(cli({"--input", input, "--part-data", cache, "--report", cache}).code == kExitUsage);
         CHECK(cli({"--input", input, "--part-data", output, "--report", report}).code == kExitError);
-        CHECK(read_file(report) == "old report");
+        CHECK_THAT(read_file(report), ContainsSubstring("\"code\": \"operation.failed\""));
+        CHECK_THAT(read_file(report), ContainsSubstring("\"completed_outputs\": []"));
     }
     SECTION("Reject aliases and incompatible options before any write") {
         for (const auto* option : {"--pin-swap", "--tune-diff-pair", "--part-data"})
@@ -2087,4 +2089,244 @@ TEST_CASE("cli: item 70 --bus-corridors, --guide-layer, --guide-mode, --qfn-esca
     Run r_no_pcb = cli({"--input", dsn, "--output", ses, "--guide-layer", "User.Drawings"});
     CHECK(r_no_pcb.code == kExitUsage);
     CHECK_THAT(r_no_pcb.err, ContainsSubstring("--guide-layer requires --pcb-in"));
+}
+
+namespace {
+const std::string check_board = R"((kicad_pcb (version 20260101)
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 1 "GND")
+  (gr_rect (start 0 0) (end 20 20) (layer "Edge.Cuts"))
+  (footprint "Test:R" (layer "F.Cu") (at 5 5) (property "Reference" "R1")
+    (fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd"))
+    (pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.4) (layers "*.Cu") (net 1 "GND")))))";
+
+std::string change(std::string board, const std::string& from, const std::string& to) {
+    return board.replace(board.find(from), from.size(), to);
+}
+
+detail::JsonValue check_json(const std::string& text) {
+    detail::JsonValue result;
+    std::string error;
+    INFO(text);
+    REQUIRE(detail::StrictJsonParser(text).parse(result, error));
+    return result;
+}
+}  // namespace
+
+TEST_CASE("cli: each input fault has one stable code", "[cli][item104]") {
+    const std::string pad = R"((pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.4) (layers "*.Cu") (net 1 "GND")))";
+    struct Case { std::string code, from, to; };
+    for (const auto& c : std::vector<Case>{
+             {"courtyard", "F.CrtYd", "F.SilkS"},
+             {"annular", "drill 0.4", "drill 1"},
+             {"pad-count", pad, ""},
+             {"unconnected-pin", pad, change(pad, "(net 1 \"GND\")", "")},
+             {"outline", "Edge.Cuts", "Dwgs.User"},
+             {"parity", pad, change(pad, "GND", "VCC")},
+             {"stack", "(2 \"B.Cu\" signal)", ""},
+             {"utilisation", "(end 20 20)", "(end 1 1)"},
+             {"rules", "Test:R", "Test:R"}}) {
+        CAPTURE(c.code);
+        TempDir d;
+        const auto board = change(check_board, c.from, c.to);
+        const auto input = d.file("a.kicad_pcb", board);
+        if (c.code == "rules") d.file("a.kicad_dru", "(rule \"bad\" (constraint clearance (min BAD)))");
+        const auto r = cli({"--preflight", "--input", input});
+        INFO(r.err);
+        REQUIRE(r.code == kExitError);
+        const auto doc = check_json(r.out).obj_val;
+        REQUIRE_FALSE(doc.at("ok").bool_val);
+        REQUIRE(doc.at("completed_outputs").arr_val.empty());
+        REQUIRE_FALSE(doc.at("input_revision").str_val.empty());
+        const auto& faults = doc.at("faults").arr_val;
+        REQUIRE(faults.size() == 1);
+        CHECK(faults.front().obj_val.at("code").str_val == "preflight." + c.code);
+        CHECK_FALSE(faults.front().obj_val.at("object").str_val.empty());
+        CHECK_FALSE(faults.front().obj_val.at("message").str_val.empty());
+        CHECK(read_file(input) == board);
+    }
+}
+
+TEST_CASE("cli: preflight reports all faults and protects its inputs", "[cli][item104]") {
+    TempDir d;
+    auto board = change(change(check_board, "drill 0.4", "drill 2"), "F.CrtYd", "F.SilkS");
+    const auto input = d.file("a.kicad_pcb", board);
+    const auto report = d.at("report.json");
+    const auto r = cli({"--input", input, "--preflight", "--report", report});
+    REQUIRE(r.code == kExitError);
+    CHECK(r.out.empty());
+    const auto doc = check_json(read_file(report)).obj_val;
+    REQUIRE(doc.at("faults").arr_val.size() == 2);
+    CHECK_THAT(read_file(report), ContainsSubstring("preflight.courtyard"));
+    CHECK_THAT(read_file(report), ContainsSubstring("preflight.annular"));
+    CHECK(cli({"--input", input, "--preflight"}).out == read_file(report));
+    for (const auto& path : {input, d.at("a.kicad_pro"), d.at("a.kicad_dru")})
+        CHECK(cli({"--preflight", "--input", input, "--report", path}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--preflight", "--output", d.at("out.kicad_pcb")}).code == kExitUsage);
+    CHECK_FALSE(fs::exists(d.at("out.kicad_pcb")));
+    CHECK(read_file(input) == board);
+}
+
+TEST_CASE("cli: a clean preflight leaves normal routing unchanged", "[cli][item104]") {
+    TempDir d;
+    const auto pad = change(check_board, "(size 1 1)", "(size 1.6 1.6)");
+    const auto part = pad.substr(pad.find("(footprint"), pad.size() - pad.find("(footprint") - 1);
+    const auto pair = change(change(pad, "(end 20 20)", "(end 20 10)"), part,
+                             part + "\n  " + change(change(part, "R1", "R2"), "(at 5 5)", "(at 15 5)"));
+    const auto input = d.file("a.kicad_pcb", pair);
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "R1", 5000, 5000}, {"TP1", "R2", 15000, 5000}};
+    spec.nets = {{"GND", {"R1-1", "R2-1"}}};
+    const auto output = d.at("a.ses");
+    const std::vector<std::string> route_args{"--input", d.file("a.dsn", krtest::make_dsn(spec)),
+                                               "--output", output, "--pcb-in", input};
+    REQUIRE(cli(route_args).code == kExitOk);
+    const auto before = read_file(output);
+    REQUIRE_FALSE(before.empty());
+    const auto r = cli({"--input", input, "--preflight"});
+    INFO(r.out);
+    REQUIRE(r.code == kExitOk);
+    const auto doc = check_json(r.out).obj_val;
+    CHECK(doc.at("ok").bool_val);
+    CHECK(doc.at("faults").arr_val.empty());
+    CHECK(read_file(input) == pair);
+    REQUIRE(cli(route_args).code == kExitOk);
+    CHECK(read_file(output) == before);
+}
+
+TEST_CASE("cli: input errors identify the revision and leave no session", "[cli][item104]") {
+    TempDir d;
+    const auto report = d.file("error.json", "old report");
+    const auto session = d.at("new.ses");
+    const auto input = d.at("bad.dsn");
+    const std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+    REQUIRE(cli(args).code == kExitError);
+    const auto missing = check_json(read_file(report)).obj_val;
+    CHECK(missing.at("code").str_val == "input.read");
+    CHECK(missing.at("input_revision").kind == detail::JsonValue::Kind::Null);
+    d.file("bad.dsn", "(");
+    REQUIRE(cli(args).code == kExitError);
+    const auto bad = check_json(read_file(report)).obj_val;
+    CHECK(bad.at("code").str_val == "input.invalid");
+    CHECK(bad.at("object").str_val == input);
+    CHECK_FALSE(bad.at("input_revision").str_val.empty());
+    CHECK(bad.at("completed_outputs").arr_val.empty());
+    CHECK_FALSE(fs::exists(session));
+    d.file("bad.dsn", "(broken");
+    REQUIRE(cli(args).code == kExitError);
+    CHECK(check_json(read_file(report)).obj_val.at("input_revision").str_val != bad.at("input_revision").str_val);
+
+    const auto broken = d.file("broken.kicad_pcb", "(");
+    REQUIRE(cli({"--preflight", "--input", broken, "--report", report}).code == kExitError);
+    CHECK(check_json(read_file(report)).obj_val.at("code").str_val == "input.invalid");
+    CHECK(cli({"--preflight", "--input", broken, "--self-check"}).code == kExitUsage);
+    CHECK(cli({"--preflight", "--preflight", "--input", broken}).code == kExitUsage);
+}
+
+TEST_CASE("cli: board errors distinguish missing files from invalid bytes", "[cli][item104]") {
+    TempDir d;
+    const auto report = d.at("error.json");
+    const auto missing = d.at("missing.kicad_pcb");
+    const auto bad = d.file("bad.kicad_pcb", "(");
+    const auto dsn = d.file("a.dsn", good_dsn());
+    const auto session = d.at("a.ses");
+    const auto output = d.at("output.kicad_pcb");
+    auto check = [&](const std::string& path, bool missing_file) {
+        const std::vector<std::vector<std::string>> cases = {
+            {"--match-lengths", path},
+            {"--input", path, "--inspect-diff-pair", "DATA"},
+            {"--pcb-in", path, "--audit-board"},
+            {"--pcb-in", path, "--place", "missing", "--pcb-out", output},
+            {"--input", dsn, "--output", session, "--pcb-in", path},
+        };
+        for (auto args : cases) {
+            CAPTURE(path, args);
+            d.file("error.json", "old report");
+            args.insert(args.end(), {"--report", report});
+            const auto result = cli(args);
+            INFO(result.err);
+            REQUIRE(result.code == kExitError);
+            const auto fields = check_json(read_file(report)).obj_val;
+            CHECK(fields.at("code").str_val == (missing_file ? "input.read" : "input.invalid"));
+            CHECK(fields.at("object").str_val == path);
+            CHECK(fields.at("completed_outputs").arr_val.empty());
+            if (missing_file || (args.front() == "--input" && args[1] == dsn)) {
+                CHECK(fields.at("input_revision").kind == detail::JsonValue::Kind::Null);
+            } else {
+                CHECK(fields.at("input_revision").str_val == "fnv1a64:af63a54c86018f17");
+            }
+            CHECK_FALSE(fs::exists(output));
+            CHECK_FALSE(fs::exists(session));
+        }
+    };
+    check(missing, true);
+    check(bad, false);
+}
+
+TEST_CASE("cli: report only the files that finished before a write failed", "[cli][item104]") {
+    TempDir d;
+    const auto input = d.file("a.dsn", good_dsn());
+    const auto board = d.file("a.kicad_pcb", check_board);
+    const auto report = d.at("error.json");
+    const auto output = d.at("a.ses");
+    const auto blocked = d.at("absent/out.kicad_pcb");
+    const auto r = cli({"--input", input, "--output", output, "--pcb-in", board,
+                        "--pcb-out", blocked, "--report", report});
+    INFO(r.err);
+    REQUIRE(r.code == kExitError);
+    const auto doc = check_json(read_file(report)).obj_val;
+    CHECK_FALSE(doc.at("ok").bool_val);
+    CHECK(doc.at("code").str_val == "output.write");
+    CHECK(doc.at("object").str_val == blocked);
+    REQUIRE(doc.at("completed_outputs").arr_val.size() == 1);
+    CHECK(doc.at("completed_outputs").arr_val.front().str_val == output);
+    CHECK_FALSE(read_file(output).empty());
+    CHECK_FALSE(fs::exists(blocked));
+    CHECK(read_file(board) == check_board);
+}
+
+TEST_CASE("cli: resolve the via ring and collect independent companion faults", "[cli][item104]") {
+    TempDir d;
+    const auto board = d.file("a.kicad_pcb", check_board.substr(0, check_board.size() - 1) +
+        R"((via (at 4 4) (size 0.6) (drill 0.4) (layers "F.Cu" "B.Cu") (net 1))))");
+    const std::vector<std::string> args{"--input", board, "--preflight"};
+    d.file("a.kicad_pro", R"({"board":{"design_settings":{"rules":{"min_via_annular_width":0.1}}}})");
+    REQUIRE(cli(args).code == kExitOk);
+    d.file("a.kicad_pro", R"({"board":{"design_settings":{"rules":{"min_via_annular_width":0.11}}}})");
+    const auto small = cli(args);
+    REQUIRE(small.code == kExitError);
+    CHECK(check_json(small.out).obj_val.at("code").str_val == "preflight.annular");
+    d.file("a.kicad_pro", "{");
+    d.file("a.kicad_dru", "(rule");
+    const auto bad = cli(args);
+    REQUIRE(bad.code == kExitError);
+    CHECK(check_json(bad.out).obj_val.at("faults").arr_val.size() == 2);
+}
+
+TEST_CASE("cli: an early failure report cannot replace an input or another output", "[cli][item104]") {
+    TempDir d;
+    const auto dsn = d.file("a.dsn", good_dsn());
+    const auto board = d.file("a.kicad_pcb", check_board);
+    const auto project = d.file("a.kicad_pro", "{}");
+    const auto session = d.file("a.ses", "existing");
+    for (const auto& path : {dsn, board, project, session}) {
+        const auto before = read_file(path);
+        CHECK(cli({"--input", dsn, "--output", session, "--pcb-in", board,
+                   "--plan", d.at("missing.json"), "--report", path}).code == kExitUsage);
+        CHECK(read_file(path) == before);
+    }
+}
+
+TEST_CASE("cli: preflight accepts named nets and checks explicit stack order", "[cli][item104]") {
+    TempDir d;
+    const auto named = change(change(check_board, "(net 1 \"GND\")", ""), "(net 1 \"GND\")", "(net \"GND\")");
+    const auto pcb = d.file("a.kicad_pcb", named);
+    const std::vector<std::string> args{"--input", pcb, "--preflight"};
+    REQUIRE(cli(args).code == kExitOk);
+    const std::string setup = R"((setup (stackup (layer "B.Cu" (type "copper") (thickness 0.035))
+                                                 (layer "F.Cu" (type "copper") (thickness 0.035)))))";
+    d.file("a.kicad_pcb", change(named, "(gr_rect", setup + " (gr_rect"));
+    const auto bad = cli(args);
+    REQUIRE(bad.code == kExitError);
+    CHECK(check_json(bad.out).obj_val.at("code").str_val == "preflight.stack");
 }
