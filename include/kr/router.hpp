@@ -47,6 +47,13 @@ enum class PinOrder {
     Dsn = 2,       // order the pads appear in the DSN
 };
 
+// The plan resolves pin names to positions in Net::pads before the first search.
+struct PinTree {
+    enum class Kind { Chain, Star, Tee };
+    Kind kind = Kind::Chain;
+    std::vector<std::size_t> order;  // First pin is the source or star hub.
+};
+
 // Experiments of plan item 28 (convergence of negotiation). Each is off by default, changes the
 // routes when on, and depends on nothing but the board and the options: never on the thread
 // count. `--converge` sets them.
@@ -290,6 +297,7 @@ struct RouterOptions {
     bool count_target_failures = false;
     // Plan item 33, count 3: order in which a net's pads join its tree (default: Prim).
     PinOrder pin_order = PinOrder::Prim;
+    std::vector<PinTree> pin_trees;  // Indexed by net. An empty order keeps pin_order.
     // Tests only (no command-line option): check the tables the router keeps beside the
     // occupancy maps against the maps themselves, and the conflict counts it keeps per net
     // against a fresh count, at every place the endgame, the second chance and clean-up rely on

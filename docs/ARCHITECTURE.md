@@ -15,6 +15,9 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 |---|---|
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
 | `board_input.cpp`, `board_input.hpp`, `input_facts.hpp` | Item 164. The source, units, scope and state of each fact that a board reader supplies. |
+| `allegro_reader.cpp`, `allegro_reader.hpp` | Item 166. Clean-room native Cadence Allegro binary `.brd` reader and optional Extracta supplement reader. |
+| `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
+| `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, attribute conflict detection, and Item 164 eligibility checks. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost`. |
@@ -35,6 +38,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `dru_rules` | Unified pre-compiled KiCad `.kicad_dru` custom rule precedence, rule-area/keepout spatial resolver, native `hole_clearance`/netless-pad/mounting-hole clearance, exact-shape solder-mask opening clearance, per-layer routing costs, per-net allowed-layer restrictions, symmetric pairwise `--keep-away`, `--no-neckdown-classes`, `sense:REF.PAD` Kelvin star-point policy, and disclosed fab-tier escalation ladder (`include/kr/dru_rules.hpp`, `src/dru_rules.cpp`; plan item 67). |
 | `placement_io` | Clean-room placement board I/O, part classification and lossless `.kicad_pcb` pose/side write-back (`include/kr/placement_io.hpp`, `src/placement_io.cpp`; plan item 42, decision 35): extracts `Edge.Cuts` outlines and interior cut-outs, footprint pads, front/back courtyards (`F.CrtYd`/`B.CrtYd`), text fields, sheet hierarchy, `(group ...)` memberships, granular rule-area keepouts, and per-layer copper thickness; classifies parts (`on_board`, `off_board`, `locked_on_board`, `locked_off_board`) with no-outline refusal under `missing`/`all`; validates outline containment, footprint-forbid keepouts and same-side courtyard overlaps; and applies atomic byte-span pose/rotation/side edits preserving all unrelated bytes verbatim. |
 | `power_planes` | Deterministic automatic and explicit power-plane planner and post-route island verifier (`include/kr/power_planes.hpp`, `src/power_planes.cpp`; plan items 17, 65, 68): canonical GND/power rail detection, whole-board planes, clearance-separated multi-net rectilinear Voronoi split planes with hole-slit opening, local pours, guarded 2-layer `B.Cu` `GND` auto-pours, soft inner split-plane transit, thermal-spoke reservation and starved-thermal solid-connect upgrades, post-route pour-island flood-fill and clearance-verified bridge stitching, hierarchical 3-level leader/follower `--plane-share` via sharing, per-layer stackup copper-weight reporting, and native KiCad `(zone ...)` conversion. |
+| `pin_audit` | `src/pin_audit.hpp` and `src/pin_audit.cpp` resolve plan constraints to net-local pad indices. In `src/router_search.cpp`, each chain load targets the preceding pad. A star targets its hub. A tee targets the inside of the trunk. After rollback, the runner checks the final track and via graph. It measures each branch and pin pair along the unique path with the FR4 estimates from `src/length_match.cpp`. A loop or missing path prevents a clean verdict. |
 | `routing_plan` | Declarative versioned JSON routing plan schema and headless multi-stage pipeline orchestrator (`include/kr/routing_plan.hpp`, `src/routing_plan.cpp`; plan item 72): strict RFC 8259 JSON parser with unknown-key rejection, canonical deterministic serializer, step-level improvement gate with automatic pre-stage `RouteResult` rollback, single consolidated verdict/JSON report, and built-in/injectable stage adapters. |
 | `bus_guidance` | Deterministic endpoint-clustered bus corridors, user-layer guide polylines, and allow-listed Hungarian pin/target swapping (`include/kr/bus_guidance.hpp`, `src/bus_guidance.cpp`; plan item 70 PR 1): co-located signal-bus clustering with middle-out routing order, parallel offset corridor lanes, neighbour-attraction cost scoring, pre-route stub layer-swap crossing elimination, KiCad `User.*` (`gr_line`/`gr_poly`/`gr_arc`/`gr_text`) guide parsing with soft/hard corridor scoring, exact integer Kuhn–Munkres pin/channel/diff-pair-polarity swapping with strict allow-list enforcement, deterministic `schema_version: 1` ECO JSON reporting, and lossless `.kicad_pcb` pad-net byte-span rewriting. |
 | `bus_router` | High-level bus corridor, `User.*` guide polyline, BGA/QFN escape parity, and allow-listed pre-route pin-swap + ECO routing orchestrator (`include/kr/bus_router.hpp`, `src/bus_router.cpp`; plan item 70 PR 2): wires endpoint-clustered bus corridors, middle-out pass-1 scheduling, neighbour attraction, and Soft/Hard `User.*` guide waypoints into `GlobalRouter` and `GridRouter::negotiate()`, adds opt-in QFN under-pad/paired-channel escapes (`plan_qfn_underpad_escapes`) and BGA multi-ring ordering (`compute_bga_multi_ring_order`), atomically syncs allow-listed pin swaps onto both `Board` and `.kicad_pcb`, exports lossless routed `.kicad_pcb` copper, and reports guide adherence, bus crossing, and baseline via-savings telemetry. |
@@ -196,11 +200,93 @@ again before it writes copper. The low-level DSN reader still reports missing
 pin references separately. It never claims complete routing for a missing pin.
 Synthetic boards have no input record.
 
+### Altium Designer reader (item 165)
+
+Use `read_altium_input`, `read_altium_project_input` or `read_altium_project_file`
+to load binary `.PcbDoc` files directly without Altium or KiCad. The clean-room
+Compound File Binary (CFB) decoder checks the header, FAT, DIFAT, MiniFAT,
+directory graph and `FileHeader` version before it decodes board streams.
+
+The reader applies Altium internal units (`10,000` units = `1 mil` = `25.4 um`),
+board origin, pad rotation and bottom-layer mirroring once. All geometry uses
+Y-up micrometres in the board frame and populates canonical `reference_pads()`.
+`AltiumBoard` preserves per-layer pad geometry, custom shapes, plated and
+unplated holes and slots, stack plies and thermal properties, outlines, cutouts,
+tracks, arcs, vias, split planes, keepouts, locks, component fields and variant
+fitted state. Polygon boundaries in `Polygons6` stay separate from actual poured
+copper regions and voids in `Regions6`; an unpoured boundary blocks connectivity
+with `input.fills`. Enabled rules sort by priority (`1` is highest), and an
+unsupported rule scope or kind blocks routing with `preflight.rules` while
+inspection stays available. Optional `.PrjPcb` loading refuses ambiguous
+multi-board projects unless one board is named explicitly, confines relative and
+symlink paths inside the selected project directory, and applies variant fitted,
+not-fitted and alternate-part overrides.
+
 Check each container member with `InputBudget` before allocation. Charge the
 expanded size and compare it with the actual size. Check the reference graph
 before expansion. The limits are 256 MiB of input, 65,536 members and four
 million primitives. A reader must also bound the object copies it makes.
 Reject invalid coordinates and truncated containers before returning a model.
+
+## Native Cadence Allegro board reader (item 166)
+
+Use `read_allegro_input` or `read_allegro_file` to read native Cadence Allegro
+binary `.brd` files without Cadence or KiCad. `detect_brd_dialect` identifies
+the format from the file bytes, not from the extension. It rejects EAGLE XML
+(`.brd` starting with `<?xml` or `<eagle`), legacy EAGLE binary (`0x10` section
+header), Extracta text passed as a primary `.brd` file, and unknown binaries
+with Item 164 refusal diagnostics and zero copper output.
+
+Supported Allegro database revisions are listed in `supported_allegro_revisions()`:
+`0x00130000` (16.0), `0x00130400` (16.2), `0x00130C00` (16.3), `0x00131000` (16.5),
+`0x00131500` (16.6), `0x00140400` (17.2), `0x00140E00` (17.4), `0x00141500` (22.1),
+and `0x00141800` (23.1), in little-endian or big-endian byte order. Unsupported
+revisions, corrupt object pointers, cyclic chains, and copper stacks above
+`kMaxAllegroCopperLayers` (32) fail closed without partial copper, stack synthesis,
+or layer truncation.
+
+`AllegroInput` stores `Board` with `Board::input` facts beside the full native
+`AllegroBoard` records (units, precision, origin, cross-section plies, padstacks
+with regular/thermal/antipad layers, plated and unplated holes and routed slots,
+through/blind/buried/micro via spans, shapes with voids, routed `CLINE` tracks and
+arcs, `FIXED` flags, constraint sets, and component attributes). Missing outlines
+or unresolved external `.dcfx` constraint references keep inspection readable and
+block routing before any copper output.
+
+Use `parse_allegro_extracta` and `apply_allegro_extracta_supplement` to reconcile
+an optional Extracta ASCII/tabular report (`J!`/`A!`/`S!`) against a decoded
+native `.brd` model. Supplements are recorded in `Board::input->supplements` only
+after application, never replace native `.brd` decoding, and report every conflict
+as an `InputIssue`.
+
+## Gerber and drill reader (item 167)
+
+`include/kr/gerber_reader.hpp` and `src/gerber_reader.cpp` read RS-274X copper and
+profile layers (with Gerber X2/X3 `%TF`, `%TA`, `%TO`, `%TD` attributes), Ucamco `.gbrjob`
+or versioned explicit manifest files (`manifest_version: 1`), and XNC / Excellon drill
+files without KiCad.
+
+- **Units and primitives.** The reader resolves `%MOMM`/`%MOIN`, `%FSLA`/`%FSTA`,
+  standard apertures (`C`, `R`, `O`, `P` with optional holes), aperture macros (`%AM`
+  expressions and exposure `1`/`0` primitives), flashes (`D03`), linear and circular
+  draws/arcs (`G01`/`G02`/`G03`, `G74`/`G75`), regions (`G36`..`G37`), step-and-repeat
+  (`%SR`), and ordered aperture transforms (`%LS`, `%LM`, `%LR`, `%LP`). Excellon drills
+  support `METRIC`/`INCH`, `LZ`/`TZ`, explicit decimal coordinates, `FILE_FORMAT`,
+  `G85` and `M15`/`G01`/`M16` routed slots, PTH/NPTH plating, and blind/buried copper spans.
+- **Surviving copper and connectivity.** For each copper layer, a 2D planar arrangement
+  evaluates ordered dark-minus-clear operations to extract exact surviving copper islands
+  (outer boundary and clear interior holes). Before joining copper across layers through
+  plated drills or slots, the reader verifies file registration (`SameCoordinates`,
+  declared origins, profile bounds, and copper contact on spanned layers). Unplated holes
+  never join layers. Partial-span drills join only their spanned copper layers.
+- **Safety and eligibility.** Plotted copper is always treated as fixed copper. The reader
+  never infers a board outline from a copper bounding box, never resolves contradictory
+  X2/X3 net labels by majority vote, and never accepts missing required drill files.
+  Artwork-only packages stay readable for `InputOperation::Inspect` (reporting islands,
+  holes, connected groups, and attribute conflicts), while `Connectivity` and `Route` are
+  refused with Item 164 codes. A complete supplemented package (`GerberDesignSupplement`)
+  with independent design nets, terminals, outline, keepouts, and routing rules reconciles
+  under Item 164 and routes through `GridRouter` with plotted copper untouched.
 
 ## DSN interpretation (observed from KiCad 10 exports)
 
@@ -1086,6 +1172,14 @@ obstacle model to include retained copper and the correct via spans. A spatial i
 limits the search to pairs that can decrease the minimum ratio or meet the 1.10 limit.
 The search includes the largest possible custom rule, even if that rule applies only
 to a specific pair or area. The report uses the original rules without safety margins.
+
+For saved plans with native stages, `src/native_plan.cpp` and `src/native_plan.hpp` use
+the PCB, project rules and CLI floors. They map the DSN and PCB copper layers in order
+and reverse the Y axis. The pair router and skew tuner run in one transaction. The next
+route sees the accepted pair tracks and vias as fixed copper. Length matching protects
+the accepted nets from pull-tight. Teardrops use the last accepted board after cleanup.
+The runner checks connectivity and clearances before it keeps the candidate PCB text,
+net protection, options and session. The internal check does not refill zones.
 
 For a route stage with `clearance_scale` above 1, `routing_plan.cpp` copies the board.
 It multiplies each net clearance after the board minimum and caps the increase at 500 µm.
