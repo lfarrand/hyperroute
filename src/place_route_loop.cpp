@@ -1994,7 +1994,6 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         initial_placement, pcb, rules_ptr, data.regions ? &(*data.regions) : nullptr);
 
     PlacerOptions base_placer_opt = options.placer_options;
-    base_placer_opt.threads = options.threads;
     if (options.placement_mode == PlacementMode::Missing) {
         const std::set<std::string> movable_set(cls.movable_refs.begin(), cls.movable_refs.end());
         for (auto& pp : initial_placer_board.parts) {
