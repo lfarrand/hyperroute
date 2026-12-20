@@ -151,37 +151,152 @@ On every board:
   buried or through via on its expected canonical copper layer after `pcbnew.LoadBoard`.
 - `kicad-cli pcb drc --severity-error` reported zero errors and zero open connections on every output board.
 
-## Local tests
+## KiCad 10.99 nightly version refusal and downgrade referee checks (2026-12-20)
 
-The Debug build used MinGW GCC 16.2.0 and two build jobs.
-The focused run passed 26 C++ cases with 31,099 assertions.
-Use the Catch filter `[kicad_pcb]~[via_spans]~[power_planes],[placement_io]`.
-An earlier filter also selected four other tests.
-Three of those tests called the router on synthetic boards outside the assigned slot.
-They supply no evidence for the matrix. No benchmark ran.
+KiCad 10.99 nightly tools (`Sprocket`, `Backplane`, and `Cathode`) write board files with `(version 20261031)`.
+Users convert these files to KiCad 10.0 (`20260206`) with `kicad-cli pcb downgrade`.
 
-Python 3.13 passed 128 selected tests. They covered the IPC adapter and bridge,
-the corpus, the briefs, native file checks and SWIG-free parsing and export.
+- `include/kr/kicad_pcb.hpp` defines `kMaxSupportedKiCadPcbVersion = 20260206` and `kKiCad1099NightlyBoardVersion = 20261031`.
+- `src/kicad_pcb.cpp` and `tools/kicad_noswig.py` refuse `(version 20261031)` by name (`KiCad 10.99 nightly; maximum 20260206`) and instruct the user to run `kicad-cli pcb downgrade`.
+- Both readers also refuse any future KiCad 11 board version above `20260206` with the same downgrade guidance, including when `UnknownBoardToken::Preserve` is active.
+- `tests/test_kicad_pcb.cpp` (`[kicad_pcb][item136][input_referee]`) verifies that:
+  - an un-downgraded `(version 20261031)` input is refused by both `read_kicad_pcb` and `verify_board_text_against_input_text`;
+  - a clean downgraded `(version 20260206)` board passes Item 186 `verify_board_text_against_input_text` with 100% of pad centres, drills, nets, locked parts, and zones preserved (`0` violations);
+  - synthetic downgrade defects fail with the exact Item 186 refusal codes (`referee.pad_pose_mismatch`, `referee.pad_drill`, `referee.net_partition_changed`, and `referee.locked_part_moved`).
+- A live `kicad-cli 10.0.9 pcb upgrade` on a copy of `ecc83-pp.kicad_pcb` (`20241229` to `20260206`) passed `hyperroute --verify-against-input` (`passed: true`, 15 components, 33 copper pads).
+- `hyperroute --input nightly_1099.kicad_pcb --preflight` exited with code `1` and named version `20261031` and `kicad-cli pcb downgrade`.
+
+## Full 29-board SWIG-free (`KR_NO_SWIG=1`) audit on KiCad 10.0.9 (2026-12-20)
+
+All 29 benchmark boards (8 KiCad 10.0.9 demos and 21 KRT boards) ran on Ubuntu 24.04 WSL (`kicad-cli 10.0.9`) with `KR_NO_SWIG=1` and `sys.modules["pcbnew"] = None` so no Python code could import `pcbnew`.
+The PC was in use; these are functional checks only (no timing claims).
+
+- **Native C++ reader (`read_kicad_pcb`)**: 29 of 29 boards parsed cleanly with 0 format or unknown-token refusals.
+- **SWIG-free prepare, DSN export, SES import, and KiCad 10.0.9 DRC**: 29 of 29 boards completed `kicad_roundtrip.prepare`, `kicad_noswig.import_ses_text`, and `kicad-cli pcb drc --format json --severity-error` with `0` new DRC errors against the stripped board baseline (`orangecrab_ext_pll`: `205 == 205`, `rp2350_fpga_eensy_prePlane`: `104 == 104`).
+- **Bounded live SWIG-free route + SES import + DRC + Item 186 referee** (`--threads 1 --max-iterations 2`, `sys.modules["pcbnew"] = None`):
+  - `ecc83-pp`: `rc=0`, `20` routed, `0` open, `0` new DRC errors, `verify-against-input`: `passed`.
+  - `cap_chain`: `rc=0`, `4` routed, `0` open, `0` new DRC errors, `verify-against-input`: `passed`.
+  - `multichannel_mixer-unrouted`: `rc=0`, `160` on-board connections routed (`40` off-board excluded by decision 30), `0` new DRC errors, `verify-against-input`: `passed`.
+
+| Board | Suite | Input version | Copper layers | DSN bytes | Orig DRC errors | Post-SES DRC errors | New DRC vs baseline |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| `ecc83-pp` | demo | `20241229` | 2 | 5470 | 0 | 0 | 0 new |
+| `interf_u` | demo | `20241229` | 2 | 31657 | 3 | 0 | 0 new |
+| `pic_programmer` | demo | `20260206` | 2 | 56982 | 0 | 0 | 0 new |
+| `StickHub` | demo | `20250907` | 2 | 66259 | 0 | 0 | 0 new |
+| `multichannel_mixer-unrouted` | demo | `20241030` | 2 | 42871 | 0 | 0 | 0 new |
+| `complex_hierarchy` | demo | `20260206` | 2 | 64001 | 1 | 1 | 0 new |
+| `kit-dev-coldfire-xilinx_5213` | demo | `20260206` | 4 | 118182 | 0 | 0 | 0 new |
+| `video` | demo | `20260206` | 4 | 188041 | 0 | 0 | 0 new |
+| `cap_chain` | krt | `20260206` | 2 | 3371 | 0 | 0 | 0 new |
+| `esp_prog` | krt | `20260206` | 2 | 11596 | 1 | 1 | 0 new |
+| `fb_t2q_fresh` | krt | `20260206` | 2 | 38727 | 0 | 0 | 0 new |
+| `fb_t2q_human` | krt | `20211014` | 2 | 38727 | 0 | 0 | 0 new |
+| `fb_t2q_pairs` | krt | `20260206` | 2 | 38727 | 0 | 0 | 0 new |
+| `fb_t2q_pairs2` | krt | `20260206` | 2 | 38733 | 0 | 0 | 0 new |
+| `flat_hierarchy` | krt | `20241229` | 2 | 36685 | 5 | 2 | 0 new |
+| `glasgow_revC` | krt | `20260206` | 4 | 367440 | 74 | 74 | 0 new |
+| `haasoscope_pro_max_test` | krt | `20241229` | 10 | 94596 | 0 | 0 | 0 new |
+| `lvds_converter_dualclk` | krt | `20260206` | 2 | 11846 | 0 | 0 | 0 new |
+| `orangecrab_ext_pll` | krt | `20260206` | 6 | 152297 | 1213 | 205 | 0 new vs stripped |
+| `qfn_csi_underpad_diff` | krt | `20260206` | 4 | 6083 | 0 | 0 | 0 new |
+| `qfn_diffpair_escape` | krt | `20260206` | 2 | 4738 | 3 | 0 | 0 new |
+| `qfn_interior_pads` | krt | `20260206` | 2 | 5089 | 3 | 0 | 0 new |
+| `qfn_underpad_coupling` | krt | `20260206` | 2 | 4854 | 1 | 0 | 0 new |
+| `rp2350_fpga_eensy_prePlane` | krt | `20260206` | 6 | 69220 | 1012 | 104 | 0 new vs stripped |
+| `sonde_u` | krt | `20241229` | 2 | 12779 | 39 | 35 | 0 new |
+| `splitflap_driver` | krt | `20260206` | 2 | 45901 | 5 | 5 | 0 new |
+| `tigard` | krt | `20260206` | 4 | 79601 | 48 | 48 | 0 new |
+| `ulx3s` | krt | `20260206` | 4 | 140665 | 283 | 283 | 0 new |
+| `watchy` | krt | `20260206` | 4 | 68585 | 219 | 219 | 0 new |
+
+## Live SWIG-free audit of the five plan tools (`KR_NO_SWIG=1`)
+
+Tested on `main` (`5b77f97a`) with `KR_NO_SWIG=1` and `sys.modules["pcbnew"] = None`:
+
+| Tool | SWIG-free status (`KR_NO_SWIG=1`) | Live check result | Remaining legacy `pcbnew` path |
+| --- | --- | --- | --- |
+| `tools/compare_routes.py` | SWIG-free | `read_board` and `board_stats` passed on `ecc83-pp` with `pcbnew` blocked | None (uses `kicad_noswig`) |
+| `tools/connectivity_score.py` | SWIG-free | `extract_kicad_board_snapshot` passed on `ecc83-pp` (33 pads, 13 nets, 59 items) | Delegates to `kicad_roundtrip` when `KR_NO_SWIG` is off |
+| `tools/kicad_roundtrip.py` | SWIG-free when `KR_NO_SWIG=1` | `prepare`, `import_ses_text`, and DRC passed on all 29 boards with `pcbnew` blocked | Default fallback still probes `_pcbnew()` when `KR_NO_SWIG` is unset (item 89) |
+| `tools/paired_bench.py` | SWIG-free when `KR_NO_SWIG=1` | `detect_kicad_build()` returned `10.0.9` with `pcbnew` blocked | Calls `kr._pcbnew().Version()` only when `KR_NO_SWIG` is unset |
+| `tools/rule_corpus.py` | SWIG-free when `KR_NO_SWIG=1` | `make_variant` and `stand_in` (4 variants) passed on `ecc83-pp` with `pcbnew` blocked | Legacy `pcbnew.LoadBoard` branch runs only when `KR_NO_SWIG` is unset |
+
+Other repository paths that still require `pcbnew` when SWIG is removed in KiCad 11:
+- `kicad_plugin/hyperroute/action.py` (legacy KiCad 8/9/10 SWIG action plugin; discontinue on KiCad 11).
+- `kicad_plugin/hyperroute_ipc/hr_bridge.py`, `hr_legacy.py`, `hr_core.py`, and `route_preview.py` (DSN export and refilled preview copies; track under item 92).
+- `tools/gap_report.py` and `tools/incremental_check.py` legacy branches (track under item 89).
+- `tools/other_routers.py` third-party `pcb-routing` external bridge dependency.
+
+## IPC plugin KiCad 11 API surface audit (`kicad_plugin/hyperroute_ipc/`)
+
+Audited against [REPORT-05](../../../docs/research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md):
+
+| KiCad 11 change | Affected plugin code | Readiness status and follow-up |
+| --- | --- | --- |
+| SWIG `pcbnew` removal | `hr_core.export_dsn`, `hr_bridge.py` (`export`, `preview`), `route_preview.py` (`apply_changes_to_pcbnew_board`, `pcbnew.ZONE_FILLER`), `hr_legacy.py` | **Blocked on KiCad 11.** `hr_bridge.py` exits with code `3` (`NO_PCBNEW`) when `pcbnew` is absent. Replace export with `tools/kicad_noswig.py` or KiCad 11 IPC export, and replace preview zone refill with `kicad-cli pcb drc --refill-zones --save-board` or KiCad 11 IPC refill (item 92). |
+| Headless `kicad-cli api-server` | `hr_kicad.connect`, `tools/ipc_headless_check.py` | **Ready to test on KiCad 11 RC.** `hr_kicad.connect` reads `KICAD_API_SOCKET` and `KICAD_API_TOKEN` via `kipy.KiCad`. Add a `kicad-cli api-server` launch mode to `tools/ipc_headless_check.py` so CI can test live IPC without a GUI window (item 92). |
+| `kicad-python` bindings and raw protobufs | `hr_kicad.py` (`GetItems`, `FootprintInstance`, `ReferencePoint` workaround, `classes[net]._proto`, `begin_commit`/`push_commit`/`drop_commit`, `AddToSelection`), `requirements.txt` (`kicad-python>=0.7.0`) | **Needs live KiCad 11 RC verification.** Re-check private `._proto` access on line 183 and raw `FootprintInstance` unpacking against `kicad-python` 0.9.3+ and KiCad 11 protobuf schemas (item 92). |
+| Net chains and IPC design rules | `hr_kicad.py` (`get_netclass_for_nets` fingerprint), `src/kicad_pcb.cpp` (`check_board_records`) | **Fails closed.** `src/kicad_pcb.cpp` refuses unknown top-level board records by name instead of misreading net-chain blocks. Extend board revision hashing and rule queries only after live KiCad 11 RC verification. |
+| Microvia stacks (`microvia_aspect_ratio`, `microvia_stack_depth`) | `hr_kicad.py` (`_via_span`), `route_preview.py` (`VIATYPE_THROUGH` hardcoded at line 1637), `tools/kicad_noswig.py` (`via blind`) | **Needs KiCad 11 RC update.** `route_preview.py` currently creates only through vias during preview apply. Verify blind, buried, and stacked microvia protobuf fields and DRC rules on KiCad 11 RC (item 92). |
+
+## Local tests (2026-12-20, WSL Ubuntu 24.04)
+
+- Compilers (`-O3 -Werror`, 0 warnings):
+  - `clang++-18 -std=c++20 -O3 -ffp-contract=off -Wall -Wshadow -Werror` on `src/kicad_pcb.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, and `tests/test_kicad_pcb.cpp`.
+  - `g++ -std=c++20 -O3 -ffp-contract=off -Wall -Wsequence-point -Werror` on `src/kicad_pcb.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, and `tests/test_kicad_pcb.cpp`.
+- Catch2 (`[kicad_pcb],[input_referee],[cli],[golden]`): 128 test cases passed (33,804 assertions); `[placement_io]`: 8 test cases passed (293 assertions).
+- Coverage: `llvm-cov-18` changed-line C++ coverage `73/74` (`98.65%`); Python `trace` changed-line coverage on `tools/kicad_noswig.py` `20/21` (`95.2%`).
+- Repository checks: `tools/check_options.py` (`153` options), `tools/check_version.py --sources` (`0.1.0`), `tools/check_findings.py` (`131` codes), and Python `unittest` suites passed.
 
 ## Checks still open
 
-- On KiCad 10.0.9, route each SWIG-free export, import the SES and check the result with DRC.
-  Check the mixer before release. The change affects its routing input.
-- Test the IPC plugin in a live editor. Check selection, save a copy, detect a board change,
-  preview edits, apply them as one commit and discard a failed commit.
-  The offline adapter tests use a simulated editor. The bridge test covers file export only.
-- The SWIG table is a source inventory. The editor action, live route, scoring, rule variants,
-  incremental checks and external router paths did not run as live workflows here.
-- This check did not install or run KiCad 11. There are no candidate saves, native reads, exports,
-  routes, imports, DRC reports, IPC calls or tool runs. A comparison by identity needs both versions.
+- **KiCad 11.0.0-rc1 installation and 4-stage comparison.** Neither Windows nor WSL has a KiCad 11.0.0-rc1 binary or container installed. Decision 42 keeps all baselines, pins, and default `kicad-cli` on KiCad `10.0.9`. Keep item 136 `in progress` and keep item 162 on hold until a separate KiCad 11 RC installation runs the 4-stage comparison and DRC identity diff.
+- **Live KiCad GUI IPC editor loop.** Confirm live selection, preview, single-commit apply, and rollback in an interactive KiCad window (also tracked in item 7 and item 92).
 
-### Proposed CI job
+## Proposed manual CI workflow template (KiCad 11 readiness)
 
-After Lee permits the comparison and packages are available, add a separate manual job.
-Use an isolated runner and copies of the same 29 inputs. Record the package and file versions.
-Check that the reader accepts each save or names the reason for refusal.
-Run the harness without SWIG. Fail if a board or stage is missing.
-Run the live IPC checks and probe each dependency in the table.
-Archive the reports for both versions and compare the error identities with multiplicity.
-Track harness failures under item 89 and IPC failures under item 92.
-Keep the 10.0.9 gates and baselines unchanged.
+Add this `workflow_dispatch`-only workflow when an official `kicad/kicad:11.0` container image is published and Lee authorises KiCad 11 comparison runs. It never triggers on pull requests or pushes and leaves all KiCad `10.0.9` gates and baselines unchanged.
+
+```yaml
+name: kicad11-readiness
+# Manual-only KiCad 11 readiness comparison (Plan item 136, decision 42).
+# Keeps all KiCad 10.0.9 baselines and required CI gates unchanged.
+on:
+  workflow_dispatch:
+    inputs:
+      kicad11_image:
+        description: "Official KiCad 11 container image tag"
+        required: true
+        default: "kicad/kicad:11.0"
+jobs:
+  kicad11-matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container:
+      image: ${ inputs.kicad11_image }
+    env:
+      KR_NO_SWIG: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Record KiCad 11 version and check SWIG removal
+        run: |
+          kicad-cli version --format about
+          python3 -c "import pcbnew" && echo "pcbnew=present" || echo "pcbnew=absent"
+      - name: Build HyperRoute
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Run 29-board SWIG-free native read, export, import, and DRC check
+        run: |
+          python3 tools/native_roundtrip_check.py --router build/hyperroute --no-swig --out kicad11-matrix
+      - name: Probe headless kicad-cli api-server for IPC plugin
+        run: |
+          kicad-cli api-server --help
+      - name: Archive KiCad 11 reports for DRC identity comparison
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kicad11-readiness-matrix
+          path: kicad11-matrix/
+```

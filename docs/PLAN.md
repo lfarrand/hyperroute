@@ -9341,7 +9341,9 @@ The native reader now orders copper layers in KiCad canonical stack order.
 The native writer resolves DSN display names that match canonical copper names by stack position.
 The SWIG-free export excludes the nine drawing layers in the multichannel mixer demo and writes `blind` for partial-span vias.
 Seven synthetic boards with colliding display names across KiCad 8 and KiCad 10 layer orderings passed native save, SWIG-free SES import, `pcbnew` reload and KiCad 10.0.9 DRC with zero errors and zero open connections.
-Decision 42 permits only KiCad 10.0.9 for this work. Keep item 162 on hold.
+Both `src/kicad_pcb.cpp` and `tools/kicad_noswig.py` refuse `(version 20261031)` (KiCad 10.99 nightly) and future KiCad 11 versions with `kicad-cli pcb downgrade` guidance, and `tests/test_kicad_pcb.cpp` verifies pre/post-downgrade pad, drill, net, lock and zone invariants through Item 186 `input_referee`.
+All 29 benchmark boards passed native C++ read, `KR_NO_SWIG=1` DSN export, SES import and `kicad-cli 10.0.9` DRC (`0` new errors vs stripped baseline) with `pcbnew` blocked, all five plan tools ran with `pcbnew` blocked under `KR_NO_SWIG=1`, the IPC plugin API surface was audited against `REPORT-05`, and a manual KiCad 11 CI workflow template is filed in the sweep report.
+KiCad 11.0.0-rc1 is not installed locally; decision 42 keeps baselines on KiCad 10.0.9 and keeps item 136 `in progress` and item 162 on hold.
 
 **Do.**
 - Use KiCad `10.0.9` for the reference run on all 29 boards.

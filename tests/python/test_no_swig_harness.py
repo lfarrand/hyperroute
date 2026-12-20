@@ -258,6 +258,32 @@ class NoSwigBoardPipeline(unittest.TestCase):
         kr.set_no_swig(None)
         self.tmp.cleanup()
 
+    def test_refuses_kicad1099_and_future_board_versions(self):
+        nightly = KICAD10_BOARD.replace("(version 20260206)", "(version 20261031)")
+        with self.assertRaises(ValueError) as ctx:
+            ns.parse_board(nightly)
+        msg = str(ctx.exception)
+        self.assertIn("20261031", msg)
+        self.assertIn("KiCad 10.99 nightly", msg)
+        self.assertIn("20260206", msg)
+        self.assertIn("kicad-cli pcb downgrade", msg)
+
+        future = KICAD10_BOARD.replace("(version 20260206)", "(version 20270101)")
+        with self.assertRaises(ValueError) as ctx2:
+            ns.parse_board(future)
+        msg2 = str(ctx2.exception)
+        self.assertIn("20270101", msg2)
+        self.assertIn("20260206", msg2)
+        self.assertIn("kicad-cli pcb downgrade", msg2)
+
+        bad_ver = KICAD10_BOARD.replace("(version 20260206)", '(version "20260206")')
+        with self.assertRaises(ValueError) as ctx3:
+            ns.parse_board(bad_ver)
+        self.assertIn("invalid board version", str(ctx3.exception))
+
+        no_ver = KICAD10_BOARD.replace("(version 20260206)", "")
+        self.assertEqual(ns.parse_board(no_ver)["version"], 20240101)
+
     def test_signal_user_layer_is_not_copper(self):
         # The multichannel mixer demo labels User.1 through User.9 as signal.
         text = KICAD10_BOARD.replace('(2 "B.Cu" signal)',

@@ -1240,7 +1240,23 @@ def parse_board(text, board_path=None):
     root = roots[0]
 
     ver_n = root.find("version")
-    version = int(ver_n.num(1, 20240101)) if ver_n is not None else 20240101
+    if ver_n is not None:
+        raw_ver = ver_n.atom(1, "")
+        if len(ver_n.items) != 2 or ver_n.items[1].is_list or ver_n.items[1].quoted or not (raw_ver.isascii() and raw_ver.isdigit()):
+            raise ValueError(f"invalid board version '{raw_ver}'")
+        version = int(raw_ver)
+        if version == KICAD1099_NIGHTLY_BOARD_VERSION:
+            raise ValueError(
+                f"unsupported board version {version} (KiCad 10.99 nightly; maximum "
+                f"{KICAD10_MAX_BOARD_VERSION}); convert the file with kicad-cli pcb downgrade"
+            )
+        if version > KICAD10_MAX_BOARD_VERSION:
+            raise ValueError(
+                f"unsupported board version {version} (maximum {KICAD10_MAX_BOARD_VERSION}); "
+                "convert the file with kicad-cli pcb downgrade"
+            )
+    else:
+        version = 20240101
 
     # Layers
     layers_node = root.find("layers")
@@ -2735,6 +2751,11 @@ def pad_copper_gap_mm(a, b, limit_mm=10.0):
 # ---------------------------------------------------------------------------
 # Schematic-to-board parity and schema pre-flight (plan item 198)
 # ---------------------------------------------------------------------------
+
+# Highest .kicad_pcb (version YYYYMMDD) supported by KiCad 10.0.9.
+KICAD10_MAX_BOARD_VERSION = 20260206
+# KiCad 10.99 nightly board version written by Sprocket, Backplane, and Cathode.
+KICAD1099_NIGHTLY_BOARD_VERSION = 20261031
 
 # Highest .kicad_sch (version YYYYMMDD) supported by stock KiCad 10.0.9.
 # KiCad 10.99 emits newer headers (such as 20261031) that kicad-cli 10.0.9

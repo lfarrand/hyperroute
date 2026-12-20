@@ -15,6 +15,7 @@
 
 #include "kr/dsn_reader.hpp"
 #include "kr/board_input.hpp"
+#include "kr/input_referee.hpp"
 #include "kr/kicad_pcb.hpp"
 
 using namespace kr;
@@ -264,6 +265,123 @@ TEST_CASE("Native reader names unsupported board tokens and file versions", "[ki
     CHECK_THROWS_WITH(read_kicad_pcb(newer, policy), ContainsSubstring("unsupported board version 20260207"));
     const std::string current = "(kicad_pcb (version 20260206) (property \"future_copper\" \"ok\"))";
     CHECK(read_kicad_pcb(current).serialize() == current);
+
+    // KiCad 10.99 nightly board format written by Sprocket, Backplane, and Cathode.
+    const std::string nightly_1099 =
+        "(kicad_pcb (version 20261031) (generator \"pcbnew\") (generator_version \"10.99\"))";
+    CHECK_THROWS_WITH(
+        read_kicad_pcb(nightly_1099),
+        ContainsSubstring("unsupported board version 20261031") &&
+            ContainsSubstring("KiCad 10.99 nightly") &&
+            ContainsSubstring("maximum 20260206") &&
+            ContainsSubstring("kicad-cli pcb downgrade"));
+    CHECK_THROWS_WITH(
+        read_kicad_pcb(nightly_1099, policy),
+        ContainsSubstring("unsupported board version 20261031") &&
+            ContainsSubstring("kicad-cli pcb downgrade"));
+
+    // Future KiCad 11 format versions must refuse with downgrade guidance.
+    const std::string kicad11_future =
+        "(kicad_pcb (version 20270101) (generator \"pcbnew\") (generator_version \"11.0\"))";
+    CHECK_THROWS_WITH(
+        read_kicad_pcb(kicad11_future),
+        ContainsSubstring("unsupported board version 20270101") &&
+            ContainsSubstring("maximum 20260206") &&
+            ContainsSubstring("kicad-cli pcb downgrade"));
+}
+
+TEST_CASE("KiCad 10.99 downgrade invariants hold under input referee", "[kicad_pcb][item136][input_referee]") {
+    auto build_board = [](int version, const std::string& gen, const std::string& gen_ver,
+                          double pad_x_mm, double drill_mm, const std::string& r1_pad2_net,
+                          double locked_x_mm, bool add_routed_track) {
+        std::ostringstream os;
+        os << "(kicad_pcb\n"
+           << "\t(version " << version << ")\n"
+           << "\t(generator \"" << gen << "\")\n"
+           << "\t(generator_version \"" << gen_ver << "\")\n"
+           << "\t(general (thickness 1.6))\n"
+           << "\t(layers\n"
+           << "\t\t(0 \"F.Cu\" signal)\n"
+           << "\t\t(4 \"In1.Cu\" power)\n"
+           << "\t\t(6 \"In2.Cu\" signal)\n"
+           << "\t\t(2 \"B.Cu\" signal)\n"
+           << "\t\t(44 \"Edge.Cuts\" user)\n"
+           << "\t\t(39 \"F.CrtYd\" user)\n"
+           << "\t)\n"
+           << "\t(net 0 \"\")\n"
+           << "\t(net 1 \"GND\")\n"
+           << "\t(net 2 \"SIG_A\")\n"
+           << "\t(gr_rect (start 0 0) (end 40 30) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n"
+           << "\t(footprint \"Resistor_SMD:R_0603\" (layer \"F.Cu\") (at 10 10)\n"
+           << "\t\t(property \"Reference\" \"R1\" (at 0 0 0) (layer \"F.SilkS\"))\n"
+           << "\t\t(fp_rect (start -2 -1) (end 2 1) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n"
+           << "\t\t(pad \"1\" smd roundrect (at " << std::fixed << std::setprecision(4) << pad_x_mm
+           << " 0) (size 0.8 0.9) (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (roundrect_rratio 0.25) (net 1 \"GND\"))\n"
+           << "\t\t(pad \"2\" smd roundrect (at 0.8 0) (size 0.8 0.9) (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (roundrect_rratio 0.25) (net "
+           << (r1_pad2_net == "SIG_A" ? "2 \"SIG_A\"" : "1 \"GND\"") << "))\n"
+           << "\t)\n"
+           << "\t(footprint \"Connector_PinHeader:PinHeader_1x02\" (locked yes) (layer \"F.Cu\") (at "
+           << locked_x_mm << " 15)\n"
+           << "\t\t(property \"Reference\" \"J1\" (at 0 0 0) (layer \"F.SilkS\"))\n"
+           << "\t\t(fp_rect (start -2 -2) (end 2 5) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n"
+           << "\t\t(pad \"1\" thru_hole circle (at 0 0) (size 1.7 1.7) (drill " << drill_mm
+           << ") (layers \"*.Cu\" \"*.Mask\") (net 1 \"GND\"))\n"
+           << "\t\t(pad \"2\" thru_hole oval (at 0 2.54) (size 1.7 1.7) (drill " << drill_mm
+           << ") (layers \"*.Cu\" \"*.Mask\") (net 2 \"SIG_A\"))\n"
+           << "\t)\n"
+           << "\t(zone (net 1) (net_name \"GND\") (layer \"In1.Cu\") (hatch edge 0.5)\n"
+           << "\t\t(connect_pads (clearance 0.2))\n"
+           << "\t\t(min_thickness 0.25)\n"
+           << "\t\t(fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))\n"
+           << "\t\t(polygon (pts (xy 1 1) (xy 39 1) (xy 39 29) (xy 1 29)))\n"
+           << "\t)\n";
+        if (add_routed_track) {
+            os << "\t(segment (start 10.8 10) (end 25 17.54) (width 0.2) (layer \"F.Cu\") (net 2))\n";
+        }
+        os << ")\n";
+        return os.str();
+    };
+
+    const std::string pre_nightly = build_board(kKiCad1099NightlyBoardVersion, "Sprocket", "10.99", -0.8, 1.0, "SIG_A", 25.0, false);
+    const std::string ref_baseline = build_board(kMaxSupportedKiCadPcbVersion, "Sprocket", "10.0", -0.8, 1.0, "SIG_A", 25.0, false);
+    const std::string post_downgrade = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.0, "SIG_A", 25.0, true);
+
+    // 1. Un-downgraded KiCad 10.99 nightly input must refuse cleanly in both reader and referee.
+    CHECK_THROWS_WITH(
+        verify_board_text_against_input_text(pre_nightly, post_downgrade),
+        ContainsSubstring("20261031") && ContainsSubstring("kicad-cli pcb downgrade"));
+
+    // 2. Cleanly downgraded board preserves 100% of pad centres, drills, nets, locked parts, and zones.
+    const InputRefereeReport clean = verify_board_text_against_input_text(ref_baseline, post_downgrade);
+    CHECK(clean.passed);
+    CHECK(clean.violations.empty());
+    CHECK(clean.components_checked == 2);
+    CHECK(clean.copper_pads_checked == 4);
+    CHECK(clean.zones_checked == 1);
+
+    // 3. Detect a pad centre shift introduced during conversion.
+    const std::string shifted_pad = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.75, 1.0, "SIG_A", 25.0, false);
+    const InputRefereeReport pad_report = verify_board_text_against_input_text(ref_baseline, shifted_pad);
+    CHECK_FALSE(pad_report.passed);
+    CHECK(pad_report.has_code(kRefCodePadPoseMismatch));
+
+    // 4. Detect a drill diameter change introduced during conversion.
+    const std::string bad_drill = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.15, "SIG_A", 25.0, false);
+    const InputRefereeReport drill_report = verify_board_text_against_input_text(ref_baseline, bad_drill);
+    CHECK_FALSE(drill_report.passed);
+    CHECK(drill_report.has_code(kRefCodePadDrill));
+
+    // 5. Detect a dropped or reassigned net introduced during conversion.
+    const std::string bad_net = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.0, "GND", 25.0, false);
+    const InputRefereeReport net_report = verify_board_text_against_input_text(ref_baseline, bad_net);
+    CHECK_FALSE(net_report.passed);
+    CHECK(net_report.has_code(kRefCodeNetPartitionChanged));
+
+    // 6. Detect a moved locked component introduced during conversion.
+    const std::string moved_locked = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.0, "SIG_A", 25.05, false);
+    const InputRefereeReport lock_report = verify_board_text_against_input_text(ref_baseline, moved_locked);
+    CHECK_FALSE(lock_report.passed);
+    CHECK(lock_report.has_code(kRefCodeLockedPartMoved));
 }
 
 TEST_CASE("Native writer keeps copper on its DSN layer when display names overlap", "[kicad_pcb][item136]") {

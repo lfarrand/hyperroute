@@ -394,6 +394,12 @@ struct KiCadPcb {
     std::string write_with_edits(const KiCadEditSet& edits) const;
 };
 
+// Highest .kicad_pcb format version written by KiCad 10.0.9 and supported by the native reader.
+inline constexpr int kMaxSupportedKiCadPcbVersion = 20260206;
+// KiCad 10.99 nightly board version written by Sprocket, Backplane, and Cathode.
+// Convert these files with `kicad-cli pcb downgrade` before HyperRoute reads them.
+inline constexpr int kKiCad1099NightlyBoardVersion = 20261031;
+
 // Parse a .kicad_pcb document losslessly from memory or file.
 // Only placement edits can keep opaque top-level records. Both modes check the file version.
 enum class UnknownBoardToken { Reject, Preserve };

@@ -1670,9 +1670,6 @@ std::vector<const KiCadFilledPolygon*> KiCadPcb::filled_polygons_on_layer(
 
 namespace {
 
-// KiCad 10.0.9 writes this board format. The generator version is independent.
-constexpr int kLastBoardVersion = 20260206;
-
 int board_version(const KiCadSExpr& field) {
     if (field.size() != 2 || field.items[1].is_list || field.items[1].quoted) {
         throw ParseError("invalid board version", field.line);
@@ -1684,9 +1681,19 @@ int board_version(const KiCadSExpr& field) {
     if (result.ptr != end || result.ec == std::errc::invalid_argument || version < 0) {
         throw ParseError("invalid board version '" + text + "'", field.line);
     }
-    if (result.ec == std::errc::result_out_of_range || version > kLastBoardVersion) {
-        throw ParseError("unsupported board version " + text + " (maximum " +
-                         std::to_string(kLastBoardVersion) + ")", field.line);
+    if (result.ec == std::errc{} && version == kKiCad1099NightlyBoardVersion) {
+        throw ParseError(
+            "unsupported board version " + text + " (KiCad 10.99 nightly; maximum " +
+            std::to_string(kMaxSupportedKiCadPcbVersion) +
+            "); convert the file with kicad-cli pcb downgrade",
+            field.line);
+    }
+    if (result.ec == std::errc::result_out_of_range || version > kMaxSupportedKiCadPcbVersion) {
+        throw ParseError(
+            "unsupported board version " + text + " (maximum " +
+            std::to_string(kMaxSupportedKiCadPcbVersion) +
+            "); convert the file with kicad-cli pcb downgrade",
+            field.line);
     }
     return version;
 }
