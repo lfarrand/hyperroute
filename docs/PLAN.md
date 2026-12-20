@@ -9319,6 +9319,11 @@ uses a separate mean temperature for each face. The offline 100 mm square plate 
 radiation coefficient at 60 °C into 25 °C is 6.44 W/(m²·K) at an emissivity of 0.9.
 The tests check the equations, convergence and heat balance. All temperatures are simulated.
 
+**20 December 2026.** The [offline mixer control](../bench/sweeps/2026-12-20_item153-mixer-control/README.md)
+used saved item 98 copper. All 19 missing parts were still off the board. With a
+synthetic 1 W input, the peak rise was 4.222 K with the fixed film and 4.720 K
+when vertical. The heat balance passed. This control gives no operating temperature.
+
 **Still open.** Compare the two models on the same copper and loads from item 49.
 Use multichannel_mixer in `missing` mode and a power board with independently known currents.
 The repository has no matching pair of saved inputs for this check. Keep the fixed default.
