@@ -3,6 +3,7 @@ add_executable(kr_tests
   test_geometry.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
+  test_allegro_reader.cpp
   test_altium_reader.cpp
   test_gerber_reader.cpp
   test_kicad_pcb.cpp

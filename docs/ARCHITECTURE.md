@@ -15,6 +15,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 |---|---|
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
 | `board_input.cpp`, `board_input.hpp`, `input_facts.hpp` | Item 164. The source, units, scope and state of each fact that a board reader supplies. |
+| `allegro_reader.cpp`, `allegro_reader.hpp` | Item 166. Clean-room native Cadence Allegro binary `.brd` reader and optional Extracta supplement reader. |
 | `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
 | `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, attribute conflict detection, and Item 164 eligibility checks. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
@@ -224,6 +225,37 @@ expanded size and compare it with the actual size. Check the reference graph
 before expansion. The limits are 256 MiB of input, 65,536 members and four
 million primitives. A reader must also bound the object copies it makes.
 Reject invalid coordinates and truncated containers before returning a model.
+
+## Native Cadence Allegro board reader (item 166)
+
+Use `read_allegro_input` or `read_allegro_file` to read native Cadence Allegro
+binary `.brd` files without Cadence or KiCad. `detect_brd_dialect` identifies
+the format from the file bytes, not from the extension. It rejects EAGLE XML
+(`.brd` starting with `<?xml` or `<eagle`), legacy EAGLE binary (`0x10` section
+header), Extracta text passed as a primary `.brd` file, and unknown binaries
+with Item 164 refusal diagnostics and zero copper output.
+
+Supported Allegro database revisions are listed in `supported_allegro_revisions()`:
+`0x00130000` (16.0), `0x00130400` (16.2), `0x00130C00` (16.3), `0x00131000` (16.5),
+`0x00131500` (16.6), `0x00140400` (17.2), `0x00140E00` (17.4), `0x00141500` (22.1),
+and `0x00141800` (23.1), in little-endian or big-endian byte order. Unsupported
+revisions, corrupt object pointers, cyclic chains, and copper stacks above
+`kMaxAllegroCopperLayers` (32) fail closed without partial copper, stack synthesis,
+or layer truncation.
+
+`AllegroInput` stores `Board` with `Board::input` facts beside the full native
+`AllegroBoard` records (units, precision, origin, cross-section plies, padstacks
+with regular/thermal/antipad layers, plated and unplated holes and routed slots,
+through/blind/buried/micro via spans, shapes with voids, routed `CLINE` tracks and
+arcs, `FIXED` flags, constraint sets, and component attributes). Missing outlines
+or unresolved external `.dcfx` constraint references keep inspection readable and
+block routing before any copper output.
+
+Use `parse_allegro_extracta` and `apply_allegro_extracta_supplement` to reconcile
+an optional Extracta ASCII/tabular report (`J!`/`A!`/`S!`) against a decoded
+native `.brd` model. Supplements are recorded in `Board::input->supplements` only
+after application, never replace native `.brd` decoding, and report every conflict
+as an `InputIssue`.
 
 ## Gerber and drill reader (item 167)
 
