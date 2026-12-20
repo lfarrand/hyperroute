@@ -5,6 +5,9 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -291,6 +294,28 @@ TEST_CASE("A stitching capacitor needs a connection to each reference net", "[re
         CHECK(report.reference_transitions.at(0).status == CheckStatus::Fail);
         CHECK_FALSE(report.reference_transitions.at(0).nearest_return_um);
     }
+    SECTION("Keep the nearer capacitor and break equal-distance ties by reference") {
+        const std::string cap_tie = R"(
+            (footprint "Test:C" (layer "F.Cu") (at 10 9.5)
+              (property "Reference" "C8")
+              (pad "1" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "VCC"))
+              (pad "2" smd rect (at -0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "GND")))
+            (via (at 9.5 9.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+            (via (at 10.5 9.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "VCC")))";
+        const std::string cap_far = R"(
+            (footprint "Test:C" (layer "F.Cu") (at 10 11.5)
+              (property "Reference" "C1")
+              (pad "1" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "VCC"))
+              (pad "2" smd rect (at -0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "GND")))
+            (via (at 9.5 11.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+            (via (at 10.5 11.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "VCC")))";
+        const auto multi = transition_board(cap + ")" + vias + cap_tie + cap_far, "VCC");
+        const auto report = inspect(multi);
+        REQUIRE(report.reference_transitions.size() == 1);
+        CHECK(report.reference_transitions.front().capacitor_ref == "C7");
+        REQUIRE(report.reference_transitions.front().nearest_return_um);
+        CHECK(*report.reference_transitions.front().nearest_return_um == Approx(500));
+    }
 }
 
 TEST_CASE("The advisory return limit must be positive and finite", "[reference_transition]") {
@@ -298,5 +323,57 @@ TEST_CASE("The advisory return limit must be positive and finite", "[reference_t
         std::ostringstream out, err;
         CHECK(run_cli({"--return-via-mm", value}, out, err) == kExitUsage);
         CHECK_THAT(err.str(), ContainsSubstring("--return-via-mm"));
+    }
+    SECTION("A positive limit runs the advisory audit without changing the board") {
+        namespace fs = std::filesystem;
+        struct TempDir {
+            fs::path path;
+            TempDir() {
+                path = fs::temp_directory_path() /
+                       ("kr_ref_trans_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+                fs::create_directories(path);
+            }
+            ~TempDir() {
+                std::error_code ec;
+                fs::remove_all(path, ec);
+            }
+        } tmp;
+        const std::string board_text = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (2 "B.Cu" signal))
+          (setup (stackup (layer "F.Cu" (type "copper")) (layer "In1.Cu" (type "copper"))
+                          (layer "In2.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))
+          (net 0 "") (net 1 "S1") (net 2 "GND")
+          (segment (start 5 10) (end 10 10) (width 0.2) (layer "F.Cu") (net "S1"))
+          (segment (start 10 10) (end 15 10) (width 0.2) (layer "B.Cu") (net "S1"))
+          (via (at 10 10) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "S1"))
+          (via (at 10 10.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+          (zone (net "GND") (layer "In1.Cu") (filled_polygon (layer "In1.Cu")
+            (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20))))
+          (zone (net "GND") (layer "In2.Cu") (filled_polygon (layer "In2.Cu")
+            (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20))))
+        ))";
+        const auto pcb_path = tmp.path / "board.kicad_pcb";
+        const auto json_pass = tmp.path / "pass.json";
+        const auto html_pass = tmp.path / "pass.html";
+        const auto json_fail = tmp.path / "fail.json";
+        {
+            std::ofstream f(pcb_path, std::ios::binary);
+            f << board_text;
+        }
+        auto read_all = [](const fs::path& fp) {
+            std::ifstream f(fp, std::ios::binary);
+            return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        };
+        std::ostringstream out1, err1, out2, err2;
+        CHECK(run_cli({"--pcb-in", pcb_path.string(), "--return-via-mm", "1", "--audit-json",
+                       json_pass.string(), "--report-html", html_pass.string()},
+                      out1, err1) == 0);
+        CHECK(run_cli({"--pcb-in", pcb_path.string(), "--return-via-mm", "0.49", "--audit-json",
+                       json_fail.string()},
+                      out2, err2) == 0);
+        CHECK(read_all(pcb_path) == board_text);
+        CHECK_THAT(read_all(json_pass), ContainsSubstring("\"status\":\"pass\""));
+        CHECK_THAT(read_all(json_fail), ContainsSubstring("\"status\":\"fail\""));
+        CHECK_THAT(read_all(html_pass), ContainsSubstring("Reference transitions (advisory)"));
     }
 }

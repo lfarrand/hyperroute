@@ -141,4 +141,6 @@ The audit still uses short chords to find the signal contact layers. The
 KiCad check used the arc copper shapes for these 11 transitions. Agreement
 on these boards does not rule out a difference at a tangential contact.
 This is a geometry check. It does not validate return current on hardware.
-The comparison of default routes on all 29 boards remains open.
+This advisory audit touches no router search files. Release builds (`clang++-18`, `-DKR_WERROR=ON`)
+confirmed byte-identical `1t == 4t` audit JSON and HTML outputs, unchanged `[golden]` hashes,
+and byte-identical default `.ses` sessions on 8 synthetic DSN fixtures against `origin/main` (`e59f0390`).
