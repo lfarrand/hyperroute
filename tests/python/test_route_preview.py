@@ -609,6 +609,225 @@ class PreviewReplayTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "preview edit apply"):
                 self.replay(["preview", "edit", "apply"], inspect=False)
 
+    def test_separate_plugin_processes_and_adapters_stay_isolated(self):
+        with tempfile.TemporaryDirectory() as work:
+            board = os.path.join(work, "shared.kicad_pcb")
+            with open(board, "w", encoding="utf-8") as f:
+                f.write("(kicad_pcb)\n")
+            shared_work = os.path.join(work, "shared_work")
+            os.makedirs(shared_work)
+            fake_router = os.path.join(work, "fake_router.py")
+            with open(fake_router, "w", encoding="utf-8") as f:
+                f.write(
+                    "import json, os, sys\n"
+                    "a = sys.argv[1:]\n"
+                    "opt = {a[i]: a[i + 1] for i in range(len(a) - 1) if a[i].startswith('--')}\n"
+                    "y_unit = int(os.environ['TEST_Y_UNIT'])\n"
+                    "ses = ('(session s (routes (resolution um 10) (network_out (net NET_CLOSE '\n"
+                    "       f'(wire (path F.Cu 2500 50000 {y_unit} 150000 {y_unit}))))))')\n"
+                    "with open(opt['--output'], 'w', encoding='utf-8') as out:\n"
+                    "    out.write(ses)\n"
+                    "rep = {'connections': 1, 'connections_routed': 1, 'nets_complete': 1,\n"
+                    "       'nets_to_route': 1, 'seconds': 0.1, 'notes': [], 'existing_violations': []}\n"
+                    "with open(opt['--report'], 'w', encoding='utf-8') as out:\n"
+                    "    json.dump(rep, out)\n"
+                )
+            worker = os.path.join(work, "ipc_worker.py")
+            with open(worker, "w", encoding="utf-8") as f:
+                f.write(
+                    "import json, os, sys, types\n"
+                    "from unittest import mock\n"
+                    "root, board, shared_work, fake_router, mode = sys.argv[1:6]\n"
+                    "cancel_route = mode == 'cancel'\n"
+                    "sys.path.insert(0, os.path.join(root, 'kicad_plugin', 'hyperroute_ipc'))\n"
+                    "sys.path.insert(0, os.path.join(root, 'tools'))\n"
+                    "sys.path.insert(0, os.path.join(root, 'tests', 'python'))\n"
+                    "import hr_core, kicad_roundtrip as rt, test_route_preview as trp\n"
+                    "def export_runner(cmd, **kw):\n"
+                    "    with open(cmd[4], 'w', encoding='utf-8') as df:\n"
+                    "        df.write('(pcb x (resolution um 10) (network (net NET_CLOSE (pins R1-1 R2-1))) (wiring))\\n')\n"
+                    "    return types.SimpleNamespace(returncode=0, stdout=json.dumps({'pour_nets': []}) + '\\n', stderr='')\n"
+                    "def fake_artifacts(copy_path, changes, preview_dir, kicad_python, kicad_cli):\n"
+                    "    pads = [trp.make_pad('p1', 'R1', '1', 5.0, 5.0, 'NET_CLOSE'),\n"
+                    "            trp.make_pad('p2', 'R2', '1', 15.0, 5.0, 'NET_CLOSE')]\n"
+                    "    return {\n"
+                    "        'before_board_path': copy_path, 'after_board_path': copy_path,\n"
+                    "        'before_snapshot': {'pads': pads, 'pad_groups_by_net': {'NET_CLOSE': [['p1'], ['p2']]}, 'copper_items': []},\n"
+                    "        'after_snapshot': {'pads': pads, 'pad_groups_by_net': {'NET_CLOSE': [['p1', 'p2']]}, 'copper_items': changes['add']},\n"
+                    "        'before_drc': {'violations': []}, 'after_drc': {'violations': []},\n"
+                    "        'zones_refilled': True, 'zone_count_before': 0, 'zone_count_after': 0,\n"
+                    "        'pour_count': 0, 'verification_errors': [],\n"
+                    "    }\n"
+                    "captured = {}\n"
+                    "class CaptureUi:\n"
+                    "    supports_preview = True\n"
+                    "    def progress(self, title):\n"
+                    "        return types.SimpleNamespace(\n"
+                    "            update=lambda text: not (cancel_route and text == 'Routing'),\n"
+                    "            pump=lambda: True, close=lambda: None)\n"
+                    "    def info(self, text): pass\n"
+                    "    def error(self, text): pass\n"
+                    "    def preview(self, ctrl):\n"
+                    "        captured['workdir'] = ctrl.workdir\n"
+                    "        captured['initial_state'] = ctrl.initial_state\n"
+                    "        captured['board_revision'] = ctrl.preview['board_revision']\n"
+                    "        captured['changes_digest'] = ctrl.preview['changes_digest']\n"
+                    "        ctrl.discard()\n"
+                    "        return ctrl.status\n"
+                    "real_rc = rt.router_command\n"
+                    "def cmd_patch(router, *a, **kw):\n"
+                    "    k, argv = real_rc(router, *a, **kw)\n"
+                    "    return k, [sys.executable, fake_router] + argv[1:]\n"
+                    "live = trp.StatefulMockLive(board)\n"
+                    "with mock.patch.object(rt, 'find_router', return_value='/bin/hyperroute'), \\\n"
+                    "        mock.patch.object(rt, 'router_command', cmd_patch):\n"
+                    "    code = hr_core.run('route_unrouted', live, CaptureUi(), {}, shared_work,\n"
+                    "                       runner=export_runner, preview_builder=fake_artifacts, poll_s=0)\n"
+                    "captured['code'] = code\n"
+                    "captured['files'] = sorted(os.listdir(captured['workdir']))\n"
+                    "print(json.dumps(captured))\n"
+                )
+
+            procs = [
+                subprocess.Popen(
+                    [sys.executable, worker, ROOT, board, shared_work, fake_router, mode],
+                    env=dict(os.environ, TEST_Y_UNIT=str(y_unit)),
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                )
+                for y_unit, mode in ((-50000, "ok"), (-70000, "ok"), (-90000, "cancel"))
+            ]
+            outputs = []
+            for p in procs:
+                out, err = p.communicate(timeout=120)
+                self.assertEqual(p.returncode, 0, err)
+                outputs.append(json.loads(out.strip().splitlines()[-1]))
+
+            dirs = [o["workdir"] for o in outputs]
+            self.assertEqual(len(set(dirs)), 3)
+            for idx, dpath in enumerate(dirs):
+                self.assertEqual(os.path.dirname(dpath), shared_work)
+                self.assertTrue(os.path.isfile(os.path.join(dpath, "shared.kicad_pcb")))
+                self.assertTrue(os.path.isfile(os.path.join(dpath, "shared.dsn")))
+                self.assertTrue(os.path.isfile(os.path.join(dpath, "shared.ses")))
+                self.assertTrue(os.path.isfile(os.path.join(dpath, "shared.route.json")))
+                self.assertEqual(os.path.exists(os.path.join(dpath, "cancel")), idx == 2)
+            self.assertFalse(os.path.exists(os.path.join(shared_work, "cancel")))
+
+            owners = [o["initial_state"]["owner"] for o in outputs]
+            revs = [o["board_revision"] for o in outputs]
+            self.assertEqual([o["initial_state"]["generation"] for o in outputs], [1, 1, 1])
+            self.assertEqual(len(set(owners)), 3)
+            self.assertEqual(len(set(revs)), 3)
+            self.assertNotEqual(outputs[0]["changes_digest"], outputs[1]["changes_digest"])
+
+            # Two independent adapter instances bound to one shared live board state.
+            t0 = make_track("NET_OPEN", "F.Cu", 10.0, 25.0, 25.0, 25.0)
+            t_a = make_track("NET_CLOSE", "F.Cu", 10.0, 10.0, 25.0, 10.0)
+            t_b = make_track("NET_CLOSE", "F.Cu", 10.0, 12.0, 25.0, 12.0)
+
+            class SharedBoardBacking:
+                def __init__(self):
+                    self.copper = [copy.deepcopy(t0)]
+                    self.undo_stack = []
+                    self.commits = []
+
+            class AdapterView(StatefulMockLive):
+                def __init__(self, backing):
+                    super().__init__(board)
+                    self.copper = backing.copper
+                    self.undo_stack = backing.undo_stack
+                    self.commits = backing.commits
+
+                def apply(self, create, remove, message):
+                    self.undo_stack.append(copy.deepcopy(self.copper))
+                    for rem in remove:
+                        self.copper.remove(rem)
+                    for add in create:
+                        self.copper.append(copy.deepcopy(add))
+                    self.commits.append((message, len(create), len(remove)))
+                    return len(create), len(remove)
+
+                def undo(self):
+                    prev = self.undo_stack.pop()
+                    self.copper[:] = prev
+
+            backing = SharedBoardBacking()
+            live_a = AdapterView(backing)
+            live_b = AdapterView(backing)
+            shared_inputs = lambda: rp.preview_inputs(settings={"threads": 1})
+            state_a = rp.begin_preview(live_a, original_path=board, inputs=shared_inputs)
+            state_b = rp.begin_preview(live_b, original_path=board, inputs=shared_inputs)
+            self.assertEqual((state_a["generation"], state_b["generation"]), (1, 1))
+            self.assertNotEqual(state_a["owner"], state_b["owner"])
+            self.assertNotEqual(state_a["board_revision"], state_b["board_revision"])
+
+            prev_a, _ = EqualTotalPadGroupSelectionTest._equal_total_preview(revision=state_a["board_revision"])
+            changes_a = {"add": [t_a], "remove": [t0], "kept": 0, "skipped": []}
+            prev_a["changes_digest"] = rp._digest(changes_a)
+            prev_b, _ = EqualTotalPadGroupSelectionTest._equal_total_preview(revision=state_b["board_revision"])
+            changes_b = {"add": [t_b], "remove": [t0], "kept": 0, "skipped": []}
+            prev_b["changes_digest"] = rp._digest(changes_b)
+
+            ctrl_a = rp.RoutePreviewController(
+                prev_a, live=live_a, action="route_unrouted", initial_state=state_a,
+                original_path=board, reviewed_changes=changes_a)
+            ctrl_b = rp.RoutePreviewController(
+                prev_b, live=live_b, action="route_unrouted", initial_state=state_b,
+                original_path=board, reviewed_changes=changes_b)
+
+            # Foreign cancel does not retire adapter A's active request.
+            rp.cancel_preview(live_a, state_b)
+            self.assertTrue(ctrl_a.check_apply_readiness()["can_apply"])
+
+            # Cross-applying preview B on adapter A with state A is rejected by revision digest.
+            cross_rev = rp.RoutePreviewController(
+                prev_b, live=live_a, action="route_unrouted", initial_state=state_a,
+                original_path=board, reviewed_changes=changes_b)
+            res_cross_rev = cross_rev.apply()
+            self.assertFalse(res_cross_rev["applied"])
+            self.assertIn("another request", res_cross_rev["message"])
+
+            # Cross-applying state B on adapter A is rejected by owner token without retiring adapter A.
+            cross_owner = rp.RoutePreviewController(
+                prev_b, live=live_a, action="route_unrouted", initial_state=state_b,
+                original_path=board, reviewed_changes=changes_b)
+            res_cross_owner = cross_owner.apply()
+            self.assertFalse(res_cross_owner["applied"])
+            self.assertTrue(res_cross_owner["stale"])
+            self.assertIn("another plugin instance", res_cross_owner["message"])
+            self.assertTrue(ctrl_a.check_apply_readiness()["can_apply"])
+
+            # A forged generation state without an owner cannot match a fresh adapter.
+            fresh_live = AdapterView(backing)
+            forged = dict(state_a)
+            forged.pop("owner")
+            forged_ctrl = rp.RoutePreviewController(
+                prev_a, live=fresh_live, action="route_unrouted", initial_state=forged,
+                original_path=board, reviewed_changes=changes_a)
+            self.assertFalse(forged_ctrl.apply()["applied"])
+
+            # Swapping copper B into controller A is rejected by changes_digest.
+            swapped = rp.RoutePreviewController(
+                prev_a, live=live_a, action="route_unrouted", initial_state=state_a,
+                original_path=board, reviewed_changes=changes_b)
+            res_swap = swapped.apply()
+            self.assertFalse(res_swap["applied"])
+            self.assertIn("differs from the reviewed changes", res_swap["message"])
+
+            # Adapter A applies approved copper once; adapter B now sees stale board and cannot overwrite it.
+            res_a = ctrl_a.apply()
+            self.assertTrue(res_a["applied"], res_a)
+            self.assertEqual(backing.copper, [t_a])
+            self.assertEqual(len(backing.commits), 1)
+            res_b = ctrl_b.apply()
+            self.assertFalse(res_b["applied"])
+            self.assertTrue(res_b["stale"])
+            self.assertEqual(backing.copper, [t_a])
+            self.assertEqual(len(backing.commits), 1)
+
+            # One Undo restores the original board copper cleanly.
+            live_a.undo()
+            self.assertEqual(backing.copper, [t0])
 
 class PerNetCopperDiffOverlayTest(unittest.TestCase):
     def test_distinguishes_added_moved_removed_and_unchanged_tracks_and_vias(self):
@@ -2005,6 +2224,130 @@ class LiveKiCadRoutePreviewTest(unittest.TestCase):
         ok_rem = {"add": [], "remove": [make_via("SIG", 15.0, 15.0, 0.8, 0.4)]}
         added2, removed2, errs2 = rp.apply_changes_to_pcbnew_board(pcbnew, board, ok_rem)
         self.assertEqual((added2, removed2, errs2), (0, 1, []))
+
+    def test_live_separate_process_preview_and_apply_isolation(self):
+        body = "\n".join([
+            _kicad_pad_fp("R1", 10, 10, 1, "SIG_A", "501"),
+            _kicad_pad_fp("R2", 25, 10, 1, "SIG_A", "502"),
+            _kicad_pad_fp("R3", 10, 22, 2, "SIG_B", "503"),
+            _kicad_pad_fp("R4", 25, 22, 2, "SIG_B", "504"),
+        ])
+        src = os.path.join(self.d, "iso_live.kicad_pcb")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write(_kicad_board_shell(["", "SIG_A", "SIG_B"], body))
+        _write_project_pro(src, clearance_mm=0.2, min_track_width_mm=0.2)
+        with open(src, "rb") as f:
+            orig_disk_bytes = f.read()
+
+        shared_work = os.path.join(self.d, "shared_live_work")
+        os.makedirs(shared_work)
+        changes_a = {"add": [make_track("SIG_A", "F.Cu", 10.0, 10.0, 25.0, 10.0, 0.25)], "remove": [], "kept": 0, "skipped": []}
+        changes_b = {"add": [make_track("SIG_B", "F.Cu", 10.0, 22.0, 25.0, 22.0, 0.25)], "remove": [], "kept": 0, "skipped": []}
+
+        worker = os.path.join(self.d, "live_iso_worker.py")
+        with open(worker, "w", encoding="utf-8") as f:
+            f.write(
+                "import json, os, sys, tempfile\n"
+                "root, src, shared_work, kicad_cli = sys.argv[1:5]\n"
+                "changes = json.loads(sys.argv[5])\n"
+                "sys.path.insert(0, os.path.join(root, 'kicad_plugin', 'hyperroute_ipc'))\n"
+                "sys.path.insert(0, os.path.join(root, 'tools'))\n"
+                "sys.path.insert(0, os.path.join(root, 'tests', 'python'))\n"
+                "import hr_core, route_preview as rp, test_route_preview as trp\n"
+                "live = trp.PcbnewLiveBoardAdapter(src)\n"
+                "pdir = tempfile.mkdtemp(prefix='preview-', dir=shared_work)\n"
+                "copy_path = os.path.join(pdir, 'iso_live.kicad_pcb')\n"
+                "before_fp = live.fingerprint()\n"
+                "live.save_copy(copy_path)\n"
+                "state = rp.begin_preview(live, original_path=src, copy_path=copy_path, board_fingerprint=before_fp,\n"
+                "                         inputs=lambda: rp.preview_inputs(settings={'threads': 1}))\n"
+                "hr_core.bring_rules(src, copy_path)\n"
+                "art = rp.prepare_preview_via_bridge(copy_path, changes, pdir, sys.executable, kicad_cli=kicad_cli)\n"
+                "prev = rp.build_route_preview('iso_live', 'route_unrouted', art['before_snapshot'], art['after_snapshot'],\n"
+                "                              before_drc=art['before_drc'], after_drc=art['after_drc'],\n"
+                "                              reviewed_changes=changes, board_revision=state['board_revision'],\n"
+                "                              zones_refilled=art['zones_refilled'])\n"
+                "print(json.dumps({'pdir': pdir, 'owner': state['owner'], 'generation': state['generation'],\n"
+                "                  'board_revision': state['board_revision'], 'changes_digest': prev['changes_digest'],\n"
+                "                  'verification_errors': art['verification_errors'], 'new_drc': prev['drc']['counts']['new'],\n"
+                "                  'can_apply_static': prev['can_apply_static']}))\n"
+            )
+
+        procs = [
+            subprocess.Popen(
+                [sys.executable, worker, ROOT, src, shared_work, KICAD_CLI, json.dumps(ch)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            for ch in (changes_a, changes_b)
+        ]
+        res = []
+        for p in procs:
+            out, err = p.communicate(timeout=180)
+            self.assertEqual(p.returncode, 0, err)
+            res.append(json.loads(out.strip().splitlines()[-1]))
+
+        self.assertNotEqual(res[0]["pdir"], res[1]["pdir"])
+        self.assertNotEqual(res[0]["owner"], res[1]["owner"])
+        self.assertNotEqual(res[0]["board_revision"], res[1]["board_revision"])
+        self.assertNotEqual(res[0]["changes_digest"], res[1]["changes_digest"])
+        for r in res:
+            self.assertEqual(r["generation"], 1)
+            self.assertEqual(r["verification_errors"], [])
+            self.assertEqual(r["new_drc"], 0)
+            self.assertTrue(r["can_apply_static"])
+            self.assertTrue(os.path.isfile(os.path.join(r["pdir"], "artifacts.json")))
+            self.assertTrue(os.path.isfile(os.path.join(r["pdir"], "changes.json")))
+
+        # Two adapters sharing one live pcbnew board: cross-apply blocked, Apply A stales B, Undo restores.
+        live_a = PcbnewLiveBoardAdapter(src)
+        live_b = PcbnewLiveBoardAdapter(src)
+        live_b.board = live_a.board
+        live_b.undo_stack = live_a.undo_stack
+        live_b.commits = live_a.commits
+        pre_copper = live_a.copper_signature()
+
+        def build_ctrl(live, ch, tag):
+            pdir = os.path.join(shared_work, "live_" + tag)
+            os.makedirs(pdir, exist_ok=True)
+            copy_p = os.path.join(pdir, "iso_live.kicad_pcb")
+            fp = live.fingerprint()
+            live.save_copy(copy_p)
+            st = rp.begin_preview(live, original_path=src, copy_path=copy_p, board_fingerprint=fp,
+                                  inputs=lambda: rp.preview_inputs(settings={"threads": 1}))
+            hr_core.bring_rules(src, copy_p)
+            art = rp.prepare_preview_via_bridge(copy_p, ch, pdir, sys.executable, kicad_cli=KICAD_CLI)
+            prev = rp.build_route_preview("iso_live", "route_unrouted", art["before_snapshot"], art["after_snapshot"],
+                                          before_drc=art["before_drc"], after_drc=art["after_drc"],
+                                          reviewed_changes=ch, board_revision=st["board_revision"],
+                                          zones_refilled=art["zones_refilled"])
+            return rp.RoutePreviewController(prev, live=live, action="route_unrouted", initial_state=st,
+                                             reviewed_changes=ch, original_path=src, workdir=pdir), st, prev
+
+        ctrl_a, st_a, prev_a = build_ctrl(live_a, changes_a, "a")
+        ctrl_b, st_b, prev_b = build_ctrl(live_b, changes_b, "b")
+        self.assertNotEqual(st_a["board_revision"], st_b["board_revision"])
+
+        rp.cancel_preview(live_a, st_b)
+        cross = rp.RoutePreviewController(prev_b, live=live_a, action="route_unrouted", initial_state=st_b,
+                                          reviewed_changes=changes_b, original_path=src, workdir=ctrl_b.workdir)
+        self.assertTrue(cross.apply()["stale"])
+
+        ok_a = ctrl_a.apply()
+        self.assertTrue(ok_a["applied"], ok_a)
+        self.assertEqual(len(live_a.commits), 1)
+        copper_after_a = live_a.copper_signature()
+        self.assertEqual(len(copper_after_a), len(pre_copper) + 1)
+
+        stale_b = ctrl_b.apply()
+        self.assertFalse(stale_b["applied"])
+        self.assertTrue(stale_b["stale"])
+        self.assertEqual(live_a.copper_signature(), copper_after_a)
+        self.assertEqual(len(live_a.commits), 1)
+
+        live_a.undo()
+        self.assertEqual(live_a.copper_signature(), pre_copper)
+        with open(src, "rb") as f:
+            self.assertEqual(f.read(), orig_disk_bytes)
 
 
 # ---------------------------------------------------------------------------

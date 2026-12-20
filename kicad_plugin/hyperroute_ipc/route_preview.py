@@ -28,6 +28,7 @@ import os
 import shutil
 import subprocess
 import sys
+import uuid
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
@@ -121,21 +122,32 @@ def routing_inputs(args, settings, settings_path=None):
 def begin_preview(live, *, inputs, **kwargs):
     """Replace the previous request on this adapter before the worker starts.
 
-    Keep the reader on the adapter. Only the serial number and digests travel with the result.
+    Keep the reader on the adapter. Only the owner token, serial number and digests travel with the result.
     """
+    owner = getattr(live, "_preview_owner", None)
+    if owner is None:
+        owner = uuid.uuid4().hex
+        live._preview_owner = owner
     generation = getattr(live, "_preview_generation", 0) + 1
     live._preview_generation = generation
     live._preview_inputs = inputs
     state = capture_board_state(live, **kwargs)
+    state["owner"] = owner
     state["generation"] = generation
     state["inputs"] = inputs()
-    state["board_revision"] = _digest([state["combined_digest"], generation, state["inputs"]])
+    state["board_revision"] = _digest([state["combined_digest"], owner, generation, state["inputs"]])
     return state
 
 
 def cancel_preview(live, state):
-    """Retire only this request. A late cancellation must not cancel its replacement."""
-    if "generation" in state and getattr(live, "_preview_generation", None) == state["generation"]:
+    """Retire only this request on its own adapter. A late or foreign cancellation must not cancel another request."""
+    owner = state.get("owner")
+    if (
+        owner is not None
+        and "generation" in state
+        and getattr(live, "_preview_owner", None) == owner
+        and getattr(live, "_preview_generation", None) == state["generation"]
+    ):
         live._preview_generation += 1
         live._preview_inputs = None
 
@@ -1302,7 +1314,10 @@ class RoutePreviewController:
     def _read_live_state(self):
         state = self.initial_state
         if "generation" in state:
-            if state["generation"] != self.live._preview_generation:
+            owner = state.get("owner")
+            if owner is None or owner != getattr(self.live, "_preview_owner", None):
+                return False, ["request belongs to another plugin instance"], None
+            if state["generation"] != getattr(self.live, "_preview_generation", None):
                 return False, ["request cancelled or replaced"], None
             if state["inputs"] != self.live._preview_inputs():
                 return False, ["preview inputs changed"], None
@@ -1318,7 +1333,10 @@ class RoutePreviewController:
                     os.remove(old_file)
             self.live.save_copy(recheck_copy)
         current = capture_board_state(self.live, original_path=self.original_path, copy_path=recheck_copy)
-        if "generation" in state and state["generation"] != self.live._preview_generation:
+        if "generation" in state and (
+            state.get("owner") != getattr(self.live, "_preview_owner", None)
+            or state["generation"] != getattr(self.live, "_preview_generation", None)
+        ):
             return False, ["request cancelled or replaced"], None
         is_fresh, stale_reasons = compare_board_states(self.initial_state, current)
         return is_fresh, stale_reasons, current

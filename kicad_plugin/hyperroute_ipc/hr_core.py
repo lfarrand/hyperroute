@@ -216,16 +216,19 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             raise Problem("Select the parts you moved first.")
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
-    copy = os.path.join(workdir, name + ".kicad_pcb")
     if original and rt.same_file(os.path.dirname(original) or ".", workdir):
         # The copy would be the user's own file, and the working files would replace theirs.
         raise Problem("The working folder (HYPERROUTE_WORKDIR) is the board's own folder: the copy would "
                       "overwrite your board. Give a folder of its own.")
-    dsn, ses, report_path = (os.path.join(workdir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
-    cancel_file = os.path.join(workdir, "cancel")
-    for stale in (dsn, ses, report_path, cancel_file):  # a working folder may be the caller's, used before
-        if os.path.exists(stale):
-            os.remove(stale)
+    use_preview = action != "explain_unrouted" and should_preview(ui, env)
+    run_dir = workdir
+    copy = os.path.join(run_dir, name + ".kicad_pcb")
+    dsn, ses, report_path = (os.path.join(run_dir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
+    cancel_file = os.path.join(run_dir, "cancel")
+    if not use_preview:
+        for stale in (dsn, ses, report_path, cancel_file):  # a working folder may be the caller's, used before
+            if os.path.exists(stale):
+                os.remove(stale)
 
     progress = ui.progress("HyperRoute: " + ACTIONS[action])
 
@@ -236,11 +239,14 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
     try:
         step("Saving a copy of the board")
         before = live.fingerprint()
-        use_preview = action != "explain_unrouted" and should_preview(ui, env)
         if use_preview:
-            # Do not mistake a previous copy's project file for live Board Setup.
+            # Give each preview request its own directory so separate plugin processes sharing
+            # a work directory cannot overwrite each other's copy, DSN, SES, report or cancel file.
             preview_dir = tempfile.mkdtemp(prefix="preview-", dir=workdir)
-            copy = os.path.join(preview_dir, name + ".kicad_pcb")
+            run_dir = preview_dir
+            copy = os.path.join(run_dir, name + ".kicad_pcb")
+            dsn, ses, report_path = (os.path.join(run_dir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
+            cancel_file = os.path.join(run_dir, "cancel")
         live.save_copy(copy)
         initial_state = (
             route_preview.begin_preview(
@@ -260,7 +266,7 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
         rules = rt.project_rules(copy, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
         extra = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
         _, cmd = rt.router_command(router, dsn, ses, report_path, rules,
-                                   router_args(action, nets, refs, workdir, extra) + ["--progress"])
+                                   router_args(action, nets, refs, run_dir, extra) + ["--progress"])
         cmd += ["--cancel-file", cancel_file]
 
         def cancel_unless(keep_going):
