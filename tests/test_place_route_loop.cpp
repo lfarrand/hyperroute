@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include <locale>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -24,6 +26,15 @@ using Catch::Approx;
 using namespace kr;
 
 namespace {
+
+std::uint64_t fnv1a_64(std::string_view data) {
+    std::uint64_t h = 14695981039346656037ULL;
+    for (unsigned char c : data) {
+        h ^= static_cast<std::uint64_t>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
 
 std::string fmt_mm(double mm) {
     std::ostringstream os;
@@ -567,6 +578,7 @@ TEST_CASE("PlaceRouteLoop: 1t == 4t bit-identical output across placement, routi
 
     PlaceRouteLoopOptions opt4 = opt1;
     opt4.threads = 4;
+    opt4.capture_floorplan_svg = true;
 
     const PlaceRouteLoopResult res1 = run_place_route_verify_loop_from_text(pcb_text, opt1);
     const PlaceRouteLoopResult res4 = run_place_route_verify_loop_from_text(pcb_text, opt4);
@@ -575,6 +587,9 @@ TEST_CASE("PlaceRouteLoop: 1t == 4t bit-identical output across placement, routi
     REQUIRE(res1.verdict == LoopVerdict::Converged);
     REQUIRE(res4.verdict == LoopVerdict::Converged);
     CHECK(format_place_route_loop_json(res1) == format_place_route_loop_json(res4));
+    CHECK(res1.floorplan_svg.empty());
+    CHECK_FALSE(res4.floorplan_svg.empty());
+    CHECK(res4.floorplan_svg == preview_floorplan(read_kicad_pcb(pcb_text), opt4).svg);
     CHECK(res1.final_pcb_text == res4.final_pcb_text);
     REQUIRE(res1.final_placement.parts.size() == res4.final_placement.parts.size());
     for (std::size_t i = 0; i < res1.final_placement.parts.size(); ++i) {
@@ -1148,6 +1163,192 @@ TEST_CASE("PlaceRouteLoop: placed and routed board exports clean KiCad PCB for l
         ofs.close();
         REQUIRE(ofs.good());
     }
+}
+
+// ---------------------------------------------------------------------------
+// 11. Item 175: multi-round PlaceRouteLoop preview OFF vs ON comparison
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PlaceRouteLoop: floorplan SVG preview ON matches OFF across multi-round placement",
+          "[place_route_loop][floorplan_svg]") {
+    const std::vector<TestNetDecl> nets = {{1, "SW"}, {2, "GND"}, {3, "SIG"}};
+    std::vector<TestPartDecl> parts;
+    // Locked hot inductor L1 on the left side of a 50 mm x 28 mm board.
+    {
+        TestPartDecl p;
+        p.ref = "L1"; p.value = "4.7uH"; p.uuid_num = 10;
+        p.x_mm = 10.0; p.y_mm = 14.0; p.locked = true;
+        p.pad_dx_mm = 1.6; p.pad_w_mm = 1.4; p.pad_h_mm = 1.6;
+        p.crtyd_hx_mm = 2.8; p.crtyd_hy_mm = 1.8;
+        p.net1_id = 1; p.net1_name = "SW";
+        p.net2_id = 2; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    // Movable temperature-sensitive capacitor C1 initially off-board so Round 1 hugs L1
+    // and triggers multi-round thermal re-placement.
+    {
+        TestPartDecl p;
+        p.ref = "C1"; p.value = "10uF"; p.uuid_num = 20;
+        p.x_mm = 60.0; p.y_mm = 14.0; p.locked = false;
+        p.pad_dx_mm = 1.2; p.pad_w_mm = 1.0; p.pad_h_mm = 1.2;
+        p.crtyd_hx_mm = 2.2; p.crtyd_hy_mm = 1.4;
+        p.net1_id = 1; p.net1_name = "SW";
+        p.net2_id = 2; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    // Movable back-side resistor R1 with a hard floorplan fence so fences, back-side
+    // geometry, and region discovery are active during preview and placement.
+    {
+        TestPartDecl p;
+        p.ref = "R1"; p.value = "10k"; p.uuid_num = 30;
+        p.x_mm = 60.0; p.y_mm = 22.0; p.layer = "B.Cu"; p.locked = false;
+        p.pad_dx_mm = 1.2; p.pad_w_mm = 1.0; p.pad_h_mm = 1.2;
+        p.crtyd_hx_mm = 2.2; p.crtyd_hy_mm = 1.4;
+        p.net1_id = 2; p.net1_name = "GND";
+        p.net2_id = 3; p.net2_name = "SIG";
+        parts.push_back(p);
+    }
+    // Locked back-side partner R2 inside the sense fence so SIG routes on B.Cu while SW stays on F.Cu.
+    {
+        TestPartDecl p;
+        p.ref = "R2"; p.value = "10k"; p.uuid_num = 40;
+        p.x_mm = 38.0; p.y_mm = 20.0; p.layer = "B.Cu"; p.locked = true;
+        p.pad_dx_mm = 1.2; p.pad_w_mm = 1.0; p.pad_h_mm = 1.2;
+        p.crtyd_hx_mm = 2.2; p.crtyd_hy_mm = 1.4;
+        p.net1_id = 2; p.net1_name = "GND";
+        p.net2_id = 3; p.net2_name = "SIG";
+        parts.push_back(p);
+    }
+
+    const std::string pcb_text = make_kicad_board(50.0, 28.0, nets, parts, 0.035);
+    const KiCadPcb parsed_pcb = read_kicad_pcb(pcb_text);
+
+    FloorplanSpec floorplan;
+    {
+        FloorplanBlock blk;
+        blk.name = "sense";
+        blk.domain = "analog";
+        blk.refs = {"R1", "R2"};
+        blk.hard_fence_um = FloorplanBox{24000.0, -25000.0, 46000.0, -3000.0};
+        floorplan.blocks.push_back(blk);
+    }
+
+    // Probe Round 1 temperature of C1 to choose a derating limit that requires multi-round correction.
+    PlaceRouteLoopOptions probe_opt;
+    probe_opt.placement_mode = PlacementMode::Missing;
+    probe_opt.max_rounds = 1;
+    probe_opt.threads = 1;
+    probe_opt.floorplan = floorplan;
+    probe_opt.thermal_placement_options.thermal_weight = 0.0;
+    probe_opt.thermal_dc_options.cell_size_um = 1000.0;
+    probe_opt.part_thermal_specs = {
+        {"L1", 2.0, 25.0, std::nullopt, 5.0, std::nullopt, std::nullopt},
+        {"C1", 0.0, 25.0, 200.0, 5.0, std::nullopt, std::nullopt},
+    };
+    const PlaceRouteLoopResult probe = run_place_route_verify_loop_from_text(pcb_text, probe_opt);
+    REQUIRE(probe.rounds.size() == 1);
+    double r1_c1_temp = 25.0;
+    for (const auto& pt : probe.rounds[0].part_thermals) {
+        if (pt.ref == "C1") r1_c1_temp = pt.solved_temp_c;
+    }
+    REQUIRE(r1_c1_temp > 40.0);
+    const double c1_limit_c = 25.0 + (r1_c1_temp - 25.0) * 0.72;
+
+    auto check_off_vs_on = [&](const PlaceRouteLoopOptions& base_opt,
+                               int min_rounds,
+                               std::optional<CorrectionAction> expected_r1_action) {
+        PlaceRouteLoopOptions opt_off = base_opt;
+        opt_off.capture_floorplan_svg = false;
+        PlaceRouteLoopOptions opt_on = base_opt;
+        opt_on.capture_floorplan_svg = true;
+
+        const PlaceRouteLoopResult off = run_place_route_verify_loop_from_text(pcb_text, opt_off);
+        const PlaceRouteLoopResult on = run_place_route_verify_loop_from_text(pcb_text, opt_on);
+        const PlaceRouteLoopResult on_repeat = run_place_route_verify_loop_from_text(pcb_text, opt_on);
+
+        const std::string json_off = format_place_route_loop_json(off);
+        const std::string json_on = format_place_route_loop_json(on);
+        const std::string json_repeat = format_place_route_loop_json(on_repeat);
+
+        INFO("json_off=" << json_off);
+        REQUIRE(off.verdict == LoopVerdict::Converged);
+        REQUIRE(on.verdict == LoopVerdict::Converged);
+        REQUIRE(on_repeat.verdict == LoopVerdict::Converged);
+        REQUIRE(off.rounds_run >= min_rounds);
+        CHECK(on.rounds_run == off.rounds_run);
+        CHECK(on_repeat.rounds_run == off.rounds_run);
+        if (expected_r1_action) {
+            REQUIRE_FALSE(off.rounds.empty());
+            CHECK(off.rounds[0].correction_action == *expected_r1_action);
+        }
+
+        // Preview OFF produces no SVG; preview ON matches standalone preview and repeats identically.
+        CHECK(off.floorplan_svg.empty());
+        REQUIRE_FALSE(on.floorplan_svg.empty());
+        const FloorplanPreview standalone = preview_floorplan(parsed_pcb, opt_on);
+        CHECK(on.floorplan_svg == standalone.svg);
+        CHECK(on.floorplan_svg == on_repeat.floorplan_svg);
+        CHECK(fnv1a_64(on.floorplan_svg) == fnv1a_64(on_repeat.floorplan_svg));
+        CHECK(fnv1a_64(on.floorplan_svg) == fnv1a_64(standalone.svg));
+        CHECK(on.floorplan_svg.find("class=\"fence\"") != std::string::npos);
+        CHECK(on.floorplan_svg.find("class=\"back\"") != std::string::npos);
+
+        // Byte-identical loop JSON report, repeatable JSON hash, and written KiCad PCB text.
+        CHECK(json_off == json_on);
+        CHECK(json_on == json_repeat);
+        CHECK(fnv1a_64(json_off) == fnv1a_64(json_on));
+        CHECK(fnv1a_64(json_on) == fnv1a_64(json_repeat));
+        REQUIRE_FALSE(off.final_pcb_text.empty());
+        CHECK(off.final_pcb_text == on.final_pcb_text);
+        CHECK(on.final_pcb_text == on_repeat.final_pcb_text);
+        CHECK(fnv1a_64(off.final_pcb_text) == fnv1a_64(on.final_pcb_text));
+
+        // Exact region counts, per-round actions/metrics, and final placement poses.
+        CHECK(off.region_count == on.region_count);
+        CHECK(off.region_other_parts == on.region_other_parts);
+        REQUIRE(off.rounds.size() == on.rounds.size());
+        for (std::size_t r = 0; r < off.rounds.size(); ++r) {
+            CHECK(off.rounds[r].correction_action == on.rounds[r].correction_action);
+            CHECK(off.rounds[r].expansions == on.rounds[r].expansions);
+            CHECK(off.rounds[r].vias == on.rounds[r].vias);
+            CHECK(off.rounds[r].total_length_mm == on.rounds[r].total_length_mm);
+            CHECK(off.rounds[r].widened_nets == on.rounds[r].widened_nets);
+            CHECK(off.rounds[r].thermally_penalized_parts == on.rounds[r].thermally_penalized_parts);
+        }
+        REQUIRE(off.final_placement.parts.size() == on.final_placement.parts.size());
+        for (std::size_t i = 0; i < off.final_placement.parts.size(); ++i) {
+            const auto& a = off.final_placement.parts[i];
+            const auto& b = on.final_placement.parts[i];
+            CHECK(a.reference == b.reference);
+            CHECK(a.uuid == b.uuid);
+            CHECK(a.x_um == b.x_um);
+            CHECK(a.y_um == b.y_um);
+            CHECK(a.angle_deg == b.angle_deg);
+            CHECK(a.side == b.side);
+            CHECK(a.locked == b.locked);
+        }
+        verify_all_nets_clean_and_connected(on, opt_on);
+    };
+
+    // 1. Multi-round thermal re-placement (Missing).
+    PlaceRouteLoopOptions thermal_opt = probe_opt;
+    thermal_opt.max_rounds = 4;
+    thermal_opt.part_thermal_specs = {
+        {"L1", 2.0, 25.0, std::nullopt, 5.0, std::nullopt, std::nullopt},
+        {"C1", 0.0, 25.0, c1_limit_c, 5.0, std::nullopt, std::nullopt},
+    };
+    check_off_vs_on(thermal_opt, 2, CorrectionAction::RePlaceThermal);
+
+    // 2. Multi-round combined widen-and-re-place (Missing).
+    PlaceRouteLoopOptions both_opt = thermal_opt;
+    both_opt.initial_current_sizing = false;
+    both_opt.net_currents.push_back({"SW", 2.0, 10.0, 25.0, "", ""});
+    check_off_vs_on(both_opt, 2, CorrectionAction::WidenAndRePlace);
+
+    // 3. Full placement mode (All).
+    PlaceRouteLoopOptions all_opt = thermal_opt;
+    all_opt.placement_mode = PlacementMode::All;
+    check_off_vs_on(all_opt, 1, std::nullopt);
 }
 
 TEST_CASE("Operating power drives placement and the copper solve per instance", "[operating_power]") {
