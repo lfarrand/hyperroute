@@ -32,6 +32,7 @@ from collections import Counter
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
+import hashlib
 import json
 import os
 import queue
@@ -298,7 +299,7 @@ def run_hidden(cmd, input=None, capture_output=False, timeout=None, check=False,
         return done
 
 
-def run_tree(cmd, timeout, grace=5.0):
+def run_tree(cmd, timeout, grace=5.0, env=None, cwd=None):
     """Run cmd in its own process group; on timeout kill the whole tree (router included).
 
     On POSIX the group first gets SIGTERM and `grace` seconds to clean up (a nested run_tree in
@@ -306,6 +307,10 @@ def run_tree(cmd, timeout, grace=5.0):
     Returns (returncode, stdout, stderr), with returncode None on timeout.
     """
     kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
+    if env is not None:
+        kwargs["env"] = env
+    if cwd is not None:
+        kwargs["cwd"] = cwd
     if os.name == "nt":
         with windows_job_process(cmd, **kwargs) as (proc, terminate):
             try:
@@ -1876,6 +1881,148 @@ def session_usable(ses):
     return os.path.exists(ses) and os.path.getsize(ses) > 0
 
 
+def file_sha256(path):
+    """Return the lowercase SHA-256 hex digest of an existing file, or None."""
+    if not path or not os.path.isfile(path):
+        return None
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+def sanitize_provenance_path(value, replacements=()):
+    """Normalize local user-home and temporary paths in provenance records."""
+    if value is None:
+        return None
+    text = str(value)
+    if text.startswith("-") and "=" in text:
+        flag, rhs = text.split("=", 1)
+        return flag + "=" + sanitize_provenance_path(rhs, replacements)
+    text = text.replace("\\", "/")
+    for raw, token in replacements:
+        if not raw:
+            continue
+        norm = os.path.abspath(raw).replace("\\", "/").rstrip("/")
+        if norm and text.startswith(norm):
+            rest = text[len(norm):]
+            if not rest or rest.startswith("/"):
+                text = token + rest
+    home = os.path.expanduser("~").replace("\\", "/").rstrip("/")
+    if home and home != "~" and text.startswith(home):
+        rest = text[len(home):]
+        if not rest or rest.startswith("/"):
+            text = "~" + rest
+    return text
+
+
+def sanitize_provenance_command(argv, replacements=()):
+    """Return a sanitized copy of an argv list for provenance logging."""
+    return [sanitize_provenance_path(tok, replacements) for tok in argv]
+
+
+def _external_binary_path(kind, cmd):
+    """Identify the primary binary, jar, or script file for an external router command."""
+    if not cmd:
+        return None
+    if kind == "freerouting" and "-jar" in cmd:
+        idx = cmd.index("-jar")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    if "--engine" in cmd:
+        idx = cmd.index("--engine")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    if "-jar" in cmd:
+        idx = cmd.index("-jar")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    exe = cmd[0]
+    base = os.path.basename(exe).lower()
+    if base.startswith("python") and len(cmd) > 1 and not cmd[1].startswith("-"):
+        return cmd[1]
+    if os.path.isfile(exe):
+        return exe
+    return shutil.which(exe) or exe
+
+
+def _infer_external_backend(kind, cmd):
+    """Infer a compute backend label for an external router invocation."""
+    if kind == "freerouting" or "-jar" in cmd:
+        return "jvm"
+    if any("tscircuit_bridge.py" in str(tok) for tok in cmd):
+        return "node"
+    if "--backend" in cmd:
+        idx = cmd.index("--backend")
+        if idx + 1 < len(cmd):
+            return str(cmd[idx + 1])
+    return "cpu"
+
+
+def _infer_external_shims(cmd):
+    """Detect known wrapper shims from an external router command."""
+    shims = []
+    if any("tscircuit_bridge.py" in str(tok) for tok in cmd):
+        shims.append("tscircuit_srj_bridge")
+    return shims
+
+
+def _load_runner_provenance(report_path):
+    """Read a runner-authored provenance JSON file when present and well-formed."""
+    if not report_path or not os.path.isfile(report_path):
+        return None
+    try:
+        with open(report_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("stages"), list) and "backend" in data:
+        return data
+    return None
+
+
+def build_external_provenance(kind, cmd, code, timed_out, elapsed, refill_routed,
+                              output_usable, report_path=None):
+    """Build a uniform provenance record for an external router run."""
+    zone_refill = "bench_kicad_pipeline" if refill_routed else "none"
+    loaded = _load_runner_provenance(report_path)
+    if loaded is not None:
+        prov = dict(loaded)
+        prov.setdefault("backend", _infer_external_backend(kind, cmd))
+        prov.setdefault("binary_path", sanitize_provenance_path(_external_binary_path(kind, cmd)))
+        prov.setdefault("binary_sha256", None)
+        prov.setdefault("shims", [])
+        prov.setdefault("format_downgrade", None)
+        prov["zone_refill"] = prov.get("zone_refill") or zone_refill
+        if not output_usable and not prov.get("failed_stage"):
+            prov["failed_stage"] = "route"
+        return prov
+    binary = _external_binary_path(kind, cmd)
+    shims = _infer_external_shims(cmd)
+    failed_stage = None if (output_usable and (code == 0 or kind.startswith("template") or timed_out)) else "route"
+    return {
+        "backend": _infer_external_backend(kind, cmd),
+        "binary_path": sanitize_provenance_path(binary),
+        "binary_sha256": file_sha256(binary),
+        "stages": [{
+            "stage": "route",
+            "command": sanitize_provenance_command(cmd),
+            "exit_code": code,
+            "timed_out": bool(timed_out),
+            "seconds": round(elapsed, 3),
+            "shims": list(shims),
+        }],
+        "failed_stage": failed_stage,
+        "shims": shims,
+        "format_downgrade": None,
+        "zone_refill": zone_refill,
+    }
+
+
 def finish_routed_board(stripped, routed):
     """For a router that wrote a board: drop the temporary keepouts the stripped board carried
     (as import_ses does) and give the board the project's rules."""
@@ -2070,7 +2217,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         ok = code == 0 or kind.startswith("template")
     if timed_out:
         ok = True  # a router that keeps its best result on disk is scored with what it has
-    if not ok or not session_usable(output):
+    usable = session_usable(output)
+    if kind != "hyperroute":
+        result["provenance"] = build_external_provenance(
+            kind, cmd, code, timed_out, elapsed, refill_routed, ok and usable, report_path=report,
+        )
+    if not ok or not usable:
         result["error"] = "timeout" if timed_out else f"router exited with {code}"
         if tier:
             result["fab_check"] = evaluate_fab_rules(dict(result, router=router_report), tier, False)
