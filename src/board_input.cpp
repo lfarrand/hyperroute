@@ -121,6 +121,15 @@ std::vector<InputPad> BoardInput::reference_pads() const {
                                 pad.position_um.x, pad.position_um.y, pad.copper_layers});
             }
         }
+    } else if (const auto* altium = std::get_if<AltiumBoard>(&records)) {
+        for (const auto& pad : altium->pads) {
+            std::vector<std::string> layers;
+            layers.reserve(pad.layer_shapes.size());
+            for (const auto& ls : pad.layer_shapes) layers.push_back(ls.layer);
+            budget.expand(1, 1 + layers.size());
+            pads.push_back({pad.component, pad.designator, pad.net, pad.unique_id,
+                            pad.pos_um.x, pad.pos_um.y, std::move(layers)});
+        }
     } else {
         for (const auto& pad : board.pads) {
             budget.expand(1, 1 + board.layers.size());

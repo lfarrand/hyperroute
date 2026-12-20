@@ -51,6 +51,7 @@
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
+#include "native_plan.hpp"
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
 #include "pour_cost.hpp"
@@ -84,7 +85,7 @@ Usage:
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
-             [--repair-hygiene] [--max-drill-mm N] [--audit-json out.json] [--report-html out.html]
+             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--audit-json out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--floorplan fp.json] [--place-rounds N]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
@@ -157,6 +158,7 @@ Options:
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
+  --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
@@ -1892,6 +1894,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool add_teardrops = false;
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
+    std::optional<double> transition_limit_um;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -2217,6 +2220,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             add_teardrops = true;
         } else if (a == "--repair-hygiene") {
             repair_hygiene = true;
+        } else if (a == "--return-via-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            if (v <= 0.0) {
+                err << "error: --return-via-mm must be > 0\n";
+                return kExitUsage;
+            }
+            transition_limit_um = v * 1000.0;
+            audit_board_flag = true;
         } else if (a == "--max-drill-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
@@ -2345,8 +2356,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--autoroute") {
             autoroute = true;
         } else if (a == "--plan") {
-            if (i + 1 >= args.size() || args[i + 1].empty()) {
-                err << "error: --plan needs a JSON file path\n";
+            if (!plan_file.empty() || i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --plan needs one JSON file path\n";
                 return kExitUsage;
             }
             plan_file = args[++i];
@@ -2776,6 +2787,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
         return run_native_action(native, input, output, report, out, err);
+    }
+    if (!plan_file.empty() && (!inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+                               place_mode != PlacementMode::Off || !floorplan_file.empty())) {
+        err << "error: Do not combine --plan with pair inspection, standalone length matching or placement.\n";
+        return kExitUsage;
     }
     if (!protection.protected_nets.empty() && (add_teardrops || repair_hygiene || !opt.initial_session.empty())) {
         err << "error: --protect-nets cannot protect copper during session replacement or board repair.\n";
@@ -3408,6 +3424,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!apply_plan_rules(*parsed_plan)) return kExitUsage;
     }
 
+    const bool native_plan = parsed_plan && needs_native_board(*parsed_plan);
+    if (native_plan && (input.empty() || output.empty() || pcb_in.empty() || pcb_out.empty())) {
+        err << "error: Native plan stages require --input, --output, --pcb-in and --pcb-out.\n";
+        return kExitUsage;
+    }
+    if (native_plan && (opt.checkpoint || !opt.initial_session.empty() || opt.auto_planes ||
+                        !opt.plane_specs.empty() || add_teardrops || repair_hygiene || normalize ||
+                        opt.escalation.mode == EscalationMode::Disclosed)) {
+        err << "error: Native stages cannot use checkpoints, a starting session, generated planes, "
+               "separate board edits, normalization or fab escalation.\n";
+        return kExitUsage;
+    }
     std::map<std::string, double> decoupling_limits;
     // These edits precede the first route stage. Preserve all protected copper here
     // without changing the order in which the route stages select their nets.
@@ -3533,6 +3561,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
+        uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
 
@@ -4003,6 +4032,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (use_plan_runner) {
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
+            runner_opt.use_route_via_reduction = parsed_plan.has_value();
+            std::optional<NativePlanInputs> native_inputs;
+            if (native_plan) {
+                auto rules = load_kicad_design_rules(pcb_in);
+                UnifiedAuditOptions audit;
+                apply_cli_rule_floors_to_audit(true, rules, audit);
+                const auto project = fs::path(pcb_in).replace_extension(".kicad_pro");
+                native_inputs.emplace(
+                    NativePlanInputs{*pcb_in_doc, std::move(rules), audit.teardrops,
+                                     fs::exists(project) ? read_file(project.string()) : std::string{}});
+                runner_opt.native = &*native_inputs;
+            }
             if (opt.threads > 0) runner_opt.threads_override = opt.threads;
             RoutingPlanRunner runner(std::move(runner_opt));
             PlanExecutionReport prep = runner.run(board, *active_plan_to_run);
@@ -4011,6 +4052,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     err << "error: plan validation: " << ve.format() << "\n";
                 }
                 return kExitUsage;
+            }
+            if (native_plan) {
+                for (const auto& stage : prep.stages) {
+                    if (stage.rolled_back) err << "plan stage " << stage.id << ": " << stage.rollback_reason << "\n";
+                }
+                prep.result.audit = detail::audit_copper(board, prep.result, route_opt);
             }
             res = prep.result;
             plan_exec_report = std::move(prep);
@@ -4451,7 +4498,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         std::string pcb_bytes;
         try {
-            pcb_bytes = pcb_in_doc->write_with_edits(edits);
+            pcb_bytes = native_plan ? std::move(plan_exec_report->native_pcb_text)
+                                    : pcb_in_doc->write_with_edits(edits);
         } catch (const std::exception& e) {
             err << "error: cannot format native .kicad_pcb '" << pcb_out << "': " << e.what() << "\n";
             return fail("output.write", pcb_out, e.what());
@@ -4478,6 +4526,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.impedance_request.target_z0_ohm = 50.0;
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
+                uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
                 BoardVerdictInput vi;
@@ -4725,6 +4774,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // When an audit flag was active in post-route mode, return the unified verdict exit code
     // so CLI exit status matches the emitted JSON/HTML verdict. Legacy runs without audit flags
     // preserve kExitPartial (2) / kExitOk (0).
+    if (native_plan && !plan_exec_report->ok && post_route_audit && post_route_audit->verdict.exit_code == kExitOk)
+        return plan_exec_report->verdict == PlanVerdict::DrcFailed ? kExitDrcFailed : kExitPartial;
     if (post_route_audit && (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty())) {
         return post_route_audit->verdict.exit_code;
     }

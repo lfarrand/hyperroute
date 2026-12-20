@@ -242,6 +242,24 @@ struct ReturnViaFinding {
     std::string reason;
 };
 
+// Advisory evidence for a change of reference. A shared, continuous plane needs no row.
+// Empty layer or net names and absent distances mean that evidence is unavailable.
+struct ReferenceTransition {
+    std::string net_name;
+    Vec2 via_pos_um;
+    std::string from_layer;
+    std::string to_layer;
+    std::string from_ref_layer;
+    std::string to_ref_layer;
+    std::string from_ref_net;
+    std::string to_ref_net;
+    std::optional<double> nearest_return_um;
+    std::string capacitor_ref;  // Empty for a conductive return or no known path.
+    double max_allowed_um = 0.0;
+    CheckStatus status = CheckStatus::Unavailable;
+    std::string reason;
+};
+
 struct SiAuditOptions {
     std::vector<SiNetTarget> targets;
     bool auto_discover_diff_pairs = true;
@@ -256,6 +274,8 @@ struct SiAuditOptions {
     double diff_angle_tolerance_deg = 5.0;
     double min_split_gap_um = 50.0;
     bool model_solder_mask = false;
+    // Override only the advisory limit. By default use return_via_max_distance_um.
+    std::optional<double> reference_transition_max_distance_um;
 };
 
 struct SiAuditReport {
@@ -271,7 +291,11 @@ struct SiAuditReport {
     std::vector<ImpedanceDeviationFinding> impedance_deviations;
     std::vector<ReferencePlaneSplitFinding> reference_splits;
     std::vector<ReturnViaFinding> return_via_findings;
+    std::vector<ReferenceTransition> reference_transitions;
 };
+
+const char* transition_status_name(CheckStatus status);
+std::string format_reference_transitions_json(const SiAuditReport& report);
 
 SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                                            const KiCadDesignRules* rules = nullptr,
