@@ -387,7 +387,12 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
                     "final_weighted_hpwl_um": 30000.0,
                     "initial_objective": 100.0,
                     "final_objective": 55.0,
-                    "legality": {"ok": True, "violations": []},
+                    "legality": {
+                        "ok": False,
+                        "violations": [
+                            {"kind": "out_of_bounds", "part_a": "U1", "part_b": "", "detail": "pre-existing fixed overhang"}
+                        ],
+                    },
                 },
             }
             fake_route = {
@@ -418,6 +423,7 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
                     "--router", str(bpath),
                     "--out-dir", str(out_dir),
                     "--seeds", "1,2",
+                    "--place-workers", "2",
                     "--boards", "multichannel_mixer-unrouted",
                 ])
             self.assertEqual(rc, 0)
