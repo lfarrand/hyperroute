@@ -100,7 +100,9 @@ std::uint32_t rotr32(std::uint32_t x, unsigned n) {
     return (x >> n) | (x << (32u - n));
 }
 
-std::string sha256_hex(std::string_view input) {
+}  // namespace
+
+std::string input_sha256(std::string_view input) {
     static constexpr std::array<std::uint32_t, 64> kK = {
         0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u,
         0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
@@ -189,6 +191,7 @@ std::string sha256_hex(std::string_view input) {
     return out;
 }
 
+namespace {
 // ---------------------------------------------------------------------------
 // Deterministic ISO-8601 UTC timestamp parser (no timezone/locale dependence)
 // ---------------------------------------------------------------------------
@@ -896,7 +899,7 @@ std::string canonical_part_key(const PartQueryKey& key) {
 }
 
 std::string canonical_part_hash(const PartQueryKey& key) {
-    return sha256_hex(canonical_part_key(key));
+    return input_sha256(canonical_part_key(key));
 }
 
 // ---------------------------------------------------------------------------
