@@ -870,6 +870,7 @@ struct PagedScratchInput {
     bool force_paged = false;
     bool global_route = false;
     bool worker_heur = false;  // true when workers 1..N-1 may allocate cx.heur / cx.fheur
+    bool paged_coarse_heur = true;  // tile-paged CoarseHeuristic + hterm_sq with shared static tables
     std::size_t node_sizeof = 16;
     std::size_t site_sizeof = 8;
     std::size_t occ_sizeof = 8;
@@ -890,6 +891,9 @@ struct PagedScratchLimits {
     std::size_t forbid_recycle_tiles = 1;
     std::size_t forbid_retain_bytes = 0;
     std::size_t forbid_high_water_bytes = 0;
+    std::size_t heur_recycle_tiles = 1;
+    std::size_t heur_retain_bytes = 0;
+    std::size_t heur_high_water_bytes = 0;
     std::size_t fheur_recycle_tiles = 1;
     std::size_t fheur_retain_bytes = 0;
     std::size_t fheur_high_water_bytes = 0;
@@ -915,7 +919,9 @@ inline PagedScratchLimits make_paged_scratch_limits(std::size_t slab_share_bytes
                                                     std::size_t tiles_2d, int occ_tables,
                                                     std::size_t node_sizeof, std::size_t site_sizeof,
                                                     std::size_t occ_sizeof, std::size_t forbid_sizeof,
-                                                    std::size_t fheur_sizeof, std::size_t fheur_budget_bytes) noexcept {
+                                                    std::size_t fheur_sizeof, std::size_t fheur_budget_bytes,
+                                                    std::size_t heur_full_bytes = 0,
+                                                    std::size_t heur_budget_bytes = 0) noexcept {
     const std::size_t node_tile_b = kTileCells * std::max<std::size_t>(1, node_sizeof);
     const std::size_t site_tile_b = kTileCells * std::max<std::size_t>(1, site_sizeof);
     const std::size_t occ_tile_b = kTileCells * std::max<std::size_t>(1, occ_sizeof);
@@ -973,6 +979,11 @@ inline PagedScratchLimits make_paged_scratch_limits(std::size_t slab_share_bytes
     lim.forbid_retain_bytes = low_water(lim.forbid_high_water_bytes, full_forbid, forbid_tile_b * 4u);
     lim.forbid_recycle_tiles = recycle_tiles_for(lim.forbid_high_water_bytes, forbid_tile_b);
 
+    const std::size_t heur_tile_b = kTileCells * 16u;
+    lim.heur_high_water_bytes = cap_full(heur_budget_bytes, heur_full_bytes);
+    lim.heur_retain_bytes = low_water(lim.heur_high_water_bytes, heur_full_bytes, heur_tile_b * 4u);
+    lim.heur_recycle_tiles = recycle_tiles_for(lim.heur_high_water_bytes, heur_tile_b);
+
     lim.fheur_high_water_bytes = cap_full(fheur_budget_bytes, full_fheur);
     lim.fheur_retain_bytes = low_water(lim.fheur_high_water_bytes, full_fheur, fheur_tile_b * 4u);
     lim.fheur_recycle_tiles = recycle_tiles_for(lim.fheur_high_water_bytes, fheur_tile_b);
@@ -984,9 +995,13 @@ inline PagedScratchPlan plan_paged_scratch(const PagedScratchInput& in) noexcept
     constexpr std::size_t kSiteWorkingSetBytes = 8u * 1024u * 1024u;
     constexpr std::size_t kOccWorkingSetBytes = 4u * 1024u * 1024u;
     constexpr std::size_t kForbidWorkingSetBytes = 2u * 1024u * 1024u;
-    // Stage-2 fheur high-water budget (10 MiB => 8 MiB retain + 2 MiB hysteresis headroom so
-    // repeated >1024-tile builds reuse retained slabs without VirtualFree/new churn).
+    // Bounded tile-paged B=4 CoarseHeuristic + hterm_sq high-water budget (4 MiB per heuristic
+    // context, eliminating ~123-141 MiB/worker flat duplication on video-4x / video-16x).
+    constexpr std::size_t kHeurHighWaterBytes = 4u * 1024u * 1024u;
+    // Stage-2 fheur high-water budget (10 MiB on ctx_[0]; 4 MiB on worker contexts 1..N-1 when
+    // paged coarse heuristics are active so 16 workers fit inside 2 GiB even with 2 occ tables).
     constexpr std::size_t kFheurHighWaterBytes = 10u * 1024u * 1024u;
+    constexpr std::size_t kWorkerFheurHighWaterBytes = 4u * 1024u * 1024u;
 
     PagedScratchPlan out;
     const int want = std::max(1, in.want);
@@ -1024,28 +1039,51 @@ inline PagedScratchPlan plan_paged_scratch(const PagedScratchInput& in) noexcept
     }
     out.coarse_bytes_per_ctx = coarse_bytes;
 
-    // Exact B=4 CoarseHeuristic + hterm_sq + Stage-2 fheur high-water footprint per heuristic-
-    // capable context. Corner(8 B) per (hsx+1)*(hsy+1), plus SqEval(8)+SqH(8)+ViaEval(8)+
-    // sq_goal(4)+hterm_sq(4) = 32 B per hsx*hsy.
+    // B=4 CoarseHeuristic + hterm_sq + Stage-2 fheur high-water footprint per heuristic-capable
+    // context. When paged_coarse_heur is enabled (item 95), CoarseHeuristic uses 32x32 tile-paged
+    // corners (8 B/corner), packed squares (16 B/square), and tile-paged hterm_sq (4 B/square)
+    // backed by shared read-only static tables, bounding each context to its tiny tile directories
+    // plus at most kHeurHighWaterBytes of warm slabs. When paged_coarse_heur is false, flat dense
+    // arrays are accounted for directly (legacy comparison mode).
     std::size_t heur_bytes = 0;
+    std::size_t heur_full_slabs = 0;
+    std::size_t heur_slab_est = 0;
     if (nl > 0 && nx > 0 && ny > 0 && in.hsx > 0 && in.hsy > 0) {
-        const std::size_t h_corners =
-            nl * static_cast<std::size_t>(in.hsx + 1) * static_cast<std::size_t>(in.hsy + 1) * 8u;
-        const std::size_t h_squares =
-            nl * static_cast<std::size_t>(in.hsx) * static_cast<std::size_t>(in.hsy) * 32u;
-        heur_bytes = h_corners + h_squares;
+        const std::size_t hsx_u = static_cast<std::size_t>(in.hsx);
+        const std::size_t hsy_u = static_cast<std::size_t>(in.hsy);
+        if (in.paged_coarse_heur) {
+            const std::size_t htx_v = ((hsx_u + 1u) + static_cast<std::size_t>(kTileMask)) >> kTileShift;
+            const std::size_t hty_v = ((hsy_u + 1u) + static_cast<std::size_t>(kTileMask)) >> kTileShift;
+            const std::size_t htx_s = (hsx_u + static_cast<std::size_t>(kTileMask)) >> kTileShift;
+            const std::size_t hty_s = (hsy_u + static_cast<std::size_t>(kTileMask)) >> kTileShift;
+            const std::size_t v_tiles = nl * htx_v * hty_v;
+            const std::size_t s_tiles = nl * htx_s * hty_s;
+            const std::size_t heur_dir_bytes = (v_tiles + 2u * s_tiles) * sizeof(void*);
+            heur_full_slabs = v_tiles * kTileCells * 8u + s_tiles * kTileCells * 20u;
+            heur_slab_est = std::min(heur_full_slabs, kHeurHighWaterBytes);
+            heur_bytes = heur_dir_bytes + heur_slab_est;
+        } else {
+            const std::size_t h_corners = nl * (hsx_u + 1u) * (hsy_u + 1u) * 8u;
+            const std::size_t h_squares = nl * hsx_u * hsy_u * 32u;
+            heur_bytes = h_corners + h_squares;
+        }
     }
     const std::size_t full_fheur = tiles_3d * kTileCells * std::max<std::size_t>(1, in.fheur_sizeof);
-    const std::size_t fheur_slab_est = std::min(full_fheur, kFheurHighWaterBytes);
-    const std::size_t fheur_est = fheur_slab_est + tiles_3d * sizeof(void*);
-    out.heur_bytes_per_ctx = heur_bytes + fheur_est;
+    const std::size_t ctx0_fheur_slab_est = std::min(full_fheur, kFheurHighWaterBytes);
+    const std::size_t worker_fheur_slab_est =
+        (in.worker_heur && in.paged_coarse_heur) ? std::min(full_fheur, kWorkerFheurHighWaterBytes) : ctx0_fheur_slab_est;
+    const std::size_t ctx0_fheur_est = ctx0_fheur_slab_est + tiles_3d * sizeof(void*);
+    const std::size_t worker_fheur_est = worker_fheur_slab_est + tiles_3d * sizeof(void*);
+    out.heur_bytes_per_ctx = heur_bytes + worker_fheur_est;
 
     // Under default routing (worker_heur == false), only ctx_[0] executes post-negotiation
     // searches, so heur + fheur are charged once. Under --wide-batch or boxed-in via pockets
     // (worker_heur == true), worker contexts can lazily allocate cx.heur / cx.fheur too, so
-    // every worker context accounts for them in concurrency and retention budgets.
-    const std::size_t ctx0_fixed = in.worker_heur ? 0u : (heur_bytes + fheur_est);
-    const std::size_t worker_fixed = dir_bytes + coarse_bytes + (in.worker_heur ? (heur_bytes + fheur_est) : 0u);
+    // every worker context accounts for them in concurrency and retention budgets (plus ctx_[0]'s
+    // extra Stage-2 fheur headroom when ctx0_fheur_est > worker_fheur_est).
+    const std::size_t ctx0_fixed =
+        in.worker_heur ? (ctx0_fheur_est - worker_fheur_est) : (heur_bytes + ctx0_fheur_est);
+    const std::size_t worker_fixed = dir_bytes + coarse_bytes + (in.worker_heur ? (heur_bytes + worker_fheur_est) : 0u);
     out.ctx0_fixed_bytes = ctx0_fixed;
     out.worker_fixed_bytes = worker_fixed;
 
@@ -1102,13 +1140,15 @@ inline PagedScratchPlan plan_paged_scratch(const PagedScratchInput& in) noexcept
         const double rem = std::max(0.0, avail_slabs - desired_ctx0);
         worker_share = static_cast<std::size_t>(rem / static_cast<double>(out.workers - 1));
     }
-    const std::size_t fheur_budget = out.fixed_exceeds_budget ? 0u : fheur_slab_est;
+    const std::size_t ctx0_fheur_budget = out.fixed_exceeds_budget ? 0u : ctx0_fheur_slab_est;
+    const std::size_t worker_fheur_budget = out.fixed_exceeds_budget ? 0u : worker_fheur_slab_est;
+    const std::size_t heur_budget = out.fixed_exceeds_budget ? 0u : (in.paged_coarse_heur ? heur_slab_est : 0u);
     out.ctx0_limits = make_paged_scratch_limits(ctx0_share, tiles_3d, tiles_2d, occ_tables, in.node_sizeof,
                                                 in.site_sizeof, in.occ_sizeof, in.forbid_sizeof, in.fheur_sizeof,
-                                                fheur_budget);
+                                                ctx0_fheur_budget, heur_full_slabs, heur_budget);
     out.worker_limits = make_paged_scratch_limits(worker_share, tiles_3d, tiles_2d, occ_tables, in.node_sizeof,
                                                   in.site_sizeof, in.occ_sizeof, in.forbid_sizeof, in.fheur_sizeof,
-                                                  fheur_budget);
+                                                  worker_fheur_budget, heur_full_slabs, heur_budget);
     return out;
 }
 

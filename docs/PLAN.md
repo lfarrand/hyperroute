@@ -1252,7 +1252,7 @@ item's work can be done on a cloud machine.
 | 92 | KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export | CI, VM, PC | kicad_plugin, routing_plan, tests | 7, 72 | open |
 | 93 | Power-plane and closed-loop copper escalation hardening | VM, PC | power_planes, place_route_loop, current_sizing, existing, tests | 17, 49, 68 | open |
 | 94 | Post-smoothing clear-path recovery, regional GND co-negotiation, KiCad 10.0.9 escape parity and negotiable escape lanes | VM, PC | router_escape, router_cleanup, router_repair, tests | 14, 15, 53, 55 | in progress |
-| 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81 | open |
+| 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81 | in progress |
 | 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | in progress |
 | 97 | Geometry and core test-hygiene cleanups | CI, VM | geometry, router_grid, router_internal, test_router, test_geometry, test_tools | | done 2026-12-18 |
 | 98 | Automatic track cost on poured inner layers | VM, PC | pour_cost, obstacles, dru_rules, CLI, README | 65, 67, 68 | in progress |
@@ -1461,7 +1461,7 @@ flowchart LR
     i92["92 IPC plugin live-editor orchestration, native zone commit and async export"]
     i93["93 Power-plane and closed-loop copper escalation hardening"]
     i94["94 Check lane losses, smoothing recovery and GND (in progress)"]
-    i95["95 Large-board compute and memory scaling follow-ups"]
+    i95["95 Large-board compute and memory scaling follow-ups (in progress)"]
     i96["96 Verify solver scaling and calibrate with item 175 labels (in progress)"]
   end
   subgraph copperhead [Lane: Copperhead parity]
@@ -8397,7 +8397,14 @@ merged with `0` new DRC + updated baselines or recorded as not kept with its evi
 
 ### 95. Large-board compute and memory scaling follow-ups
 
-**Status:** open
+**Status:** in progress
+
+**Progress note (2026-12-20, PR #382, PC in use).** All four code deliverables are implemented on `item-95-large-board-scaling` with `1t == 4t == 8t == 16t` byte-identical `.ses` output and unchanged `[golden]` hashes:
+- `CoarseHeuristic` (`src/heuristic.hpp`) and `hterm_sq` now use 32×32 tile-paged storage backed by one shared read-only `CoarseStaticTables` instance built in `GridRouter::build_heuristic()` (`src/router_grid.cpp`), plus lock-free `lookup_ro()`. In `plan_paged_scratch()` (`src/paged_grid.hpp`), `--wide-batch` now unlocks `16` workers within the `2 GiB` budget on both `video-4x` (`9 -> 16`) and `video-16x` (`7 -> 16`, with 1 or 2 occupancy tables) while aggregate high-water slabs stay within `2 GiB`.
+- `src/portfolio_budget.hpp` and `src/router_portfolio.cpp` add `PortfolioThreadGovernor` and `WorkerPool::set_active_limit()` so cores freed by early-finishing `--portfolio` attempts redistribute to remaining stragglers at wave boundaries without changing any attempt route or winner selection (`1t == 8t == 16t` identical `.ses` SHA-256).
+- `src/repair_overlay_util.hpp` deduplicates shared `RepairOverlay` setup, RAII scope guard, and statistics-replay helpers across `src/router_endgame.cpp` and `src/router_repair.cpp`.
+- Opt-in `--parallel-coarse-heur` (`Q=8` deterministic sharded `CoarseHeuristic::build_parallel()`) and `--parallel-endgame-forbid` (hard-pass reverse-clearance forbid retries in `second_chance_parallel`) stay off by default and verified `1t == 4t == 8t` identical.
+- **Remaining:** exclusive-PC Step M2 interleaved wall-time A/B runs on `video`, `coldfire`, and `video-4x`/`video-16x` wait for an exclusive PC slot (no wall-clock speedup claimed while the PC is in use).
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Both `settle_conflicts_parallel` and `second_chance_parallel` are in `src/router_endgame.cpp`. Item 148 adds the measured peak memory this item's worker counts need.
 

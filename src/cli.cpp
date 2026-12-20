@@ -217,6 +217,13 @@ Options:
                          one committed before it waits for a later wave (default off; the same
                          routes at any --threads count; the report's "rnd_endgame" says what was
                          done)
+  --parallel-coarse-heur plan item 95: opt-in Q=8 deterministic sharded parallel build for the
+                         B=4 coarse heuristic on solo searches (default off; byte-identical
+                         across any --threads count)
+  --parallel-endgame-forbid
+                         plan item 95: opt-in hard-pass reverse-clearance forbid retries inside
+                         --parallel-endgame second chance (default off; byte-identical across
+                         any --threads count)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -2505,6 +2512,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.rnd_decompose = true;
         } else if (a == "--parallel-endgame") {
             opt.parallel_endgame = true;
+        } else if (a == "--parallel-coarse-heur") {
+            opt.parallel_coarse_heur = true;
+        } else if (a == "--parallel-endgame-forbid") {
+            opt.parallel_endgame_forbid = true;
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {

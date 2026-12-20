@@ -16,6 +16,7 @@
 #include "kr/router.hpp"
 #include "kr/checkpoint.hpp"
 #include "page_alloc.hpp"
+#include "portfolio_budget.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -25,6 +26,7 @@
 #include <exception>
 #include <iomanip>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -84,6 +86,7 @@ PortfolioSpec make_portfolio_spec(const RouterOptions& base, int idx) {
     spec.opt.watchdog_log = nullptr;
     spec.opt.watchdog_s = 0.0;
     spec.opt.live = false;
+    spec.opt.thread_budget_fn = nullptr;
     if (base.live_view || base.live_stop_source) {
         // Share the pass-boundary stop signal across all attempts so every attempt uses the
         // same boundary latch and best-pass restoration, while only attempt 0 publishes snapshots.
@@ -225,16 +228,22 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     const int hw = std::max(1, static_cast<int>(std::thread::hardware_concurrency()));
     const int total_threads = opt.threads > 0 ? opt.threads : hw;
     const int max_concurrent = choose_concurrency(board, n, total_threads);
-    const int attempt_threads = std::max(1, total_threads / max_concurrent);
     const double attempt_scratch_mb = std::max(64.0, opt.max_scratch_mb / static_cast<double>(max_concurrent));
+    auto governor = std::make_shared<detail::PortfolioThreadGovernor>(total_threads);
 
     std::vector<PortfolioSpec> specs;
     specs.reserve(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
         PortfolioSpec s = make_portfolio_spec(opt, i);
-        s.opt.threads = attempt_threads;
+        // Provision up to total_threads lazy worker slots and cap active wave concurrency via
+        // `governor` so early-finishing attempts hand their freed cores to stragglers on the
+        // next wave boundary while keeping 1t == 8t == 16t byte-identical.
+        s.opt.threads = total_threads;
         s.opt.max_scratch_mb = attempt_scratch_mb;
-        if (max_concurrent > 1 && s.opt.speculate == 0) s.opt.speculate = 1;
+        if (max_concurrent > 1) {
+            s.opt.thread_budget_fn = [governor, i]() -> int { return governor->share_for(i); };
+            if (s.opt.speculate == 0) s.opt.speculate = 1;
+        }
         specs.push_back(std::move(s));
     }
 
@@ -303,7 +312,11 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
 
     auto run_attempt = [&](int i) {
         const auto& spec = specs[static_cast<std::size_t>(i)];
-        RouteResult r = detail::route_board_single(board, spec.opt);
+        RouteResult r;
+        {
+            detail::PortfolioThreadGovernor::Scope active_scope(*governor, i);
+            r = detail::route_board_single(board, spec.opt);
+        }
         // Independent exact verification against the user's exact clearance rules.
         const std::vector<Violation> viols = verify_routes(board, r, opt);
         PortfolioAttemptReport rep;

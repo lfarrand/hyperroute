@@ -3844,10 +3844,15 @@ void GridRouter::build_global_graph() {
 void GridRouter::build_heuristic() {
     hsx_ = (nx_ + (1 << kHeurShift) - 1) >> kHeurShift;
     hsy_ = (ny_ + (1 << kHeurShift) - 1) >> kHeurShift;
+    auto tbl = std::make_shared<detail::CoarseStaticTables>();
+    tbl->nl = nl_;
+    tbl->hsx = hsx_;
+    tbl->hsy = hsy_;
+    tbl->shift = kHeurShift;
     const std::size_t ns = static_cast<std::size_t>(nl_) * hsx_ * hsy_;
     const std::size_t ns2d = static_cast<std::size_t>(hsx_) * hsy_;
-    h_stat_kind_.assign(ns, 0);
-    h_stat_via_.assign(ns2d, 0);
+    tbl->stat_kind.assign(ns, 0);
+    tbl->stat_via.assign(ns2d, 0);
     for (int l = 0; l < nl_; ++l) {
         const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
         const std::size_t sbase = static_cast<std::size_t>(l) * hsy_ * hsx_;
@@ -3860,7 +3865,7 @@ void GridRouter::build_heuristic() {
                 if (sc & kStaticWireBlock) continue;
                 const uint32_t own = cell_owner(sc);
                 if (own == kCellBlocked) continue;
-                uint8_t& dst = h_stat_kind_[srow + (x >> kHeurShift)];
+                uint8_t& dst = tbl->stat_kind[srow + (x >> kHeurShift)];
                 if (own == kCellFree) dst = 1;
                 else if (dst == 0) dst = 2;
             }
@@ -3871,8 +3876,9 @@ void GridRouter::build_heuristic() {
         const std::size_t row = static_cast<std::size_t>(y) * nx_;
         const std::size_t srow = static_cast<std::size_t>(Y) * hsx_;
         for (int x = 0; x < nx_; ++x)
-            if (!no_via_[row + x]) h_stat_via_[srow + (x >> kHeurShift)] = 1;
+            if (!no_via_[row + x]) tbl->stat_via[srow + (x >> kHeurShift)] = 1;
     }
+    coarse_static_ = std::move(tbl);
 }
 
 ClearanceStorageStats GridRouter::clearance_storage_stats() const {

@@ -596,16 +596,17 @@ TEST_CASE("paged_grid: plan_paged_scratch unlocks 16 workers on 60M-cell grids a
     g60.occ_tables = 1;
     g60.want = 16;
 
-    g60.max_scratch_mb = 128.0;
-    const PagedScratchPlan p128 = plan_paged_scratch(g60);
-    CHECK(p128.use_paged);
-    CHECK(p128.workers == 1);
-    CHECK(p128.fixed_exceeds_budget);
-    CHECK(p128.ctx0_limits.node_high_water_bytes == 0);
-    CHECK(p128.ctx0_limits.site_high_water_bytes == 0);
-    CHECK(p128.ctx0_limits.occ_high_water_bytes == 0);
-    CHECK(p128.ctx0_limits.forbid_high_water_bytes == 0);
-    CHECK(p128.ctx0_limits.fheur_high_water_bytes == 0);
+    g60.max_scratch_mb = 32.0;
+    const PagedScratchPlan p32 = plan_paged_scratch(g60);
+    CHECK(p32.use_paged);
+    CHECK(p32.workers == 1);
+    CHECK(p32.fixed_exceeds_budget);
+    CHECK(p32.ctx0_limits.node_high_water_bytes == 0);
+    CHECK(p32.ctx0_limits.site_high_water_bytes == 0);
+    CHECK(p32.ctx0_limits.occ_high_water_bytes == 0);
+    CHECK(p32.ctx0_limits.forbid_high_water_bytes == 0);
+    CHECK(p32.ctx0_limits.heur_high_water_bytes == 0);
+    CHECK(p32.ctx0_limits.fheur_high_water_bytes == 0);
 
     g60.max_scratch_mb = 256.0;
     const PagedScratchPlan p256 = plan_paged_scratch(g60);
@@ -696,32 +697,27 @@ TEST_CASE("paged_grid: plan_paged_scratch unlocks 16 workers on 60M-cell grids a
         check_aggregate_hw_within_budget(med, pm1200);
     }
 
-    // Under --wide-batch / boxed-in via pockets (worker_heur == true), every worker context can
-    // allocate cx.heur + cx.fheur (#discussion_r4935541934): concurrency and aggregate high-water
-    // retention account for per-worker heuristic tables cleanly within the configured budget.
+    // Under --wide-batch / boxed-in via pockets (worker_heur == true), item 95 tile-paged
+    // CoarseHeuristic unlocks 16 workers inside 2 GiB while staying strictly within budget,
+    // whereas legacy flat CoarseHeuristic (paged_coarse_heur == false) stays capped at 7 workers.
     PagedScratchInput g60_wb = g60;
     g60_wb.worker_heur = true;
     g60_wb.max_scratch_mb = 2048.0;
     const PagedScratchPlan p_wb_2g = plan_paged_scratch(g60_wb);
     CHECK(p_wb_2g.use_paged);
-    CHECK(p_wb_2g.ctx0_fixed_bytes == 0);
     CHECK(p_wb_2g.worker_fixed_bytes ==
           p_wb_2g.dir_bytes_per_ctx + p_wb_2g.coarse_bytes_per_ctx + p_wb_2g.heur_bytes_per_ctx);
-    CHECK(p_wb_2g.workers < p2048.workers);
-    CHECK(p_wb_2g.workers >= 7);
+    CHECK(p_wb_2g.workers == 16);
     check_aggregate_hw_within_budget(g60_wb, p_wb_2g);
 
-    g60_wb.max_scratch_mb = 4096.0;
-    const PagedScratchPlan p_wb_4g = plan_paged_scratch(g60_wb);
-    CHECK(p_wb_4g.use_paged);
-    CHECK(p_wb_4g.workers >= 15);
-    check_aggregate_hw_within_budget(g60_wb, p_wb_4g);
-
-    g60_wb.max_scratch_mb = 4300.0;
-    const PagedScratchPlan p_wb_43 = plan_paged_scratch(g60_wb);
-    CHECK(p_wb_43.use_paged);
-    CHECK(p_wb_43.workers == 16);
-    check_aggregate_hw_within_budget(g60_wb, p_wb_43);
+    PagedScratchInput g60_wb_flat = g60_wb;
+    g60_wb_flat.paged_coarse_heur = false;
+    const PagedScratchPlan p_wb_flat = plan_paged_scratch(g60_wb_flat);
+    CHECK(p_wb_flat.use_paged);
+    CHECK(p_wb_flat.ctx0_fixed_bytes == 0);
+    CHECK(p_wb_flat.workers < 16);
+    CHECK(p_wb_flat.workers >= 7);
+    check_aggregate_hw_within_budget(g60_wb_flat, p_wb_flat);
 
     // Single-worker runs (want == 1: --threads 1, --batch-size 1, or 1-net board) still select
     // paged scratch when a single flat context would exceed max_scratch_mb (#discussion_r4935541996,

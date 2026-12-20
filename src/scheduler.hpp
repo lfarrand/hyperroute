@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -66,6 +67,15 @@ class WorkerPool {
     }
 
     std::size_t workers() const { return slots_.size(); }
+    // Plan item 95: optional wave-boundary concurrency cap callback (used by --portfolio to
+    // redistribute freed cores across remaining straggler attempts between waves without ever
+    // mutating wave boundaries or task ordering).
+    void set_active_limit(std::function<std::size_t()> fn) { active_limit_fn_ = std::move(fn); }
+    std::size_t effective_workers() const {
+        if (!active_limit_fn_) return slots_.size();
+        const std::size_t cap = active_limit_fn_();
+        return std::clamp<std::size_t>(cap, 1, slots_.size());
+    }
     // Configure L3 / CCD processor domains for spatial job-domain scheduling (plan item 80).
     // Call between runs (while no wave is active).
     void configure_domains(detail::CcdTopology topo) {
@@ -115,7 +125,7 @@ class WorkerPool {
     template <class Task, class Stop>
     void run(std::size_t count, Task&& task, Stop&& stop, Deal deal = Deal::Spread, std::uint64_t shuffle = 0) {
         if (count == 0) return;
-        const std::size_t active = std::min(slots_.size(), count);
+        const std::size_t active = std::min(effective_workers(), count);
         execute_run(
             active, /*spatial_domains=*/false, [&] { deal_tasks(count, active, deal, shuffle); },
             std::forward<Task>(task), std::forward<Stop>(stop));
@@ -130,7 +140,7 @@ class WorkerPool {
                      Stop&& stop) {
         if (jobs.empty()) return;
         const std::size_t count = jobs.size();
-        const std::size_t active = std::min(slots_.size(), count);
+        const std::size_t active = std::min(effective_workers(), count);
         const std::size_t eff_domains =
             (multi_domain() && count >= detail::kSpatialMinJobs) ? std::min(domain_count(), active) : 1u;
         auto buckets = detail::partition_spatial_jobs(jobs, eff_domains, board_w, board_h);
@@ -387,6 +397,7 @@ class WorkerPool {
     }
 
     std::vector<std::unique_ptr<Slot>> slots_;
+    std::function<std::size_t()> active_limit_fn_;
     detail::CcdTopology topology_;
     std::uint64_t domain_gen_ = 0;
     // The run under way. Set by run() before any worker is woken (a worker reads them after

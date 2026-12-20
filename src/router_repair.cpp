@@ -3,6 +3,7 @@
 // Rip-up repair, its undo log, and parallel wave evaluation (plan item 64, Step S6).
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "repair_overlay_util.hpp"
 #include "kr/conflict_sat.hpp"
 
 #include <cstring>
@@ -256,79 +257,24 @@ GridRouter::RepairAttemptResult GridRouter::run_repair_attempt(Ctx& cx, int net,
         res.aborted = true;
         return res;
     }
-    if (!cx.repair_ov) cx.repair_ov = std::make_unique<RepairOverlay>();
-    RepairOverlay& ov = *cx.repair_ov;
-    ov.init(states_.size(), static_cast<std::size_t>(blk_nx_) * static_cast<std::size_t>(blk_ny_));
-    ov.hard = true;
-    ov.pres = 0.0f;
-    ov.penalised = false;
-    ov.epoch = 1;
-    ov.base_total_routed = base_routed;
-    ov.budget_rem = budget_rem;
-    ov.starved = false;
-    ov.aborted = false;
-    ov.inner_denials = 0;
-    ov.attempts = 0;
-    ov.reroutes = 0;
-    ov.locked_rejects = 0;
-    ov.many_rejects = 0;
-    ov.barred_searches = 0;
-    ov.stamps = 0;
-    ov.conflict_calls = 0;
-    ov.forbid_seq = 0;
-    ov.result_box = RepairBox{};
-    ov.my_k = my_k;
-    ov.cancel_at = cancel_at;
-
-    std::array<long long, kSpecCountN> before{};
-    for (std::size_t i = 0; i < kSpecCountN; ++i) {
-        before[i] = cx.*kSpecCounts[i];
-        cx.*kSpecCounts[i] = 0;
-    }
-    const SearchRepeats rep0 = cx.rep;
-    const LegalityCounts leg0 = cx.legality;
-    const TargetFailureCounts tf0 = cx.target_failures;
-    const bool prev_spec_record = cx.spec_record;
-    const bool prev_concurrent = cx.concurrent;
-    const bool prev_clipped = cx.clipped;
-    const bool prev_clip_failed = cx.clip_failed;
-    cx.rep = {};
-    cx.legality = {};
-    cx.target_failures = {};
-    cx.spec_seen.clear();
-    cx.spec_top.clear();
-    cx.spec_record = true;
-    cx.concurrent = false;
-    cx.clipped = false;
-    cx.clip_failed = false;
-    cx.hcache_valid = false;
-    cx.occ_epoch = -1;
-    cx.ov = &ov;
-
-    struct Guard {
-        Ctx& cx;
-        RepairOverlay& ov;
-        const std::array<long long, kSpecCountN>& before;
-        const SearchRepeats& rep0;
-        const LegalityCounts& leg0;
-        const TargetFailureCounts& tf0;
-        bool prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed;
-        ~Guard() {
-            for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] = before[i];
-            cx.rep = rep0;
-            cx.legality = leg0;
-            cx.target_failures = tf0;
-            cx.spec_seen.clear();
-            cx.spec_top.clear();
-            cx.spec_record = prev_spec_record;
-            cx.concurrent = prev_concurrent;
-            cx.clipped = prev_clipped;
-            cx.clip_failed = prev_clip_failed;
-            ov_clear(cx, ov);
-            cx.ov = nullptr;
-            maybe_recycle_scratch(cx);
-        }
-    } guard{cx, ov, before, rep0, leg0, tf0, prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed};
+    detail::RepairOverlayConfig ov_cfg;
+    ov_cfg.net_count = states_.size();
+    ov_cfg.blk_count = static_cast<std::size_t>(blk_nx_) * static_cast<std::size_t>(blk_ny_);
+    ov_cfg.hard = true;
+    ov_cfg.pres = 0.0f;
+    ov_cfg.penalised = false;
+    ov_cfg.via_cost = -1.0;
+    ov_cfg.base_total_routed = base_routed;
+    ov_cfg.budget_rem = budget_rem;
+    ov_cfg.my_k = my_k;
+    ov_cfg.cancel_at = cancel_at;
+    ov_cfg.clear_marks_on_exit = false;
+    ov_cfg.reset_mono_heur = false;
+    auto noop_marks = [](Ctx&) {};
+    auto ov_scope = detail::make_repair_overlay_scope<RepairOverlay, RepairBox>(
+        cx, ov_cfg, kSpecCounts, noop_marks, [&](Ctx& ocx, RepairOverlay& rov) { ov_clear(ocx, rov); },
+        [&](Ctx& ocx) { maybe_recycle_scratch(ocx); });
+    RepairOverlay& ov = ov_scope.overlay();
 
     const bool won = try_rip_up(cx, net);
     res.aborted = ov.aborted;
@@ -481,27 +427,22 @@ int GridRouter::repair_round_parallel(Ctx& cx, const std::vector<int>& order, in
                 phase_open_.budget_units.back().inner_denials = r.inner_denials;
             }
             extra_used_ += r.used;
-            for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += r.counts[i];
-            cx.rep += r.rep;
-            cx.legality += r.legality;
-            cx.target_failures += r.target_failures;
-            for (const auto& e : r.seen) {
-                detail::SearchKey kx, kc;
-                const uint32_t fg = e.forbid_on ? (repair_forbid_base_ + e.forbid_seq) : 0;
-                key_finish(e.pre, e.net, e.forbid_on, fg, e.forbid_bars, e.win[0], e.win[1], e.win[2], e.win[3], kx, kc);
-                note_seen(cx, kx, kc, seen_exact_.find(kx), seen_content_.find(kc), e.found, e.expansions);
-            }
-            repair_forbid_base_ += r.forbid_seq;
-            if (opt_.profile_searches > 0)
-                for (const auto& rec : r.top) keep_top(cx.top, rec, static_cast<std::size_t>(opt_.profile_searches));
+            wave_committed_exp += detail::replay_overlay_stats(
+                cx, r, kSpecCounts, repair_forbid_base_, opt_.profile_searches, conflict_calls_, nullptr,
+                [&](const Ctx::SpecSeen& e, uint32_t forbid_base) {
+                    detail::SearchKey kx, kc;
+                    const uint32_t fg = e.forbid_on ? (forbid_base + e.forbid_seq) : 0;
+                    key_finish(e.pre, e.net, e.forbid_on, fg, e.forbid_bars, e.win[0], e.win[1], e.win[2], e.win[3],
+                               kx, kc);
+                    note_seen(cx, kx, kc, seen_exact_.find(kx), seen_content_.find(kc), e.found, e.expansions);
+                },
+                [](std::vector<SearchRec>& top, const SearchRec& rec, std::size_t limit) { keep_top(top, rec, limit); });
             repair_attempts_ += r.attempts;
             repair_reroutes_ += r.reroutes;
             repair_locked_rejects_ += r.locked_rejects;
             repair_many_rejects_ += r.many_rejects;
             repair_barred_searches_ += r.barred_searches;
-            conflict_calls_ += r.conflict_calls;
             ++committed_in_wave;
-            wave_committed_exp += r.counts[0] + r.counts[4];
 
             if (r.won) {
                 const long long stamps0 = stamps_;

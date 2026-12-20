@@ -675,8 +675,9 @@ private:
     static constexpr float kHeurCapMult = 1.0f;
     static constexpr float kHeurCapAdd = 16.0f;
     int hsx_ = 0, hsy_ = 0;
-    std::vector<uint8_t> h_stat_kind_;  // per (l, X, Y): 0=all blocked, 1=has free, 2=net-owned only
-    std::vector<uint8_t> h_stat_via_;   // per (X, Y): 1 if any cell in square has !no_via_
+    // Shared immutable coarse static classification tables built once in build_heuristic() and
+    // referenced read-only by every worker's CoarseHeuristic (plan item 95).
+    std::shared_ptr<const detail::CoarseStaticTables> coarse_static_;
     // Per-node deduplication flags during a single stamp_net() call (bit 0 = exact, bit 1 = margin),
     // cleared from stamp_touched_ at the end of stamp_net().
     detail::PageVec<uint8_t> stamp_mark_{paged<uint8_t>("stamp_mark")};
@@ -1237,7 +1238,7 @@ private:
         // cache key and frontier re-key buffer.
         detail::CoarseHeuristic heur;
         detail::FineBackwardHeuristic fheur;
-        std::vector<uint32_t> hterm_sq;
+        detail::PagedGrid3D<uint32_t> hterm_sq;
         uint32_t hterm_gen = 0;
         std::vector<int> rekey_buf;
         struct HCacheKey {
@@ -1274,6 +1275,9 @@ private:
             std::size_t forbid_recycle_tiles = 0;
             std::size_t forbid_retain_bytes = 0;
             std::size_t forbid_high_water_bytes = 0;
+            std::size_t heur_recycle_tiles = 0;
+            std::size_t heur_retain_bytes = 0;
+            std::size_t heur_high_water_bytes = 0;
             std::size_t fheur_recycle_tiles = 0;
             std::size_t fheur_retain_bytes = 0;
             std::size_t fheur_high_water_bytes = 0;
@@ -1361,6 +1365,18 @@ private:
         if (!cx.forbid_on && (cx.forbid.allocated_tiles() >= lim.forbid_recycle_tiles ||
                               cx.forbid.slab_bytes() > lim.forbid_high_water_bytes))
             cx.forbid.recycle_warm(lim.forbid_retain_bytes, lim.forbid_high_water_bytes);
+        if (cx.heur.recycle()) {
+            cx.hcache_valid = false;
+            cx.heur_mono_valid = false;
+        }
+        if (!cx.hterm_sq.empty() && !cx.hterm_sq.is_flat() &&
+            (cx.hterm_sq.allocated_tiles() >= 128u || cx.hterm_sq.slab_bytes() > 512u * 1024u)) {
+            clear_flag(cx, cx.marked_terms, kFlagTerm);
+            clear_flag(cx, cx.marked_necks, kFlagNeck);
+            cx.marks_net = -1;
+            cx.hcache_valid = false;
+            cx.hterm_sq.recycle_warm(256u * 1024u, 512u * 1024u);
+        }
         if (cx.fheur.recycle()) {
             cx.hcache_valid = false;
             cx.fheur_mono_valid = false;

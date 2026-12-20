@@ -284,6 +284,14 @@ struct RouterOptions {
     // cache; off by default, changes routes relative to serial A* when triggered, and stays
     // byte-identical across any thread count (1t == 4t == 8t == 16t == 32t).
     bool parallel_astar = false;
+    // Plan item 95: opt-in Q = 8 deterministic sharded parallel construction for B = 4
+    // CoarseHeuristic tables on solo searches. Off by default; stays byte-identical across any
+    // thread count (1t == 4t == 8t == 16t).
+    bool parallel_coarse_heur = false;
+    // Plan item 95: opt-in hard-pass reverse-clearance forbid retries inside
+    // second_chance_parallel() (--parallel-endgame). Off by default so default and item-81
+    // routes do not change until screened.
+    bool parallel_endgame_forbid = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -331,6 +339,10 @@ struct RouterOptions {
     // flat whole-board scratch fits inside max_scratch_mb, so unit tests can verify flat == paged
     // bit-identity and paged PagePool / recycling invariants on small synthetic boards.
     bool force_paged_scratch = false;
+    // Internal / orchestration only (no command-line option): optional dynamic wave-boundary
+    // thread-cap callback used by --portfolio to redistribute freed cores to remaining straggler
+    // attempts without changing any attempt's route or winner selection.
+    std::function<int()> thread_budget_fn;
     // Tests only (no command-line option): 1 = no replica can be built, 2 = none can be brought
     // to the router's state, 3 = only the first crew thread can be started, 4 = a unit fails as
     // it runs on a replica. Either way the routing thread runs the units itself.

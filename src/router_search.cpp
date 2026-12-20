@@ -892,6 +892,7 @@ void GridRouter::allocate() {
     ps_in.force_paged = opt_.force_paged_scratch;
     ps_in.global_route = opt_.global_route;
     ps_in.worker_heur = opt_.wide_batch || opt_.parallel_endgame || opt_.rnd_decompose || !boxed_via_cells_.empty();
+    ps_in.paged_coarse_heur = true;
     ps_in.node_sizeof = sizeof(NodeRec) + (partial_vias_active_ ? sizeof(Ctx::PartialViaMeta) : 0u);
     ps_in.site_sizeof = sizeof(SiteRec);
     ps_in.occ_sizeof = sizeof(Ctx::OccMemo);
@@ -916,6 +917,9 @@ void GridRouter::allocate() {
         dst.forbid_recycle_tiles = src.forbid_recycle_tiles;
         dst.forbid_retain_bytes = src.forbid_retain_bytes;
         dst.forbid_high_water_bytes = src.forbid_high_water_bytes;
+        dst.heur_recycle_tiles = src.heur_recycle_tiles;
+        dst.heur_retain_bytes = src.heur_retain_bytes;
+        dst.heur_high_water_bytes = src.heur_high_water_bytes;
         dst.fheur_recycle_tiles = src.fheur_recycle_tiles;
         dst.fheur_retain_bytes = src.fheur_retain_bytes;
         dst.fheur_high_water_bytes = src.fheur_high_water_bytes;
@@ -931,6 +935,12 @@ void GridRouter::allocate() {
     init_ctx(ctx_[0]);
     ctx_[0].limits = copy_limits(plan.ctx0_limits);
     pool_ = std::make_unique<WorkerPool>(static_cast<std::size_t>(threads_));
+    if (opt_.thread_budget_fn) {
+        auto budget_fn = opt_.thread_budget_fn;
+        pool_->set_active_limit([budget_fn = std::move(budget_fn)]() -> std::size_t {
+            return static_cast<std::size_t>(std::max(1, budget_fn()));
+        });
+    }
     phase_pool_tasks0_ = phase_pool_stolen0_ = 0;
     phase_pool_busy0_.assign(static_cast<std::size_t>(threads_), 0.0);
 }
@@ -2249,7 +2259,8 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
             int local_want = 1;
             if (!use_pool) {
                 const int hw_t = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-                const int req_t = opt_.threads > 0 ? opt_.threads : hw_t;
+                int req_t = opt_.threads > 0 ? opt_.threads : hw_t;
+                if (opt_.thread_budget_fn) req_t = std::min(req_t, std::max(1, opt_.thread_budget_fn()));
                 local_want = std::clamp(std::min(req_t, hw_t), 1, detail::SingleCcdPool::kMaxThreads);
                 if (local_want > 1) {
                     if (!par_pool_ || par_pool_->max_threads() < local_want) {
@@ -2286,17 +2297,22 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
         return ok;
     }
 
-    if (cx.heur.sx() == 0) cx.heur.init(nl_, nx_, ny_, kHeurShift);
+    if (cx.heur.sx() == 0) {
+        cx.heur.init(nl_, nx_, ny_, kHeurShift, !Paged, cx.limits.heur_recycle_tiles, cx.limits.heur_retain_bytes,
+                     cx.limits.heur_high_water_bytes, coarse_static_);
+    }
     if (cx.hterm_sq.empty() && nx_ > 0 && ny_ > 0 && nl_ > 0) {
-        cx.hterm_sq.assign(static_cast<std::size_t>(nl_) * hs_plane, 0);
+        if constexpr (Paged) cx.hterm_sq.init(nl_, hsx_, hsy_);
+        else cx.hterm_sq.init_flat(nl_, hsx_, hsy_);
         cx.hterm_gen = 1;
         for (int n : cx.marked_terms) {
             int tl, tx, ty;
             decode(n, tl, tx, ty);
-            cx.hterm_sq[static_cast<std::size_t>(tl) * hs_plane +
-                        static_cast<std::size_t>(ty >> kHeurShift) * hsx_ + (tx >> kHeurShift)] = cx.hterm_gen;
+            cx.hterm_sq.mut(tl, tx >> kHeurShift, ty >> kHeurShift) = cx.hterm_gen;
         }
     }
+    const auto& stat_kind = coarse_static_->stat_kind;
+    const auto& stat_via = coarse_static_->stat_via;
     const bool hard = is_hard(cx);
     const float pres = cur_pres(cx);
     auto blk_clean_range = [&](int fx0, int fy0, int fx1, int fy1, bool check_occ, bool check_hist) -> bool {
@@ -2315,8 +2331,8 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
 
     auto eval_sq = [&](int l, int X, int Y, int fx0, int fy0, int fx1, int fy1) -> float {
         const std::size_t si = static_cast<std::size_t>(l) * hs_plane + static_cast<std::size_t>(Y) * hsx_ + X;
-        const bool has_term = !cx.hterm_sq.empty() && cx.hterm_sq[si] == cx.hterm_gen;
-        const uint8_t kind = h_stat_kind_[si];
+        const bool has_term = !cx.hterm_sq.empty() && cx.hterm_sq.get(l, X, Y) == cx.hterm_gen;
+        const uint8_t kind = stat_kind[si];
         if (kind == 0 && !has_term && single) return detail::kHeurInf;
         const bool interior = (fx0 == (X << kHeurShift)) && (fy0 == (Y << kHeurShift)) &&
                               (fx1 == std::min(nx_ - 1, ((X + 1) << kHeurShift) - 1)) &&
@@ -2369,10 +2385,10 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
     };
 
     auto eval_via = [&](int dest_l, int X, int Y, int fx0, int fy0, int fx1, int fy1) -> float {
-        if (h_stat_via_[static_cast<std::size_t>(Y) * hsx_ + X] == 0) return detail::kHeurInf;
+        if (stat_via[static_cast<std::size_t>(Y) * hsx_ + X] == 0) return detail::kHeurInf;
         const std::size_t si = static_cast<std::size_t>(dest_l) * hs_plane + static_cast<std::size_t>(Y) * hsx_ + X;
-        const bool has_term = !cx.hterm_sq.empty() && cx.hterm_sq[si] == cx.hterm_gen;
-        const uint8_t kind = h_stat_kind_[si];
+        const bool has_term = !cx.hterm_sq.empty() && cx.hterm_sq.get(dest_l, X, Y) == cx.hterm_gen;
+        const uint8_t kind = stat_kind[si];
         if (kind == 0 && !has_term && single) return detail::kHeurInf;
         const std::size_t lbase = static_cast<std::size_t>(dest_l) * layer_cells_;
         // O(1) fast path for open squares: if one corner cell is statically free for both track
@@ -2445,9 +2461,145 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
     const float cmult = via_weighted ? 1.02f : kHeurCapMult;
     const float cadd = via_weighted ? 8.0f : kHeurCapAdd;
     const long long cmax = via_weighted ? (cx.heur_cap > 0 ? cx.heur_cap : 16000LL) : 0LL;
-    const bool ok = cx.heur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
-                                  !cx.forbid_vias && p.via >= 0,
-                                  cmult, cadd, decode_fn, eval_sq, eval_via, hexp, &dir_step_, cmax);
+    bool ok = false;
+    const bool use_par_coarse =
+        opt_.parallel_coarse_heur && !cx.concurrent && !partial_vias_active_ && single && !p.has_neck;
+    if (use_par_coarse) {
+        constexpr int kShards = detail::ShardedSearchState::kShards;
+        struct CoarseShardWork {
+            struct SiteWrite {
+                int x, y, occ;
+            };
+            std::vector<SiteWrite> site_writes;
+            long long via_checks = 0;
+        };
+        std::array<CoarseShardWork, kShards> swork{};
+        SiteRec* const sites_flat_mut = Paged ? nullptr : cx.sites.flat_data();
+        const uint32_t sgen = cx.search_gen;
+        auto eval_sq_par = [&](int /*sh*/, int l, int X, int Y, int fx0, int fy0, int fx1, int fy1) -> float {
+            return eval_sq(l, X, Y, fx0, fy0, fx1, fy1);
+        };
+        auto eval_via_par = [&](int sh, int dest_l, int X, int Y, int fx0, int fy0, int fx1, int fy1) -> float {
+            if (stat_via[static_cast<std::size_t>(Y) * hsx_ + X] == 0) return detail::kHeurInf;
+            const std::size_t si =
+                static_cast<std::size_t>(dest_l) * hs_plane + static_cast<std::size_t>(Y) * hsx_ + X;
+            const bool has_term = !cx.hterm_sq.empty() && cx.hterm_sq.get(dest_l, X, Y) == cx.hterm_gen;
+            const uint8_t kind = stat_kind[si];
+            if (kind == 0 && !has_term) return detail::kHeurInf;
+            const std::size_t lbase = static_cast<std::size_t>(dest_l) * layer_cells_;
+            if (!cx.forbid_on && !cx.corr_on && kind == 1) {
+                const ViaClass& vc = via_classes_[p.via_class];
+                const std::size_t c0 = static_cast<std::size_t>(fy0) * nx_ + fx0;
+                const uint8_t own0 = [&]() {
+                    if constexpr (Paged) return cx.sites.get(fx0, fy0).own;
+                    else return sites_flat[c0].own;
+                }();
+                if (!own0 && vc.sites[c0] == ViaClass::Site::Free && cell_track_ok(static_cell_[lbase + c0], u_net)) {
+                    const bool check_occ = hard || pres > 0.0f;
+                    if (blk_clean_range(std::max(0, fx0 - vc.r), std::max(0, fy0 - vc.r),
+                                        std::min(nx_ - 1, fx0 + vc.r), std::min(ny_ - 1, fy0 + vc.r), check_occ, true))
+                        return vc_f;
+                }
+            }
+            const NodeRec* nt = nullptr;
+            const SiteRec* st = nullptr;
+            const uint32_t* ft = nullptr;
+            if constexpr (Paged) {
+                nt = cx.nodes.tile_ptr(dest_l, fx0, fy0);
+                st = cx.sites.tile_ptr(fx0, fy0);
+                ft = cx.forbid_on ? cx.forbid.tile_ptr(dest_l, fx0, fy0) : nullptr;
+            }
+            float best = detail::kHeurInf;
+            for (int y = fy0; y <= fy1; ++y) {
+                const std::size_t crow =
+                    cx.corr_on ? static_cast<std::size_t>(div_cf_.div(static_cast<uint32_t>(y))) * cnx_ : 0;
+                const std::size_t srow = static_cast<std::size_t>(y) * nx_;
+                const std::size_t yoff =
+                    Paged ? (static_cast<std::size_t>(y & detail::kTileMask) << detail::kTileShift) : 0;
+                for (int x = fx0; x <= fx1; ++x) {
+                    if (cx.corr_on && cx.corr[crow + div_cf_.div(static_cast<uint32_t>(x))] != cx.corr_gen) continue;
+                    const std::size_t c = srow + x;
+                    const std::size_t ni = lbase + c;
+                    uint8_t nf = 0u;
+                    if constexpr (Paged) {
+                        const std::size_t toff = yoff | static_cast<std::size_t>(x & detail::kTileMask);
+                        if (no_via_[c] || (st && st[toff].own)) continue;
+                        if (ft && ft[toff] == cx.forbid_gen) continue;
+                        nf = nt ? nt[toff].flags : 0u;
+                    } else {
+                        if (no_via_[c] || sites_flat[c].own) continue;
+                        if (forbid_flat && forbid_flat[ni] == cx.forbid_gen) continue;
+                        nf = nodes_flat[ni].flags;
+                    }
+                    const uint32_t sc = static_cell_[ni];
+                    const bool term = (nf & kFlagTerm) != 0;
+                    if (!term && !cell_track_ok(sc, u_net)) continue;
+                    const int tocc = cell_occ_ctx_t<Paged>(cx, ni, dest_l, x, y);
+                    if (hard && tocc > 0) continue;
+                    bool via_missed = false;
+                    const int vocc = via_check_ro<Paged>(cx, net, x, y, sgen, via_missed);
+                    if (via_missed) {
+                        auto& sw = swork[static_cast<std::size_t>(sh)];
+                        ++sw.via_checks;
+                        sw.site_writes.push_back({x, y, vocc});
+                    }
+                    if (vocc < 0 || (hard && vocc > 0)) continue;
+                    const float nc = hard ? (vc_f * (1.0f + hist_[ni]))
+                                          : (vc_f * node_cost(cx, static_cast<int>(ni), std::max(tocc, vocc)));
+                    if (nc < best) {
+                        best = nc;
+                        if (best <= vc_f) return vc_f;
+                    }
+                }
+            }
+            return best;
+        };
+        auto master_sync = [&]() {
+            for (int s = 0; s < kShards; ++s) {
+                auto& sw = swork[static_cast<std::size_t>(s)];
+                cx.via_checks += sw.via_checks;
+                sw.via_checks = 0;
+                for (const auto& w : sw.site_writes) {
+                    SiteRec& sr = [&]() -> SiteRec& {
+                        if constexpr (Paged) return cx.sites.mut(w.x, w.y);
+                        else return sites_flat_mut[static_cast<std::size_t>(w.y) * nx_ + w.x];
+                    }();
+                    sr.seen = sgen;
+                    sr.occ = static_cast<uint16_t>(w.occ < 0 ? 0xFFFF : std::min(w.occ, 0xFFFE));
+                }
+                sw.site_writes.clear();
+            }
+        };
+
+        detail::SingleCcdPool* use_pool = par_pool;
+        int local_want = 1;
+        if (!use_pool) {
+            const int hw_t = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+            int req_t = opt_.threads > 0 ? opt_.threads : hw_t;
+            if (opt_.thread_budget_fn) req_t = std::min(req_t, std::max(1, opt_.thread_budget_fn()));
+            local_want = std::clamp(std::min(req_t, hw_t), 1, detail::SingleCcdPool::kMaxThreads);
+            if (local_want > 1) {
+                if (!par_pool_ || par_pool_->max_threads() < local_want) {
+                    par_pool_ = std::make_unique<detail::SingleCcdPool>(local_want);
+                }
+                use_pool = par_pool_.get();
+            }
+        }
+        if (!par_pool && use_pool && local_want > 1) {
+            detail::SingleCcdPool::ActiveGuard guard(use_pool, local_want);
+            ok = cx.heur.build_parallel(use_pool, cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
+                                        !cx.forbid_vias && p.via >= 0, cmult, cadd, decode_fn, eval_sq_par,
+                                        eval_via_par, hexp, &dir_step_, cmax, master_sync);
+        } else {
+            ok = cx.heur.build_parallel(use_pool, cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
+                                        !cx.forbid_vias && p.via >= 0, cmult, cadd, decode_fn, eval_sq_par,
+                                        eval_via_par, hexp, &dir_step_, cmax, master_sync);
+        }
+    } else {
+        ok = cx.heur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
+                           !cx.forbid_vias && p.via >= 0, cmult, cadd, decode_fn, eval_sq, eval_via, hexp, &dir_step_,
+                           cmax);
+    }
     cx.coarse_expansions += hexp;
     cx.heur_expansions += hexp;
     cx.hcache_key = key;
@@ -3690,7 +3842,8 @@ bool GridRouter::search_window_parallel_impl(Ctx& cx, int net, const std::vector
     if (global_min_key == UINT64_MAX) return false;
 
     const int hw_threads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-    const int req_t = opt_.threads > 0 ? opt_.threads : hw_threads;
+    int req_t = opt_.threads > 0 ? opt_.threads : hw_threads;
+    if (opt_.thread_budget_fn) req_t = std::min(req_t, std::max(1, opt_.thread_budget_fn()));
     const int want_t = std::clamp(std::min(req_t, hw_threads), 1, detail::SingleCcdPool::kMaxThreads);
     detail::SingleCcdPool* pool = nullptr;
     if (want_t > 1) {
@@ -4367,19 +4520,19 @@ void GridRouter::mark_net_terms(Ctx& cx, int net) {
     cx.hcache_valid = false;
     if (!cx.hterm_sq.empty()) {
         if (++cx.hterm_gen == 0) {
-            std::fill(cx.hterm_sq.begin(), cx.hterm_sq.end(), 0);
+            cx.hterm_sq.for_each_initialized_tile([](uint32_t* tile, std::size_t count) {
+                std::fill(tile, tile + count, 0u);
+            });
             cx.hterm_gen = 1;
         }
     }
-    const std::size_t hs_plane = static_cast<std::size_t>(hsx_) * hsy_;
     for (const auto& t : p.terms)
         for (int n : t) {
             set_flag(cx, cx.marked_terms, n, kFlagTerm);
             if (!cx.hterm_sq.empty()) {
                 int tl, tx, ty;
                 decode(n, tl, tx, ty);
-                cx.hterm_sq[static_cast<std::size_t>(tl) * hs_plane +
-                            static_cast<std::size_t>(ty >> kHeurShift) * hsx_ + (tx >> kHeurShift)] = cx.hterm_gen;
+                cx.hterm_sq.mut(tl, tx >> kHeurShift, ty >> kHeurShift) = cx.hterm_gen;
             }
         }
     if (p.has_neck) mark_neck_zone(cx, net);

@@ -3,6 +3,7 @@
 // The endgame after negotiation: settling conflicts, and the second chance.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "repair_overlay_util.hpp"
 
 namespace kr::grid_router {
 
@@ -998,23 +999,7 @@ bool GridRouter::ov_introduced_conflicts(const Ctx& cx, int net, const std::vect
     return false;
 }
 
-namespace {
 
-template <class Router, class Ctx, class RepairOverlay, class SpecSeen, class SearchRec, std::size_t NCounts>
-struct EndgameOverlayRun {
-    bool completed = false;
-    long long stamps = 0;
-    long long conflict_calls = 0;
-    uint32_t forbid_seq = 0;
-    std::array<long long, NCounts> counts{};
-    SearchRepeats rep;
-    LegalityCounts legality;
-    TargetFailureCounts target_failures;
-    std::vector<SpecSeen> seen;
-    std::vector<SearchRec> top;
-};
-
-}  // namespace
 
 void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& order, EndgameTally& t) {
     constexpr std::size_t kEndgameWaveMax = 32;
@@ -1042,7 +1027,8 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
         }
     }
 
-    using OvStats = EndgameOverlayRun<GridRouter, Ctx, RepairOverlay, Ctx::SpecSeen, SearchRec, kSpecCountN>;
+    using OvStats = detail::OverlayRunStats<Ctx::SpecSeen, SearchRec, SearchRepeats, LegalityCounts,
+                                            TargetFailureCounts, kSpecCountN>;
     struct EndgameTaskResult {
         OvStats stats;
         bool has_seed = false;
@@ -1051,83 +1037,33 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
         EndgameChoice choice;
     };
 
+    auto clear_overlay_marks = [](Ctx& ocx) {
+        clear_flag(ocx, ocx.marked_terms, kFlagTerm);
+        clear_flag(ocx, ocx.marked_necks, kFlagNeck);
+        clear_flag(ocx, ocx.marked_goals, kFlagGoal);
+        clear_flag(ocx, ocx.marked_targets, kFlagTarget);
+        clear_own_sites(ocx);
+        ocx.marks_net = -1;
+        ocx.goal_hash = 0;
+        ocx.forbid_on = false;
+        ocx.forbid_bars = 0;
+    };
+
     auto eval_endgame_net = [&](Ctx& wcx, int n, bool want_profile) -> EndgameTaskResult {
         EndgameTaskResult out;
-        if (!wcx.repair_ov) wcx.repair_ov = std::make_unique<RepairOverlay>();
-        RepairOverlay& ov = *wcx.repair_ov;
-        ov.init(states_.size(), static_cast<std::size_t>(blk_nx_) * static_cast<std::size_t>(blk_ny_));
-        ov.hard = true;
-        ov.pres = 0.0f;
-        ov.penalised = false;
-        ov.via_cost = -1.0;
-        ov.epoch = 1;
-        ov.base_total_routed = 0;
-        ov.budget_rem = 0;
-        ov.starved = false;
-        ov.aborted = false;
-        ov.inner_denials = 0;
-        ov.attempts = ov.reroutes = ov.locked_rejects = ov.many_rejects = ov.barred_searches = 0;
-        ov.stamps = ov.conflict_calls = 0;
-        ov.forbid_seq = 0;
-        ov.result_box = RepairBox{};
-        ov.my_k = 0;
-        ov.cancel_at = nullptr;
-
-        std::array<long long, kSpecCountN> before{};
-        for (std::size_t i = 0; i < kSpecCountN; ++i) {
-            before[i] = wcx.*kSpecCounts[i];
-            wcx.*kSpecCounts[i] = 0;
-        }
-        const SearchRepeats rep0 = wcx.rep;
-        const LegalityCounts leg0 = wcx.legality;
-        const TargetFailureCounts tf0 = wcx.target_failures;
-        const bool prev_spec_record = wcx.spec_record, prev_concurrent = wcx.concurrent;
-        const bool prev_clipped = wcx.clipped, prev_clip_failed = wcx.clip_failed;
-        wcx.rep = {};
-        wcx.legality = {};
-        wcx.target_failures = {};
-        wcx.spec_seen.clear();
-        wcx.spec_top.clear();
-        wcx.spec_record = true;
-        wcx.concurrent = wcx.clipped = wcx.clip_failed = wcx.hcache_valid = false;
-        wcx.heur_mono_valid = wcx.fheur_mono_valid = false;
-        wcx.route_pad = -1;
-        wcx.occ_epoch = -1;
-        wcx.ov = &ov;
-
-        struct Guard {
-            Ctx& cx;
-            RepairOverlay& ov;
-            const std::array<long long, kSpecCountN>& before;
-            const SearchRepeats& rep0;
-            const LegalityCounts& leg0;
-            const TargetFailureCounts& tf0;
-            bool prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed;
-            ~Guard() {
-                clear_flag(cx, cx.marked_terms, kFlagTerm);
-                clear_flag(cx, cx.marked_necks, kFlagNeck);
-                clear_flag(cx, cx.marked_goals, kFlagGoal);
-                clear_flag(cx, cx.marked_targets, kFlagTarget);
-                clear_own_sites(cx);
-                cx.marks_net = -1;
-                cx.goal_hash = 0;
-                cx.forbid_on = false;
-                cx.forbid_bars = 0;
-                for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] = before[i];
-                cx.rep = rep0;
-                cx.legality = leg0;
-                cx.target_failures = tf0;
-                cx.spec_seen.clear();
-                cx.spec_top.clear();
-                cx.spec_record = prev_spec_record;
-                cx.concurrent = prev_concurrent;
-                cx.clipped = prev_clipped;
-                cx.clip_failed = prev_clip_failed;
-                ov_clear(cx, ov);
-                cx.ov = nullptr;
-                maybe_recycle_scratch(cx);
-            }
-        } guard{wcx, ov, before, rep0, leg0, tf0, prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed};
+        detail::RepairOverlayConfig ov_cfg;
+        ov_cfg.net_count = states_.size();
+        ov_cfg.blk_count = static_cast<std::size_t>(blk_nx_) * static_cast<std::size_t>(blk_ny_);
+        ov_cfg.hard = true;
+        ov_cfg.pres = 0.0f;
+        ov_cfg.penalised = false;
+        ov_cfg.via_cost = -1.0;
+        ov_cfg.clear_marks_on_exit = true;
+        ov_cfg.reset_mono_heur = true;
+        auto ov_scope = detail::make_repair_overlay_scope<RepairOverlay, RepairBox>(
+            wcx, ov_cfg, kSpecCounts, clear_overlay_marks,
+            [&](Ctx& ocx, RepairOverlay& rov) { ov_clear(ocx, rov); },
+            [&](Ctx& ocx) { maybe_recycle_scratch(ocx); });
 
         std::vector<Conn> seed;
         std::vector<uint8_t> seed_pads;
@@ -1219,16 +1155,7 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
             out.candidate.fate = 2;
         }
 
-        out.stats.completed = true;
-        out.stats.stamps = ov.stamps;
-        out.stats.conflict_calls = ov.conflict_calls;
-        out.stats.forbid_seq = ov.forbid_seq;
-        for (std::size_t i = 0; i < kSpecCountN; ++i) out.stats.counts[i] = wcx.*kSpecCounts[i];
-        out.stats.rep = wcx.rep;
-        out.stats.legality = wcx.legality;
-        out.stats.target_failures = wcx.target_failures;
-        out.stats.seen.swap(wcx.spec_seen);
-        out.stats.top.swap(wcx.spec_top);
+        ov_scope.capture_stats(out.stats);
         return out;
     };
 
@@ -1323,25 +1250,20 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
         phase_open_.parallel_endgame_nets += static_cast<int>(wave.size());
 
         long long wave_exp = 0;
+        auto replay_seen = [&](const Ctx::SpecSeen& e, uint32_t forbid_base) {
+            detail::SearchKey kx, kc;
+            const uint32_t fg = e.forbid_on ? (forbid_base + e.forbid_seq) : 0;
+            key_finish(e.pre, e.net, e.forbid_on, fg, e.forbid_bars, e.win[0], e.win[1], e.win[2], e.win[3], kx, kc);
+            note_seen(cx, kx, kc, seen_exact_.find(kx), seen_content_.find(kc), e.found, e.expansions);
+        };
         for (std::size_t k = 0; k < wave.size(); ++k) {
             OvStats& s = results[k].stats;
             if (!s.completed) continue;
-            for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
-            wave_exp += s.counts[0] + s.counts[4];
-            cx.rep += s.rep;
-            cx.legality += s.legality;
-            cx.target_failures += s.target_failures;
-            for (const auto& e : s.seen) {
-                detail::SearchKey kx, kc;
-                const uint32_t fg = e.forbid_on ? (repair_forbid_base_ + e.forbid_seq) : 0;
-                key_finish(e.pre, e.net, e.forbid_on, fg, e.forbid_bars, e.win[0], e.win[1], e.win[2], e.win[3], kx, kc);
-                note_seen(cx, kx, kc, seen_exact_.find(kx), seen_content_.find(kc), e.found, e.expansions);
-            }
-            repair_forbid_base_ += s.forbid_seq;
-            if (opt_.profile_searches > 0)
-                for (const auto& rec : s.top) keep_top(cx.top, rec, static_cast<std::size_t>(opt_.profile_searches));
-            stamps_ += s.stamps;
-            conflict_calls_ += s.conflict_calls;
+            wave_exp += detail::replay_overlay_stats(
+                cx, s, kSpecCounts, repair_forbid_base_, opt_.profile_searches, conflict_calls_, &stamps_, replay_seen,
+                [](std::vector<SearchRec>& top, const SearchRec& rec, std::size_t limit) {
+                    keep_top(top, rec, limit);
+                });
             pending.emplace(wave[k], std::move(results[k]));
         }
         if (wave.size() > 1) phase_open_.parallel_expansions += wave_exp;
@@ -1456,129 +1378,67 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
         }
     }
 
-    using OvStats = EndgameOverlayRun<GridRouter, Ctx, RepairOverlay, Ctx::SpecSeen, SearchRec, kSpecCountN>;
+    using OvStats = detail::OverlayRunStats<Ctx::SpecSeen, SearchRec, SearchRepeats, LegalityCounts,
+                                            TargetFailureCounts, kSpecCountN>;
     struct ScTaskResult {
         OvStats stats;
         NetState candidate;
     };
 
+    auto clear_overlay_marks = [](Ctx& ocx) {
+        clear_flag(ocx, ocx.marked_terms, kFlagTerm);
+        clear_flag(ocx, ocx.marked_necks, kFlagNeck);
+        clear_flag(ocx, ocx.marked_goals, kFlagGoal);
+        clear_flag(ocx, ocx.marked_targets, kFlagTarget);
+        clear_own_sites(ocx);
+        ocx.marks_net = -1;
+        ocx.goal_hash = 0;
+        ocx.forbid_on = false;
+        ocx.forbid_bars = 0;
+    };
+
     auto eval_sc_net = [&](Ctx& wcx, int n, bool penalised, bool from_seed, const std::vector<Conn>& seed_conns,
                            const std::vector<uint8_t>& seed_pads, const std::vector<int>& barred) -> ScTaskResult {
         ScTaskResult out;
-        if (!wcx.repair_ov) wcx.repair_ov = std::make_unique<RepairOverlay>();
-        RepairOverlay& ov = *wcx.repair_ov;
-        ov.init(states_.size(), static_cast<std::size_t>(blk_nx_) * static_cast<std::size_t>(blk_ny_));
-        ov.hard = !penalised;
-        ov.pres = penalised ? kPenalisedPres : 0.0f;
-        ov.penalised = penalised;
-        ov.via_cost = -1.0;
-        ov.epoch = 1;
-        ov.base_total_routed = 0;
-        ov.budget_rem = 0;
-        ov.starved = ov.aborted = false;
-        ov.inner_denials = 0;
-        ov.attempts = ov.reroutes = ov.locked_rejects = ov.many_rejects = ov.barred_searches = 0;
-        ov.stamps = ov.conflict_calls = 0;
-        ov.forbid_seq = 0;
-        ov.result_box = RepairBox{};
-        ov.my_k = 0;
-        ov.cancel_at = nullptr;
-
-        std::array<long long, kSpecCountN> before{};
-        for (std::size_t i = 0; i < kSpecCountN; ++i) {
-            before[i] = wcx.*kSpecCounts[i];
-            wcx.*kSpecCounts[i] = 0;
-        }
-        const SearchRepeats rep0 = wcx.rep;
-        const LegalityCounts leg0 = wcx.legality;
-        const TargetFailureCounts tf0 = wcx.target_failures;
-        const bool prev_spec_record = wcx.spec_record, prev_concurrent = wcx.concurrent;
-        const bool prev_clipped = wcx.clipped, prev_clip_failed = wcx.clip_failed;
-        wcx.rep = {};
-        wcx.legality = {};
-        wcx.target_failures = {};
-        wcx.spec_seen.clear();
-        wcx.spec_top.clear();
-        wcx.spec_record = true;
-        wcx.concurrent = wcx.clipped = wcx.clip_failed = wcx.hcache_valid = false;
-        wcx.heur_mono_valid = wcx.fheur_mono_valid = false;
-        wcx.route_pad = -1;
-        wcx.occ_epoch = -1;
-        wcx.ov = &ov;
-
-        struct Guard {
-            Ctx& cx;
-            RepairOverlay& ov;
-            const std::array<long long, kSpecCountN>& before;
-            const SearchRepeats& rep0;
-            const LegalityCounts& leg0;
-            const TargetFailureCounts& tf0;
-            bool prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed;
-            ~Guard() {
-                clear_flag(cx, cx.marked_terms, kFlagTerm);
-                clear_flag(cx, cx.marked_necks, kFlagNeck);
-                clear_flag(cx, cx.marked_goals, kFlagGoal);
-                clear_flag(cx, cx.marked_targets, kFlagTarget);
-                clear_own_sites(cx);
-                cx.marks_net = -1;
-                cx.goal_hash = 0;
-                cx.forbid_on = false;
-                cx.forbid_bars = 0;
-                for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] = before[i];
-                cx.rep = rep0;
-                cx.legality = leg0;
-                cx.target_failures = tf0;
-                cx.spec_seen.clear();
-                cx.spec_top.clear();
-                cx.spec_record = prev_spec_record;
-                cx.concurrent = prev_concurrent;
-                cx.clipped = prev_clipped;
-                cx.clip_failed = prev_clip_failed;
-                ov_clear(cx, ov);
-                cx.ov = nullptr;
-                maybe_recycle_scratch(cx);
-            }
-        } guard{wcx, ov, before, rep0, leg0, tf0, prev_spec_record, prev_concurrent, prev_clipped, prev_clip_failed};
+        detail::RepairOverlayConfig ov_cfg;
+        ov_cfg.net_count = states_.size();
+        ov_cfg.blk_count = static_cast<std::size_t>(blk_nx_) * static_cast<std::size_t>(blk_ny_);
+        ov_cfg.hard = !penalised;
+        ov_cfg.pres = penalised ? kPenalisedPres : 0.0f;
+        ov_cfg.penalised = penalised;
+        ov_cfg.via_cost = -1.0;
+        ov_cfg.clear_marks_on_exit = true;
+        ov_cfg.reset_mono_heur = true;
+        auto ov_scope = detail::make_repair_overlay_scope<RepairOverlay, RepairBox>(
+            wcx, ov_cfg, kSpecCounts, clear_overlay_marks,
+            [&](Ctx& ocx, RepairOverlay& rov) { ov_clear(ocx, rov); },
+            [&](Ctx& ocx) { maybe_recycle_scratch(ocx); });
 
         ov_stamp_net(wcx, n, -1);
         if (!barred.empty()) {
             begin_forbid(wcx);
             for (int node : barred) wcx.forbid.mut_idx(static_cast<std::size_t>(node)) = wcx.forbid_gen;
             wcx.forbid_any = true;
+            if (opt_.parallel_endgame_forbid) wcx.forbid_bars = static_cast<uint64_t>(barred.size());
         }
         if (from_seed) route_net_from(wcx, n, seed_conns, seed_pads);
         else route_net(wcx, n);
         out.candidate = state_of(wcx, n);
-        out.stats.completed = true;
-        out.stats.stamps = ov.stamps;
-        out.stats.conflict_calls = ov.conflict_calls;
-        out.stats.forbid_seq = ov.forbid_seq;
-        for (std::size_t i = 0; i < kSpecCountN; ++i) out.stats.counts[i] = wcx.*kSpecCounts[i];
-        out.stats.rep = wcx.rep;
-        out.stats.legality = wcx.legality;
-        out.stats.target_failures = wcx.target_failures;
-        out.stats.seen.swap(wcx.spec_seen);
-        out.stats.top.swap(wcx.spec_top);
+        ov_scope.capture_stats(out.stats);
         return out;
     };
 
     auto replay_sc_stats = [&](OvStats& s) -> long long {
-        for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
-        cx.rep += s.rep;
-        cx.legality += s.legality;
-        cx.target_failures += s.target_failures;
-        for (const auto& e : s.seen) {
-            detail::SearchKey kx, kc;
-            const uint32_t fg = e.forbid_on ? (repair_forbid_base_ + e.forbid_seq) : 0;
-            key_finish(e.pre, e.net, e.forbid_on, fg, e.forbid_bars, e.win[0], e.win[1], e.win[2], e.win[3], kx, kc);
-            note_seen(cx, kx, kc, seen_exact_.find(kx), seen_content_.find(kc), e.found, e.expansions);
-        }
-        repair_forbid_base_ += s.forbid_seq;
-        if (opt_.profile_searches > 0)
-            for (const auto& rec : s.top) keep_top(cx.top, rec, static_cast<std::size_t>(opt_.profile_searches));
-        stamps_ += s.stamps;
-        conflict_calls_ += s.conflict_calls;
-        return s.counts[0] + s.counts[4];
+        return detail::replay_overlay_stats(
+            cx, s, kSpecCounts, repair_forbid_base_, opt_.profile_searches, conflict_calls_, &stamps_,
+            [&](const Ctx::SpecSeen& e, uint32_t forbid_base) {
+                detail::SearchKey kx, kc;
+                const uint32_t fg = e.forbid_on ? (forbid_base + e.forbid_seq) : 0;
+                key_finish(e.pre, e.net, e.forbid_on, fg, e.forbid_bars, e.win[0], e.win[1], e.win[2], e.win[3], kx,
+                           kc);
+                note_seen(cx, kx, kc, seen_exact_.find(kx), seen_content_.find(kc), e.found, e.expansions);
+            },
+            [](std::vector<SearchRec>& top, const SearchRec& rec, std::size_t limit) { keep_top(top, rec, limit); });
     };
 
     auto net_approx_box = [&](int n) -> std::array<int, 4> {
@@ -1775,7 +1635,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
                 };
                 const bool full_clean = !introduced_conflicts(n, net_conflicts_);
                 const bool hit_batch_net = !full_clean && round == 0 && hits_accepted_net();
-                const bool reverse_only = !full_clean && penalised && conflicts(n) == 0;
+                const bool reverse_only = !full_clean && (penalised || opt_.parallel_endgame_forbid) && conflicts(n) == 0;
                 const bool partial_clean = !full_clean && penalised && keep_clean_part(n, saved);
                 if (full_clean || partial_clean) {
                     // Only re-queue a partial keep_clean_part gain in pass 3 when it actually
