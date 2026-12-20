@@ -29,10 +29,10 @@ void fields(const Value& v, std::initializer_list<std::string_view> allowed) {
             throw std::invalid_argument("unknown field " + key);
 }
 
-const Value& get(const Value& v, const std::string& key, Kind type) {
+const Value& get(const Value& v, const char* key, Kind type) {
     const auto it = v.obj_val.find(key);
     if (it == v.obj_val.end() || it->second.kind != type)
-        throw std::invalid_argument("missing or invalid " + key);
+        throw std::invalid_argument(std::string("missing or invalid ") + key);
     return it->second;
 }
 
@@ -43,7 +43,7 @@ const std::string& identifier(const std::string& s) {
     return s;
 }
 
-const std::string& name_of(const Value& v, const std::string& key) {
+const std::string& name_of(const Value& v, const char* key) {
     return identifier(get(v, key, Kind::String).str_val);
 }
 
