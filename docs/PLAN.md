@@ -1291,7 +1291,7 @@ item's work can be done on a cloud machine.
 | 131 | Bus lane-order alternatives on the 2-layer `fb_t2q` boards | VM, PC | bus_guidance, escape_lanes, bus_router, bench sweeps, tests | 127 | open |
 | 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | open |
 | 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | open |
-| 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | open |
+| 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | in progress |
 | 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | open |
 | 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | open |
 | 137 | Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance | CI, Lee | release workflow, kicad_plugin, release check, README | 7, 20 | open |
@@ -9239,7 +9239,9 @@ Test a segment whose midpoint move creates a short but whose endpoint move clear
 
 ### 134. Variant performance matrix, oracle and sealed hold-out protocol
 
-**Status:** open
+**Status:** in progress
+
+**Development screen and verification (2026-12-20).** [The matrix tool](../tools/variant_matrix.py) and the [sealed evaluation protocol](BENCHMARKS.md#item-134-variant-matrix-and-sealed-evaluation) are in place. Offline tests cover the three-board oracle, duplicate JSON keys, mixed source commits, unverified DRC records, and incomplete board coverage. The [saved comparison](../bench/sweeps/2026-12-19_item134-variant-matrix/README.md) covers 29 boards across the default, rollback, and pruning on mixed builds (6,755 oracle clean connections, 20 above the control and eight above pruning). Item 134 stays in progress and item 135 stays pending. Remaining scope: run all six fixed options (`default`, `--portfolio 8`, `--pass-rollback`, `--prune-unroutable`, `--parallel-astar`, and `--global-route`) on all 29 development boards (174 attempts) with one executable and KiCad 10.0.9 on Lee's PC, file the full matrix and per-board deltas, and apply the 15-connection oracle threshold to item 135. No held-out run took place.
 
 **PR review (2026-12-17).** Include `--parallel-astar` on all 21 KRT boards alongside the eight demos before considering promotion (#258). Treat the earlier four-board study as a screen. For soft keep-away, use targeted partner fixtures from #264 as well. None of the default 29 cases exercises the race.
 
