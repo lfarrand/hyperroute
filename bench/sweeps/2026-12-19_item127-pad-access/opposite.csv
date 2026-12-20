@@ -1,0 +1,4 @@
+board,edge,net,pad,tested,blocked,hits,first_layer,x0_um,y0_um,x1_um,y1_um,first_nets
+haasoscope_pro_max_test,9,/fpga_adc/lvds_rx3_1_P,IC1-A9,64,0,{},,,,,,[]
+orangecrab_ext_pll,26,RAM_UDQS+,U4-F3,64,0,{},,,,,,[]
+ulx3s,66,/usb/ANT_433MHz,U1-G1,64,15,"{""CLK_25MHz"":15}",F.Cu,130880,-85000,131167.09232194518,-84912.911496248795,"[""CLK_25MHz""]"
