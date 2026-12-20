@@ -74,6 +74,27 @@ The routing adapter keeps the rectangular envelope.
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
+## Bus crossings in the C++ placer
+
+`place_board()` reports `bus_airline_crossings` for each cluster from `cluster_buses()`.
+Each row gives the cluster name, net names and counts before and after the bus pass.
+The count uses straight lines between the two primary pads of each net. It excludes
+shared endpoints and ignores layers. A crossing count cannot predict the routed via count.
+
+Leave `PlacerOptions::bus_swap_pairs` unset to keep the standard wirelength refiner.
+Set it to an empty vector to measure the legal placement without refinement.
+For example, set `options.bus_swap_pairs = {{"J1", "J6"}, {"J2", "J5"}};` to permit
+only those two exchanges in the refinement stage. To keep the initial placement,
+call `refine_placement()` directly. The full pipeline still runs global placement and legalization.
+
+Both parts must be movable endpoints of the same bus. Each must have the same nonempty
+footprint ID, value, side, angle, local bounds, keepouts and ordered pad pattern.
+The pass skips grouped parts. It tries pairs in reference order and keeps cluster
+membership fixed. It accepts a legal exchange only if the total count decreases.
+Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::to_json()`
+lists each exchange in order with both references, old and new positions in micrometres
+(Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
+
 ## Native copper arcs and differential pairs
 
 The native reader keeps the start, middle and end points of each copper arc in
