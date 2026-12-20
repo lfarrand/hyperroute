@@ -45,10 +45,12 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**20 December 2026, against `main` = `016b98fa` ([#333](https://github.com/lfarrand/hyperroute/pull/333)), item 158.**
+**20 December 2026, against `main` = `016b98fa` ([#333](https://github.com/lfarrand/hyperroute/pull/333)), item 158 and draft [#366](https://github.com/lfarrand/hyperroute/pull/366), item 147.**
 [Item 158](#158-drill-depth-to-diameter-and-outline-inside-corner-radius-in-the-fabrication-audit)
-([PR #329](https://github.com/lfarrand/hyperroute/pull/329)) is `done 2026-12-19`. Of **198 items,
-104 are done, 10 are in progress, 83 are open and 1 is blocked** (the twenty-five items marked done
+([PR #329](https://github.com/lfarrand/hyperroute/pull/329)) is `done 2026-12-19` and
+[Item 147](#147-fabrication-output-connectivity-check-gerber-and-drill-against-the-ipc-d-356-netlist)
+([PR #366](https://github.com/lfarrand/hyperroute/pull/366)) is `in progress`. Of **198 items,
+104 are done, 11 are in progress, 82 are open and 1 is blocked** (the twenty-five items marked done
 since #266 are `89–91, 97, 99–101, 104, 105, 107, 114, 117, 125, 127, 140, 141, 158, 163, 164, 165, 166, 167, 172, 173` and `174`).
 
 **20 December 2026, against `main` = `f267d746` ([#306](https://github.com/lfarrand/hyperroute/pull/306)), item 163.**
@@ -1286,7 +1288,7 @@ item's work can be done on a cloud machine.
 | 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | open |
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | open |
 | 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | open |
-| 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | open |
+| 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | in progress |
 | 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | open |
 | 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | open |
 | 150 | Thermal verification cases, independent trace comparison and routed-demo resources | CI, VM, PC | tests, thermal_dc, bench, docs | 45 | open |
@@ -1488,7 +1490,7 @@ flowchart LR
     i144["144 Cross-machine route-identity matrix"]
     i145["145 Structure-aware fuzzing of the native board reader"]
     i146["146 Static analysis, hardened library and mutation testing"]
-    i147["147 Gerber and drill connectivity against IPC-D-356"]
+    i147["147 Gerber and drill connectivity against IPC-D-356 (in progress)"]
     i148["148 Per-phase peak-memory and endgame retry telemetry"]
     i149["149 Versioned dirty queue with bounded attempts"]
     i162["162 Move to KiCad 11.0.0 when it is released"]
@@ -9467,7 +9469,16 @@ Include a multi-island net, two equally severe findings and three values with ov
 
 ### 147. Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist
 
-**Status:** open
+**Status:** in progress
+
+[PR #366](https://github.com/lfarrand/hyperroute/pull/366) adds `--inspect-gerber` in
+`src/cli.cpp` and `build_gerber_physical_connectivity` / `gerber_inspect_json` in
+`src/gerber_reader.cpp`, together with `tools/fab_output_check.py` and
+`tests/python/test_fab_output_check.py`. Physical copper islands and plated drill contacts
+are reconstructed before Item 107's IPC-D-356 netlist is loaded. Five fault fixtures
+(short, missing plated drill, severed annulus, shifted drill registration, and mislabelled
+`%TO.N` attribute) and live KiCad 10.0.9 demo checks pass. The 29-board routed check
+against KiCad DRC and Item 108's ledger remains open until `route.lock` is free.
 
 **Added 2026-12-20 (`ai-pcb-layout-boards` research).** Item 190 extends this check with width-eroded connectivity (rejecting nets joined only by a copper sliver narrower than `min_track_width`), five synthetic Gerber/drill fault mutations, and an optional independent `gerbonara` rendered-area cross-check.
 
