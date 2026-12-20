@@ -24,6 +24,7 @@
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
+#include "kr/unrouted_explain.hpp"
 
 namespace kr {
 
@@ -449,6 +450,8 @@ struct UnroutedExplain {
     int path_vias = 0;
     double max_history = 0;           // highest negotiation history cost along that path
     Vec2 where;                       // first conflicting vertex (or the pad when none)
+    // Plan item 130: bounded-window minimal UNSAT core or explicit stated reason.
+    ScopedUnroutedCore scoped_core;
 };
 
 struct NetRoute {

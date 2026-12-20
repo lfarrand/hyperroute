@@ -47,6 +47,7 @@
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
@@ -261,8 +262,9 @@ Options:
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
-  --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
-                         congestion there and the stage that lost it (stderr and --report)
+  --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
+                         window minimal UNSAT core or stated reason, and the stage that lost it
+                         (stderr and --report; changes no routes)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used; default on; --no-escape-planner turns it off)
   --escape-lanes         plan directional escape lanes and ordered bus fan-outs for regular
@@ -1737,7 +1739,9 @@ std::string explain_json(const std::vector<UnroutedExplain>& ex) {
         for (std::size_t k = 0; k < e.blockers.size(); ++k)
             o << (k ? ", " : "") << "{\"net\": " << json_str(e.blockers[k].net) << ", \"cells\": " << e.blockers[k].cells
               << ", \"reverse_cells\": " << e.blockers[k].reverse_cells << "}";
-        o << "]}";
+        o << "]";
+        if (e.scoped_core.present) o << ", \"scoped_core\": " << scoped_core_to_json(e.scoped_core);
+        o << "}";
     }
     o << "]";
     return o.str();
@@ -1806,7 +1810,11 @@ std::string explain_text(const Board& board, const RouteResult& res) {
                     o << ")";
                 }
             }
-            o << "; lost: " << e.stage << "\n";
+            o << "; lost: " << e.stage;
+            if (e.scoped_core.present) {
+                o << "; scope: " << scoped_core_to_text(e.scoped_core);
+            }
+            o << "\n";
         }
     return o.str();
 }
@@ -4731,7 +4739,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"missing\": " << n.connections - n.connections_routed << ", \"reasons\": [";
             for (std::size_t k = 0; k < n.issues.size(); ++k) r << (k ? ", " : "") << json_str(n.issues[k]);
             r << "]";
-            if (opt.explain_unrouted) r << ", \"explain\": " << explain_json(n.explain);
+            if (opt.explain_unrouted || !n.explain.empty()) r << ", \"explain\": " << explain_json(n.explain);
             r << "}";
             first = false;
         }

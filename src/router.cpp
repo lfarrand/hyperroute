@@ -385,6 +385,8 @@ RouteResult GridRouter::run(long long test_budget) {
         phase("explain");
         explain_unrouted_nets(res, smoothed > 0 ? &pre_smooth : nullptr,
                               smoothed > 0 ? &smoothed_wire_counts : nullptr);
+    } else if (opt_.conflict_repair) {
+        attach_conflict_repair_explanations(res);
     }
 
     phase("verify");
@@ -430,7 +432,7 @@ RouteResult GridRouter::run(long long test_budget) {
         res.nets[worst].vias.clear();
         res.nets[worst].connections_routed = res.nets[worst].connections_existing;  // its existing copper stays
         res.nets[worst].issues = {"removed by the exact clearance verifier (" + why + ")"};
-        if (opt_.explain_unrouted) {
+        if (opt_.explain_unrouted || opt_.conflict_repair) {
             UnroutedExplain e;
             e.pad = "*";
             e.stage = res.nets[worst].issues.front();
@@ -443,6 +445,8 @@ RouteResult GridRouter::run(long long test_budget) {
                     if (o >= 0) e.blockers.push_back({b_.nets[o].name, 1});
                     break;
                 }
+            e.scoped_core = make_scoped_no_core_explanation(
+                "verifier_dropped", WindowBoxUm{e.where.x, e.where.y, e.where.x, e.where.y, true});
             res.nets[worst].explain = {e};
         }
         res.nets_dropped_by_verifier++;
@@ -1296,26 +1300,67 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
             }
         }
     }
+    auto restore_explain_marks = [&]() {
+        clear_flag(cx, cx.marked_terms, kFlagTerm);
+        clear_flag(cx, cx.marked_targets, kFlagTarget);
+        clear_own_sites(cx);
+        clear_flag(cx, cx.marked_necks, kFlagNeck);
+        for (const auto& t : p.terms)
+            for (int n : t) set_flag(cx, cx.marked_terms, n, kFlagTerm);
+        if (p.has_neck) mark_neck_zone(cx, net);
+        for (int n : tree) set_flag(cx, cx.marked_targets, n, kFlagTarget);
+        if (!p.fanout) {
+            const auto& conns = states_[static_cast<std::size_t>(net)].conns;
+            for (const auto& c : conns) {
+                bool in_tree = false;
+                for (int n : c.nodes) {
+                    if (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagTarget) {
+                        in_tree = true;
+                        break;
+                    }
+                }
+                if (in_tree) mark_own_vias(cx, net, c.nodes);
+            }
+        }
+    };
+    const WindowBoxUm board_window{center(0, 0).x, center(0, 0).y, center(nx_ - 1, ny_ - 1).x,
+                                   center(nx_ - 1, ny_ - 1).y, nx_ > 0 && ny_ > 0};
     for (const auto& [k, why] : reasons) {
         const Pad& pad = b_.pads[bn.pads[k]];
+        const WindowBoxUm pad_window{pad.pos.x, pad.pos.y, pad.pos.x, pad.pos.y, true};
         UnroutedExplain e;
         e.pad = pad.ref + "-" + pad.pin;
         e.stage = why;
         e.where = pad.pos;
         if (p.terms[k].empty()) {
             e.kind = "no terminal";
+            e.scoped_core = make_scoped_no_core_explanation("no_terminal_pad_access", pad_window);
             out.push_back(std::move(e));
             continue;
         }
         if (out_of_time()) {  // past the time limit or cancelled: don't hold up the output
             e.kind = "not checked (time limit)";
+            e.scoped_core = make_scoped_no_core_explanation("time_limit_reached", pad_window);
             out.push_back(std::move(e));
             continue;
         }
+        cx.limit_hit = false;
         std::vector<int> path;
         const bool found = p.fanout ? false : (!tree.empty() && route_connection(cx, net, p.terms[k], tree, path));
         if (!found) {
-            e.kind = p.fanout ? "plane fan-out" : "static";
+            if (p.fanout) {
+                e.kind = "plane fan-out";
+                e.scoped_core = make_scoped_no_core_explanation("plane_fanout_only", pad_window);
+            } else {
+                e.kind = "static";
+                if (tree.empty()) {
+                    e.scoped_core = make_scoped_no_core_explanation("no_terminal_pad_access", pad_window);
+                } else if (out_of_time() || cx.limit_hit) {
+                    e.scoped_core = make_scoped_no_core_explanation("time_limit_reached", board_window);
+                } else {
+                    e.scoped_core = make_bare_board_no_path_explanation(board_window);
+                }
+            }
             out.push_back(std::move(e));
             continue;
         }
@@ -1323,8 +1368,11 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
         std::vector<uint8_t> narrow(path.size(), 0);
         if (p.has_neck)
             for (std::size_t i = 0; i < path.size(); ++i) narrow[i] = in_neck(cx, path[i]) ? 1 : 0;
-        explain_path(net, path, narrow, e);
+        std::vector<ContendedResource> grid_cells;
+        explain_path(net, path, narrow, e, &grid_cells);
         explain_reverse(net, path, narrow, e);
+        explain_scoped_window_core(net, k, tree, path, narrow, e, grid_cells);
+        restore_explain_marks();
         if (opt_.self_check) {
             ++self_.runs;
             if (e.conflict_cells == 0 && e.reverse_cells > 0) ++self_.forward_reverse;
@@ -1340,7 +1388,8 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
     return out;
 }
 
-void GridRouter::explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e) {
+void GridRouter::explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+                              UnroutedExplain& e, std::vector<ContendedResource>* grid_cells) {
     const NetPlan& p = plans_[net];
     std::vector<int> bad;  // path indices of conflicting vertices
     // Occupancy as the search saw it: exact on padded-disk rim hits and diagonal steps.
@@ -1401,7 +1450,22 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
                     hit = segment_exact_conflict_with(net, l, ax, ay, x, y, (narrow[ks - 1] || narrow[ks]) ? w_def_ : p.w,
                                                       static_cast<int>(other));
             }
-            if (hit) ++covered;
+            if (hit) {
+                ++covered;
+                if (grid_cells != nullptr) {
+                    const Vec2 cpos = center(x, y);
+                    ContendedResource cr;
+                    cr.kind = is_via ? "via" : "cell";
+                    cr.layer = l;
+                    if (l >= 0 && l < static_cast<int>(b_.layers.size())) cr.layer_name = b_.layers[static_cast<std::size_t>(l)].name;
+                    cr.x_um = cpos.x;
+                    cr.y_um = cpos.y;
+                    cr.x2_um = cpos.x;
+                    cr.y2_um = cpos.y;
+                    cr.nets = {b_.nets[static_cast<std::size_t>(net)].name, b_.nets[other].name};
+                    grid_cells->push_back(std::move(cr));
+                }
+            }
         }
         if (covered > 0) cells[static_cast<int>(other)] = covered;
     }
