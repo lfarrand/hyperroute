@@ -490,7 +490,12 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
         md_path = sweep_dir / "README.md"
         if not res_path.is_file():
             self.skipTest("item 178 sweep ledger not generated yet")
-        data = json.loads(res_path.read_text(encoding="utf-8"))
+        raw_json = res_path.read_text(encoding="utf-8")
+        md_text = md_path.read_text(encoding="utf-8")
+        for forbidden in ("C:\\Users\\", "C:/Users/", "/home/", "/Users/"):
+            self.assertNotIn(forbidden, raw_json)
+            self.assertNotIn(forbidden, md_text)
+        data = json.loads(raw_json)
         self.assertEqual(data["schema_version"], 1)
         self.assertEqual(data["item"], 178)
         self.assertEqual(data["boards_evaluated"], 8)
@@ -507,9 +512,12 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
                 self.assertEqual(len(pm["prepared_input_sha256"]), 64)
                 self.assertEqual(len(pm["reference_coords_sha256"]), 64)
                 self.assertNotEqual(pm["prepared_input_sha256"], pm["reference_coords_sha256"])
-        self.assertTrue(md_path.is_file())
-        md_text = md_path.read_text(encoding="utf-8")
+                self.assertIn("item47_comparison", tr)
+                self.assertIn("score_correlation", tr)
         self.assertIn("zero wall-clock speed claims", md_text.lower())
+        self.assertIn("Hard Constraints and KiCad 10.0.9 Verification Checks", md_text)
+        self.assertIn("Uniform vs Inferred Weights", md_text)
+        self.assertIn("Smooth Score Correlation", md_text)
 
 
 if __name__ == "__main__":
