@@ -290,6 +290,13 @@ struct PlacementRuleSet {
     std::vector<RegionAdjacencyRule> adjacency;
 };
 
+struct BootstrapRelation {
+    std::string cap_ref;
+    std::string driver_ref;
+    std::string supply_net;
+    std::string switch_net;
+};
+
 struct RegionInferReport {
     int schema_version = kRegionInferSchemaVersion;
     std::string board_name;
@@ -300,6 +307,7 @@ struct RegionInferReport {
     std::vector<InferNetClassification> nets;
     std::vector<DiscoveredRegion> regions;
     PlacementRuleSet placement_rules;
+    std::vector<BootstrapRelation> bootstrap;
 
     // Lookup helpers (return nullptr if not found).
     const DiscoveredRegion* find_region(std::string_view name) const;

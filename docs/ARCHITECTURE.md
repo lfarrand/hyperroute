@@ -97,6 +97,44 @@ Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
 
+## Placement intent (item 102)
+
+Set `BoardAuditOptions::placement_intent` in C++ to check the final board. Supply each
+reference and design limit. The audit does not change the board or the verdict.
+An empty request adds no fields. Each requested check gives a result in the board
+and unified JSON reports and in the unified HTML report. A skipped check has a
+reason and no measured value.
+
+- Specify the hot loop as a sequence of footprint references and net names.
+  The audit uses the minimum area in mm² of a simple polygon through the pad
+  centres in that order. It checks all pad combinations. It skips loops with
+  fewer than 3 or more than 32 contacts, more than 4096 combinations, missing
+  contacts or no simple polygon with positive area. This is a placement check.
+  It does not calculate the return path in the copper.
+- List chain references from source to load. Each step with a negative projection
+  on that axis counts as one reversal. The limit is zero. The detour ratio is
+  the total distance between successive footprint origins divided by the direct
+  distance from source to load. Coincident end points give no result.
+- Specify a minimum distance for each crystal and a maximum for each radio module.
+  The audit measures from the footprint origin to the outer polygon from
+  `extract_placement_board` in mm. Cutouts do not count as outer edges.
+  A missing or open outline, multiple outer polygons or an origin outside the
+  board prevents the measurement. Curved edges use the placement polygon.
+- For each block, list the members and the foreign parts to check. The intrusion
+  depth is the distance in mm from a foreign origin inside the convex hull of
+  member origins to its boundary. The limit is zero. A point on or outside the
+  hull has zero depth. A line or a point cannot define a block interior.
+
+Region inference lists a bootstrap capacitor when its two pins connect the same
+driver's bootstrap supply and switch node. The supply needs a BOOT, BST, VBST
+or VBOOT pin function or net name. The switch can come from converter topology.
+The driver and capacitor must be fitted. A GPIO pin cannot identify either
+driver terminal, even if its net name matches. The check excludes GPIO and GPIO
+followed by digits, regardless of letter case. It applies to each pin
+separately. The net keeps its switch classification. An inductor marked
+do not populate (DNP) still has pads that can supply evidence for that role.
+The relation does not verify that the converter can operate.
+
 ## Native copper arcs and differential pairs
 
 The native reader keeps the start, middle and end points of each copper arc in
