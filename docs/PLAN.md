@@ -1162,7 +1162,7 @@ item's work can be done on a cloud machine.
 | 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | open |
 | 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_board_audit, test_audit_report | | open |
 | 143 | Independent exact-boundary clearance oracle at ±1 nm | CI | tests, geometry, exact_copper_simd | | open |
-| 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | open |
+| 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | in progress |
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | open |
 | 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | open |
 | 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | open |
@@ -9162,13 +9162,20 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 ### 144. Cross-machine route-identity matrix with a first-differing-stage report
 
-**Status:** open
+**Status:** in progress
 
-**2026-12-19.** The [matrix](BENCHMARKS.md#route-identity) uses the small gate export.
-The six optional builds run separately from the required jobs. The offline tests compare
-saved fields and synthetic traces. Linux, Windows and macOS are unverified for both salts.
-Keep this item open until a run on `main` shows all eight boards and all six results.
-Check each session, the stage hashes and the stable diagnostics.
+**2026-12-20.** CI run [50555563374](https://github.com/lfarrand/hyperroute/actions/runs/50555563374)
+on pull request `#325` (`1a01531b`) passed all 15 jobs: the eight required checks, all six
+salted `route-identity` builds (Linux GNU 15.2.0, Windows MSVC 19.52.37032.0 and macOS ARM64
+AppleClang 21.0.0.21000101 with `-DKR_TEST_HASH_SALT=1` and `2`) and `compare-routes`
+(`156058992510`). All 120 platform-and-salt pair checks across the eight small gate boards
+and all 139 stage boundaries agreed on session SHA-256, copper hashes, live airline hashes
+and stable diagnostics. The per-board hashes and local `clang++-18` default, salt-1 and
+salt-2 test checks are filed in
+[the run 50555563374 record](../bench/sweeps/2026-12-20_item144-route-identity/README.md).
+Keep item 144 `in progress` until pull request `#325` merges and the matrix runs on `main`.
+Making the optional workflow required remains Lee's decision (`AGENTS.md` keeps the eight
+required checks unchanged).
 
 **Updated 2026-12-17.** The [ordering checks](research/tool-trawl-2026-12-17/README.md) found that `comp_rep` iteration reaches `snap.airlines` in both live-view paths. An isolated replay of the final path changed the JSON order when only the hash bucket layout changed. The same lines remained present. No change to routed copper or SES was shown. Sort these records by stable net and endpoint keys. Preserve the rule in `include/kr/dru_rules.hpp` at report boundaries too.
 

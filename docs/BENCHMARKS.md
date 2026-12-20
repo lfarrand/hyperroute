@@ -872,6 +872,11 @@ The command returns a nonzero status for any difference or unverified result.
 The `compare-routes` job writes these results to the run summary. This is a report only.
 It does not replace a KiCad DRC check.
 
+The first completed matrix run ([50555563374](https://github.com/lfarrand/hyperroute/actions/runs/50555563374)
+on PR `#325`, `1a01531b`) agreed across all 120 platform-and-salt pairs and all 139 stage
+boundaries on the eight small gate boards. See
+[bench/sweeps/2026-12-20_item144-route-identity/README.md](../bench/sweeps/2026-12-20_item144-route-identity/README.md).
+
 ## Plan item 24: differential study against pcb-routing and fastroute (2026-11-23)
 
 Route-by-route, via-by-via, and legality comparison on Lee's PC (`AMD Ryzen 9 9950X3D2`, KiCad
