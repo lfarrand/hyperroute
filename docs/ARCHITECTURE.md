@@ -47,6 +47,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `thermal_dc` | Coupled steady-state DC IR-drop and multi-layer thermal copper solver plus exact max-flow / min-cut copper cross-section bottleneck analyzer (`include/kr/thermal_dc.hpp`, `src/thermal_dc.cpp`; plan item 45, PR 1 of 2): primary-source cited copper/FR-4/convection constants (`ThermalDcMaterials`), regular-grid deterministic fixed-order Jacobi-PCG electrical and 3D multi-layer thermal solves with temperature-dependent resistivity coupling (`sigma(T)`), Dinic fixed-point min-cut bottleneck locator across tracks, pours, thermal spokes, pad exits and plated via barrels, and locale-independent JSON reporting with mandatory non-validation disclosure. Item 96 adds an optional geometric multigrid V-cycle and a normal projection for isolated 45° tracks. PCG checks the true residual before success. The coupled solver checks the temperature limit and the final change after the last DC solve. |
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
+| `channel_arrays` | Opt-in repeated-channel placement macros and isomorphic channel-slice discovery (`include/kr/channel_arrays.hpp`, `src/channel_arrays.cpp`; plan item 195). Discovers repeated multi-part channel slices from `PlacerBoard`, `InferBoard`, or `PlacementBoard` in canonical order invariant under input permutation, legalizes pitch- and rotation-locked 1D rows and 2D grids with fixed intra-channel offsets against courtyards, locked connectors, keepouts, and board edges, and compares HPWL, routed track length, and routed via counts across `free`, `soft`, and `hard` modes. |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. |
 | `teardrops` | Native KiCad 8/9/10 teardrop generator and Copperhead manufacturing/PI audits (`include/kr/teardrops.hpp`, `src/teardrops.cpp`; plan item 71, PR 2): deterministic pad/via `(teardrops ...)` parameter emission and exact-clearance-guarded teardrop copper zones with RFC-4122 UUIDv5 and lossless `.kicad_pcb` write-back, `fab-rules.max-drill` / `min-drill` audit across PTH/NPTH/via drills, `decoupling-review.net-uncoupled` and proximity (Euclidean + routed copper path) IC decoupling audit, and deterministic `schema_version = 1` JSON reporting. |
 | `board_audit` | Stackup impedance solver, whole-board signal-integrity and manufacturing/hygiene audit, safe deterministic hygiene repairs, step-level improvement gate, and single designer verdict engine (`include/kr/board_audit.hpp`, `src/board_audit.cpp`; plan item 71): Hammerstad-Jensen / Kirschning-Jansen microstrip, Wadell/Cohn symmetric and asymmetric stripline, and CPWG elliptic-integral solvers with explicit equation IDs, validity bounds and missing-stackup refusals; whole-board impedance, reference-plane split, return-via, and 10-class hygiene audits; connectivity-preserving stub/via pruning; lexicographic rollback gate; and versioned JSON reporting. |
@@ -90,6 +91,27 @@ membership fixed. It accepts a legal exchange only if the total count decreases.
 Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::to_json()`
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
+
+## Ordered repeated-channel placement macros
+
+`FloorplanSpec::channel_arrays` is opt-in. When `channel_arrays` is empty, default placement
+and routing stay unchanged. Each array accepts explicit `roles` and `slices`, or sets
+`auto_discover` to find isomorphic `k = 0..N-1` multi-part channel slices anchored to
+connector or expander pin order (or natural reference order when no hub exists).
+Discovery sorts parts, pins, and nets canonically so output does not depend on input order.
+
+Each array runs in `free`, `soft`, or `hard` mode (overridable via
+`PlacerOptions::channel_array_mode_override`):
+- `free` disables channel-array constraints and runs standard placement as the baseline.
+- `soft` adds a quadratic penalty toward monotonic row or grid slots during global placement
+  and refinement while letting individual parts bend around obstacles.
+- `hard` legalizes all array members together as a pitch- and rotation-locked 1D row or
+  2D grid macro with fixed intra-channel offsets against courtyards, locked connectors,
+  keepouts, cutouts, and board edges, then locks those members during local refinement.
+
+`compare_channel_array_modes()` and `tools/placement_eval.py` (`channel-array`) compare
+`free`, `soft`, and `hard` modes and report HPWL, routed track-length, and routed via
+deltas against `free` placement.
 
 ## Native copper arcs and differential pairs
 

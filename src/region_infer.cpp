@@ -2560,6 +2560,10 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
         rules.adjacency.push_back(std::move(ar));
     }
 
+    if (options.discover_channel_arrays) {
+        report.channel_arrays = kr::discover_channel_arrays(board, options.channel_array_options);
+    }
+
     return report;
 }
 
@@ -2731,7 +2735,12 @@ std::string RegionInferReport::to_json() const {
     }
     oss << (placement_rules.adjacency.empty() ? "]\n" : "\n    ]\n");
 
-    oss << "  }\n";
+    oss << "  }";
+    if (!channel_arrays.empty()) {
+        oss << ",\n  \"channel_arrays\": " << channel_arrays_to_json(channel_arrays) << "\n";
+    } else {
+        oss << "\n";
+    }
     oss << "}\n";
     return oss.str();
 }

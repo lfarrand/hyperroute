@@ -21,6 +21,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
 
 namespace kr {
@@ -160,6 +161,9 @@ struct PlacerOptions {
     // position swaps only. An empty list measures crossings without moving parts.
     std::optional<std::vector<PlacerSwapPair>> bus_swap_pairs;
 
+    // Optional override for every FloorplanChannelArray::mode (plan item 195).
+    std::optional<ChannelArrayMode> channel_array_mode_override;
+
     bool require_courtyard_in_outline = true;
     bool try_blocker_relocation = true;
     int max_blocker_relocations = 16;
@@ -216,8 +220,12 @@ struct FloorplanSpec {
     std::vector<FloorplanBlock> blocks;
     std::vector<FloorplanKeepAway> keep_away;
     std::vector<FloorplanAdjacency> adjacency;
+    std::vector<FloorplanChannelArray> channel_arrays;
 
-    bool empty() const { return blocks.empty() && keep_away.empty() && adjacency.empty(); }
+    bool empty() const {
+        return blocks.empty() && keep_away.empty() && adjacency.empty() &&
+               channel_arrays.empty();
+    }
 };
 
 struct FloorplanDiagnostic {
@@ -390,6 +398,8 @@ struct PlacerReport {
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;
     std::vector<PlacerBusSwap> bus_swap_eco;
+    std::vector<ChannelArrayReport> channel_arrays;
+    std::optional<ChannelArrayComparisonReport> channel_array_comparison;
 
     std::string to_json() const;
 };

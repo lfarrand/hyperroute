@@ -984,8 +984,9 @@ double compute_incident_hpwl(const PlacerBoard& board, const CanonicalProblem& c
     return total;
 }
 
-double evaluate_full_objective(const PlacerBoard& board, const FloorplanSpec& floorplan,
-                               const CanonicalProblem& cp) {
+double evaluate_full_objective(
+    const PlacerBoard& board, const FloorplanSpec& floorplan, const CanonicalProblem& cp,
+    const std::vector<ResolvedChannelArray>* resolved_arrays = nullptr) {
     double obj = compute_weighted_hpwl_canon(board, cp);
 
     // Block cohesion, soft target region pull, and preferred side penalty.
@@ -1061,6 +1062,29 @@ double evaluate_full_objective(const PlacerBoard& board, const FloorplanSpec& fl
                 const double dist = box_box_distance(ba, placer_part_courtyard_world(pb));
                 if (dist < ka.min_distance_um) {
                     obj += 3.0 * ka.weight * (ka.min_distance_um - dist);
+                }
+            }
+        }
+    }
+
+    // Opt-in soft channel-array slot penalty (plan item 195).
+    if (resolved_arrays && !resolved_arrays->empty()) {
+        std::map<std::string, int> ref_to_orig;
+        for (int orig_i = 0; orig_i < static_cast<int>(board.parts.size()); ++orig_i) {
+            ref_to_orig[board.parts[static_cast<std::size_t>(orig_i)].ref] = orig_i;
+        }
+        for (const auto& arr : *resolved_arrays) {
+            if (arr.mode != ChannelArrayMode::Soft || arr.soft_weight <= 0.0) continue;
+            for (const auto& slot : arr.slots) {
+                const auto it = ref_to_orig.find(slot.ref);
+                if (it == ref_to_orig.end()) continue;
+                const auto& part = board.parts[static_cast<std::size_t>(it->second)];
+                const Vec2 target = arr.resolved_origin_um + slot.local_slot_offset_um;
+                obj += 0.5 * arr.soft_weight * norm(part.pos_um - target);
+                const double adiff =
+                    std::abs(normalize_angle_deg(part.angle_deg) - normalize_angle_deg(slot.rotation_deg));
+                if (std::min(adiff, 360.0 - adiff) > 1e-4) {
+                    obj += 250.0 * arr.soft_weight;
                 }
             }
         }
@@ -1577,7 +1601,8 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
     StrictJsonParser parser(json_text);
     if (!parser.parse(root, err)) return fail("floorplan JSON parse error: " + err);
     if (root.type != JsonVal::Type::Object) return fail("floorplan JSON root must be an object");
-    if (!check_allowed_keys(root, {"schema_version", "blocks", "keep_away", "adjacency"},
+    if (!check_allowed_keys(root, {"schema_version", "blocks", "keep_away", "adjacency",
+                                   "channel_arrays"},
                             "floorplan root", err)) {
         return fail(err);
     }
@@ -1769,6 +1794,195 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
         }
     }
 
+    auto parse_vec2 = [&](const JsonVal& v, std::string_view field, Vec2& dst) -> bool {
+        if (v.type == JsonVal::Type::Array) {
+            if (v.arr_val.size() != 2 || v.arr_val[0].type != JsonVal::Type::Number ||
+                v.arr_val[1].type != JsonVal::Type::Number ||
+                !std::isfinite(v.arr_val[0].num_val) || !std::isfinite(v.arr_val[1].num_val)) {
+                err = "field '" + std::string(field) + "' must be [x, y] finite numbers";
+                return false;
+            }
+            dst = {v.arr_val[0].num_val, v.arr_val[1].num_val};
+            return true;
+        }
+        if (v.type == JsonVal::Type::Object) {
+            if (!check_allowed_keys(v, {"x", "y"}, field, err)) return false;
+            const JsonVal* xv = v.find("x");
+            const JsonVal* yv = v.find("y");
+            if (!xv || !yv || xv->type != JsonVal::Type::Number ||
+                yv->type != JsonVal::Type::Number || !std::isfinite(xv->num_val) ||
+                !std::isfinite(yv->num_val)) {
+                err = "field '" + std::string(field) + "' requires finite numeric 'x' and 'y'";
+                return false;
+            }
+            dst = {xv->num_val, yv->num_val};
+            return true;
+        }
+        err = "field '" + std::string(field) + "' must be [x, y] or {x, y}";
+        return false;
+    };
+
+    if (const JsonVal* ca_v = root.find("channel_arrays")) {
+        if (ca_v->type != JsonVal::Type::Array) return fail("'channel_arrays' must be an array");
+        for (std::size_t i = 0; i < ca_v->arr_val.size(); ++i) {
+            const JsonVal& item = ca_v->arr_val[i];
+            const std::string ctx = "channel_arrays[" + std::to_string(i) + "]";
+            if (item.type != JsonVal::Type::Object) return fail(ctx + " must be an object");
+            if (!check_allowed_keys(item,
+                                    {"name", "mode", "layout", "columns", "pitch_x_um",
+                                     "pitch_y_um", "origin_um", "soft_weight", "auto_discover",
+                                     "anchor_ref", "min_channels", "roles", "slices"},
+                                    ctx, err)) {
+                return fail(err);
+            }
+            FloorplanChannelArray ca;
+            const JsonVal* name_v = item.find("name");
+            if (!name_v || name_v->type != JsonVal::Type::String || name_v->str_val.empty()) {
+                return fail(ctx + ".name must be a non-empty string");
+            }
+            ca.name = name_v->str_val;
+
+            if (const JsonVal* mv = item.find("mode")) {
+                if (mv->type != JsonVal::Type::String) return fail(ctx + ".mode must be a string");
+                auto pm = parse_channel_array_mode(mv->str_val);
+                if (!pm) return fail(ctx + ".mode must be 'free', 'soft', or 'hard'");
+                ca.mode = *pm;
+            }
+            if (const JsonVal* lv = item.find("layout")) {
+                if (lv->type != JsonVal::Type::String) return fail(ctx + ".layout must be a string");
+                auto pl = parse_channel_array_layout(lv->str_val);
+                if (!pl) return fail(ctx + ".layout must be 'row' or 'grid'");
+                ca.layout = *pl;
+            }
+            if (const JsonVal* cv = item.find("columns")) {
+                if (cv->type != JsonVal::Type::Number || !cv->is_int || cv->int_val < 0) {
+                    return fail(ctx + ".columns must be a non-negative integer");
+                }
+                ca.columns = static_cast<int>(cv->int_val);
+            }
+            if (const JsonVal* px = item.find("pitch_x_um")) {
+                if (px->type != JsonVal::Type::Number || !std::isfinite(px->num_val) ||
+                    px->num_val < 0.0) {
+                    return fail(ctx + ".pitch_x_um must be a finite number >= 0");
+                }
+                ca.pitch_x_um = px->num_val;
+            }
+            if (const JsonVal* py = item.find("pitch_y_um")) {
+                if (py->type != JsonVal::Type::Number || !std::isfinite(py->num_val) ||
+                    py->num_val < 0.0) {
+                    return fail(ctx + ".pitch_y_um must be a finite number >= 0");
+                }
+                ca.pitch_y_um = py->num_val;
+            }
+            if (const JsonVal* ov = item.find("origin_um")) {
+                Vec2 o;
+                if (!parse_vec2(*ov, ctx + ".origin_um", o)) return fail(err);
+                ca.origin_um = o;
+            }
+            if (const JsonVal* sw = item.find("soft_weight")) {
+                if (sw->type != JsonVal::Type::Number || !std::isfinite(sw->num_val) ||
+                    sw->num_val < 0.0) {
+                    return fail(ctx + ".soft_weight must be a finite number >= 0");
+                }
+                ca.soft_weight = sw->num_val;
+            }
+            if (const JsonVal* ad = item.find("auto_discover")) {
+                if (ad->type != JsonVal::Type::Bool) {
+                    return fail(ctx + ".auto_discover must be a boolean");
+                }
+                ca.auto_discover = ad->bool_val;
+            }
+            if (const JsonVal* ar = item.find("anchor_ref")) {
+                if (ar->type != JsonVal::Type::String) {
+                    return fail(ctx + ".anchor_ref must be a string");
+                }
+                ca.anchor_ref = ar->str_val;
+            }
+            if (const JsonVal* mc = item.find("min_channels")) {
+                if (mc->type != JsonVal::Type::Number || !mc->is_int || mc->int_val < 2) {
+                    return fail(ctx + ".min_channels must be an integer >= 2");
+                }
+                ca.min_channels = static_cast<int>(mc->int_val);
+            }
+            if (const JsonVal* rv = item.find("roles")) {
+                if (rv->type != JsonVal::Type::Array) return fail(ctx + ".roles must be an array");
+                for (std::size_t ri = 0; ri < rv->arr_val.size(); ++ri) {
+                    const JsonVal& robj = rv->arr_val[ri];
+                    const std::string rctx = ctx + ".roles[" + std::to_string(ri) + "]";
+                    if (robj.type != JsonVal::Type::Object) return fail(rctx + " must be an object");
+                    if (!check_allowed_keys(robj, {"role", "offset_um", "rotation_deg", "side"},
+                                            rctx, err)) {
+                        return fail(err);
+                    }
+                    ChannelArrayMemberRole role;
+                    const JsonVal* rn = robj.find("role");
+                    if (!rn || rn->type != JsonVal::Type::String || rn->str_val.empty()) {
+                        return fail(rctx + ".role must be a non-empty string");
+                    }
+                    role.role = rn->str_val;
+                    if (const JsonVal* off = robj.find("offset_um")) {
+                        if (!parse_vec2(*off, rctx + ".offset_um", role.offset_um)) return fail(err);
+                    }
+                    if (const JsonVal* rot = robj.find("rotation_deg")) {
+                        if (rot->type != JsonVal::Type::Number || !std::isfinite(rot->num_val)) {
+                            return fail(rctx + ".rotation_deg must be a finite number");
+                        }
+                        role.rotation_deg = rot->num_val;
+                    }
+                    if (const JsonVal* sd = robj.find("side")) {
+                        if (sd->type != JsonVal::Type::String) {
+                            return fail(rctx + ".side must be a string");
+                        }
+                        auto ps = parse_channel_array_side(sd->str_val);
+                        if (!ps) return fail(rctx + ".side must be 'any', 'front', or 'back'");
+                        role.side = *ps;
+                    }
+                    ca.roles.push_back(std::move(role));
+                }
+            }
+            if (const JsonVal* sv_arr = item.find("slices")) {
+                if (sv_arr->type != JsonVal::Type::Array) {
+                    return fail(ctx + ".slices must be an array");
+                }
+                for (std::size_t si = 0; si < sv_arr->arr_val.size(); ++si) {
+                    const JsonVal& sobj = sv_arr->arr_val[si];
+                    const std::string sctx = ctx + ".slices[" + std::to_string(si) + "]";
+                    if (sobj.type != JsonVal::Type::Object) return fail(sctx + " must be an object");
+                    if (!check_allowed_keys(sobj, {"channel", "refs", "anchor_ref", "anchor_pin"},
+                                            sctx, err)) {
+                        return fail(err);
+                    }
+                    ChannelArraySlice sl;
+                    sl.channel_index = static_cast<int>(si);
+                    if (const JsonVal* ch = sobj.find("channel")) {
+                        if (ch->type != JsonVal::Type::Number || !ch->is_int || ch->int_val < 0) {
+                            return fail(sctx + ".channel must be a non-negative integer");
+                        }
+                        sl.channel_index = static_cast<int>(ch->int_val);
+                    }
+                    const JsonVal* refs_v = sobj.find("refs");
+                    if (!refs_v || !parse_string_list(*refs_v, sctx + ".refs", sl.refs, err)) {
+                        return fail(refs_v ? err : (sctx + " requires 'refs' array"));
+                    }
+                    if (const JsonVal* ar = sobj.find("anchor_ref")) {
+                        if (ar->type != JsonVal::Type::String) {
+                            return fail(sctx + ".anchor_ref must be a string");
+                        }
+                        sl.anchor_ref = ar->str_val;
+                    }
+                    if (const JsonVal* ap = sobj.find("anchor_pin")) {
+                        if (ap->type != JsonVal::Type::String) {
+                            return fail(sctx + ".anchor_pin must be a string");
+                        }
+                        sl.anchor_pin = ap->str_val;
+                    }
+                    ca.slices.push_back(std::move(sl));
+                }
+            }
+            spec.channel_arrays.push_back(std::move(ca));
+        }
+    }
+
     if (!validate_floorplan(spec, &err)) return fail(err);
     out = std::move(spec);
     return true;
@@ -1845,6 +2059,9 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
             return fail("adjacency between '" + adj.block_a + "' and '" + adj.block_b +
                         "' requires max_distance_um >= 0");
         }
+    }
+    if (!spec.channel_arrays.empty() && !validate_channel_arrays(spec.channel_arrays, error)) {
+        return false;
     }
     return true;
 }
@@ -2068,6 +2285,15 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
                          "hard fences of '" + ba.name + "' and '" + bb.name +
                              "' cannot satisfy hard keep_away distance");
             }
+        }
+    }
+
+    // 5. Channel-array resolution feasibility (plan item 195).
+    if (!spec.channel_arrays.empty()) {
+        std::vector<ResolvedChannelArray> resolved;
+        std::string ca_err;
+        if (!resolve_channel_arrays(board, spec, options, resolved, &ca_err)) {
+            add_diag("invalid_channel_array", "", ca_err);
         }
     }
 
@@ -2530,6 +2756,19 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     }
     if (movable_count == 0) return true;
 
+    std::vector<ResolvedChannelArray> resolved_arrays;
+    std::map<std::string, int> ref_to_canon;
+    if (!floorplan.channel_arrays.empty()) {
+        if (!resolve_channel_arrays(board, floorplan, options, resolved_arrays, error)) {
+            return false;
+        }
+        for (int ci = 0; ci < n; ++ci) {
+            ref_to_canon[board.parts[static_cast<std::size_t>(
+                cp.canon_to_orig[static_cast<std::size_t>(ci)])]
+                             .ref] = ci;
+        }
+    }
+
     // Reference-free deterministic initialization: never reads movable parts' input (x, y, angle).
     SplitMix64 rng(options.seed ^ 0xA5A5F0F012345678ULL);
     for (int ci = 0; ci < n; ++ci) {
@@ -2606,6 +2845,26 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         const Box bounds = feasible_search_bounds(board, floorplan, cp, ci);
         part.pos_um.x = std::clamp(init_pos.x, bounds.x0, bounds.x1);
         part.pos_um.y = std::clamp(init_pos.y, bounds.y0, bounds.y1);
+    }
+
+    // Seed explicit-origin Soft/Hard channel arrays at their nominal slots so connected
+    // anchors/expanders co-locate cleanly during Stage 1.
+    for (const auto& arr : resolved_arrays) {
+        if (arr.mode == ChannelArrayMode::Free) continue;
+        if (!arr.requested_origin_um) continue;
+        for (const auto& slot : arr.slots) {
+            const auto it = ref_to_canon.find(slot.ref);
+            if (it == ref_to_canon.end() || !cp.movable[static_cast<std::size_t>(it->second)]) {
+                continue;
+            }
+            PlacerPart& p = board.parts[static_cast<std::size_t>(
+                cp.canon_to_orig[static_cast<std::size_t>(it->second)])];
+            const Vec2 pos = *arr.requested_origin_um + slot.local_slot_offset_um;
+            const Box bounds = feasible_search_bounds(board, floorplan, cp, it->second);
+            p.pos_um = {std::clamp(pos.x, bounds.x0, bounds.x1),
+                        std::clamp(pos.y, bounds.y0, bounds.y1)};
+            p.angle_deg = slot.rotation_deg;
+        }
     }
 
     // Precompute sorted keepout/cutout boxes for deterministic force summation.
@@ -2840,6 +3099,62 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
         }
 
+        // 4b. Opt-in channel-array soft slot attraction and hard-macro relative cohesion.
+        for (const auto& arr : resolved_arrays) {
+            if (arr.mode == ChannelArrayMode::Free || arr.slots.empty()) continue;
+            if (arr.mode == ChannelArrayMode::Soft && arr.soft_weight > 0.0) {
+                const double kw = arr.soft_weight / (0.10 * cp.board_span);
+                for (const auto& slot : arr.slots) {
+                    const auto it = ref_to_canon.find(slot.ref);
+                    if (it == ref_to_canon.end() ||
+                        !cp.movable[static_cast<std::size_t>(it->second)]) {
+                        continue;
+                    }
+                    const int ci = it->second;
+                    const auto& p = board.parts[static_cast<std::size_t>(
+                        cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+                    const Vec2 target = arr.resolved_origin_um + slot.local_slot_offset_um;
+                    grad[static_cast<std::size_t>(ci)].x += (p.pos_um.x - target.x) * kw;
+                    grad[static_cast<std::size_t>(ci)].y += (p.pos_um.y - target.y) * kw;
+                }
+            } else if (arr.mode == ChannelArrayMode::Hard) {
+                Vec2 anchor_origin{0.0, 0.0};
+                if (arr.requested_origin_um) {
+                    anchor_origin = *arr.requested_origin_um;
+                } else {
+                    double sx = 0.0, sy = 0.0;
+                    int cnt = 0;
+                    for (const auto& slot : arr.slots) {
+                        const auto it = ref_to_canon.find(slot.ref);
+                        if (it == ref_to_canon.end()) continue;
+                        const auto& p = board.parts[static_cast<std::size_t>(
+                            cp.canon_to_orig[static_cast<std::size_t>(it->second)])];
+                        sx += p.pos_um.x - slot.local_slot_offset_um.x;
+                        sy += p.pos_um.y - slot.local_slot_offset_um.y;
+                        ++cnt;
+                    }
+                    if (cnt > 0) {
+                        anchor_origin = {sx / static_cast<double>(cnt),
+                                         sy / static_cast<double>(cnt)};
+                    }
+                }
+                const double kw = 2.5 / (0.10 * cp.board_span);
+                for (const auto& slot : arr.slots) {
+                    const auto it = ref_to_canon.find(slot.ref);
+                    if (it == ref_to_canon.end() ||
+                        !cp.movable[static_cast<std::size_t>(it->second)]) {
+                        continue;
+                    }
+                    const int ci = it->second;
+                    const auto& p = board.parts[static_cast<std::size_t>(
+                        cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+                    const Vec2 target = anchor_origin + slot.local_slot_offset_um;
+                    grad[static_cast<std::size_t>(ci)].x += (p.pos_um.x - target.x) * kw;
+                    grad[static_cast<std::size_t>(ci)].y += (p.pos_um.y - target.y) * kw;
+                }
+            }
+        }
+
         // 5. Smooth pairwise courtyard-density spreading (ramping up across iterations).
         const double density_scale = options.density_weight * (0.25 + 2.75 * progress * progress);
         const double pad_inflate = 0.5 * options.courtyard_margin_um + 150.0 * (1.0 - progress);
@@ -3015,13 +3330,17 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
 
 // --- Stage 2: Hard-constraint legalizer ---
 
-bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
-                        const PlacerOptions& options, const PlacerBoard& staged_reference,
-                        std::vector<std::string>* unplaced_parts, int* blockers_relocated,
-                        std::string* error, PlacementPairCounts* counts) {
+namespace {
+
+bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
+                             const PlacerOptions& options, const PlacerBoard& staged_reference,
+                             std::vector<std::string>* unplaced_parts, int* blockers_relocated,
+                             std::string* error, PlacementPairCounts* counts,
+                             std::vector<ResolvedChannelArray>* out_resolved_arrays) {
     if (counts) counts->legalizer = 0;
     if (unplaced_parts) unplaced_parts->clear();
     if (blockers_relocated) *blockers_relocated = 0;
+    if (out_resolved_arrays) out_resolved_arrays->clear();
     if (!validate_placer_board(board, options, error)) return false;
     if (options.mode == PlacerMode::Off) return true;
 
@@ -3042,7 +3361,32 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         index.update(id, collision_bounds(board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])]));
         active_mask[i] = std::uint8_t{1};
     };
+
+    std::vector<ResolvedChannelArray> resolved_arrays;
+    std::vector<std::uint8_t> hard_array_member(static_cast<std::size_t>(n), std::uint8_t{0});
+    std::map<std::string, int> ref_to_canon;
+    if (!floorplan.channel_arrays.empty()) {
+        if (!resolve_channel_arrays(board, floorplan, options, resolved_arrays, error)) {
+            return false;
+        }
+        for (int ci = 0; ci < n; ++ci) {
+            ref_to_canon[board.parts[static_cast<std::size_t>(
+                cp.canon_to_orig[static_cast<std::size_t>(ci)])]
+                             .ref] = ci;
+        }
+        for (const auto& arr : resolved_arrays) {
+            if (arr.mode != ChannelArrayMode::Hard) continue;
+            for (const auto& slot : arr.slots) {
+                const auto it = ref_to_canon.find(slot.ref);
+                if (it != ref_to_canon.end()) {
+                    hard_array_member[static_cast<std::size_t>(it->second)] = std::uint8_t{1};
+                }
+            }
+        }
+    }
+
     std::vector<int> movable_order;
+    std::vector<std::string> active_refs;
     for (int ci = 0; ci < n; ++ci) {
         const auto& part =
             board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
@@ -3050,11 +3394,49 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         target_ang[static_cast<std::size_t>(ci)] = part.angle_deg;
         target_side[static_cast<std::size_t>(ci)] = part.side;
         if (cp.movable[static_cast<std::size_t>(ci)]) {
-            movable_order.push_back(ci);
+            if (!hard_array_member[static_cast<std::size_t>(ci)]) {
+                movable_order.push_back(ci);
+            }
         } else {
             activate(ci);
+            active_refs.push_back(part.ref);
         }
     }
+
+    std::vector<std::string> unplaced;
+
+    // Legalize Hard channel arrays first as pitch- and rotation-locked macros so all
+    // remaining movable parts legalize cleanly around them.
+    for (auto& arr : resolved_arrays) {
+        if (arr.mode != ChannelArrayMode::Hard) continue;
+        std::string ca_err;
+        if (legalize_hard_channel_array(board, floorplan, options, arr, active_refs, &ca_err)) {
+            for (const auto& slot : arr.slots) {
+                const auto it = ref_to_canon.find(slot.ref);
+                if (it != ref_to_canon.end()) {
+                    activate(it->second);
+                    active_refs.push_back(slot.ref);
+                }
+            }
+        } else {
+            if (error && error->empty()) *error = ca_err;
+            for (const auto& slot : arr.slots) {
+                const auto it = ref_to_canon.find(slot.ref);
+                if (it != ref_to_canon.end()) {
+                    auto& part = board.parts[static_cast<std::size_t>(
+                        cp.canon_to_orig[static_cast<std::size_t>(it->second)])];
+                    const auto sit = staged_map.find(part.ref);
+                    if (sit != staged_map.end()) {
+                        part.pos_um = sit->second.pos_um;
+                        part.angle_deg = sit->second.angle_deg;
+                        part.side = sit->second.side;
+                    }
+                    unplaced.push_back(part.ref);
+                }
+            }
+        }
+    }
+    if (out_resolved_arrays) *out_resolved_arrays = resolved_arrays;
 
     // Priority order: hard-fenced parts first, then largest courtyard area first, then refdes.
     auto is_hard_fenced = [&](int ci) {
@@ -3082,7 +3464,6 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     });
 
     int reloc_used = 0;
-    std::vector<std::string> unplaced;
 
     for (int ci : movable_order) {
         LegalPoseCandidate best =
@@ -3193,6 +3574,16 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     if (unplaced_parts) *unplaced_parts = unplaced;
     if (blockers_relocated) *blockers_relocated = reloc_used;
     return unplaced.empty();
+}
+
+}  // namespace
+
+bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
+                        const PlacerOptions& options, const PlacerBoard& staged_reference,
+                        std::vector<std::string>* unplaced_parts, int* blockers_relocated,
+                        std::string* error, PlacementPairCounts* counts) {
+    return legalize_placement_impl(board, floorplan, options, staged_reference, unplaced_parts,
+                                   blockers_relocated, error, counts, nullptr);
 }
 
 // --- Stage 3: Deterministic post-legalization local refiner ---
@@ -3333,9 +3724,10 @@ PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floo
     return stats;
 }
 
-PlacerRefineStats refine_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
-                                        const PlacerOptions& options,
-                                        const PlacerBoard* reference_board) {
+PlacerRefineStats refine_placement_impl(
+    PlacerBoard& board, const FloorplanSpec& floorplan, const PlacerOptions& options,
+    const PlacerBoard* reference_board,
+    const std::vector<ResolvedChannelArray>* resolved_arrays = nullptr) {
     PlacerRefineStats stats;
     if (options.bus_swap_pairs) {
         if (!validate_placer_board(board, options) || !validate_floorplan(floorplan)) return stats;
@@ -3348,14 +3740,34 @@ PlacerRefineStats refine_placement_impl(PlacerBoard& board, const FloorplanSpec&
     const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
     const int n = static_cast<int>(board.parts.size());
     std::vector<std::uint8_t> all_active(static_cast<std::size_t>(n), std::uint8_t{1});
+
+    std::vector<ResolvedChannelArray> local_resolved;
+    const std::vector<ResolvedChannelArray>* active_arrays = resolved_arrays;
+    if (!active_arrays && !floorplan.channel_arrays.empty()) {
+        if (resolve_channel_arrays(board, floorplan, options, local_resolved)) {
+            active_arrays = &local_resolved;
+        }
+    }
+    std::set<std::string> hard_locked_refs;
+    if (active_arrays) {
+        for (const auto& arr : *active_arrays) {
+            if (arr.mode != ChannelArrayMode::Hard) continue;
+            for (const auto& slot : arr.slots) hard_locked_refs.insert(slot.ref);
+        }
+    }
+
     std::vector<int> movables;
     for (int ci = 0; ci < n; ++ci) {
-        if (cp.movable[static_cast<std::size_t>(ci)]) movables.push_back(ci);
+        if (!cp.movable[static_cast<std::size_t>(ci)]) continue;
+        const auto& part =
+            board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+        if (hard_locked_refs.count(part.ref) > 0) continue;
+        movables.push_back(ci);
     }
     if (movables.empty()) return stats;
 
     const double grid = (options.placement_grid_um > kCoordEps) ? options.placement_grid_um : 250.0;
-    double cur_obj = evaluate_full_objective(board, floorplan, cp);
+    double cur_obj = evaluate_full_objective(board, floorplan, cp, active_arrays);
 
     for (int pass = 0; pass < options.max_swap_passes; ++pass) {
         ++stats.passes;
@@ -3383,7 +3795,8 @@ PlacerRefineStats refine_placement_impl(PlacerBoard& board, const FloorplanSpec&
                     if (!is_part_pose_legal(board, floorplan, options, cp, ci, all_active)) {
                         continue;
                     }
-                    const double cand_obj = evaluate_full_objective(board, floorplan, cp);
+                    const double cand_obj =
+                        evaluate_full_objective(board, floorplan, cp, active_arrays);
                     if (cand_obj + 1e-4 < best_obj) {
                         best_obj = cand_obj;
                         best_ang = static_cast<double>(ang);
@@ -3460,7 +3873,8 @@ PlacerRefineStats refine_placement_impl(PlacerBoard& board, const FloorplanSpec&
                     if (!is_part_pose_legal(board, floorplan, options, cp, ci, all_active)) {
                         continue;
                     }
-                    const double cand_obj = evaluate_full_objective(board, floorplan, cp);
+                    const double cand_obj =
+                        evaluate_full_objective(board, floorplan, cp, active_arrays);
                     if (cand_obj + 1e-4 < best_obj) {
                         best_obj = cand_obj;
                         best_pos = p;
@@ -3525,7 +3939,8 @@ PlacerRefineStats refine_placement_impl(PlacerBoard& board, const FloorplanSpec&
                         if (!is_part_pose_legal(board, floorplan, options, cp, cj, all_active)) {
                             continue;
                         }
-                        const double cand_obj = evaluate_full_objective(board, floorplan, cp);
+                        const double cand_obj =
+                        evaluate_full_objective(board, floorplan, cp, active_arrays);
                         if (cand_obj + 1e-4 < best_obj) {
                             best_obj = cand_obj;
                             best_aa = static_cast<double>(ra);
@@ -3723,15 +4138,19 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     // Stage 2: Hard-constraint legalization (with staged input reference for unplaceable fallback).
     std::vector<std::string> unplaced;
     int reloc_cnt = 0;
-    const bool all_legalized =
-        legalize_placement(res.board, floorplan, options, board, &unplaced, &reloc_cnt, &err);
+    std::vector<ResolvedChannelArray> resolved_arrays;
+    const bool all_legalized = legalize_placement_impl(
+        res.board, floorplan, options, board, &unplaced, &reloc_cnt, &err, nullptr,
+        floorplan.channel_arrays.empty() ? nullptr : &resolved_arrays);
     res.report.unplaced_parts = unplaced;
     res.report.blockers_relocated = reloc_cnt;
     res.report.placed_parts = movable_cnt - static_cast<int>(unplaced.size());
 
     // Stage 3: Post-legalization refinement (only when all parts legalized cleanly).
     if (all_legalized) {
-        PlacerRefineStats rstats = refine_placement_impl(res.board, floorplan, options, &board);
+        PlacerRefineStats rstats = refine_placement_impl(
+            res.board, floorplan, options, &board,
+            resolved_arrays.empty() ? nullptr : &resolved_arrays);
         res.report.refine_passes = rstats.passes;
         res.report.rotations_improved = rstats.rotations_improved;
         res.report.nudges_improved = rstats.nudges_improved;
@@ -3744,7 +4163,11 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
 
     // Compute final metrics, displacement, legality, and block diagnostics.
     res.report.final_weighted_hpwl_um = compute_weighted_hpwl_canon(res.board, cp);
-    res.report.final_objective = evaluate_full_objective(res.board, floorplan, cp);
+    res.report.final_objective = evaluate_full_objective(
+        res.board, floorplan, cp, resolved_arrays.empty() ? nullptr : &resolved_arrays);
+    if (!resolved_arrays.empty()) {
+        res.report.channel_arrays = evaluate_channel_array_reports(res.board, resolved_arrays);
+    }
     if (res.report.initial_weighted_hpwl_um > kCoordEps) {
         res.report.hpwl_reduction_pct =
             100.0 * (res.report.initial_weighted_hpwl_um - res.report.final_weighted_hpwl_um) /
@@ -4013,8 +4436,45 @@ std::string PlacerReport::to_json() const {
         write_json_double(os, c.route_score.wirelength_um);
         os << "}";
     }
-    os << "]\n";
-    os << "}\n";
+    os << "],\n";
+
+    os << "  \"channel_arrays\": [";
+    for (std::size_t i = 0; i < channel_arrays.size(); ++i) {
+        const auto& ca = channel_arrays[i];
+        if (i > 0) os << ", ";
+        os << "{\"name\": " << json_escape(ca.name)
+           << ", \"mode\": " << json_escape(channel_array_mode_name(ca.mode))
+           << ", \"layout\": " << json_escape(channel_array_layout_name(ca.layout))
+           << ", \"discovered\": " << (ca.discovered ? "true" : "false")
+           << ", \"channel_count\": " << ca.channel_count
+           << ", \"roles_per_channel\": " << ca.roles_per_channel
+           << ", \"columns\": " << ca.columns << ", \"rows\": " << ca.rows
+           << ", \"pitch_x_um\": ";
+        write_json_double(os, ca.pitch_x_um);
+        os << ", \"pitch_y_um\": ";
+        write_json_double(os, ca.pitch_y_um);
+        os << ", \"origin_um\": [";
+        write_json_double(os, ca.origin_um.x);
+        os << ", ";
+        write_json_double(os, ca.origin_um.y);
+        os << "], \"collinear_y_ok\": " << (ca.collinear_y_ok ? "true" : "false")
+           << ", \"uniform_rotation_ok\": " << (ca.uniform_rotation_ok ? "true" : "false")
+           << ", \"fixed_offset_ok\": " << (ca.fixed_offset_ok ? "true" : "false")
+           << ", \"pitch_exact_ok\": " << (ca.pitch_exact_ok ? "true" : "false")
+           << ", \"max_slot_error_um\": ";
+        write_json_double(os, ca.max_slot_error_um);
+        os << ", \"ordered_refs\": [";
+        for (std::size_t k = 0; k < ca.ordered_refs.size(); ++k) {
+            if (k > 0) os << ", ";
+            os << json_escape(ca.ordered_refs[k]);
+        }
+        os << "]}";
+    }
+    os << "]";
+    if (channel_array_comparison) {
+        os << ",\n  \"channel_array_comparison\": " << channel_array_comparison->to_json();
+    }
+    os << "\n}\n";
     return os.str();
 }
 

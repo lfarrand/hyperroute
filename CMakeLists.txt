@@ -44,6 +44,7 @@ add_library(kr_core STATIC
   src/part_data.cpp
   src/thermal_dc.cpp
   src/length_match.cpp
+  src/channel_arrays.cpp
   src/placer.cpp
   src/board_audit.cpp
   src/net_bounds.cpp

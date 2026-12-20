@@ -61,6 +61,7 @@ add_executable(kr_tests
   test_via_spans.cpp
   test_existing_normalize.cpp
   test_routing_plan.cpp
+  test_channel_arrays.cpp
   test_placer.cpp
   test_rnd_tree.cpp
   test_teardrops.cpp
@@ -203,4 +204,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 195: ordered repeated-channel placement macros and routed wirelength comparison.
+  add_test(NAME python_channel_arrays COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_channel_arrays.py)
+  set_tests_properties(python_channel_arrays PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()
