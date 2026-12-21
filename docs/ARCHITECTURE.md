@@ -56,6 +56,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `part_data` | Clean-room part datasheet attribute model, provenance tracking, deterministic canonical-JSON local cache, KiCad board part-query extraction and passive-value parser, pluggable provider orchestration (`OfflineOnlyProvider`, `CompositeCacheProvider`), and independent reference audit gate (`include/kr/part_data.hpp`, `src/part_data.cpp`, paired with the fetcher and auditor in `tools/part_data_fetch.py`). The local PDF source (item 157) disables online clients and stores each citation in the rating's `conditions` and the part's source list (schema 1). Item 176 qualifies automated local PDF extraction across part types in the [50-field datasheet audit](../bench/part-data/2026-12-20_datasheet-audit/README.md) and records the [29-board public census](../bench/part-data/2026-12-19/README.md) using `placement_part_thermal_specs` without routing. |
 | `thermal_airflow` | Laminar flat-plate forced-air surface convection, streamwise air warming, and asymmetric forced-air placement scoring (`include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`; plan item 154). Computes exact cell-averaged laminar forced-convection coefficients (`Nu_x = 0.332 Re_x^(1/2) Pr^(1/3)`), marches air temperature along lateral strips with exact cell NTU heat balance, and scores upstream-to-downstream air warming during placement. Zero air speed skips forced air completely. |
 | `thermal_dc` | Coupled steady-state DC IR-drop and multi-layer thermal copper solver plus exact max-flow / min-cut copper cross-section bottleneck analyzer (`include/kr/thermal_dc.hpp`, `src/thermal_dc.cpp`; plan item 45, PR 1 of 2): primary-source cited copper/FR-4/convection constants (`ThermalDcMaterials`), regular-grid deterministic fixed-order Jacobi-PCG electrical and 3D multi-layer thermal solves with temperature-dependent resistivity coupling (`sigma(T)`), Dinic fixed-point min-cut bottleneck locator across tracks, pours, thermal spokes, pad exits and plated via barrels, and locale-independent JSON reporting with mandatory non-validation disclosure. Item 96 adds an optional geometric multigrid V-cycle and a normal projection for isolated 45° tracks. PCG checks the true residual before success. The coupled solver checks the temperature limit and the final change after the last DC solve. |
+| `thermal_validation` | `include/kr/thermal_validation.hpp` and `src/thermal_validation.cpp` check the fixture sources, compare thermal results with reference values and supply the report for item 155. |
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. |
@@ -115,6 +116,22 @@ The disc error exceeds 5% even at 0.10 mm. Only these two cases determine the ne
 
 The separate trace comparison with FieldCraft 0.9.1 gives a maximum difference of 0.91715 K (1.4444%).
 All temperatures are simulations. Item 155 covers hardware validation. Do not use these results to certify a part for its rated limit.
+
+## Thermal validation in still air (item 155)
+
+The loader reads `tests/fixtures/thermal_validation/PROVENANCE.json` and the board files.
+Each case specifies its source, assumptions and fitted parameters.
+The solver uses the package nodes from item 152 and natural convection and radiation from item 153.
+The tests check convergence, the surface residual and the energy balance.
+
+Only four boards with published measurements contribute to the validation score.
+The score excludes the SEMI G42-88 calibration board and runs that fail or oscillate.
+Six JEDEC boards have a separate comparison with the data sheets.
+
+The thermal and placement reports include `assumptions.validation_comparison`.
+This field gives the recorded differences for the reference boards.
+The [regression test](../tests/test_thermal_validation.cpp) compares each signed error with the [recorded value](../bench/sweeps/2026-12-20_item155-thermal-validation/results.json).
+A change of more than 0.25 K at any probe fails the test.
 
 ## Package heat flow
 
@@ -1441,7 +1458,14 @@ final session copper. They do not change the route or the score. The saved-board
 `tools/compare_routes.py` gives the copper graph to `tools/route_quality.py`.
 See [route quality](BENCHMARKS.md#route-quality) for the definitions and limits.
 
-**Post-route tidy passes** (`--route-tidy`, off by default). `include/kr/route_tidy.hpp` and `src/route_tidy.cpp` run three transactional passes (`jog_removal`, `via_pair_removal`, `straight_pad_entry`) in fixed order behind `ImprovementGate`. A protected-intent guard refuses changes to tuned nets and meanders, coupled differential-pair segments, locked or pre-existing kept copper, and teardrop junctions. Each candidate is quantized to Specctra SES resolution and checked with `verify_routes()` and physical pad-component connectivity before commit.
+**Post-route pad entry** (`--route-tidy`, off by default).
+`include/kr/route_tidy.hpp` and `src/route_tidy.cpp` select only `straight_pad_entry` for the CLI.
+The [29-board check](../bench/sweeps/2026-12-21_item139-29boards/README.md) excluded jog removal and via-pair removal.
+The report identifies both passes with `enabled: false`. Unit tests select each pass separately.
+The guard protects declared tuned nets and meanders, coupled pairs, locked or kept copper, and teardrop junctions.
+The native board data must reach the guard for it to read native annotations.
+For each edit, the router checks exact clearance, pad connections, and plane contacts at session resolution.
+`ImprovementGate` restores the previous route if the pass fails a check or does not improve the score.
 
 **Escape lanes** (`--escape-lanes`, off by default). The planner checks the proposed
 lanes against the board and each other. On BGA arrays with a pitch of 500 µm or

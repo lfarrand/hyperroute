@@ -2,10 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 // Plan item 139: Transactional post-route tidy passes with a protected-intent guard.
-// Runs three deterministic local cleanup passes behind ImprovementGate:
-//   1. jog_removal       - collapse staircase/S-jog detours into cleaner octilinear runs
-//   2. via_pair_removal  - remove out-and-back via pairs when the span is legal on the original layer
-//   3. straight_pad_entry - align final pad approaches to the pad principal axis and center
+// The CLI runs straight_pad_entry. The two removal passes did not meet the 29-board threshold.
+// The tests select each pass separately to check its guard and rollback behavior.
 // Every candidate is guarded against protected copper (tuned lengths/meanders, coupled diff pairs,
 // locked/kept copper, teardrop junctions), quantized to Specctra SES resolution, and verified with
 // exact continuous clearance (verify_routes) and physical pad-component connectivity before commit.
@@ -69,8 +67,8 @@ enum class TidyPassId {
 const char* tidy_pass_label(TidyPassId id);
 
 struct RouteTidyOptions {
-    bool run_jog_removal = true;
-    bool run_via_pair_removal = true;
+    bool run_jog_removal = false;
+    bool run_via_pair_removal = false;
     bool run_straight_pad_entry = true;
     bool quantize_ses = true;
     bool verify_each_edit = true;
@@ -150,8 +148,7 @@ bool route_tidy_connectivity_preserved(const Board& board,
 // Measure Item 138 quality metrics together with pad-entry alignment counts.
 TidyMetricSnapshot measure_tidy_metrics(const Board& board, const RouteResult& result);
 
-// Execute the three transactional post-route tidy passes in fixed deterministic order
-// (jog_removal -> via_pair_removal -> straight_pad_entry) behind ImprovementGate.
+// Run the selected passes in fixed order. The report also identifies disabled passes.
 RouteTidyReport run_route_tidy(const Board& board,
                                RouteResult& result,
                                const RouterOptions& router_opt,

@@ -338,7 +338,7 @@ Options:
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
-  --route-tidy           run opt-in transactional post-route tidy passes behind ImprovementGate
+  --route-tidy           straighten pad entries after routing and check clearance and connectivity
                          with a protected-intent guard (default off)
   --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
                          (2.5x via cost, falling back to 1.6x on non-improvement; default off)

@@ -131,7 +131,7 @@ TEST_CASE("route_tidy jog_removal collapses S-jog and improves Item 138 metrics"
     REQUIRE(krtest::copper_connected(b, r, 0));
 
     kr::RouteTidyOptions topt;
-    topt.run_via_pair_removal = false;
+    topt.run_jog_removal = true;
     topt.run_straight_pad_entry = false;
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
 
@@ -166,7 +166,7 @@ TEST_CASE("route_tidy jog_removal collapses forward/backward line-slide and pad-
     REQUIRE(kr::verify_routes(b, r, ropt).empty());
 
     kr::RouteTidyOptions topt;
-    topt.run_via_pair_removal = false;
+    topt.run_jog_removal = true;
     topt.run_straight_pad_entry = false;
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
 
@@ -216,13 +216,17 @@ TEST_CASE("route_tidy jog_removal protects tuned, coupled diff-pair, locked, kep
     REQUIRE(kr::verify_routes(b, r, ropt).empty());
 
     kr::RouteTidyOptions topt;
-    topt.run_via_pair_removal = false;
+    topt.run_jog_removal = true;
     topt.run_straight_pad_entry = false;
     topt.intent.tuned_net_names.insert("CLK_TUNED");
     topt.intent.locked_nets.insert(n_locked);
     topt.intent.teardrop_junctions.push_back({n_td, 0, {6000.0, 13000.0}, 50.0, true, false});
 
+    std::ostringstream before, after;
+    kr::write_ses(before, b, r, "guard", "guard.dsn");
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
+    kr::write_ses(after, b, r, "guard", "guard.dsn");
+    REQUIRE(before.str() == after.str());
 
     REQUIRE(rep.total_edits_committed == 0);
     REQUIRE(rep.total_guard.refused_tuned >= 1);
@@ -266,9 +270,13 @@ TEST_CASE("route_tidy jog_removal rolls back clearance-violating shortcut cleanl
     REQUIRE(kr::verify_routes(b, r, ropt).empty());
 
     kr::RouteTidyOptions topt;
-    topt.run_via_pair_removal = false;
+    topt.run_jog_removal = true;
     topt.run_straight_pad_entry = false;
+    std::ostringstream before, after;
+    kr::write_ses(before, b, r, "guard", "guard.dsn");
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
+    kr::write_ses(after, b, r, "guard", "guard.dsn");
+    REQUIRE(before.str() == after.str());
 
     REQUIRE(rep.total_edits_committed == 0);
     REQUIRE(rep.passes[0].edits_rolled_back_clearance >= 1);
@@ -298,7 +306,7 @@ TEST_CASE("route_tidy via_pair_removal eliminates legal out-and-back layer hop",
     REQUIRE(krtest::copper_connected(b, r, 0));
 
     kr::RouteTidyOptions topt;
-    topt.run_jog_removal = false;
+    topt.run_via_pair_removal = true;
     topt.run_straight_pad_entry = false;
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
 
@@ -347,14 +355,18 @@ TEST_CASE("route_tidy via_pair_removal protects tuned, diff-pair, locked, and te
     REQUIRE(kr::verify_routes(b, r, ropt).empty());
 
     kr::RouteTidyOptions topt;
-    topt.run_jog_removal = false;
+    topt.run_via_pair_removal = true;
     topt.run_straight_pad_entry = false;
     topt.intent.tuned_nets.insert(n_tuned);
     topt.intent.diff_pair_nets.insert(n_dp);
     topt.intent.teardrop_junctions.push_back({n_td, -1, {4000.0, 11000.0}, 350.0, true, false});
     topt.intent.locked_junctions.push_back({n_locked, -1, {8000.0, 15000.0}, 350.0, false, true});
 
+    std::ostringstream before, after;
+    kr::write_ses(before, b, r, "guard", "guard.dsn");
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
+    kr::write_ses(after, b, r, "guard", "guard.dsn");
+    REQUIRE(before.str() == after.str());
 
     REQUIRE(rep.total_edits_committed == 0);
     REQUIRE(rep.after.vias == 8);
@@ -402,9 +414,13 @@ TEST_CASE("route_tidy via_pair_removal rolls back blocked F.Cu hop and B.Cu plan
     REQUIRE(krtest::copper_connected(b, r, 2));
 
     kr::RouteTidyOptions topt;
-    topt.run_jog_removal = false;
+    topt.run_via_pair_removal = true;
     topt.run_straight_pad_entry = false;
+    std::ostringstream before, after;
+    kr::write_ses(before, b, r, "guard", "guard.dsn");
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
+    kr::write_ses(after, b, r, "guard", "guard.dsn");
+    REQUIRE(before.str() == after.str());
 
     REQUIRE(rep.total_edits_committed == 0);
     REQUIRE(rep.after.vias == 4);
@@ -443,8 +459,6 @@ TEST_CASE("route_tidy straight_pad_entry aligns elongated SMD, oval, and acute p
     REQUIRE(krtest::copper_connected(b, r, 1));
 
     kr::RouteTidyOptions topt;
-    topt.run_jog_removal = false;
-    topt.run_via_pair_removal = false;
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
 
     REQUIRE(rep.before.pad_entry.non_straight_entries >= 2);
@@ -489,14 +503,16 @@ TEST_CASE("route_tidy straight_pad_entry protects tuned, diff-pair, locked, and 
     REQUIRE(kr::verify_routes(b, r, ropt).empty());
 
     kr::RouteTidyOptions topt;
-    topt.run_jog_removal = false;
-    topt.run_via_pair_removal = false;
     topt.intent.tuned_nets.insert(n_tuned);
     topt.intent.diff_pair_nets.insert(n_dp);
     topt.intent.teardrop_junctions.push_back({n_td, 0, {7600.0, 11300.0}, 500.0, true, false});
     topt.intent.locked_nets.insert(n_locked);
 
+    std::ostringstream before, after;
+    kr::write_ses(before, b, r, "guard", "guard.dsn");
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
+    kr::write_ses(after, b, r, "guard", "guard.dsn");
+    REQUIRE(before.str() == after.str());
 
     REQUIRE(rep.total_edits_committed == 0);
     REQUIRE(rep.total_guard.refused_tuned >= 1);
@@ -532,9 +548,11 @@ TEST_CASE("route_tidy straight_pad_entry rolls back blocked axial approach clean
     REQUIRE(kr::verify_routes(b, r, ropt).empty());
 
     kr::RouteTidyOptions topt;
-    topt.run_jog_removal = false;
-    topt.run_via_pair_removal = false;
+    std::ostringstream before, after;
+    kr::write_ses(before, b, r, "guard", "guard.dsn");
     const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, topt);
+    kr::write_ses(after, b, r, "guard", "guard.dsn");
+    REQUIRE(before.str() == after.str());
 
     REQUIRE(rep.total_edits_committed == 0);
     REQUIRE(rep.passes[2].edits_rolled_back_clearance >= 1);
@@ -653,9 +671,9 @@ TEST_CASE("route_board --route-tidy is deterministic (1t == 4t) and emits JSON r
     REQUIRE(ses1.str() == ses4.str());
     REQUIRE(r1.route_tidy_report_json == r4.route_tidy_report_json);
     REQUIRE_FALSE(r1.route_tidy_report_json.empty());
-    REQUIRE(r1.route_tidy_report_json.find("\"jog_removal\"") != std::string::npos);
-    REQUIRE(r1.route_tidy_report_json.find("\"via_pair_removal\"") != std::string::npos);
-    REQUIRE(r1.route_tidy_report_json.find("\"straight_pad_entry\"") != std::string::npos);
+    REQUIRE(r1.route_tidy_report_json.find(R"("name": "jog_removal", "enabled": false)") != std::string::npos);
+    REQUIRE(r1.route_tidy_report_json.find(R"("name": "via_pair_removal", "enabled": false)") != std::string::npos);
+    REQUIRE(r1.route_tidy_report_json.find(R"("name": "straight_pad_entry", "enabled": true)") != std::string::npos);
     REQUIRE(r_off.route_tidy_report_json.empty());
     REQUIRE(kr::verify_routes(b, r1, opt1).empty());
     for (int i = 0; i < 4; ++i) REQUIRE(krtest::copper_connected(b, r1, i));
@@ -727,7 +745,7 @@ TEST_CASE("route_tidy covers fixed copper protection, policy nets, and static ob
     ropt.keep_away_rules.push_back(ka);
 
     kr::RouteTidyOptions topt;
-    topt.run_via_pair_removal = false;
+    topt.run_jog_removal = true;
     topt.run_straight_pad_entry = false;
     topt.intent.tuned_segments.push_back({n3, 0, {18000.0, 18000.0}, {19000.0, 18000.0}, 10.0});
     topt.intent.locked_segments.push_back({n3, 0, {18000.0, 17000.0}, {19000.0, 17000.0}, 10.0});
@@ -804,12 +822,14 @@ TEST_CASE("route_tidy exercises line-slide, 3-point acute shortcut, via-pair dog
     REQUIRE(kr::verify_routes(b, r, ropt).empty());
 
     kr::RouteTidyOptions vp_only;
-    vp_only.run_jog_removal = false;
+    vp_only.run_via_pair_removal = true;
     vp_only.run_straight_pad_entry = false;
     const kr::RouteTidyReport rep_vp = kr::run_route_tidy(b, r, ropt, vp_only);
     REQUIRE(rep_vp.after.vias == 0);
 
-    const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt);
+    kr::RouteTidyOptions jogs_and_pads;
+    jogs_and_pads.run_jog_removal = true;
+    const kr::RouteTidyReport rep = kr::run_route_tidy(b, r, ropt, jogs_and_pads);
     REQUIRE(rep.after.vias == 0);
     REQUIRE(rep.after.pad_entry.non_straight_entries < rep.before.pad_entry.non_straight_entries);
     REQUIRE(kr::verify_routes(b, r, ropt).empty());
