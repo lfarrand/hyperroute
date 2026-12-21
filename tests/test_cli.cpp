@@ -70,6 +70,10 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({}).code == kExitUsage);
     CHECK(cli({"--input"}).code == kExitUsage);
     CHECK(cli({"--bogus"}).code == kExitUsage);
+    const auto unknown = cli({"--via-cost", "8", "--obstacle-zones", "--post-smooth-recovery",
+                              "--gnd-conegotiate", "--fab-tier", "hdi", "--bogus"});
+    CHECK(unknown.code == kExitUsage);
+    CHECK_THAT(unknown.err, StartsWith("error: unknown option '--bogus'"));
     CHECK(cli({"--grid-um", "abc"}).code == kExitUsage);
     CHECK(cli({"--grid-um"}).code == kExitUsage);
     for (const char* opt : {"--grid-um", "--edge-clearance-um", "--min-clearance-um", "--hole-clearance-um", "--hole-to-hole-um",

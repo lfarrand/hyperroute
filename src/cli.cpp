@@ -2284,26 +2284,41 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.allow_partial_vias = true;
             continue;
         }
+        // Keep the option chain below the MSVC block depth limit (C1061).
         if (a == "--stall-iterations") {
             if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.stall_iterations = static_cast<int>(v);
-        } else if (a == "--via-cost") {
+            continue;
+        }
+        if (a == "--via-cost") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.via_cost = v;
-        } else if (a == "--threads") {
+            continue;
+        }
+        if (a == "--threads") {
             if (!need(v, 1, 1024)) return kExitUsage;
             opt.threads = static_cast<int>(v);
-        } else if (a == "--time-limit-s") {
+            continue;
+        }
+        if (a == "--time-limit-s") {
             if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.time_limit_s = v;
-        } else if (a == "--plane-fanout-um") {
+            continue;
+        }
+        if (a == "--plane-fanout-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.plane_fanout_um = v;
-        } else if (a == "--auto-planes") {
+            continue;
+        }
+        if (a == "--auto-planes") {
             opt.auto_planes = true;
-        } else if (a == "--power-stage-pours") {
+            continue;
+        }
+        if (a == "--power-stage-pours") {
             opt.power_stage_pours = true;
-        } else if (a == "--plane") {
+            continue;
+        }
+        if (a == "--plane") {
             if (i + 1 >= args.size()) {
                 err << "error: --plane needs NET:LAYER (e.g. GND:In1.Cu,+3V3:In2.Cu)\n";
                 return kExitUsage;
@@ -2315,10 +2330,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             for (const auto& ps : parsed) opt.plane_specs.push_back(ps.net_name + ":" + ps.layer_name);
-        } else if (a == "--plane-share") {
+            continue;
+        }
+        if (a == "--plane-share") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.plane_share_um = v;
-        } else if (a == "--plane-solid-nets") {
+            continue;
+        }
+        if (a == "--plane-solid-nets") {
             std::vector<std::string> names;
             std::string why;
             if (i + 1 >= args.size() || !name_list(args[i + 1], names, why)) {
@@ -2328,7 +2347,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const std::string& raw_list = args[++i];
             if (!raw_list.empty() && raw_list[0] == '@') list_file_inputs.emplace_back(raw_list.substr(1));
             opt.plane_solid_nets.insert(opt.plane_solid_nets.end(), names.begin(), names.end());
-        } else if (a == "--net-current") {
+            continue;
+        }
+        if (a == "--net-current") {
             if (i + 1 >= args.size()) {
                 err << "error: --net-current needs NET:CURRENT[A][@DELTAT[C]] (e.g. +5V:3.0A)\n";
                 return kExitUsage;
@@ -2340,30 +2361,44 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             opt.net_currents.push_back(std::move(spec));
-        } else if (a == "--currents-file") {
+            continue;
+        }
+        if (a == "--currents-file") {
             if (i + 1 >= args.size()) {
                 err << "error: --currents-file needs a JSON path\n";
                 return kExitUsage;
             }
             currents_file = args[++i];
-        } else if (a == "--temp-rise-c") {
+            continue;
+        }
+        if (a == "--temp-rise-c") {
             if (!need(v, 1.0, 100.0)) return kExitUsage;
             opt.temp_rise_c = v;
             temp_rise_set = true;
-        } else if (a == "--stitch-spacing-mm") {
+            continue;
+        }
+        if (a == "--stitch-spacing-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v > 0.0 && v < 0.5) {
                 err << "error: --stitch-spacing-mm must be 0 (off) or in [0.5, 1000]\n";
                 return kExitUsage;
             }
             opt.stitch_spacing_mm = v;
-        } else if (a == "--auto-stitch") {
+            continue;
+        }
+        if (a == "--auto-stitch") {
             opt.auto_stitch_pitch = true;
-        } else if (a == "--power-width-fallback") {
+            continue;
+        }
+        if (a == "--power-width-fallback") {
             opt.power_width_fallback = true;
-        } else if (a == "--obstacle-zones") {
+            continue;
+        }
+        if (a == "--obstacle-zones") {
             opt.obstacle_zones = true;
-        } else if (a == "--pcb-in") {
+            continue;
+        }
+        if (a == "--pcb-in") {
             if (i + 1 >= args.size()) {
                 err << "error: --pcb-in needs a .kicad_pcb path\n";
                 return kExitUsage;
