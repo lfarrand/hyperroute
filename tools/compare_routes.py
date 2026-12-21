@@ -41,6 +41,7 @@ import heapq
 import json
 import math
 import os
+import re
 import sys
 
 
@@ -202,11 +203,135 @@ def check_same_board(a, b):
     return problems
 
 
+_GROUP_ORDER = ("ground", "power", "clock", "diff_pair", "bus", "signal")
+
+
+def classify_net_group(net_name, plane_nets=(), custom_groups=None):
+    """Classify a net name into a deterministic survey group."""
+    if custom_groups and net_name in custom_groups:
+        return custom_groups[net_name]
+    upper = (net_name or "").upper()
+    if any(tok in upper for tok in ("GND", "VSS", "0V")):
+        return "ground"
+    if (net_name in plane_nets or upper.startswith("+") or
+            any(tok in upper for tok in ("VCC", "VDD", "VIN", "VBUS", "VBAT", "VSYS", "3V3", "5V", "PWR"))):
+        return "power"
+    if any(tok in upper for tok in ("CLK", "CLOCK", "SCK", "SCLK", "MCLK", "XTAL", "OSC")):
+        return "clock"
+    if re.search(r"(?:_P|_N|\+|-|_DP|_DN|_DP\d+|_DN\d+)$", upper) and len(upper) > 2:
+        return "diff_pair"
+    if re.search(r"(?:[A-Z_]+)\d+$", upper) and not upper.startswith("NET-("):
+        return "bus"
+    return "signal"
+
+
+def net_group_table(result, plane_nets=(), custom_groups=None):
+    """Aggregate before/after routed counts, track length (mm), and vias by net group."""
+    planes = set(plane_nets or ())
+    buckets = {}
+    for row in result["nets"]:
+        grp = classify_net_group(row["net"], planes, custom_groups)
+        b = buckets.setdefault(grp, {
+            "group": grp,
+            "nets": 0,
+            "connections": 0,
+            "a_routed": 0,
+            "b_routed": 0,
+            "a_track_mm": 0.0,
+            "b_track_mm": 0.0,
+            "a_vias": 0,
+            "b_vias": 0,
+        })
+        sa, sb = row["a"], row["b"]
+        b["nets"] += 1
+        b["connections"] += sa["connections"]
+        b["a_routed"] += sa["routed"]
+        b["b_routed"] += sb["routed"]
+        b["a_track_mm"] += sa["track_mm"]
+        b["b_track_mm"] += sb["track_mm"]
+        b["a_vias"] += sa["vias"]
+        b["b_vias"] += sb["vias"]
+
+    order_idx = {name: i for i, name in enumerate(_GROUP_ORDER)}
+    rows = []
+    for grp in sorted(buckets, key=lambda g: (order_idx.get(g, len(_GROUP_ORDER)), g)):
+        b = buckets[grp]
+        b["a_track_mm"] = round(b["a_track_mm"], 3)
+        b["b_track_mm"] = round(b["b_track_mm"], 3)
+        b["delta_track_mm"] = round(b["b_track_mm"] - b["a_track_mm"], 3)
+        b["delta_vias"] = b["b_vias"] - b["a_vias"]
+        rows.append(b)
+    return rows
+
+
+def localize_zone_drc_violations(drc_report, board):
+    """Localize KiCad DRC zone violations to the nearest pad of the net instead of the first zone corner."""
+    nets = board.get("nets", {})
+    localized = []
+    for viol in drc_report.get("violations", []):
+        vtype = viol.get("type", "")
+        desc = viol.get("description", "")
+        items = viol.get("items", []) or []
+        is_zone_viol = ("zone" in vtype.lower() or "copper_sliver" in vtype.lower() or
+                        any("zone" in (it.get("description", "") or "").lower() for it in items))
+        entry = dict(viol)
+        if not is_zone_viol or not items:
+            localized.append(entry)
+            continue
+
+        pos = items[0].get("pos") or {}
+        rx, ry = pos.get("x"), pos.get("y")
+        if rx is None or ry is None:
+            localized.append(entry)
+            continue
+
+        # Identify net name from violation metadata or item description (`[NET]`).
+        net_name = viol.get("net") or ""
+        if not net_name:
+            for it in items:
+                m = re.search(r"\[([^\]]+)\]", it.get("description", "") or "")
+                if m and m.group(1) in nets:
+                    net_name = m.group(1)
+                    break
+        if not net_name or net_name not in nets:
+            localized.append(entry)
+            continue
+
+        pads = nets[net_name].get("pads", [])
+        if not pads:
+            localized.append(entry)
+            continue
+
+        layer = viol.get("layer") or ""
+        best_same = None
+        best_any = None
+        for pad in sorted(pads, key=lambda p: (pad_key(p), p.get("x", 0.0), p.get("y", 0.0))):
+            d = math.hypot(pad["x"] - rx, pad["y"] - ry)
+            if best_any is None or d < best_any[0] - 1e-9:
+                best_any = (d, pad)
+            if layer and layer in (pad.get("layers") or []):
+                if best_same is None or d < best_same[0] - 1e-9:
+                    best_same = (d, pad)
+        chosen = best_same or best_any
+        if chosen is not None:
+            dist_mm, pad = chosen
+            entry["original_pos"] = {"x": rx, "y": ry}
+            entry["localized_pos"] = {"x": pad["x"], "y": pad["y"]}
+            entry["nearest_pad"] = pad_key(pad)
+            entry["distance_from_reported_mm"] = round(dist_mm, 3)
+            entry["localized_to_pad"] = True
+            entry["net"] = net_name
+            entry["description"] = desc
+        localized.append(entry)
+    return localized
+
+
 def compare(a, b):
     """Per-net and per-connection comparison of two routed copies of one board.
 
-    Returns {"problems", "totals": [A, B], "nets": [...], "missed": [...]}. `nets` has a row for
-    every net both boards have; `missed` one row per connection either router left unrouted,
+    Returns {"problems", "totals": [A, B], "nets": [...], "net_groups": [...], "missed": [...]}.
+    `nets` has a row for every net both boards have; `net_groups` aggregates before/after length
+    and vias by net group; `missed` has one row per connection either router left unrouted,
     with `missed_by` (0 for A, 1 for B) and `other_routed`."""
     problems = check_same_board(a, b)
     nets, missed = [], []
@@ -222,7 +347,10 @@ def compare(a, b):
                                "pad_b": pad_key(mine["pads"][j]), "i": i, "j": j, "mm": d,
                                "at": [mine["pads"][i]["x"], mine["pads"][i]["y"]],
                                "other_routed": joined(other, i, j)})
-    return {"problems": problems, "totals": [board_stats(a), board_stats(b)], "nets": nets, "missed": missed}
+    planes = set(a.get("zone_nets", [])) | set(b.get("zone_nets", []))
+    res = {"problems": problems, "totals": [board_stats(a), board_stats(b)], "nets": nets, "missed": missed}
+    res["net_groups"] = net_group_table(res, planes)
+    return res
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1008,6 +1136,18 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
             ra, rb = va["per_net"].get(n), vb["per_net"].get(n)
             cell = lambda r: "0" if r is None else f"{r['vias']} ({r['escape']}, {r['mid_route']})" + (" th only" if r["th_only"] else "")  # noqa: E731
             out.append(f"| {n} | {(ra or rb)['kind']} | {cell(ra)} | {cell(rb)} |")
+    groups = result.get("net_groups") or net_group_table(
+        result, set(a.get("zone_nets", [])) | set(b.get("zone_nets", []))
+    )
+    if groups:
+        out += ["", "## Per-net-group length and vias", "",
+                f"| net group | nets | {la} mm | {lb} mm | delta mm | {la} vias | {lb} vias | delta vias |",
+                "|---|---|---|---|---|---|---|---|"]
+        for g in groups:
+            out.append(
+                f"| {g['group']} | {g['nets']} | {g['a_track_mm']:.1f} | {g['b_track_mm']:.1f} | "
+                f"{g['delta_track_mm']:+.1f} | {g['a_vias']} | {g['b_vias']} | {g['delta_vias']:+d} |"
+            )
     diff = [n for n in result["nets"] if n["a"]["routed"] != n["b"]["routed"] or n["a"]["vias"] != n["b"]["vias"]
             or abs(n["a"]["track_mm"] - n["b"]["track_mm"]) >= 0.05
             or _layer_diff_mm(n["a"]["layers"], n["b"]["layers"]) >= 0.05]
