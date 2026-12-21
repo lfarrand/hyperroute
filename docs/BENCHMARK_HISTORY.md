@@ -7,6 +7,10 @@ Each cell is connections routed / connections to route on one KiCad demo board, 
 by KiCad on the routed board (older runs: as counted by the router). ⚠n marks n new KiCad
 DRC violations. Times are the router's wall-clock time in seconds.
 
+**Clearance disagreements (item 108).** Each table counts different measurements and
+findings from one checker only. The count excludes unresolved groups. See the JSON record
+for the items and distances. If the table is absent, all board counts are unavailable.
+
 **Pads off the board (plan item 36, Lee 2026-11-22).** A pad that is not wholly inside the
 board outline is off the board: nothing is routed to it and its connections are not counted,
 for any router. A count that left connections out says so beside it, as in
@@ -860,6 +864,30 @@ Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-2
 | ulx3s | 691/827 | 83.6 | = | 26.1 | +1.5 | 264 | 4450.0 | 0 |
 | watchy | 178/192 | 92.7 | = | 1.0 | -0.1 | 73 | 688.1 | 0 |
 | **total** | **3940/4688** | 84.0 | | 271.9 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| cap_chain | unavailable | | | |
+| esp_prog | unavailable | | | |
+| fb_t2q_fresh | unavailable | | | |
+| fb_t2q_human | unavailable | | | |
+| fb_t2q_pairs | unavailable | | | |
+| fb_t2q_pairs2 | unavailable | | | |
+| flat_hierarchy | unavailable | | | |
+| glasgow_revC | unavailable | | | |
+| haasoscope_pro_max_test | unavailable | | | |
+| lvds_converter_dualclk | unavailable | | | |
+| orangecrab_ext_pll | unavailable | | | |
+| qfn_csi_underpad_diff | unavailable | | | |
+| qfn_diffpair_escape | unavailable | | | |
+| qfn_interior_pads | unavailable | | | |
+| qfn_underpad_coupling | unavailable | | | |
+| rp2350_fpga_eensy_prePlane | unavailable | | | |
+| sonde_u | unavailable | | | |
+| splitflap_driver | unavailable | | | |
+| tigard | unavailable | | | |
+| ulx3s | unavailable | | | |
+| watchy | unavailable | | | |
 
 Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
 
@@ -4304,6 +4332,17 @@ KiCad counted 2,805 of 2,835 connections with no new DRC violations or class wid
 | coldfire | 534/534 | 100.0 | = | 34.3 | +0.4 | 359 | 8703.5 | 0 |
 | video | 1434/1458 | 98.4 | = | 92.6 | -19.2 | 927 | 33487.2 | 0 |
 | **total** | **2805/2835** (40 off-board) | 98.9 | | 136.7 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| ecc83-pp | unavailable | | | |
+| complex_hierarchy | unavailable | | | |
+| pic_programmer | unavailable | | | |
+| multichannel | unavailable | | | |
+| StickHub | unavailable | | | |
+| interf_u | unavailable | | | |
+| coldfire | unavailable | | | |
+| video | unavailable | | | |
 
 Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
 

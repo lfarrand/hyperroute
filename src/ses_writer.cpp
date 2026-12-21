@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ses_writer.hpp"
+#include "kr/board_input.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
 
@@ -32,6 +33,9 @@ long long coord(double um, double upu) { return std::llround(um * upu); }
 
 void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std::string& session_name,
                const std::string& base_design) {
+    // An empty session carries no copper. Check before the first byte of any other session.
+    if (!r.nets.empty() || !b.fixed_wires.empty() || !b.fixed_vias.empty() || !r.fixed_wire_kept_parts.empty())
+        require_routing_input(b);
     const double upu = b.units_per_um();
     auto L = [&](int layer) { return ses_token(b.layers.at(static_cast<std::size_t>(layer)).name); };
     os << "(session " << ses_token(session_name) << "\n";

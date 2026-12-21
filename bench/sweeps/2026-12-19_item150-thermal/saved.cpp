@@ -4,6 +4,11 @@
 #include "kr/thermal_dc.hpp"
 
 #include <iostream>
+#ifdef _WIN32
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 int main(int argc, char** argv) {
     if (argc != 2) {
@@ -23,9 +28,16 @@ int main(int argc, char** argv) {
               << ", vias " << board.vias.size() << ", pads " << board.pads.size()
               << ", pours " << board.pours.size() << '\n';
     if (!r.ok || !r.converged || r.nets.size() != 1 || !(r.q_joule_w > 0) ||
-        !(r.energy_balance_rel_err < 0.001)) {
+        !(r.energy_balance_rel_err <= 1e-10)) {
         std::cerr << "Check the solve and the energy balance. " << r.error << '\n';
         return 1;
     }
+#ifdef _WIN32
+    // Keep the JSON line endings identical to the Linux output.
+    if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+        std::perror("Cannot set binary output");
+        return 1;
+    }
+#endif
     std::cout << r.to_json();
 }
