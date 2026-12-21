@@ -20,6 +20,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import uuid
 
@@ -2725,3 +2726,327 @@ def pad_copper_gap_mm(a, b, limit_mm=10.0):
             if d < best_nm:
                 best_nm = d
     return best_nm / 1e6
+
+
+# ---------------------------------------------------------------------------
+# Schematic-to-board parity and schema pre-flight (plan item 198)
+# ---------------------------------------------------------------------------
+
+# Highest .kicad_sch (version YYYYMMDD) supported by stock KiCad 10.0.9.
+# KiCad 10.99 emits newer headers (such as 20261031) that kicad-cli 10.0.9
+# cannot load for --schematic-parity while still exiting with status 0.
+KICAD10_MAX_SCHEMATIC_VERSION = 20260306
+SCHEMATIC_SCHEMA_MISMATCH_CODE = "schematic_schema_mismatch"
+
+
+def parse_schematic_header_and_sheets(text):
+    """Extract (version YYYYMMDD), (generator_version ...), and hierarchical sub-sheet paths."""
+    roots = parse_sexpr(text)
+    if not roots or roots[0].head != "kicad_sch":
+        raise ValueError("not a KiCad .kicad_sch S-expression")
+    root = roots[0]
+    ver_node = root.find("version")
+    version = None
+    if ver_node is not None and len(ver_node.items) >= 2 and not ver_node.items[1].is_list:
+        raw_ver = ver_node.atom(1)
+        if raw_ver.isdigit():
+            version = int(raw_ver)
+    gen_node = root.find("generator_version")
+    gen_ver = gen_node.atom(1) if (gen_node is not None and len(gen_node.items) >= 2) else ""
+
+    subsheets = []
+    seen = set()
+    for sheet in root.find_all("sheet"):
+        for prop in sheet.find_all("property"):
+            key = prop.atom(1).strip().lower()
+            if key in ("sheetfile", "sheet file"):
+                val = prop.atom(2).strip()
+                if val and val not in seen:
+                    seen.add(val)
+                    subsheets.append(val)
+    return {
+        "version": version,
+        "generator_version": gen_ver,
+        "subsheets": subsheets,
+    }
+
+
+def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATIC_VERSION):
+    """Inspect a companion root .kicad_sch and all referenced hierarchical sub-sheets.
+
+    Returns a deterministic, path-free summary. Any sheet with a missing version or a
+    version newer than `max_schema_version` triggers `schematic_schema_mismatch` before
+    `kicad-cli` is invoked.
+    """
+    root_sch = os.path.splitext(board_path)[0] + ".kicad_sch"
+    if not os.path.isfile(root_sch):
+        return {
+            "present": False,
+            "status": "no_schematic",
+            "refusal_code": None,
+            "root_schematic": None,
+            "max_supported_version": max_schema_version,
+            "observed_max_version": None,
+            "sheets": [],
+            "mismatched_sheets": [],
+            "missing_sheets": [],
+            "detail": "",
+        }
+
+    root_dir = os.path.realpath(os.path.dirname(os.path.abspath(root_sch)))
+    queue = [os.path.realpath(root_sch)]
+    visited = set()
+    sheets = []
+    mismatched = []
+    missing = []
+    observed_max = None
+
+    while queue:
+        cur = queue.pop(0)
+        if cur in visited:
+            continue
+        visited.add(cur)
+        rel = os.path.relpath(cur, root_dir).replace("\\", "/")
+        try:
+            with open(cur, encoding="utf-8") as f:
+                parsed = parse_schematic_header_and_sheets(f.read())
+        except (OSError, ValueError) as exc:
+            entry = {
+                "file": rel,
+                "version": None,
+                "generator_version": "",
+                "supported": False,
+                "error": str(exc),
+            }
+            sheets.append(entry)
+            mismatched.append(entry)
+            continue
+
+        ver = parsed["version"]
+        if ver is not None and (observed_max is None or ver > observed_max):
+            observed_max = ver
+        supported = ver is not None and ver <= max_schema_version
+        entry = {
+            "file": rel,
+            "version": ver,
+            "generator_version": parsed["generator_version"],
+            "supported": supported,
+        }
+        sheets.append(entry)
+        if not supported:
+            mismatched.append(entry)
+
+        cur_dir = os.path.dirname(cur)
+        for sub in parsed["subsheets"]:
+            sub_parts = [p for p in sub.replace("\\", "/").split("/") if p]
+            cand = os.path.realpath(os.path.join(cur_dir, *sub_parts)) if sub_parts else ""
+            try:
+                common = os.path.commonpath([root_dir, cand])
+            except ValueError:
+                common = ""
+            if common != root_dir:
+                continue
+            if os.path.isfile(cand):
+                if cand not in visited:
+                    queue.append(cand)
+            else:
+                sub_rel = os.path.relpath(cand, root_dir).replace("\\", "/")
+                if sub_rel not in missing:
+                    missing.append(sub_rel)
+
+    if mismatched:
+        first = mismatched[0]
+        detail = (
+            f"schematic '{first['file']}' has version {first['version']} "
+            f"(max supported {max_schema_version}; {SCHEMATIC_SCHEMA_MISMATCH_CODE})"
+        )
+        return {
+            "present": True,
+            "status": "refused",
+            "refusal_code": SCHEMATIC_SCHEMA_MISMATCH_CODE,
+            "root_schematic": os.path.basename(root_sch),
+            "max_supported_version": max_schema_version,
+            "observed_max_version": observed_max,
+            "sheets": sheets,
+            "mismatched_sheets": mismatched,
+            "missing_sheets": sorted(missing),
+            "detail": detail,
+        }
+
+    return {
+        "present": True,
+        "status": "supported",
+        "refusal_code": None,
+        "root_schematic": os.path.basename(root_sch),
+        "max_supported_version": max_schema_version,
+        "observed_max_version": observed_max,
+        "sheets": sheets,
+        "mismatched_sheets": [],
+        "missing_sheets": sorted(missing),
+        "detail": "",
+    }
+
+
+def copy_companion_schematics(src_pcb, dst_pcb):
+    """Copy companion root .kicad_sch and all referenced hierarchical sub-sheets beside `dst_pcb`."""
+    src_sch = os.path.splitext(src_pcb)[0] + ".kicad_sch"
+    if not os.path.isfile(src_sch):
+        return False
+    src_dir = os.path.realpath(os.path.dirname(os.path.abspath(src_sch)))
+    dst_dir = os.path.dirname(os.path.abspath(dst_pcb))
+    os.makedirs(dst_dir, exist_ok=True)
+    dst_root_sch = os.path.splitext(dst_pcb)[0] + ".kicad_sch"
+    if os.path.realpath(src_sch) != os.path.realpath(dst_root_sch):
+        shutil.copyfile(src_sch, dst_root_sch)
+
+    info = inspect_schematic_schema(src_pcb, max_schema_version=99999999)
+    root_rel = os.path.basename(src_sch)
+    for sh in info.get("sheets", []):
+        rel = sh["file"]
+        if rel == root_rel:
+            continue
+        src_sub = os.path.join(src_dir, *rel.split("/"))
+        dst_sub = os.path.join(dst_dir, *rel.split("/"))
+        if os.path.isfile(src_sub) and os.path.realpath(src_sub) != os.path.realpath(dst_sub):
+            os.makedirs(os.path.dirname(dst_sub), exist_ok=True)
+            shutil.copyfile(src_sub, dst_sub)
+    return True
+
+
+def summarize_schematic_parity(drc_data):
+    """Extract schematic-vs-PCB parity findings from a KiCad DRC JSON report."""
+    raw = drc_data.get("schematic_parity") or []
+    by_type = {}
+    violations = []
+    net_conflicts = 0
+    for entry in raw:
+        vtype = str(entry.get("type", ""))
+        by_type[vtype] = by_type.get(vtype, 0) + 1
+        if vtype == "net_conflict":
+            net_conflicts += 1
+        items = [
+            {
+                "description": str(it.get("description", "")),
+                "uuid": str(it.get("uuid", "")),
+            }
+            for it in (entry.get("items") or [])
+        ]
+        violations.append({
+            "type": vtype,
+            "severity": str(entry.get("severity", "")),
+            "description": str(entry.get("description", "")),
+            "items": items,
+        })
+    return {
+        "parity_violations": len(violations),
+        "net_conflict_count": net_conflicts,
+        "parity_types": dict(sorted(by_type.items())),
+        "violations": violations,
+    }
+
+
+def run_schematic_parity(
+    board_path,
+    report_path=None,
+    *,
+    run_hidden_fn=None,
+    kicad_cli="kicad-cli",
+    max_schema_version=KICAD10_MAX_SCHEMATIC_VERSION,
+    require_schematic=False,
+):
+    """Run schema pre-flight and `kicad-cli pcb drc --schematic-parity --format json --severity-all`."""
+    schema = inspect_schematic_schema(board_path, max_schema_version=max_schema_version)
+    if not schema["present"]:
+        return {
+            "checked": False,
+            "status": "missing_schematic" if require_schematic else "no_schematic",
+            "refusal_code": None,
+            "passed": not require_schematic,
+            "parity_violations": 0,
+            "net_conflict_count": 0,
+            "parity_types": {},
+            "violations": [],
+            "detail": "companion .kicad_sch not found" if require_schematic else "",
+            "schema": schema,
+        }
+    if schema["refusal_code"] == SCHEMATIC_SCHEMA_MISMATCH_CODE:
+        return {
+            "checked": False,
+            "status": "refused",
+            "refusal_code": SCHEMATIC_SCHEMA_MISMATCH_CODE,
+            "passed": False,
+            "parity_violations": 0,
+            "net_conflict_count": 0,
+            "parity_types": {},
+            "violations": [],
+            "detail": schema["detail"],
+            "schema": schema,
+        }
+
+    def _exec(cmd):
+        if run_hidden_fn is not None:
+            return run_hidden_fn(cmd, check=False, capture_output=True, text=True)
+        kwargs = {"check": False, "capture_output": True, "text": True}
+        if os.name == "nt":
+            kwargs["creationflags"] = 0x08000000
+        return subprocess.run(cmd, **kwargs)
+
+    tmp_ctx = None
+    out_report = report_path
+    if out_report is None:
+        tmp_ctx = tempfile.TemporaryDirectory(prefix="hr-sch-parity-")
+        out_report = os.path.join(tmp_ctx.name, "schematic_parity.drc.json")
+    try:
+        if os.path.exists(out_report):
+            os.remove(out_report)
+        cmd = [
+            kicad_cli,
+            "pcb",
+            "drc",
+            "--schematic-parity",
+            "--format",
+            "json",
+            "--severity-all",
+            "--output",
+            out_report,
+            board_path,
+        ]
+        proc = _exec(cmd)
+        if proc.returncode != 0 or not os.path.isfile(out_report):
+            raise RuntimeError(
+                f"kicad-cli schematic-parity drc failed ({proc.returncode}): "
+                f"{(proc.stderr or '').strip()[-400:]}"
+            )
+        if "Failed to fetch schematic netlist" in (proc.stderr or ""):
+            return {
+                "checked": False,
+                "status": "refused",
+                "refusal_code": SCHEMATIC_SCHEMA_MISMATCH_CODE,
+                "passed": False,
+                "parity_violations": 0,
+                "net_conflict_count": 0,
+                "parity_types": {},
+                "violations": [],
+                "detail": "kicad-cli failed to fetch schematic netlist for parity tests",
+                "schema": schema,
+            }
+        with open(out_report, encoding="utf-8") as f:
+            data = json.load(f)
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
+
+    summary = summarize_schematic_parity(data)
+    passed = summary["parity_violations"] == 0
+    return {
+        "checked": True,
+        "status": "passed" if passed else "failed",
+        "refusal_code": None,
+        "passed": passed,
+        "parity_violations": summary["parity_violations"],
+        "net_conflict_count": summary["net_conflict_count"],
+        "parity_types": summary["parity_types"],
+        "violations": summary["violations"],
+        "detail": "",
+        "schema": schema,
+    }

@@ -533,3 +533,133 @@ TEST_CASE("rule_coverage: board_audit serializer, selector helpers, and JSON esc
     CHECK(call_default[1].pattern == "Default");
     CHECK(call_default[2].side == "A");
 }
+
+TEST_CASE("rule_coverage: only star and question mark are wildcards in project patterns",
+          "[rule_coverage][item187]") {
+    const auto pcb = read_kicad_pcb(make_pcb_with_nets(
+        {"+3V3", "USB_D+", "NET[0]", "NET0", "A.(B)$^", "Ax(B)$^", "BAD[(", "/BUS1", "/BUS?"}));
+    const auto rules = parse_kicad_project_rules(R"PRO({
+      "net_settings": {
+        "netclass_patterns": [
+          {"pattern":"+3V?", "netclass":"Power"},
+          {"pattern":"USB_*+", "netclass":"USB"},
+          {"pattern":"NET[0]", "netclass":"Data"},
+          {"pattern":"A.(B)$^", "netclass":"Data"},
+          {"pattern":"BAD[(", "netclass":"Data"},
+          {"pattern":"BUS?", "netclass":"Data"}
+        ],
+        "netclass_assignments":{"BUS?":["Data"], "bus1":["Data"]}
+      }
+    })PRO");
+    const auto rep = analyze_rule_coverage(pcb, rules);
+    REQUIRE(rep.netclass_patterns.size() == 6);
+    CHECK(rep.netclass_patterns[0].matched_nets == std::vector<std::string>{"+3V3"});
+    CHECK(rep.netclass_patterns[1].matched_nets == std::vector<std::string>{"USB_D+"});
+    CHECK(rep.netclass_patterns[2].matched_nets == std::vector<std::string>{"NET[0]"});
+    CHECK(rep.netclass_patterns[3].matched_nets == std::vector<std::string>{"A.(B)$^"});
+    CHECK(rep.netclass_patterns[4].matched_nets == std::vector<std::string>{"BAD[("});
+    CHECK(rep.netclass_patterns[5].near_match_candidates == std::vector<std::string>{"/BUS1", "/BUS?"});
+    REQUIRE(rep.netclass_assignments.size() == 2);
+    CHECK(rep.netclass_assignments[0].near_match_candidates == std::vector<std::string>{"/BUS?"});
+    CHECK(rep.netclass_assignments[1].near_match_candidates.empty());
+}
+
+TEST_CASE("rule_coverage: negation applies to all selectors in a group and stops at its end",
+          "[rule_coverage][item187]") {
+    const auto selectors = extract_dru_condition_net_selectors(
+        "!(A.NetName == 'X' || (B.hasNetClass('USB') && B.NetClass != 'Power')) && A.NetName == 'Y'");
+    REQUIRE(selectors.size() == 4);
+    CHECK(selectors[0].negated);
+    CHECK(selectors[1].negated);
+    CHECK_FALSE(selectors[2].negated);
+    CHECK_FALSE(selectors[3].negated);
+}
+
+TEST_CASE("rule_coverage: HTML escapes names and omits the table without findings",
+          "[rule_coverage][audit_report][item187]") {
+    UnifiedAuditResult result;
+    const std::string heading = "<h2>Rule coverage</h2>";
+    CHECK(render_unified_audit_html(result).find(heading) == std::string::npos);
+    result.board_audit.rule_coverage.emplace();
+    CHECK(render_unified_audit_html(result).find(heading) == std::string::npos);
+
+    TempDir d;
+    const auto pcb = d.file("names.kicad_pcb", make_pcb_with_nets({"/A<&>"}));
+    d.file("names.kicad_pro", R"({"net_settings":{"netclass_patterns":[{"pattern":"A<&>","netclass":"X"}]}})");
+    const auto html_path = d.at("names.html");
+    const auto audit = run_cli_args({"--pcb-in", pcb, "--report-html", html_path});
+    INFO(audit.err);
+    REQUIRE(audit.code == kExitOk);
+    const auto html = read_file(html_path);
+    CHECK_THAT(html, ContainsSubstring(heading));
+    CHECK_THAT(html, ContainsSubstring("preflight.unmatched-netclass-pattern"));
+    CHECK_THAT(html, ContainsSubstring("<code>A&lt;&amp;&gt;</code>"));
+    CHECK_THAT(html, ContainsSubstring("/A&lt;&amp;&gt;"));
+    CHECK(html.find("A<&>") == std::string::npos);
+
+    d.file("~names.kicad_pcb.lck", "locked");
+    const auto report = d.at("preflight.json");
+    const auto pre = run_cli_args({"--preflight", "--input", pcb, "--report", report});
+    REQUIRE(pre.code == kExitError);
+    const auto doc = parse_json(read_file(report)).obj_val;
+    CHECK_FALSE(doc.at("ok").bool_val);
+    CHECK(doc.at("code").str_val == "preflight.editor-lock");
+    const auto& faults = doc.at("faults").arr_val;
+    REQUIRE(faults.size() == 2);
+    CHECK(faults[1].obj_val.at("code").str_val == "preflight.unmatched-netclass-pattern");
+    CHECK(doc.at("rule_coverage").obj_val.at("unmatched_netclass_pattern_count").num_val == 1);
+}
+
+TEST_CASE("rule_coverage: keep-away signatures retain distinct rules with the same first byte",
+          "[rule_coverage][dru_rules][item187]") {
+    const auto pcb = read_kicad_pcb(make_pcb_with_nets({"A", "B", "C", "D"}));
+    using Kind = KeepAwaySelector::Kind;
+    DruEngineConfig config;
+    config.keep_away_rules = {
+        {"first", {Kind::Net, "A"}, {Kind::Net, "B"}, 100.0},
+        {"second", {Kind::Net, "A"}, {Kind::Net, "C"}, 200.0},
+        {"third", {Kind::Net, "A"}, {Kind::Net, "D"}, 300.0},
+    };
+    const auto engine = DruRuleEngine::compile(pcb, KiCadDesignRules{}, config);
+    REQUIRE(engine.ok());
+    const int a = engine.net_index("A");
+    const int c = engine.net_index("C");
+    const int d = engine.net_index("D");
+    CHECK(engine.query_keep_away(a, c).hard_clearance_um == 200.0);
+    CHECK(engine.query_keep_away(d, a).hard_clearance_um == 300.0);
+    CHECK(engine.query_keep_away(c, d).hard_clearance_um == 0.0);
+}
+
+TEST_CASE("rule_coverage: warnings alone preserve preflight success and bad companions retain their errors",
+          "[rule_coverage][cli][item187]") {
+    TempDir d;
+    const auto pcb = d.file("project.kicad_pcb", make_pcb_with_nets({"NET[0]"}));
+    d.file("project.kicad_pro", R"({
+      "net_settings": {
+        "classes":[{"name":"Default"},{"name":"Unused"}],
+        "netclass_patterns":[{"pattern":"NET*","netclass":"Default"},{"pattern":"NET[0]","netclass":"Default"}]
+      }
+    })");
+    const auto pre = run_cli_args({"--preflight", "--input", pcb});
+    REQUIRE(pre.code == kExitOk);
+    const auto doc = parse_json(pre.out).obj_val;
+    CHECK(doc.at("ok").bool_val);
+    CHECK(doc.at("faults").arr_val.empty());
+    const auto& warnings = doc.at("rule_coverage").obj_val.at("diagnostics").arr_val;
+    REQUIRE(warnings.size() == 2);
+    CHECK(warnings[0].obj_val.at("code").str_val == "rule_coverage.shadowed-netclass-pattern");
+    CHECK(warnings[1].obj_val.at("code").str_val == "rule_coverage.unused-net-class");
+
+    d.file("project.kicad_pro", "{");
+    d.file("project.kicad_dru", "(");
+    const auto failed = run_cli_args({"--preflight", "--input", pcb});
+    REQUIRE(failed.code == kExitError);
+    const auto errors = parse_json(failed.out).obj_val;
+    CHECK_FALSE(errors.at("ok").bool_val);
+    const auto& faults = errors.at("faults").arr_val;
+    REQUIRE(faults.size() >= 2);
+    CHECK(faults[0].obj_val.at("code").str_val == "preflight.rules");
+    CHECK(faults[1].obj_val.at("code").str_val == "preflight.rules");
+    CHECK_THAT(faults[0].obj_val.at("object").str_val, ContainsSubstring(".kicad_pro"));
+    CHECK_THAT(faults[1].obj_val.at("object").str_val, ContainsSubstring(".kicad_dru"));
+}

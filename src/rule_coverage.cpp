@@ -117,9 +117,15 @@ const char* dru_selector_kind_name(DruSelectorKind kind) {
     return "net_name";
 }
 
-std::vector<std::string> find_slash_near_matches(std::string_view pattern,
-                                                 const std::vector<std::string>& board_nets,
-                                                 std::string* out_reason) {
+namespace {
+
+// Project assignments use exact net names. Only patterns and selectors accept wildcards.
+std::vector<std::string> slash_candidates(std::string_view pattern,
+                                          const std::vector<std::string>& board_nets,
+                                          std::string* out_reason, bool literal) {
+    const auto matches = [literal](const std::string& name, const std::string& net) {
+        return literal ? name == net : glob_match(name, net);
+    };
     if (out_reason) out_reason->clear();
     if (pattern.empty() || board_nets.empty()) return {};
 
@@ -138,12 +144,12 @@ std::vector<std::string> find_slash_near_matches(std::string_view pattern,
     for (const auto& net : board_nets) {
         if (net.empty()) continue;
         bool matched_direct_slash = false;
-        if (!prepended.empty() && glob_match(prepended, net)) {
+        if (!prepended.empty() && matches(prepended, net)) {
             candidates.insert(net);
             hit_prepend = true;
             matched_direct_slash = true;
         }
-        if (!stripped.empty() && glob_match(stripped, net)) {
+        if (!stripped.empty() && matches(stripped, net)) {
             candidates.insert(net);
             hit_strip = true;
             matched_direct_slash = true;
@@ -152,7 +158,7 @@ std::vector<std::string> find_slash_near_matches(std::string_view pattern,
             const std::size_t slash = net.rfind('/');
             if (slash != std::string::npos && slash + 1 < net.size()) {
                 const std::string leaf = net.substr(slash + 1);
-                if (glob_match(leaf_pattern, leaf)) {
+                if (matches(leaf_pattern, leaf)) {
                     candidates.insert(net);
                     if (!matched_direct_slash) hit_leaf_only = true;
                 }
@@ -168,6 +174,14 @@ std::vector<std::string> find_slash_near_matches(std::string_view pattern,
         *out_reason = join_strings(parts, " or ");
     }
     return std::vector<std::string>(candidates.begin(), candidates.end());
+}
+
+}  // namespace
+
+std::vector<std::string> find_slash_near_matches(std::string_view pattern,
+                                                 const std::vector<std::string>& board_nets,
+                                                 std::string* out_reason) {
+    return slash_candidates(pattern, board_nets, out_reason, false);
 }
 
 RuleCoverageReport analyze_rule_coverage(const KiCadPcb& pcb,
@@ -278,7 +292,7 @@ RuleCoverageReport analyze_rule_coverage(const KiCadPcb& pcb,
         entry.matched = std::binary_search(board_nets.begin(), board_nets.end(), net_name);
         if (!entry.matched) {
             entry.near_match_candidates =
-                find_slash_near_matches(net_name, board_nets, &entry.near_match_reason);
+                slash_candidates(net_name, board_nets, &entry.near_match_reason, true);
             for (const auto& cls : entry.netclasses) {
                 for (const auto& cand : entry.near_match_candidates) {
                     pattern_near_matches_by_class[cls].insert(cand);
