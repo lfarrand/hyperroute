@@ -1,10 +1,14 @@
 # HyperRoute: status
 
-**2026-12-21, after [#376](https://github.com/lfarrand/hyperroute/pull/376) (`adc69b76`), item 112.**
-The [plan](docs/PLAN.md#4-the-items) has **144 completed items out of 202**.
-Of the remaining 58, 9 are in progress, 48 are open and item 5 is blocked.
+**2026-12-21, after [#312](https://github.com/lfarrand/hyperroute/pull/312) (`2cbd4fd4`), item 138.**
+The [plan](docs/PLAN.md#4-the-items) has **145 completed items out of 202**.
+Of the remaining 57, 9 are in progress, 47 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**21 December 2026.** [PR #320](https://github.com/lfarrand/hyperroute/pull/320) completes item 138 (`done 2026-12-21`).
+The [route quality report](docs/BENCHMARKS.md#route-quality) compares the router and the original copper by board and net class.
+Item 139 can start.
 
 **21 December 2026.** [PR #312](https://github.com/lfarrand/hyperroute/pull/312) completes item 112 (`done 2026-12-21`).
 The [live survey](bench/sweeps/2026-12-21_item112-29boards/README.md) covers all 29 boards.
@@ -720,8 +724,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 58 items remain
-(`9` in progress, `48` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 57 items remain
+(`9` in progress, `47` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -729,7 +733,7 @@ The plan's section 4 gives the reasons and dependencies. 58 items remain
 4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **92**, **94**, **95** and **96** (item 93 is done; check lane losses in 94 and solver accuracy in 96 using calibration motor labels from done item 175).
 5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **103**, **106**, **109**, **110**, **111** and **113** (items 93, 98, 102, 104, 108, 112 and 115 are done; all remaining Phase S items have no open dependency).
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **118**, **119**, **120**, **121**, **122** and **123** (items 124 and 126 are done; 118 follows 17).
-7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **131**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (items 130 and 132 are done; 135 follows 134; 139 follows 138; 149 follows 148; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; thirteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
+7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **131**, **133**, **134**, **135**, **136**, **137**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (items 130, 132 and 138 are done; 135 follows 134; 139 can start; 149 follows 148; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; thirteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V) is complete. Items 150 to 161 are done.
 9. Wave 9 (Phase W plus fabrication verification) covers **171**. Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 10. Wave 10 (Phase X) covers **177**, **179**, **181** and **183**. Items 174, 175, 176, 178, 180 and 182 are done. Start 181 independently. Item 177 waits only for 5. Item 179 follows 17 and 177. Item 183 can use the item 127 ledger.
@@ -739,7 +743,7 @@ The plan's section 4 gives the reasons and dependencies. 58 items remain
 14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
-KiCad counts 2,805 of 2,835 connections in `pc/0034`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos are complete.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
@@ -769,10 +773,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (48 plan items, `20, 92, 95, 103, 106, 109–111, 113, 116, 118–123, 128, 129, 131, 133–139, 142–146, 148–149, 162, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 202`)**
+- **Open (47 plan items, `20, 92, 95, 103, 106, 109–111, 113, 116, 118–123, 128, 129, 131, 133–137, 139, 142–146, 148–149, 162, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 202`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`103, 106, 109–111, 113`) and `kicad-pcb-workflow` features (`116, 118–123`).
-  - **Phase U (`128, 129, 131, 133–139, 142–146, 148–149`) and decision 42 (`162`).** Items 130 and 132 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
+  - **Phase U (`128, 129, 131, 133–137, 139, 142–146, 148–149`) and decision 42 (`162`).** Items 130, 132 and 138 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase W (`171`).** Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Preview replay (`171`) can start now.
   - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done (leaving 177 waiting only for item 5). Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
   - **Phase Y (`184, 185, 187, 189`).** Items 186, 188, 190 and 191 are done (unblocking 194). Open work covers the external `ai-pcb-layout-boards` fixed-kit adapter, `gpuroute` harness integration, unmatched `.kicad_pro` slash-pattern pre-flight, and whole-channel differential-pair skew.
@@ -957,6 +961,10 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   figures are the vendor's: no independent benchmark was found.
 
 ## Latest measurements, and where each came from
+
+- **21 December 2026.** The [default records](docs/BENCHMARK_HISTORY.md) include route quality and clearance checks for both suites.
+  KiCad 10.0.9 counted 2,805/2,835 on the demos (`pc/0035`) and 3,940/4,688 on KRT (`krt-boards/0028`).
+  All 29 session hashes and expansion counts match the previous records. The PC was in use. These times give no speed comparison.
 
 - **19 December 2026.** The [default records and lane comparison](bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
   give 2,805/2,835 on the demos (`pc/0034`) and 3,940/4,688 on KRT (`krt-boards/0027`).

@@ -49,6 +49,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus  # noqa: E402
+import route_quality  # noqa: E402
 from gap_report import GROUP_ORDER, counts_text  # noqa: E402
 from kicad_roundtrip import DRC_TYPE_CAP, run_hidden  # noqa: E402
 
@@ -156,6 +157,11 @@ def condense(row):
     if rep.get("phases"):
         # Zero counts are left out: most phases run no batches.
         out["phases"] = [condense_phase(p) for p in rep["phases"]]
+    # Keep both scopes. Older records have no measurement.
+    if isinstance(rep.get("quality"), dict):
+        out["quality"] = rep["quality"]
+    if isinstance(row.get("designer_quality"), dict):
+        out["designer_quality"] = row["designer_quality"]
     aud = rep.get("copper_audit")
     if isinstance(aud, dict):
         keep = {}
@@ -679,8 +685,12 @@ def version_block(e, boards, previous, synthetic=False, level="###", *, latest=F
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
         block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' |' * (2 * gaps + grouped + pours)} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
+        paired = route_quality.table(
+            (f"{shown(row['board'])} {source}", row.get(key))
+            for row in rows for source, key in (("router", "quality"), ("designer", "designer_quality")))
         for extra in (checker_table(rows, boards, synthetic, latest=latest and label == OURS),
                       quality_table(rows, boards, synthetic),
+                      paired,
                       phase_table(rows, boards, synthetic),
                       stage_table(rows, boards, synthetic)):
             if extra:

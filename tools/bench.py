@@ -500,6 +500,7 @@ def main():
         ap.error("two routers share a label; name them with LABEL=")
     rows = []
     for board in boards:
+        designer = None
         for label, router, sweep in routers:
             threads = sweep[1] if sweep else None
             outdir = os.path.join(args.out, label) if len(routers) > 1 else args.out
@@ -542,6 +543,10 @@ def main():
             if sweep:
                 row["sweep_router"], row["threads"] = sweep
             report = row.get("router") or {}
+            if isinstance(report.get("quality"), dict) and "error" not in row:
+                if designer is None:
+                    designer = compare_routes.designer_quality(board)
+                row["designer_quality"] = designer
             for key in ("clearance_min_ratio", "tight_segment_share"):
                 if key in report:
                     row[key] = report[key]
