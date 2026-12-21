@@ -1,0 +1,2 @@
+(kicad_pcb (footprint "Test" (property "Reference" "J1")
+  (pad "1" smd rect (at 1 1) (net "GND") (thermal_gap) (thermal_bridge_width invalid))))
