@@ -609,6 +609,9 @@ The command writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC
 It keeps the original board intact. The harness needs `kicad-cli`.
 It uses the Python reader if it cannot import `pcbnew`.
 Use `--no-swig` before `run` to select the Python reader.
+The native and Python readers refuse board versions after `20260206`.
+For a KiCad 11 release candidate file, use its `kicad-cli pcb downgrade --target 10.0 -o copy.kicad_pcb original.kicad_pcb`.
+Check the copy before use. The project still requires KiCad 10.0.9.
 
 ## Benchmarks
 

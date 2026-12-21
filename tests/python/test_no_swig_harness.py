@@ -282,6 +282,10 @@ class NoSwigBoardPipeline(unittest.TestCase):
             ns.parse_board(bad_ver)
         self.assertIn("invalid board version", str(ctx3.exception))
 
+        duplicate = KICAD10_BOARD.replace("(version 20260206)", "(version 20260206) (version 20261031)")
+        with self.assertRaisesRegex(ValueError, "duplicate board version"):
+            ns.parse_board(duplicate)
+
         no_ver = KICAD10_BOARD.replace("(version 20260206)", "")
         self.assertEqual(ns.parse_board(no_ver)["version"], 20240101)
 

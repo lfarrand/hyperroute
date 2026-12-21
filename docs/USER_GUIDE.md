@@ -140,8 +140,8 @@ found:
    depends on neither case: the export is one small script, `hr_bridge.py`, run as a process
    of its own with the first interpreter that has the module, looked for in this order:
    `HYPERROUTE_KICAD_PYTHON`; the interpreter the environment was made from; the plugin's
-   own; the Python beside KiCad's programs; the usual install places. Everything else, reading
-   the session included, needs no `pcbnew`.
+   own; the Python beside KiCad's programs; the usual install places.
+   The route preview also needs `pcbnew` to refill the comparison copies.
    **On Windows and macOS this is untested.** KiCad's documentation says KiCad uses its own
    bundled Python there, which is the one that has `pcbnew`, so the second or third candidate
    should be right. If none works, the plugin says which interpreters it tried: set
@@ -152,13 +152,16 @@ found:
    `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own classes (it
    fails on an item type it does not know, `ReferencePoint`); the plugin reads them as raw
    messages.
-3. **A `.kicad_pcb` reader of our own: not built**, for the same reason.
+3. **File export without SWIG.** Set `KR_NO_SWIG=1` for the IPC bridge to export a supported board without a `pcbnew` probe.
+   This option does not enable the route preview or the older action plugin.
+   The exporter uses separate DSN names for repeated component references.
+   For example, the second `TP4` becomes `TP4@1` if that name is available.
+   The board keeps its original references.
 
-This lasts as long as KiCad ships `pcbnew`. The documentation's page on the old bindings
-(read 2026-11-19) says they are deprecated since KiCad 9 and that the plan is to remove them
-in KiCad 11, and a KiCad forum thread of September 2026 reports that the 10.99 nightly builds
-for Windows no longer carry them or a bundled Python. On KiCad 11 the export has to come from
-the API itself (plan item 18).
+The [KiCad 11 comparison](../bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) used a separate installation.
+The candidate saves version `20261031`. The readers refuse that version.
+Use the candidate's `kicad-cli pcb downgrade --target 10.0` on a separate copy.
+Check the conversion report and the board before use. Keep the original file.
 
 The result does not come back through `pcbnew` at all. `tools/session_copper.py` reads the
 session and the DSN as text: the router repeats the DSN's wiring number for number, so the

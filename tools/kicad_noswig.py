@@ -1239,8 +1239,11 @@ def parse_board(text, board_path=None):
         raise ValueError("not a KiCad .kicad_pcb file")
     root = roots[0]
 
-    ver_n = root.find("version")
-    if ver_n is not None:
+    versions = root.find_all("version")
+    if len(versions) > 1:
+        raise ValueError("duplicate board version")
+    if versions:
+        ver_n = versions[0]
         raw_ver = ver_n.atom(1, "")
         if len(ver_n.items) != 2 or ver_n.items[1].is_list or ver_n.items[1].quoted or not (raw_ver.isascii() and raw_ver.isdigit()):
             raise ValueError(f"invalid board version '{raw_ver}'")
