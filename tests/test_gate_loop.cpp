@@ -437,6 +437,8 @@ TEST_CASE("GateLoopHazard audits exact loop area, separation, and endpoint retur
 
         CHECK(ls->status == CheckStatus::Pass);
         CHECK(ls->drive_changes_layer);
+        CHECK(ls->max_separation_mm == Approx(2.0));
+        CHECK(ls->loop_area_mm2 == Approx(8.0));
         REQUIRE(ls->driver_return_via_mm.has_value());
         REQUIRE(ls->fet_return_via_mm.has_value());
         CHECK(*ls->driver_return_via_mm == Approx(2.0).margin(0.01));
@@ -501,6 +503,29 @@ TEST_CASE("GateLoopHazard audits exact loop area, separation, and endpoint retur
         CHECK(tight.loops[0].max_separation_mm == Approx(0.6).margin(1e-3));
         CHECK(tight.hazards.empty());
 
+        // Both pads touch the same track between its endpoints.
+        auto through = make_rect_loop_pcb(10.0);
+        through.segments.front().start_um.x -= 10000;
+        through.segments.front().end_um.x += 10000;
+        const auto interior = audit_gate_loops(through, {spec});
+        REQUIRE(interior.status == CheckStatus::Pass);
+        CHECK(interior.loops.front().loop_area_mm2 == Approx(6.0));
+
+        // Two branches meet the interior of an unbroken SW trunk.
+        auto trunk = make_rect_loop_pcb(10.0);
+        auto& sw = trunk.segments.front();
+        sw.start_um = {8000, 11000};
+        sw.end_um = {22000, 11000};
+        auto branch = sw;
+        for (double x : {10000.0, 20000.0}) {
+            branch.start_um = {x, 10600};
+            branch.end_um = {x, 11000};
+            trunk.segments.push_back(branch);
+        }
+        const auto joined = audit_gate_loops(trunk, {spec});
+        REQUIRE(joined.status == CheckStatus::Pass);
+        CHECK(joined.loops.front().loop_area_mm2 == Approx(10.0));
+
         // Wide detour at y = 4.6 mm (6.0 mm above SW at y = 10.6 mm): exact area = 10 * 6 = 60 mm^2.
         const GateLoopAuditResult wide = audit_gate_loops(make_rect_loop_pcb(4.6), {spec});
         REQUIRE(wide.status == CheckStatus::Fail);
@@ -512,7 +537,8 @@ TEST_CASE("GateLoopHazard audits exact loop area, separation, and endpoint retur
 
     SECTION("DRC-clean wide HG fails GateLoopHazard with exact loop area and separation") {
         const KiCadPcb pcb = read_kicad_pcb(make_half_bridge_pcb_text(tight_half_bridge_copper(true, true, false)));
-        const std::vector<GateLoopSpec> specs = infer_gate_loops(pcb);
+        // The low-side surface stubs are 2 mm from the return outside the via interval.
+        const auto specs = infer_gate_loops(pcb, nullptr, {.default_max_separation_um = 2200.0});
         const GateLoopAuditResult res = audit_gate_loops(pcb, specs);
         CHECK(res.status == CheckStatus::Fail);
         REQUIRE(res.hazards.size() == 1);
@@ -536,9 +562,39 @@ TEST_CASE("GateLoopHazard audits exact loop area, separation, and endpoint retur
         CHECK(hz.finding_code == "GateLoopHazard");
         CHECK(hz.return_net == "GND");
         CHECK(hz.drive_changes_layer);
+        CHECK(hz.loop_area_mm2 == Approx(32.0));
+        CHECK(hz.loop_area_mm2 > 5.0);
+        CHECK(hz.max_separation_mm == Approx(2.0));
+        CHECK(hz.max_separation_mm > 1.0);
+        UnifiedAuditResult isolated;
+        isolated.board_audit.si.gate_loop_hazards = {hz};
+        CHECK(render_unified_audit_html(isolated).find("No signal-integrity findings.") == std::string::npos);
+
+        auto blind = pcb;
+        auto via = blind.vias.back();
+        via.position_um = {22000, 20000};
+        via.start_layer = "In1.Cu";
+        via.end_layer = "In2.Cu";
+        via.span_layers = {via.start_layer, via.end_layer};
+        blind.vias.push_back(via);
+        const auto blind_result = audit_gate_loops(blind, specs);
+        REQUIRE(blind_result.hazards.size() == 1);
+        CHECK(blind_result.hazards.front().fet_return_via_mm == hz.fet_return_via_mm);
+        CHECK(blind_result.hazards.front().loop_area_mm2 == Approx(32.0));
         REQUIRE(hz.driver_return_via_mm.has_value());
         REQUIRE(hz.fet_return_via_mm.has_value());
         CHECK(*hz.driver_return_via_mm == Approx(2.0).margin(0.01));
+        // A floating inner track directly under LG has no path to either pad.
+        auto floating = pcb;
+        auto inner = floating.segments.back();
+        inner.layer = "In2.Cu";
+        inner.start_um = {8000, 18000};
+        inner.end_um = {24000, 18000};
+        floating.segments.push_back(inner);
+        const auto disconnected = audit_gate_loops(floating, specs);
+        REQUIRE(disconnected.hazards.size() == 1);
+        CHECK(disconnected.hazards.front().loop_area_mm2 == Approx(32.0));
+        CHECK(disconnected.hazards.front().max_separation_mm == Approx(2.0));
         // Nearest GND via from FET transition (22, 18) is driver via (10, 20): sqrt(12^2 + 2^2) = 12.1655 mm.
         CHECK(*hz.fet_return_via_mm == Approx(std::hypot(12.0, 2.0)).margin(0.02));
         CHECK_THAT(format_unified_audit_json(unified), ContainsSubstring("\"finding_code\":\"GateLoopHazard\""));
@@ -580,6 +636,16 @@ TEST_CASE("GateLoopHazard audits exact loop area, separation, and endpoint retur
         REQUIRE(fig8_res.loops.size() == 1);
         CHECK(fig8_res.loops[0].loop_area_mm2 == Approx(10.0).margin(0.05));
         CHECK(fig8_res.status == CheckStatus::Fail);
+
+        auto split = fig8;
+        for (std::size_t i : {0u, 1u}) {
+            auto tail = split.segments.at(i);
+            tail.start_um = split.segments[i].end_um = {15000, 11000};
+            split.segments.push_back(tail);
+            const auto vertex = audit_gate_loops(split, {sp});
+            REQUIRE(vertex.loops.size() == 1);
+            CHECK(vertex.loops.front().loop_area_mm2 == Approx(10.0));
+        }
     }
 
     SECTION("Missing pads and unrouted copper emit explicit GateLoopHazard reasons") {
@@ -641,6 +707,8 @@ TEST_CASE("Gate-loop corridor routing keeps drive beside return with 1t == 4t de
 
     // Every net completes cleanly with 0 verifier violations and real copper connectivity.
     CHECK(res1.gate_loops_guided == 3);
+    CHECK(res1.nets_not_selected == 0);
+    for (const auto& note : res1.notes) CHECK(note.find("nets not selected") == std::string::npos);
     CHECK(res1.connections_routed == res1.connections);
     CHECK(verify_routes(b, res1, opt1).empty());
     for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) {
@@ -666,6 +734,7 @@ TEST_CASE("Gate-loop corridor routing keeps drive beside return with 1t == 4t de
     ropt.base_options.threads = 1;
     const PlanExecutionReport prep = RoutingPlanRunner(ropt).run(b, plan);
     CHECK(prep.ok);
+    CHECK_THROWS_AS(serialize_plugin_routing_plan_json(plan), std::invalid_argument);
     CHECK(prep.result.gate_loops_guided == 3);
     CHECK(verify_routes(b, prep.result, ropt.base_options).empty());
     for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) {
@@ -746,6 +815,8 @@ TEST_CASE("Gate-loop edge cases: direct drive, arc, local pour, and missing retu
     CHECK(direct_audit.status == CheckStatus::Fail);
     REQUIRE(direct_audit.hazards.size() == 1);
     CHECK(direct_audit.hazards[0].return_net == "GND");
+    CHECK(direct_audit.hazards[0].loop_area_mm2 == Approx(24.0));
+    CHECK(direct_audit.hazards[0].max_separation_mm == Approx(2.0));
     REQUIRE(direct_audit.hazards[0].fet_return_via_mm.has_value());
     CHECK(*direct_audit.hazards[0].fet_return_via_mm <= 3.0);
 
@@ -783,4 +854,131 @@ TEST_CASE("Gate-loop edge cases: direct drive, arc, local pour, and missing retu
 
     // Empty spec list returns Unavailable.
     CHECK(audit_gate_loops(no_vias_pcb, {}).status == CheckStatus::Unavailable);
+}
+
+TEST_CASE("Gate loop respects pad access and splits return guides at branches", "[gate_loop][router]") {
+    auto b = make_half_bridge_router_board(false);
+    GateLoopSpec hs;
+    hs.drive_net = "HG_DRV";
+    hs.return_net = "SW";
+    hs.same_layer_only = true;
+    FixedWire wire;
+    wire.net = 2;
+    wire.width = 400;
+    wire.layer = 3;
+    wire.pts = {{3000, 16000}, {32000, 16000}};
+    b.fixed_wires.push_back(wire);
+    for (double x : {8000.0, 14000.0}) {
+        wire.pts = {{x, 18800}, {x, 16000}};
+        b.fixed_wires.push_back(wire);
+    }
+    const auto corridor = build_gate_loop_drive_corridor(b, hs, 0, 2, 10.0);
+    CHECK(corridor.target_layer == 0);
+    CHECK(std::count_if(corridor.guide.pts_um.begin(), corridor.guide.pts_um.end(),
+                        [](Vec2 p) { return p.y == 16000; }) == 2);
+    RouterOptions opt;
+    opt.threads = 1;
+    opt.gate_loops = {hs};
+    opt.only_nets = {"HG_DRV"};
+    const auto r = route_board(b, opt);
+    REQUIRE(r.connections == 1);
+    CHECK(r.connections_routed == 1);
+    CHECK(krtest::copper_connected(b, r, 0));
+    CHECK(verify_routes(b, r, opt).empty());
+    for (const auto& w : r.nets[0].wires) CHECK(w.layer == 0);
+
+    b.fixed_wires.clear();
+    opt.only_nets.push_back("SW");
+    opt.layer_cost_multipliers = {{"F.Cu", 50.0}};
+    const auto guided = route_board(b, opt);
+    REQUIRE(guided.connections_routed == 2);
+    CHECK(krtest::copper_connected(b, guided, 2));
+    CHECK(verify_routes(b, guided, opt).empty());
+    for (const auto& w : guided.nets[2].wires) CHECK(w.layer == 0);
+}
+
+TEST_CASE("Gate loop keeps one incremental result and one expansion budget", "[gate_loop][router]") {
+    auto b = make_half_bridge_router_board(false);
+    b.planes.clear();
+    GateLoopSpec hs;
+    hs.drive_net = "HG_DRV";
+    hs.return_net = "SW";
+    hs.same_layer_only = true;
+    RouterOptions opt;
+    opt.threads = 1;
+    opt.gate_loops = {hs};
+    opt.only_nets = {"HG_DRV"};
+    opt.reroute_nets = {"HG_DRV"};
+    opt.drop_dangling = true;
+    opt.checkpoint = true;
+    opt.plane_specs = {"GND:In1.Cu"};
+    FixedWire old;
+    old.net = 0;
+    old.width = 250;
+    old.pts = {{8000, 20000}, {14000, 20000}};
+    b.fixed_wires.push_back(old);
+    b.fixed_vias.push_back({0, 0, {11000, 20000}});
+    std::vector<RouteResult> snapshots;
+    opt.on_checkpoint = [&](const RouteResult& snap, const std::string&, int) {
+        snapshots.push_back(snap);
+    };
+    SECTION("A selected drive can be the only net") {
+        const auto r = route_board(b, opt);
+        REQUIRE(r.connections == 1);
+        CHECK(r.connections_routed == 1);
+        CHECK(r.connections_existing == 0);
+        CHECK(r.fixed_wire_removed == std::vector<uint8_t>{1});
+        CHECK(r.fixed_via_removed == std::vector<uint8_t>{1});
+        REQUIRE(r.removed_copper.size() == 1);
+        CHECK(r.removed_copper.front().why == "rerouted");
+        REQUIRE(r.power_planes.zones.size() == 1);
+        REQUIRE(snapshots.size() == 1);
+        CHECK(ses_text(b, r) == ses_text(b, snapshots.back()));
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+    SECTION("Reroute adds the drive to the selected returns and prunes a dangling tail") {
+        opt.only_nets = {"SW"};
+        old.net = 2;
+        old.pts = {{8000, 18800}, {26000, 18800}, {30000, 18800}};
+        b.fixed_wires.push_back(old);
+        const auto r = route_board(b, opt);
+        REQUIRE(r.connections == 2);
+        CHECK(r.connections_routed == 2);
+        REQUIRE(r.fixed_wire_removed.size() == 2);
+        CHECK(r.fixed_wire_removed[0]);
+        CHECK(r.fixed_wire_removed[1]);
+        REQUIRE(r.fixed_wire_kept_parts.size() == 1);
+        CHECK(r.fixed_wire_kept_parts.front().first == 1);
+        REQUIRE(snapshots.size() == 1);
+        CHECK(snapshots.front().connections == 2);
+        CHECK(snapshots.front().connections_routed == 2);
+        CHECK(snapshots.front().fixed_wire_removed == r.fixed_wire_removed);
+        CHECK(ses_text(b, r) == ses_text(b, snapshots.front()));
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+    SECTION("The second drive gets only the unused expansions") {
+        opt.plane_specs.clear();
+        const auto first = route_board(b, opt);
+        REQUIRE(first.expansions > 0);
+        snapshots.clear();
+        opt.gate_loops.front().gate_net = "HG_GATE";
+        opt.only_nets.push_back("HG_GATE");
+        opt.max_expansions = first.expansions;
+        const auto r = route_board(b, opt);
+        CHECK(r.expansions == first.expansions);
+        CHECK(r.stopped_early);
+        CHECK(r.connections == 2);
+        CHECK(r.gate_loops_guided == 1);
+        CHECK(snapshots.empty());
+    }
+    SECTION("A stopped phase leaves the remaining connections open") {
+        opt.only_nets = {"SW", "HG_DRV", "HG_GATE"};
+        opt.gate_loops.front().gate_net = "HG_GATE";
+        opt.max_expansions = 1;
+        const auto r = route_board(b, opt);
+        CHECK(r.stopped_early);
+        CHECK(r.connections == 3);
+        CHECK(r.gate_loops_guided == 0);
+        CHECK(snapshots.empty());
+    }
 }

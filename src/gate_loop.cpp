@@ -237,52 +237,53 @@ double shoelace_abs_area_um2(const std::vector<Vec2>& pts) {
     return 0.5 * std::abs(sum);
 }
 
-bool proper_segment_intersection(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Vec2& out_pt) {
+bool loop_intersection(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Vec2& point) {
+    // Include a shared vertex and the end of a collinear overlap.
+    for (Vec2 p : {a, b, c, d}) {
+        if (dist_point_segment(p, a, b) <= kEpsUm && dist_point_segment(p, c, d) <= kEpsUm) {
+            point = p;
+            return true;
+        }
+    }
     const Vec2 r = b - a;
     const Vec2 s = d - c;
     const double denom = cross(r, s);
     if (std::abs(denom) <= 1e-9) return false;
-    const Vec2 qp = c - a;
-    const double t = cross(qp, s) / denom;
-    const double u = cross(qp, r) / denom;
-    constexpr double kMargin = 1e-6;
-    if (t > kMargin && t < 1.0 - kMargin && u > kMargin && u < 1.0 - kMargin) {
-        out_pt = a + r * t;
-        return true;
-    }
-    return false;
+    const double t = cross(c - a, s) / denom;
+    const double u = cross(c - a, r) / denom;
+    if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return false;
+    point = a + r * t;
+    return true;
 }
 
-// Compute exact unsigned enclosed area (um^2), splitting self-intersections
-// so figure-8 loops never cancel positive and negative lobes.
-double unsigned_loop_area_um2(const std::vector<Vec2>& raw, int depth = 0) {
-    const std::vector<Vec2> pts = clean_closed_polygon(raw);
-    const std::size_t n = pts.size();
-    if (n < 3) return 0.0;
-    if (depth >= 12) return shoelace_abs_area_um2(pts);
-
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::size_t i_next = (i + 1) % n;
-        for (std::size_t j = i + 2; j < n; ++j) {
-            const std::size_t j_next = (j + 1) % n;
-            if (j_next == i) continue;
-            Vec2 xpt;
-            if (proper_segment_intersection(pts[i], pts[i_next], pts[j], pts[j_next], xpt)) {
-                std::vector<Vec2> loop_a;
-                loop_a.push_back(xpt);
-                for (std::size_t k = i_next; k <= j; ++k) loop_a.push_back(pts[k]);
-
-                std::vector<Vec2> loop_b;
-                loop_b.push_back(xpt);
-                for (std::size_t k = j_next; k != i_next; k = (k + 1) % n) {
-                    loop_b.push_back(pts[k]);
-                }
-                return unsigned_loop_area_um2(loop_a, depth + 1) +
-                       unsigned_loop_area_um2(loop_b, depth + 1);
+// Split each crossing before taking absolute areas. Each split removes at
+// least one edge from each child. A retraced spur has zero area.
+double unsigned_loop_area_um2(const std::vector<Vec2>& raw) {
+    std::vector<std::vector<Vec2>> pending{clean_closed_polygon(raw)};
+    double area = 0.0;
+    while (!pending.empty()) {
+        auto pts = std::move(pending.back());
+        pending.pop_back();
+        const std::size_t n = pts.size();
+        bool split = false;
+        for (std::size_t i = 0; i < n && !split; ++i) {
+            for (std::size_t j = i + 2; j < n; ++j) {
+                if ((j + 1) % n == i) continue;
+                Vec2 x;
+                if (!loop_intersection(pts[i], pts[i + 1], pts[j], pts[(j + 1) % n], x)) continue;
+                std::vector<Vec2> a{x}, b{x};
+                for (std::size_t k = i + 1; k <= j; ++k) a.push_back(pts[k]);
+                for (std::size_t k = j + 1; k < n; ++k) b.push_back(pts[k]);
+                for (std::size_t k = 0; k <= i; ++k) b.push_back(pts[k]);
+                pending.push_back(clean_closed_polygon(a));
+                pending.push_back(clean_closed_polygon(b));
+                split = true;
+                break;
             }
         }
+        if (!split) area += shoelace_abs_area_um2(pts);
     }
-    return shoelace_abs_area_um2(pts);
+    return area;
 }
 
 // ---------------------------------------------------------------------------
@@ -294,6 +295,8 @@ struct CopperPathResult {
     std::vector<Vec2> pts_um;
     std::set<std::string> layers;
     std::vector<Vec2> transition_vias_um;
+    std::vector<std::pair<std::string, std::string>> transitions;
+    std::vector<std::pair<Vec2, std::vector<std::string>>> connected_vias;
 };
 
 std::vector<KiCadSegment> collect_net_segments_with_arcs(const KiCadPcb& pcb,
@@ -373,17 +376,77 @@ std::vector<std::string> effective_via_layers(const KiCadPcb& pcb, const KiCadVi
         if (!v.end_layer.empty() && v.end_layer != v.start_layer) all.push_back(v.end_layer);
         return all;
     }
-    if (v.start_layer.empty() || v.end_layer.empty()) return all;
+    if (v.start_layer.empty() || v.end_layer.empty())
+        return v.via_type == "through" ? all : std::vector<std::string>{};
     auto it_a = std::find(all.begin(), all.end(), v.start_layer);
     auto it_b = std::find(all.begin(), all.end(), v.end_layer);
-    if (it_a == all.end() || it_b == all.end()) return all;
+    if (it_a == all.end() || it_b == all.end()) return {};
     if (it_a > it_b) std::swap(it_a, it_b);
     return std::vector<std::string>(it_a, it_b + 1);
 }
 
+// The two graphs use different layer identifiers. Split the trunk at
+// same-layer branch endpoints, in distance order from its start.
+template <class Segment>
+std::vector<Segment> split_junctions(const std::vector<Segment>& input) {
+    std::vector<Segment> result;
+    for (const auto& trunk : input) {
+        const Vec2 a = trunk.start_um, b = trunk.end_um;
+        std::vector<Vec2> cuts;
+        for (const auto& branch : input) {
+            if (trunk.layer != branch.layer || &branch == &trunk) continue;
+            for (Vec2 p : {branch.start_um, branch.end_um}) {
+                const Vec2 q = closest_point_on_segment(p, a, b);
+                if (norm(p - q) <= kConnectTolUm && norm(q - a) > kEpsUm && norm(q - b) > kEpsUm)
+                    cuts.push_back(q);
+            }
+        }
+        std::sort(cuts.begin(), cuts.end(), [&](Vec2 p, Vec2 q) {
+            return dot(p - a, b - a) < dot(q - a, b - a);
+        });
+        auto part = trunk;
+        for (Vec2 q : cuts) {
+            if (norm(q - part.start_um) <= kEpsUm) continue;
+            part.end_um = q;
+            result.push_back(part);
+            part.start_um = q;
+        }
+        part.end_um = b;
+        result.push_back(part);
+    }
+    return result;
+}
+
+// The return runs from the FET to the driver. Project the drive in reverse
+// order, only between the two contacts that the graph used on this pour.
+void append_pour_path(std::vector<Vec2>& path, Vec2 end, const KiCadFilledPolygon& pour,
+                      const std::vector<Vec2>& drive) {
+    const Vec2 start = path.back();
+    const Vec2 axis = end - start;
+    const double length2 = dot(axis, axis);
+    if (length2 <= kEpsUm * kEpsUm) return;
+    for (std::size_t i = drive.size(); i > 1; --i) {
+        const Vec2 a = drive[i - 1], b = drive[i - 2];
+        const double u = dot(a - start, axis) / length2;
+        const double v = dot(b - start, axis) / length2;
+        if (std::max(u, v) < 0 || std::min(u, v) > 1) continue;
+        const auto project = [&](Vec2 p) {
+            const Vec2 q = closest_point_on_polygon(p, pour.pts_um);
+            if (norm(q - path.back()) > kEpsUm) path.push_back(q);
+        };
+        if (u == v) {
+            project(a);
+            project(b);
+        } else {
+            for (double t : {u, v})
+                project(a + (b - a) * ((std::clamp(t, 0.0, 1.0) - u) / (v - u)));
+        }
+    }
+}
+
 CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view net_name,
                                          const KiCadPad& start_pad, const KiCadPad& end_pad,
-                                         bool include_pours) {
+                                         const std::vector<Vec2>* drive = nullptr) {
     CopperPathResult res;
     if (net_name.empty()) return res;
 
@@ -398,11 +461,11 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
         int to = -1;
         double cost = 0.0;
         std::string layer;
+        const KiCadFilledPolygon* pour = nullptr;
     };
 
-    const auto segs = collect_net_segments_with_arcs(pcb, net_name);
-    const auto polys = include_pours ? collect_net_filled_polygons(pcb, net_name)
-                                     : std::vector<const KiCadFilledPolygon*>{};
+    const auto segs = split_junctions(collect_net_segments_with_arcs(pcb, net_name));
+    const auto polys = collect_net_filled_polygons(pcb, net_name);
 
     std::vector<Node> nodes;
     nodes.push_back({start_pad.position_um, start_pad.copper_layers,
@@ -439,16 +502,14 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
     }
 
     std::vector<std::vector<Edge>> adj(nodes.size());
-    auto add_edge = [&](int a, int b, double cost, const std::string& layer) {
-        adj[static_cast<std::size_t>(a)].push_back({b, cost, layer});
-        adj[static_cast<std::size_t>(b)].push_back({a, cost, layer});
+    auto add_edge = [&](int a, int b, double cost, const std::string& layer,
+                        const KiCadFilledPolygon* pour = nullptr) {
+        adj[static_cast<std::size_t>(a)].push_back({b, cost, layer, pour});
+        adj[static_cast<std::size_t>(b)].push_back({a, cost, layer, pour});
     };
 
-    // 1. Segment edges.
-    for (std::size_t si = 0; si < segs.size(); ++si) {
-        const auto [u, w] = seg_node_pairs[si];
-        add_edge(u, w, segs[si].length_um(), segs[si].layer);
-    }
+    // More than one pad or via can touch the interior of a single trunk.
+    std::vector<std::vector<std::pair<double, int>>> contacts(segs.size());
 
     // Precompute pad copper shapes for exact touch tests.
     std::vector<Shape> pad_shapes;
@@ -459,7 +520,7 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
 
     // 2. Connect pads and vias to segments whose bodies touch them.
     for (int i = 0; i < via_end; ++i) {
-        const Node& ni = nodes[static_cast<std::size_t>(i)];
+        const Node ni = nodes[static_cast<std::size_t>(i)];
         for (std::size_t si = 0; si < segs.size(); ++si) {
             const auto& s = segs[si];
             if (!layer_in_list(s.layer, ni.layers)) continue;
@@ -473,10 +534,36 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
             }
             if (touches) {
                 const auto [u, w] = seg_node_pairs[si];
-                add_edge(i, u, norm(ni.pos - s.start_um), s.layer);
-                add_edge(i, w, norm(ni.pos - s.end_um), s.layer);
+                // Enter the track at the contact. A diagonal edge from a
+                // pad to the far end of the trunk cuts across empty space.
+                const Vec2 contact = closest_point_on_segment(ni.pos, s.start_um, s.end_um);
+                const double gap = norm(ni.pos - contact);
+                if (norm(contact - s.start_um) <= kEpsUm) {
+                    add_edge(i, u, gap, s.layer);
+                } else if (norm(contact - s.end_um) <= kEpsUm) {
+                    add_edge(i, w, gap, s.layer);
+                } else {
+                    const int junction = static_cast<int>(nodes.size());
+                    nodes.push_back({contact, {s.layer}, 0.5 * s.width_um, false, nullptr});
+                    adj.emplace_back();
+                    add_edge(i, junction, gap, s.layer);
+                    contacts[si].emplace_back(norm(contact - s.start_um), junction);
+                }
             }
         }
+    }
+
+    for (std::size_t si = 0; si < segs.size(); ++si) {
+        auto [from, end] = seg_node_pairs[si];
+        auto& cuts = contacts[si];
+        std::sort(cuts.begin(), cuts.end());
+        double last = 0;
+        for (const auto& [distance, to] : cuts) {
+            add_edge(from, to, distance - last, segs[si].layer);
+            from = to;
+            last = distance;
+        }
+        add_edge(from, end, segs[si].length_um() - last, segs[si].layer);
     }
 
     // 3. Connect touching segment endpoints to each other on the same layer.
@@ -547,7 +634,7 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
                 add_edge(ia, ib,
                          norm(nodes[static_cast<std::size_t>(ia)].pos -
                               nodes[static_cast<std::size_t>(ib)].pos),
-                         fp->layer);
+                         fp->layer, fp);
             }
         }
     }
@@ -557,6 +644,7 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
     std::vector<double> dist(nodes.size(), kInf);
     std::vector<int> prev(nodes.size(), -1);
     std::vector<std::string> prev_layer(nodes.size());
+    std::vector<const KiCadFilledPolygon*> prev_pour(nodes.size());
 
     using QItem = std::pair<double, int>;
     std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
@@ -567,13 +655,14 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
         const auto [d, u] = pq.top();
         pq.pop();
         if (d > dist[static_cast<std::size_t>(u)] + 1e-9) continue;
-        if (u == 1) break;
+        if (u == 1 && !drive) break;
         for (const Edge& e : adj[static_cast<std::size_t>(u)]) {
             const double nd = d + std::max(0.0, e.cost);
             if (nd + 1e-9 < dist[static_cast<std::size_t>(e.to)]) {
                 dist[static_cast<std::size_t>(e.to)] = nd;
                 prev[static_cast<std::size_t>(e.to)] = u;
                 prev_layer[static_cast<std::size_t>(e.to)] = e.layer;
+                prev_pour[static_cast<std::size_t>(e.to)] = e.pour;
                 pq.push({nd, e.to});
             }
         }
@@ -589,9 +678,20 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
     std::reverse(path_nodes.begin(), path_nodes.end());
 
     res.found = true;
+    if (drive) {
+        for (int i = 0; i < via_end; ++i) {
+            const auto index = static_cast<std::size_t>(i);
+            const Node& node = nodes[index];
+            if (std::isfinite(dist[index]) && (node.is_via ||
+                (node.pad && node.pad->pad_type == "thru_hole" && node.pad->drill_um > 0)))
+                res.connected_vias.emplace_back(node.pos, node.layers);
+        }
+    }
     for (std::size_t k = 0; k < path_nodes.size(); ++k) {
         const int ni = path_nodes[k];
         const Node& nd = nodes[static_cast<std::size_t>(ni)];
+        const auto* pour = prev_pour[static_cast<std::size_t>(ni)];
+        if (drive && pour) append_pour_path(res.pts_um, nd.pos, *pour, *drive);
         if (res.pts_um.empty() || norm(nd.pos - res.pts_um.back()) > kEpsUm) {
             res.pts_um.push_back(nd.pos);
         }
@@ -604,6 +704,7 @@ CopperPathResult trace_copper_path_kicad(const KiCadPcb& pcb, std::string_view n
             const std::string& l_out = prev_layer[static_cast<std::size_t>(path_nodes[k + 1])];
             if (!l_in.empty() && !l_out.empty() && l_in != l_out) {
                 res.transition_vias_um.push_back(nd.pos);
+                res.transitions.emplace_back(l_in, l_out);
             }
         }
     }
@@ -671,8 +772,8 @@ const Pad* find_board_pad(const Board& board, const GateLoopPinRef& ref) {
 
 struct BoardReturnCopper {
     struct Seg {
-        Vec2 a;
-        Vec2 b;
+        Vec2 start_um;
+        Vec2 end_um;
         int layer = 0;
         double width = 0.0;
     };
@@ -690,7 +791,7 @@ struct BoardReturnCopper {
     double distance_to_point(Vec2 p) const {
         double best = std::numeric_limits<double>::infinity();
         for (const Seg& s : segs) {
-            best = std::min(best, dist_point_segment(p, s.a, s.b));
+            best = std::min(best, dist_point_segment(p, s.start_um, s.end_um));
         }
         for (const Vec2& vp : via_positions) {
             best = std::min(best, norm(p - vp));
@@ -711,7 +812,7 @@ struct BoardReturnCopper {
         Vec2 best_pt = p;
         double best_d = std::numeric_limits<double>::infinity();
         for (const Seg& s : segs) {
-            const Vec2 q = closest_point_on_segment(p, s.a, s.b);
+            const Vec2 q = closest_point_on_segment(p, s.start_um, s.end_um);
             const double d = norm(p - q);
             if (d < best_d) {
                 best_d = d;
@@ -804,11 +905,11 @@ std::vector<Vec2> trace_return_guide_points(const BoardReturnCopper& rc, Vec2 st
         adj.emplace_back();
         return id;
     };
-    for (const auto& s : rc.segs) {
-        const int u = find_or_add(s.a);
-        const int v = find_or_add(s.b);
+    for (const auto& s : split_junctions(rc.segs)) {
+        const int u = find_or_add(s.start_um);
+        const int v = find_or_add(s.end_um);
         if (u == v) continue;
-        const double len = norm(s.b - s.a);
+        const double len = norm(s.end_um - s.start_um);
         adj[static_cast<std::size_t>(u)].push_back({v, len});
         adj[static_cast<std::size_t>(v)].push_back({u, len});
     }
@@ -1204,16 +1305,16 @@ GateLoopAuditResult audit_gate_loops(const KiCadPcb& pcb,
         // 1. Extract the drive path polyline (direct or across series R_g).
         CopperPathResult drive_path;
         if (spec.gate_net.empty()) {
-            drive_path = trace_copper_path_kicad(pcb, spec.drive_net, *driver_pad, *gate_pad, true);
+            drive_path = trace_copper_path_kicad(pcb, spec.drive_net, *driver_pad, *gate_pad);
         } else {
             const KiCadPad* rg_drv = nullptr;
             const KiCadPad* rg_gate = nullptr;
             if (find_series_resistor_pads(pcb, spec.series_resistor_ref, spec.drive_net, spec.gate_net,
                                           rg_drv, rg_gate)) {
                 const CopperPathResult p1 =
-                    trace_copper_path_kicad(pcb, spec.drive_net, *driver_pad, *rg_drv, true);
+                    trace_copper_path_kicad(pcb, spec.drive_net, *driver_pad, *rg_drv);
                 const CopperPathResult p2 =
-                    trace_copper_path_kicad(pcb, spec.gate_net, *rg_gate, *gate_pad, true);
+                    trace_copper_path_kicad(pcb, spec.gate_net, *rg_gate, *gate_pad);
                 if (p1.found && p2.found) {
                     drive_path.found = true;
                     drive_path.pts_um = p1.pts_um;
@@ -1224,6 +1325,8 @@ GateLoopAuditResult audit_gate_loops(const KiCadPcb& pcb,
                     }
                     drive_path.layers = p1.layers;
                     drive_path.layers.insert(p2.layers.begin(), p2.layers.end());
+                    drive_path.transitions = p1.transitions;
+                    drive_path.transitions.insert(drive_path.transitions.end(), p2.transitions.begin(), p2.transitions.end());
                     drive_path.transition_vias_um = p1.transition_vias_um;
                     drive_path.transition_vias_um.insert(drive_path.transition_vias_um.end(),
                                                          p2.transition_vias_um.begin(),
@@ -1234,76 +1337,27 @@ GateLoopAuditResult audit_gate_loops(const KiCadPcb& pcb,
 
         s.drive_layers.assign(drive_path.layers.begin(), drive_path.layers.end());
 
-        // 2. Collect return_net copper (segments, arcs, vias, pads, and refilled zone polygons).
-        const auto ret_segs = collect_net_segments_with_arcs(pcb, spec.return_net);
-        const auto ret_polys = collect_net_filled_polygons(pcb, spec.return_net);
-        std::set<std::string> ret_layer_set;
-        for (const auto& rs : ret_segs) ret_layer_set.insert(rs.layer);
-        for (const auto* rp : ret_polys) ret_layer_set.insert(rp->layer);
-        s.return_layers.assign(ret_layer_set.begin(), ret_layer_set.end());
-
-        const CopperPathResult ret_track_path =
-            trace_copper_path_kicad(pcb, spec.return_net, *source_pad, *driver_ret_pad, false);
-        const CopperPathResult ret_any_path =
-            ret_polys.empty()
-                ? ret_track_path
-                : trace_copper_path_kicad(pcb, spec.return_net, *source_pad, *driver_ret_pad, true);
+        // Use only copper on the connected source-to-driver path.
+        const auto ret = trace_copper_path_kicad(pcb, spec.return_net, *source_pad, *driver_ret_pad,
+                                                  &drive_path.pts_um);
+        s.return_layers.assign(ret.layers.begin(), ret.layers.end());
 
         if (!drive_path.found) {
             s.reasons.push_back("Drive net copper does not connect the driver pad to the FET gate pad.");
         }
-        if (!ret_any_path.found) {
+        if (!ret.found) {
             s.reasons.push_back("Return net copper does not connect the FET source pad to the driver return pad.");
         }
 
-        if (drive_path.found && ret_any_path.found) {
-            // Distance and closest point on return_net copper (tracks, vias, pads, and refilled pours).
-            auto closest_return_copper = [&](Vec2 q, double& out_dist_um) -> Vec2 {
-                double best_d = std::numeric_limits<double>::infinity();
-                Vec2 best_pt = source_pad->position_um;
-                for (const auto& rs : ret_segs) {
-                    const Vec2 cp = closest_point_on_segment(q, rs.start_um, rs.end_um);
-                    const double d = norm(q - cp);
-                    if (d < best_d) {
-                        best_d = d;
-                        best_pt = cp;
-                    }
-                }
-                for (const auto* rp : ret_polys) {
-                    bool inside = false;
-                    const Vec2 cp = closest_point_on_polygon(q, rp->pts_um, &inside);
-                    const double d = inside ? 0.0 : norm(q - cp);
-                    if (d < best_d) {
-                        best_d = d;
-                        best_pt = cp;
-                    }
-                }
-                for (const auto& v : pcb.vias) {
-                    if (v.net_name != spec.return_net) continue;
-                    const double d = norm(q - v.position_um);
-                    if (d < best_d) {
-                        best_d = d;
-                        best_pt = v.position_um;
-                    }
-                }
-                for (const KiCadPad* rpad : {source_pad, driver_ret_pad}) {
-                    const double d = norm(q - rpad->position_um);
-                    if (d < best_d) {
-                        best_d = d;
-                        best_pt = rpad->position_um;
-                    }
-                }
-                out_dist_um = best_d;
-                return best_pt;
-            };
-
-            // 3. Measure exact maximum separation along the drive path.
+        if (drive_path.found && ret.found) {
+            // Measure separation from the same path that closes the loop.
             const std::vector<Vec2> drive_samples = sample_polyline_um(drive_path.pts_um, 100.0);
             double max_sep_um = 0.0;
             Vec2 max_sep_pos = drive_path.pts_um.front();
             for (const Vec2& q : drive_samples) {
-                double d_um = 0.0;
-                (void)closest_return_copper(q, d_um);
+                double d_um = std::numeric_limits<double>::infinity();
+                for (std::size_t i = 1; i < ret.pts_um.size(); ++i)
+                    d_um = std::min(d_um, dist_point_segment(q, ret.pts_um[i - 1], ret.pts_um[i]));
                 if (d_um > max_sep_um) {
                     max_sep_um = d_um;
                     max_sep_pos = q;
@@ -1313,32 +1367,16 @@ GateLoopAuditResult audit_gate_loops(const KiCadPcb& pcb,
             s.max_separation_pos_um = max_sep_pos;
 
             // 4. Compute exact enclosed geometric loop area (mm^2).
-            double best_area_um2 = std::numeric_limits<double>::infinity();
-            if (ret_track_path.found) {
-                std::vector<Vec2> loop_pts = drive_path.pts_um;
-                loop_pts.insert(loop_pts.end(), ret_track_path.pts_um.begin(),
-                                ret_track_path.pts_um.end());
-                best_area_um2 = std::min(best_area_um2, unsigned_loop_area_um2(loop_pts));
-            }
-            if (!ret_polys.empty()) {
-                std::vector<Vec2> loop_pts = drive_path.pts_um;
-                loop_pts.push_back(source_pad->position_um);
-                for (auto it = drive_path.pts_um.rbegin(); it != drive_path.pts_um.rend(); ++it) {
-                    double d_um = 0.0;
-                    loop_pts.push_back(closest_return_copper(*it, d_um));
-                }
-                loop_pts.push_back(driver_ret_pad->position_um);
-                best_area_um2 = std::min(best_area_um2, unsigned_loop_area_um2(loop_pts));
-            }
-            if (!std::isfinite(best_area_um2)) best_area_um2 = 0.0;
-            s.loop_area_mm2 = best_area_um2 / 1e6;
+            std::vector<Vec2> loop_pts = drive_path.pts_um;
+            loop_pts.insert(loop_pts.end(), ret.pts_um.begin(), ret.pts_um.end());
+            s.loop_area_mm2 = unsigned_loop_area_um2(loop_pts) / 1e6;
 
             // 5. Check same_layer_only obligation.
             s.drive_changes_layer =
                 (drive_path.layers.size() > 1) || !drive_path.transition_vias_um.empty();
             if (spec.same_layer_only) {
                 if (s.drive_changes_layer || drive_path.layers.size() != 1 ||
-                    ret_layer_set.find(*drive_path.layers.begin()) == ret_layer_set.end()) {
+                    ret.layers != drive_path.layers) {
                     s.same_layer_violation = true;
                     s.reasons.push_back(
                         "Drive net does not remain on the return copper layer as required by same_layer_only.");
@@ -1370,33 +1408,25 @@ GateLoopAuditResult audit_gate_loops(const KiCadPcb& pcb,
                                               ? drive_path.transition_vias_um.back()
                                               : gate_pad->position_um;
 
-                std::vector<Vec2> return_vias;
-                for (const auto& v : pcb.vias) {
-                    if (v.net_name != spec.return_net) continue;
-                    const auto span = effective_via_layers(pcb, v);
-                    if (span.size() >= 2) return_vias.push_back(v.position_um);
-                }
-                for (const auto& fp : pcb.footprints) {
-                    for (const auto& pad : fp.pads) {
-                        if (pad.net_name != spec.return_net) continue;
-                        if (pad.pad_type == "thru_hole" && pad.drill_um > 0.0 &&
-                            pad.copper_layers.size() >= 2) {
-                            return_vias.push_back(pad.position_um);
-                        }
-                    }
-                }
-
-                auto nearest_ret_via_um = [&](Vec2 pos) -> std::optional<double> {
-                    if (return_vias.empty()) return std::nullopt;
+                auto nearest_ret_via_um = [&](Vec2 pos, bool driver) -> std::optional<double> {
                     double best = std::numeric_limits<double>::infinity();
-                    for (const Vec2& vp : return_vias) {
+                    for (const auto& [vp, span] : ret.connected_vias) {
+                        if (span.size() < 2) continue;
+                        if (!drive_path.transitions.empty()) {
+                            const auto& [from, to] = driver ? drive_path.transitions.front()
+                                                           : drive_path.transitions.back();
+                            if (!layer_in_list(from, span) || !layer_in_list(to, span)) continue;
+                        }
+                        if (std::none_of(ret.layers.begin(), ret.layers.end(),
+                                         [&](const auto& layer) { return layer_in_list(layer, span); })) continue;
                         best = std::min(best, norm(pos - vp));
                     }
+                    if (!std::isfinite(best)) return std::nullopt;
                     return best;
                 };
 
-                const auto drv_via_um = nearest_ret_via_um(s.driver_transition_pos_um);
-                const auto fet_via_um = nearest_ret_via_um(s.fet_transition_pos_um);
+                const auto drv_via_um = nearest_ret_via_um(s.driver_transition_pos_um, true);
+                const auto fet_via_um = nearest_ret_via_um(s.fet_transition_pos_um, false);
                 if (drv_via_um) s.driver_return_via_mm = *drv_via_um / 1000.0;
                 if (fet_via_um) s.fet_return_via_mm = *fet_via_um / 1000.0;
 
@@ -1689,15 +1719,18 @@ GateLoopDriveCorridor build_gate_loop_drive_corridor(const Board& work_board,
     if (spec.same_layer_only && !work_board.layers.empty()) {
         int chosen = -1;
         double best_len = -1.0;
-        for (const auto& [layer, len] : rc.layer_length_um) {
-            if (len > best_len) {
-                best_len = len;
+        for (int layer = 0; layer < static_cast<int>(work_board.layers.size()); ++layer) {
+            if (work_board.layers[static_cast<std::size_t>(layer)].power) continue;
+            if (!std::all_of(drive_pads.begin(), drive_pads.end(),
+                             [layer](const Pad* pad) { return pad->on_layer(layer); })) continue;
+            const auto it = rc.layer_length_um.find(layer);
+            const double len = it != rc.layer_length_um.end() ? it->second : 0.0;
+            if (len > best_len || (len == best_len && rc.layers.contains(layer) && !rc.layers.contains(chosen))) {
                 chosen = layer;
+                best_len = len;
             }
         }
-        if (chosen < 0 && !rc.layers.empty()) chosen = *rc.layers.begin();
-        if (chosen < 0 && !start_pad->copper.empty()) chosen = start_pad->copper.front().layer;
-        if (chosen >= 0 && chosen < static_cast<int>(work_board.layers.size())) {
+        if (chosen >= 0) {
             out.target_layer = chosen;
             const Box bb = work_board.outline_bbox().inflated(2000.0);
             const Shape full_rect = Shape::rect(bb.x0, bb.y0, bb.x1, bb.y1);
