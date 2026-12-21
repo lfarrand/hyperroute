@@ -792,7 +792,7 @@ TEST_CASE("thermal_dc: Test 7 determinism, JSON report, KiCadPcb builder & valid
     (layer "F.Cu")
     (at 2 2)
     (property "Reference" "R1")
-    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net 1 "VDD"))
+    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net 1 "VDD") (pinfunction "Exposed_Pad"))
   )
   (footprint "R_0805"
     (layer "B.Cu")
@@ -818,7 +818,9 @@ TEST_CASE("thermal_dc: Test 7 determinism, JSON report, KiCadPcb builder & valid
         CHECK(kb.tracks.size() == 2);
         CHECK(kb.vias.size() == 1);
         CHECK(kb.pours.size() == 1);
-        CHECK(kb.pads.size() == 2);
+        REQUIRE(kb.pads.size() == 2);
+        CHECK(kb.pads[0].exposed);
+        CHECK_FALSE(kb.pads[1].exposed);
 
         kb.pad_currents.push_back({"VDD", "R1", "1", +1.0, std::nullopt});
         kb.pad_currents.push_back({"VDD", "R2", "1", -1.0, std::nullopt});
@@ -1399,6 +1401,500 @@ TEST_CASE("The final coupled field must satisfy both temperature limits", "[ther
     CHECK(heat.final_coupling_delta_c == 0);
 }
 
+TEST_CASE("Junction heat follows the pad areas and the case film", "[thermal_dc][item152]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 6000, 4000};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35, 1600);
+    b.materials.ambient_c = 25;
+    b.materials.film_coeff_w_m2k = 0;
+    b.pours.push_back({"GND", 0, make_rect_poly(0, 0, 6000, 4000), {}, "plane"});
+    b.pads.push_back({"GND", "U1", "1", 0, -1, -1, Shape::rect(1000, 1000, 2000, 2000),
+                      {1500, 1500}, 0, -1, "small"});
+    b.pads.push_back({"GND", "U1", "2", 0, -1, -1, Shape::rect(3000, 1000, 5000, 2000),
+                      {4000, 1500}, 0, -1, "large"});
+    b.heat_sources.push_back({"U1", 0, {1000, 1000, 5000, 3000}, 2.0});
+    auto& data = b.heat_sources.front().package;
+    data.theta_jb_c_per_w = 4;
+    data.t_j_max_c = 125;
+    b.fixed_temps.push_back({0, {0, 0, 1000, 4000}, 25});
+    ThermalDcOptions opt;
+    opt.cell_size_um = 1000;
+    opt.pcg_rtol = 1e-12;
+
+    SECTION("Only the board can remove heat") {
+        opt.geometric_multigrid = true;
+        const auto r = solve_thermal_steady(b, opt);
+        INFO(r.error);
+        REQUIRE(r.ok);
+        REQUIRE(r.packages.size() == 1);
+        CHECK(r.cell_temp_c.size() == 24);
+        CHECK(r.multigrid_levels > 1);
+        const auto& pkg = r.packages.front();
+        REQUIRE(pkg.junction_rise_c);
+        const double mean = (r.temp_at(0, 1, 1) + r.temp_at(0, 3, 1) + r.temp_at(0, 4, 1)) / 3;
+        CHECK(*pkg.junction_rise_c + 25 - mean == Approx(8).margin(1e-8));
+        CHECK_FALSE(pkg.case_rise_c);
+        CHECK(pkg.to_board_w == Approx(2));
+        CHECK(r.q_dirichlet_w == Approx(2));
+        CHECK(r.q_case_w == 0);
+        REQUIRE(pkg.margin_used);
+        CHECK(*pkg.margin_used == Approx(*pkg.junction_rise_c / 100));
+    }
+
+    SECTION("An exposed pad bypasses the other pins") {
+        b.fixed_temps = {{0, {0, 0, 2500, 4000}, 25}, {0, {2500, 0, 6000, 4000}, 55}};
+        const auto all = solve_thermal_steady(b, opt);
+        REQUIRE(all.ok);
+        REQUIRE(all.packages.at(0).junction_rise_c);
+        CHECK(*all.packages[0].junction_rise_c == Approx(28));
+        b.pads.front().exposed = true;
+        data.t_j_max_c = 25;
+        const auto ep = solve_thermal_steady(b, opt);
+        REQUIRE(ep.ok);
+        CHECK(ep.packages.at(0).exposed);
+        REQUIRE(ep.packages[0].junction_rise_c);
+        CHECK(*ep.packages[0].junction_rise_c == Approx(8));
+        CHECK_FALSE(ep.packages[0].margin_used);
+    }
+
+    SECTION("Independent case and board flows close the energy balance") {
+        b.fixed_temps = {{0, b.domain_um, 25}};
+        data.theta_jc_c_per_w = 6;
+        b.materials.film_coeff_top_w_m2k = 12500;  // 8 mm2 gives 0.1 W/K.
+        b.heat_sources.push_back({"U2", 0, {0, 0, 1000, 1000}, 0.25});
+        const auto r = solve_coupled_thermal_dc(b, opt);
+        INFO(r.error);
+        REQUIRE(r.ok);
+        REQUIRE(r.parts.size() == 2);
+        const auto& pkg = r.parts[0].package;
+        REQUIRE(pkg.junction_rise_c);
+        REQUIRE(pkg.case_rise_c);
+        CHECK(*pkg.junction_rise_c == Approx(6.4));
+        CHECK(*pkg.case_rise_c == Approx(4));
+        CHECK(pkg.to_air_w == Approx(0.4));
+        CHECK(pkg.to_board_w == Approx(2 - pkg.to_air_w));
+        CHECK(r.thermal_result.q_dirichlet_w == Approx(1.85));
+        CHECK(r.q_parts_w == Approx(2.25));
+        CHECK(r.q_out_w == Approx(2.25));
+        CHECK(r.energy_balance_rel_err < 1e-10);
+        CHECK_FALSE(r.parts[1].package.junction_rise_c);
+        const auto json = r.to_json();
+        CHECK(json.find("junction_pads") != std::string::npos);
+        CHECK(json.find("footprint_flux") != std::string::npos);
+        CHECK(json.find("\"margin_used\": 0.064") != std::string::npos);
+    }
+
+    SECTION("Back-side case and an independent board load") {
+        b.stackup = ThermalDcStackup::make_uniform(2, 35, 1600);
+        b.heat_sources.front().layer = 1;
+        b.pads.front().top_layer = 0;
+        b.pads.front().bot_layer = 1;
+        b.materials.film_coeff_bot_w_m2k = 12500;
+        b.fixed_temps = {{-1, b.domain_um, 25}};
+        data.theta_jc_c_per_w = 6;
+        data.t_j_max_c = 30;
+        std::vector<double> load(48, 0.0);
+        load.front() = 0.75;
+        const auto r = solve_thermal_steady(b, opt, &load);
+        REQUIRE(r.ok);
+        REQUIRE(r.packages.size() == 1);
+        CHECK(r.cell_temp_c.size() == load.size());
+        CHECK(r.q_in_w == Approx(2.75));
+        CHECK(r.q_case_w == Approx(0.4));
+        CHECK(r.q_dirichlet_w == Approx(2.35));
+        REQUIRE(r.packages[0].margin_used);
+        CHECK(*r.packages[0].margin_used == Approx(1.28));
+    }
+
+    SECTION("Missing data retains the exact footprint solution") {
+        data = {};
+        const auto flux = solve_thermal_steady(b, opt);
+        REQUIRE(flux.ok);
+        data.theta_jc_c_per_w = 2;
+        data.t_j_max_c = 100;
+        const auto no_jb = solve_thermal_steady(b, opt);
+        REQUIRE(no_jb.ok);
+        CHECK(no_jb.cell_temp_c == flux.cell_temp_c);
+        CHECK(no_jb.pcg_iters == flux.pcg_iters);
+        CHECK(no_jb.q_out_w == flux.q_out_w);
+        CHECK_FALSE(no_jb.packages.at(0).junction_rise_c);
+        b.heat_sources[0].ref = "U3";
+        data.theta_jb_c_per_w = 4;
+        const auto no_pads = solve_thermal_steady(b, opt);
+        REQUIRE(no_pads.ok);
+        CHECK(no_pads.cell_temp_c == flux.cell_temp_c);
+        CHECK_FALSE(no_pads.packages.at(0).junction_rise_c);
+        data.theta_jb_c_per_w = 0;
+        CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+        data.theta_jb_c_per_w = 4;
+        data.theta_jc_c_per_w = std::numeric_limits<double>::quiet_NaN();
+        CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    }
+}
+
+namespace {
+ThermalDcBoard square_plate() {
+    ThermalDcBoard board;
+    board.domain_um = {0, 0, 100000, 100000};
+    board.stackup = ThermalDcStackup::make_uniform(1, 35.0, 1600.0);
+    board.heat_sources.push_back({"plate", 0, board.domain_um, 2.0});
+    return board;
+}
+}  // namespace
+
+TEST_CASE("The default plate loses 1 W from each face at a rise of 10 K", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    const auto baseline = solve_coupled_thermal_dc(board, opt);
+    REQUIRE(baseline.ok);
+    CHECK(baseline.max_rise_c == Approx(10.0));
+    CHECK(baseline.thermal_result.q_conv_top_w == Approx(1.0));
+    CHECK(baseline.thermal_result.q_conv_bot_w == Approx(1.0));
+    CHECK(baseline.to_json().find("surface_loss") == std::string::npos);
+
+    board.materials.film_coeff_top_w_m2k = 10;
+    board.materials.film_coeff_bot_w_m2k = 10;
+    const auto fixed = solve_coupled_thermal_dc(board, opt);
+    REQUIRE(fixed.ok);
+    CHECK(fixed.thermal_result.cell_temp_c == baseline.thermal_result.cell_temp_c);
+    CHECK(fixed.to_json() == baseline.to_json());
+}
+
+// Independent scalar heat balance for a 100 mm vertical plate. Use the
+// fourth powers directly and bisect the heat flow, without a film iteration.
+namespace {
+double vertical_watts(double rise) {
+    constexpr double ta = 298.15;
+    constexpr double pr = 0.707;
+    constexpr double viscosity = 15.89e-6;
+    const double ra = 9.80665 * rise * 0.001 / ((ta + rise / 2) * viscosity * (viscosity / pr));
+    const double nu = std::pow(0.825 + 0.387 * std::pow(ra, 1.0 / 6) /
+        std::pow(1 + std::pow(0.492 / pr, 9.0 / 16), 8.0 / 27), 2);
+    return 0.02 * (nu * 0.02624 / 0.1 * rise +
+                   0.9 * 5.670374419e-8 * (std::pow(ta + rise, 4) - std::pow(ta, 4)));
+}
+}  // namespace
+
+TEST_CASE("A vertical plate gives the scalar heat balance from two starts", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    opt.surface_loss.emplace();
+    board.materials.film_coeff_w_m2k = 0;
+    double lo = 0, hi = 100;
+    for (int i = 0; i < 50; ++i) {
+        const double mid = (lo + hi) / 2;
+        if (vertical_watts(mid) < 2) lo = mid;
+        else hi = mid;
+    }
+    CHECK(lo == Approx(10.0715).margin(0.001));
+    for (double start : {0.0, 100.0}) {
+        opt.surface_loss->initial_rise_c = start;
+        const auto result = solve_thermal_steady(board, opt);
+        REQUIRE(result.ok);
+        REQUIRE(result.assumptions.surface_loss);
+        const auto& loss = *result.assumptions.surface_loss;
+        CHECK(loss.rounds > 1);
+        CHECK(loss.rounds <= 64);
+        CHECK(loss.residual_c <= 1e-6);
+        CHECK(loss.length_m == Approx(0.1));
+        CHECK(result.max_rise_c == Approx(lo).margin(1e-6));
+        CHECK(result.min_temp_c == Approx(25 + lo).margin(1e-6));
+        CHECK(result.energy_balance_rel_err < 1e-9);
+        CHECK(result.q_rad_top_w == Approx(result.q_rad_bot_w));
+        CHECK(result.q_conv_top_w + result.q_rad_top_w == Approx(1));
+    }
+
+    board.heat_sources.front().power_w = vertical_watts(35);
+    const auto hot = solve_thermal_steady(board, opt);
+    REQUIRE(hot.ok);
+    CHECK(hot.max_temp_c == Approx(60).margin(1e-6));
+    CHECK(hot.assumptions.surface_loss->top.radiation_w_m2k == Approx(6.44).margin(0.001));
+}
+
+TEST_CASE("Horizontal faces exchange roles when the plate turns over", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    opt.surface_loss = NaturalSurfaceLoss{BoardOrientation::TopUp, 0.0};
+    const auto up = solve_thermal_steady(board, opt);
+    REQUIRE(up.ok);
+    CHECK(up.q_rad_top_w == 0);
+    CHECK(up.q_rad_bot_w == 0);
+    CHECK(up.q_conv_top_w == Approx(2 * up.q_conv_bot_w));
+    CHECK(up.q_out_w == Approx(2));
+    CHECK(up.assumptions.surface_loss->length_m == Approx(0.025));
+    opt.surface_loss->orientation = BoardOrientation::TopDown;
+    const auto down = solve_thermal_steady(board, opt);
+    REQUIRE(down.ok);
+    CHECK(down.max_rise_c == Approx(up.max_rise_c));
+    CHECK(down.q_conv_top_w == Approx(up.q_conv_bot_w));
+
+    auto large = square_plate();
+    large.domain_um = {0, 0, 2000000, 2000000};
+    large.heat_sources.front().footprint_um = large.domain_um;
+    large.heat_sources.front().power_w = 400;
+    auto coarse = opt;
+    coarse.cell_size_um = 500000;
+    const auto high_ra = solve_thermal_steady(large, coarse);
+    REQUIRE(high_ra.ok);
+    const auto& upper = high_ra.assumptions.surface_loss->bottom;
+    const double ra = 9.80665 * high_ra.max_rise_c * 0.125 * 0.707 /
+                      ((298.15 + high_ra.max_rise_c / 2) * std::pow(15.89e-6, 2));
+    REQUIRE(ra > 1e7);
+    CHECK(upper.convection_w_m2k == Approx(0.02624 * 0.15 * std::cbrt(ra) / 0.5));
+
+    board.stackup = ThermalDcStackup::make_uniform(2, 35, 1600);
+    opt.surface_loss->emissivity = 1;
+    const auto two = solve_coupled_thermal_dc(board, opt);
+    REQUIRE(two.ok);
+    REQUIRE(two.assumptions.surface_loss);
+    const auto& loss = *two.assumptions.surface_loss;
+    CHECK(loss.top.temperature_c > loss.bottom.temperature_c);
+    CHECK(loss.top.radiation_w_m2k > loss.bottom.radiation_w_m2k);
+    CHECK(two.assumptions.film_coeff_top_w_m2k == loss.top.total_w_m2k());
+    CHECK(two.assumptions.film_coeff_bot_w_m2k == loss.bottom.total_w_m2k());
+    CHECK(two.energy_balance_rel_err < 1e-8);
+    const auto& t = two.thermal_result;
+    CHECK(t.q_conv_top_w + t.q_conv_bot_w + t.q_rad_top_w + t.q_rad_bot_w == Approx(2));
+    CHECK_THAT(two.to_json(), ContainsSubstring(loss.to_json()));
+    CHECK_THAT(two.to_json(), ContainsSubstring("\"orientation\":\"top_down\""));
+    CHECK_THAT(two.to_json(), ContainsSubstring("\"q_rad_bot_w\""));
+    CHECK(two.to_json().find("surface_convection_film_coeff_top") == std::string::npos);
+    PlaceRouteLoopResult report;
+    report.final_thermal_dc = two;
+    CHECK_THAT(format_place_route_loop_json(report), ContainsSubstring(loss.to_json()));
+}
+
+TEST_CASE("The zero-rise limit is finite and bad surface inputs fail", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    board.heat_sources.clear();
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    auto& model = opt.surface_loss.emplace();
+    const auto zero = solve_thermal_steady(board, opt);
+    REQUIRE(zero.ok);
+    CHECK(zero.max_rise_c == 0);
+    CHECK(zero.q_out_w == 0);
+    CHECK(zero.assumptions.surface_loss->top.radiation_w_m2k ==
+          Approx(4 * 0.9 * 5.670374419e-8 * std::pow(298.15, 3)));
+    for (double e : {-0.01, 1.01, std::numeric_limits<double>::quiet_NaN()}) {
+        model.emissivity = e;
+        CHECK_FALSE(solve_thermal_steady(board, opt).ok);
+    }
+    model.emissivity = 0.9;
+    model.initial_rise_c = -300;
+    CHECK_FALSE(solve_thermal_steady(board, opt).ok);
+    model.initial_rise_c = 1e20;
+    const auto limit = solve_coupled_thermal_dc(board, opt);
+    CHECK_FALSE(limit.ok);
+    CHECK_THAT(limit.error, ContainsSubstring("64 rounds"));
+    CHECK(limit.assumptions.surface_loss->rounds == 64);
+    model.initial_rise_c = 0;
+    board.materials.ambient_c = -273.15;
+    CHECK_FALSE(solve_thermal_steady(board, opt).ok);
+}
+
+TEST_CASE("Surface losses include the final Joule heat", "[thermal_dc][item153]") {
+    auto board = make_uniform_strip_board(10500, 2000, 35, 500, 2.5, 10, 25);
+    ThermalDcOptions opt;
+    opt.cell_size_um = 500;
+    opt.surface_loss.emplace();
+    const auto result = solve_coupled_thermal_dc(board, opt);
+    REQUIRE(result.ok);
+    CHECK(result.q_joule_w > 0);
+    CHECK(result.q_out_w == Approx(result.q_joule_w).epsilon(1e-7));
+    CHECK(result.thermal_result.q_rad_top_w > 0);
+    CHECK(result.to_json() == solve_coupled_thermal_dc(board, opt).to_json());
+}
+
+TEST_CASE("Only exposed cells set the face temperature", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    board.thermal_outline_um = make_rect_poly(0, 0, 100000, 100000);
+    board.thermal_cutouts_um.push_back(make_rect_poly(25000, 25000, 75000, 75000));
+    board.fixed_temps.push_back({0, {0, 0, 25000, 25000}, 29});
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    opt.surface_loss.emplace();
+    const auto t = solve_thermal_steady(board, opt);
+    REQUIRE(t.ok);
+    REQUIRE(t.in_board.size() == 16);
+    double sum = 0;
+    for (std::size_t i = 1; i < 16; ++i) {
+        if (t.in_board[i]) sum += t.cell_temp_c[i];
+    }
+    const auto& film = t.assumptions.surface_loss->top;
+    CHECK(film.temperature_c == Approx(sum / 11).margin(1e-6));
+    CHECK(t.q_conv_top_w == Approx(film.convection_w_m2k * 0.025 * 0.025 * (sum - 11 * 25)));
+    CHECK(t.q_dirichlet_w > 0);
+    CHECK(t.energy_balance_rel_err < 1e-8);
+}
+
+TEST_CASE("Surface iteration checks cancellation and absolute temperature", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    ThermalDcOptions opt;
+    opt.cell_size_um = 100000;
+    opt.surface_loss.emplace();
+    int polls = 0;
+    opt.cancelled = [&] { return ++polls == 2; };
+    const auto cancelled = solve_thermal_steady(board, opt);
+    CHECK_FALSE(cancelled.ok);
+    CHECK(cancelled.error == "solver canceled");
+    opt.cancelled = {};
+    std::vector<double> cooling{-1000};
+    const auto cold = solve_thermal_steady(board, opt, &cooling);
+    CHECK_FALSE(cold.ok);
+    CHECK_THAT(cold.error, ContainsSubstring("absolute surface temperature"));
+    board.fixed_temps.push_back({0, board.domain_um, -273.15});
+    const auto clamp = solve_thermal_steady(board, opt);
+    CHECK_FALSE(clamp.ok);
+    CHECK_THAT(clamp.error, ContainsSubstring("absolute cell temperature"));
+    board.fixed_temps.clear();
+    opt.surface_loss->orientation = static_cast<BoardOrientation>(-1);
+    CHECK_FALSE(solve_thermal_steady(board, opt).ok);
+}
+
+TEST_CASE("A rejected surface model never reports a fixed film", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    board.materials.film_coeff_w_m2k = 17;
+    board.materials.film_coeff_top_w_m2k = 0;
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    const auto fixed = solve_coupled_thermal_dc(board, opt);
+    REQUIRE(fixed.ok);
+    CHECK_FALSE(fixed.assumptions.surface_loss);
+    CHECK(fixed.assumptions.film_coeff_top_w_m2k == 0);
+    CHECK(fixed.assumptions.film_coeff_bot_w_m2k == 17);
+    CHECK(fixed.max_rise_c == Approx(2.0 / (0.01 * 17)));
+
+    auto& model = opt.surface_loss.emplace();
+    bool expect_nan_emissivity = false;
+    bool expect_null_orientation = false;
+    bool expect_null_length = false;
+    bool check_steady = true;
+    SECTION("Emissivity above one") { model.emissivity = 1.1; }
+    SECTION("Negative emissivity") { model.emissivity = -0.1; }
+    SECTION("NaN emissivity") {
+        model.emissivity = std::numeric_limits<double>::quiet_NaN();
+        expect_nan_emissivity = true;
+    }
+    SECTION("Invalid orientation") {
+        model.orientation = static_cast<BoardOrientation>(-1);
+        expect_null_orientation = true;
+        expect_null_length = true;
+    }
+    SECTION("Initial temperature below absolute zero") { model.initial_rise_c = -300; }
+    SECTION("Surface coefficient overflow") { model.initial_rise_c = 1e200; }
+    SECTION("Cancellation before grid construction") {
+        opt.cancelled = [] { return true; };
+        expect_null_length = true;
+    }
+    SECTION("Cancellation before the first film") {
+        opt.cancelled = [calls = 0]() mutable { return ++calls == 2; };
+    }
+    SECTION("Invalid coupling limit") {
+        opt.max_coupling_iters = 0;
+        check_steady = false;
+    }
+
+    const auto result = solve_coupled_thermal_dc(board, opt);
+    REQUIRE_FALSE(result.ok);
+    CHECK_FALSE(result.converged);
+    CHECK_FALSE(result.error.empty());
+    REQUIRE(result.assumptions.surface_loss);
+    const auto& loss = *result.assumptions.surface_loss;
+    if (expect_nan_emissivity) {
+        CHECK(std::isnan(loss.model.emissivity));
+    } else {
+        CHECK(loss.model.emissivity == model.emissivity);
+    }
+    CHECK(loss.rounds == 0);
+    CHECK(std::isnan(loss.residual_c));
+    CHECK(std::isnan(loss.top.total_w_m2k()));
+    CHECK(std::isnan(loss.bottom.total_w_m2k()));
+    CHECK(std::isnan(result.assumptions.film_coeff_w_m2k));
+    CHECK(std::isnan(result.assumptions.film_coeff_top_w_m2k));
+    CHECK(std::isnan(result.assumptions.film_coeff_bot_w_m2k));
+    if (expect_null_length) CHECK(std::isnan(loss.length_m));
+    const auto json = result.to_json();
+    CHECK_THAT(json, ContainsSubstring(result.error));
+    CHECK_THAT(json, ContainsSubstring("\"film_coeff_top_w_m2k\": null"));
+    CHECK_THAT(json, ContainsSubstring("\"film_coeff_bot_w_m2k\": null"));
+    CHECK(json.find("\"film_coeff_w_m2k\"") == std::string::npos);
+    CHECK(json.find("surface_convection_film_coeff_") == std::string::npos);
+    CHECK_THAT(json, ContainsSubstring("\"residual_c\":null,\"top\":null,\"bottom\":null"));
+    if (expect_null_orientation) CHECK_THAT(json, ContainsSubstring("\"orientation\":null"));
+    if (expect_null_length) CHECK_THAT(json, ContainsSubstring("\"length_m\":null"));
+    PlaceRouteLoopResult loop;
+    loop.final_thermal_dc = result;
+    CHECK_THAT(format_place_route_loop_json(loop), ContainsSubstring(loss.to_json()));
+
+    if (check_steady) {
+        ThermalDcOptions steady_opt = opt;
+        if (steady_opt.cancelled && !expect_null_length) {
+            steady_opt.cancelled = [calls = 0]() mutable { return ++calls == 2; };
+        }
+        const auto steady = solve_thermal_steady(board, steady_opt);
+        REQUIRE_FALSE(steady.ok);
+        REQUIRE(steady.assumptions.surface_loss);
+        CHECK(steady.assumptions.surface_loss->rounds == 0);
+        CHECK(std::isnan(steady.assumptions.film_coeff_top_w_m2k));
+        CHECK(std::isnan(steady.assumptions.film_coeff_bot_w_m2k));
+    }
+}
+
+TEST_CASE("A failed thermal solve retains the film it applied", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    board.heat_sources = {{"spot", 0, {0, 0, 25000, 25000}, 1.0}};
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    opt.max_pcg_iters = 1;
+    opt.surface_loss.emplace().emissivity = 0;
+    const auto result = solve_coupled_thermal_dc(board, opt);
+    REQUIRE_FALSE(result.ok);
+    CHECK(result.error == "thermal PCG solver failed to converge");
+    REQUIRE(result.assumptions.surface_loss);
+    const auto& loss = *result.assumptions.surface_loss;
+    CHECK(loss.rounds == 1);
+    CHECK(std::isnan(loss.residual_c));
+    CHECK(loss.top.radiation_w_m2k == 0);
+    CHECK(loss.top.convection_w_m2k > 0);
+    CHECK(result.assumptions.film_coeff_top_w_m2k == loss.top.total_w_m2k());
+    CHECK(result.assumptions.film_coeff_bot_w_m2k == loss.bottom.total_w_m2k());
+    CHECK_THAT(result.to_json(), ContainsSubstring(loss.to_json()));
+    CHECK_THAT(result.to_json(), ContainsSubstring("\"residual_c\":null"));
+}
+
+TEST_CASE("Emissivity boundary values zero and one converge across all orientations", "[thermal_dc][item153]") {
+    auto board = square_plate();
+    board.stackup = ThermalDcStackup::make_uniform(2, 35.0, 1600.0);
+    ThermalDcOptions opt;
+    opt.cell_size_um = 25000;
+    for (auto orient : {BoardOrientation::Vertical, BoardOrientation::TopUp, BoardOrientation::TopDown}) {
+        opt.surface_loss = NaturalSurfaceLoss{orient, 0.0, 0.0};
+        const auto e0 = solve_coupled_thermal_dc(board, opt);
+        REQUIRE(e0.ok);
+        REQUIRE(e0.assumptions.surface_loss);
+        CHECK(e0.assumptions.surface_loss->top.radiation_w_m2k == 0.0);
+        CHECK(e0.assumptions.surface_loss->bottom.radiation_w_m2k == 0.0);
+        CHECK(e0.thermal_result.q_rad_top_w == 0.0);
+        CHECK(e0.thermal_result.q_rad_bot_w == 0.0);
+        CHECK(e0.energy_balance_rel_err < 1e-8);
+
+        opt.surface_loss = NaturalSurfaceLoss{orient, 1.0, 0.0};
+        const auto e1 = solve_coupled_thermal_dc(board, opt);
+        REQUIRE(e1.ok);
+        REQUIRE(e1.assumptions.surface_loss);
+        CHECK(e1.assumptions.surface_loss->top.radiation_w_m2k > 0.0);
+        CHECK(e1.assumptions.surface_loss->bottom.radiation_w_m2k > 0.0);
+        CHECK(e1.thermal_result.q_rad_top_w > 0.0);
+        CHECK(e1.thermal_result.q_rad_bot_w > 0.0);
+        CHECK(e1.max_rise_c < e0.max_rise_c);
+        CHECK(e1.energy_balance_rel_err < 1e-8);
+    }
+}
+
 TEST_CASE("Part heat splits between the face, laminate and parallel barrels", "[thermal_dc][item156]") {
     ThermalDcBoard b;
     b.domain_um = {0, 0, 4000, 4000};
@@ -1716,4 +2212,71 @@ TEST_CASE("Refinement checks only the base field and cancellation clears the pat
     CHECK(thick.parts.at(0).max_rise_c > filled.parts.at(0).max_rise_c);
     CHECK(thick.analysis->scenarios.at(0).parts.at(0).max_delta_c ==
           Approx(-0.5 * thick.parts.at(0).max_rise_c));
+}
+
+TEST_CASE("Heat paths and edits stay balanced with packages, forced air and heatsink contacts",
+          "[thermal_dc][item156]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 8000, 8000};
+    b.stackup = ThermalDcStackup::make_uniform(2);
+    CopperPad pad;
+    pad.ref = "U1";
+    pad.pin = "EP";
+    pad.layer = 0;
+    pad.exposed = true;
+    pad.shape_um = Shape::rect(2000, 2000, 6000, 6000);
+    b.pads.push_back(pad);
+    PartHeatSource hs;
+    hs.ref = "U1";
+    hs.layer = 0;
+    hs.footprint_um = {2000, 2000, 6000, 6000};
+    hs.power_w = 1.0;
+    hs.package.theta_jb_c_per_w = 12.0;
+    hs.package.theta_jc_c_per_w = 6.0;
+    b.heat_sources.push_back(hs);
+
+    ThermalDcOptions opt;
+    opt.cell_size_um = 2000.0;
+    opt.surface_loss = NaturalSurfaceLoss{BoardOrientation::Vertical, 0.9, 0.0, 2.0, 0.0};
+    ThermalContactsConfig tc;
+    ThermalSinkSpec sink;
+    sink.id = "HS1";
+    sink.r_sa_k_per_w = 10.0;
+    tc.sinks.push_back(sink);
+    ThermalContactSpec contact;
+    contact.id = "C1";
+    contact.sink_id = "HS1";
+    contact.target = ThermalContactTarget::CaseTop;
+    contact.part_ref = "U1";
+    contact.confirmed = true;
+    contact.tim_k_w_per_mk = 3.0;
+    contact.tim_thickness_mm = 0.2;
+    tc.contacts.push_back(contact);
+    tc.compare_without_sink = true;
+    opt.thermal_contacts = tc;
+
+    const auto plain = solve_coupled_thermal_dc(b, opt);
+    REQUIRE(plain.ok);
+    REQUIRE(plain.contacts_report.has_value());
+    CHECK_FALSE(plain.analysis.has_value());
+
+    opt.report_heat_paths = true;
+    opt.thermal_edits = {
+        {"four_vias", ThermalViaArray{"U1", 2, 2, 300.0, 600.0}},
+        {"half_load", ThermalPartLoad{"U1", 0.5}},
+    };
+    const auto with_analysis = solve_coupled_thermal_dc(b, opt);
+    REQUIRE(with_analysis.ok);
+    REQUIRE(with_analysis.contacts_report.has_value());
+    REQUIRE(with_analysis.analysis.has_value());
+    REQUIRE(with_analysis.analysis->error.empty());
+    REQUIRE(with_analysis.analysis->paths.size() == 1);
+    const auto& pth = with_analysis.analysis->paths[0];
+    const double sum = pth.lateral_w + pth.laminate_w + pth.barrel_w + pth.face_w + pth.fixed_w;
+    CHECK(sum == Catch::Approx(pth.power_w).epsilon(1e-9));
+    CHECK(pth.face_w > 0.0);
+    CHECK(pth.lateral_w > 0.0);
+    REQUIRE(with_analysis.analysis->scenarios.size() == 2);
+    CHECK(with_analysis.analysis->scenarios[0].parts.at(0).max_delta_c < 0.0);
+    CHECK(with_analysis.analysis->scenarios[1].parts.at(0).max_delta_c < 0.0);
 }

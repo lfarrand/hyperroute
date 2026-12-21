@@ -10,6 +10,7 @@
 #include <limits>
 #include <locale>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "kr/thermal_placement.hpp"
@@ -71,7 +72,7 @@ void add_net(PlacerBoard& b, const std::string& name, double weight = 1.0) {
     b.nets.push_back(std::move(n));
 }
 
-const PlacerPart& find_part(const PlacerBoard& b, const std::string& ref) {
+const PlacerPart& find_part(const PlacerBoard& b, std::string_view ref) {
     for (const auto& p : b.parts) {
         if (p.ref == ref) return p;
     }
@@ -80,7 +81,7 @@ const PlacerPart& find_part(const PlacerBoard& b, const std::string& ref) {
 }
 
 const ThermalPartEval& find_eval(const std::vector<ThermalPartEval>& parts,
-                                 const std::string& ref) {
+                                 std::string_view ref) {
     for (const auto& p : parts) {
         if (p.ref == ref) return p;
     }
@@ -968,4 +969,179 @@ TEST_CASE("Reject a non-finite part correction before the temperature clamp", "[
     c.full_rise_c = {std::numeric_limits<double>::max()};
     opt.ambient_temp_c = std::numeric_limits<double>::max();
     CHECK_FALSE(evaluate().ok);
+}
+
+TEST_CASE("Full placement correction uses the junction once across worker counts",
+          "[thermal_placement][item152]") {
+    auto board = make_rect_board("junction", 16, 16);
+    board.parts = {make_part("U2", 12, 12, 1, 1), make_part("U1", 4, 4, 1, 1),
+                   make_part("U3", 4, 12, 1, 1), make_part("U4", 12, 4, 1, 1)};
+    ThermalPartSpec hot;
+    hot.ref = "U2";
+    hot.power_w = 0.1;
+    hot.theta_ja_c_per_w = 10000;
+    hot.package.theta_jb_c_per_w = 12;
+    hot.package.theta_jc_c_per_w = 3;
+    hot.package.t_j_max_c = 110;
+    hot.package.exposed_pins = {"2"};
+    ThermalPlacementOptions opt;
+    opt.threads = 1;
+    opt.thermal_cell_size_um = 1000;
+    const auto kernel = build_thermal_placement_kernel(board, {}, opt);
+    REQUIRE(kernel.ok);
+    const auto correction = compute_full_solver_correction(board, {hot}, kernel, {}, opt);
+    REQUIRE(correction.valid);
+    REQUIRE(correction.packages.size() == 4);
+    CHECK_FALSE(correction.packages[0].junction_rise_c);
+    const auto& pkg = correction.packages[1];
+    REQUIRE(pkg.junction_rise_c);
+    REQUIRE(pkg.case_rise_c);
+    CHECK(pkg.exposed);
+    CHECK(pkg.to_board_w + pkg.to_air_w == Catch::Approx(hot.power_w));
+    const auto one = evaluate_thermal_superposition(board, {hot}, kernel, opt, &correction);
+    REQUIRE(one.ok);
+    const auto& u2 = find_eval(one.parts, "U2");
+    CHECK(u2.predicted_rise_c == Catch::Approx(*pkg.junction_rise_c));
+    CHECK(u2.predicted_rise_c < 100);
+    CHECK(u2.limit_c == hot.package.t_j_max_c);
+    opt.threads = 4;
+    const auto four = evaluate_thermal_superposition(board, {hot}, kernel, opt, &correction);
+    REQUIRE(four.ok);
+    CHECK(find_eval(four.parts, "U2").predicted_rise_c == u2.predicted_rise_c);
+    CHECK(four.thermal_penalty == one.thermal_penalty);
+    CHECK(four.deterministic_hash == one.deterministic_hash);
+    ThermalPlacementReport report;
+    report.parts = four.parts;
+    CHECK(report.to_json().find("junction_pads") != std::string::npos);
+
+    ThermalPlacementCopperModel copper;
+    copper.pads.push_back({"", "U2", "2", 0, -1, -1, Shape::circle({0, 0}, 200),
+                           {0, 0}, 0, -1, "pad"});
+    const auto moved = solve_placement_thermal_full(board, {hot}, copper, opt);
+    REQUIRE(moved.ok);
+    CHECK(moved.packages.at(0).exposed);
+    // Both physical pads now share pin 2. A fixed boundary at each pin makes
+    // a collapsed pair give a different junction temperature.
+    board.parts[0].pins[0].name = "2";
+    copper.pads.push_back(copper.pads.front());
+    copper.fixed_temps = {{0, {0, 0, 12000, 16000}, 25}, {0, {12000, 0, 16000, 16000}, 45}};
+    hot.package.theta_jc_c_per_w.reset();
+    const auto split = solve_placement_thermal_full(board, {hot}, copper, opt);
+    REQUIRE(split.ok);
+    REQUIRE(split.packages.at(0).junction_rise_c);
+    CHECK(*split.packages[0].junction_rise_c == Catch::Approx(11.2));
+    hot.package.theta_jb_c_per_w = -1;
+    CHECK_FALSE(solve_placement_thermal_full(board, {hot}, copper, opt).ok);
+}
+
+namespace {
+
+void check_package_grid(const PlacerBoard& board, const ThermalPartSpec& spec,
+                        const ThermalPlacementCopperModel& copper, std::vector<CopperPad> expected) {
+    ThermalPlacementOptions options;
+    options.thermal_cell_size_um = 500;
+    options.pcg_rtol = 1e-10;
+    const auto actual = solve_placement_thermal_full(board, {spec}, copper, options);
+    INFO(actual.error);
+    REQUIRE(actual.ok);
+    ThermalDcBoard direct;
+    direct.domain_um = board.outline_bbox();
+    direct.stackup = copper.stackup;
+    direct.materials.film_coeff_w_m2k = options.film_coeff_w_m2k;
+    direct.pads = std::move(expected);
+    const auto& part = board.parts.front();
+    const int face = part.side == PlacerSide::Front ? 0 : direct.stackup.num_layers() - 1;
+    direct.heat_sources.push_back({part.ref, face, placer_part_courtyard_world(part),
+                                   spec.power_w, spec.package});
+    ThermalDcOptions dc;
+    dc.cell_size_um = options.thermal_cell_size_um;
+    dc.pcg_atol = 1e-13;
+    const auto reference = solve_thermal_steady(direct, dc);
+    INFO(reference.error);
+    REQUIRE(reference.ok);
+    REQUIRE(reference.packages.at(0).junction_rise_c);
+    REQUIRE(actual.packages.at(0).exposed);
+    CHECK(actual.packages[0].junction_rise_c == reference.packages[0].junction_rise_c);
+    CHECK(actual.cell_temp_c == reference.cell_temp_c);
+}
+
+}  // namespace
+
+TEST_CASE("QFN pads retain their own faces and plated spans before and after routing",
+          "[thermal_placement][item152]") {
+    auto board = make_rect_board("QFN_ThermalVias", 16, 16);
+    board.parts.push_back(make_part("U1", 8, 8, 4, 4));
+    auto& part = board.parts.front();
+    part.pins = {{"56", "", {-1500, 0}, 1200}, {"57", "", {2000, 0}, 750},
+                 {"3", "", {500, 1000}, 500, true}};
+    part.pins[0].layer = 0;
+    part.pins[1].layer = 3;
+    part.pins[0].exposed = part.pins[1].exposed = true;
+    part.pins[2].layer = part.pins[2].top_layer = 0;
+    part.pins[2].bot_layer = 2;
+    part.pins[2].drill_um = 300;
+    ThermalPartSpec hot;
+    hot.ref = "U1";
+    hot.power_w = 0.1;
+    hot.package.theta_jb_c_per_w = 8;
+    ThermalPlacementCopperModel copper;
+    copper.stackup = ThermalDcStackup::make_uniform(4, 35, 1600);
+    copper.layer_copper_fill_fraction.assign(4, 0);
+    const auto geometry = [](bool back) {
+        const Vec2 a{back ? 9500.0 : 6500.0, 8000};
+        const Vec2 b{back ? 6000.0 : 10000.0, 8000};
+        const Vec2 c{back ? 7500.0 : 8500.0, 9000};
+        std::vector<CopperPad> pads = {
+            {"", "U1", "56", back ? 3 : 0, -1, -1, Shape::circle(a, 1200), a, 0, -1, "front"},
+            {"", "U1", "57", back ? 0 : 3, -1, -1, Shape::circle(b, 750), b, 0, -1, "rear"},
+            {"", "U1", "3", back ? 1 : 0, back ? 1 : 0, back ? 3 : 2, Shape::circle(c, 500), c, 300, -1, "via"}};
+        pads[0].exposed = pads[1].exposed = true;
+        return pads;
+    };
+    for (bool routed : {false, true}) {
+        if (routed) {
+            copper.pads = geometry(false);
+            copper.pad_poses["U1"] = {{8000, 8000}, 0, false};
+        }
+        for (bool back : {false, true}) {
+            CAPTURE(routed, back);
+            part.side = back ? PlacerSide::Back : PlacerSide::Front;
+            check_package_grid(board, hot, copper, geometry(back));
+        }
+    }
+}
+
+TEST_CASE("A rotated package keeps separate rectangles with the same pin number",
+          "[thermal_placement][item152]") {
+    auto board = make_rect_board("duplicate EP", 20, 20);
+    board.parts.push_back(make_part("U1", 9, 10, 5, 5));
+    auto& part = board.parts.front();
+    part.pins = {{"EP", "", {-1000, 2000}}, {"EP", "", {1500, -2000}}};
+    ThermalPartSpec hot;
+    hot.ref = "U1";
+    hot.power_w = 0.2;
+    hot.package.theta_jb_c_per_w = 10;
+    ThermalPlacementCopperModel copper;
+    copper.layer_copper_fill_fraction = {0, 0};
+    // The original part is at (12, 9) mm and 90 degrees. Reverse the copper order.
+    copper.pad_poses["U1"] = {{12000, 9000}, 90, false};
+    copper.pads = {
+        {"", "U1", "EP", 0, -1, -1, Shape::rect(13500, 10000, 14500, 11000), {14000, 10500}, 0, -1, "B"},
+        {"", "U1", "EP", 0, -1, -1, Shape::rect(8000, 7500, 12000, 8500), {10000, 8000}, 0, -1, "A"}};
+    for (auto& pad : copper.pads) pad.exposed = true;
+    part.angle_deg = 180;
+    for (bool back : {false, true}) {
+        CAPTURE(back);
+        part.side = back ? PlacerSide::Back : PlacerSide::Front;
+        const int face = back ? 1 : 0;
+        const double ax = back ? 8000 : 10000;
+        const double bx = back ? 10500 : 7500;
+        auto expected = copper.pads;
+        expected[0].layer = expected[1].layer = face;
+        expected[0].center_um = {bx, 12000};
+        expected[0].shape_um = Shape::rect(bx - 500, 11500, bx + 500, 12500);
+        expected[1].center_um = {ax, 8000};
+        expected[1].shape_um = Shape::rect(ax - 500, 6000, ax + 500, 10000);
+        check_package_grid(board, hot, copper, expected);
+    }
 }

@@ -32,6 +32,8 @@
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/operating_power.hpp"
+#include "kr/thermal_airflow.hpp"
+#include "kr/thermal_contacts.hpp"
 
 namespace kr {
 
@@ -155,6 +157,9 @@ struct CopperPour {
     std::string id;
 };
 
+// Match explicit KiCad pad numbers or pin functions. Never infer a pad from size.
+bool is_exposed_thermal_pad(const KiCadPad& pad);
+
 struct CopperPad {
     std::string net;
     std::string ref;
@@ -172,6 +177,7 @@ struct CopperPad {
     bool soldered_lead = false;
     double soldered_lead_conductance_s = 50.0;
     double soldered_lead_thermal_k_w_mk = 50.0;
+    bool exposed = false;
 };
 
 struct CopperVia {
@@ -190,11 +196,23 @@ struct CopperVia {
     double bore_fill_sigma_s_m = 0.0;
 };
 
+// Only a positive junction-to-board resistance enables the pad model.
+// Without a junction-to-case resistance the case path is closed.
+struct PackageThermalData {
+    std::optional<double> theta_jb_c_per_w;
+    std::optional<double> theta_jc_c_per_w;
+    std::optional<double> t_j_max_c;
+    std::vector<std::string> exposed_pins;
+
+    bool valid() const;
+};
+
 struct PartHeatSource {
     std::string ref;
     int layer = 0;
     Box footprint_um;
     double power_w = 0.0;
+    PackageThermalData package{};
 };
 
 struct NetPadCurrent {
@@ -240,6 +258,37 @@ struct ThermalDcBoard {
 // ---------------------------------------------------------------------------
 // Solver options
 // ---------------------------------------------------------------------------
+
+enum class BoardOrientation { Vertical, TopUp, TopDown };
+
+struct NaturalSurfaceLoss {
+    BoardOrientation orientation = BoardOrientation::Vertical;
+    double emissivity = 0.9;  // Both faces see surroundings at ambient temperature.
+    double initial_rise_c = 0.0;  // Start the iteration here on both faces.
+    double air_speed_m_s = 0.0;  // Zero reproduces still-air item 153 bit for bit.
+    double air_angle_deg = 0.0;  // 0 deg = +X, 90 deg = +Y, arbitrary flow angle.
+    double air_channel_height_m = kDefaultAirChannelHeightM;  // Capture height per face (m).
+    ForcedAirConvectionMode convection_mode = ForcedAirConvectionMode::MixedWithNatural;
+};
+
+struct SurfaceFilm {
+    double temperature_c = 0.0;
+    double convection_w_m2k = 0.0;
+    double radiation_w_m2k = 0.0;
+
+    double total_w_m2k() const { return convection_w_m2k + radiation_w_m2k; }
+};
+
+struct SurfaceLossReport {
+    NaturalSurfaceLoss model;
+    double length_m = 0.0;
+    SurfaceFilm top;
+    SurfaceFilm bottom;
+    int rounds = 0;
+    double residual_c = 0.0;
+
+    std::string to_json() const;
+};
 
 // Each edit starts from the original board. Vias and fill have no electrical net.
 struct ThermalViaArray {
@@ -309,6 +358,11 @@ struct ThermalDcOptions {
     std::function<bool()> cancelled = {};
     bool report_heat_paths = false;
     std::vector<ThermalEdit> thermal_edits;  // Also request the heat paths.
+
+    // Leave this empty to use the fixed film coefficients.
+    std::optional<NaturalSurfaceLoss> surface_loss;
+    // Leave this empty to omit heatsink and chassis contacts (Plan Item 169).
+    std::optional<ThermalContactsConfig> thermal_contacts;
 };
 
 // ---------------------------------------------------------------------------
@@ -334,6 +388,8 @@ struct ThermalDcAssumptions {
     Box domain_um;
     std::string grid_pitch_disclosure;
     std::vector<std::string> nonstandard_assumptions;
+    std::optional<SurfaceLossReport> surface_loss;
+    std::optional<ForcedAirReport> forced_air;
 };
 
 struct DcPadResult {
@@ -395,7 +451,22 @@ struct DcNetSolveResult {
     std::vector<double> cell_copper_mm2;
 };
 
+// Rises are relative to the board ambient. Positive heat flows out of the junction.
+struct PackageThermalResult {
+    std::optional<double> junction_rise_c;
+    std::optional<double> case_rise_c;
+    std::optional<double> margin_used;
+    double to_board_w = 0.0;
+    double to_air_w = 0.0;
+    bool exposed = false;
+
+    std::string to_json() const;
+};
+
 struct ThermalSolveResult {
+    // One entry per heat source, in input order. Grid fields contain board cells only.
+    std::vector<PackageThermalResult> packages;
+    double q_case_w = 0.0;
     bool ok = false;
     std::string error;
     std::string disclaimer = kThermalDcDisclaimer;
@@ -411,8 +482,12 @@ struct ThermalSolveResult {
     double q_out_w = 0.0;
     double q_conv_top_w = 0.0;
     double q_conv_bot_w = 0.0;
+    double q_rad_top_w = 0.0;
+    double q_rad_bot_w = 0.0;
     double q_dirichlet_w = 0.0;
+    double q_sink_w = 0.0;
     double energy_balance_rel_err = 0.0;
+    std::optional<ThermalContactsReport> contacts_report;
 
     int pcg_iters = 0;
     double pcg_rel_residual = 0.0;  // True norm of b - Ax relative to b.
@@ -478,6 +553,7 @@ struct PartThermalSummary {
     double max_temp_c = 0.0;
     double avg_rise_c = 0.0;
     double max_rise_c = 0.0;
+    PackageThermalResult package{};
 };
 
 struct NetThermalDcSummary {
@@ -588,6 +664,7 @@ struct ThermalDcReport {
     ThermalSolveResult thermal_result;
     std::vector<MaterialConstantRef> materials;
     std::optional<ThermalGridRefinementReport> grid_refinement;
+    std::optional<ThermalContactsReport> contacts_report;
     std::optional<ThermalAnalysis> analysis;
 
     // Locale-independent deterministic JSON report (std::locale::classic()).
@@ -608,7 +685,7 @@ DcNetSolveResult solve_dc_net(
     const ThermalDcOptions& opt = {},
     const std::vector<double>* cell_temp_c = nullptr);
 
-// Solve steady-state 3D multi-layer thermal conduction + outer-face convection
+// Solve steady-state 3D multi-layer thermal conduction and outer-face heat loss
 // across all layers of `board`. Optional `extra_cell_power_w` adds per-cell heat
 // (e.g. Joule heating from DC solves) on top of `board.heat_sources`.
 ThermalSolveResult solve_thermal_steady(
