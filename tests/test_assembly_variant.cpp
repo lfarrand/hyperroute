@@ -226,6 +226,133 @@ TEST_CASE("Assembly refuses stale exports and invalid variant data", "[assembly-
     }
 }
 
+TEST_CASE("The BOM must identify fit unless the export excludes DNP", "[assembly-variant][review199]") {
+    const auto pcb = kr::read_kicad_pcb(board);
+    const std::string no_fit = "Refs,Value,Footprint,Qty,MPN\n";
+    const std::string fitted = "R2-R3,10k,Lib:R,2,B1\nJ1,Manual,Lib:J,1,J\n";
+    auto opt = options("B", no_fit + "R1,10k,Lib:R,1,B1\n" + fitted);
+    const auto report = kr::audit_assembly_variant(pcb, opt);
+    CHECK(report.parts[0].dnp);
+    CHECK_FALSE(report.parts[1].dnp);
+    for (const auto& part : report.parts) {
+        if (!part.in_bom) continue;
+        CHECK(part.status == "unassessed");
+        CHECK(std::any_of(report.findings.begin(), report.findings.end(), [&](const auto& f) {
+            return f.issue == kr::AssemblyIssue::Unassessed && f.object_id == part.object_id;
+        }));
+    }
+    opt.exclude_dnp = true;
+    opt.bom_csv = no_fit + fitted;
+    CHECK(kr::audit_assembly_variant(pcb, opt).findings.empty());
+
+    opt = options("B", header + "R1,10k,Lib:R,1, \tDNP  ,B1\nR2-R3,10k,Lib:R,2, \t ,B1\n" + manual);
+    CHECK(kr::audit_assembly_variant(pcb, opt).findings.empty());
+}
+
+TEST_CASE("An in-memory footprint without a source node stays unassessed", "[assembly-variant][review199]") {
+    kr::KiCadPcb pcb;
+    auto& fp = pcb.footprints.emplace_back();
+    fp.reference = "R1";
+    fp.library_id = "Lib:R";
+    fp.value = "10k";
+    fp.uuid = "a";
+    fp.layer = "F.Cu";
+    kr::BoardAuditOptions audit;
+    audit.assembly_variant.emplace().project_json = "{}";
+    for (int state = 0; state < 4; ++state) {
+        CAPTURE(state);
+        if (state == 1) pcb.root = kr::parse_kicad_sexpr("(kicad_pcb)");
+        if (state == 2) fp.top_level_index = pcb.root.size();
+        if (state == 3) {
+            pcb.root = kr::parse_kicad_sexpr(R"((kicad_pcb (footprint "Lib:R" (path "/wrong"))))");
+            pcb.root.is_list = false;
+        }
+        const auto report = kr::audit_assembly_variant(pcb, *audit.assembly_variant);
+        REQUIRE(report.parts.size() == 1);
+        const auto& part = report.parts.front();
+        CHECK(part.reference == "R1");
+        CHECK(part.path.empty());
+        CHECK(part.status == "unassessed");
+        const auto full = kr::audit_board(pcb, nullptr, audit);
+        REQUIRE(full.assembly_variant);
+        CHECK(full.assembly_variant->parts.front().object_id == part.object_id);
+        CHECK(full.finding_witnesses.geometry.find_object(part.object_id) != nullptr);
+    }
+}
+
+TEST_CASE("A malformed duplicate cannot leave a verified part", "[assembly-variant][review199]") {
+    const auto pcb = kr::read_kicad_pcb(board);
+    for (const std::string bad : {"R1,10k\n", "R1,10k,Lib:R,1,DNP,B1,extra\n"}) {
+        CAPTURE(bad);
+        const auto opt = options("B", header + b1 + bad + b23 + manual);
+        const auto report = kr::audit_assembly_variant(pcb, opt);
+        CHECK(report.parts[0].status == "violated");
+        CHECK(report.parts[1].status == "verified");
+        for (auto issue : {kr::AssemblyIssue::Duplicate, kr::AssemblyIssue::Unassessed}) {
+            CHECK(std::any_of(report.findings.begin(), report.findings.end(), [&](const auto& f) {
+                return f.issue == issue && f.row == 3 && f.reference == "R1" &&
+                       f.object_id == report.parts[0].object_id;
+            }));
+        }
+    }
+    const auto opt = options("B", "Refs,Value,Footprint,Qty,DNP,MPN,Variant,Revision,ExcludeDNP\n"
+                                  "R1,10k,Lib:R,1,DNP,B1,B,C,false\nR1,10k\n");
+    const auto report = kr::audit_assembly_variant(pcb, opt);
+    CHECK(report.parts[0].status == "violated");
+    CHECK(has(report, kr::AssemblyIssue::Duplicate));
+}
+
+TEST_CASE("Named variants need consistent board and project declarations", "[assembly-variant][review199]") {
+    auto opt = options("A", header + a1 + a2 + a3 + manual);
+    const std::string list = R"((variants (variant (name "A")) (variant (name "B"))))";
+    for (auto replacement : {"", "(variants)", R"((variants (variant (name "")) (variant (name "A"))))"}) {
+        auto text = board;
+        text.replace(text.find(list), list.size(), replacement);
+        const auto pcb = kr::read_kicad_pcb(text);
+        CHECK_THROWS_AS(kr::audit_assembly_variant(pcb, opt), std::invalid_argument);
+    }
+    const auto pcb = kr::read_kicad_pcb(board);
+    for (auto invalid : {R"({"schematic":{"variants":[]}})", R"({"schematic":4})", R"({"schematic":null})"}) {
+        opt.project_json = invalid;
+        CHECK_THROWS_AS(kr::audit_assembly_variant(pcb, opt), std::invalid_argument);
+    }
+    for (auto valid : {"{}", R"({"schematic":{}})"}) {
+        opt.project_json = valid;
+        CHECK(kr::audit_assembly_variant(pcb, opt).findings.empty());
+    }
+}
+
+TEST_CASE("Part number aliases have the same priority in either order", "[assembly-variant][review199]") {
+    for (bool reverse : {false, true}) {
+        for (const std::string short_name : {"", "  ", "Preferred"}) {
+            CAPTURE(reverse, short_name);
+            const auto pair = [&](const std::string& a, const std::string& b) {
+                return reverse ? b + a : a + b;
+            };
+            const auto props = pair("(property \"MPN\" \"" + short_name + "\")",
+                                    R"((property "Manufacturer Part Number" "Base"))");
+            const auto fields = pair("(field (name \"MPN\") (value \"" + short_name + "\"))",
+                                     R"((field (name "Manufacturer Part Number") (value "Alternate")))");
+            const auto pcb = kr::read_kicad_pcb(
+                R"((kicad_pcb (variants (variant (name "A"))) (footprint "Lib:R" (layer "F.Cu")
+                    (uuid "a") (path "/r") (property "Reference" "R1") (property "Value" "10k"))" +
+                props + "(variant (name \"A\")" + fields + ")))");
+            kr::AssemblyVariantOptions opt;
+            opt.project_json = project;
+            const bool preferred = short_name == "Preferred";
+            const std::string name = preferred ? "MPN" : "Manufacturer Part Number";
+            auto base = kr::audit_assembly_variant(pcb, opt);
+            REQUIRE(base.parts.size() == 1);
+            CHECK(base.parts[0].mpn == (preferred ? "Preferred" : "Base"));
+            CHECK(base.parts[0].mpn_source == "property." + name);
+            opt.variant = "A";
+            auto variant = kr::audit_assembly_variant(pcb, opt);
+            CHECK(variant.parts[0].mpn == (preferred ? "Preferred" : "Alternate"));
+            CHECK(variant.parts[0].mpn_source == "variant[A].field." + name);
+        }
+    }
+}
+
 TEST_CASE("The assembly CLI gives identical reports at one and four threads", "[assembly-variant]") {
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / "kr_test_assembly_variant_199";
@@ -276,7 +403,7 @@ TEST_CASE("The assembly CLI gives identical reports at one and four threads", "[
             }
         }
     }
-    std::ofstream(bom) << header + "J1,Manual,Lib:J,3,,<wrong>\n";
+    std::ofstream(bom, std::ios::binary) << header + "J1,Manual,Lib:J,3,,<wrong>\n";
     CHECK(kr::run_cli({"--pcb-in", path, "--assembly-bom", bom, "--report-html", html}, out, err) == 0);
     CHECK(read(html).find("assembly.quantity") != std::string::npos);
     CHECK(kr::run_cli({"--pcb-in", path, "--assembly-list"}, out, err) == 0);
@@ -288,5 +415,27 @@ TEST_CASE("The assembly CLI gives identical reports at one and four threads", "[
     CHECK(kr::run_cli({"--pcb-in", path, "--assembly-bom", bom, "--audit-json", bom}, out, err) != 0);
     CHECK(kr::run_cli({"--pcb-in", path, "--bom-variant", "A"}, out, err) != 0);
     CHECK(read(path) == board);
+    auto base = board;
+    base.replace(base.find("(rev \"C\")"), 9, "(rev \"\")");
+    std::ofstream(path, std::ios::binary) << base;
+    std::ofstream(bom, std::ios::binary) << header + b23 + manual;
+    CHECK(kr::run_cli({"--pcb-in", path, "--assembly-bom", bom, "--bom-variant", "",
+                       "--bom-revision", "", "--audit-json", json}, out, err) == 0);
+    kr::detail::JsonValue base_report;
+    std::string parse_error;
+    REQUIRE(kr::detail::StrictJsonParser(read(json)).parse(base_report, parse_error));
+    const auto& base_list = base_report.obj_val.at("assembly_variant").obj_val;
+    CHECK(base_list.at("findings").arr_val.empty());
+    CHECK(base_list.at("variant").str_val.empty());
+    CHECK(base_list.at("revision").str_val.empty());
+    CHECK(kr::run_cli({"--pcb-in", path, "--assembly-bom", bom, "--bom-variant", "",
+                       "--bom-variant", ""}, out, err) != 0);
+    CHECK(kr::run_cli({"--pcb-in", path, "--assembly-variant", ""}, out, err) != 0);
+    CHECK(kr::run_cli({"--pcb-in", path, "--assembly-bom", ""}, out, err) != 0);
+    CHECK(kr::run_cli({"--pcb-in", path, "--assembly-bom", bom, "--bom-revision", "--audit-board"},
+                      out, err) != 0);
+    base.replace(base.find("(rev \"\")"), 8, "(rev \"-A\")");
+    std::ofstream(path, std::ios::binary) << base;
+    CHECK(kr::run_cli({"--pcb-in", path, "--assembly-bom", bom, "--bom-revision", "-A"}, out, err) == 0);
     fs::remove_all(dir);
 }

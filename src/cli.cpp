@@ -2136,7 +2136,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--assembly-variant" || a == "--assembly-bom" ||
             a == "--bom-variant" || a == "--bom-revision") {
-            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-') ||
+            const bool identity = a == "--bom-variant" || a == "--bom-revision";
+            if (i + 1 >= args.size() || (!identity && args[i + 1].empty()) || args[i + 1].starts_with("--") ||
                 (a == "--assembly-variant" && !assembly.variant.empty()) ||
                 (a == "--assembly-bom" && !bom_path.empty()) ||
                 (a == "--bom-variant" && assembly.bom_variant) ||
