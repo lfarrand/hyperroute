@@ -430,9 +430,45 @@ void remove_diagonal_pinches(std::vector<uint8_t>& mask, int nx, int ny) {
     }
 }
 
-// Keep the single best 4-connected component of `mask`: the one covering the most `preferred_pts`,
-// breaking ties by largest cell count, then lexicographically smallest seed cell.
-void keep_best_component(std::vector<uint8_t>& mask, const PlaneGrid& pg, const std::vector<Vec2>& preferred_pts) {
+// Find the component id owning `p`, falling back to the nearest filled cell within
+// `near_rad_um` so castellated edge pins sitting inside the board-edge inset band still score
+// their adjacent plane component accurately.
+int nearest_component_for_point(const std::vector<int>& comp, const PlaneGrid& pg, Vec2 p, double near_rad_um) {
+    const int nx = pg.nx, ny = pg.ny;
+    const int gx = static_cast<int>(std::floor((p.x - pg.x0) / pg.cell_um));
+    const int gy = static_cast<int>(std::floor((p.y - pg.y0) / pg.cell_um));
+    if (gx >= 0 && gx < nx && gy >= 0 && gy < ny) {
+        const int cid = comp[pg.cidx(gx, gy)];
+        if (cid >= 0) return cid;
+    }
+    if (!(near_rad_um > 0.0)) return -1;
+    const int r = std::max(1, static_cast<int>(std::ceil(near_rad_um / pg.cell_um)));
+    const double max_d2 = near_rad_um * near_rad_um;
+    int best_cid = -1;
+    double best_d2 = max_d2 + 1.0;
+    const int x0 = std::max(0, gx - r), x1 = std::min(nx - 1, gx + r);
+    const int y0 = std::max(0, gy - r), y1 = std::min(ny - 1, gy + r);
+    for (int yy = y0; yy <= y1; ++yy) {
+        for (int xx = x0; xx <= x1; ++xx) {
+            const int cid = comp[pg.cidx(xx, yy)];
+            if (cid < 0) continue;
+            const Vec2 c = pg.cell_center(xx, yy);
+            const double dx = c.x - p.x, dy = c.y - p.y;
+            const double d2 = dx * dx + dy * dy;
+            if (d2 < best_d2 - 1e-6) {
+                best_d2 = d2;
+                best_cid = cid;
+            }
+        }
+    }
+    return best_cid;
+}
+
+// Keep the single best 4-connected component of `mask`: the one covering the most `preferred_pts`
+// (including castellated edge pins within `near_rad_um`), breaking ties by largest cell count,
+// then lexicographically smallest seed cell.
+void keep_best_component(std::vector<uint8_t>& mask, const PlaneGrid& pg,
+                         const std::vector<Vec2>& preferred_pts, double near_rad_um = 1200.0) {
     const int nx = pg.nx, ny = pg.ny;
     const std::size_t n = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
     std::vector<int> comp(n, -1);
@@ -473,12 +509,8 @@ void keep_best_component(std::vector<uint8_t>& mask, const PlaneGrid& pg, const 
     }
     if (comps.size() <= 1) return;
     for (const Vec2& p : preferred_pts) {
-        const int gx = static_cast<int>(std::floor((p.x - pg.x0) / pg.cell_um));
-        const int gy = static_cast<int>(std::floor((p.y - pg.y0) / pg.cell_um));
-        if (gx >= 0 && gx < nx && gy >= 0 && gy < ny) {
-            const int cid = comp[pg.cidx(gx, gy)];
-            if (cid >= 0) ++comps[static_cast<std::size_t>(cid)].pref_hits;
-        }
+        const int cid = nearest_component_for_point(comp, pg, p, near_rad_um);
+        if (cid >= 0) ++comps[static_cast<std::size_t>(cid)].pref_hits;
     }
     const auto best = std::min_element(comps.begin(), comps.end(), [](const CompInfo& a, const CompInfo& b) {
         if (a.pref_hits != b.pref_hits) return a.pref_hits > b.pref_hits;
@@ -630,7 +662,11 @@ std::vector<Vec2> on_board_pad_positions(const Board& board, int net_idx) {
     if (net_idx < 0 || static_cast<std::size_t>(net_idx) >= board.nets.size()) return pts;
     for (int pi : board.nets[static_cast<std::size_t>(net_idx)].pads) {
         const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
-        if (board.pad_place(pad) == PadPlace::OnBoard) pts.push_back(pad.pos);
+        const PadPlace place = board.pad_place(pad);
+        if (place == PadPlace::OnBoard ||
+            (place == PadPlace::AcrossEdge && board.inside_outline(pad.pos))) {
+            pts.push_back(pad.pos);
+        }
     }
     return pts;
 }
@@ -696,14 +732,92 @@ std::vector<Vec2> build_local_pour_outline(const Board& board, const std::vector
     return extract_rectilinear_polygon(mask, pg);
 }
 
-// Build K >= 2 non-overlapping, clearance-separated rectilinear Voronoi split-plane polygons on one layer.
-// Returns one polygon per rail in `rail_nets` (empty vector if a rail was eroded away).
-std::vector<std::vector<Vec2>> build_split_plane_outlines(const Board& board,
-                                                          const std::vector<int>& rail_nets,
-                                                          double edge_inset,
-                                                          double split_gap_um) {
+// Extract the primary 4-connected component of `mask` plus any significant secondary
+// component (>= 2 rail pads and >= 1.5 mm^2) as clean hole-free rectilinear polygons.
+std::vector<std::vector<Vec2>> extract_split_component_polygons(
+    const std::vector<uint8_t>& mask,
+    const PlaneGrid& pg,
+    const std::vector<Vec2>& rail_pads,
+    double near_rad_um) {
+    const int nx = pg.nx, ny = pg.ny;
+    const std::size_t n = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
+    std::vector<int> comp(n, -1);
+    struct CompInfo {
+        int id = -1;
+        int pref_hits = 0;
+        int cells = 0;
+        std::size_t first_cell = 0;
+    };
+    std::vector<CompInfo> comps;
+    static constexpr int kDx4[4] = {1, -1, 0, 0};
+    static constexpr int kDy4[4] = {0, 0, 1, -1};
+    std::queue<int> q;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (!mask[i] || comp[i] >= 0) continue;
+        const int id = static_cast<int>(comps.size());
+        CompInfo info;
+        info.id = id;
+        info.first_cell = i;
+        comp[i] = id;
+        q.push(static_cast<int>(i));
+        while (!q.empty()) {
+            const int cur = q.front();
+            q.pop();
+            ++info.cells;
+            const int x = cur % nx, y = cur / nx;
+            for (int d = 0; d < 4; ++d) {
+                const int xx = x + kDx4[d], yy = y + kDy4[d];
+                if (xx < 0 || xx >= nx || yy < 0 || yy >= ny) continue;
+                const std::size_t ni = static_cast<std::size_t>(yy) * nx + xx;
+                if (mask[ni] && comp[ni] < 0) {
+                    comp[ni] = id;
+                    q.push(static_cast<int>(ni));
+                }
+            }
+        }
+        comps.push_back(info);
+    }
+    if (comps.empty()) return {};
+
+    for (const Vec2& p : rail_pads) {
+        const int cid = nearest_component_for_point(comp, pg, p, near_rad_um);
+        if (cid >= 0) ++comps[static_cast<std::size_t>(cid)].pref_hits;
+    }
+
+    std::sort(comps.begin(), comps.end(), [](const CompInfo& a, const CompInfo& b) {
+        if (a.pref_hits != b.pref_hits) return a.pref_hits > b.pref_hits;
+        if (a.cells != b.cells) return a.cells > b.cells;
+        return a.first_cell < b.first_cell;
+    });
+
+    const double cell_area_mm2 = (pg.cell_um * pg.cell_um) * 1e-6;
+    std::vector<std::vector<Vec2>> out;
+    for (std::size_t ci = 0; ci < comps.size(); ++ci) {
+        const double area_mm2 = static_cast<double>(comps[ci].cells) * cell_area_mm2;
+        if (ci > 0 && (comps[ci].pref_hits < 2 || area_mm2 < 1.5)) continue;
+        std::vector<uint8_t> cmask(n, 0);
+        for (std::size_t i = 0; i < n; ++i) {
+            if (comp[i] == comps[ci].id) cmask[i] = 1;
+        }
+        auto poly = extract_rectilinear_polygon(cmask, pg);
+        if (poly.size() >= 3 && std::abs(polygon_signed_area_um2(poly)) >= 2.5e5) {
+            out.push_back(std::move(poly));
+        }
+    }
+    return out;
+}
+
+// Build K >= 2 non-overlapping, clearance-separated geodesic Voronoi split-plane polygon sets
+// on one layer. Multi-source 8-connected Dijkstra routes ownership around concave board cutouts
+// and slots rather than leaping across voids, snaps castellated edge pins inside the edge-inset
+// band to their nearest valid inset cell, and preserves significant multi-component territories.
+std::vector<std::vector<std::vector<Vec2>>> build_split_plane_outlines_multi(
+    const Board& board,
+    const std::vector<int>& rail_nets,
+    double edge_inset,
+    double split_gap_um) {
     const std::size_t k_rails = rail_nets.size();
-    std::vector<std::vector<Vec2>> result(k_rails);
+    std::vector<std::vector<std::vector<Vec2>>> result(k_rails);
     if (k_rails < 2) return result;
 
     Box bb = board.outline_bbox();
@@ -723,32 +837,122 @@ std::vector<std::vector<Vec2>> build_split_plane_outlines(const Board& board,
     const int nx = pg.nx, ny = pg.ny;
     const std::size_t n = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
 
-    std::vector<int16_t> orig_owner(n, -1);
+    std::vector<uint8_t> valid_cell(n, 0);
     for (int y = 0; y < ny; ++y) {
         for (int x = 0; x < nx; ++x) {
-            if (!cell_inside_inset_board(board, pg, x, y, edge_inset)) continue;
+            if (cell_inside_inset_board(board, pg, x, y, edge_inset)) {
+                valid_cell[pg.cidx(x, y)] = 1;
+            }
+        }
+    }
+
+    // Geodesic multi-source 8-connected Dijkstra with deterministic integer distance keys (nm).
+    const long long kInfDist = std::numeric_limits<long long>::max() / 4;
+    std::vector<long long> best_dist(n, kInfDist);
+    std::vector<int16_t> orig_owner(n, -1);
+    using QKey = std::tuple<long long, int, int>;  // (dist_nm, rail_idx, cell_idx)
+    std::priority_queue<QKey, std::vector<QKey>, std::greater<QKey>> pq;
+
+    const double snap_rad_um = edge_inset + 2500.0;
+    const int snap_r_cells = std::max(2, static_cast<int>(std::ceil(snap_rad_um / pg.cell_um)));
+    const double snap_rad2 = snap_rad_um * snap_rad_um;
+
+    auto try_seed = [&](std::size_t ci, long long dist_nm, int r) {
+        if (dist_nm < best_dist[ci] || (dist_nm == best_dist[ci] && (orig_owner[ci] < 0 || r < orig_owner[ci]))) {
+            best_dist[ci] = dist_nm;
+            orig_owner[ci] = static_cast<int16_t>(r);
+            pq.push({dist_nm, r, static_cast<int>(ci)});
+        }
+    };
+
+    for (std::size_t r = 0; r < k_rails; ++r) {
+        for (const Vec2& p : rail_pads[r]) {
+            const int gx = static_cast<int>(std::floor((p.x - pg.x0) / pg.cell_um));
+            const int gy = static_cast<int>(std::floor((p.y - pg.y0) / pg.cell_um));
+            if (gx >= 0 && gx < nx && gy >= 0 && gy < ny && valid_cell[pg.cidx(gx, gy)]) {
+                const Vec2 cc = pg.cell_center(gx, gy);
+                const long long d0 = std::llround(norm(cc - p) * 1000.0);
+                try_seed(pg.cidx(gx, gy), d0, static_cast<int>(r));
+                continue;
+            }
+            // Castellated edge pin or pad beside a concave cutout: snap to nearest valid inset cell.
+            int best_x = -1, best_y = -1;
+            double best_d2 = snap_rad2 + 1.0;
+            const int x0 = std::max(0, gx - snap_r_cells), x1 = std::min(nx - 1, gx + snap_r_cells);
+            const int y0 = std::max(0, gy - snap_r_cells), y1 = std::min(ny - 1, gy + snap_r_cells);
+            for (int yy = y0; yy <= y1; ++yy) {
+                for (int xx = x0; xx <= x1; ++xx) {
+                    if (!valid_cell[pg.cidx(xx, yy)]) continue;
+                    const Vec2 cc = pg.cell_center(xx, yy);
+                    const double dx = cc.x - p.x, dy = cc.y - p.y;
+                    const double d2 = dx * dx + dy * dy;
+                    if (d2 < best_d2 - 1e-6) {
+                        best_d2 = d2;
+                        best_x = xx;
+                        best_y = yy;
+                    }
+                }
+            }
+            if (best_x >= 0) {
+                const long long d0 = std::llround(std::sqrt(best_d2) * 1000.0);
+                try_seed(pg.cidx(best_x, best_y), d0, static_cast<int>(r));
+            }
+        }
+    }
+
+    static constexpr int kDx8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+    static constexpr int kDy8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+    const long long step_ortho = std::max<long long>(1, std::llround(pg.cell_um * 1000.0));
+    const long long step_diag = std::max<long long>(1, std::llround(pg.cell_um * 1414.2135623730951));
+
+    while (!pq.empty()) {
+        const auto [cd, r, cur] = pq.top();
+        pq.pop();
+        const std::size_t u = static_cast<std::size_t>(cur);
+        if (cd != best_dist[u] || r != orig_owner[u]) continue;
+        const int cx = cur % nx, cy = cur / nx;
+        for (int d = 0; d < 8; ++d) {
+            const int xx = cx + kDx8[d], yy = cy + kDy8[d];
+            if (xx < 0 || xx >= nx || yy < 0 || yy >= ny) continue;
+            const std::size_t v = pg.cidx(xx, yy);
+            if (!valid_cell[v]) continue;
+            if (d >= 4) {
+                // Never jump diagonally across a concave cutout corner pinch.
+                if (!valid_cell[pg.cidx(xx, cy)] && !valid_cell[pg.cidx(cx, yy)]) continue;
+            }
+            const long long nd = cd + (d < 4 ? step_ortho : step_diag);
+            if (nd < best_dist[v] || (nd == best_dist[v] && r < orig_owner[v])) {
+                best_dist[v] = nd;
+                orig_owner[v] = static_cast<int16_t>(r);
+                pq.push({nd, r, static_cast<int>(v)});
+            }
+        }
+    }
+
+    // Fallback for any disconnected board island that had no seed cell reachable via geodesic walk.
+    for (int y = 0; y < ny; ++y) {
+        for (int x = 0; x < nx; ++x) {
+            const std::size_t ci = pg.cidx(x, y);
+            if (!valid_cell[ci] || orig_owner[ci] >= 0) continue;
             const Vec2 c = pg.cell_center(x, y);
             int best_r = -1;
             double best_d2 = std::numeric_limits<double>::infinity();
             for (std::size_t r = 0; r < k_rails; ++r) {
                 for (const Vec2& p : rail_pads[r]) {
-                    const double dx = c.x - p.x;
-                    const double dy = c.y - p.y;
+                    const double dx = c.x - p.x, dy = c.y - p.y;
                     const double d2 = dx * dx + dy * dy;
-                    // Strict `<` with deterministic epsilon ensures canonical tie-breaking by rail index.
                     if (d2 < best_d2 - 1e-6) {
                         best_d2 = d2;
                         best_r = static_cast<int>(r);
                     }
                 }
             }
-            orig_owner[pg.cidx(x, y)] = static_cast<int16_t>(best_r);
+            orig_owner[ci] = static_cast<int16_t>(best_r);
         }
     }
 
     // Erode each region away from every cell belonging to a different rail using exact cell-square
-    // distance so surviving squares of different rails are strictly separated by >= split_gap_um
-    // everywhere without over-eroding compact rails or pinching PTH header thermal collars.
+    // distance so surviving squares of different rails are strictly separated by >= split_gap_um.
     const double half_gap = 0.5 * split_gap_um;
     const double half_gap2 = half_gap * half_gap;
     const int r_cells = std::max(1, static_cast<int>(std::ceil(half_gap / pg.cell_um)) + 1);
@@ -784,6 +988,7 @@ std::vector<std::vector<Vec2>> build_split_plane_outlines(const Board& board,
         }
     }
 
+    const double near_pad_rad = edge_inset + 800.0;
     for (std::size_t r = 0; r < k_rails; ++r) {
         std::vector<uint8_t> mask(n, 0);
         std::vector<uint8_t> forbid(n, 0);
@@ -791,15 +996,13 @@ std::vector<std::vector<Vec2>> build_split_plane_outlines(const Board& board,
             if (kept_owner[i] == static_cast<int16_t>(r)) {
                 mask[i] = 1;
             } else {
-                // Strictly forbid re-filling foreign territories, cutouts, AND eroded clearance buffers!
                 forbid[i] = 1;
             }
         }
         fill_mask_holes(mask, nx, ny, &forbid);
         open_forbidden_holes(mask, pg, rail_pads[r]);
         remove_diagonal_pinches(mask, nx, ny);
-        keep_best_component(mask, pg, rail_pads[r]);
-        result[r] = extract_rectilinear_polygon(mask, pg);
+        result[r] = extract_split_component_polygons(mask, pg, rail_pads[r], near_pad_rad);
     }
     return result;
 }
@@ -1235,7 +1438,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             bool pruned = true;
             while (pruned && nets_on_layer.size() > 1) {
                 pruned = false;
-                auto test_polys = build_split_plane_outlines(board, nets_on_layer, edge_inset, pre_gap);
+                auto test_polys = build_split_plane_outlines_multi(board, nets_on_layer, edge_inset, pre_gap);
                 std::vector<int> kept_nets;
                 for (std::size_t r = 0; r < nets_on_layer.size(); ++r) {
                     const int ni = nets_on_layer[r];
@@ -1243,14 +1446,22 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                         kept_nets.push_back(ni);
                         continue;
                     }
-                    const double area_mm2 =
-                        test_polys[r].size() >= 3 ? std::abs(polygon_signed_area_um2(test_polys[r])) * 1e-6 : 0.0;
+                    double area_mm2 = 0.0;
+                    for (const auto& poly : test_polys[r]) {
+                        if (poly.size() >= 3) area_mm2 += std::abs(polygon_signed_area_um2(poly)) * 1e-6;
+                    }
                     int pads_in = 0;
                     for (const Vec2& pt : on_board_pad_positions(board, ni)) {
-                        if (test_polys[r].size() >= 3 && point_in_polygon(pt, test_polys[r])) ++pads_in;
+                        for (const auto& poly : test_polys[r]) {
+                            if (poly.size() >= 3 &&
+                                (point_in_polygon(pt, poly) || dist_point_polyline_closed(pt, poly) <= edge_inset + 250.0)) {
+                                ++pads_in;
+                                break;
+                            }
+                        }
                     }
                     const int tot_p = on_board[static_cast<std::size_t>(ni)];
-                    const bool useful = (test_polys[r].size() >= 3) &&
+                    const bool useful = !test_polys[r].empty() &&
                                         (area_mm2 >= 10.0 || pads_in >= 3 || (tot_p > 0 && pads_in * 2 >= tot_p));
                     if (useful) {
                         kept_nets.push_back(ni);
@@ -1309,26 +1520,48 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             for (int ni : nets_on_layer) max_clr = std::max(max_clr, net_raw_clearance(board, ni, opt));
             const double split_gap_um = max_clr + opt.clearance_margin_um + 100.0;
 
-            auto polys = build_split_plane_outlines(board, nets_on_layer, edge_inset, split_gap_um);
-            std::vector<Shape> placed_shapes;
+            auto polys_multi = build_split_plane_outlines_multi(board, nets_on_layer, edge_inset, split_gap_um);
+            std::vector<std::pair<int, Shape>> placed_shapes;  // (net_idx, shape)
             auto try_local_fallback = [&](int ni) -> bool {
                 const auto pad_pts = on_board_pad_positions(board, ni);
                 const double pad_margin = std::max(1200.0, 2.0 * max_via_dia + 2.0 * max_clr);
+                std::vector<Shape> foreign_shapes;
+                for (const auto& [pni, psh] : placed_shapes) {
+                    if (pni != ni) foreign_shapes.push_back(psh);
+                }
                 auto local = build_local_pour_outline(board, pad_pts, edge_inset, pad_margin,
-                                                      placed_shapes, split_gap_um);
+                                                      foreign_shapes, split_gap_um);
                 if (local.size() < 3 || std::abs(polygon_signed_area_um2(local)) < 2.5e5) return false;
                 const Shape lcand = Shape::polygon(local);
-                for (const Shape& prev : placed_shapes) {
+                for (const auto& [pni, prev] : placed_shapes) {
+                    if (pni == ni) continue;
                     if (dist_shape_shape(lcand, prev) < max_clr + opt.clearance_margin_um - 1e-3) return false;
                 }
-                placed_shapes.push_back(lcand);
+                placed_shapes.push_back({ni, lcand});
                 report.zones.push_back(make_zone_record(layer_idx, ni, PlaneTopology::Local, 1, std::move(local)));
                 return true;
             };
 
             for (std::size_t r = 0; r < nets_on_layer.size(); ++r) {
                 const int ni = nets_on_layer[r];
-                if (polys[r].size() < 3 || std::abs(polygon_signed_area_um2(polys[r])) < 2.5e5) {
+                std::vector<std::vector<Vec2>> accepted_polys;
+                for (auto& cand_poly : polys_multi[r]) {
+                    if (cand_poly.size() < 3 || std::abs(polygon_signed_area_um2(cand_poly)) < 2.5e5) continue;
+                    const Shape cand = Shape::polygon(cand_poly);
+                    bool clearance_ok = true;
+                    for (const auto& [pni, prev] : placed_shapes) {
+                        if (pni == ni) continue;
+                        if (dist_shape_shape(cand, prev) < max_clr + opt.clearance_margin_um - 1e-3) {
+                            clearance_ok = false;
+                            break;
+                        }
+                    }
+                    if (!clearance_ok) continue;
+                    placed_shapes.push_back({ni, cand});
+                    accepted_polys.push_back(cand_poly);
+                    report.zones.push_back(make_zone_record(layer_idx, ni, PlaneTopology::Split, 1, std::move(cand_poly)));
+                }
+                if (accepted_polys.empty()) {
                     if (!try_local_fallback(ni)) {
                         report.notes.push_back("power planes: net '" + board.nets[static_cast<std::size_t>(ni)].name +
                                                "' had no disjoint split area on " +
@@ -1337,25 +1570,28 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                     }
                     continue;
                 }
-                // Verify exact clearance against every already-accepted sibling zone on this layer.
-                const Shape cand = Shape::polygon(polys[r]);
-                bool clearance_ok = true;
-                for (const Shape& prev : placed_shapes) {
-                    if (dist_shape_shape(cand, prev) < max_clr + opt.clearance_margin_um - 1e-3) {
-                        clearance_ok = false;
-                        break;
+                // Record split-plane bridge channels between multi-component zones of the same rail.
+                for (std::size_t a = 0; a + 1 < accepted_polys.size(); ++a) {
+                    double best_d = std::numeric_limits<double>::infinity();
+                    Vec2 best_pa{}, best_pb{};
+                    for (const Vec2& pa : accepted_polys[a]) {
+                        for (const Vec2& pb : accepted_polys[a + 1]) {
+                            const double d = norm(pa - pb);
+                            if (d < best_d - 1e-6) {
+                                best_d = d;
+                                best_pa = pa;
+                                best_pb = pb;
+                            }
+                        }
+                    }
+                    if (std::isfinite(best_d)) {
+                        report.split_bridge_channels.push_back(
+                            {board.nets[static_cast<std::size_t>(ni)].name,
+                             board.layers[static_cast<std::size_t>(layer_idx)].name,
+                             best_pa, best_pb, best_d});
+                        ++report.bridge_channels_detected;
                     }
                 }
-                if (!clearance_ok) {
-                    if (!try_local_fallback(ni)) {
-                        report.notes.push_back("power planes: skipped overlapping split candidate for net '" +
-                                               board.nets[static_cast<std::size_t>(ni)].name + "' on " +
-                                               board.layers[static_cast<std::size_t>(layer_idx)].name);
-                    }
-                    continue;
-                }
-                placed_shapes.push_back(cand);
-                report.zones.push_back(make_zone_record(layer_idx, ni, PlaneTopology::Split, 1, std::move(polys[r])));
             }
         }
     }
@@ -1567,6 +1803,64 @@ ReconciledNetDemands reconcile_net_current_demands(const Board& board, int net_i
     return out;
 }
 
+NetWidthStepPlan plan_net_width_steps(
+    const Board& board,
+    int net_idx,
+    const RouterOptions& opt,
+    const CurrentSizingConfig& base_cfg) {
+    NetWidthStepPlan plan;
+    if (net_idx < 0 || static_cast<std::size_t>(net_idx) >= board.nets.size()) return plan;
+    const Net& bn = board.nets[static_cast<std::size_t>(net_idx)];
+    plan.net_name = bn.name;
+
+    const ReconciledNetDemands rd = reconcile_net_current_demands(board, net_idx, opt);
+    plan.unresolved_reasons = rd.unresolved_reasons;
+    plan.has_disjoint_multi_conn = rd.has_disjoint_multi_conn;
+    if (rd.demands.empty() || board.layers.empty()) return plan;
+
+    const KiCadStackup stackup = build_effective_stackup(board, opt);
+    const std::size_t nl = board.layers.size();
+    std::vector<LayerSpecInput> layers;
+    layers.reserve(nl);
+    for (std::size_t l = 0; l < nl; ++l) {
+        layers.push_back({board.layers[l].name, l == 0 || l + 1 == nl});
+    }
+
+    const double nominal_w = bn.width > 0.0 ? bn.width : (board.default_width > 0.0 ? board.default_width : 250.0);
+    const double hard_floor = bn.min_width;
+    const double upu = board.units_per_um();
+
+    plan.branches.reserve(rd.demands.size());
+    for (const EffectiveThermalDemand& dem : rd.demands) {
+        CurrentSizingConfig cfg = base_cfg;
+        cfg.delta_t_c = dem.temp_rise_c;
+        cfg.ambient_temp_c = dem.ambient_temp_c;
+        BranchWidthStep bstep = compute_layer_width_steps(
+            bn.name, dem.current_a, stackup, layers, nominal_w, hard_floor,
+            cfg, upu, dem.from_pin, dem.to_pin, dem.is_aggregate);
+        plan.branches.push_back(std::move(bstep));
+    }
+
+    // Build per-layer governing envelope (maximum required width across resolved branches).
+    plan.governing_per_layer.resize(nl);
+    for (std::size_t l = 0; l < nl; ++l) {
+        LayerWidthStep& gov = plan.governing_per_layer[l];
+        gov.layer_name = layers[l].layer_name;
+        gov.is_outer = layers[l].is_outer;
+        bool found = false;
+        for (const BranchWidthStep& br : plan.branches) {
+            if (l >= br.per_layer.size()) continue;
+            const LayerWidthStep& st = br.per_layer[l];
+            if (!st.resolved) continue;
+            if (!found || st.required_width_um > gov.required_width_um) {
+                gov = st;
+                found = true;
+            }
+        }
+    }
+    return plan;
+}
+
 namespace {
 
 PlaneGrid make_raster_grid(const Box& bb, double target_cell_um, int max_cells) {
@@ -1597,6 +1891,7 @@ struct ZoneRaster {
     int surviving_count = 0;
     int main_island = -1;
     std::set<int> solid_upgraded_pads;  // board pad indices upgraded to solid connect
+    std::map<int, std::pair<double, double>> relaxed_pad_thermals;  // pad_idx -> (gap_um, spoke_w_um)
     std::map<int, std::array<bool, 4>> valid_pad_spokes;  // per-pad unobstructed cardinal spokes
 };
 
@@ -2062,11 +2357,17 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
 
         // 5. Thermal-relief moat carving around same-net pads when zone uses thermal relief.
         if (pz.connect_pads_mode != "yes") {
-            const double tgap = std::max(pz.thermal_gap_um, 150.0);
-            const double spoke_hw = 0.5 * std::max(pz.thermal_bridge_width_um, 150.0) + 0.25 * pg.cell_um;
+            const double base_tgap = std::max(pz.thermal_gap_um, 150.0);
+            const double base_spoke_hw = 0.5 * std::max(pz.thermal_bridge_width_um, 150.0) + 0.25 * pg.cell_um;
             const Net& bn = board.nets[static_cast<std::size_t>(ni)];
             for (int pi : bn.pads) {
                 if (zr.solid_upgraded_pads.count(pi)) continue;
+                double tgap = base_tgap;
+                double spoke_hw = base_spoke_hw;
+                if (const auto rit = zr.relaxed_pad_thermals.find(pi); rit != zr.relaxed_pad_thermals.end()) {
+                    tgap = std::max(125.0, rit->second.first);
+                    spoke_hw = 0.5 * std::max(150.0, rit->second.second) + 0.25 * pg.cell_um;
+                }
                 const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
                 if (board.pad_place(pad) != PadPlace::OnBoard) continue;
                 Box pbb;
@@ -2116,6 +2417,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
     }
 
     std::set<std::pair<std::string, std::string>> recorded_solid_overrides;
+    std::set<std::pair<std::string, std::string>> recorded_thermal_overrides;
 
     for (const auto& [ni, zidxs] : zones_by_net) {
         if (!ctx.net_selected.empty() &&
@@ -2170,101 +2472,180 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                 const double hy = 0.5 * (pbb.y1 - pbb.y0);
                 const Vec2 pc{0.5 * (pbb.x0 + pbb.x1), 0.5 * (pbb.y0 + pbb.y1)};
 
-                int valid_main_spokes = 0;
-                std::array<bool, 4> spoke_ok = {false, false, false, false};
-                for (std::size_t d_idx = 0; d_idx < kCardDirs.size(); ++d_idx) {
-                    const Vec2& dir = kCardDirs[d_idx];
-                    const double edge_r = (dir.x != 0.0) ? hx : hy;
-                    const Vec2 p0{pc.x + dir.x * (edge_r + 0.25 * spoke_gap),
-                                  pc.y + dir.y * (edge_r + 0.25 * spoke_gap)};
-                    const Vec2 p1{pc.x + dir.x * (edge_r + spoke_gap + 0.5 * spoke_w),
-                                  pc.y + dir.y * (edge_r + spoke_gap + 0.5 * spoke_w)};
-                    if (!inside_inset_poly(p1, pz.outline_dsn, 0.25 * spoke_w)) continue;
+                auto eval_spokes = [&](double test_gap, double test_spoke_w,
+                                       std::array<bool, 4>& out_ok, bool allow_moat_reach) -> int {
+                    int main_hits = 0;
+                    out_ok = {false, false, false, false};
+                    for (std::size_t d_idx = 0; d_idx < kCardDirs.size(); ++d_idx) {
+                        const Vec2& dir = kCardDirs[d_idx];
+                        const double edge_r = (dir.x != 0.0) ? hx : hy;
+                        const Vec2 p0{pc.x + dir.x * (edge_r + 0.25 * test_gap),
+                                      pc.y + dir.y * (edge_r + 0.25 * test_gap)};
+                        const Vec2 p1{pc.x + dir.x * (edge_r + test_gap + 0.5 * test_spoke_w),
+                                      pc.y + dir.y * (edge_r + test_gap + 0.5 * test_spoke_w)};
+                        if (!inside_inset_poly(p1, pz.outline_dsn, 0.25 * test_spoke_w)) continue;
 
-                    // Verify spoke capsule clears foreign pads, drills, wires, and vias on pz.layer.
-                    const Shape probe = Shape::capsule(p0, p1, 0.5 * spoke_w);
-                    bool blocked = false;
-                    for (const Pad& op : board.pads) {
-                        if (op.net == ni) continue;
-                        const double clr = std::max(pz.clearance_um, detail::net_clearance(board, op.net, raw_opt));
-                        for (const auto& ocs : op.copper) {
-                            if (ocs.layer != -1 && ocs.layer != pz.layer) continue;
-                            if (dist_shape_shape(probe, ocs.shape) < clr + 20.0) {
-                                blocked = true;
-                                break;
-                            }
-                        }
-                        if (blocked) break;
-                    }
-                    if (!blocked) {
-                        for (const PadClearance& opc : board.pad_clearances) {
-                            if (opc.net == ni) continue;
-                            const double hclr = std::max({raw_opt.hole_clearance_um, pz.clearance_um, opc.floor});
-                            for (const Shape& h : opc.holes) {
-                                if (dist_shape_shape(probe, h) < hclr + 20.0) {
+                        const Shape probe = Shape::capsule(p0, p1, 0.5 * test_spoke_w);
+                        bool blocked = false;
+                        for (const Pad& op : board.pads) {
+                            if (op.net == ni) continue;
+                            const double clr = std::max(pz.clearance_um, detail::net_clearance(board, op.net, raw_opt));
+                            for (const auto& ocs : op.copper) {
+                                if (ocs.layer != -1 && ocs.layer != pz.layer) continue;
+                                if (dist_shape_shape(probe, ocs.shape) < clr + 20.0) {
                                     blocked = true;
                                     break;
                                 }
                             }
                             if (blocked) break;
                         }
-                    }
-                    if (!blocked) {
-                        for (const ForeignSeg& fs : layer_fsegs) {
-                            if (dist_segment_segment(p0, p1, fs.a, fs.b) <
-                                0.5 * spoke_w + fs.half_w + pz.clearance_um + 20.0) {
-                                blocked = true;
-                                break;
+                        if (!blocked) {
+                            for (const PadClearance& opc : board.pad_clearances) {
+                                if (opc.net == ni) continue;
+                                const double hclr = std::max({raw_opt.hole_clearance_um, pz.clearance_um, opc.floor});
+                                for (const Shape& h : opc.holes) {
+                                    if (dist_shape_shape(probe, h) < hclr + 20.0) {
+                                        blocked = true;
+                                        break;
+                                    }
+                                }
+                                if (blocked) break;
                             }
                         }
-                    }
-                    if (!blocked) {
-                        for (const ForeignVia& fv : layer_fvias) {
-                            const double d = dist_point_segment(fv.pos, p0, p1);
-                            if (d < 0.5 * spoke_w + fv.r + pz.clearance_um + 20.0) {
-                                blocked = true;
-                                break;
-                            }
-                            if (fv.dr > 0.0 &&
-                                d < 0.5 * spoke_w + 0.5 * fv.dr + std::max(raw_opt.hole_clearance_um, pz.clearance_um) + 20.0) {
-                                blocked = true;
-                                break;
+                        if (!blocked) {
+                            for (const ForeignSeg& fs : layer_fsegs) {
+                                if (dist_segment_segment(p0, p1, fs.a, fs.b) <
+                                    0.5 * test_spoke_w + fs.half_w + pz.clearance_um + 20.0) {
+                                    blocked = true;
+                                    break;
+                                }
                             }
                         }
-                    }
-                    if (blocked) continue;
-                    spoke_ok[d_idx] = true;
+                        if (!blocked) {
+                            for (const ForeignVia& fv : layer_fvias) {
+                                const double d = dist_point_segment(fv.pos, p0, p1);
+                                if (d < 0.5 * test_spoke_w + fv.r + pz.clearance_um + 20.0) {
+                                    blocked = true;
+                                    break;
+                                }
+                                if (fv.dr > 0.0 &&
+                                    d < 0.5 * test_spoke_w + 0.5 * fv.dr +
+                                            std::max(raw_opt.hole_clearance_um, pz.clearance_um) + 20.0) {
+                                    blocked = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (blocked) continue;
+                        out_ok[d_idx] = true;
 
-                    // Verify spoke tip lands in a surviving cell on the main connected zone body
-                    // (not an isolated peninsula trapped between pin-header antipads).
-                    const int gx = static_cast<int>(std::floor((p1.x - pg.x0) / pg.cell_um));
-                    const int gy = static_cast<int>(std::floor((p1.y - pg.y0) / pg.cell_um));
-                    bool hits_main = false;
-                    if (gx >= 0 && gx < pg.nx && gy >= 0 && gy < pg.ny) {
-                        const int cid = zr.comp_id[pg.cidx(gx, gy)];
-                        if (cid >= 0) {
-                            const int ic = zr.island_cells[static_cast<std::size_t>(cid)];
-                            const double i_area = static_cast<double>(ic) * cell_area_mm2;
-                            if (cid == zr.main_island || (main_cells > 0 && ic * 4 >= main_cells) ||
-                                (main_cells == 0 && i_area >= 1.5)) {
-                                hits_main = true;
+                        // Check spoke tip lands in a surviving cell on the main connected zone body.
+                        // When testing a relaxed smaller gap on an already-carved raster, also check
+                        // outward to the baseline moat rim so cells cleared only by the wider base
+                        // gap do not mask a valid relaxed spoke.
+                        const double reach_end = allow_moat_reach
+                                                     ? std::max(edge_r + test_gap + 0.5 * test_spoke_w,
+                                                                edge_r + spoke_gap + 1.25 * pg.cell_um)
+                                                     : (edge_r + test_gap + 0.5 * test_spoke_w);
+                        const double reach_start = edge_r + test_gap + 0.5 * test_spoke_w;
+                        const int n_chk = allow_moat_reach
+                                              ? std::max(1, static_cast<int>(std::ceil((reach_end - reach_start) / (0.5 * pg.cell_um))))
+                                              : 0;
+                        bool hits_main = false;
+                        for (int s = 0; s <= n_chk && !hits_main; ++s) {
+                            const double dist = reach_start + (n_chk > 0 ? (reach_end - reach_start) * (static_cast<double>(s) / n_chk) : 0.0);
+                            const Vec2 tp{pc.x + dir.x * dist, pc.y + dir.y * dist};
+                            const int gx = static_cast<int>(std::floor((tp.x - pg.x0) / pg.cell_um));
+                            const int gy = static_cast<int>(std::floor((tp.y - pg.y0) / pg.cell_um));
+                            if (gx >= 0 && gx < pg.nx && gy >= 0 && gy < pg.ny) {
+                                const int cid = zr.comp_id[pg.cidx(gx, gy)];
+                                if (cid >= 0) {
+                                    const int ic = zr.island_cells[static_cast<std::size_t>(cid)];
+                                    const double i_area = static_cast<double>(ic) * cell_area_mm2;
+                                    if (cid == zr.main_island || (main_cells > 0 && ic * 4 >= main_cells) ||
+                                        (main_cells == 0 && i_area >= 1.5)) {
+                                        hits_main = true;
+                                    }
+                                }
                             }
                         }
+                        if (hits_main) ++main_hits;
                     }
-                    if (hits_main) ++valid_main_spokes;
-                }
+                    return main_hits;
+                };
+
+                std::array<bool, 4> spoke_ok = {false, false, false, false};
+                const int valid_main_spokes = eval_spokes(spoke_gap, spoke_w, spoke_ok, /*allow_moat_reach=*/false);
                 zr.valid_pad_spokes[pi] = spoke_ok;
 
                 if (valid_main_spokes < 2) {
                     ++pz.starved_thermals_detected;
                     ++report.starved_thermals_detected;
-                    zr.solid_upgraded_pads.insert(pi);
-                    any_upgraded = true;
-                    if (recorded_solid_overrides.insert({pad.ref, pad.pin}).second) {
-                        report.solid_pad_overrides.push_back(
-                            {pad.ref, pad.pin, pz.net_name, pz.layer_name, valid_main_spokes, pad.pos});
-                        ++pz.starved_thermals_upgraded;
-                        ++report.starved_thermals_upgraded;
+
+                    // Bounded outer-layer starved-thermal local clearance relaxation before solid fallback.
+                    bool relaxed_ok = false;
+                    const bool is_outer_zone = (pz.layer == 0 || pz.layer == nl - 1);
+                    if (is_outer_zone) {
+                        const double min_safe_gap = std::max(125.0, std::min(spoke_gap, pz.min_thickness_um));
+                        const double min_safe_spoke = std::max(150.0, std::min(spoke_w, pz.min_thickness_um));
+                        static constexpr std::array<std::pair<double, double>, 2> kRelaxLadder = {{
+                            {0.80, 0.80},
+                            {0.65, 0.65},
+                        }};
+                        const ReconciledNetDemands rd_pad =
+                            raw_opt.net_currents.empty() ? ReconciledNetDemands{}
+                                                         : reconcile_net_current_demands(board, ni, raw_opt);
+                        for (const auto& [fg, fw] : kRelaxLadder) {
+                            const double cand_gap = std::max(min_safe_gap, spoke_gap * fg);
+                            const double cand_spoke = std::max(min_safe_spoke, spoke_w * fw);
+                            if (cand_gap >= spoke_gap - 1.0 && cand_spoke >= spoke_w - 1.0) continue;
+                            std::array<bool, 4> r_ok = {false, false, false, false};
+                            const int r_spokes = eval_spokes(cand_gap, cand_spoke, r_ok, /*allow_moat_reach=*/true);
+                            if (r_spokes < 2) continue;
+
+                            // Ensure relaxed spokes still satisfy any declared pad current demand.
+                            bool amp_ok = true;
+                            for (const auto& [dpi, dlist] : rd_pad.pad_demands) {
+                                if (dpi != pi) continue;
+                                for (const auto& dem : dlist) {
+                                    CurrentSizingConfig scfg;
+                                    scfg.delta_t_c = dem.temp_rise_c;
+                                    scfg.ambient_temp_c = dem.ambient_temp_c;
+                                    const SpokeGroupCapacityResult cap = spoke_group_capacity_a(
+                                        r_spokes, cand_spoke, pz.copper_thickness_um, true, scfg);
+                                    if (!cap.resolved || cap.conservative_capacity_a + 1e-6 < dem.current_a) {
+                                        amp_ok = false;
+                                        break;
+                                    }
+                                }
+                                if (!amp_ok) break;
+                            }
+                            if (!amp_ok) continue;
+
+                            zr.relaxed_pad_thermals[pi] = {cand_gap, cand_spoke};
+                            zr.valid_pad_spokes[pi] = r_ok;
+                            any_upgraded = true;
+                            relaxed_ok = true;
+                            if (recorded_thermal_overrides.insert({pad.ref, pad.pin}).second) {
+                                report.thermal_pad_overrides.push_back(
+                                    {pad.ref, pad.pin, pz.net_name, pz.layer_name,
+                                     cand_gap, cand_spoke, valid_main_spokes, r_spokes, pad.pos});
+                                ++pz.starved_thermals_relaxed;
+                                ++report.starved_thermals_relaxed;
+                            }
+                            break;
+                        }
+                    }
+
+                    if (!relaxed_ok) {
+                        zr.solid_upgraded_pads.insert(pi);
+                        any_upgraded = true;
+                        if (recorded_solid_overrides.insert({pad.ref, pad.pin}).second) {
+                            report.solid_pad_overrides.push_back(
+                                {pad.ref, pad.pin, pz.net_name, pz.layer_name, valid_main_spokes, pad.pos});
+                            ++pz.starved_thermals_upgraded;
+                            ++report.starved_thermals_upgraded;
+                        }
                     }
                 }
             }
@@ -2480,6 +2861,12 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                         const double hy = 0.5 * (pbb.y1 - pbb.y0);
                         const Vec2 pc{0.5 * (pbb.x0 + pbb.x1), 0.5 * (pbb.y0 + pbb.y1)};
                         const auto sp_it = zr.valid_pad_spokes.find(pi);
+                        double pad_spoke_gap = spoke_gap;
+                        double pad_spoke_w = spoke_w;
+                        if (const auto rit = zr.relaxed_pad_thermals.find(pi); rit != zr.relaxed_pad_thermals.end()) {
+                            pad_spoke_gap = std::max(125.0, rit->second.first);
+                            pad_spoke_w = std::max(150.0, rit->second.second);
+                        }
                         for (std::size_t d_idx = 0; d_idx < kCardDirs.size(); ++d_idx) {
                             // Thread #6: only union genuinely unobstructed spokes from the thermal audit,
                             // and verify continuous surviving copper along the spoke corridor so a severed
@@ -2488,7 +2875,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                             const Vec2& dir = kCardDirs[d_idx];
                             const double edge_r = (dir.x != 0.0) ? hx : hy;
                             const double start_d = edge_r + 0.25 * pg.cell_um;
-                            const double end_d = edge_r + spoke_gap + 0.5 * spoke_w;
+                            const double end_d = edge_r + pad_spoke_gap + 0.5 * pad_spoke_w;
                             const int nsteps = std::max(1, static_cast<int>(std::ceil((end_d - start_d) / (0.5 * pg.cell_um))));
                             int landed_cid = -1;
                             bool unbroken = true;
@@ -2603,8 +2990,50 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             return true;
         };
 
-        // Helper: collect legal via sites inside surviving pour cells belonging to `want_comp` (or != `exclude_comp`).
+        // Compute optional per-layer stepped bridge widths when this net has declared current demands.
+        const NetWidthStepPlan net_wplan =
+            raw_opt.net_currents.empty() ? NetWidthStepPlan{} : plan_net_width_steps(board, ni, raw_opt);
+        auto stepped_bridge_width_for_layer = [&](int layer) -> double {
+            if (layer >= 0 && static_cast<std::size_t>(layer) < net_wplan.governing_per_layer.size() &&
+                net_wplan.governing_per_layer[static_cast<std::size_t>(layer)].resolved) {
+                return std::max(bridge_w, net_wplan.governing_per_layer[static_cast<std::size_t>(layer)].required_width_um);
+            }
+            return bridge_w;
+        };
+
+        // Helper: sample center + inset perimeter anchor points for large/boxed/castellated pads
+        // so bridge A* escapes out of whichever side of a boxed thermal pad is unobstructed.
+        auto collect_pad_anchor_pts = [&](const Pad& pad, int layer) -> std::vector<Vec2> {
+            std::vector<Vec2> pts;
+            pts.push_back(pad.pos);
+            Box pbb;
+            for (const auto& cs : pad.copper) {
+                if (cs.layer == -1 || cs.layer == layer) pbb.add(cs.shape.bbox());
+            }
+            if (!pbb.empty()) {
+                const double hx = 0.5 * (pbb.x1 - pbb.x0);
+                const double hy = 0.5 * (pbb.y1 - pbb.y0);
+                if (hx > 200.0 || hy > 200.0) {
+                    const Vec2 pc{0.5 * (pbb.x0 + pbb.x1), 0.5 * (pbb.y0 + pbb.y1)};
+                    const double ix = std::max(0.0, hx - std::min(50.0, 0.2 * hx));
+                    const double iy = std::max(0.0, hy - std::min(50.0, 0.2 * hy));
+                    if (ix > 50.0) {
+                        pts.push_back({pc.x + ix, pc.y});
+                        pts.push_back({pc.x - ix, pc.y});
+                    }
+                    if (iy > 50.0) {
+                        pts.push_back({pc.x, pc.y + iy});
+                        pts.push_back({pc.x, pc.y - iy});
+                    }
+                }
+            }
+            return pts;
+        };
+
+        // Helper: collect legal via sites inside surviving pour cells belonging to `target_comp`
+        // (or another ACTIVE component in `active_roots` when match_equal == false).
         auto collect_pour_via_sites = [&](NetConnectivity& cur_nc, int target_comp, bool match_equal,
+                                          const std::set<int>& active_roots,
                                           int skip_layer, Vec2 ref_pt, int max_sites)
             -> std::vector<std::tuple<double, Vec2, int>> {
             std::vector<std::tuple<double, Vec2, int>> cands;
@@ -2623,7 +3052,8 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                         const int cid = zr.comp_id[pg.cidx(gx, gy)];
                         if (cid < 0) continue;
                         const int root = cur_nc.uf_find(static_cast<int>(ioff + static_cast<std::size_t>(cid)));
-                        if (match_equal ? (root != target_comp) : (root == target_comp)) continue;
+                        if (match_equal ? (root != target_comp)
+                                        : (root == target_comp || active_roots.count(root) == 0)) continue;
                         const Vec2 pos = pg.cell_center(gx, gy);
                         if (!inside_inset_poly(pos, pz.outline_dsn, inset)) continue;
                         cands.push_back({norm(pos - ref_pt), pos, root});
@@ -2659,10 +3089,14 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             return legal;
         };
 
-        // Strategy 1: direct 1-via cross-layer stitch where two distinct active components overlap on >= 2 plane layers.
-        auto try_direct_cross_layer_stitch = [&](NetConnectivity& cur_nc, int comp_root,
+        // Strategy 1: direct 1-via cross-layer stitch where two distinct active components overlap
+        // across >= 2 plane layers, OR (when allow_same_net_smd is true) where a boxed same-net
+        // SMD pad sits directly above a surviving pour of another active component (works even on
+        // 1-plane 2-layer boards such as GND:B.Cu).
+        auto try_direct_cross_layer_stitch = [&](NetConnectivity& cur_nc, int comp_root, int main_rt,
+                                                 const std::set<int>& active_roots,
                                                  bool allow_same_net_smd = false) -> bool {
-            if (rasters.size() < 2 || via_ps < 0) return false;
+            if (via_ps < 0 || (!allow_same_net_smd && rasters.size() < 2) || rasters.empty()) return false;
             const double clr = detail::net_clearance(board, ni, opt_with_margin);
             const double inset = via_r + clr + 10.0;
             struct OverlapCand {
@@ -2672,7 +3106,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                 int ps_idx = -1;
             };
             std::vector<OverlapCand> cands;
-            for (std::size_t r1 = 0; r1 < rasters.size(); ++r1) {
+            for (std::size_t r1 = 0; rasters.size() >= 2 && r1 < rasters.size(); ++r1) {
                 const ZoneRaster& z1 = rasters[r1];
                 const PlannedPlaneZone& pz1 = report.zones[zidxs[r1]];
                 const std::size_t io1 = cur_nc.zone_isl_off[r1];
@@ -2696,7 +3130,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                             const int c2 = z2.comp_id[z2.pg.cidx(gx2, gy2)];
                             if (c2 < 0) continue;
                             const int root2 = cur_nc.uf_find(static_cast<int>(io2 + static_cast<std::size_t>(c2)));
-                            if (root2 == comp_root) continue;
+                            if (root2 == comp_root || active_roots.count(root2) == 0) continue;
                             if (!inside_inset_poly(pos, pz1.outline_dsn, inset) ||
                                 !inside_inset_poly(pos, pz2.outline_dsn, inset)) {
                                 continue;
@@ -2717,7 +3151,8 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                                     }
                                 }
                             }
-                            cands.push_back({static_cast<double>(open_nbr), pos, root2, span_ps});
+                            const double main_bonus = (root2 == main_rt) ? 1000.0 : 0.0;
+                            cands.push_back({main_bonus + static_cast<double>(open_nbr), pos, root2, span_ps});
                         }
                     }
                 }
@@ -2755,10 +3190,11 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                                 const int c2 = z2.comp_id[z2.pg.cidx(gx, gy)];
                                 if (c2 < 0) continue;
                                 const int root2 = cur_nc.uf_find(static_cast<int>(io2 + static_cast<std::size_t>(c2)));
-                                if (root2 == comp_root) continue;
+                                if (root2 == comp_root || active_roots.count(root2) == 0) continue;
                                 const Vec2 pos = z2.pg.cell_center(gx, gy);
                                 if (!inside_inset_poly(pos, pz2.outline_dsn, inset)) continue;
-                                cands.push_back({1.0, pos, root2, span_ps});
+                                const double sc_smd = (root2 == main_rt) ? 1001.0 : 1.0;
+                                cands.push_back({sc_smd, pos, root2, span_ps});
                             }
                         }
                     }
@@ -2789,7 +3225,8 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             bool need_via = false;
             int comp = -1;
         };
-        auto try_layer_track_bridge = [&](NetConnectivity& cur_nc, int comp_root, int layer, double w) -> bool {
+        auto try_layer_track_bridge = [&](NetConnectivity& cur_nc, int comp_root,
+                                          const std::set<int>& active_roots, int layer, double w) -> bool {
             std::vector<ForeignSeg> fsegs;
             std::vector<ForeignVia> fvias;
             build_foreign_layer_cache(ni, layer, fsegs, fvias);
@@ -2810,13 +3247,15 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             const Vec2 other_center{0.5 * (obb.x0 + obb.x1), 0.5 * (obb.y0 + obb.y1)};
 
             std::vector<Anchor> sources, targets;
-            // 0-via anchors: pads, vias, wire endpoints on `layer`.
+            // 0-via anchors: pads (center + perimeter for large/boxed pads), vias, wire endpoints on `layer`.
             for (std::size_t pki = 0; pki < on_board_pads.size(); ++pki) {
                 const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[pki])];
                 if (!pad.on_layer(layer)) continue;
                 const int r = cur_nc.uf_find(static_cast<int>(pki));
-                if (r == comp_root) sources.push_back({pad.pos, false, r});
-                else targets.push_back({pad.pos, false, r});
+                for (const Vec2& apt : collect_pad_anchor_pts(pad, layer)) {
+                    if (r == comp_root) sources.push_back({apt, false, r});
+                    else targets.push_back({apt, false, r});
+                }
             }
             for (std::size_t vi = 0; vi < cur_nc.vias.size(); ++vi) {
                 const EffectiveVia& ev = cur_nc.vias[vi];
@@ -2853,7 +3292,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                         const int root = cur_nc.uf_find(static_cast<int>(ioff + static_cast<std::size_t>(cid)));
                         const Vec2 pt = pg.cell_center(gx, gy);
                         if (root == comp_root) s_cells.push_back({norm(pt - other_center), pt, root});
-                        else t_cells.push_back({norm(pt - comp_center), pt, root});
+                        else if (active_roots.count(root) != 0) t_cells.push_back({norm(pt - comp_center), pt, root});
                     }
                 }
                 auto take_nearest = [](std::vector<std::tuple<double, Vec2, int>>& vec, std::vector<Anchor>& dst,
@@ -2892,12 +3331,12 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
 
             // 1-via anchors: legal new via sites inside surviving pour cells on OTHER layers.
             for (const auto& [d, pos, root] :
-                 collect_pour_via_sites(cur_nc, comp_root, /*match_equal=*/true, layer, other_center, 16)) {
+                 collect_pour_via_sites(cur_nc, comp_root, /*match_equal=*/true, active_roots, layer, other_center, 16)) {
                 (void)d;
                 sources.push_back({pos, true, root});
             }
             for (const auto& [d, pos, root] :
-                 collect_pour_via_sites(cur_nc, comp_root, /*match_equal=*/false, layer, comp_center, 32)) {
+                 collect_pour_via_sites(cur_nc, comp_root, /*match_equal=*/false, active_roots, layer, comp_center, 32)) {
                 (void)d;
                 targets.push_back({pos, true, root});
             }
@@ -3196,6 +3635,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                 }
             }
 
+            const std::set<int> active_root_set(roots.begin(), roots.end());
             bool merged_any = false;
             for (int rt : roots) {
                 if (stopped()) break;
@@ -3238,8 +3678,10 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                             const Pad& pad = board.pads[static_cast<std::size_t>(on_board_pads[pki])];
                             if (!pad.on_layer(l)) continue;
                             const int r = cur_nc.uf_find(static_cast<int>(pki));
-                            if (r == target_rt) srcs.push_back({b, pad.pos, false, r});
-                            else tgts.push_back({b, pad.pos, false, r});
+                            for (const Vec2& apt : collect_pad_anchor_pts(pad, l)) {
+                                if (r == target_rt) srcs.push_back({b, apt, false, r});
+                                else tgts.push_back({b, apt, false, r});
+                            }
                         }
                         for (std::size_t vi = 0; vi < cur_nc.vias.size(); ++vi) {
                             // Thread #7: only add existing-via zero-via anchors on layers inside its effective span.
@@ -3275,7 +3717,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                                     const int root = cur_nc.uf_find(static_cast<int>(ioff + static_cast<std::size_t>(cid)));
                                     const Vec2 pt = rpg.cell_center(gx, gy);
                                     if (root == target_rt) sc.push_back({norm(pt - other_center), pt, root});
-                                    else tc.push_back({norm(pt - comp_center), pt, root});
+                                    else if (active_root_set.count(root) != 0) tc.push_back({norm(pt - comp_center), pt, root});
                                 }
                             }
                             auto add_top = [&](std::vector<std::tuple<double, Vec2, int>>& v, std::vector<LAnchor>& dst,
@@ -3314,13 +3756,13 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                     }
                     // Also add legal 1-via sites from ANY plane layer (including inner split planes!).
                     for (const auto& [d, pos, root] :
-                         collect_pour_via_sites(cur_nc, target_rt, /*match_equal=*/true, -1, other_center, 16)) {
+                         collect_pour_via_sites(cur_nc, target_rt, /*match_equal=*/true, active_root_set, -1, other_center, 16)) {
                         (void)d;
                         srcs.push_back({0, pos, true, root});
                         srcs.push_back({1, pos, true, root});
                     }
                     for (const auto& [d, pos, root] :
-                         collect_pour_via_sites(cur_nc, target_rt, /*match_equal=*/false, -1, comp_center, 24)) {
+                         collect_pour_via_sites(cur_nc, target_rt, /*match_equal=*/false, active_root_set, -1, comp_center, 24)) {
                         (void)d;
                         tgts.push_back({0, pos, true, root});
                         tgts.push_back({1, pos, true, root});
@@ -3526,14 +3968,19 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                     return false;
                 };
 
-                bool ok = try_direct_cross_layer_stitch(nc, rt, /*allow_same_net_smd=*/false);
+                bool ok = try_direct_cross_layer_stitch(nc, rt, main_root, active_root_set, /*allow_same_net_smd=*/false);
                 if (!ok) {
                     for (int rl : route_layers) {
-                        if (try_layer_track_bridge(nc, rt, rl, bridge_w)) {
+                        const double step_w = stepped_bridge_width_for_layer(rl);
+                        if (step_w > bridge_w + 1e-3 && try_layer_track_bridge(nc, rt, active_root_set, rl, step_w)) {
                             ok = true;
                             break;
                         }
-                        if (narrow_w + 1e-3 < bridge_w && try_layer_track_bridge(nc, rt, rl, narrow_w)) {
+                        if (try_layer_track_bridge(nc, rt, active_root_set, rl, bridge_w)) {
+                            ok = true;
+                            break;
+                        }
+                        if (narrow_w + 1e-3 < bridge_w && try_layer_track_bridge(nc, rt, active_root_set, rl, narrow_w)) {
                             ok = true;
                             break;
                         }
@@ -3547,8 +3994,8 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                 }
                 if (!ok) {
                     // Last-resort cross-layer stitch allowing via-in-same-net-SMD-pad (e.g. QFN thermal
-                    // ground pads directly above an opposing-layer ground pour).
-                    ok = try_direct_cross_layer_stitch(nc, rt, /*allow_same_net_smd=*/true);
+                    // ground pads directly above an opposing-layer ground pour, even on 1-plane 2L boards).
+                    ok = try_direct_cross_layer_stitch(nc, rt, main_root, active_root_set, /*allow_same_net_smd=*/true);
                 }
                 if (ok) {
                     merged_any = true;

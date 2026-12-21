@@ -46,6 +46,13 @@ enum class PinOrder {
     Dsn = 2,       // order the pads appear in the DSN
 };
 
+// The plan resolves pin names to positions in Net::pads before the first search.
+struct PinTree {
+    enum class Kind { Chain, Star, Tee };
+    Kind kind = Kind::Chain;
+    std::vector<std::size_t> order;  // First pin is the source or star hub.
+};
+
 // Experiments of plan item 28 (convergence of negotiation). Each is off by default, changes the
 // routes when on, and depends on nothing but the board and the options: never on the thread
 // count. `--converge` sets them.
@@ -116,6 +123,8 @@ struct RouterOptions {
     std::vector<NetCurrentSpec> net_currents;    // declared net/connection currents (--net-current / --currents-file)
     double temp_rise_c = kDefaultDeltaTC;        // default IPC-2152 temperature rise in C (--temp-rise-c, default 10 C)
     double stitch_spacing_mm = 0.0;              // deterministic stitching via grid spacing in mm (0 = off)
+    bool auto_stitch_pitch = false;              // opt-in auto 2-5 mm ground stitch pitch avoiding foreign pours (item 115)
+    bool power_width_fallback = false;           // opt-in retry incomplete wide power nets at netclass width (item 115)
     bool obstacle_zones = false;                 // treat pre-existing foreign copper pour zones as hard copper obstacles
     std::optional<KiCadStackup> stackup;         // optional native KiCadStackup for copper thickness & via barrel span
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
@@ -289,6 +298,7 @@ struct RouterOptions {
     bool count_target_failures = false;
     // Plan item 33, count 3: order in which a net's pads join its tree (default: Prim).
     PinOrder pin_order = PinOrder::Prim;
+    std::vector<PinTree> pin_trees;  // Indexed by net. An empty order keeps pin_order.
     // Tests only (no command-line option): check the tables the router keeps beside the
     // occupancy maps against the maps themselves, and the conflict counts it keeps per net
     // against a fresh count, at every place the endgame, the second chance and clean-up rely on
@@ -1050,6 +1060,26 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    // Plan item 115: wide power-net fallback retry telemetry.
+    struct PowerWidthFallbackEntry {
+        std::string net_name;
+        double wide_width_um = 0.0;
+        double fallback_width_um = 0.0;
+        int connections_before = 0;
+        int connections_after = 0;
+        int total_connections = 0;
+        bool kept_narrow = false;
+        std::string reason;
+    };
+    struct PowerWidthFallbackReport {
+        bool enabled = false;
+        int nets_tried = 0;
+        int nets_left_narrow = 0;
+        int connections_recovered = 0;
+        std::vector<PowerWidthFallbackEntry> entries;
+        std::vector<std::string> narrow_nets;
+    };
+    PowerWidthFallbackReport power_width_fallback;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`

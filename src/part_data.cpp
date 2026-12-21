@@ -597,6 +597,33 @@ bool parse_record_json(const JsonValue& jv, PartThermalElectricalRecord& rec, st
         }
     }
 
+    // layout_rules (optional, Plan item 115)
+    const auto lr_it = obj.find("layout_rules");
+    if (lr_it != obj.end() && lr_it->second.kind != JsonValue::Kind::Null) {
+        if (lr_it->second.kind != JsonValue::Kind::Array) {
+            error = "layout_rules must be a JSON array";
+            return false;
+        }
+        for (const auto& elem : lr_it->second.arr_val) {
+            if (elem.kind != JsonValue::Kind::Object) {
+                error = "layout_rules element must be a JSON object";
+                return false;
+            }
+            PartLayoutRuleNote note;
+            if (!get_opt_string(elem.obj_val, "text", note.text, error)) return false;
+            if (!get_opt_string(elem.obj_val, "section_ref", note.section_ref, error)) return false;
+            const auto pg_it = elem.obj_val.find("page_number");
+            if (pg_it != elem.obj_val.end() && pg_it->second.kind != JsonValue::Kind::Null) {
+                if (pg_it->second.kind != JsonValue::Kind::Number) {
+                    error = "layout_rules.page_number must be numeric";
+                    return false;
+                }
+                note.page_number = static_cast<int>(pg_it->second.num_val);
+            }
+            if (!note.text.empty()) rec.layout_rules.push_back(std::move(note));
+        }
+    }
+
     return true;
 }
 
@@ -1505,6 +1532,25 @@ std::string PartDataCache::serialize_canonical_json() const {
         out += "\n";
         append_indent(out, 3);
         out += "},\n";
+
+        // 2b. layout_rules (only emitted when non-empty to keep existing caches byte-identical)
+        if (!rec.layout_rules.empty()) {
+            append_indent(out, 3);
+            out += "\"layout_rules\": [\n";
+            for (std::size_t li = 0; li < rec.layout_rules.size(); ++li) {
+                const auto& lr = rec.layout_rules[li];
+                append_indent(out, 4);
+                out += "{\"page_number\": " + std::to_string(lr.page_number) + ", \"section_ref\": ";
+                append_json_string(out, lr.section_ref);
+                out += ", \"text\": ";
+                append_json_string(out, lr.text);
+                out += "}";
+                if (li + 1 < rec.layout_rules.size()) out += ",";
+                out += "\n";
+            }
+            append_indent(out, 3);
+            out += "],\n";
+        }
 
         // 3. not_found
         append_indent(out, 3);

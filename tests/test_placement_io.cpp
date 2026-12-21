@@ -11,6 +11,7 @@
 #include <fstream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -941,3 +942,79 @@ TEST_CASE("placement_io: extra edge cases (escaping, degenerate geometries, F&B.
     }
 }
 
+
+TEST_CASE("Operating power validates all fields before placement", "[operating_power]") {
+    auto board = [](const std::string& fields) {
+        return make_basic_board_pcb(make_smd_resistor("R1", "power-ref", 10, 10, 0, "F.Cu", "", fields));
+    };
+    const auto text = board(R"(
+        (property "PowerDissipation" " 0.500 W ")
+        (property "PowerDissipation" "500 mW")
+        (property "FYTA_POWER" "500000 )" "\xC2\xB5" R"(W")
+        (property "FYTA_POWER" "500000uW")
+        (property "FYTA_POWER" ".5")
+        (property "DNP" "no"))");
+    const auto placed = extract_placement_board_from_text(text);
+    const auto& power = placed.parts.at(0).operating_power;
+    CHECK_FALSE(power.dnp);
+    REQUIRE(power.fields.size() == 5);
+    CHECK(power.fields.front().text == " 0.500 W ");
+    CHECK(power.fields.back().unit.empty());
+    for (const auto& field : power.fields) CHECK(field.watts == 0.5);
+    const auto moved = apply_placement_moves_to_pcb_text(
+        text, {{"R1", "power-ref", 14000.0, 10000.0, 0.0, PlacementSide::Front}});
+    REQUIRE(moved.ok);
+    REQUIRE(moved.applied_moves == 1);
+    const auto again = extract_placement_board_from_text(moved.pcb_text);
+    CHECK(again.parts.at(0).operating_power.fields.size() == 5);
+    for (const auto& field : power.fields)
+        CHECK(moved.pcb_text.find("\"" + field.name + "\" \"" + field.text + "\"") != std::string::npos);
+
+    const auto ignored = extract_placement_board_from_text(board(
+        R"((property "Power" "2 W")(property "powerdissipation" "3 W")(property "Rating" "4 W"))"));
+    CHECK(ignored.parts.at(0).operating_power.fields.empty());
+    for (const std::string value : {"", "0.5", "1,25 W", "-1 mW", "NaN W", "Infinity W", "1..2 W",
+                                    "2 MW", "0x10 W", "1 W extra", "W", "1e999 W"}) {
+        CAPTURE(value);
+        CHECK_THROWS_AS(extract_placement_board_from_text(board(
+            "(property \"PowerDissipation\" \"" + value + "\")(property \"PowerDissipation\" \"1 W\")")),
+            std::invalid_argument);
+    }
+    CHECK_THROWS_AS(extract_placement_board_from_text(board(
+        "(property \"FYTA_POWER\" \"" + std::string(400, '9') + " W\")")), std::invalid_argument);
+    for (const auto* bad : {R"((property "FYTA_POWER"))", R"((property "FYTA_POWER" (at 0 0)))",
+                            R"((property "FYTA_POWER" "0")(property "PowerDissipation" "1 W"))",
+                            R"((property "PowerDissipation" "1 W")(property "FYTA_POWER" "1.00000000000000001"))",
+                            R"((property "PowerDissipation" "1 W")(property "PowerDissipation" "2 W"))"}) {
+        CAPTURE(bad);
+        CHECK_THROWS_AS(extract_placement_board_from_text(board(bad)), std::invalid_argument);
+    }
+}
+
+TEST_CASE("Operating power selects one source per fitted reference", "[operating_power]") {
+    PowerInputs in;
+    CHECK_FALSE(resolve_operating_power("R1", in).watts);
+    in.rating_w = 1.0;
+    CHECK(resolve_operating_power("R1", in).source == "legacy_rating");
+    in.inferred_max_w = 1.25;
+    CHECK(resolve_operating_power("R1", in).watts == 1.25);
+    in.footprint.fields.push_back({"PowerDissipation", "500 mW", "mW", 0.5});
+    in.caller_w = 0.0;
+    CHECK(resolve_operating_power("R1", in).watts == 0.0);
+    in.caller_w = 0.75;
+    auto one_case = in;
+    one_case.case_w = 0.0;
+    const auto chosen = resolve_operating_power("R1", one_case);
+    CHECK(chosen.source == "case");
+    CHECK(chosen.watts == 0.0);
+    CHECK(chosen.inputs.rating_w == 1.0);
+    CHECK(resolve_operating_power("R1", in).watts == 0.75);
+    in.caller_w.reset();
+    CHECK(resolve_operating_power("R1", in).watts == 0.5);
+    in.footprint.dnp = true;
+    in.case_w = 2.0;
+    CHECK(resolve_operating_power("R1", in).source == "dnp");
+    CHECK(resolve_operating_power("R1", in).watts == 0.0);
+    in.case_w = -1.0;
+    CHECK_THROWS_AS(resolve_operating_power("R1", in), std::invalid_argument);
+}

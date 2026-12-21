@@ -194,6 +194,25 @@ struct PlanStage {
     bool operator==(const PlanStage&) const = default;
 };
 
+struct PinDelayWindow {
+    std::string from;
+    std::string to;
+    double min_ps = 0;
+    double max_ps = 0;
+    bool operator==(const PinDelayWindow&) const = default;
+};
+
+struct PinConstraint {
+    std::string net;
+    std::string class_name;
+    std::string topology;
+    std::vector<std::string> order;
+    std::string hub;
+    std::optional<double> max_stub_mm;
+    std::vector<PinDelayWindow> delays;
+    bool operator==(const PinConstraint&) const = default;
+};
+
 struct RoutingPlan {
     int schema_version = kRoutingPlanSchemaVersion;
     std::string name;
@@ -202,6 +221,7 @@ struct RoutingPlan {
     std::vector<PlanStage> stages;
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
     std::vector<std::string> no_neckdown_classes;
+    std::vector<PinConstraint> pin_constraints;
 
     bool operator==(const RoutingPlan&) const = default;
 };
@@ -240,6 +260,7 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan);
 
 // Serialize a RoutingPlan into the KiCad IPC plugin's canonical schema_version = 1 JSON format
 // (kind = "hyperroute_routing_plan", matching kicad_plugin/hyperroute_ipc/plugin_tabs.py).
+// Throws std::invalid_argument for pin constraints. The plugin has no equivalent.
 // Accepted by both plugin_tabs.routing_plan_to_settings() and parse_routing_plan_json().
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan);
 
@@ -328,6 +349,18 @@ struct StageExecutionReport {
     std::string error;
 };
 
+struct PinAudit {
+    std::string net;
+    std::vector<std::string> violations;
+    std::vector<std::pair<std::string, double>> stubs_mm;
+    struct Delay {
+        std::string from;
+        std::string to;
+        double ps;
+    };
+    std::vector<Delay> delays;  // Empty if the path is unknown.
+};
+
 struct PlanExecutionReport {
     int schema_version = kPlanReportSchemaVersion;
     std::string plan_name;
@@ -346,7 +379,15 @@ struct PlanExecutionReport {
     RouteResult result;
     std::vector<Violation> violations;
     FabRuleCheck rule_checks;
+    std::vector<PinAudit> pin_audits;
     std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
+    // Board integrity digests and provenance labels (Plan item 115).
+    std::string input_board_sha256;
+    std::string output_board_sha256;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
 };
 
 // Serialize a PlanExecutionReport as canonical deterministic JSON.
@@ -363,6 +404,12 @@ struct RoutingPlanRunnerOptions {
     std::optional<int> threads_override;
     const NativePlanInputs* native = nullptr;  // Borrowed for run().
     bool use_route_via_reduction = false;
+    // Optional raw input board bytes and provenance labels (Plan item 115).
+    std::string input_board_bytes;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
 };
 
 class RoutingPlanRunner {
