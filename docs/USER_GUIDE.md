@@ -1085,6 +1085,17 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `position.x` | The X error exceeds the limit. | Anchor X in mm. | Check units, origin and bottom X convention. |
 | `position.y` | The Y error exceeds the limit. | Anchor Y in mm. | Check units and origin. |
 | `position.rotation` | The angle error exceeds the limit. | Shortest angular difference in degrees. | Check the footprint rotation. |
+| `thermal_contact.unconfirmed` | A heatsink or chassis contact is not mechanically confirmed. | Contact `confirmed` flag in `ThermalContactSpec`. | Confirm the mechanical mount and set `confirmed` to `true`, or leave the contact at zero cooling credit. |
+| `thermal_contact.gap_blocked` | A heatsink or chassis contact is blocked or has an unfilled air gap. | Contact `blocked` flag, `gap_mm`, `gap_filled_by_tim`, and `tim_thickness_mm`. | Remove the gap obstruction or specify a confirmed TIM pad at least as thick as `gap_mm`. |
+| `thermal_contact.zero_overlap` | A heatsink or chassis contact has zero declared or in-board overlap area. | Declared `overlap_area_mm2` and geometric overlap with active board copper. | Specify a positive overlap area that intersects the target board face or component case. |
+| `thermal_contact.partial_overlap` | A contact covers only part of the component case or board region. | Ratio of declared overlap area to total package case or active board region area. | Verify the partial pad geometry; convection and radiation remain active only on the uncovered area. |
+| `thermal_contact.uncertain_geometry` | A contact has uncertain mounting geometry or extends past the target area. | Explicit `uncertain_geometry` flag and declared area against active board or case area. | Measure the actual pad footprint and confirm that the contact stays inside the board outline. |
+| `thermal_contact.curve_extrapolated` | A shared heatsink heat load lies outside the rated curve range. | Solved sink heat flow against the minimum and maximum rated power points `[Q_min, Q_max]`. | Supply rated `R_sa(Q)` data covering the operating power; the solver clamps `R_sa` to the nearest endpoint. |
+| `thermal_contact.lumped_chassis_limit` | A chassis sink uses one isothermal node without wall spreading gradients. | Sink kind set to `LumpedChassis`. | Treat the chassis temperature as a lumped estimate and verify enclosure wall gradients separately. |
+| `thermal_contact.invalid_units` | A sink or contact declares an unsupported unit string. | Unit declarations against `W`, `K/W` (`C/W`), `C`, `mm`, `W/(m*K)` (`W/mK`), and `mm2` (`mm^2`). | Convert all contact and heatsink inputs to the required SI and board units. |
+| `thermal_contact.invalid_parameter` | A sink or contact specifies an invalid numerical, layer, or identifier value. | Finite positive resistance, thickness, conductivity, area, strictly increasing curve power, outer layer, and unique IDs. | Correct the reported sink or contact parameter before running the thermal solver. |
+| `thermal_contact.airflow_deferred` | A heatsink specification requests non-zero forced airflow velocity. | Sink `airflow_m_per_s` against zero for natural-convection curves. | Set `airflow_m_per_s` to `0.0` for natural convection; forced-airflow curves are deferred to Plan Item 154. |
+| `thermal_contact.missing_target` | A contact references an unknown sink ID or a component without a case node. | Contact `sink_id` and `part_ref` against declared sinks and packages with `theta_jb` and `theta_jc`. | Define the referenced sink ID and supply both `theta_jb` and `theta_jc` for `CaseTop` contacts. |
 | `tool.before` | Install the target first. | Signed gap to the other part and the required gap in µm. | Install the target before the other part. |
 | `tool.fixed` | A fixed body blocks the tool. | Signed gap to the fixed body and the required gap in µm. | Check the tool dimensions and fixed body. |
 | `tool.cycle` | The order contains a cycle. | A closed sequence of constraints. | Check the specified order and tool radius. |
@@ -1396,3 +1407,37 @@ deterministic IPC-2152 multi-via cluster at the inductor pad.
 After zone refill, the audit measures surviving copper neck width between required
 terminals against `min_neck_um` and rolls back to the pre-pour board on failure.
 Default routes do not change when `--power-stage-pours` is off and `zone_families` is empty.
+
+## Rated heatsinks and explicit chassis contacts
+
+HyperRoute supports opt-in case-top (`CaseTop`) and outer-face board (`BoardRegion`) contacts
+linked to shared heatsinks or lumped chassis nodes (`include/kr/thermal_contacts.hpp`).
+All reported temperatures are simulation results and are not validated against hardware measurements.
+
+### Contact rules
+
+- Supply each contact with `confirmed = true` to enable cooling credit. An unconfirmed contact,
+  blocked contact, unfilled air gap (`gap_mm > 0` without a thick enough TIM pad), or zero overlap
+  earns `0 W` of cooling credit and masks no surface area.
+- Specify the interface path with direct thermal resistance (`K/W`), TIM parameters (`mm`,
+  `W/(m*K)`, `mm2`), or both in series.
+- Specify each heatsink with either a constant `R_sa` (`K/W`) or a strictly increasing natural-convection
+  curve `[(power_w, r_sa_k_per_w), ...]` and an explicit ambient or enclosure temperature (`C`).
+  Forced-airflow curves are deferred to Plan Item 154.
+- Active contacts mask the covered area fraction so convection and radiation are counted at most once.
+- Removing `thermal_contacts` or passing an empty configuration restores the base model bit-for-bit.
+
+### Documented assembly fixtures
+
+The test suite (`tests/test_thermal_contacts.cpp`) and factory helpers provide two clean-room
+assembly fixtures built from published primary-source datasheet parameters:
+
+1. **Shared TO-220 natural-convection heatsink (`make_documented_dual_to220_sink_config`)**:
+   two TO-220 power devices (`Q1`, `Q2`, `R_jc = 1.4 K/W`, `R_jb = 20.0 K/W`, `100 mm2` tab face)
+   mounted through Henkel Bergquist Sil-Pad 900S (`t = 0.229 mm`, `k = 1.6 W/(m*K)`,
+   `R_tim = 1.43125 K/W`) to a Boyd/Aavid 529802B02500G natural-convection extruded heatsink curve
+   (`[(1 W, 5.2 K/W), (5 W, 4.4 K/W), (10 W, 3.8 K/W), (20 W, 3.2 K/W)]` at `25 C` ambient).
+2. **Board-to-chassis pad (`make_documented_chassis_contact_config`)**:
+   a bottom-layer copper contact through Henkel Bergquist Gap Pad TGP 1500 (`t = 1.0 mm`,
+   `k = 1.5 W/(m*K)`) to a lumped aluminum enclosure node (`R_sa = 2.5 K/W`, `enclosure_c = 40 C`),
+   which emits `thermal_contact.lumped_chassis_limit` to state the isothermal wall assumption.

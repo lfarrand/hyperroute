@@ -1680,9 +1680,34 @@ struct PackageNodes {
     std::size_t end_contact;
     double case_film;
     double case_area_m2;
+    double case_uncovered_fraction;
     bool on_top;
     bool has_case;
     bool exposed;
+};
+
+struct SinkNodeCache {
+    std::size_t spec_index = 0;
+    std::size_t node = 0;
+    double g_sa = 0.0;
+    double conduction_diag = 0.0;
+    double ref_temp_c = 25.0;
+    double ref_offset_c = 0.0;
+    std::string ref_temp_source;
+    bool is_curve = false;
+    bool has_active_contact = false;
+};
+
+struct ContactEdgeCache {
+    std::size_t spec_index = 0;
+    std::size_t sink_index = 0;
+    std::size_t first_edge = 0;
+    std::size_t end_edge = 0;
+    bool active = false;
+    double declared_overlap_mm2 = 0.0;
+    double masked_area_mm2 = 0.0;
+    double covered_fraction = 0.0;
+    double interface_r_k_per_w = 0.0;
 };
 
 struct ThermalSystemCache {
@@ -1698,9 +1723,14 @@ struct ThermalSystemCache {
     std::vector<double> g_rad_bot;
     std::vector<double> theta_air_top;
     std::vector<double> theta_air_bot;
+    std::vector<double> uncovered_top;
+    std::vector<double> uncovered_bot;
     std::vector<std::uint8_t> dir_mask;
     std::vector<double> dir_theta;
     std::vector<double> part_power_w;
+    std::vector<SinkNodeCache> sinks;
+    std::vector<ContactEdgeCache> contacts;
+    std::vector<ThermalContactDiagnostic> contact_diagnostics;
     double q_parts_w = 0.0;
 };
 
@@ -1760,7 +1790,7 @@ bool add_package(const ThermalDcBoard& board, const GridSpec& grid, const Raster
     shunt.push_back(0);
     out.part_power_w.push_back(hs.power_w);
     out.node_cells.push_back(areas.begin()->first);
-    PackageNodes nodes{source, junction, first, out.edges.size(), 0.0, 0.0, hs.layer == 0, false, exposed};
+    PackageNodes nodes{source, junction, first, out.edges.size(), 0.0, 0.0, 1.0, hs.layer == 0, false, exposed};
     if (data.theta_jc_c_per_w) {
         const auto& box = hs.footprint_um;
         nodes.case_area_m2 = (box.x1 - box.x0) * (box.y1 - box.y0) * 1e-12;
@@ -1774,6 +1804,316 @@ bool add_package(const ThermalDcBoard& board, const GridSpec& grid, const Raster
         out.node_cells.push_back(areas.begin()->first);
     }
     out.packages.push_back(nodes);
+    return true;
+}
+
+
+// Assemble opt-in heatsink/chassis nodes, contact edges, and surface area masks.
+bool add_thermal_contacts(
+    const ThermalDcBoard& board,
+    const GridSpec& grid,
+    const ThermalDcOptions& opt,
+    ThermalSystemCache& out,
+    std::vector<double>& diag_shunt,
+    std::string& out_error) {
+    if (!opt.thermal_contacts || opt.thermal_contacts->empty()) return true;
+    const auto& cfg = *opt.thermal_contacts;
+    const int nx = grid.nx;
+    const int ny = grid.ny;
+    const std::size_t n_cells = grid.total_cells();
+    const std::size_t plane = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
+    const double a_cell_m2 = grid.dx_m * grid.dy_m;
+
+    if (out.node_cells.empty()) {
+        out.node_cells.resize(n_cells);
+        std::iota(out.node_cells.begin(), out.node_cells.end(), std::size_t{0});
+    }
+
+    std::size_t default_cell = 0;
+    if (!out.in_board.empty()) {
+        for (std::size_t i = 0; i < plane; ++i) {
+            if (out.in_board[i]) {
+                default_cell = i;
+                break;
+            }
+        }
+    }
+
+    std::map<std::string, std::size_t> sink_by_id;
+    std::vector<double> nominal_q_by_sink(cfg.sinks.size(), 0.0);
+    for (std::size_t si = 0; si < cfg.sinks.size(); ++si) {
+        sink_by_id[cfg.sinks[si].id] = si;
+    }
+
+    std::map<std::string, std::size_t> pkg_by_ref;
+    for (std::size_t pi = 0; pi < out.packages.size(); ++pi) {
+        const auto& hs = board.heat_sources[out.packages[pi].source];
+        if (!hs.ref.empty() && pkg_by_ref.find(hs.ref) == pkg_by_ref.end()) {
+            pkg_by_ref[hs.ref] = pi;
+        }
+    }
+
+    for (const auto& c : cfg.contacts) {
+        if (!thermal_contact_is_active(c, nullptr)) continue;
+        const auto sit = sink_by_id.find(c.sink_id);
+        if (sit == sink_by_id.end()) continue;
+        if (c.target == ThermalContactTarget::CaseTop) {
+            const auto pit = pkg_by_ref.find(c.part_ref);
+            if (pit != pkg_by_ref.end()) {
+                nominal_q_by_sink[sit->second] +=
+                    board.heat_sources[out.packages[pit->second].source].power_w;
+            }
+        }
+    }
+
+    out.sinks.clear();
+    out.sinks.reserve(cfg.sinks.size());
+    for (std::size_t si = 0; si < cfg.sinks.size(); ++si) {
+        const auto& spec = cfg.sinks[si];
+        double q_init = nominal_q_by_sink[si];
+        if (q_init <= 0.0 && !spec.r_sa_curve.empty()) {
+            q_init = 0.5 * (spec.r_sa_curve.front().power_w + spec.r_sa_curve.back().power_w);
+        }
+        const ResolvedSinkCurveEval ev = evaluate_sink_r_sa(spec, q_init);
+        SinkNodeCache s;
+        s.spec_index = si;
+        s.node = diag_shunt.size();
+        s.g_sa = 1.0 / ev.r_sa_k_per_w;
+        s.ref_temp_c = resolve_sink_ref_temp_c(spec, board.materials.ambient_c, &s.ref_temp_source);
+        s.ref_offset_c = s.ref_temp_c - board.materials.ambient_c;
+        s.is_curve = ev.is_curve;
+        diag_shunt.push_back(s.g_sa);
+        out.part_power_w.push_back(0.0);
+        out.node_cells.push_back(default_cell);
+        out.sinks.push_back(std::move(s));
+    }
+
+    std::vector<double> covered_case_area_m2(out.packages.size(), 0.0);
+    std::vector<double> cov_top;
+    std::vector<double> cov_bot;
+
+    out.contacts.clear();
+    out.contacts.reserve(cfg.contacts.size());
+    for (std::size_t ci = 0; ci < cfg.contacts.size(); ++ci) {
+        const auto& c = cfg.contacts[ci];
+        const std::size_t si = sink_by_id.at(c.sink_id);
+        SinkNodeCache& sink = out.sinks[si];
+
+        ContactEdgeCache ce;
+        ce.spec_index = ci;
+        ce.sink_index = si;
+        ce.declared_overlap_mm2 = c.overlap_area_mm2.value_or(0.0);
+
+        if (c.uncertain_geometry) {
+            out.contact_diagnostics.push_back({
+                ThermalContactDiagCode::UncertainGeometry,
+                ThermalContactSeverity::Warning,
+                c.id,
+                "contact " + c.id + " is flagged as having uncertain mounting geometry",
+            });
+        }
+
+        if (!thermal_contact_is_active(c, &out.contact_diagnostics)) {
+            ce.active = false;
+            out.contacts.push_back(ce);
+            continue;
+        }
+
+        if (c.target == ThermalContactTarget::CaseTop) {
+            const auto pit = pkg_by_ref.find(c.part_ref);
+            if (pit == pkg_by_ref.end() || !out.packages[pit->second].has_case) {
+                const std::string msg =
+                    "case contact " + c.id + " requires theta_jb and theta_jc for part " + c.part_ref;
+                out.contact_diagnostics.push_back({
+                    ThermalContactDiagCode::MissingTarget,
+                    ThermalContactSeverity::Error,
+                    c.id,
+                    msg,
+                });
+                out_error = msg;
+                return false;
+            }
+            const std::size_t pi = pit->second;
+            const auto& pkg = out.packages[pi];
+            const double case_area_mm2 = pkg.case_area_m2 * 1e6;
+            const double decl_mm2 = c.overlap_area_mm2.value_or(case_area_mm2);
+            ce.declared_overlap_mm2 = decl_mm2;
+
+            const auto r_if = compute_contact_interface_r_k_per_w(
+                c, decl_mm2, out.contact_diagnostics, out_error);
+            if (!r_if.has_value()) return false;
+
+            if (decl_mm2 > case_area_mm2 * (1.0 + 1e-6)) {
+                out.contact_diagnostics.push_back({
+                    ThermalContactDiagCode::UncertainGeometry,
+                    ThermalContactSeverity::Warning,
+                    c.id,
+                    "contact " + c.id + " declared overlap exceeds package case area",
+                });
+            } else if (decl_mm2 < case_area_mm2 * (1.0 - 1e-6)) {
+                out.contact_diagnostics.push_back({
+                    ThermalContactDiagCode::PartialOverlap,
+                    ThermalContactSeverity::Warning,
+                    c.id,
+                    "contact " + c.id + " covers only part of the package case",
+                });
+            }
+
+            const double eff_cov_mm2 = std::min(decl_mm2, case_area_mm2);
+            covered_case_area_m2[pi] += eff_cov_mm2 * 1e-6;
+            ce.masked_area_mm2 = eff_cov_mm2;
+            ce.covered_fraction =
+                (case_area_mm2 > 0.0) ? std::clamp(eff_cov_mm2 / case_area_mm2, 0.0, 1.0) : 0.0;
+            ce.interface_r_k_per_w = *r_if;
+            ce.active = true;
+            ce.first_edge = out.edges.size();
+            out.edges.push_back({pkg.junction + 1, sink.node, 1.0 / *r_if});
+            ce.end_edge = out.edges.size();
+            if (!sink.has_active_contact) {
+                out.node_cells[sink.node] = out.node_cells[pkg.junction + 1];
+                sink.has_active_contact = true;
+            }
+            out.contacts.push_back(ce);
+        } else {
+            struct CellOverlap {
+                std::size_t cell;
+                double area_m2;
+            };
+            std::vector<CellOverlap> overlaps;
+            double geom_area_m2 = 0.0;
+            for (int iy = 0; iy < ny; ++iy) {
+                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
+                const double cy1 = cy0 + grid.dy_um;
+                const double oy = std::min(cy1, c.region_um.y1) - std::max(cy0, c.region_um.y0);
+                if (oy <= 0.0) continue;
+                for (int ix = 0; ix < nx; ++ix) {
+                    if (!out.in_board.empty() && !out.in_board[grid.cell_index(0, ix, iy)]) continue;
+                    const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
+                    const double cx1 = cx0 + grid.dx_um;
+                    const double ox = std::min(cx1, c.region_um.x1) - std::max(cx0, c.region_um.x0);
+                    if (ox <= 0.0) continue;
+                    const double a_m2 = ox * oy * 1e-12;
+                    overlaps.push_back({grid.cell_index(c.layer, ix, iy), a_m2});
+                    geom_area_m2 += a_m2;
+                }
+            }
+            if (!(geom_area_m2 > 0.0)) {
+                out.contact_diagnostics.push_back({
+                    ThermalContactDiagCode::ZeroOverlap,
+                    ThermalContactSeverity::Warning,
+                    c.id,
+                    "board contact " + c.id + " does not overlap active board cells; cooling credit is set to 0 W",
+                });
+                out.contact_diagnostics.push_back({
+                    ThermalContactDiagCode::UncertainGeometry,
+                    ThermalContactSeverity::Warning,
+                    c.id,
+                    "board contact " + c.id + " lies outside active board copper",
+                });
+                ce.active = false;
+                out.contacts.push_back(ce);
+                continue;
+            }
+            const double box_area_m2 =
+                (c.region_um.x1 - c.region_um.x0) * (c.region_um.y1 - c.region_um.y0) * 1e-12;
+            if (geom_area_m2 < box_area_m2 * (1.0 - 1e-6)) {
+                out.contact_diagnostics.push_back({
+                    ThermalContactDiagCode::UncertainGeometry,
+                    ThermalContactSeverity::Warning,
+                    c.id,
+                    "board contact " + c.id + " extends outside the board outline or into a cutout",
+                });
+            }
+            const double geom_mm2 = geom_area_m2 * 1e6;
+            const double decl_mm2 = c.overlap_area_mm2.value_or(geom_mm2);
+            ce.declared_overlap_mm2 = decl_mm2;
+
+            const auto r_if = compute_contact_interface_r_k_per_w(
+                c, decl_mm2, out.contact_diagnostics, out_error);
+            if (!r_if.has_value()) return false;
+
+            if (decl_mm2 > geom_mm2 * (1.0 + 1e-6)) {
+                out.contact_diagnostics.push_back({
+                    ThermalContactDiagCode::UncertainGeometry,
+                    ThermalContactSeverity::Warning,
+                    c.id,
+                    "board contact " + c.id + " declared overlap exceeds active region area",
+                });
+            } else if (decl_mm2 < geom_mm2 * (1.0 - 1e-6)) {
+                out.contact_diagnostics.push_back({
+                    ThermalContactDiagCode::PartialOverlap,
+                    ThermalContactSeverity::Warning,
+                    c.id,
+                    "board contact " + c.id + " covers only part of the board region",
+                });
+            }
+
+            const double cov_ratio = std::clamp(decl_mm2 / geom_mm2, 0.0, 1.0);
+            const double g_total = 1.0 / *r_if;
+            ce.masked_area_mm2 = geom_mm2 * cov_ratio;
+            ce.covered_fraction = cov_ratio;
+            ce.interface_r_k_per_w = *r_if;
+            ce.active = true;
+            ce.first_edge = out.edges.size();
+
+            std::vector<double>* cov_face = nullptr;
+            if (c.layer == 0) {
+                if (cov_top.empty()) cov_top.assign(plane, 0.0);
+                cov_face = &cov_top;
+            } else {
+                if (cov_bot.empty()) cov_bot.assign(plane, 0.0);
+                cov_face = &cov_bot;
+            }
+            for (const auto& ov : overlaps) {
+                out.edges.push_back({ov.cell, sink.node, g_total * (ov.area_m2 / geom_area_m2)});
+                (*cov_face)[ov.cell % plane] += (ov.area_m2 / a_cell_m2) * cov_ratio;
+                if (!sink.has_active_contact) {
+                    out.node_cells[sink.node] = ov.cell;
+                    sink.has_active_contact = true;
+                }
+            }
+            ce.end_edge = out.edges.size();
+            out.contacts.push_back(ce);
+        }
+    }
+
+    // Apply single-counted covered-area masks to package cases and outer board faces.
+    for (std::size_t pi = 0; pi < out.packages.size(); ++pi) {
+        auto& pkg = out.packages[pi];
+        if (!pkg.has_case || !(covered_case_area_m2[pi] > 0.0)) continue;
+        pkg.case_uncovered_fraction =
+            std::clamp(1.0 - covered_case_area_m2[pi] / pkg.case_area_m2, 0.0, 1.0);
+        if (!opt.surface_loss) {
+            const double old_film = pkg.case_film;
+            pkg.case_film = old_film * pkg.case_uncovered_fraction;
+            diag_shunt[pkg.junction + 1] += (pkg.case_film - old_film);
+        }
+    }
+    if (!cov_top.empty()) {
+        out.uncovered_top.resize(plane);
+        for (std::size_t i = 0; i < plane; ++i) {
+            out.uncovered_top[i] = std::clamp(1.0 - cov_top[i], 0.0, 1.0);
+            if (!opt.surface_loss) {
+                const double old_g = out.g_conv_top[i];
+                const double new_g = old_g * out.uncovered_top[i];
+                out.g_conv_top[i] = new_g;
+                diag_shunt[i] += (new_g - old_g);
+            }
+        }
+    }
+    if (!cov_bot.empty()) {
+        out.uncovered_bot.resize(plane);
+        const std::size_t last = n_cells - plane;
+        for (std::size_t i = 0; i < plane; ++i) {
+            out.uncovered_bot[i] = std::clamp(1.0 - cov_bot[i], 0.0, 1.0);
+            if (!opt.surface_loss) {
+                const double old_g = out.g_conv_bot[last + i];
+                const double new_g = old_g * out.uncovered_bot[i];
+                out.g_conv_bot[last + i] = new_g;
+                diag_shunt[last + i] += (new_g - old_g);
+            }
+        }
+    }
     return true;
 }
 
@@ -1808,9 +2148,17 @@ bool build_thermal_system(
             return false;
         }
     }
+    const bool has_contacts_cfg = opt.thermal_contacts && !opt.thermal_contacts->empty();
+    if (has_contacts_cfg) {
+        if (!validate_thermal_contacts(
+                *opt.thermal_contacts, board.materials.ambient_c, L,
+                out.contact_diagnostics, out_error)) {
+            return false;
+        }
+    }
     const double h_top = opt.surface_loss ? 0.0 : board.materials.effective_film_top();
     const double h_bot = opt.surface_loss ? 0.0 : board.materials.effective_film_bot();
-    if (!opt.surface_loss && h_top <= 0.0 && h_bot <= 0.0 && board.fixed_temps.empty()) {
+    if (!opt.surface_loss && !has_contacts_cfg && h_top <= 0.0 && h_bot <= 0.0 && board.fixed_temps.empty()) {
         out_error = "thermal solve requires positive outer-face film coefficient or fixed-temperature boundary";
         return false;
     }
@@ -2072,12 +2420,28 @@ bool build_thermal_system(
         out.q_parts_w += hs.power_w;
     }
 
+    if (has_contacts_cfg) {
+        if (!add_thermal_contacts(board, grid, opt, out, diag_shunt, out_error)) {
+            return false;
+        }
+        const bool any_active_sink = std::any_of(
+            out.sinks.begin(), out.sinks.end(),
+            [](const SinkNodeCache& s) { return s.has_active_contact; });
+        if (!opt.surface_loss && h_top <= 0.0 && h_bot <= 0.0 && board.fixed_temps.empty() && !any_active_sink) {
+            out_error = "thermal solve requires positive outer-face film coefficient, fixed-temperature boundary, or active sink contact";
+            return false;
+        }
+    }
+
     // Keep the sparsity pattern and the original conduction terms for all rounds.
     const auto nodes = diag_shunt.size();
     out.dir_mask.resize(nodes);
     out.dir_theta.resize(nodes);
     std::vector<double> dummy_rhs(nodes, 0.0);
     out.A = build_spd_csr(nodes, out.edges, diag_shunt, out.dir_mask, out.dir_theta, dummy_rhs);
+    for (auto& sink : out.sinks) {
+        sink.conduction_diag = out.A.diag[sink.node] - sink.g_sa;
+    }
     if (opt.surface_loss) out.conduction_diag = out.A.diag;
     return true;
 }
@@ -2150,15 +2514,17 @@ void set_surface_films(ThermalSystemCache& cache, const GridSpec& grid,
         }
     };
     for (std::size_t i = 0; i < plane; ++i) {
-        cache.g_conv_top[i] = area * loss.top.total_w_m2k();
-        cache.g_conv_bot[last + i] = area * loss.bottom.total_w_m2k();
+        const double f_top = cache.uncovered_top.empty() ? 1.0 : cache.uncovered_top[i];
+        const double f_bot = cache.uncovered_bot.empty() ? 1.0 : cache.uncovered_bot[i];
+        cache.g_conv_top[i] = area * loss.top.total_w_m2k() * f_top;
+        cache.g_conv_bot[last + i] = area * loss.bottom.total_w_m2k() * f_bot;
         set_row(i);
         if (last != 0) set_row(last + i);
     }
     for (auto& pkg : cache.packages) {
         if (!pkg.has_case) continue;
         const double h = pkg.on_top ? loss.top.total_w_m2k() : loss.bottom.total_w_m2k();
-        pkg.case_film = h * pkg.case_area_m2;
+        pkg.case_film = h * pkg.case_area_m2 * pkg.case_uncovered_fraction;
         const std::size_t row = pkg.junction + 1;
         if (cache.dir_mask[row]) continue;
         const double diag = cache.conduction_diag[row] + pkg.case_film;
@@ -2176,7 +2542,21 @@ void set_surface_films(ThermalSystemCache& cache, const GridSpec& grid,
 // Fixed-temperature cells exchange heat with their own reservoir. Exclude
 // them and the exterior cells from both the mean and the surface heat flow.
 double mean_rise(const std::vector<double>& theta, const ThermalSystemCache& cache,
-                 std::size_t first, std::size_t plane) {
+                 std::size_t first, std::size_t plane,
+                 const std::vector<double>* uncovered = nullptr) {
+    if (uncovered != nullptr && !uncovered->empty()) {
+        double sum = 0.0;
+        double weight = 0.0;
+        for (std::size_t k = 0; k < plane; ++k) {
+            const std::size_t i = first + k;
+            if (cache.dir_mask[i]) continue;
+            const double w = (*uncovered)[k];
+            if (!(w > 0.0)) continue;
+            sum += w * theta[i];
+            weight += w;
+        }
+        return weight > 0.0 ? (sum / weight) : 0.0;
+    }
     double sum = 0;
     std::size_t count = 0;
     for (auto i = first; i < first + plane; ++i) {
@@ -2219,8 +2599,11 @@ bool solve_surface(const GridSpec& grid, ThermalSystemCache& cache, const Therma
         res.assumptions.film_coeff_bot_w_m2k = loss.bottom.total_w_m2k();
         set_surface_films(cache, grid, loss);
         if (!solve_temperature(grid, cache, opt, rhs, theta, res)) return false;
-        const double next_top = mean_rise(theta, cache, 0, plane);
-        const double next_bottom = mean_rise(theta, cache, grid.total_cells() - plane, plane);
+        const double next_top = mean_rise(
+            theta, cache, 0, plane, cache.uncovered_top.empty() ? nullptr : &cache.uncovered_top);
+        const double next_bottom = mean_rise(
+            theta, cache, grid.total_cells() - plane, plane,
+            cache.uncovered_bot.empty() ? nullptr : &cache.uncovered_bot);
         if (!is_finite_pos(ambient + next_top + 273.15) ||
             !is_finite_pos(ambient + next_bottom + 273.15)) {
             res.error = "invalid absolute surface temperature";
@@ -2323,12 +2706,14 @@ bool solve_surface_forced_air(
                 layout.h_forced_w_m2k[i], top_nat.convection_w_m2k, model.convection_mode);
             const double h_cb = forced_air_combine_convection(
                 layout.h_forced_w_m2k[i], bot_nat.convection_w_m2k, model.convection_mode);
-            g_conv_top_face[i] = area * h_ct;
-            g_conv_bot_face[i] = area * h_cb;
+            const double f_top = cache.uncovered_top.empty() ? 1.0 : cache.uncovered_top[i];
+            const double f_bot = cache.uncovered_bot.empty() ? 1.0 : cache.uncovered_bot[i];
+            g_conv_top_face[i] = area * h_ct * f_top;
+            g_conv_bot_face[i] = area * h_cb * f_bot;
             cache.g_conv_top[i] = g_conv_top_face[i];
-            cache.g_rad_top[i] = area * top_nat.radiation_w_m2k;
+            cache.g_rad_top[i] = area * top_nat.radiation_w_m2k * f_top;
             cache.g_conv_bot[last + i] = g_conv_bot_face[i];
-            cache.g_rad_bot[i] = area * bot_nat.radiation_w_m2k;
+            cache.g_rad_bot[i] = area * bot_nat.radiation_w_m2k * f_bot;
             sum_top_conv += h_ct;
             sum_bot_conv += h_cb;
             ++active_cells;
@@ -2358,7 +2743,7 @@ bool solve_surface_forced_air(
         for (auto& pkg : cache.packages) {
             if (!pkg.has_case) continue;
             const double h = pkg.on_top ? top_film.total_w_m2k() : bot_film.total_w_m2k();
-            pkg.case_film = h * pkg.case_area_m2;
+            pkg.case_film = h * pkg.case_area_m2 * pkg.case_uncovered_fraction;
             const std::size_t row = pkg.junction + 1;
             if (cache.dir_mask[row]) continue;
             const double diag = cache.conduction_diag[row] + pkg.case_film;
@@ -2384,8 +2769,10 @@ bool solve_surface_forced_air(
         }
         if (!solve_temperature(grid, cache, opt, rhs_round, theta, res)) return false;
 
-        const double next_top = mean_rise(theta, cache, 0, plane);
-        const double next_bottom = mean_rise(theta, cache, last, plane);
+        const double next_top = mean_rise(
+            theta, cache, 0, plane, cache.uncovered_top.empty() ? nullptr : &cache.uncovered_top);
+        const double next_bottom = mean_rise(
+            theta, cache, last, plane, cache.uncovered_bot.empty() ? nullptr : &cache.uncovered_bot);
         if (!is_finite_pos(ambient + next_top + 273.15) ||
             !is_finite_pos(ambient + next_bottom + 273.15)) {
             res.error = "invalid absolute surface temperature";
@@ -2501,12 +2888,83 @@ ThermalSolveResult solve_thermal_with_cache(
 
     const bool use_forced_air =
         opt.surface_loss && opt.surface_loss->air_speed_m_s > 0.0;
-    if (use_forced_air) {
-        if (!solve_surface_forced_air(grid, cache, opt, rhs, theta, res)) return res;
-    } else if (opt.surface_loss) {
-        if (!solve_surface(grid, cache, opt, rhs, theta, res)) return res;
-    } else if (!solve_temperature(grid, cache, opt, rhs, theta, res)) {
-        return res;
+    auto solve_once = [&]() -> bool {
+        if (use_forced_air) {
+            return solve_surface_forced_air(grid, cache, opt, rhs, theta, res);
+        }
+        if (opt.surface_loss) {
+            return solve_surface(grid, cache, opt, rhs, theta, res);
+        }
+        return solve_temperature(grid, cache, opt, rhs, theta, res);
+    };
+
+    auto set_sink_row = [&](const SinkNodeCache& sink) {
+        const std::size_t row = sink.node;
+        const double diag = sink.conduction_diag + sink.g_sa;
+        cache.A.diag[row] = diag;
+        for (auto j = cache.A.row_ptr[row]; j < cache.A.row_ptr[row + 1]; ++j) {
+            if (cache.A.col_idx[j] == row) {
+                cache.A.values[j] = diag;
+                break;
+            }
+        }
+        rhs[row] = q_total[row] + sink.g_sa * sink.ref_offset_c;
+    };
+    bool any_curve_sink = false;
+    for (const auto& sink : cache.sinks) {
+        set_sink_row(sink);
+        if (sink.is_curve && sink.has_active_contact) any_curve_sink = true;
+    }
+    int sink_curve_rounds = cache.sinks.empty() ? 0 : 1;
+    double sink_curve_residual_c = 0.0;
+    if (any_curve_sink && opt.thermal_contacts) {
+        const auto& cfg = *opt.thermal_contacts;
+        std::vector<double> prev_sink_theta(cache.sinks.size(), 0.0);
+        std::vector<double> next_r_sa(cache.sinks.size());
+        bool curve_converged = false;
+        for (int round = 1; round <= cfg.max_curve_rounds; ++round) {
+            if (opt.cancelled && opt.cancelled()) {
+                res.error = "solver canceled";
+                return res;
+            }
+            sink_curve_rounds = round;
+            if (!solve_once()) return res;
+            double max_rel_dr = 0.0;
+            double max_dt = 0.0;
+            for (std::size_t si = 0; si < cache.sinks.size(); ++si) {
+                const auto& sink = cache.sinks[si];
+                if (!sink.is_curve || !sink.has_active_contact) continue;
+                const double q_out_s = sink.g_sa * (theta[sink.node] - sink.ref_offset_c);
+                const auto ev = evaluate_sink_r_sa(cfg.sinks[sink.spec_index], std::max(0.0, q_out_s));
+                const double r_old = 1.0 / sink.g_sa;
+                const double r_new = ev.r_sa_k_per_w;
+                max_rel_dr = std::max(max_rel_dr, std::abs(r_new - r_old) / std::max(r_old, 1e-12));
+                if (round > 1) {
+                    max_dt = std::max(max_dt, std::abs(theta[sink.node] - prev_sink_theta[si]));
+                }
+                prev_sink_theta[si] = theta[sink.node];
+                next_r_sa[si] = 0.5 * (r_old + r_new);
+            }
+            sink_curve_residual_c = max_dt;
+            if (max_rel_dr <= cfg.curve_rel_tol && (round == 1 || max_dt <= 1e-7)) {
+                curve_converged = true;
+                break;
+            }
+            if (round == cfg.max_curve_rounds) break;
+            // Change the conductance only if the next solve will use it.
+            for (std::size_t si = 0; si < cache.sinks.size(); ++si) {
+                auto& sink = cache.sinks[si];
+                if (!sink.is_curve || !sink.has_active_contact) continue;
+                sink.g_sa = 1.0 / next_r_sa[si];
+                set_sink_row(sink);
+            }
+        }
+        if (!curve_converged) {
+            res.error = "sink thermal resistance curve did not converge";
+            return res;
+        }
+    } else {
+        if (!solve_once()) return res;
     }
     if (warm_theta != nullptr) {
         *warm_theta = theta;
@@ -2604,7 +3062,94 @@ ThermalSolveResult solve_thermal_with_cache(
         if (data.t_j_max_c && *data.t_j_max_c > t_amb)
             part.margin_used = rise / (*data.t_j_max_c - t_amb);
     }
-    const double q_out = q_conv_top + q_conv_bot + q_rad_top + q_rad_bot + q_dir + res.q_case_w;
+    res.q_sink_w = 0.0;
+    std::optional<ThermalContactsReport> cr_opt;
+    if (opt.thermal_contacts && !opt.thermal_contacts->empty()) {
+        const auto& cfg = *opt.thermal_contacts;
+        ThermalContactsReport cr;
+        cr.disclaimer = kThermalDcDisclaimer;
+        cr.sink_curve_rounds = sink_curve_rounds;
+        cr.sink_curve_residual_c = sink_curve_residual_c;
+        cr.diagnostics = cache.contact_diagnostics;
+        cr.assumptions = default_thermal_contact_assumptions(cfg);
+        std::vector<double> sink_q_in(cache.sinks.size(), 0.0);
+        cr.contacts.reserve(cache.contacts.size());
+        for (const auto& ce : cache.contacts) {
+            const auto& cspec = cfg.contacts[ce.spec_index];
+            const auto& sink = cache.sinks[ce.sink_index];
+            ContactHeatFlowResult cres;
+            cres.id = cspec.id;
+            cres.sink_id = cspec.sink_id;
+            cres.target = cspec.target;
+            cres.part_ref = cspec.part_ref;
+            cres.layer = cspec.layer;
+            cres.confirmed = cspec.confirmed;
+            cres.active = ce.active;
+            cres.declared_overlap_mm2 = ce.declared_overlap_mm2;
+            cres.masked_area_mm2 = ce.masked_area_mm2;
+            cres.covered_fraction = ce.covered_fraction;
+            cres.interface_r_k_per_w = ce.interface_r_k_per_w;
+            cres.sink_temp_c = t_amb + theta[sink.node];
+            cres.datasheet_source = cspec.datasheet_source;
+            if (ce.active && ce.end_edge > ce.first_edge) {
+                double q_c = 0.0;
+                double g_sum = 0.0;
+                double gt_sum = 0.0;
+                for (std::size_t ei = ce.first_edge; ei < ce.end_edge; ++ei) {
+                    const auto& e = cache.edges[ei];
+                    q_c += e.g * (theta[e.u] - theta[e.v]);
+                    g_sum += e.g;
+                    gt_sum += e.g * theta[e.u];
+                }
+                cres.heat_flow_w = q_c;
+                cres.contact_temp_c = t_amb + (g_sum > 0.0 ? (gt_sum / g_sum) : 0.0);
+                sink_q_in[ce.sink_index] += q_c;
+                cr.total_contact_heat_w += q_c;
+            } else {
+                cres.heat_flow_w = 0.0;
+                cres.contact_temp_c = cres.sink_temp_c;
+            }
+            cr.contacts.push_back(std::move(cres));
+        }
+        cr.sinks.reserve(cache.sinks.size());
+        for (std::size_t si = 0; si < cache.sinks.size(); ++si) {
+            const auto& sink = cache.sinks[si];
+            const auto& sspec = cfg.sinks[sink.spec_index];
+            const double q_out_s = sink.g_sa * (theta[sink.node] - sink.ref_offset_c);
+            res.q_sink_w += q_out_s;
+            cr.total_sink_heat_out_w += q_out_s;
+            const auto ev = evaluate_sink_r_sa(sspec, std::max(0.0, q_out_s));
+            if (sink.has_active_contact && (ev.extrapolated_low || ev.extrapolated_high)) {
+                cr.diagnostics.push_back({
+                    ThermalContactDiagCode::CurveExtrapolated,
+                    ThermalContactSeverity::Warning,
+                    sspec.id,
+                    "sink " + sspec.id + " heat load is outside rated curve range; R_sa is clamped",
+                });
+            }
+            SinkNodeResult sres;
+            sres.id = sspec.id;
+            sres.kind = sspec.kind;
+            sres.ref_temp_c = sink.ref_temp_c;
+            sres.ref_temp_source = sink.ref_temp_source;
+            sres.node_temp_c = t_amb + theta[sink.node];
+            sres.node_temp_k = sres.node_temp_c + 273.15;
+            sres.node_rise_c = theta[sink.node];
+            sres.total_heat_in_w = sink_q_in[si];
+            sres.total_heat_out_w = q_out_s;
+            sres.energy_residual_w = sink_q_in[si] - q_out_s;
+            sres.effective_r_sa_k_per_w = 1.0 / sink.g_sa;
+            sres.is_curve = ev.is_curve;
+            sres.extrapolated_low = sink.has_active_contact && ev.extrapolated_low;
+            sres.extrapolated_high = sink.has_active_contact && ev.extrapolated_high;
+            sres.curve_q_min_w = ev.q_min_w;
+            sres.curve_q_max_w = ev.q_max_w;
+            sres.datasheet_source = sspec.datasheet_source;
+            cr.sinks.push_back(std::move(sres));
+        }
+        cr_opt = std::move(cr);
+    }
+    const double q_out = q_conv_top + q_conv_bot + q_rad_top + q_rad_bot + q_dir + res.q_case_w + res.q_sink_w;
     res.min_temp_c = min_t;
     res.max_temp_c = max_t;
     res.max_rise_c = max_t - t_amb;
@@ -2635,8 +3180,101 @@ ThermalSolveResult solve_thermal_with_cache(
         res.error = "non-finite heat balance";
         return res;
     }
+    if (cr_opt.has_value()) {
+        cr_opt->ok = true;
+        cr_opt->energy_balance_residual_w = q_in - q_out;
+        cr_opt->energy_balance_rel_err = res.energy_balance_rel_err;
+        cr_opt->board_max_rise_with_sink_c = res.max_rise_c;
+        res.contacts_report = std::move(cr_opt);
+    }
     res.ok = true;
     return res;
+}
+
+std::vector<PartThermalSummary> summarize_parts(
+    const ThermalDcBoard& board, const GridSpec& grid, const ThermalSolveResult& thermal) {
+    std::vector<PartThermalSummary> parts;
+    parts.reserve(board.heat_sources.size());
+    for (const auto& hs : board.heat_sources) {
+        PartThermalSummary ps;
+        ps.ref = hs.ref;
+        ps.layer = hs.layer;
+        ps.power_w = hs.power_w;
+        ps.package = thermal.packages[parts.size()];
+        double t_sum = 0.0;
+        double t_max = -std::numeric_limits<double>::infinity();
+        int count = 0;
+        for (int iy = 0; iy < grid.ny; ++iy) {
+            for (int ix = 0; ix < grid.nx; ++ix) {
+                const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
+                const double cx1 = cx0 + grid.dx_um;
+                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
+                const double cy1 = cy0 + grid.dy_um;
+                const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
+                const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
+                if (ox > 0.0 && oy > 0.0 &&
+                    (thermal.in_board.empty() || thermal.in_board[grid.cell_index(0, ix, iy)])) {
+                    const double tc = thermal.temp_at(hs.layer, ix, iy);
+                    t_sum += tc;
+                    if (tc > t_max) t_max = tc;
+                    ++count;
+                }
+            }
+        }
+        if (count == 0 && !hs.footprint_um.empty()) {
+            const Vec2 c{
+                0.5 * (hs.footprint_um.x0 + hs.footprint_um.x1),
+                0.5 * (hs.footprint_um.y0 + hs.footprint_um.y1),
+            };
+            const double tc = thermal.sample_temp_c(hs.layer, c);
+            t_sum = tc;
+            t_max = tc;
+            count = 1;
+        }
+        ps.avg_temp_c = count > 0 ? (t_sum / static_cast<double>(count)) : board.materials.ambient_c;
+        ps.max_temp_c = count > 0 ? t_max : board.materials.ambient_c;
+        ps.avg_rise_c = ps.avg_temp_c - board.materials.ambient_c;
+        ps.max_rise_c = ps.max_temp_c - board.materials.ambient_c;
+        parts.push_back(std::move(ps));
+    }
+    return parts;
+}
+
+bool can_compare_without_sink(
+    const ThermalDcBoard& board, const ThermalDcOptions& opt,
+    std::optional<ThermalContactsReport>& report) {
+    if (!report || !opt.thermal_contacts || !opt.thermal_contacts->compare_without_sink) {
+        return false;
+    }
+    if (!opt.surface_loss && board.materials.effective_film_top() <= 0.0 &&
+        board.materials.effective_film_bot() <= 0.0 && board.fixed_temps.empty()) {
+        report->baseline_without_sink_note =
+            "Board without sinks has zero outer film and no fixed temperature boundary.";
+        return false;
+    }
+    return true;
+}
+
+void record_sink_comparison(
+    ThermalContactsReport& cr, const std::vector<PartThermalSummary>& parts,
+    const std::vector<PartThermalSummary>& baseline, double base_max_rise_c) {
+    cr.baseline_without_sink_available = true;
+    cr.board_max_rise_without_sink_c = base_max_rise_c;
+    cr.board_max_rise_delta_c = cr.board_max_rise_with_sink_c - base_max_rise_c;
+    cr.part_comparisons.reserve(parts.size());
+    // Both solves use the same heat sources in the same order.
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        PartSinkComparison pc;
+        pc.ref = parts[i].ref;
+        pc.board_rise_with_sink_c = parts[i].max_rise_c;
+        pc.board_rise_without_sink_c = baseline[i].max_rise_c;
+        pc.board_rise_delta_c = pc.board_rise_with_sink_c - pc.board_rise_without_sink_c;
+        pc.junction_rise_with_sink_c = parts[i].package.junction_rise_c;
+        pc.junction_rise_without_sink_c = baseline[i].package.junction_rise_c;
+        pc.case_rise_with_sink_c = parts[i].package.case_rise_c;
+        pc.case_rise_without_sink_c = baseline[i].package.case_rise_c;
+        cr.part_comparisons.push_back(std::move(pc));
+    }
 }
 
 }  // namespace
@@ -3074,9 +3712,30 @@ ThermalSolveResult solve_thermal_steady(
         res.disclaimer = kThermalDcDisclaimer;
         res.assumptions = make_assumptions(board, grid, &opt);
         res.error = err;
+        if (opt.thermal_contacts && !opt.thermal_contacts->empty()) {
+            ThermalContactsReport cr;
+            cr.ok = false;
+            cr.error = err;
+            cr.disclaimer = kThermalDcDisclaimer;
+            cr.diagnostics = std::move(cache.contact_diagnostics);
+            res.contacts_report = std::move(cr);
+        }
         return res;
     }
-    return solve_thermal_with_cache(board, grid, cache, opt, extra_cell_power_w, nullptr);
+    auto res = solve_thermal_with_cache(board, grid, cache, opt, extra_cell_power_w, nullptr);
+    if (!res.ok) return res;
+    if (can_compare_without_sink(board, opt, res.contacts_report)) {
+        ThermalDcOptions base_opt = opt;
+        base_opt.thermal_contacts.reset();
+        const auto base = solve_thermal_steady(board, base_opt, extra_cell_power_w);
+        if (base.ok) {
+            record_sink_comparison(*res.contacts_report, summarize_parts(board, grid, res),
+                                   summarize_parts(board, grid, base), base.max_rise_c);
+        } else {
+            res.contacts_report->baseline_without_sink_note = "Baseline solve without sink failed: " + base.error;
+        }
+    }
+    return res;
 }
 
 // ---------------------------------------------------------------------------
@@ -3578,6 +4237,14 @@ ThermalDcReport solve_coupled_thermal_dc(
     ThermalSystemCache thermal_cache;
     if (!build_thermal_system(board, grid, opt, thermal_cache, err)) {
         rep.error = err;
+        if (opt.thermal_contacts && !opt.thermal_contacts->empty()) {
+            ThermalContactsReport cr;
+            cr.ok = false;
+            cr.error = err;
+            cr.disclaimer = kThermalDcDisclaimer;
+            cr.diagnostics = std::move(thermal_cache.contact_diagnostics);
+            rep.contacts_report = std::move(cr);
+        }
         return rep;
     }
 
@@ -3670,49 +4337,7 @@ ThermalDcReport solve_coupled_thermal_dc(
         return rep;
     }
 
-    // Per-part temperature rise summaries.
-    for (const auto& hs : board.heat_sources) {
-        PartThermalSummary ps;
-        ps.ref = hs.ref;
-        ps.layer = hs.layer;
-        ps.power_w = hs.power_w;
-        ps.package = last_th.packages[rep.parts.size()];
-        double t_sum = 0.0;
-        double t_max = -std::numeric_limits<double>::infinity();
-        int count = 0;
-        for (int iy = 0; iy < grid.ny; ++iy) {
-            for (int ix = 0; ix < grid.nx; ++ix) {
-                const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
-                const double cx1 = cx0 + grid.dx_um;
-                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
-                const double cy1 = cy0 + grid.dy_um;
-                const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
-                const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0 &&
-                    (last_th.in_board.empty() || last_th.in_board[grid.cell_index(0, ix, iy)])) {
-                    const double tc = last_th.temp_at(hs.layer, ix, iy);
-                    t_sum += tc;
-                    if (tc > t_max) t_max = tc;
-                    ++count;
-                }
-            }
-        }
-        if (count == 0 && !hs.footprint_um.empty()) {
-            const Vec2 c{
-                0.5 * (hs.footprint_um.x0 + hs.footprint_um.x1),
-                0.5 * (hs.footprint_um.y0 + hs.footprint_um.y1),
-            };
-            const double tc = last_th.sample_temp_c(hs.layer, c);
-            t_sum = tc;
-            t_max = tc;
-            count = 1;
-        }
-        ps.avg_temp_c = count > 0 ? (t_sum / static_cast<double>(count)) : board.materials.ambient_c;
-        ps.max_temp_c = count > 0 ? t_max : board.materials.ambient_c;
-        ps.avg_rise_c = ps.avg_temp_c - board.materials.ambient_c;
-        ps.max_rise_c = ps.max_temp_c - board.materials.ambient_c;
-        rep.parts.push_back(std::move(ps));
-    }
+    rep.parts = summarize_parts(board, grid, last_th);
 
     // Per-net coupled summaries + optional min-cut bottleneck analysis.
     for (std::size_t ni = 0; ni < active_nets.size(); ++ni) {
@@ -3782,6 +4407,18 @@ ThermalDcReport solve_coupled_thermal_dc(
         rep.nets.push_back(std::move(ns));
     }
 
+    rep.contacts_report = last_th.contacts_report;
+    if (can_compare_without_sink(board, opt, rep.contacts_report)) {
+        ThermalDcOptions base_opt = opt;
+        base_opt.thermal_contacts.reset();
+        base_opt.check_grid_refinement = false;
+        const auto base = solve_coupled_thermal_dc(board, base_opt);
+        if (base.ok) {
+            record_sink_comparison(*rep.contacts_report, rep.parts, base.parts, base.max_rise_c);
+        } else {
+            rep.contacts_report->baseline_without_sink_note = "Baseline solve without sink failed: " + base.error;
+        }
+    }
     rep.ok = true;
     rep.converged = true;
     rep.dc_results = std::move(last_dc);
@@ -3979,6 +4616,9 @@ std::string ThermalDcReport::to_json() const {
           << json_num(assumptions.forced_air->air_energy_balance_rel_err) << ",\n";
     }
     o << "    \"q_dirichlet_w\": " << json_num(thermal_result.q_dirichlet_w) << ",\n";
+    if (contacts_report.has_value()) {
+        o << "    \"q_sink_w\": " << json_num(thermal_result.q_sink_w) << ",\n";
+    }
     o << "    \"rel_err\": " << json_num(energy_balance_rel_err) << "\n";
     o << "  },\n";
 
@@ -4097,10 +4737,12 @@ std::string ThermalDcReport::to_json() const {
               << ", \"delta_max_temp_c\": " << json_num(p.delta_max_temp_c)
               << "}";
         }
-        o << "]\n  }\n";
-    } else {
-        o << "\n";
+        o << "]\n  }";
     }
+    if (contacts_report.has_value()) {
+        o << ",\n  \"thermal_contacts\": " << contacts_report->to_json();
+    }
+    o << "\n";
     o << "}\n";
     return o.str();
 }

@@ -48,6 +48,7 @@ add_library(kr_core STATIC
   src/current_infer.cpp
   src/part_data.cpp
   src/thermal_airflow.cpp
+  src/thermal_contacts.cpp
   src/thermal_dc.cpp
   src/thermal_validation.cpp
   src/dc_cases.cpp
