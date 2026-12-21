@@ -1,8 +1,8 @@
 # HyperRoute: status
 
-**2026-12-21, after [#364](https://github.com/lfarrand/hyperroute/pull/364) (`f2ce6a21`), items 199 and 201.**
-The [plan](docs/PLAN.md#4-the-items) has **130 completed items out of 201**.
-Of the remaining 71, 9 are in progress, 61 are open and item 5 is blocked.
+**2026-12-21, after [#340](https://github.com/lfarrand/hyperroute/pull/340) (`3d9e25e4`), items 199 and 201.**
+The [plan](docs/PLAN.md#4-the-items) has **131 completed items out of 201**.
+Of the remaining 70, 9 are in progress, 60 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
@@ -14,6 +14,10 @@ A fixed obstruction, a cycle or incomplete geometry prevents an order.
 The report gives the source of each override and separate decisions for fit, BOM and position output.
 The check compares the list with a schematic BOM and reports missing evidence as `unassessed`.
 Item 200 can use the same list.
+
+**21 December 2026.** [PR #340](https://github.com/lfarrand/hyperroute/pull/340) completes item 180 (`done 2026-12-20`) and removes `i180`.
+`src/corridor_profile.hpp` limits the fixed-order corridor dependency cache to 1 MiB (`1,048,576` bytes; one bit per pair up to `4,096` positive-work searches) and recomputes exact overlaps above that size with linear `O(P)` count arrays.
+Live synthetic tiled `video` checks (`1×` to `16×`, `PC in use`, ordinary pages, zero speed claims; [evidence](bench/sweeps/2026-12-20_item180-tiled-memory/README.md)) confirm the `<= 1 MiB` cache bound (`0` B exact recompute on `4×`–`16×`, `23,434` corridor records and `32,827` phase searches at `16×`, peak RSS `8,434.57` MiB), `100%` byte-identical `.ses` outputs, `100%` `llvm-cov-18` changed-line coverage, dual-compiler zero-warning builds, and passing KiCad `10.0.9` small-demo regression (`8/8`, `0` new DRC) and determinism gates. Default routing did not change.
 
 **21 December 2026.** The [Placemate study](docs/research/placemate-2026-12-21/NOTES.md) adds **Phase AA, items 199–201** to the [plan](docs/PLAN.md).
 Placemate guides manual assembly. [OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) gives the product details.
@@ -651,8 +655,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 71 items remain
-(`9` in progress, `61` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 70 items remain
+(`9` in progress, `60` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -663,7 +667,7 @@ The plan's section 4 gives the reasons and dependencies. 71 items remain
 7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (item 130 is done; 135 follows 134; 139 follows 138; 149 follows 148; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; fourteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **160** and **161** (items 157, 158 and 159 are done; 151 follows 150; 154 follows 153; 155 follows 152 and 153; the other six wait for nothing).
 9. Wave 9 (Phase W plus fabrication verification) covers **169** and **171**. Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Start 171 independently. Item 169 follows 152 and 153.
-10. Wave 10 (Phase X) covers **177**, **179**, **180**, **181** and **183**. Items 174, 175, 176, 178 and 182 are done. Start 180 and 181 independently. Item 177 waits only for 5. Item 179 follows 17, 150 and 177. Item 183 can use the item 127 ledger.
+10. Wave 10 (Phase X) covers **177**, **179**, **181** and **183**. Items 174, 175, 176, 178, 180 and 182 are done. Start 181 independently. Item 177 waits only for 5. Item 179 follows 17, 150 and 177. Item 183 can use the item 127 ledger.
 11. Wave 11 (Phase Y) covers **184**, **185**, **187** and **189**. Items 147, 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
 12. Wave 12 (Phase Z) covers **193**, **194**, **195** and **197**. Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
 13. Wave 13 (Phase AA) covers **200**. Items 199 and 201 are done.
@@ -699,13 +703,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (61 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128, 129, 131–139, 142–146, 148–156, 160–162, 169, 171, 177, 179–181, 183–185, 187, 189, 193–195, 197, 200`)**
+- **Open (60 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128, 129, 131–139, 142–146, 148–156, 160–162, 169, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 200`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`103, 106, 109–113`) and `kicad-pcb-workflow` features (`116, 118–123`).
   - **Phase U (`128, 129, 131–139, 142–146, 148–149`) and decision 42 (`162`).** Item 130 is done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase V (`150–156, 160–161`).** Items 157, 158 and 159 are done. FYTA suggested seven remaining thermal items. Sculta suggested two remaining items on diagnostics and repository hygiene.
   - **Phase W (`169, 171`).** Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Preview replay (`171`) can start now, and item 169 follows 152 and 153. The remaining tasks cover rated sinks and chassis contacts, and replaying preview actions.
-  - **Phase X (`177, 179–181, 183`).** Items 174, 175, 176, 178 and 182 are done (leaving 177 waiting only for item 5). Check the placement and current models against independent references. Limit the memory that the profiler uses. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
+  - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done (leaving 177 waiting only for item 5). Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
   - **Phase Y (`184, 185, 187, 189`).** Items 186, 188, 190 and 191 are done (unblocking 194). Open work covers the external `ai-pcb-layout-boards` fixed-kit adapter, `gpuroute` harness integration, unmatched `.kicad_pro` slash-pattern pre-flight, and whole-channel differential-pair skew.
   - **Phase Z (`193–195, 197`).** Items 192, 196 and 198 are done. Open work covers gate-drive and switching-return loops, physical Kelvin sense-tap contracts, ordered repeated-channel placement macros, and semantic pin-1 and connector-polarity silkscreen checks.
   - **Phase AA (`200`).** Check pick-and-place files.
