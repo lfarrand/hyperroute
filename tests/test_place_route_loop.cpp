@@ -2224,6 +2224,18 @@ TEST_CASE("PlaceRouteLoop: item 156 heat paths and thermal edits on +5V_PWR fixt
     };
     base_opt.thermal_dc_options.cell_size_um = 1000.0;
 
+    // The locked load reaches 125.32 C with three internal sheets. Keep the 125 C rejection check.
+    const auto limited = run_place_route_verify_loop_from_text(pcb_text, base_opt);
+    REQUIRE(limited.verdict == LoopVerdict::Uncorrectable);
+    REQUIRE(limited.unmet_requirements.size() == 1);
+    const auto& unmet = limited.unmet_requirements.front();
+    CHECK(unmet.kind == "part_thermal");
+    CHECK(unmet.target == "R1");
+    CHECK(unmet.actual_value > 125.0);
+    CHECK(unmet.actual_value < 126.0);
+
+    // Use a 130 C limit for the edit comparison. Keep the same loads and copper limits.
+    base_opt.part_thermal_specs.back().temp_limit_c = 130.0;
     const PlaceRouteLoopResult base = run_place_route_verify_loop_from_text(pcb_text, base_opt);
     REQUIRE(base.verdict == LoopVerdict::Converged);
     CHECK_FALSE(base.final_thermal_dc.analysis.has_value());

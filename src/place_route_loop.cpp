@@ -2550,6 +2550,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     ThermalPlacementOptions working_thermal_opt = options.thermal_placement_options;
     working_thermal_opt.ambient_temp_c = options.thermal_materials.ambient_c;
     working_thermal_opt.threads = std::max(1, options.threads);
+    if (working_thermal_opt.max_dielectric_sublayers < 0) {
+        working_thermal_opt.max_dielectric_sublayers = options.thermal_dc_options.max_dielectric_sublayers;
+        working_thermal_opt.dielectric_sublayer_threshold_um = options.thermal_dc_options.dielectric_sublayer_threshold_um;
+    }
     if (working_thermal_opt.air_speed_m_s == 0.0 &&
         options.thermal_dc_options.surface_loss &&
         std::isfinite(options.thermal_dc_options.surface_loss->air_speed_m_s) &&

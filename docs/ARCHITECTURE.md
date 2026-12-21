@@ -99,7 +99,7 @@ The part data cache and the net bounds audit use the same private JSON reader in
 
 ## Thermal model and reference cases (item 150)
 
-The steady solver assigns half of the dielectric to each adjacent sheet.
+The one-step model in the item 150 reference cases assigns half of the dielectric to each adjacent sheet.
 It uses one thermal resistance between the sheets. Each sheet spreads heat along its surface.
 This approximation spreads heat too far near a small source on a thick dielectric.
 
@@ -120,6 +120,20 @@ The disc error exceeds 5% even at 0.10 mm. Only these two cases determine the ne
 
 The separate trace comparison with FieldCraft 0.9.1 gives a maximum difference of 0.91715 K (1.4444%).
 All temperatures are simulations. Item 155 covers hardware validation. Do not use these results to certify a part for its rated limit.
+
+## Dielectric sub-layers (item 151)
+
+The thermal solver divides a ply above 400 µm into equal intervals. The default permits three internal FR-4 sheets per ply.
+Each copper face gets half an interval of laminate. Each internal sheet gets one interval.
+The vertical resistances include half the copper thickness at each end. Their sum equals the original resistance.
+Via barrels connect the copper sheets directly. Set `max_dielectric_sublayers = 0` for the one-step model.
+
+The DC grid and the temperature output use copper layers. The solver maps layer `l` to thermal sheet `copper_sheet[l]`.
+The first and last thermal sheets carry the surface films. Package and sink nodes follow all board cells.
+Multigrid uses the thermal sheet count. The initial temperature vector includes all matrix rows.
+
+The [reference cases](../bench/sweeps/2026-12-20_item151-sublayers/README.md) give the errors for zero to three internal sheets.
+The solver includes these errors and the active sheet counts in its assumptions report.
 
 ## Thermal validation in still air (item 155)
 
