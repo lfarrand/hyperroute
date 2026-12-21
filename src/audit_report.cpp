@@ -1777,6 +1777,51 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
 // Public API: Deterministic schema_version = 1 JSON Serializer
 // ---------------------------------------------------------------------------
 
+std::string format_assembly_variant_json(const AssemblyVariantReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::boolalpha << "{\"variant\":" << json_escape(report.variant)
+      << ",\"revision\":" << json_escape(report.revision)
+      << ",\"board_sha256\":" << json_escape(report.board_sha256)
+      << ",\"project_sha256\":" << json_escape(report.project_sha256)
+      << ",\"bom_sha256\":" << json_escape(report.bom_sha256)
+      << ",\"export_options\":{\"exclude_dnp\":" << report.exclude_dnp
+      << ",\"ref_delimiter\":\",\",\"ref_range_delimiter\":\"-\"},\"parts\":[";
+    bool first = true;
+    for (const auto& p : report.parts) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"object_id\":" << json_escape(p.object_id)
+          << ",\"uuid\":" << json_escape(p.uuid) << ",\"path\":" << json_escape(p.path)
+          << ",\"reference\":" << json_escape(p.reference) << ",\"package\":" << json_escape(p.package)
+          << ",\"value\":" << json_escape(p.value) << ",\"mpn\":" << json_escape(p.mpn)
+          << ",\"dnp\":" << p.dnp << ",\"fitted\":" << !p.dnp
+          << ",\"exclude_from_bom\":" << p.exclude_from_bom
+          << ",\"exclude_from_pos_files\":" << p.exclude_from_pos_files
+          << ",\"in_bom\":" << p.in_bom << ",\"in_position_file\":" << p.in_position_file
+          << ",\"bom_reason\":" << json_escape(p.bom_reason)
+          << ",\"position_reason\":" << json_escape(p.position_reason)
+          << ",\"status\":" << json_escape(p.status)
+          << ",\"sources\":{\"reference\":" << json_escape(p.reference_source)
+          << ",\"package\":" << json_escape(p.package_source)
+          << ",\"value\":" << json_escape(p.value_source)
+          << ",\"mpn\":" << json_escape(p.mpn_source) << ",\"dnp\":" << json_escape(p.dnp_source)
+          << ",\"exclude_from_bom\":" << json_escape(p.bom_source)
+          << ",\"exclude_from_pos_files\":" << json_escape(p.position_source) << "}}";
+    }
+    o << "],\"findings\":[";
+    first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(assembly_issue_code_name(f.issue))
+          << ",\"object_id\":" << json_escape(f.object_id) << ",\"reference\":" << json_escape(f.reference)
+          << ",\"row\":" << f.row << ",\"message\":" << json_escape(f.message) << '}';
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -1794,6 +1839,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "{\n";
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(res.board_audit.antipad_sliver, 2) << ",\n";
+    if (res.board_audit.assembly_variant)
+        o << "  \"assembly_variant\": " << format_assembly_variant_json(*res.board_audit.assembly_variant) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(res.board_audit.assembly_placement) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
@@ -2408,6 +2455,39 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     o << "</div>\n";
 
+    if (res.board_audit.assembly_variant) {
+        const auto& list = *res.board_audit.assembly_variant;
+        o << "<h2>Assembly parts</h2><div class=\"panel\"><p>Variant "
+          << html_escape(list.variant.empty() ? "(base)" : list.variant)
+          << " &middot; Revision " << html_escape(list.revision)
+          << " &middot; Exclude DNP " << (list.exclude_dnp ? "yes" : "no")
+          << "</p><p>SHA-256 &middot; Board " << list.board_sha256 << "<br>Project " << list.project_sha256
+          << "<br>BOM " << (list.bom_sha256.empty() ? "No BOM" : list.bom_sha256)
+          << "</p><table><thead><tr><th>Reference</th><th>Footprint</th><th>Value</th><th>MPN</th>"
+             "<th>Fit</th><th>BOM</th><th>Position</th><th>Status</th><th>Object ID</th></tr></thead><tbody>";
+        for (const auto& p : list.parts) {
+            o << "<tr>";
+            auto cell = [&](const std::string& value, const std::string& source) {
+                o << "<td>" << html_escape(value) << "<br><small>" << html_escape(source) << "</small></td>";
+            };
+            cell(p.reference, p.reference_source);
+            cell(p.package, p.package_source);
+            cell(p.value, p.value_source);
+            cell(p.mpn, p.mpn_source);
+            cell(p.dnp ? "DNP" : "Fit", p.dnp_source);
+            cell(p.in_bom ? "Yes" : "No", p.bom_reason);
+            cell(p.in_position_file ? "Yes" : "No", p.position_reason);
+            o << "<td>" << html_escape(p.status) << "</td><td><code>" << html_escape(p.object_id)
+              << "</code></td></tr>";
+        }
+        o << "</tbody></table>";
+        for (const auto& f : list.findings) {
+            o << "<p>" << assembly_issue_code_name(f.issue) << " " << html_escape(f.reference);
+            if (f.row) o << " (BOM row " << f.row << ")";
+            o << " &middot; " << html_escape(f.message) << " <code>" << html_escape(f.object_id) << "</code></p>";
+        }
+        o << "</div>\n";
+    }
     {
         const auto& ap = res.board_audit.assembly_placement;
         o << "<h2>Assembly placement audit</h2>\n<div class=\"panel\">\n"

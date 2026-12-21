@@ -175,6 +175,12 @@ Options:
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --assembly-list        list the base assembly on the input board
+  --assembly-variant NAME  select a named assembly instead of the base
+  --assembly-bom FILE    compare the assembly with a KiCad schematic BOM CSV
+  --bom-variant NAME     check the variant name of the BOM export
+  --bom-revision REV     check the BOM revision against the board title block
+  --bom-exclude-dnp      omit DNP parts from the two export sets
   --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
@@ -750,6 +756,10 @@ void print_audit_summary(std::ostream& out,
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
+    if (ures.board_audit.assembly_variant) {
+        const auto& list = *ures.board_audit.assembly_variant;
+        out << ", assembly_parts=" << list.parts.size() << ", assembly_findings=" << list.findings.size();
     }
     if (!ures.board_audit.commutation_loops.loops.empty()) {
         out << ", commutation_loops=" << ures.board_audit.commutation_loops.loops.size()
@@ -1986,6 +1996,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
+    AssemblyVariantOptions assembly;
+    std::string bom_path;
+    bool assembly_list = false;
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
@@ -2096,6 +2109,32 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             bounds_path = args[++i];
             list_file_inputs.emplace_back(bounds_path);
             audit_board_flag = true;
+            continue;
+        }
+        if (a == "--assembly-list" || a == "--bom-exclude-dnp") {
+            if (a == "--bom-exclude-dnp") assembly.exclude_dnp = true;
+            assembly_list = audit_board_flag = true;
+            continue;
+        }
+        if (a == "--assembly-variant" || a == "--assembly-bom" ||
+            a == "--bom-variant" || a == "--bom-revision") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-') ||
+                (a == "--assembly-variant" && !assembly.variant.empty()) ||
+                (a == "--assembly-bom" && !bom_path.empty()) ||
+                (a == "--bom-variant" && assembly.bom_variant) ||
+                (a == "--bom-revision" && assembly.bom_revision)) {
+                err << "error: specify one value for " << a << "\n";
+                return kExitUsage;
+            }
+            const auto& value = args[++i];
+            if (a == "--assembly-variant") assembly.variant = value;
+            if (a == "--bom-variant") assembly.bom_variant = value;
+            if (a == "--bom-revision") assembly.bom_revision = value;
+            if (a == "--assembly-bom") {
+                bom_path = value;
+                list_file_inputs.emplace_back(value);
+            }
+            assembly_list = audit_board_flag = true;
             continue;
         }
         if (a == "--commutation-loops") {
@@ -2300,13 +2339,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--stall-iterations") {
             if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.stall_iterations = static_cast<int>(v);
-        } else if (a == "--via-cost") {
+            continue;
+        }
+        if (a == "--via-cost") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.via_cost = v;
-        } else if (a == "--threads") {
+            continue;
+        }
+        if (a == "--threads") {
             if (!need(v, 1, 1024)) return kExitUsage;
             opt.threads = static_cast<int>(v);
-        } else if (a == "--time-limit-s") {
+            continue;
+        }
+        // Split the option chain below the MSVC nesting limit.
+        bool handled = true;
+        if (a == "--time-limit-s") {
             if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.time_limit_s = v;
         } else if (a == "--plane-fanout-um") {
@@ -2572,7 +2619,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.allow_partial_vias = true;
         } else if (a == "--bus-corridors") {
             opt.bus_corridors = true;
-        } else if (a == "--guide-layer") {
+        } else {
+            handled = false;
+        }
+        if (handled) continue;
+        if (a == "--guide-layer") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --guide-layer needs a KiCad User.* layer name\n";
                 return kExitUsage;
@@ -3209,6 +3260,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --net-bounds '" << bounds_path << "': " << e.what() << "\n";
             return fail("input.read", bounds_path, e.what());
         }
+    }
+    if (assembly_list && (pcb_in.empty() || !input.empty() || !inspect_diff_pair_name.empty() ||
+                          !match_lengths_file.empty() || !inspect_gerber_path.empty() || autoroute ||
+                          !plan_file.empty() || place_mode != PlacementMode::Off || !floorplan_file.empty() ||
+                          add_teardrops || repair_hygiene ||
+                          (bom_path.empty() && (assembly.bom_revision || assembly.bom_variant)))) {
+        err << "error: use a standalone assembly audit with --pcb-in. BOM identities require --assembly-bom.\n";
+        return kExitUsage;
     }
     std::vector<CommutationLoopSpec> declared_commutation_loops;
     if (!commutation_loops_path.empty()) {
@@ -4273,6 +4332,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         UnifiedAuditResult ures;
         try {
+            if (assembly_list) {
+                assembly.project_json = read_file(fs::path(pcb_in).replace_extension(".kicad_pro").string());
+                if (!bom_path.empty()) assembly.bom_csv = read_file(bom_path);
+                uopt.board_audit.assembly_variant = std::move(assembly);
+            }
             ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
         } catch (const std::exception& e) {
             err << "error: audit failed: " << e.what() << "\n";

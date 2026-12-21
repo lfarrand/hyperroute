@@ -927,6 +927,37 @@ via wall thickness, temperature, and solver grid pitch. Finding codes:
 - `vmin.via_cluster_ampacity`: a parallel via cluster or its peak via exceeds its IPC-2152 barrel current limit.
 - `vmin.kelvin_sense_resistance`: a declared Kelvin-sense leg exceeds `max_sense_mohm`.
 
+## Check an assembly variant
+
+Update the board from the schematic in KiCad 10. Save the board and the project together.
+The update puts the effective sheet and symbol overrides on each footprint.
+The audit reads the saved instance path and the footprint UUID. It does not change the pads or copper.
+
+Export the BOM for the same revision and variant. Use the default CSV separators.
+For example, use these commands for variant A and revision C.
+
+```sh
+kicad-cli sch export bom --variant A --fields Reference,Value,Footprint,QUANTITY,DNP,MPN --labels Refs,Value,Footprint,Qty,DNP,MPN -o parts.csv unit.kicad_sch
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --assembly-bom parts.csv --bom-variant A --bom-revision C --audit-json parts.json --report-html parts.html
+```
+
+For the base assembly, omit the variant options from both commands.
+For a list without a BOM comparison, use `--assembly-list` or `--assembly-variant NAME`.
+If you use `--exclude-dnp` in KiCad, add `--bom-exclude-dnp` to the audit.
+This filter changes both export sets. It does not change the fit decision.
+
+Read `assembly_variant` in the JSON report or **Assembly parts** in the HTML report.
+Each part gives the source of its fields and flags. An explicit `no` overrides the base attribute.
+A manual part can appear in the BOM without a position row.
+The check expands lists such as `R1,R3-R5`. It compares each reference, value, footprint and manufacturer part number (MPN).
+Use the MPN field for the selected alternate. The check also accepts the field name `Manufacturer Part Number`.
+
+The reports give SHA-256 digests of the input files.
+The standard CSV does not identify its source revision or variant. Supply the export identities to check them.
+The audit also checks optional `Revision`, `Variant` and `ExcludeDNP` columns on each row.
+Use an empty variant for the base and `true` or `false` for the filter.
+If an identity differs, the audit stops. Without these identities, the audit cannot detect a stale export with identical data.
+
 ## Finding and refusal codes
 
 Find the name from the report in the first column. Use the reported net, layer,
@@ -935,6 +966,13 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 
 | Code | Meaning | What the check measures | Usual correction |
 | --- | --- | --- | --- |
+| `assembly.unassessed` | Evidence is missing or ambiguous. | Identity, fields, references and CSV structure. | Supply the missing data or correct the ambiguity. |
+| `assembly.duplicate` | A reference occurs more than once. | All references after range expansion. | Remove the duplicate from the BOM. |
+| `assembly.quantity` | The quantity is incorrect. | Reference count for the row. | Correct the group or quantity. |
+| `assembly.missing` | A part is absent from the BOM. | Board references after the export filters. | Check the variant and export the BOM again. |
+| `assembly.extra` | The BOM has an unexpected part. | Unknown or excluded references. | Check the export filters and board revision. |
+| `assembly.alternate` | The part data differs. | Value, footprint and MPN for the reference. | Check the alternate part and update the board. |
+| `assembly.fit` | The DNP flags differ. | The DNP column and the effective fit state. | Check the variant overrides. |
 | `input.read` | HyperRoute could not read an input. | File access and the read result for the specified object. | Check the path, file and read permissions. |
 | `input.invalid` | HyperRoute read the input but could not use its contents. | The reader or input check rejected the data. | Use the message to correct the file format or data. |
 | `operation.failed` | A processing step failed. | The result of the specified operation or its internal check. | Read the message. Correct the cause and run the operation again. |

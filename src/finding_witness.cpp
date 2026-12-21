@@ -784,6 +784,11 @@ std::string make_feature_object_id(std::string_view object_type,
     return o.str();
 }
 
+std::string make_assembly_object_id(const KiCadFootprint& fp, std::string_view path) {
+    return make_feature_object_id("footprint", fp.layer, "", fp.reference, fp.position_um) +
+           "|" + fp.uuid + "|" + std::string(path);
+}
+
 std::string make_board_scope_object_id(std::string_view scope_name) {
     return "board|" + std::string(scope_name);
 }
@@ -843,7 +848,7 @@ bool point_on_board_outline(const BoardGeometrySnapshot& geom, Vec2 pos_um) {
     return true;
 }
 
-BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb) {
+BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool include_assembly) {
     BoardGeometrySnapshot snap;
     const auto board_copper = pcb.copper_layer_names();
     snap.layers = board_copper;
@@ -947,6 +952,17 @@ BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb) {
 
     // 2. Footprint pads (and oval slot inside-corner ends).
     for (const auto& fp : pcb.footprints) {
+        if (include_assembly) {
+            const auto* path = pcb.root.items.at(fp.top_level_index).find("path");
+            BoardGeometryObject obj;
+            obj.object_id = make_assembly_object_id(fp, path ? path->atom_at(1) : "");
+            obj.object_type = "footprint";
+            obj.layer = obj.layer_span = fp.layer;
+            obj.layers = {fp.layer};
+            obj.reference = fp.reference;
+            obj.pos_um = fp.position_um;
+            add_obj(std::move(obj));
+        }
         std::vector<const KiCadSExpr*> pad_nodes;
         if (fp.top_level_index > 0 && fp.top_level_index < pcb.root.size()) {
             pad_nodes = pcb.root.items[fp.top_level_index].find_all("pad");
@@ -1581,7 +1597,7 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
     FindingWitnessBundle bundle;
     bundle.schema_version = kFindingWitnessSchemaVersion;
     bundle.clean_drc_implies_electrical_signoff = false;
-    bundle.geometry = build_board_geometry_snapshot(pcb);
+    bundle.geometry = build_board_geometry_snapshot(pcb, board_audit.assembly_variant.has_value());
     bundle.board_geometry_digest = bundle.geometry.geometry_digest;
 
     const auto board_copper = pcb.copper_layer_names();
@@ -1593,6 +1609,26 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
         link_witness_to_geometry(w, bundle.geometry);
         bundle.witnesses.push_back(std::move(w));
     };
+
+    if (board_audit.assembly_variant) {
+        for (const auto& issue : board_audit.assembly_variant->findings) {
+            FindingWitness w;
+            w.category = "assembly";
+            w.rule_id = assembly_issue_code_name(issue.issue);
+            w.reference = issue.reference;
+            w.object_id = issue.object_id;
+            w.message = issue.message;
+            w.witness_id = w.rule_id + "|" + w.object_id + "|" + std::to_string(issue.row) + "|" + w.message;
+            if (const auto* obj = bundle.geometry.find_object(w.object_id)) {
+                w.layer = w.layer_span = obj->layer;
+                w.layers = obj->layers;
+                w.location_um = obj->pos_um;
+            } else {
+                w.unavailable_reason = "no_unique_footprint";
+            }
+            push_witness(std::move(w));
+        }
+    }
 
     // 1. Inside-corner fabrication findings (Item 158)
     for (const auto& f : board_audit.inside_corners.findings) {
