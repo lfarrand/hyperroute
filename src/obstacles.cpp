@@ -136,7 +136,8 @@ std::pair<Vec2, double> closest_on_edge_to_segment(Vec2 a, Vec2 b, Vec2 e0, Vec2
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks) {
     std::vector<StaticItem> items;
     int nl = static_cast<int>(b.layers.size());
-    for (const auto& pad : b.pads) {
+    for (std::size_t pi = 0; pi < b.pads.size(); ++pi) {
+        const auto& pad = b.pads[pi];
         std::vector<bool> on(nl, false);
         for (const auto& c : pad.copper) {
             if (c.layer == -1)
@@ -149,6 +150,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         for (const auto& c : pad.copper) {
             StaticItem it;
             it.kind = StaticItem::Kind::Pad;
+            it.pad_index = static_cast<int>(pi);
             it.layer = c.layer;
             it.net = pad.net;
             it.clearance = net_clearance(b, pad.net, opt);
@@ -1772,10 +1774,13 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
                 return glob_match(qspec.zone_name, zname);
             };
 
-            for (int ani = 0; ani < ctx.nn; ++ani) {
-                if (!net_matches(ani)) continue;
-                qr.aggressor_nets.push_back(ani);
-                add_quiet_partner(target_net, ani, qspec);
+            // A zone selector restricts the rule to that copper, even with a net filter.
+            if (qspec.zone_name.empty()) {
+                for (int ani = 0; ani < ctx.nn; ++ani) {
+                    if (!net_matches(ani)) continue;
+                    qr.aggressor_nets.push_back(ani);
+                    add_quiet_partner(target_net, ani, qspec);
+                }
             }
 
             // Static aggressor shapes: planes, copper keepouts, pads, fixed wires, and fixed vias.
@@ -1818,6 +1823,16 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
                     const int l0 = sp.valid(ctx.nl) ? sp.from : 0;
                     const int l1 = sp.valid(ctx.nl) ? sp.to : std::max(0, ctx.nl - 1);
                     qr.static_shapes.push_back({l0, l1, Shape::circle(fv.pos, 0.5 * vp.diameter)});
+                }
+            }
+            if (!qr.static_shapes.empty()) {
+                ctx.sense_quiet_active = true;
+                if (!qr.hard && qr.min_clearance_um > 0.0 && qr.soft_penalty > 0.0) {
+                    auto& dist = ctx.net_max_soft_dist[static_cast<std::size_t>(target_net)];
+                    dist = std::max(dist, qr.min_clearance_um);
+                    ctx.global_max_soft_dist = std::max(ctx.global_max_soft_dist, dist);
+                    ctx.keep_away_soft_active = true;
+                    ctx.keep_away_active = true;
                 }
             }
             return qr;

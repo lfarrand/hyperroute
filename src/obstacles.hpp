@@ -38,6 +38,7 @@ struct StaticItem {
     double pad_floor = 0;  // local floor including static margin, zero when absent
     bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
     bool is_cutout = false; // true when Kind::Edge comes from Board::cutouts (never relaxed by edge-pad windows)
+    int pad_index = -1;  // use the pin origin to identify a pad in clearance reports
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.

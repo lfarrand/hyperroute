@@ -4951,9 +4951,12 @@ void GridRouter::bar_quiet_keep_away_envelopes(
         }
     };
 
+    double radius = 0.5 * p.w;
+    if (p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size())
+        radius = std::max(radius, 0.5 * b_.vias[static_cast<std::size_t>(p.via)].diameter);
     for (const auto& qr : rules) {
         if (!qr.hard || qr.min_clearance_um <= 0.0) continue;
-        const double reach = qr.min_clearance_um + 0.5 * p.w + g_ * 0.85;
+        const double reach = qr.min_clearance_um + radius + g_ * 0.85;
         auto layer_hit = [&](int l, int l0, int l1) -> bool {
             if (l >= l0 && l <= l1) return true;
             if (qr.all_layers_projection) return true;
@@ -5127,13 +5130,30 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         }
     }
 
+    // A group representative can also contain terminals on distant pads and tracks.
+    // Only cells on the specified pad can start or end a sense connection.
+    auto pad_distance = [&](std::size_t k, int l, Vec2 pt) {
+        const Pad& pad = b_.pads[static_cast<std::size_t>(bn.pads[k])];
+        double distance = std::numeric_limits<double>::infinity();
+        for (const auto& cs : pad.copper)
+            if (cs.layer < 0 || cs.layer == l) distance = std::min(distance, dist_point_shape(pt, cs.shape));
+        return distance;
+    };
+    auto on_pad = [&](std::size_t k, int n) {
+        int l, x, y;
+        decode(n, l, x, y);
+        return pad_distance(k, l, center(x, y)) <= 1e-6;
+    };
+
     // Phase B: route each sense_pin strictly to its allowed_tap_pads while barring
     // forbidden load pads, main load-branch copper outside allowed_tap_pads, and
     // any hard quiet_keep_away envelopes around switching copper/pours.
     for (const auto& si : sinfos) {
         const int sk = si.sense_pad_k;
         if (sk < 0 || static_cast<std::size_t>(sk) >= np || out_of_time()) continue;
-        const std::vector<int>& src = terms[static_cast<std::size_t>(sk)];
+        std::vector<int> src;
+        for (int n : terms[sk])
+            if (on_pad(sk, n)) src.push_back(n);
         if (src.empty()) continue;
 
         std::vector<int> allowed_targets;
@@ -5142,20 +5162,14 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         for (int ak : si.allowed_pad_ks) {
             if (ak < 0 || static_cast<std::size_t>(ak) >= np) continue;
             is_allowed_pad[static_cast<std::size_t>(ak)] = 1;
-            for (int n : terms[static_cast<std::size_t>(ak)]) add_target(n, allowed_targets);
+            for (int n : terms[ak])
+                if (on_pad(ak, n)) add_target(n, allowed_targets);
         }
         if (allowed_targets.empty()) continue;
 
-        auto in_allowed_pad = [&](int l, int gx, int gy) -> bool {
-            const Vec2 pt = center(gx, gy);
-            for (int ak : si.allowed_pad_ks) {
-                if (ak < 0 || static_cast<std::size_t>(ak) >= np) continue;
-                const Pad& apad = b_.pads[static_cast<std::size_t>(bn.pads[static_cast<std::size_t>(ak)])];
-                for (const auto& cs : apad.copper) {
-                    if (cs.layer >= 0 && cs.layer != l) continue;
-                    if (point_in_shape(pt, cs.shape)) return true;
-                }
-            }
+        auto in_tap_window = [&](int l, int gx, int gy, double margin) {
+            for (int ak : si.allowed_pad_ks)
+                if (pad_distance(ak, l, center(gx, gy)) <= margin) return true;
             return false;
         };
 
@@ -5168,9 +5182,11 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         if (!had_forbid) begin_forbid(cx);
 
         const int bar_r = std::max(1, detail::ceil_to_cell((p.w + p.c) / g_));
-        auto bar_outside_allowed = [&](int l, int gx, int gy) {
+        auto bar_outside_allowed = [&](int l, int gx, int gy, bool halo) {
             if (gx < 0 || gx >= nx_ || gy < 0 || gy >= ny_ || l < 0 || l >= nl_) return;
-            if (in_allowed_pad(l, gx, gy)) return;
+            // Inside the tap radius, keep the actual load cells barred but leave
+            // room for a sense trace to exit the opposite side of a small pad.
+            if (in_tap_window(l, gx, gy, halo ? si.tap_radius_um : 0.0)) return;
             const int nd = static_cast<int>(idx(l, gx, gy));
             if (std::find(exempt_nodes.begin(), exempt_nodes.end(), nd) != exempt_nodes.end()) return;
             if (cx.forbid.get_idx(static_cast<std::size_t>(nd)) != cx.forbid_gen) {
@@ -5184,43 +5200,51 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         for (int pn : power_copper_nodes) {
             int pl, px, py;
             decode(pn, pl, px, py);
-            if (in_allowed_pad(pl, px, py)) continue;
+            if (in_tap_window(pl, px, py, 0.0)) continue;
             for (int dy = -bar_r; dy <= bar_r; ++dy) {
                 for (int dx = -bar_r; dx <= bar_r; ++dx) {
-                    if (dx * dx + dy * dy <= bar_r * bar_r + 1) bar_outside_allowed(pl, px + dx, py + dy);
+                    if (dx * dx + dy * dy <= bar_r * bar_r + 1)
+                        bar_outside_allowed(pl, px + dx, py + dy, dx != 0 || dy != 0);
                 }
             }
         }
-        // Bar forbidden shared load pads and all non-allowed load pads.
+        auto bar_shape = [&](int layer, const Shape& shape, bool load_copper) {
+            const double reach = 0.5 * p.w + p.c + g_;
+            const Box bb = shape.bbox().inflated(reach);
+            const int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+            const int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    const double d = dist_point_shape(center(x, y), shape);
+                    if (d <= reach) bar_outside_allowed(layer, x, y, load_copper && d > 0.0);
+                }
+            }
+        };
+        // Use the physical pad shapes here. A representative can include the tap pad.
         for (std::size_t k = 0; k < np; ++k) {
             if (static_cast<int>(k) == sk || is_allowed_pad[k]) continue;
-            for (int pn : terms[k]) {
-                int pl, px, py;
-                decode(pn, pl, px, py);
-                for (int dy = -bar_r; dy <= bar_r; ++dy) {
-                    for (int dx = -bar_r; dx <= bar_r; ++dx) {
-                        if (dx * dx + dy * dy <= bar_r * bar_r + 1) bar_outside_allowed(pl, px + dx, py + dy);
-                    }
-                }
-            }
+            for (const auto& cs : b_.pads[bn.pads[k]].copper)
+                for (int l = 0; l < nl_; ++l)
+                    if (cs.layer < 0 || cs.layer == l) bar_shape(l, cs.shape, false);
         }
-        // Bar existing fixed copper of this net outside allowed_tap_pads.
-        for (const auto& fw : b_.fixed_wires) {
+        for (const auto& fw : work_.fixed_wires) {
             if (fw.net != net) continue;
-            for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
-                const Shape seg = Shape::capsule(fw.pts[k], fw.pts[k + 1], 0.5 * fw.width);
-                const double reach = 0.5 * p.w + p.c + g_;
-                const Box bb = seg.bbox().inflated(reach);
-                const int gx0 = std::max(0, static_cast<int>(std::floor((bb.x0 - origin_.x) / g_)));
-                const int gx1 = std::min(nx_ - 1, static_cast<int>(std::ceil((bb.x1 - origin_.x) / g_)));
-                const int gy0 = std::max(0, static_cast<int>(std::floor((bb.y0 - origin_.y) / g_)));
-                const int gy1 = std::min(ny_ - 1, static_cast<int>(std::ceil((bb.y1 - origin_.y) / g_)));
-                for (int gy = gy0; gy <= gy1; ++gy) {
-                    for (int gx = gx0; gx <= gx1; ++gx) {
-                        if (dist_point_shape(center(gx, gy), seg) <= reach) bar_outside_allowed(fw.layer, gx, gy);
-                    }
-                }
-            }
+            for (std::size_t k = 1; k < fw.pts.size(); ++k)
+                bar_shape(fw.layer, Shape::capsule(fw.pts[k - 1], fw.pts[k], 0.5 * fw.width), true);
+        }
+        for (const auto& fv : work_.fixed_vias) {
+            if (fv.net != net || fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) continue;
+            const auto span = resolve_via_span(b_, fv);
+            if (!span.valid(nl_)) continue;
+            const Shape disk = Shape::circle(fv.pos, 0.5 * b_.vias[fv.padstack].diameter);
+            for (int l = span.from; l <= span.to; ++l) bar_shape(l, disk, true);
+        }
+        for (const auto& pl : b_.planes) {
+            if (pl.net != net || pl.outline.size() < 3) continue;
+            Shape copper = Shape::polygon(pl.outline);
+            for (const auto& win : pl.windows)
+                if (win.size() >= 3) copper.holes.push_back(Shape::polygon(win));
+            bar_shape(pl.layer, copper, true);
         }
 
         // Bar hard quiet_keep_away envelopes around switching copper and pours.

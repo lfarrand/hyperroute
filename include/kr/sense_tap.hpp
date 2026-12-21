@@ -75,8 +75,6 @@ struct DecouplingLoopSpec {
 enum class SenseTapIssueKind {
     SenseTapViolation,
     QuietZoneViolation,
-    DecouplingLoopViolation,
-    MissingGeometry,
 };
 
 const char* sense_tap_issue_kind_name(SenseTapIssueKind kind);
@@ -188,13 +186,20 @@ SenseTapBoardAuditReport audit_sense_taps_board(
     const std::vector<SenseTapContract>& contracts,
     const std::vector<DecouplingLoopSpec>& decoupling_loops = {});
 
-// Run audit_sense_taps_board and append verifier Violation records for every
-// SenseTapViolation and QuietZoneViolation.
+namespace detail {
+// The router and the verifier already have the fixed copper that remains after the edits.
+SenseTapBoardAuditReport audit_sense_taps_written(
+    const Board& written, const RouteResult& result,
+    const std::vector<SenseTapContract>& contracts,
+    const std::vector<DecouplingLoopSpec>& decoupling_loops = {});
+
+// Append the hard violations on the same board.
 void audit_sense_taps_board_into_violations(
     const Board& board,
     const RouteResult& result,
     const std::vector<SenseTapContract>& contracts,
     std::vector<Violation>& out_violations);
+}  // namespace detail
 
 // Deterministic locale-independent JSON serialization (schema_version = 1).
 std::string format_sense_tap_audit_json(const SenseTapBoardAuditReport& report);

@@ -17,6 +17,7 @@
 #include "kr/routing_plan.hpp"
 #include "kr/sense_tap.hpp"
 #include "kr/ses_writer.hpp"
+#include "obstacles.hpp"
 #include "route_checks.hpp"
 
 using namespace kr;
@@ -304,9 +305,6 @@ TEST_CASE("SenseTap pad spec parsing and matching", "[sense_tap]") {
 
     CHECK(std::string(sense_tap_issue_kind_name(SenseTapIssueKind::SenseTapViolation)) == "SenseTapViolation");
     CHECK(std::string(sense_tap_issue_kind_name(SenseTapIssueKind::QuietZoneViolation)) == "QuietZoneViolation");
-    CHECK(std::string(sense_tap_issue_kind_name(SenseTapIssueKind::DecouplingLoopViolation)) ==
-          "DecouplingLoopViolation");
-    CHECK(std::string(sense_tap_issue_kind_name(SenseTapIssueKind::MissingGeometry)) == "MissingGeometry");
 }
 
 TEST_CASE("Fixed-netlist regulated output rail distinguishes C6:1 tap vs L1:2 tap and mid-load tap", "[sense_tap]") {
@@ -803,8 +801,10 @@ TEST_CASE("BoardAudit and UnifiedAudit JSON and HTML include sense_tap_audit and
 
     const std::string ba_json = format_board_audit_json(ures.board_audit);
     CHECK(ba_json.find("\"sense_tap_audit\"") != std::string::npos);
-    CHECK(ba_json.find("\"SenseTapViolation\"") != std::string::npos);
-    CHECK(ba_json.find("\"QuietZoneViolation\"") != std::string::npos);
+    for (auto kind : {SenseTapIssueKind::SenseTapViolation, SenseTapIssueKind::QuietZoneViolation}) {
+        const std::string code = sense_tap_issue_kind_name(kind);
+        CHECK(ba_json.find("\"kind\":\"" + code + "\"") != std::string::npos);
+    }
 
     const std::string u_json = format_unified_audit_json(ures);
     CHECK(u_json.find("\"sense_tap_audit\"") != std::string::npos);
@@ -1007,4 +1007,219 @@ TEST_CASE("SenseTap defensive cases, stackup Z-height, and large polygon grid fa
     }
     CHECK(saw_tap);
     CHECK(saw_quiet);
+}
+
+TEST_CASE("Kelvin terminals stay on the specified pads after incremental copper edits", "[sense_tap]") {
+    Board b = make_routable_buck_board();
+    // C6 is the first pad of the load group. Its merged terminals include L1.
+    std::swap(b.pads[0], b.pads[3]);
+    std::swap(b.pads[1], b.pads[2]);
+    b.nets[0].pads = {3, 2};
+    b.nets[1].pads = {0, 1, 4};
+    const Vec2 tap = b.pads[0].pos;
+    const Vec2 load = b.pads[1].pos;
+    const Vec2 sense = b.pads[4].pos;
+    SenseTapContract st;
+    st.net = "/VOUT";
+    st.sense_pin = "U1:FB";
+    st.allowed_tap_pads = {"C6:1"};
+    st.forbidden_shared_load_pads = {"L1:2"};
+    RouterOptions opt;
+    opt.only_nets = {st.net};
+    opt.grid_um = 250.0;
+    opt.threads = 1;
+    opt.sense_taps = {st};
+
+    SECTION("Remove the first wire and via and keep a part of a third wire") {
+        b.fixed_wires = {{1, 0, 200, {sense, load}}, {1, 0, 300, {load, tap}},
+                         {1, 1, 200, {{26000, 7000}, tap, {29000, 13000}}}};
+        b.fixed_vias = {{1, 0, load}, {1, 0, {26000, 7000}}, {1, 0, tap}};
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        r.nets[1].wires.push_back({0, 200, {sense, {26000, 7000}}});
+        r.fixed_wire_removed = {1, 0, 1};
+        r.fixed_via_removed = {1, 0, 0};
+        r.fixed_wire_kept_parts.push_back({2, {1, 1, 200, {{26000, 7000}, tap}}});
+        REQUIRE(krtest::copper_connected(b, r, 1, true));
+        CHECK(audit_sense_taps_board(b, r, {st}).passed());
+        CHECK(verify_routes(b, r, opt).empty());
+        r.fixed_wire_kept_parts.clear();
+        CHECK_FALSE(audit_sense_taps_board(b, r, {st}).passed());
+        CHECK_FALSE(verify_routes(b, r, opt).empty());
+    }
+    SECTION("The surviving fixed sense wire moves to slot zero") {
+        b.fixed_wires = {{1, 0, 200, {sense, load}}, {1, 0, 200, {sense, tap}}};
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        r.nets[1].wires.push_back({0, 300, {load, tap}});
+        r.fixed_wire_removed = {1, 0};
+        REQUIRE(krtest::copper_connected(b, r, 1, true));
+        CHECK(audit_sense_taps_board(b, r, {st}).passed());
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+    SECTION("The plan removes the switch wire and keeps the complete rail") {
+        b.fixed_wires = {{0, 0, 400, {b.pads[3].pos, b.pads[2].pos}}, {1, 0, 300, {sense, tap, load}}};
+        RoutingPlan plan = make_default_autoroute_plan();
+        plan.sense_taps = {st};
+        RoutingPlanRunnerOptions run;
+        run.base_options.grid_um = opt.grid_um;
+        run.base_options.threads = 1;
+        run.base_options.reroute_nets = {"/SW"};
+        const auto report = RoutingPlanRunner(run).run(b, plan);
+        REQUIRE(report.result.fixed_wire_removed == std::vector<uint8_t>{1, 0});
+        REQUIRE(krtest::copper_connected(b, report.result, 1, true));
+        REQUIRE(report.sense_tap_audit.sense_taps.size() == 1);
+        CHECK(report.sense_tap_audit.passed());
+        CHECK(report.result.sense_tap_violations == 0);
+        CHECK(verify_routes(b, report.result, opt).empty());
+    }
+    auto check_route = [&] {
+        const RouteResult r = route_board(b, opt);
+        CHECK(r.grid_um == 250);
+        if (!b.fixed_wires.empty()) CHECK(r.nets[1].connections_existing == 1);
+        REQUIRE(krtest::copper_connected(b, r, 1, true));
+        CHECK(verify_routes(b, r, opt).empty());
+        const auto audit = audit_sense_taps_board(b, r, {st});
+        INFO(format_sense_tap_audit_json(audit));
+        REQUIRE(audit.passed());
+        CHECK(audit.sense_taps.front().nearest_allowed_pad == "C6:1");
+    };
+    SECTION("The pre-routed rail cannot supply a remote tap target") {
+        b.pads[0].copper[0].shape = Shape::rect(tap.x - 200, tap.y - 200, tap.x + 200, tap.y + 200);
+        b.fixed_wires.push_back({1, 0, 300, {load, tap}});
+        check_route();
+    }
+    SECTION("A 400 by 400 um 0402 tap has an exit opposite the load") {
+        // With only one layer the router cannot use a via to bypass a blocked exit.
+        b.layers.resize(1);
+        b.vias.clear();
+        for (auto& net : b.nets) net.via = -1;
+        b.pads[0].copper[0].shape = Shape::rect(tap.x - 200, tap.y - 200, tap.x + 200, tap.y + 200);
+        check_route();
+    }
+    SECTION("A fixed via and a same-net plane block a shortcut from the sense pad") {
+        b.fixed_wires.push_back({1, 0, 300, {load, tap}});
+        b.fixed_vias.push_back({1, 0, {22000, 10000}});
+        Plane plane;
+        plane.net = 1;
+        plane.layer = 0;
+        plane.outline = {{20000, 9000}, {23000, 9000}, {23000, 13500}, {20000, 13500}};
+        plane.windows = {{{21000, 9500}, {22500, 9500}, {22500, 10500}, {21000, 10500}}};
+        b.planes.push_back(plane);
+        check_route();
+    }
+}
+
+TEST_CASE("A named quiet zone affects only its own copper", "[sense_tap]") {
+    Board b = make_routable_buck_board();
+    auto move_pad = [&](int id, double x, int layer) {
+        b.pads[id].pos = {x, 19000};
+        b.pads[id].copper = {{layer, Shape::rect(x - 350, 18650, x + 350, 19350)}};
+    };
+    move_pad(5, 8000, 0);
+    move_pad(6, 22000, 0);
+    Keepout island;
+    island.name = "switch island";
+    island.allowed_net = 0;
+    island.layer = 0;
+    island.shape = Shape::polygon({{9000, 19750}, {21000, 19750}, {21000, 21000}, {9000, 21000}});
+    b.keepouts.push_back(island);
+    SenseTapContract st;
+    st.net = "/FB";
+    st.sense_pin = "U2:FB";
+    auto& rule = st.quiet_keep_away.emplace_back();
+    rule.zone_name = island.name;
+    rule.min_clearance_um = 1200;
+    RouterOptions opt;
+    opt.grid_um = 100;
+    opt.threads = 1;
+    opt.only_nets = {st.net};
+    SECTION("Hard rule with the zone name alone") { rule.hard = true; }
+    SECTION("A net filter still excludes tracks outside the zone") { rule.net = "/SW"; }
+    SECTION("A static soft rule adds a path cost without a partner net") {
+        rule.hard = false;
+        rule.soft_penalty = 50;
+    }
+    SECTION("The 600 um via needs more space than the 200 um trace") {
+        rule.min_clearance_um = 500;
+        move_pad(6, 22000, 1);
+        for (int id : {5, 6}) b.pads[id].copper.front().shape = Shape::circle(b.pads[id].pos, 90);
+        for (auto shape : {Shape::rect(0, 0, 10000, 26000), Shape::rect(20000, 0, 34000, 26000)}) {
+            Keepout ko;
+            ko.kind = Keepout::Kind::Via;
+            ko.shape = shape;
+            b.keepouts.push_back(ko);
+        }
+    }
+    opt.sense_taps = {st};
+    const auto policy = detail::PolicyContext::build(b, opt);
+    REQUIRE(policy.net_has_quiet_rules(2));
+    const auto& resolved = policy.quiet_rules_by_net[2].front();
+    CHECK(resolved.aggressor_nets.empty());
+    CHECK(resolved.static_shapes.size() == 1);
+    CHECK_FALSE(policy.is_quiet_aggressor(0));
+    CHECK_FALSE(policy.is_quiet_aggressor(1));
+    CHECK(policy.net_has_soft_keep_away(2) == !rule.hard);
+    const auto r = route_board(b, opt);
+    REQUIRE(krtest::copper_connected(b, r, 2));
+    CHECK(verify_routes(b, r, opt).empty());
+    if (b.pads[6].copper.front().layer == 1) {
+        REQUIRE_FALSE(r.nets[2].vias.empty());
+        for (const auto& via : r.nets[2].vias)
+            CHECK(dist_point_shape(via.pos, island.shape) >= rule.min_clearance_um + 300.0);
+    } else {
+        double closest = 1e9;
+        for (const auto& wire : r.nets[2].wires)
+            for (const auto& pt : wire.pts) closest = std::min(closest, pt.y);
+        CHECK(closest <= 18500);
+    }
+}
+
+TEST_CASE("Pull-tight preserves the switch track detour beside a quiet sense trace", "[sense_tap]") {
+    Board b = make_routable_buck_board();
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    r.nets[0].wires.push_back({0, 400, {{8000, 21000}, {10000, 23000}, {20000, 23000}, {22000, 21000}}});
+    r.nets[2].wires.push_back({0, 200, {{12000, 20300}, {18000, 20300}}});
+    SenseTapContract st;
+    st.net = "/FB";
+    st.sense_pin = "U2:FB";
+    auto& rule = st.quiet_keep_away.emplace_back();
+    rule.net = "/SW";
+    rule.min_clearance_um = 1000;
+    RouterOptions opt;
+    auto control = r;
+    REQUIRE(detail::pull_tight(b, control, detail::with_margin(opt)) > 0);
+    CHECK_FALSE(audit_sense_taps_board(b, control, {st}).passed());
+    opt.sense_taps = {st};
+    CHECK(detail::pull_tight(b, r, detail::with_margin(opt)) == 0);
+    CHECK(r.nets[0].wires.front().pts.size() == 4);
+    CHECK(audit_sense_taps_board(b, r, {st}).passed());
+}
+
+TEST_CASE("The shortest copper path follows the corners of a plane window", "[sense_tap]") {
+    Board b = make_routable_buck_board();
+    Plane plane;
+    plane.net = 1;
+    plane.layer = 0;
+    plane.outline = {{17000, 8000}, {27000, 8000}, {27000, 18000}, {17000, 18000}};
+    plane.windows = {{{21000, 12000}, {23000, 12000}, {23000, 14000}, {21000, 14000}}};
+    b.planes.push_back(plane);
+    b.fixed_wires.push_back({0, 0, 400, {b.pads[0].pos, b.pads[1].pos}});
+    DecouplingLoopSpec loop;
+    loop.ic_supply_pin = "L1:2";
+    loop.cap_supply_pad = "C6:1";
+    loop.ic_return_pin = "Q1:S";
+    loop.cap_return_pad = "L1:1";
+    loop.max_loop_mm = 12;
+    double expected = 0.0;
+    SECTION("No track crosses the hole") { expected = 2.0 + 2.0 * std::sqrt(10.0); }
+    SECTION("A track across the hole joins the copper at both interior edges") {
+        b.fixed_wires.push_back({1, 0, 200, {{20500, 12500}, {23500, 13500}}});
+        // The intersections lie 1/3 mm above and below the pad axis.
+        expected = 2 * std::hypot(3.0, 1.0 / 3) + std::hypot(2.0, 2.0 / 3);
+    }
+    const auto audit = audit_sense_taps_board(b, {}, {}, {loop});
+    REQUIRE(audit.passed());
+    CHECK_THAT(audit.decoupling_loops.front().supply_leg_mm, WithinAbs(expected, 1e-6));
 }

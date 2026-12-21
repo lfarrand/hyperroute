@@ -15,6 +15,7 @@
 #include <tuple>
 #include <utility>
 
+#include "existing.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/length_match.hpp"
 #include "kr/router.hpp"
@@ -450,14 +451,7 @@ CopperBoardModel build_model_from_board(const Board& b, const RouteResult& r) {
         }
     };
 
-    for (std::size_t i = 0; i < b.fixed_wires.size(); ++i) {
-        if (i < r.fixed_wire_removed.size() && r.fixed_wire_removed[i]) continue;
-        const auto& fw = b.fixed_wires[i];
-        if (fw.net < 0 || static_cast<std::size_t>(fw.net) >= b.nets.size()) continue;
-        add_wire_pts(b.nets[static_cast<std::size_t>(fw.net)].name, fw.layer, fw.width, fw.pts);
-    }
-    for (const auto& kept : r.fixed_wire_kept_parts) {
-        const auto& fw = kept.second;
+    for (const auto& fw : b.fixed_wires) {
         if (fw.net < 0 || static_cast<std::size_t>(fw.net) >= b.nets.size()) continue;
         add_wire_pts(b.nets[static_cast<std::size_t>(fw.net)].name, fw.layer, fw.width, fw.pts);
     }
@@ -475,9 +469,7 @@ CopperBoardModel build_model_from_board(const Board& b, const RouteResult& r) {
             m.vias.push_back({net_name, v.pos, vp.diameter, l0, l1});
         }
     }
-    for (std::size_t i = 0; i < b.fixed_vias.size(); ++i) {
-        if (i < r.fixed_via_removed.size() && r.fixed_via_removed[i]) continue;
-        const auto& fv = b.fixed_vias[i];
+    for (const auto& fv : b.fixed_vias) {
         if (fv.net < 0 || static_cast<std::size_t>(fv.net) >= b.nets.size()) continue;
         if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b.vias.size()) continue;
         const ViaPadstack& vp = b.vias[static_cast<std::size_t>(fv.padstack)];
@@ -730,19 +722,23 @@ CopperNetGraph build_net_copper_graph(const CopperBoardModel& model, const std::
         for (int zi : zone_ids) {
             const auto& z = model.zones[static_cast<std::size_t>(zi)];
             if (z.layer != s.layer) continue;
-            const std::size_t npts = z.pts.size();
-            for (std::size_t k = 0; k < npts; ++k) {
-                const Vec2 e0 = z.pts[k];
-                const Vec2 e1 = z.pts[(k + 1) % npts];
-                const Vec2 de = e1 - e0;
-                const double det = cross(ds, de);
-                if (std::abs(det) <= 1e-9) continue;
-                const double t = cross(e0 - s.a, de) / det;
-                const double u = cross(e0 - s.a, ds) / det;
-                if (t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0) {
-                    layer_points[s.layer].push_back(s.a + ds * t);
+            auto split_ring = [&](const std::vector<Vec2>& ring) {
+                const std::size_t npts = ring.size();
+                for (std::size_t k = 0; k < npts; ++k) {
+                    const Vec2 e0 = ring[k];
+                    const Vec2 e1 = ring[(k + 1) % npts];
+                    const Vec2 de = e1 - e0;
+                    const double det = cross(ds, de);
+                    if (std::abs(det) <= 1e-9) continue;
+                    const double t = cross(e0 - s.a, de) / det;
+                    const double u = cross(e0 - s.a, ds) / det;
+                    if (t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0) {
+                        layer_points[s.layer].push_back(s.a + ds * t);
+                    }
                 }
-            }
+            };
+            split_ring(z.pts);
+            for (const auto& hole : z.shape.holes) split_ring(hole.pts);
         }
     }
 
@@ -853,24 +849,26 @@ CopperNetGraph build_net_copper_graph(const CopperBoardModel& model, const std::
         for (int nid : contacts) znodes.push_back(nid);
         if (contacts.size() < 2) continue;
 
-        if (z.pts.size() <= kMaxExactVisVerts) {
+        std::size_t vertices = z.pts.size();
+        for (const auto& hole : z.shape.holes) vertices += hole.pts.size();
+        if (vertices <= kMaxExactVisVerts) {
             // Exact visibility graph over contacts + polygon boundary vertices.
             std::vector<int> vis_nodes = contacts;
-            for (const Vec2& vpt : z.pts) {
-                bool dup = false;
+            auto add_vertex = [&](Vec2 vpt) {
                 for (int cid : vis_nodes) {
                     if (norm(g.nodes[static_cast<std::size_t>(cid)].pos_um - vpt) <= kContactTolUm) {
-                        dup = true;
-                        break;
+                        return;
                     }
                 }
-                if (dup) continue;
                 const int nid = static_cast<int>(g.nodes.size());
                 g.nodes.push_back({vpt, z.layer, false, -1, zi});
                 g.adj.emplace_back();
                 vis_nodes.push_back(nid);
                 znodes.push_back(nid);
-            }
+            };
+            for (Vec2 pt : z.pts) add_vertex(pt);
+            for (const auto& hole : z.shape.holes)
+                for (Vec2 pt : hole.pts) add_vertex(pt);
             for (std::size_t i = 0; i < vis_nodes.size(); ++i) {
                 const int ui = vis_nodes[i];
                 const Vec2 pu = g.nodes[static_cast<std::size_t>(ui)].pos_um;
@@ -1623,8 +1621,6 @@ const char* sense_tap_issue_kind_name(SenseTapIssueKind kind) {
     switch (kind) {
         case SenseTapIssueKind::SenseTapViolation: return "SenseTapViolation";
         case SenseTapIssueKind::QuietZoneViolation: return "QuietZoneViolation";
-        case SenseTapIssueKind::DecouplingLoopViolation: return "DecouplingLoopViolation";
-        case SenseTapIssueKind::MissingGeometry: return "MissingGeometry";
     }
     return "SenseTapViolation";
 }
@@ -1701,14 +1697,21 @@ SenseTapBoardAuditReport audit_sense_taps_board(const Board& board,
                                                 const std::vector<SenseTapContract>& contracts,
                                                 const std::vector<DecouplingLoopSpec>& decoupling_loops) {
     if (contracts.empty() && decoupling_loops.empty()) return {};
-    const CopperBoardModel model = build_model_from_board(board, result);
+    if (result.fixed_wire_removed.empty() && result.fixed_via_removed.empty())
+        return detail::audit_sense_taps_written(board, result, contracts, decoupling_loops);
+    return detail::audit_sense_taps_written(detail::board_as_written(board, result), result, contracts, decoupling_loops);
+}
+
+SenseTapBoardAuditReport detail::audit_sense_taps_written(
+    const Board& written, const RouteResult& result, const std::vector<SenseTapContract>& contracts,
+    const std::vector<DecouplingLoopSpec>& decoupling_loops) {
+    const CopperBoardModel model = build_model_from_board(written, result);
     return run_audit_on_model(model, contracts, decoupling_loops);
 }
 
-void audit_sense_taps_board_into_violations(const Board& board,
-                                            const RouteResult& result,
-                                            const std::vector<SenseTapContract>& contracts,
-                                            std::vector<Violation>& out_violations) {
+void detail::audit_sense_taps_board_into_violations(
+    const Board& board, const RouteResult& result, const std::vector<SenseTapContract>& contracts,
+    std::vector<Violation>& out_violations) {
     if (contracts.empty()) return;
     // In verify_routes(), enforce all tap contracts and all hard quiet_keep_away rules;
     // soft quiet_keep_away rules (hard == false) remain advisory in audit_sense_taps_board().
@@ -1724,7 +1727,7 @@ void audit_sense_taps_board_into_violations(const Board& board,
             hard_contracts.push_back(std::move(hc));
         }
     }
-    const SenseTapBoardAuditReport rep = audit_sense_taps_board(board, result, hard_contracts);
+    const SenseTapBoardAuditReport rep = audit_sense_taps_written(board, result, hard_contracts);
     for (const auto& st : rep.sense_taps) {
         const int net_idx = board.net_index(st.net);
         for (const auto& tv : st.tap_violations) {
@@ -1776,7 +1779,7 @@ std::string format_sense_tap_audit_json(const SenseTapBoardAuditReport& report) 
         for (std::size_t j = 0; j < s.tap_violations.size(); ++j) {
             const auto& tv = s.tap_violations[j];
             if (j) o << ",";
-            o << "{\"kind\":\"SenseTapViolation\""
+            o << "{\"kind\":" << json_escape(sense_tap_issue_kind_name(SenseTapIssueKind::SenseTapViolation))
               << ",\"attached_pad\":" << (tv.attached_pad.empty() ? "null" : json_escape(tv.attached_pad))
               << ",\"junction_mm\":[" << json_num(tv.junction_um.x / 1000.0, 4) << ","
               << json_num(tv.junction_um.y / 1000.0, 4) << "]"
@@ -1790,7 +1793,7 @@ std::string format_sense_tap_audit_json(const SenseTapBoardAuditReport& report) 
         for (std::size_t j = 0; j < s.quiet_violations.size(); ++j) {
             const auto& qv = s.quiet_violations[j];
             if (j) o << ",";
-            o << "{\"kind\":\"QuietZoneViolation\""
+            o << "{\"kind\":" << json_escape(sense_tap_issue_kind_name(SenseTapIssueKind::QuietZoneViolation))
               << ",\"sense_net\":" << json_escape(qv.sense_net)
               << ",\"quiet_net\":" << json_escape(qv.quiet_net)
               << ",\"zone_name\":" << (qv.zone_name.empty() ? "null" : json_escape(qv.zone_name))
