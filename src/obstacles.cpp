@@ -136,7 +136,8 @@ std::pair<Vec2, double> closest_on_edge_to_segment(Vec2 a, Vec2 b, Vec2 e0, Vec2
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks) {
     std::vector<StaticItem> items;
     int nl = static_cast<int>(b.layers.size());
-    for (const auto& pad : b.pads) {
+    for (std::size_t pi = 0; pi < b.pads.size(); ++pi) {
+        const auto& pad = b.pads[pi];
         std::vector<bool> on(nl, false);
         for (const auto& c : pad.copper) {
             if (c.layer == -1)
@@ -149,6 +150,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         for (const auto& c : pad.copper) {
             StaticItem it;
             it.kind = StaticItem::Kind::Pad;
+            it.pad_index = static_cast<int>(pi);
             it.layer = c.layer;
             it.net = pad.net;
             it.clearance = net_clearance(b, pad.net, opt);
