@@ -1508,7 +1508,7 @@ flowchart LR
     i146["146 Static analysis, hardened library and mutation testing"]
     i147["147 Gerber and drill connectivity against IPC-D-356"]
     i148["148 Per-phase peak-memory and endgame retry telemetry"]
-    i149["149 Versioned dirty queue with bounded attempts"]
+    i149["149 Versioned dirty queue with bounded attempts (in progress)"]
     i162["162 Move to KiCad 11.0.0 when it is released"]
   end
   subgraph thermal_practice [Lane: thermal and practice]

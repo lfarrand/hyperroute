@@ -617,6 +617,9 @@ void GridRouter::spec_record_call(Ctx& cx, int net, std::vector<Conn> seed, std:
     cx.target_failures += tf0;
     c.connections = std::move(cx.spec_attempts);
     c.dirty_events.swap(cx.spec_dirty);
+    // The caller uses the cumulative box and the last search limit for the whole attempt.
+    c.dirty_touch_box = cx.dirty_touch_box;
+    c.limit_hit = cx.limit_hit;
     c.seen.swap(cx.spec_seen);
     c.top.swap(cx.spec_top);
     record_->calls.push_back(std::move(c));
@@ -646,6 +649,8 @@ bool GridRouter::spec_replay_call(Ctx& cx, int net, const std::vector<Conn>& see
     for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += c.counts[i];
     cx.attempts.merge(c.connections);
     dirty_replay_events(c.dirty_events);
+    cx.dirty_touch_box = c.dirty_touch_box;
+    cx.limit_hit = c.limit_hit;
     cx.rep += c.rep;
     cx.legality += c.legality;
     cx.target_failures += c.target_failures;

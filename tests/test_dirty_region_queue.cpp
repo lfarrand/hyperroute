@@ -4,6 +4,7 @@
 // repeat accounting, bounded attempt caps, and thread-count independence.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -11,12 +12,14 @@
 #include <vector>
 
 #include "fixtures.hpp"
+#include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/dirty_region_queue.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -342,10 +345,189 @@ TEST_CASE("dirty_region_queue: router tracks unchanged repeats, skips with --dir
     check_legal_and_connected(board1, spec_res, spec_opt);
 }
 
+namespace kr::grid_router {
+
+struct DirtyQueueTest {
+    // Start both nets on the same empty board. The zero budget excludes later detours.
+    static RouteResult hard_wave(const Board& b, const RouterOptions& o) {
+        GridRouter router(b, detail::with_margin(o), o);
+        RouteResult res;
+        REQUIRE(router.prepare_for_test(res));
+        const std::vector<int> order{0, 1};
+        for (int n : order) router.states_[n].connections = router.plans_[n].on_board - 1;
+        router.dirty_queue_.reset(router.nx_, router.ny_, DirtyRegionQueue::kDefaultTileCells, o.max_endgame_attempts);
+        router.net_conflicts_.assign(order.size(), 0);
+        router.hard_ = true;
+        router.pres_ = 0;
+        router.phase("second chance");
+        GridRouter::EndgameTally tally;
+        router.second_chance(router.ctx_[0], order, 0, tally);
+        router.export_result(res);
+        router.phase("");
+        res.phases = router.phases_;
+        return res;
+    }
+};
+
+}  // namespace kr::grid_router
+
+namespace {
+
+// A crosses B1-B2. The wall isolates B3 in a separate tile.
+Board clash_board() {
+    BoardSpec s;
+    s.w = 36000;
+    s.h = 16000;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"SMD1", "A1", 8000, 5000}, {"SMD1", "A2", 8000, 11000},
+               {"SMD1", "B1", 2000, 8000}, {"SMD1", "B2", 14000, 8000}, {"SMD1", "B3", 32000, 8000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1", "B3-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0 29000 -10 30000 -10 30000 16010 29000 16010))\n";
+    return read_dsn(make_dsn(s));
+}
+
+// Two separate copies of the same corner force two jobs in one forbid wave.
+// The diagonal clears both end points but violates the wider clearance at its midpoint.
+Board forbid_board() {
+    BoardSpec s;
+    s.w = 22000;
+    s.h = 28000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.extra_library =
+        "    (image PW (pin Tiny 1 0 0))\n"
+        "    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+    std::ostringstream walls;
+    for (int i = 0; i < 2; ++i) {
+        const double y = 14000.0 * i;
+        const std::string n = "N" + std::to_string(i), w = "W" + std::to_string(i);
+        s.comps.insert(s.comps.end(), {{"SMD1", n + "a", 2000, y + 5000}, {"SMD1", n + "b", 2000, y + 9000},
+                                       {"PW", w + "a", 18000, y + 5800}, {"PW", w + "b", 18000, y + 7000},
+                                       {"PW", w + "c", 18000, y + 8200}});
+        s.nets.push_back({n, {n + "a-1", n + "b-1"}});
+        s.nets.push_back({w, {w + "a-1", w + "b-1", w + "c-1"}});
+        walls << "    (keepout \"\" (polygon F.Cu 0 -10 " << y + 6400 << " 17200 " << y + 6400
+              << " 17200 " << y + 7600 << " -10 " << y + 7600 << "))\n"
+              << "    (keepout \"\" (polygon F.Cu 0 18750 " << y + 8850 << " 22010 " << y + 8850
+              << " 22010 " << y + 14010 << " 18750 " << y + 14010 << "))\n";
+    }
+    s.extra_structure = walls.str() + "    (keepout \"\" (polygon F.Cu 0 -10 13900 22010 13900 22010 14100 -10 14100))\n";
+    s.classes = "    (class hv W0 W1 (rule (width 200) (clearance 438)))\n";
+    return read_dsn(make_dsn(s));
+}
+
+Board replay_board() {
+    BoardSpec s;
+    s.w = 16000;
+    s.h = 11000;
+    s.layers = 1;
+    auto pad = [&](double x, double y) {
+        const std::string ref = "P" + std::to_string(s.comps.size());
+        s.comps.push_back({"SMD1", ref, x, y});
+        return ref + "-1";
+    };
+    s.nets.push_back({"N0", {pad(3500, 5500), pad(1500, 8000), pad(10500, 2500), pad(2000, 6500)}});
+    s.nets.push_back({"N1", {pad(14000, 4000), pad(9500, 1500), pad(3000, 6500)}});
+    s.nets.push_back({"N2", {pad(7500, 4500), pad(6500, 6500), pad(8000, 3000), pad(14500, 6000)}});
+    s.nets.push_back({"N5", {pad(3500, 1500), pad(6000, 8000), pad(6000, 9500), pad(10500, 2000)}});
+    s.nets.push_back({"N8", {pad(2000, 3500), pad(3000, 4000), pad(14500, 4500)}});
+    s.nets.push_back({"N10", {pad(8500, 3500), pad(14000, 2500), pad(12000, 7000)}});
+    s.nets.push_back({"N14", {pad(14500, 1500), pad(9500, 2000), pad(7000, 4500)}});
+    s.nets.push_back({"N17", {pad(4500, 4000), pad(4500, 8000), pad(5000, 7000)}});
+    s.nets.push_back({"N22", {pad(4000, 4500), pad(9000, 8500), pad(7500, 6500)}});
+
+    return read_dsn(make_dsn(s));
+}
+
+void check_same_queue_and_session(const Board& b, const RouteResult& a, const RouteResult& other) {
+    REQUIRE(a.phases.size() == other.phases.size());
+    for (std::size_t i = 0; i < a.phases.size(); ++i) {
+        CAPTURE(a.phases[i].name);
+        CHECK(a.phases[i].name == other.phases[i].name);
+        CHECK(a.phases[i].dirty_queue == other.phases[i].dirty_queue);
+    }
+    const auto first = render_ses(b, a);
+    const auto second = render_ses(b, other);
+    CHECK(input_sha256(first) == input_sha256(second));
+    CHECK(first == second);
+}
+
+}  // namespace
+
+TEST_CASE("dirty queue retains both forbid jobs in the same wave", "[dirty_queue][forbid_wave]") {
+    const Board b = forbid_board();
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 100;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.cleanup = false;
+    for (bool enabled : {false, true}) {
+        CAPTURE(enabled);
+        o.versioned_dirty_queue = enabled;
+        o.threads = 1;
+        const auto one = route_board(b, o);
+        check_legal_and_connected(b, one, o);
+        // Each narrow net has two pads and no seed. Only pass 3 can start a forbid job.
+        REQUIRE(std::any_of(one.notes.begin(), one.notes.end(), [](const auto& note) {
+            return note.starts_with("whole-board detours: 2 re-searches");
+        }));
+        o.threads = 4;
+        const auto four = route_board(b, o);
+        REQUIRE(four.workers >= 4);
+        check_legal_and_connected(b, four, o);
+        check_same_queue_and_session(b, one, four);
+    }
+}
+
+TEST_CASE("dirty queue retries the good pad after a clash on a partial net", "[dirty_queue][clash_retry]") {
+    Board b = clash_board();
+    RouterOptions o;
+    o.threads = 1;
+    o.grid_um = 100;
+    o.edge_clearance_um = 300;
+    o.heuristic_trigger = 1000000;  // Keep the failed search inside the pocket at B3.
+    o.versioned_dirty_queue = true;
+    const auto result = grid_router::DirtyQueueTest::hard_wave(b, o);
+    check_legal_and_connected(b, result, o);
+    REQUIRE(result.nets[0].complete());
+    REQUIRE(result.nets[1].connections_routed == 1);
+    CHECK(sum_dirty_stats(result).requeued == 0);
+    // Exclude only the isolated pad from the connectivity check.
+    b.nets[1].pads.pop_back();
+    CHECK(krtest::copper_connected(b, result, 1));
+}
+
+TEST_CASE("dirty queue preserves search regions on speculative replay", "[dirty_queue][queue_replay]") {
+    const Board b = replay_board();
+    RouterOptions o;
+    o.threads = 2;
+    o.grid_um = 100;
+    o.edge_clearance_um = 300;
+    o.max_iterations = 1;
+    o.wide_batch = false;
+    o.versioned_dirty_queue = true;
+    o.speculate_after = 0;
+    o.speculate = 1;
+    const auto serial = route_board(b, o);
+    check_legal_and_connected(b, serial, o);
+    o.speculate = 2;
+    const auto replay = route_board(b, o);
+    check_legal_and_connected(b, replay, o);
+    REQUIRE(std::any_of(replay.phases.begin(), replay.phases.end(), [](const auto& p) { return p.spec_used > 0; }));
+    REQUIRE(sum_dirty_stats(serial).requeued > 0);
+    check_same_queue_and_session(b, serial, replay);
+}
+
 TEST_CASE("dirty_region_queue: CLI options parse and report dirty_queue JSON", "[dirty_queue][cli][item149]") {
     namespace fs = std::filesystem;
     const fs::path tmp = fs::temp_directory_path() / "kr_test_dirty_queue_cli";
-    fs::create_directories(tmp);
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    REQUIRE_FALSE(ec);
+    REQUIRE(fs::create_directories(tmp));
     const fs::path dsn_path = tmp / "board.dsn";
     const fs::path ses_path = tmp / "board.ses";
     const fs::path rep_path = tmp / "report.json";
@@ -387,11 +569,15 @@ TEST_CASE("dirty_region_queue: CLI options parse and report dirty_queue JSON", "
                          "--report", rep_path.string()});
     CHECK((rc == kExitOk || rc == kExitPartial));
     std::ifstream in(rep_path);
+    REQUIRE(in.is_open());
     const std::string json((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(json.find("\"dirty_queue\":") != std::string::npos);
     CHECK(json.find("\"repeat_unchanged_expansions\":") != std::string::npos);
     CHECK(json.find("\"repeat_skipped\":") != std::string::npos);
     CHECK(json.find("\"attempt_cap_skipped\":") != std::string::npos);
 
-    fs::remove_all(tmp);
+    in.close();
+    fs::remove_all(tmp, ec);
+    CHECK_FALSE(ec);
+    CHECK_FALSE(fs::exists(tmp));
 }

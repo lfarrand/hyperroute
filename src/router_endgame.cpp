@@ -365,6 +365,8 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     want_clean_ = true;
                     extra_begin();
                     const long long fe0 = fn > 1 ? work_now().expansions : 0;
+                    // Each job owns its log. The routing thread applies the events in job order.
+                    std::vector<std::vector<DirtyAttemptEvent>> forbid_dirty(fn);
                     auto run_forbid_job = [&](std::size_t ti, std::size_t j) {
                         Ctx& wcx = worker_ctx(ti);
                         const std::size_t k = fjobs[j].k;
@@ -375,10 +377,12 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                         begin_forbid(wcx);
                         for (int node : fjobs[j].barred) wcx.forbid.mut_idx(static_cast<std::size_t>(node)) = wcx.forbid_gen;
                         wcx.forbid_any = true;
+                        wcx.dirty_log = &forbid_dirty[j];
                         mark_own_stamp(wcx, n, f_old[j]);
                         if (pass == 2) route_net_from(wcx, n, wave[k].conns, wave[k].pads);
                         else route_net(wcx, n);
                         clear_own_stamp(wcx);
+                        wcx.dirty_log = nullptr;
                         wcx.forbid_on = false;
                         maybe_recycle_scratch(wcx);
                         wcx.concurrent = false;
@@ -404,6 +408,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                             [&] { return out_of_time(); }, WorkerPool::Deal::Spread, 0);
                     }
                     commit_search_tables();
+                    for (const auto& events : forbid_dirty) dirty_replay_events(events);
                     if (fn > 1) phase_open_.parallel_expansions += work_now().expansions - fe0;
                     hard_ = true;
                     pres_ = 0;
@@ -461,13 +466,8 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     }
                     fjobs.swap(next_fjobs);
                 }
-                if (opt_.versioned_dirty_queue && !retry.empty()) {
-                    const DirtyRegime reg = penalised ? DirtyRegime::Penalised : DirtyRegime::Hard;
-                    retry.erase(std::remove_if(retry.begin(), retry.end(), [&](int rn) {
-                                    return !dirty_queue_.net_has_dirty_work(rn, reg);
-                                }),
-                                retry.end());
-                }
+                // Each net here lost a route to an earlier commit. A failure on a different
+                // pad cannot exclude that route. Check each pad or pass again in the next wave.
                 cand.swap(retry);
             }
         };

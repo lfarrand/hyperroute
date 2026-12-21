@@ -3217,6 +3217,8 @@ private:
     static constexpr std::size_t kSpecCountN = sizeof(kSpecCounts) / sizeof(kSpecCounts[0]);
     static constexpr std::size_t kSpecSelfCompared = 15, kSpecSelfBad = 16;  // their places in kSpecCounts
     struct SpecCall {
+        RegionBox dirty_touch_box;
+        bool limit_hit = false;
         int net = -1;
         SpecMode mode;
         std::vector<Conn> seed;
@@ -3404,6 +3406,7 @@ public:
     bool prepare_for_test(RouteResult& res);
     // The regression test supplies a tree before the parallel pass removes vias.
     friend struct ViaReductionTest;
+    friend struct DirtyQueueTest;
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
