@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/region_infer.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/operating_power.hpp"
 
 #include <algorithm>
@@ -253,6 +254,166 @@ std::optional<double> parse_capacitance_uf(std::string_view val) {
     return number * mult;
 }
 
+// Parse resistance in ohms from values such as "5.1", "R_5R1_0402", "10R", "4K7", or "100m".
+std::optional<double> parse_resistance_ohm(std::string_view val) {
+    const std::string trimmed = trim_ws(val);
+    if (trimmed.empty()) return std::nullopt;
+
+    auto is_pkg_code = [](const std::string& up) {
+        return up == "0201" || up == "0402" || up == "0603" || up == "0805" ||
+               up == "1206" || up == "1210" || up == "2010" || up == "2512";
+    };
+
+    auto parse_token = [](std::string_view raw) -> std::pair<std::optional<double>, bool> {
+        if (raw.empty()) return {std::nullopt, false};
+        // Strip UTF-8 ohm sign (U+2126 or U+03A9) at the end.
+        std::string tok(raw);
+        bool explicit_unit = false;
+        if (tok.size() >= 3 && static_cast<unsigned char>(tok[tok.size() - 3]) == 0xE2 &&
+            static_cast<unsigned char>(tok[tok.size() - 2]) == 0x84 &&
+            static_cast<unsigned char>(tok[tok.size() - 1]) == 0xA6) {
+            tok.resize(tok.size() - 3);
+            explicit_unit = true;
+        } else if (tok.size() >= 2 && static_cast<unsigned char>(tok[tok.size() - 2]) == 0xCE &&
+                   static_cast<unsigned char>(tok[tok.size() - 1]) == 0xA9) {
+            tok.resize(tok.size() - 2);
+            explicit_unit = true;
+        }
+        if (tok.empty()) return {std::nullopt, false};
+        const std::string up = to_upper_ascii(tok);
+        if (up == "DNP" || up == "NM" || up == "NC" || up == "NF" || up == "OPEN" ||
+            up == "R" || up == "RES" || up == "RESI") {
+            return {std::nullopt, false};
+        }
+        if (tok.back() == '%' || up.back() == 'V' || up.back() == 'W' || up.back() == 'F' ||
+            up.back() == 'H') {
+            return {std::nullopt, false};
+        }
+
+        // Try RKM notation: <digits><R|K|M><digits> or R<digits> (e.g. 5R1, 0R, R47, 4K7, 1M2).
+        auto all_digits = [](std::string_view sv) {
+            if (sv.empty()) return false;
+            for (char c : sv) {
+                if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+            }
+            return true;
+        };
+        for (std::size_t idx = 0; idx < tok.size(); ++idx) {
+            const char c = tok[idx];
+            double mult = 0.0;
+            if (c == 'R' || c == 'r') mult = 1.0;
+            else if (c == 'K' || c == 'k') mult = 1e3;
+            else if (c == 'M') mult = 1e6;
+            else if (c == 'm' && idx > 0 && idx + 1 < tok.size()) mult = 1e-3;
+            else continue;
+            const std::string_view lhs = std::string_view(tok).substr(0, idx);
+            const std::string_view rhs = std::string_view(tok).substr(idx + 1);
+            const bool lhs_ok = lhs.empty() ? (c == 'R' || c == 'r') : all_digits(lhs);
+            const bool rhs_ok = rhs.empty() ? !lhs.empty() : all_digits(rhs);
+            if (!lhs_ok || !rhs_ok) continue;
+            double whole = 0.0;
+            if (!lhs.empty()) {
+                std::istringstream iss{std::string(lhs)};
+                iss.imbue(std::locale::classic());
+                iss >> whole;
+                if (iss.fail()) continue;
+            }
+            double frac = 0.0;
+            if (!rhs.empty()) {
+                std::istringstream fiss{std::string(rhs)};
+                fiss.imbue(std::locale::classic());
+                fiss >> frac;
+                if (fiss.fail()) continue;
+                frac /= std::pow(10.0, static_cast<double>(rhs.size()));
+            }
+            const double val_ohm = (whole + frac) * mult;
+            if (std::isfinite(val_ohm) && val_ohm >= 0.0) return {val_ohm, true};
+        }
+
+        // Standard decimal with optional unit suffix: "", "R", "OHM", "OHMS", "m", "mOHM", "k", "kOHM", "M", "MEG".
+        std::size_t pos = 0;
+        bool seen_dot = false;
+        bool seen_digit = false;
+        while (pos < tok.size()) {
+            const char c = tok[pos];
+            if (std::isdigit(static_cast<unsigned char>(c))) {
+                seen_digit = true;
+                ++pos;
+            } else if (c == '.' && !seen_dot) {
+                seen_dot = true;
+                ++pos;
+            } else {
+                break;
+            }
+        }
+        if (!seen_digit) return {std::nullopt, false};
+        double number = 0.0;
+        {
+            std::istringstream iss(tok.substr(0, pos));
+            iss.imbue(std::locale::classic());
+            iss >> number;
+            if (iss.fail() || !std::isfinite(number) || number < 0.0) return {std::nullopt, false};
+        }
+        const std::string suf_raw = tok.substr(pos);
+        const std::string suf_up = to_upper_ascii(suf_raw);
+        double mult = 1.0;
+        if (suf_raw.empty()) {
+            mult = 1.0;
+        } else if (suf_up == "R" || suf_up == "OHM" || suf_up == "OHMS") {
+            mult = 1.0;
+            explicit_unit = true;
+        } else if (suf_raw == "m" || suf_raw == "mOhm" || suf_raw == "mohm" || suf_raw == "mOHM" ||
+                   suf_raw == "mohms") {
+            mult = 1e-3;
+            explicit_unit = true;
+        } else if (suf_up == "K" || suf_up == "KOHM" || suf_up == "KOHMS") {
+            mult = 1e3;
+            explicit_unit = true;
+        } else if (suf_raw == "M" || suf_up == "MOHM" || suf_up == "MOHMS" || suf_up == "MEG" ||
+                   suf_up == "MEGOHM") {
+            mult = 1e6;
+            explicit_unit = true;
+        } else {
+            return {std::nullopt, false};
+        }
+        return {number * mult, explicit_unit};
+    };
+
+    // Split on common component value separators.
+    std::vector<std::string> parts_tok;
+    std::string cur;
+    for (char c : trimmed) {
+        if (c == ' ' || c == '\t' || c == '_' || c == '/' || c == ',' || c == ';') {
+            if (!cur.empty()) {
+                parts_tok.push_back(cur);
+                cur.clear();
+            }
+        } else {
+            cur.push_back(c);
+        }
+    }
+    if (!cur.empty()) parts_tok.push_back(cur);
+
+    // Reject if any token explicitly marks the part unpopulated.
+    for (const std::string& tk : parts_tok) {
+        const std::string up = to_upper_ascii(tk);
+        if (up == "DNP" || up == "NM" || up == "NC" || up == "NF" || up == "OPEN") {
+            return std::nullopt;
+        }
+    }
+
+    std::optional<double> bare_match;
+    for (const std::string& tk : parts_tok) {
+        const std::string up = to_upper_ascii(tk);
+        if (parts_tok.size() > 1 && is_pkg_code(up)) continue;
+        const auto [parsed, has_unit] = parse_token(tk);
+        if (!parsed) continue;
+        if (has_unit) return parsed;
+        if (!bare_match) bare_match = parsed;
+    }
+    return bare_match;
+}
+
 // ---------------------------------------------------------------------------
 // Power/ground rail & net role classification (aligned with src/power_planes.cpp)
 // ---------------------------------------------------------------------------
@@ -363,10 +524,82 @@ bool is_analog_domain_rail_name(std::string_view net_name) {
     return false;
 }
 
-bool is_switching_node_name(std::string_view up, const std::vector<std::string>& toks) {
+bool is_gpio_pin_function(std::string_view raw_fn) {
+    if (raw_fn.empty()) return false;
+    const std::string up = to_upper_ascii(raw_fn);
+    for (const std::string& t : split_tokens(up)) {
+        if (starts_with_sv(t, "GPIO") && t.find_first_not_of("0123456789", 4) == std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool is_switch_pin_function(std::string_view raw_fn) {
+    if (raw_fn.empty()) return false;
+    const std::string up = to_upper_ascii(raw_fn);
+    if (is_gpio_pin_function(up)) return false;
+    const std::vector<std::string> toks = split_tokens(up);
+    for (const std::string& t : toks) {
+        if (t == "BTN" || t == "BUTTON" || t == "KEY" || t == "CLK" || t == "SWCLK" || t == "SWDIO" ||
+            t == "SWO" || t == "JTAG" || t == "UART" || t == "SPI" || t == "I2C" || t == "SDA" ||
+            t == "SCL" || t == "RESET" || t == "NRST") {
+            return false;
+        }
+    }
+    if (up == "SW" || up == "LX" || up == "PH" || up == "PHASE" || up == "VSW") return true;
+    for (const std::string& t : toks) {
+        if (t == "SW" || t == "LX" || t == "VSW" || t == "PHASE") return true;
+    }
+    return false;
+}
+
+bool is_phase_return_pin_function(std::string_view raw_fn) {
+    if (raw_fn.empty()) return false;
+    const std::string up = to_upper_ascii(raw_fn);
+    if (is_gpio_pin_function(up)) return false;
+    for (const std::string& t : split_tokens(up)) {
+        if (t == "PHASE") return true;
+    }
+    return false;
+}
+
+// Match exact, numbered, or channelized bootstrap tokens (BOOT, BOOT_23, CH_BOOT, BST_A, VBST, VBOOT)
+// while rejecting MCU boot-mode straps (BOOT0/BOOT1, BOOT_MODE, BOOT_BTN) and GPIO pins.
+bool is_bootstrap_token(std::string_view raw) {
+    if (raw.empty()) return false;
+    const std::string up = to_upper_ascii(raw);
+    if (is_gpio_pin_function(up)) return false;
+    const std::vector<std::string> toks = split_tokens(up);
+    for (const std::string& t : toks) {
+        if (t == "BTN" || t == "BUTTON" || t == "KEY" || t == "SEL" || t == "MODE" ||
+            t == "CFG" || t == "CONFIG" || t == "STRAP" || t == "RESET" || t == "NRST" ||
+            t == "BOOT0" || t == "BOOT1") {
+            return false;
+        }
+    }
+    for (const std::string& t : toks) {
+        if (t == "BOOT" || t == "BST" || t == "VBST" || t == "VBOOT") return true;
+        if (starts_with_sv(t, "BST") && t.size() > 3 &&
+            t.find_first_not_of("0123456789", 3) == std::string::npos) {
+            return true;
+        }
+        if (starts_with_sv(t, "VBST") && t.size() > 4 &&
+            t.find_first_not_of("0123456789", 4) == std::string::npos) {
+            return true;
+        }
+        if (starts_with_sv(t, "VBOOT") && t.size() > 5 &&
+            t.find_first_not_of("0123456789", 5) == std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool is_non_phase_switching_node_name(std::string_view up, const std::vector<std::string>& toks) {
     static constexpr std::string_view kSwExact[] = {
         "SW",    "SW1",   "SW2",   "SW3",   "LX",    "LX1",   "LX2",   "PH",
-        "PHASE", "PHASE1","PHASE2","VSW",   "BOOT",  "BST",   "VBST",  "SWNODE",
+        "VSW",   "BOOT",  "BST",   "VBST",  "SWNODE",
         "HDRV",  "LDRV",  "UGATE", "LGATE", "HGATE", "DRAIN",
     };
     for (std::string_view s : kSwExact) {
@@ -374,16 +607,26 @@ bool is_switching_node_name(std::string_view up, const std::vector<std::string>&
     }
     if (ends_with_sv(up, "_SW") || ends_with_sv(up, "_LX") || ends_with_sv(up, "_PH") ||
         ends_with_sv(up, "_VSW") || ends_with_sv(up, "_BST") || ends_with_sv(up, "_BOOT") ||
-        ends_with_sv(up, "_PHASE") || ends_with_sv(up, "_SWNODE") ||
+        ends_with_sv(up, "_SWNODE") ||
         starts_with_sv(up, "SW_") || starts_with_sv(up, "LX_") || starts_with_sv(up, "VSW_")) {
         return true;
     }
     for (const std::string& t : toks) {
         // Avoid matching MCU boot-select pins BOOT0 / BOOT1.
         if (t == "SW" || t == "LX" || t == "VSW" || t == "BST" || t == "VBST" || t == "SWNODE" ||
-            t == "BOOT" || t == "PHASE" || t == "HDRV" || t == "LDRV" || t == "UGATE" || t == "LGATE") {
+            t == "BOOT" || t == "HDRV" || t == "LDRV" || t == "UGATE" || t == "LGATE") {
             return true;
         }
+    }
+    return false;
+}
+
+bool is_phase_switching_node_name(std::string_view up, const std::vector<std::string>& toks) {
+    if (up == "PHASE" || up == "PHASE1" || up == "PHASE2" || ends_with_sv(up, "_PHASE")) {
+        return true;
+    }
+    for (const std::string& t : toks) {
+        if (t == "PHASE") return true;
     }
     return false;
 }
@@ -457,7 +700,7 @@ bool is_control_or_enable_name(std::string_view up, const std::vector<std::strin
         "EN",     "ENABLE", "PGOOD",  "PG",     "RESET",  "RST",    "NRST",   "CS",
         "CSN",    "SCL",    "SDA",    "IRQ",    "INT",    "INTN",   "SHDN",   "FAULT",
         "FLT",    "ALERT",  "FB",     "SENSE",  "ISENSE", "BOOT0",  "BOOT1",  "WAKE",
-        "COMP",   "ILIM",   "WP",     "HOLD",
+        "COMP",   "ILIM",   "WP",     "HOLD",   "LATCH",
     };
     for (const std::string& t : toks) {
         for (std::string_view k : kControlToks) {
@@ -480,10 +723,11 @@ bool is_power_regulator_ic(const InferPart& part) {
         "TLV62",   "TPS5",    "TPS6",    "TPS7",    "TLV7",    "LM25",    "LM26",    "LM78",
         "LM79",    "LM1117",  "LD1117",  "AMS1117", "NCP1117", "MP15",    "MP23",
         "MP24",    "AP6",     "AP2112",  "SY8",     "AOZ",     "XL4",     "MT36",
-        "MIC5",    "XC62",    "ME6211",  "RT9013",  "LP5907",  "LMR",     "LT3",
-        "LTC3",    "BUCK",    "BOOST",   "LDO",     "PMIC",    "DCDC",    "DC-DC",
-        "SMPS",    "VREG",    "REGULATOR","CONVERTER","DRV8",  "BQ24",    "BQ25",
-        "MCP738",  "TP4056",  "ST1S",    "MAX17",   "LMZ",     "TPS2",
+        "MIC5",    "XC62",    "ME62",    "RT9013",  "LP5907",  "LMR",     "LT13",
+        "LT3",     "LTC3",    "FAN53",   "BUCK",    "BOOST",   "LDO",     "PMIC",
+        "DCDC",    "DC-DC",   "SMPS",    "VREG",    "REGULATOR","CONVERTER","DRV8",
+        "TPL7407", "ULN2003", "ULN2803", "BQ24",    "BQ25",    "MCP738",  "TP4056",
+        "ST1S",    "MAX17",   "LMZ",     "TPS2",
     };
     for (std::string_view pat : kRegPatterns) {
         if (contains_sv(text, pat)) return true;
@@ -574,7 +818,7 @@ bool is_power_connector(const InferPart& part) {
     const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
     static constexpr std::string_view kPwrConn[] = {
         "BARREL",  "DC_JACK", "TERMINALBLOCK", "XT60", "XT30", "ANDERSON",
-        "BATT",    "BATTERY", "PWR_IN",  "POWER_IN", "DCIN",
+        "BATT",    "BATTERY", "PWR_IN",  "POWER_IN", "DCIN",   "MOTOR",
     };
     for (std::string_view pat : kPwrConn) {
         if (contains_sv(text, pat)) return true;
@@ -583,6 +827,7 @@ bool is_power_connector(const InferPart& part) {
 }
 
 bool is_analog_rf_part(const InferPart& part) {
+    if (is_power_regulator_ic(part)) return false;
     const std::string pre = refdes_prefix(part.refdes);
     if (pre == "AE" || pre == "ANT" || pre == "MIC" || pre == "LS" || pre == "SPK" || pre == "MK") {
         return true;
@@ -670,36 +915,156 @@ bool is_other_mechanical_part(const InferPart& part, std::size_t signal_net_coun
 // Topological switching-node check (inductor <-> FET/diode/regulator bridge)
 // ---------------------------------------------------------------------------
 
+bool is_ground_net_quick(const InferBoard& board, std::string_view net_name) {
+    if (net_name.empty()) return false;
+    for (const InferNet& n : board.nets) {
+        if (n.name == net_name && n.is_ground_rail) return true;
+    }
+    const std::string up = to_upper_ascii(strip_net_leaf(net_name));
+    return !has_control_signal_suffix(up) && is_ground_token(up);
+}
+
+bool is_power_rail_net_quick(const InferBoard& board, std::string_view net_name) {
+    if (net_name.empty()) return false;
+    for (const InferNet& n : board.nets) {
+        if (n.name == net_name && n.is_power_rail) return true;
+    }
+    const std::string up = to_upper_ascii(strip_net_leaf(net_name));
+    if (has_control_signal_suffix(up)) return false;
+    return is_voltage_rail_token(up) || is_named_power_token(up);
+}
+
+bool net_has_bulk_cap_to_ground(const InferBoard& board, std::string_view net_name) {
+    if (net_name.empty()) return false;
+    for (const InferPart& part : board.parts) {
+        if (part.is_dnp || !is_bulk_capacitor(part) || part.pins.size() != 2) continue;
+        if (part.pins[0].net_name == net_name && is_ground_net_quick(board, part.pins[1].net_name)) return true;
+        if (part.pins[1].net_name == net_name && is_ground_net_quick(board, part.pins[0].net_name)) return true;
+    }
+    return false;
+}
+
 bool is_topological_switching_node(const InferBoard& board, std::string_view net_name,
                                    const std::vector<std::size_t>& part_indices) {
-    if (part_indices.size() < 2 || part_indices.size() > 6) return false;
+    std::size_t fitted_count = 0;
     bool has_inductor = false;
     bool has_regulator = false;
     bool has_fet = false;
     bool has_diode = false;
     bool has_sw_pin_fn = false;
+    bool has_cap_to_gnd = false;
     int fet_count = 0;
+    std::vector<std::size_t> inductor_indices;
+    std::vector<std::size_t> ic_indices;
 
     for (std::size_t pi : part_indices) {
         if (pi >= board.parts.size()) continue;
         const InferPart& p = board.parts[pi];
-        if (is_power_inductor(p)) has_inductor = true;
+        // Exclude unfitted (DNP) components from supplying active switch-node evidence.
+        if (p.is_dnp) continue;
+        ++fitted_count;
+        if (is_power_inductor(p)) {
+            has_inductor = true;
+            inductor_indices.push_back(pi);
+        }
         if (is_power_regulator_ic(p)) has_regulator = true;
         if (is_power_fet(p)) {
             has_fet = true;
             ++fet_count;
         }
         if (is_power_diode(p)) has_diode = true;
+        const std::string pre = refdes_prefix(p.refdes);
+        if (pre == "U" || pre == "IC" || pre == "VR" || pre == "REG" || pre == "PS") {
+            ic_indices.push_back(pi);
+        }
+        if (pre == "C" && p.pins.size() == 2) {
+            if ((p.pins[0].net_name == net_name && is_ground_net_quick(board, p.pins[1].net_name)) ||
+                (p.pins[1].net_name == net_name && is_ground_net_quick(board, p.pins[0].net_name))) {
+                has_cap_to_gnd = true;
+            }
+        }
         for (const InferPinIncidence& pin : p.pins) {
             if (pin.net_name != net_name) continue;
-            const std::string fn = to_upper_ascii(pin.pin_function);
-            if (fn == "SW" || fn == "LX" || fn == "PH" || fn == "PHASE" || fn == "VSW") {
+            if (is_switch_pin_function(pin.pin_function)) {
                 has_sw_pin_fn = true;
             }
         }
     }
-    if (!has_inductor) return false;
-    return has_regulator || has_sw_pin_fn || (has_fet && (has_diode || fet_count >= 2));
+    if (fitted_count < 2 || fitted_count > 6 || !has_inductor) return false;
+    if (has_regulator || has_sw_pin_fn || (has_fet && (has_diode || fet_count >= 2))) return true;
+
+    // General unnamed buck/boost regulator topology:
+    // A fitted 2-pin power inductor bridges an IC with unnamed switch pads (and no shunt
+    // decoupling capacitor to ground on the switch node) to an output power rail or bulk cap.
+    if (has_cap_to_gnd || ic_indices.empty()) return false;
+    std::vector<std::string> inductor_other_nets;
+    for (std::size_t li : inductor_indices) {
+        const InferPart& ind = board.parts[li];
+        if (ind.pins.size() != 2) continue;
+        const std::string& other =
+            (ind.pins[0].net_name == net_name) ? ind.pins[1].net_name : ind.pins[0].net_name;
+        if (other.empty() || other == net_name) continue;
+        if (is_power_rail_net_quick(board, other) || net_has_bulk_cap_to_ground(board, other)) {
+            inductor_other_nets.push_back(other);
+        }
+    }
+    if (inductor_other_nets.empty()) return false;
+
+    for (std::size_t ui : ic_indices) {
+        const InferPart& ic = board.parts[ui];
+        int sw_pad_count = 0;
+        bool has_non_sw_named_pin = false;
+        bool ic_has_power = false;
+        bool ic_has_gnd = false;
+        bool ic_touches_other = false;
+        for (const InferPinIncidence& pin : ic.pins) {
+            if (pin.net_name == net_name) {
+                ++sw_pad_count;
+                if (!pin.pin_function.empty() && !is_switch_pin_function(pin.pin_function)) {
+                    has_non_sw_named_pin = true;
+                }
+            } else {
+                if (is_power_rail_net_quick(board, pin.net_name) ||
+                    net_has_bulk_cap_to_ground(board, pin.net_name)) {
+                    ic_has_power = true;
+                }
+                if (is_ground_net_quick(board, pin.net_name)) ic_has_gnd = true;
+                for (const std::string& other : inductor_other_nets) {
+                    if (pin.net_name == other) ic_touches_other = true;
+                }
+            }
+        }
+        if (has_non_sw_named_pin || !ic_has_power || !ic_has_gnd) continue;
+        if (sw_pad_count >= 2 || (ic_touches_other && ic.pad_count <= 32)) return true;
+    }
+    return false;
+}
+
+// Distinguish IC-to-IC logic phase control inputs (for example shift register to driver)
+// from high-current switched phase outputs and converter phase returns.
+bool is_logic_phase_control_net(const InferBoard& board, std::string_view net_name,
+                                const std::vector<std::size_t>& part_indices) {
+    if (part_indices.empty()) return false;
+    bool has_ic = false;
+    for (std::size_t pi : part_indices) {
+        if (pi >= board.parts.size()) continue;
+        const InferPart& p = board.parts[pi];
+        if (p.is_dnp) continue;
+        if (is_power_inductor(p) || is_power_fet(p) || is_power_diode(p)) return false;
+        const std::string pre = refdes_prefix(p.refdes);
+        if (pre == "J" || pre == "P" || pre == "CON" || pre == "TB" || pre == "X" || pre == "C") {
+            return false;
+        }
+        if (pre == "U" || pre == "IC" || pre == "VR" || pre == "REG" || pre == "PS") {
+            has_ic = true;
+        }
+        for (const InferPinIncidence& pin : p.pins) {
+            if (pin.net_name == net_name && is_switch_pin_function(pin.pin_function)) {
+                return false;
+            }
+        }
+    }
+    return has_ic;
 }
 
 // Gather unique valid part indices for net `net_idx` (using `part_indices` or falling back to `part.pins`).
@@ -1238,56 +1603,118 @@ InferBoard build_infer_board_from_kicad_pcb(const KiCadPcb& pcb,
 // Single-net role classification
 // ---------------------------------------------------------------------------
 
-// A bootstrap capacitor connects the switch node to the driver's floating supply.
+// A bootstrap capacitor connects the switch node (or Kelvin PHASE return) to the driver's
+// floating supply, directly or through a fitted series resistor (<= 100 ohm).
 // A BOOT pin alone can also select the start mode of a processor.
 static std::vector<BootstrapRelation> infer_bootstrap_relations(
     const InferBoard& board, const std::vector<InferNetClassification>& nets) {
     std::set<std::string> switches;
+    std::set<std::string> global_rails;
+    std::set<std::string> ground_rails;
     for (const auto& net : nets) {
         if (net.role == RegionNetRole::SwitchingNode) switches.insert(net.net_name);
+        if (region_net_role_is_global_rail(net.role)) global_rails.insert(net.net_name);
+        if (net.role == RegionNetRole::GroundRail) ground_rails.insert(net.net_name);
     }
     if (switches.empty()) return {};
-    const auto boot = [](const std::string& s) {
-        return s == "BOOT" || s == "BST" || s == "VBST" || s == "VBOOT";
-    };
-    // A switch or BOOT net can also reach a processor. Exclude only the
-    // individual GPIO pin, so a parallel driver can still use the same nets.
-    const auto gpio = [](const std::string& fn) {
-        return starts_with_sv(fn, "GPIO") && fn.find_first_not_of("0123456789", 4) == std::string::npos;
-    };
+
+    // Collect fitted driver (supply_net, switch_or_phase_net) pairs.
+    // Exclude individual GPIO pins so a parallel driver can still use the same nets.
     std::map<std::pair<std::string, std::string>, std::set<std::string>> drivers;
+    std::set<std::string> driver_supply_nets;
     for (const auto& part : board.parts) {
         const auto prefix = refdes_prefix(part.refdes);
-        if (part.is_dnp || (prefix != "U" && prefix != "IC" && prefix != "VR" && prefix != "REG")) continue;
+        if (part.is_dnp ||
+            (prefix != "U" && prefix != "IC" && prefix != "VR" && prefix != "REG" && prefix != "PS")) {
+            continue;
+        }
+        bool has_active_switch_pin = false;
+        for (const auto& pin : part.pins) {
+            if (pin.net_name.empty() || !switches.count(pin.net_name)) continue;
+            if (!is_gpio_pin_function(pin.pin_function)) {
+                has_active_switch_pin = true;
+                break;
+            }
+        }
+        if (!has_active_switch_pin) continue;
+
         for (const auto& supply : part.pins) {
-            if (supply.net_name.empty()) continue;
-            const auto fn = to_upper_ascii(supply.pin_function);
-            const auto leaf = to_upper_ascii(strip_net_leaf(supply.net_name));
-            if (gpio(fn) || (!boot(fn) && !boot(leaf))) continue;
+            if (supply.net_name.empty() || ground_rails.count(supply.net_name)) continue;
+            if (is_gpio_pin_function(supply.pin_function)) continue;
+            const bool supply_is_boot = is_bootstrap_token(supply.pin_function) ||
+                                        is_bootstrap_token(strip_net_leaf(supply.net_name));
+            if (!supply_is_boot) continue;
             for (const auto& sw : part.pins) {
-                if (sw.net_name.empty() || sw.net_name == supply.net_name || !switches.count(sw.net_name)) continue;
-                const auto sw_fn = to_upper_ascii(sw.pin_function);
-                if (gpio(sw_fn) || boot(sw_fn) || boot(to_upper_ascii(strip_net_leaf(sw.net_name)))) continue;
+                if (sw.net_name.empty() || sw.net_name == supply.net_name || global_rails.count(sw.net_name)) {
+                    continue;
+                }
+                if (is_gpio_pin_function(sw.pin_function)) continue;
+                if (is_bootstrap_token(sw.pin_function) || is_bootstrap_token(strip_net_leaf(sw.net_name))) {
+                    continue;
+                }
+                const bool sw_ok =
+                    switches.count(sw.net_name) > 0 || is_phase_return_pin_function(sw.pin_function);
+                if (!sw_ok) continue;
                 drivers[{supply.net_name, sw.net_name}].insert(part.refdes);
+                driver_supply_nets.insert(supply.net_name);
             }
         }
     }
+    if (drivers.empty()) return {};
+
+    // Collect fitted 2-hop series bootstrap resistors (<= 100 ohm) from driver supply nets.
+    std::map<std::string, std::set<std::string>> series_supply;
+    for (const auto& res : board.parts) {
+        if (res.is_dnp || refdes_prefix(res.refdes) != "R" || res.pins.size() != 2) continue;
+        const std::string& n0 = res.pins[0].net_name;
+        const std::string& n1 = res.pins[1].net_name;
+        if (n0.empty() || n1.empty() || n0 == n1) continue;
+        if (ground_rails.count(n0) || ground_rails.count(n1)) continue;
+        const std::optional<double> ohm = parse_resistance_ohm(res.value);
+        if (!ohm.has_value() || *ohm > 100.0 + 1e-9) continue;
+        if (driver_supply_nets.count(n0) && !switches.count(n1) && !global_rails.count(n1)) {
+            series_supply[n1].insert(n0);
+        }
+        if (driver_supply_nets.count(n1) && !switches.count(n0) && !global_rails.count(n0)) {
+            series_supply[n0].insert(n1);
+        }
+    }
+
     std::vector<BootstrapRelation> result;
     for (const auto& cap : board.parts) {
         if (cap.is_dnp || refdes_prefix(cap.refdes) != "C" || cap.pins.size() != 2) continue;
         for (std::size_t i = 0; i < 2; ++i) {
-            const auto& supply = cap.pins[i].net_name;
+            const auto& cap_side = cap.pins[i].net_name;
             const auto& sw = cap.pins[1 - i].net_name;
-            auto it = drivers.find({supply, sw});
-            if (it == drivers.end()) continue;
-            for (const auto& driver : it->second)
-                result.push_back({cap.refdes, driver, supply, sw});
+            if (cap_side.empty() || sw.empty() || cap_side == sw) continue;
+            auto it = drivers.find({cap_side, sw});
+            if (it != drivers.end()) {
+                for (const auto& driver : it->second) {
+                    result.push_back({cap.refdes, driver, cap_side, sw});
+                }
+            }
+            auto sit = series_supply.find(cap_side);
+            if (sit != series_supply.end()) {
+                for (const auto& driver_supply : sit->second) {
+                    if (driver_supply == sw) continue;
+                    auto dit = drivers.find({driver_supply, sw});
+                    if (dit == drivers.end()) continue;
+                    for (const auto& driver : dit->second) {
+                        result.push_back({cap.refdes, driver, driver_supply, sw});
+                    }
+                }
+            }
         }
     }
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
         return std::tie(a.cap_ref, a.driver_ref, a.supply_net, a.switch_net) <
                std::tie(b.cap_ref, b.driver_ref, b.supply_net, b.switch_net);
     });
+    result.erase(std::unique(result.begin(), result.end(), [](const auto& a, const auto& b) {
+                     return std::tie(a.cap_ref, a.driver_ref, a.supply_net, a.switch_net) ==
+                            std::tie(b.cap_ref, b.driver_ref, b.supply_net, b.switch_net);
+                 }),
+                 result.end());
     return result;
 }
 
@@ -1575,7 +2002,19 @@ InferNetClassification classify_infer_net(const InferBoard& board, std::size_t n
     const std::vector<std::string> toks = split_tokens(up);
 
     // 2. Switching node by explicit naming (checked before control/power so BUCK_SW / 5V_SW stay SwitchingNode).
-    if (is_switching_node_name(up, toks)) {
+    if (is_non_phase_switching_node_name(up, toks)) {
+        out.role = RegionNetRole::SwitchingNode;
+        out.is_global_rail = false;
+        out.evidence = "switching-node net name";
+        return out;
+    }
+    if (is_phase_switching_node_name(up, toks)) {
+        if (is_logic_phase_control_net(board, net.name, parts)) {
+            out.role = RegionNetRole::ControlOrEnable;
+            out.is_global_rail = false;
+            out.evidence = "phase control signal between ICs";
+            return out;
+        }
         out.role = RegionNetRole::SwitchingNode;
         out.is_global_rail = false;
         out.evidence = "switching-node net name";
@@ -1811,8 +2250,47 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     std::vector<uint8_t> assigned(n_parts, uint8_t{0});
     std::set<std::string> used_region_names;
 
+    // --- Optional Item 115 partition competition across intent/sheet/nearest_anchor/louvain ---
+    if (options.compete_partition_sources) {
+        const PartitionCompetitionReport comp = compete_region_partitions(board, options);
+        report.winning_partition_source = partition_source_label(comp.winning_source);
+        for (const auto& cand : comp.candidates) {
+            PartitionVariantSummary ps;
+            ps.source = partition_source_label(cand.source);
+            ps.available = cand.available;
+            ps.region_count = cand.region_count;
+            ps.domain_purity = cand.domain_purity;
+            ps.net_cohesion = cand.net_cohesion;
+            ps.modularity = cand.modularity;
+            ps.composite_purity_score = cand.composite_purity_score;
+            ps.reason = cand.reason;
+            report.partition_competition.push_back(std::move(ps));
+        }
+        std::map<std::string, std::size_t> ref_to_canon;
+        for (std::size_t cp = 0; cp < n_parts; ++cp) {
+            ref_to_canon[board.parts[canon_to_orig_part[cp]].refdes] = cp;
+        }
+        for (const auto& reg : comp.winning_regions) {
+            DraftRegion dr;
+            dr.name = reg.name;
+            dr.source = reg.source;
+            dr.explicit_domain_label = reg.domain_label;
+            for (const auto& r : reg.member_refs) {
+                const auto it = ref_to_canon.find(r);
+                if (it != ref_to_canon.end() && !assigned[it->second]) {
+                    assigned[it->second] = uint8_t{1};
+                    dr.canon_members.push_back(it->second);
+                }
+            }
+            if (!dr.canon_members.empty()) {
+                used_region_names.insert(dr.name);
+                drafts.push_back(std::move(dr));
+            }
+        }
+    }
+
     // --- Tier 1: Explicit floorplan hints (highest priority, never overridden) ---
-    if (!board.floorplan.blocks.empty()) {
+    if (!options.compete_partition_sources && !board.floorplan.blocks.empty()) {
         std::vector<std::size_t> hint_order(board.floorplan.blocks.size());
         std::iota(hint_order.begin(), hint_order.end(), std::size_t{0});
         std::sort(hint_order.begin(), hint_order.end(), [&](std::size_t a, std::size_t b) {
@@ -2372,7 +2850,8 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                 reason_set.insert("crystal/oscillator (" + part.refdes + ")");
             }
 
-            if (part.min_pad_pitch_um > 0.0 && part.min_pad_pitch_um <= 650.0 && part.pad_count >= 16) {
+            if (!is_power_regulator_ic(part) && part.min_pad_pitch_um > 0.0 &&
+                part.min_pad_pitch_um <= 650.0 && part.pad_count >= 16) {
                 ++ev.fine_pitch_part_count;
                 ev.digital_score += 1.25;
                 reason_set.insert("fine-pitch IC (" + part.refdes + ")");
@@ -3063,7 +3542,28 @@ std::string RegionInferReport::to_json() const {
     }
     oss << (placement_rules.adjacency.empty() ? "]\n" : "\n    ]\n");
 
-    oss << "  }\n";
+    oss << "  }";
+    if (!partition_competition.empty()) {
+        oss << ",\n  \"winning_partition_source\": " << json_escape(winning_partition_source) << ",\n";
+        oss << "  \"partition_competition\": [";
+        for (std::size_t i = 0; i < partition_competition.size(); ++i) {
+            const auto& c = partition_competition[i];
+            oss << (i == 0 ? "\n" : ",\n");
+            oss << "    {"
+                << "\"source\": " << json_escape(c.source) << ", "
+                << "\"available\": " << (c.available ? "true" : "false") << ", "
+                << "\"region_count\": " << c.region_count << ", "
+                << "\"domain_purity\": " << json_double(c.domain_purity) << ", "
+                << "\"net_cohesion\": " << json_double(c.net_cohesion) << ", "
+                << "\"modularity\": " << json_double(c.modularity) << ", "
+                << "\"composite_purity_score\": " << json_double(c.composite_purity_score) << ", "
+                << "\"reason\": " << json_escape(c.reason)
+                << "}";
+        }
+        oss << "\n  ]\n";
+    } else {
+        oss << "\n";
+    }
     oss << "}\n";
     return oss.str();
 }
