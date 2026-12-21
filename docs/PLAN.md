@@ -45,6 +45,11 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**21 December 2026, against `main` = `3d9e25e4` ([#340](https://github.com/lfarrand/hyperroute/pull/340)), item 202.**
+Wave 14 ([item 202](#202-apple-metal-nvidia-cuda-and-intel-gpu-backends-for-surviving-scoped-gpu-kernels))
+covers Apple Metal, NVIDIA CUDA and Intel GPU ports after the checks in items 83 and 84.
+Of **202 items, 129 are done, 9 are in progress, 63 are open and 1 is blocked**.
+
 **21 December 2026, against `main` = `0ace14e0` ([#394](https://github.com/lfarrand/hyperroute/pull/394)), item 180.**
 [Item 180](#180-bound-memory-for-the-corridor-overlap-profile)
 ([PR #340](https://github.com/lfarrand/hyperroute/pull/340)) is `done 2026-12-20`. Of **201 items,
@@ -1507,6 +1512,7 @@ item's work can be done on a cloud machine.
 | 199 | Check the parts list for each assembly variant | CI, VM | kicad_pcb, placement_io, board_audit, audit_report, CLI, tests | 42, 65, 163, 170 | open |
 | 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | open |
 | 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | open |
+| 202 | Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels | PC, CI | CMakeLists.txt, experiments/native_gpu, gpu_mis, gpu_bga_escape, tests | 83, 84 | open |
 
 
 ### Order of work
@@ -1572,6 +1578,7 @@ than a wave has items, take them in the order the wave lists them.
     Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
 13. **Wave 13 (Phase AA, assembly checks).**
     Start **199** first. Items **200** and **201** each depend on 199.
+14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
 
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
@@ -1604,6 +1611,7 @@ flowchart LR
   subgraph gpu [Lane: scoped GPU]
     i83["83 Evaluate GPU scoring after MC9 timing (in progress)"]
     i84["84 Route full BGA boards and compare CPU with GPU (in progress)"]
+    i202["202 Port eligible kernels to Apple Metal, NVIDIA CUDA and Intel Level Zero"]
   end
   subgraph hardening [Lane: pre-ship hardening]
     i92["92 IPC plugin live-editor orchestration, native zone commit and async export"]
@@ -1717,7 +1725,12 @@ flowchart LR
   i177 --> i179
   i199 --> i200
   i199 --> i201
+  i83 --> i202
+  i84 --> i202
 ```
+
+**21 December 2026, item 202.** The graph shows 73 unfinished items and 24 dependencies.
+Item 202 needs the results from items 83 and 84.
 
 **21 December 2026, item 180.** The graph shows 72 unfinished items and 22 dependencies after closing item 180 and removing `i180` (which had no remaining open dependency or dependent item).
 
@@ -1901,7 +1914,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | multicore compute | `src/router_endgame.cpp`, `src/global_router.cpp`, `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_repair.cpp`, `src/router_internal.hpp`, `src/cli.cpp`, `bench/sweeps/` | **81**, **82** (Phase O items 73–78 done 2026-12-14 to 2026-12-15; items 79–80 closed 2026-12-16) | RND fragment joins, synthetic losses and M2 timing. Measure stalls with IBS before deciding on AMAC. |
-| scoped GPU | `CMakeLists.txt`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `bench/sweeps/` | **83**, **84** | Check the need for GPU scoring after MC9. Test full BGA routes beyond the synthetic screen. |
+| scoped GPU | `CMakeLists.txt`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `experiments/native_gpu/`, `bench/sweeps/` | **83**, **84**, **202** | Check the need for GPU scoring after MC9. Test full BGA routes beyond the synthetic screen. Port only the kernels that qualify. |
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/escape_lanes.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **92**, **94**, **95**, **96** | Live editor checks, power planes, escape losses, route recovery, memory use and solver scaling |
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **103**, **106**, **109**, **110**, **111**, **112**, **113** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **118**, **119**, **120**, **121**, **122**, **123** | Power-pour intrusion, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
@@ -1951,6 +1964,7 @@ The longest chains, which set how soon each gap can close:
 - Speed on the PC with the same output: 35, then 33, 32, 34 and step 1 of 27 side by side.
 - Multicore compute utilization (Phase O, MC1–MC6): 64, 73, 74, 75, 76, 77 and 78 (all done 2026-12-15).
 - Next-wave compute and scoped GPU (Phase P, MC7–MC10, GPU1–GPU2): 77 -> 79; 75 -> 80 -> 82; 31 -> 81; 31 -> 83; 55 -> 84.
+- Scoped GPU ports (item 202). Items 83 and 84 supply the two StudyPC decisions.
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
@@ -11056,6 +11070,60 @@ Include an opposite-side part, a DNP blocker, a fixed obstacle, an exact gap, a 
 **Done when.** Replay each proposed order against the tool geometry. No proposed order hits an obstacle.
 The check identifies each impossible or incomplete case and gives identical results after input permutation.
 Results apply only to the specified tool and direction.
+
+### 202. Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels
+
+**Status:** open
+
+**Why.** Items 83 and 84 use HIP on the AMD Radeon RX 9070 XT (`gfx1201`, ROCm) on StudyPC.
+Item 83 evaluates conflict graphs for the proposed `--gpu-mis` option.
+Item 84 evaluates BGA escape and layer assignment for the proposed `--gpu-escape-macros` option.
+If a kernel passes, users of Apple Silicon Macs and NVIDIA or Intel GPUs need a native backend.
+The [item 19 experiment](../experiments/native_gpu/README.md) shows how to load modules at run time.
+It also shows the Metal pipeline and the common HIP and CUDA source.
+
+**Do.**
+
+- Wait for both StudyPC results. Port only kernels with a **GO** and the necessary end-to-end speedup.
+  Require `>= 1.25x` on tiled `video` for item 83 and `>= 1.5x` on multi-BGA boards for item 84.
+  Keep all six fine-grid GPU families from [item 19](GPU_SPIKE.md) closed.
+
+- Add optional CMake targets. Keep them off by default. The default CPU build needs no GPU SDK.
+  Keep the default CPU build and its routes byte-identical.
+  - For Apple Metal, use Objective-C++, Metal Shading Language and unified memory buffers on Apple Silicon.
+  - For NVIDIA CUDA, use `nvcc`. Share the integer kernel source with HIP where possible.
+  - For Intel Arc and other discrete or integrated Intel GPUs, use oneAPI Level Zero with SPIR-V compute kernels.
+
+- Reuse the device probe from item 19. Select by capability. Give preference to a discrete GPU that meets the requirements.
+  Accept `metal`, `cuda`, `hip`, `level-zero` or `cpu` in `HR_GPU_ENGINE`.
+  Report a failure if the specified engine is unavailable.
+  In automatic mode, use the CPU if the runtime, driver or a suitable device is missing.
+  In this mode, also use the CPU if submission or a completion check fails.
+
+- Use saturated `int64_t` fixed-point scores. Limit each dispatch to `<= 2 s` to prevent watchdog or TDR resets.
+  Use GPU scores and candidate sets only as advice. The CPU makes the final selection. It resolves ties in canonical order.
+  Use `verify_routes()` on the CPU for exact continuous clearance checks before acceptance.
+
+**Tests.** Compare Metal, CUDA, Level Zero and HIP with the CPU reference on actual hardware.
+Require identical fixed-point scores and advisory sets for each kernel.
+Permute the scores and supply adversarial scores. Require byte-identical `.ses` files at `1t == 4t == 16t`.
+Check `verify_routes().empty()` and `copper_connected()`. Require zero new KiCad 10.0.9 DRC violations.
+
+Check adapter selection with two GPUs in both device orders. Check each override.
+Check automatic CPU fallback with a missing runtime, driver or device and after a failed submission or completion check.
+
+**Kill.** If both items give **NO-GO** on StudyPC, close item 202 immediately without ports.
+Do the same if no kernel meets the port thresholds.
+
+Evaluate Metal, CUDA and Level Zero separately on each target host.
+Use the same workload that passed on StudyPC. Compare each port with the multithreaded CPU on the same host.
+Measure total routing and verification time. Include transfers and synchronization.
+Keep a port only if it reduces this time with deterministic output and zero new DRC violations.
+
+**Done when.** Each eligible kernel has a result for Apple Metal, NVIDIA CUDA and Intel Level Zero.
+The record includes the decisions for items 83 and 84.
+Each retained port builds and passes hardware parity, `1t == Nt` determinism and the end-to-end speed check.
+KiCad 10.0.9 reports zero new DRC violations. If no port qualifies, record the reason and close the item.
 
 ## 5. Findings for later stages, and left out on purpose
 
