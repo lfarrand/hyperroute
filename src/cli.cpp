@@ -2332,6 +2332,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.allow_partial_vias = true;
             continue;
         }
+        // Split the two option groups to stay below the MSVC block limit (C1061).
+        bool handled = true;
         if (a == "--stall-iterations") {
             if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.stall_iterations = static_cast<int>(v);
@@ -2731,7 +2733,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             place_seed = static_cast<std::uint64_t>(v);
             place_seed_set = true;
-        } else if (a == "--global-route") {
+        } else {
+            handled = false;
+        }
+        if (handled) continue;
+
+        if (a == "--global-route") {
             opt.global_route = true;
         } else if (a == "--no-global-route") {
             opt.global_route = false;
