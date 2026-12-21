@@ -81,9 +81,9 @@ def extract_native_zones(pcb_text):
             ni = _sexpr_child(node, "net")
             if ni and len(ni) >= 2:
                 try:
-                    net_name = net_by_id.get(int(ni[1]), "")
+                    net_name = net_by_id.get(int(ni[1]), "") if net_by_id else str(ni[1])
                 except (ValueError, TypeError):
-                    net_name = ""
+                    net_name = str(ni[1])
         layers = []
         ln = _sexpr_child(node, "layer")
         if ln and len(ln) >= 2:
@@ -144,6 +144,9 @@ def _zone_signature(z):
         outline,
         int(z.get("priority") or 0),
         str(z.get("pad_connection") or "thermal"),
+        z.get("clearance"),
+        z.get("min_thickness"),
+        z.get("name"),
     )
 
 
@@ -187,7 +190,7 @@ def extract_native_segments(pcb_text, *, nets=None):
         if not (st and en and wd and ly and nt and len(st) >= 3 and len(en) >= 3):
             continue
         try:
-            net_name = net_by_id.get(int(nt[1]), "")
+            net_name = net_by_id.get(int(nt[1]), "") if net_by_id else str(nt[1])
         except (ValueError, TypeError):
             net_name = str(nt[1])
         if allowed is not None and net_name not in allowed:
@@ -478,7 +481,12 @@ class LiveBoard:
         if hasattr(z, "name") and item.get("name"):
             z.name = str(item["name"])
         pad_conn = item.get("pad_connection")
-        if pad_conn and hasattr(z, "pad_connection"):
+        if pad_conn and getattr(z, "connection", None) is not None:
+            from kipy.board_types import ZoneConnectionStyle
+            styles = {"solid": ZoneConnectionStyle.ZCS_FULL, "thermal": ZoneConnectionStyle.ZCS_THERMAL,
+                      "none": ZoneConnectionStyle.ZCS_NONE}
+            z.connection.zone_connection = styles[pad_conn]
+        elif pad_conn and hasattr(z, "pad_connection"):
             z.pad_connection = pad_conn
         try:
             from kipy.geometry import PolyLine, PolyLineNode, PolygonWithHoles

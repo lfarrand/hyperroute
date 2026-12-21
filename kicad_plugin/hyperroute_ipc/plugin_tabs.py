@@ -395,6 +395,7 @@ class RouteTabSettings:
     portfolio: int = 1
     threads: int = 0
     max_iterations: int = 40
+    clearance_scale: float = 1.0  # Optional route-stage parameter in a version 1 plan.
     # Default 0 = unlimited wall-clock budget for deterministic replay across machines/threads.
     time_limit_s: int = 0
     live: bool = False
@@ -423,7 +424,8 @@ class RouteTabSettings:
         if self.floorplan.strip() and self.place_mode == "off":
             raise ValidationError("route.floorplan", "cannot combine floorplan with place_mode='off'")
         _check_int(self.portfolio, "route.portfolio", minimum=1, maximum=16)
-        _check_int(self.threads, "route.threads", minimum=0, maximum=1024)
+        _check_int(self.threads, "route.threads", minimum=0, maximum=256)
+        self.clearance_scale = _check_float(self.clearance_scale, "route.clearance_scale", minimum=1.0)
         _check_int(self.max_iterations, "route.max_iterations", minimum=1, maximum=10000)
         _check_int(self.time_limit_s, "route.time_limit_s", minimum=0)
         _check_bool(self.live, "route.live")
@@ -734,6 +736,7 @@ TAB_SPECIFICATIONS = (
             FieldSpec("portfolio", "Deterministic portfolio size (--portfolio)", "int"),
             FieldSpec("threads", "Worker threads (0 = auto, --threads)", "int"),
             FieldSpec("max_iterations", "Max negotiation iterations (--max-iterations)", "int"),
+            FieldSpec("clearance_scale", "Clearance factor for the route stage (--plan)", "float"),
             FieldSpec("time_limit_s", "Optional wall-clock limit (0 = unlimited)", "int", unit="s"),
             FieldSpec("live", "Enable live browser viewer (--live)", "bool"),
             FieldSpec("live_port", "Live viewer port (0 = auto, --live-port)", "int"),
@@ -1110,6 +1113,8 @@ def unsupported_cli_features(settings):
     settings.validate()
     unsupported = []
 
+    if settings.route.clearance_scale != 1.0 and not settings.log_plan.plan_path:
+        unsupported.append("route.clearance_scale (requires --plan)")
     if _has_noncanonical_active_stage_order(settings):
         unsupported.append("log_plan.stage_order")
 
@@ -1662,8 +1667,11 @@ def settings_to_routing_plan(settings, *, normalize_threads=False):
     for stage_id in settings.log_plan.stage_order:
         tab_key = _STAGE_TO_TAB[stage_id]
         opts = dict(data[tab_key])
-        if stage_id == "route" and normalize_threads:
-            opts["threads"] = 0
+        if stage_id == "route":
+            if opts["clearance_scale"] == 1.0:
+                del opts["clearance_scale"]
+            if normalize_threads:
+                opts["threads"] = 0
         stages.append({
             "id": stage_id,
             "enabled": effective_stage_enabled(settings, stage_id),

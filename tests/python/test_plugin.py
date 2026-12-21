@@ -881,6 +881,11 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                             ')\n'
                         )
                     return subprocess.CompletedProcess(cmd, 0, "", "")
+                if "preview" in cmd:
+                    with open(cmd[cmd.index("--out-json") + 1], "w", encoding="utf-8") as f:
+                        json.dump({"before_drc": {"violations": []}, "after_drc": {"violations": []},
+                                   "verification_errors": []}, f)
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
                 raise AssertionError("unexpected cmd %r" % (cmd,))
 
             # Discard path via LogUi leaves live board unchanged.

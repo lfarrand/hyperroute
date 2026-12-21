@@ -2490,7 +2490,7 @@ def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
 
 
 def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn, pad_place_fn,
-                      include_board=False):
+                      include_board=False, kicad_cli=None):
     """SWIG-free `kicad_roundtrip.connection_counts` via `kicad-cli pcb drc` + fallback."""
     with open(board_path, encoding="utf-8") as f:
         raw_text = f.read()
@@ -2506,7 +2506,7 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
         copy_rules_fn(board_path, working_board)
         working_text = raw_text
         drc_out = os.path.join(tmp, "all.drc.json")
-        cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error"]
+        cmd = [kicad_cli or "kicad-cli", "pcb", "drc", "--format", "json", "--severity-error"]
         if refill and has_pours:
             cmd.extend(["--refill-zones", "--save-board"])
         proc = run_hidden_fn(cmd + ["--output", drc_out, working_board],
@@ -2532,7 +2532,7 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
                     f.write(disc_text)
                 copy_rules_fn(working_board, disc_board)
                 drc_on = os.path.join(tmp, "onboard.drc.json")
-                cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
+                cmd = [kicad_cli or "kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
                        "--output", drc_on, disc_board]
                 proc = run_hidden_fn(cmd, check=False, capture_output=True, text=True)
                 if proc.returncode != 0 or not os.path.exists(drc_on):
@@ -2564,12 +2564,20 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
     return result
 
 
-def read_for_scoring(board_path, refill=False):
+def read_for_scoring(board_path, refill=False, *, kicad_cli=None, checked_drc=None):
     """Read the same board copy that KiCad checks, with any new zone fills."""
     import kicad_roundtrip as rt
+    # A preview already ran DRC and saved the fills on this exact copy. Only off-board
+    # pads or a truncated report require the full recount.
+    if checked_drc is not None and not refill:
+        count = len(checked_drc["unconnected_items"])
+        with open(board_path, encoding="utf-8") as f:
+            board = parse_board(f.read(), board_path=board_path)
+        if count < DRC_UNCONNECTED_CAP and not off_board_pads_from_board(board, rt.pad_place):
+            return dict(board=board, off=[], unconnected=count, unconnected_all=count, off_board_pads=[])
     return connection_counts(board_path, refill, run_hidden_fn=rt.run_hidden,
                              copy_rules_fn=rt.copy_project_rules, pad_place_fn=rt.pad_place,
-                             include_board=True)
+                             include_board=True, kicad_cli=kicad_cli)
 
 
 def pads(board_path):

@@ -10,13 +10,13 @@
                           is in the way (--explain-unrouted); choosing a row selects the pad
 
 Each one: asks KiCad to save a copy of the board as it stands in the editor (the user's file is
-not written), exports a DSN from the copy (hr_bridge.py, in an interpreter that has `pcbnew`:
+not written), exports a DSN from the copy (hr_bridge.py, with native I/O if needed:
 KiCad 10's API cannot export), runs hyperroute with a progress window, and applies the
 difference between the session and the DSN to the open board as one commit, which is one undo
 step. Cancel stops the router and keeps what it had routed.
 
 Environment: HYPERROUTE (the router binary), HYPERROUTE_ARGS (extra router options),
-HYPERROUTE_KICAD_PYTHON (the interpreter that has pcbnew), HYPERROUTE_UI=none (no windows),
+HYPERROUTE_KICAD_PYTHON (the bridge interpreter), HYPERROUTE_UI=none (no windows),
 HYPERROUTE_PREVIEW=1|0 (open route preview before applying; default on for interactive UIs),
 HYPERROUTE_KEEP=1 (keep the working folder), HYPERROUTE_WORKDIR (use this folder and keep it).
 """
@@ -61,7 +61,7 @@ class Problem(Exception):
     """Something the user is told in a message box; the board is left as it was."""
 
 
-# --- the interpreter that has pcbnew -----------------------------------------------------
+# --- the bridge interpreter -----------------------------------------------------
 
 def python_candidates(env, kicad_cli=None, platform=None, executable=None, base_executable=None):
     """Interpreters that may be able to import KiCad's `pcbnew`, most likely first, without
@@ -140,7 +140,7 @@ def _run_cancellable_export(cmd, cancel_event, active_proc, timeout=600, popen=N
 
 
 def export_dsn(board_copy, dsn, candidates, runner=None, bridge=None, cancel_event=None, popen=None, active_proc=None):
-    """Export the DSN with the first interpreter that has pcbnew. Returns (pour nets, the
+    """Export the DSN with the first available bridge interpreter. Returns (pour nets, the
     interpreter used). Raises Problem naming every interpreter tried when none has it, or
     with the exporter's own message when the export fails."""
     use_cancellable_popen = (
@@ -175,8 +175,8 @@ def export_dsn(board_copy, dsn, candidates, runner=None, bridge=None, cancel_eve
         if done.returncode != hr_bridge.NO_PCBNEW:
             raise Problem("Exporting the board failed (%s):\n%s" % (python, (done.stderr or "")[-1500:]))
         tried.append("%s: no pcbnew module" % python)
-    raise Problem("No Python interpreter that can import KiCad's pcbnew module was found, and KiCad 10 "
-                  "cannot export the board any other way.\nSet HYPERROUTE_KICAD_PYTHON to KiCad's own "
+    raise Problem("No Python interpreter could run the export bridge."
+                  "\nSet HYPERROUTE_KICAD_PYTHON to KiCad's own "
                   "Python. Tried:\n  " + "\n  ".join(tried or ["nothing"]))
 
 
@@ -759,13 +759,15 @@ def inspect_and_tune_selected_pair(live, ui, env, workdir, *, pair_name=None, ru
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
     os.makedirs(workdir, exist_ok=True)
+    # On refusal the tuner leaves its output untouched. Never reuse an earlier proposal.
+    workdir = tempfile.mkdtemp(prefix="pair-", dir=workdir)
     copy_path = os.path.join(workdir, name + ".kicad_pcb")
     before = live.fingerprint()
     live.save_copy(copy_path)
-    bring_rules(original, copy_path)
     initial_state = route_preview.capture_board_state(
         live, original_path=original, copy_path=copy_path, board_fingerprint=before
     )
+    bring_rules(original, copy_path)
 
     run_fn = rt.run_hidden if runner is None else runner
     inspect_json = os.path.join(workdir, "pair_inspect.json")
@@ -798,12 +800,26 @@ def inspect_and_tune_selected_pair(live, ui, env, workdir, *, pair_name=None, ru
 
     with open(copy_path, encoding="utf-8") as f:
         before_text = f.read()
-    if os.path.isfile(tuned_pcb):
+    if tune_done.returncode == 0 and tune_report.get("ok", True) and os.path.isfile(tuned_pcb):
         with open(tuned_pcb, encoding="utf-8") as f:
             after_text = f.read()
         changes = hr_kicad.diff_native_segments(before_text, after_text)
     else:
         changes = {"add": [], "remove": [], "skipped": []}
+
+    new_drc = []
+    if changes["add"] or changes["remove"]:
+        # Check the exact segment delta that IPC can commit, including the project rules.
+        try:
+            artifacts = route_preview.prepare_preview_via_bridge(
+                copy_path, changes, os.path.join(workdir, "preview"), sys.executable,
+                kicad_cli=live.kicad_binary("kicad-cli"), runner=runner,
+            )
+        except (OSError, ValueError, RuntimeError) as e:
+            raise Problem("KiCad could not check the pair proposal: %s" % e) from e
+        if artifacts["verification_errors"]:
+            raise Problem("Pair verification failed: " + "; ".join(artifacts["verification_errors"]))
+        new_drc = route_preview.classify_drc_findings(artifacts["before_drc"], artifacts["after_drc"])["new"]
 
     ctrl = route_preview.DiffPairTunePreviewController(
         chosen_pair,
@@ -814,6 +830,7 @@ def inspect_and_tune_selected_pair(live, ui, env, workdir, *, pair_name=None, ru
         initial_state=initial_state,
         original_path=original,
         workdir=workdir,
+        new_drc_findings=new_drc,
     )
     if callable(getattr(ui, "pair_tuner_preview", None)):
         ui.pair_tuner_preview(ctrl)

@@ -453,18 +453,22 @@ class Bridge(unittest.TestCase):
             self.assertEqual(hr_bridge.main([]), 64)
             self.assertEqual(hr_bridge.main(["import", "a", "b"]), 64)
 
-    def test_no_pcbnew_is_its_own_exit_status(self):
-        def importer(name):
-            raise ImportError("No module named 'pcbnew'")
-        err = io.StringIO()
-        with redirect_stderr(err):
-            self.assertEqual(hr_bridge.main(["export", "a", "b"], importer), hr_bridge.NO_PCBNEW)
-        self.assertIn("no pcbnew in", err.getvalue())
+    def test_export_without_pcbnew(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(sys.modules, {"pcbnew": None}):
+            path = os.path.join(d, "board.kicad_pcb")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) '
+                        '(gr_rect (start 0 0) (end 20 20) (layer "Edge.Cuts")))')
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hr_bridge.main(["export", path, path + ".dsn"]), 0)
+            self.assertEqual(json.loads(out.getvalue()), {"pour_nets": []})
+            with open(path + ".dsn", encoding="utf-8") as f:
+                self.assertIn("(boundary", f.read())
 
     def test_export_prints_the_pour_nets(self):
         out = io.StringIO()
         with mock.patch.object(rt, "export_for_routing", return_value=["GND"]) as export, redirect_stdout(out):
-            self.assertEqual(hr_bridge.main(["export", "b.kicad_pcb", "b.dsn"], lambda name: None), 0)
+            self.assertEqual(hr_bridge.main(["export", "b.kicad_pcb", "b.dsn"]), 0)
         export.assert_called_once_with("b.kicad_pcb", "b.dsn", keep_pours=True)
         self.assertEqual(json.loads(out.getvalue()), {"pour_nets": ["GND"]})
 
@@ -472,7 +476,7 @@ class Bridge(unittest.TestCase):
         err = io.StringIO()
         with mock.patch.object(rt, "export_for_routing", side_effect=SystemExit("ExportSpecctraDSN failed")), \
                 redirect_stderr(err):
-            self.assertEqual(hr_bridge.main(["export", "b.kicad_pcb", "b.dsn"], lambda name: None), 1)
+            self.assertEqual(hr_bridge.main(["export", "b.kicad_pcb", "b.dsn"]), 1)
         self.assertIn("export failed: ExportSpecctraDSN failed", err.getvalue())
 
     def test_tools_path(self):
@@ -483,7 +487,7 @@ class Bridge(unittest.TestCase):
             self.assertEqual(hr_bridge.tools_path(d), os.path.abspath(d))
             err = io.StringIO()
             with mock.patch.object(hr_bridge, "tools_path", return_value=None), redirect_stderr(err):
-                self.assertEqual(hr_bridge.main(["export", "a", "b"], lambda name: None), 1)
+                self.assertEqual(hr_bridge.main(["export", "a", "b"]), 1)
             self.assertIn("kicad_roundtrip.py was not found", err.getvalue())
 
 

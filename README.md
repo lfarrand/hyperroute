@@ -106,6 +106,8 @@ The first launch installs Python dependencies. In the PCB editor, use
 | Re-route selected parts | Move J1, select it and replace the dangling connections. |
 | Explain unrouted | Choose a row to select the pad and inspect its blockers without adding copper. |
 
+The IPC plugin can export a DSN without `pcbnew`. Set `KR_NO_SWIG=1` to select
+the native reader. The preview uses `kicad-cli` to refill and check both copies.
 The interactive preview compares proposed copper and DRC findings. New DRC errors
 block **Apply**. Choose **Discard** to leave the board alone. Applied changes
 form one undo step. Save the board yourself. The Windows editor still needs a

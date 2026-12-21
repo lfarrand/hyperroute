@@ -8281,12 +8281,19 @@ coverage.
 
 **Status:** in progress
 
-**Progress (2026-12-20, PR #387, `item-92-ipc-plugin-orchestration`).** All four code deliverables and PR-review checks are implemented and verified headlessly and with mocked IPC and wx harnesses:
-- `hr_core.py` and interactive wx editors in `hr_ui.py` drive `--autoroute` and `--plan` directly; `hr_kicad.py` implements `LiveBoard.plan()` native copper zone commit and removal in one KiCad IPC commit/undo transaction and lifts the native-zone Apply guard in `plugin_tabs.py` when the IPC host supports zone creation (preserving rollback and refusal when unsupported).
-- `PluginTabSettings` (`plugin_tabs.py`) and `src/routing_plan.cpp` add lockstep `bus_corridors`, `guide_layers`, `guide_mode`, `place_mode`, `place_rounds`, and `floorplan` support while keeping backward compatibility for existing `schema_version = 1` plans.
-- `hr_core.export_dsn_async()` moves DSN export onto a cancellable background worker thread while pumping the progress dialog on the main wx thread.
-- `hr_kicad.py`, `route_preview.py`, `hr_core.py`, and `hr_ui.py` add `select_pad_by_uuid`, `pan_and_zoom` (with graceful fallback when absent from `kicad-python`), `focus_finding`, multi-candidate preview comparison (`MultiCandidatePreviewController`), interactive Item 58 differential-pair inspector + Item 60 skew tuner preview (`DiffPairTunePreviewController`) before Apply/Discard/single Undo, canvas pan/zoom controls, and high-DPI/dense-board pane-sizing layout checks (`compute_dialog_layout`).
-- **Remaining for completion:** manual interactive verification inside a visible live KiCad GUI editor window (item 7 dependency `i7 --> i92`, dense-board pane sizes, high-DPI rendering, live pan/zoom, and live single-step Undo).
+**Progress (2026-12-21, PR #387).** The IPC plugin runs `--autoroute` or `--plan` and exports the DSN on a worker thread.
+The bridge can use the native reader without `pcbnew`. KiCad CLI refills and checks the preview copies.
+The version 1 plugin plan supports bus corridors, user guides, placement and the optional route clearance factor.
+The pair preview reads the native inspector and tuner reports and checks the proposed segments before Apply.
+
+The headless test moved R6 on a copy of `fb_t2q_human`. The real router removed eight dangling track pieces and three vias.
+It routed 24 of 36 connections on the two selected nets. Twelve GND connections stayed open.
+KiCad 10.0.9 counted 45 open connections before routing and 23 after routing, with no new DRC errors.
+One Undo in the mock editor restored the original document and copper. The mock included the staged move in the same commit.
+This board has no zones. A separate test checks a native zone with KiCad IPC types.
+
+**Remaining.** Check the visible Windows editor with item 7. Check the dense board layout, high DPI, pan, zoom and pad selection.
+Check the pair preview, Discard, Apply and one Undo. Check the native zone and selected parts actions in the editor.
 
 **PR review (2026-12-17).** Include #162’s dense-board live check of pane sizes, high-DPI scaling, pan and zoom. Exercise item 58’s pair inspector and item 60’s tuner from the editor (#170, #173). Show the selected pair and tuning preview before Apply, then verify Discard and a single Undo.
 
