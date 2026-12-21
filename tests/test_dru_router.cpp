@@ -293,7 +293,9 @@ TEST_CASE("DRU router: per-layer routing cost multipliers steer signals off pena
     const kr::RouteResult res = kr::route_board(b, opt);
     REQUIRE(res.connections == 1);
     REQUIRE(res.connections_routed == 1);
-    CHECK(kr::verify_routes(b, res, opt).empty());
+    const auto viols = kr::verify_routes(b, res, opt);
+    for (const auto& v : viols) UNSCOPED_INFO(v.what);
+    CHECK(viols.empty());
     CHECK(krtest::copper_connected(b, res, n0));
 
     bool used_inner = false;
@@ -1832,4 +1834,201 @@ TEST_CASE("DRU router review regression #4: CLI auto-compiles DruRuleEngine for 
         const kr::Shape cap = kr::Shape::capsule(seg.start_um, seg.end_um, seg.width_um * 0.5);
         CHECK(kr::dist_shape_shape(cap, ko) > 1e-3);
     }
+}
+
+TEST_CASE("Narrow-gap recovery closes a 32.8 um between-grid-columns pad corridor", "[pour_cost][narrow_gap]") {
+    kr::Board b = make_rect_board(4, 12.0, 12.0, 200.0, 200.0);
+    // Use an 889 um via matching video's GND via geometry.
+    kr::ViaPadstack big_via;
+    big_via.name = "Via889";
+    big_via.diameter = 889.0;
+    big_via.drill = 400.0;
+    big_via.top = 0;
+    big_via.bot = 3;
+    const int big_via_idx = static_cast<int>(b.vias.size());
+    b.vias.push_back(big_via);
+
+    const int sig = add_net(b, "/X_IRQ");
+    const int gnd = add_net(b, "GND");
+    const int ptwr = add_net(b, "/PTWR");
+
+    // Pad 1 (U24-11 analog) above the barrier; Pad 2 below the barrier on F.Cu.
+    add_pad(b, sig, "U24", "11", {5430.0, 10000.0}, 0);
+    add_pad(b, sig, "U11", "109", {6070.0, 2000.0}, 0);
+
+    // Full-area pours on In1.Cu and In2.Cu.
+    for (int l : {1, 2}) {
+        kr::Plane pl;
+        pl.net = gnd;
+        pl.layer = l;
+        pl.outline = {{0.0, 0.0}, {12000.0, 0.0}, {12000.0, 12000.0}, {0.0, 12000.0}};
+        b.planes.push_back(std::move(pl));
+    }
+
+    // Place a 32.8 um legal track-center interval [5471.8, 5504.6] strictly between grid columns
+    // 60 (5442.858 um) and 61 (5533.572 um) on a 90.7143 um grid:
+    //   left limit  = x_via + 444.5 (via r) + 100 (track hw) + 201 (clr+margin) = 5471.8 -> x_via = 4726.3
+    //   right limit = x_wire - 100 (wire hw) - 100 (track hw) - 201 (clr+margin) = 5504.6 -> x_wire = 5905.6
+    b.fixed_vias.push_back({gnd, big_via_idx, {4726.3, 6000.0}});
+    b.fixed_wires.push_back({ptwr, 0, 200.0, {{5905.6, 4500.0}, {5905.6, 7500.0}}});
+
+    // Wall off F.Cu outside the corridor so the only route passes through [5471.8, 5504.6].
+    auto add_wall = [&](int layer, double x0, double y0, double x1, double y1) {
+        kr::Keepout ko;
+        ko.kind = kr::Keepout::Kind::Wire;
+        ko.layer = layer;
+        ko.shape = kr::Shape::polygon({{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}});
+        b.keepouts.push_back(std::move(ko));
+    };
+    add_wall(0, 0.0, 5500.0, 4726.3, 6500.0);
+    add_wall(0, 5905.6, 5500.0, 12000.0, 6500.0);
+    for (int l : {1, 2, 3}) add_wall(l, 0.0, 5500.0, 12000.0, 6500.0);
+
+    kr::RouterOptions base_opt;
+    base_opt.grid_um = 90.7143;
+    base_opt.threads = 1;
+    base_opt.poured_inner_layers = 0;
+
+    // Default (poured_inner_layers == 0) stays completely unchanged and cannot cross the off-grid gap.
+    const kr::RouteResult res_off = kr::route_board(b, base_opt);
+    CHECK(res_off.nets[static_cast<std::size_t>(sig)].connections_routed == 0);
+    CHECK_FALSE(krtest::copper_connected(b, res_off, sig));
+
+    // With poured_inner_layers active, narrow-gap recovery connects the pad cleanly through the 32.8 um slot.
+    kr::RouterOptions opt_1t = base_opt;
+    opt_1t.poured_inner_layers = (std::uint64_t{1} << 1) | (std::uint64_t{1} << 2);
+    const kr::RouteResult res_1t = kr::route_board(b, opt_1t);
+    REQUIRE(res_1t.nets[static_cast<std::size_t>(sig)].connections_routed == 1);
+    CHECK(res_1t.nets[static_cast<std::size_t>(sig)].issues.empty());
+    CHECK(krtest::copper_connected(b, res_1t, sig));
+    CHECK(kr::verify_routes(b, res_1t, opt_1t).empty());
+
+    // 1t and 4t produce byte-identical Specctra sessions.
+    kr::RouterOptions opt_4t = opt_1t;
+    opt_4t.threads = 4;
+    const kr::RouteResult res_4t = kr::route_board(b, opt_4t);
+    CHECK(res_4t.nets[static_cast<std::size_t>(sig)].connections_routed == 1);
+    std::ostringstream ses_1t, ses_4t;
+    kr::write_ses(ses_1t, b, res_1t, "narrow.ses", "narrow.dsn");
+    kr::write_ses(ses_4t, b, res_4t, "narrow.ses", "narrow.dsn");
+    CHECK(ses_1t.str() == ses_4t.str());
+    CHECK(kr::verify_routes(b, res_4t, opt_4t).empty());
+}
+
+TEST_CASE("Narrow-gap recovery handles horizontal slots, routed blockers, doglegs, and unroutable gaps",
+          "[pour_cost][narrow_gap]") {
+    // Horizontal 31.8 um gap between a routed foreign wire and a routed foreign via,
+    // plus a third pad already joined by fixed copper, a mask keepout, and a fixed via blocker.
+    kr::Board b = make_rect_board(4, 14.0, 12.0, 200.0, 200.0);
+    const int sig = add_net(b, "SIG_H");
+    const int blk = add_net(b, "BLK");
+    const int locked = add_net(b, "NO_PATH");
+    const int kelvin = add_net(b, "KELVIN_SENSE");
+
+    add_pad(b, sig, "U1", "1", {2000.0, 5600.0}, 0);
+    add_pad(b, sig, "U2", "1", {10500.0, 5400.0}, 0);
+    add_pad(b, sig, "U3", "1", {11500.0, 5400.0}, 0);
+    // Join U2-1 and U3-1 with fixed copper so U1-1 connects to an existing multi-pad component.
+    b.fixed_wires.push_back({sig, 0, 200.0, {{10500.0, 5400.0}, {11500.0, 5400.0}}});
+    b.fixed_vias.push_back({sig, 0, {11500.0, 5400.0}});
+    // Add an off-board pad on sig (ignored by component count) and a foreign fixed via with drill.
+    add_pad(b, sig, "UOFF", "1", {25000.0, 5400.0}, 0);
+    b.fixed_vias.push_back({blk, 0, {4200.0, 5600.0}});
+    // Mask keepout near the path to exercise MaskKeepout clearance.
+    {
+        kr::Keepout mko;
+        mko.kind = kr::Keepout::Kind::Mask;
+        mko.layer = 0;
+        mko.allowed_net = blk;
+        mko.clearance = 150.0;
+        mko.shape = kr::Shape::circle({8200.0, 4400.0}, 300.0);
+        b.keepouts.push_back(std::move(mko));
+    }
+    // Unroutable net walled completely off on all layers.
+    add_pad(b, locked, "U4", "1", {1500.0, 1500.0}, 0);
+    add_pad(b, locked, "U5", "1", {12500.0, 1500.0}, 0);
+    // Kelvin net (skipped by narrow-gap recovery).
+    add_pad(b, kelvin, "U6", "1", {1500.0, 10500.0}, 0);
+    add_pad(b, kelvin, "U7", "1", {12500.0, 10500.0}, 0);
+
+    // Wall across x = 6000 leaving only a horizontal 31.8 um gap around y = 5488.7 on F.Cu
+    // between a routed foreign via below (y = 4871.8, r = 300) and a routed foreign wire above (y = 5905.6, hw = 100):
+    //   bottom limit = 4871.8 + 300 + 100 + 201 = 5472.8
+    //   top limit    = 5905.6 - 100 - 100 - 201 = 5504.6 -> gap = 31.8 um
+    kr::Keepout top_wall;
+    top_wall.kind = kr::Keepout::Kind::Wire;
+    top_wall.layer = 0;
+    top_wall.shape = kr::Shape::polygon({{5600.0, 6250.0}, {6400.0, 6250.0}, {6400.0, 12000.0}, {5600.0, 12000.0}});
+    b.keepouts.push_back(top_wall);
+    kr::Keepout bot_wall = top_wall;
+    bot_wall.shape = kr::Shape::polygon({{5600.0, 0.0}, {6400.0, 0.0}, {6400.0, 4350.0}, {5600.0, 4350.0}});
+    b.keepouts.push_back(bot_wall);
+    for (int l = 0; l < 4; ++l) {
+        kr::Keepout seal;
+        seal.kind = kr::Keepout::Kind::Wire;
+        seal.layer = l;
+        seal.shape = kr::Shape::polygon({{5000.0, 0.0}, {7000.0, 0.0}, {7000.0, 3000.0}, {5000.0, 3000.0}});
+        b.keepouts.push_back(std::move(seal));
+    }
+
+    kr::RouteResult res;
+    res.grid_um = 90.7143;
+    res.nets.resize(b.nets.size());
+    res.nets[static_cast<std::size_t>(sig)].connections = 2;
+    res.nets[static_cast<std::size_t>(sig)].connections_routed = 1;
+    res.nets[static_cast<std::size_t>(sig)].issues = {"no room left"};
+    res.nets[static_cast<std::size_t>(locked)].connections = 1;
+    res.nets[static_cast<std::size_t>(locked)].connections_routed = 0;
+    res.nets[static_cast<std::size_t>(kelvin)].connections = 1;
+    res.nets[static_cast<std::size_t>(kelvin)].connections_routed = 0;
+    // Routed foreign blockers on blk: wire above and via below forming the narrow horizontal corridor.
+    res.nets[static_cast<std::size_t>(blk)].wires.push_back({0, 200.0, {{5200.0, 5905.6}, {6800.0, 5905.6}}});
+    res.nets[static_cast<std::size_t>(blk)].vias.push_back({0, {6000.0, 4871.8}});
+
+    kr::RouterOptions opt;
+    opt.grid_um = 90.7143;
+    opt.poured_inner_layers = 0;
+    CHECK(kr::detail::recover_narrow_gaps(b, res, opt) == 0);
+
+    const std::string pcb_str = R"PCB(
+(kicad_pcb (version 20241229) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "SIG_H") (net 2 "BLK") (net 3 "NO_PATH") (net 4 "KELVIN_SENSE")
+  (footprint "Test:Pad" (layer "F.Cu") (at 1.5 -10.5)
+    (property "Reference" "U6")
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 4 "KELVIN_SENSE") (uuid "pad-k6"))
+  )
+  (footprint "Test:Pad" (layer "F.Cu") (at 12.5 -10.5)
+    (property "Reference" "U7")
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 4 "KELVIN_SENSE") (uuid "pad-k7"))
+  )
+  (group "sense:U6.1" (uuid "grp-k") (members "pad-k7"))
+)
+)PCB";
+    const auto pcb_doc = kr::read_kicad_pcb(pcb_str);
+    kr::KiCadDesignRules rules;
+    kr::KiCadNetClass def_nc;
+    def_nc.name = "Default";
+    def_nc.track_width_um = 200.0;
+    def_nc.clearance_um = 200.0;
+    def_nc.via_diameter_um = 600.0;
+    def_nc.via_drill_um = 300.0;
+    rules.net_classes.push_back(def_nc);
+    const auto eng = kr::DruRuleEngine::compile(pcb_doc, rules);
+    REQUIRE(eng.ok());
+    opt.dru_engine = &eng;
+    opt.poured_inner_layers = (std::uint64_t{1} << 1) | (std::uint64_t{1} << 2);
+
+    const int rec = kr::detail::recover_narrow_gaps(b, res, opt);
+    CHECK(rec == 1);
+    CHECK(res.nets[static_cast<std::size_t>(sig)].connections_routed == 2);
+    CHECK(res.nets[static_cast<std::size_t>(sig)].issues.empty());
+    CHECK(res.nets[static_cast<std::size_t>(locked)].connections_routed == 0);
+    CHECK(res.nets[static_cast<std::size_t>(kelvin)].connections_routed == 0);
+    CHECK(kr::verify_routes(b, res, opt).empty());
+
+    // Calling again when no open routable net remains is a no-op.
+    res.nets[static_cast<std::size_t>(locked)].connections_routed = 1;
+    res.nets[static_cast<std::size_t>(kelvin)].connections_routed = 1;
+    CHECK(kr::detail::recover_narrow_gaps(b, res, opt) == 0);
 }

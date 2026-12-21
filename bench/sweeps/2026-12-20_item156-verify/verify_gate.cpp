@@ -78,6 +78,19 @@ double check_paths_balance(const ThermalDcReport& rep, const ThermalDcOptions& o
           "board heat balance failed");
     check(rep.analysis.has_value(), "missing thermal analysis");
     check(rep.analysis->error.empty(), "analysis error: " + rep.analysis->error);
+    check(!rep.parts.empty() && rep.analysis->paths.size() == rep.parts.size(), "incomplete heat paths");
+    check(rep.analysis->scenarios.size() == 4, "expected four edits");
+    for (std::size_t i = 0; i < rep.analysis->scenarios.size(); ++i) {
+        const auto& row = rep.analysis->scenarios[i];
+        check(row.name == opt.thermal_edits.at(i).name && row.parts.size() == rep.parts.size(),
+              "missing edit or part in " + row.name);
+        for (std::size_t j = 0; j < row.parts.size(); ++j) {
+            check(row.parts[j].ref == rep.parts[j].ref && rep.analysis->paths[j].ref == rep.parts[j].ref &&
+                  rep.analysis->paths[j].power_w == rep.parts[j].power_w &&
+                  std::isfinite(row.parts[j].avg_delta_c) && std::isfinite(row.parts[j].max_delta_c),
+                  "invalid part result in " + row.name);
+        }
+    }
     double max_err = 0.0;
     for (const auto& p : rep.analysis->paths) {
         const double sum = p.lateral_w + p.laminate_w + p.barrel_w + p.face_w + p.fixed_w;
@@ -149,9 +162,15 @@ void run_power_fixture(std::ostream& out) {
     const std::string json1 = format_place_route_loop_json(res1);
     const std::string json4 = format_place_route_loop_json(res4);
     check(json1 == json4, "power fixture 1t != 4t JSON");
-    check(res1.final_pcb_text == res4.final_pcb_text, "power fixture 1t != 4t PCB text");
+    check(!res1.final_pcb_text.empty() && res1.final_pcb_text == res4.final_pcb_text &&
+          res1.final_pcb_text == base_res.final_pcb_text, "power fixture PCB text changed");
+    check(res1.rounds.back().verifier_violations == 0 && res1.rounds.back().copper_checks.all_passed,
+          "power fixture copper checks failed");
     check(res1.final_thermal_dc.q_joule_w > 0.0, "expected positive Joule heating on +5V_PWR");
     const double max_path_err = check_paths_balance(res1.final_thermal_dc, opt1.thermal_dc_options);
+
+    check(json1.find(res1.final_thermal_dc.analysis->to_json()) != std::string::npos &&
+          json1.find(kThermalDcDisclaimer) != std::string::npos, "power fixture JSON lacks analysis or warning");
 
     // Strip analysis and check exact baseline JSON byte-identity.
     auto stripped = res1;
@@ -296,6 +315,9 @@ void run_mixer_missing_loop(const std::string& path, std::ostream& out) {
     check(json1 == json4, "mixer missing 1t != 4t JSON");
     const double max_path_err = check_paths_balance(r1.final_thermal_dc, opt1.thermal_dc_options);
 
+    check(json1.find(r1.final_thermal_dc.analysis->to_json()) != std::string::npos &&
+          json1.find(kThermalDcDisclaimer) != std::string::npos, "mixer JSON lacks analysis or warning");
+    check(!r1.rounds.empty() && r1.rounds.back().verifier_violations == 0, "mixer verifier failed");
     auto stripped = r1;
     stripped.final_thermal_dc.analysis.reset();
     check(format_place_route_loop_json(stripped) == base_json, "mixer missing stripped JSON differs");

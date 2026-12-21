@@ -3,8 +3,8 @@
 This check uses the saved copper of the public KiCad 10.0.9 multichannel_mixer
 demo and the public item 163 test board. All temperatures are simulated.
 There are no measured currents or hardware results. The test does not run the
-placement and routing loop. The item 49 gate remains open, including the
-power board with known currents.
+placement and routing loop. The [gate replay](../2026-12-20_item156-verify/README.md)
+includes the loop and the power fixture with known currents.
 
 ## Inputs
 
