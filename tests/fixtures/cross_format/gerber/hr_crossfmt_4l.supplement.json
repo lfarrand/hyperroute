@@ -1,0 +1,425 @@
+{
+  "version": 1,
+  "source_digests": {
+    "hr_crossfmt_4l.gbrjob": "47583e6489d963c277333dac2c03db824f61720bddb9d86eff1422da7fc02860",
+    "hr_crossfmt_4l-F_Cu.gtl": "ac038176e61b6bbd94f56b989146fb8e1f7209cdebe1cf0992ebf0a37938b791",
+    "hr_crossfmt_4l-In1_Cu.g1": "41b8de682a61f1f39f4ca743ef2b8a3554fc3ffa0c515f94bd27dbe7c137b5b3",
+    "hr_crossfmt_4l-In2_Cu.g2": "f299145ea6156a166b2d299181e37fb61200d6b16931e6403fa36f7729d7a544",
+    "hr_crossfmt_4l-B_Cu.gbl": "73413470619f8216d585d5173932b1ca38a38e8ea90976f468392c00ec287035",
+    "hr_crossfmt_4l-Edge_Cuts.gm1": "5daa52fdf0f3859c6930d1892b2477a533937de58f6f4d334e991beb7095d8d4",
+    "hr_crossfmt_4l-PTH.drl": "2fa226c21ce85edc3f340e6dd58c5f3c18af55f00e0bfbd726c9a51e1c9c46b2",
+    "hr_crossfmt_4l-Blind_1_2.drl": "d234f8909a6b6ae6208c85198c68245f8ee6e379e4b6d359a9dc60f139ef2539"
+  },
+  "part_power_w": {
+    "U1": 0.65,
+    "U2": 0.25,
+    "R1": 0.1
+  },
+  "terminals": [
+    {
+      "component": "U1",
+      "pin": "1",
+      "net": "SIG_A",
+      "source_id": "GBR-U1-1",
+      "x_um": 5000,
+      "y_um": 4000,
+      "layers": [
+        "F.Cu"
+      ],
+      "copper": [
+        {
+          "layer_index": 0,
+          "shape": {
+            "kind": "rect",
+            "x0_um": 4500.0,
+            "y0_um": 3600.0,
+            "x1_um": 5500.0,
+            "y1_um": 4400.0
+          }
+        }
+      ]
+    },
+    {
+      "component": "U1",
+      "pin": "2",
+      "net": "SIG_LOCKED",
+      "source_id": "GBR-U1-2",
+      "x_um": 5000,
+      "y_um": 7000,
+      "layers": [
+        "F.Cu"
+      ],
+      "copper": [
+        {
+          "layer_index": 0,
+          "shape": {
+            "kind": "rect",
+            "x0_um": 4500.0,
+            "y0_um": 6600.0,
+            "x1_um": 5500.0,
+            "y1_um": 7400.0
+          }
+        }
+      ]
+    },
+    {
+      "component": "U1",
+      "pin": "3",
+      "net": "SIG_B",
+      "source_id": "GBR-U1-3",
+      "x_um": 5000,
+      "y_um": 10000,
+      "layers": [
+        "F.Cu"
+      ],
+      "copper": [
+        {
+          "layer_index": 0,
+          "shape": {
+            "kind": "rect",
+            "x0_um": 4500.0,
+            "y0_um": 9600.0,
+            "x1_um": 5500.0,
+            "y1_um": 10400.0
+          }
+        }
+      ]
+    },
+    {
+      "component": "U1",
+      "pin": "4",
+      "net": "PWR_3V3",
+      "source_id": "GBR-U1-4",
+      "x_um": 5000,
+      "y_um": 13000,
+      "layers": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "drill_um": 700,
+      "plated": true,
+      "copper": [
+        {
+          "layer_index": 0,
+          "shape": {
+            "kind": "circle",
+            "x_um": 5000,
+            "y_um": 13000,
+            "r_um": 700
+          }
+        },
+        {
+          "layer_index": 1,
+          "shape": {
+            "kind": "circle",
+            "x_um": 5000,
+            "y_um": 13000,
+            "r_um": 700
+          }
+        },
+        {
+          "layer_index": 2,
+          "shape": {
+            "kind": "circle",
+            "x_um": 5000,
+            "y_um": 13000,
+            "r_um": 700
+          }
+        },
+        {
+          "layer_index": 3,
+          "shape": {
+            "kind": "circle",
+            "x_um": 5000,
+            "y_um": 13000,
+            "r_um": 700
+          }
+        }
+      ]
+    },
+    {
+      "component": "U2",
+      "pin": "1",
+      "net": "SIG_A",
+      "source_id": "GBR-U2-1",
+      "x_um": 19500,
+      "y_um": 4000,
+      "layers": [
+        "B.Cu"
+      ],
+      "copper": [
+        {
+          "layer_index": 3,
+          "shape": {
+            "kind": "rect",
+            "x0_um": 19000.0,
+            "y0_um": 3600.0,
+            "x1_um": 20000.0,
+            "y1_um": 4400.0
+          }
+        }
+      ]
+    },
+    {
+      "component": "U2",
+      "pin": "2",
+      "net": "SIG_B",
+      "source_id": "GBR-U2-2",
+      "x_um": 18500,
+      "y_um": 10000,
+      "layers": [
+        "B.Cu"
+      ],
+      "copper": [
+        {
+          "layer_index": 3,
+          "shape": {
+            "kind": "rect",
+            "x0_um": 18000.0,
+            "y0_um": 9600.0,
+            "x1_um": 19000.0,
+            "y1_um": 10400.0
+          }
+        }
+      ]
+    },
+    {
+      "component": "U2",
+      "pin": "3",
+      "net": "PWR_3V3",
+      "source_id": "GBR-U2-3",
+      "x_um": 19000,
+      "y_um": 13000,
+      "layers": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "drill_um": 700,
+      "plated": true,
+      "copper": [
+        {
+          "layer_index": 0,
+          "shape": {
+            "kind": "circle",
+            "x_um": 19000,
+            "y_um": 13000,
+            "r_um": 700
+          }
+        },
+        {
+          "layer_index": 1,
+          "shape": {
+            "kind": "circle",
+            "x_um": 19000,
+            "y_um": 13000,
+            "r_um": 700
+          }
+        },
+        {
+          "layer_index": 2,
+          "shape": {
+            "kind": "circle",
+            "x_um": 19000,
+            "y_um": 13000,
+            "r_um": 700
+          }
+        },
+        {
+          "layer_index": 3,
+          "shape": {
+            "kind": "circle",
+            "x_um": 19000,
+            "y_um": 13000,
+            "r_um": 700
+          }
+        }
+      ]
+    },
+    {
+      "component": "R1",
+      "pin": "1",
+      "net": "SIG_LOCKED",
+      "source_id": "GBR-R1-1",
+      "x_um": 17000,
+      "y_um": 7000,
+      "layers": [
+        "F.Cu"
+      ],
+      "copper": [
+        {
+          "layer_index": 0,
+          "shape": {
+            "kind": "rect",
+            "x0_um": 16500.0,
+            "y0_um": 6600.0,
+            "x1_um": 17500.0,
+            "y1_um": 7400.0
+          }
+        }
+      ]
+    },
+    {
+      "component": "R1",
+      "pin": "2",
+      "net": "PWR_3V3",
+      "source_id": "GBR-R1-2",
+      "x_um": 17000,
+      "y_um": 4000,
+      "layers": [
+        "F.Cu"
+      ],
+      "copper": [
+        {
+          "layer_index": 0,
+          "shape": {
+            "kind": "rect",
+            "x0_um": 16500.0,
+            "y0_um": 3600.0,
+            "x1_um": 17500.0,
+            "y1_um": 4400.0
+          }
+        }
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "name": "PWR_3V3",
+      "terminals": [
+        "U1-4",
+        "U2-3",
+        "R1-2"
+      ],
+      "width_um": 300,
+      "clearance_um": 250,
+      "class": "Power",
+      "via": "Via[0-3]_600:300_um"
+    },
+    {
+      "name": "SIG_A",
+      "terminals": [
+        "U1-1",
+        "U2-1"
+      ],
+      "width_um": 200,
+      "clearance_um": 200,
+      "class": "Default",
+      "via": "Via[0-3]_600:300_um"
+    },
+    {
+      "name": "SIG_B",
+      "terminals": [
+        "U1-3",
+        "U2-2"
+      ],
+      "width_um": 200,
+      "clearance_um": 200,
+      "class": "Default",
+      "via": "Via[0-3]_600:300_um"
+    },
+    {
+      "name": "SIG_LOCKED",
+      "terminals": [
+        "U1-2",
+        "R1-1"
+      ],
+      "width_um": 200,
+      "clearance_um": 200,
+      "class": "Default",
+      "via": "Via[0-3]_600:300_um"
+    }
+  ],
+  "keepouts_supplied": true,
+  "keepouts": [],
+  "rules": {
+    "default_width_um": 200,
+    "default_clearance_um": 200,
+    "edge_clearance_um": 500,
+    "hole_clearance_um": 250,
+    "vias": [
+      {
+        "name": "Via[0-3]_600:300_um",
+        "diameter_um": 600,
+        "drill_um": 300,
+        "layer_from": 0,
+        "layer_to": 3
+      },
+      {
+        "name": "Via[0-1]_450:200_um",
+        "diameter_um": 450,
+        "drill_um": 200,
+        "layer_from": 0,
+        "layer_to": 1
+      }
+    ]
+  },
+  "locked_wires": [
+    {
+      "net": "SIG_LOCKED",
+      "layer": "F.Cu",
+      "width_um": 200,
+      "start_um": [
+        5000,
+        7000
+      ],
+      "end_um": [
+        9000,
+        7000
+      ]
+    },
+    {
+      "net": "SIG_LOCKED",
+      "layer": "In1.Cu",
+      "width_um": 200,
+      "start_um": [
+        9000,
+        7000
+      ],
+      "end_um": [
+        14000,
+        7000
+      ]
+    },
+    {
+      "net": "SIG_LOCKED",
+      "layer": "F.Cu",
+      "width_um": 200,
+      "start_um": [
+        14000,
+        7000
+      ],
+      "end_um": [
+        17000,
+        7000
+      ]
+    }
+  ],
+  "fixed_vias": [
+    {
+      "net": "SIG_LOCKED",
+      "padstack": "Via[0-1]_450:200_um",
+      "pos_um": [
+        9000,
+        7000
+      ],
+      "layer_from": 0,
+      "layer_to": 1,
+      "kind": "blind"
+    },
+    {
+      "net": "SIG_LOCKED",
+      "padstack": "Via[0-1]_450:200_um",
+      "pos_um": [
+        14000,
+        7000
+      ],
+      "layer_from": 0,
+      "layer_to": 1,
+      "kind": "blind"
+    }
+  ]
+}
