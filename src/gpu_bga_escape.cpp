@@ -5,6 +5,7 @@
 // multi-layer assignment (GAP-LA), and synthetic 8-16-layer carrier stress generator + census.
 
 #include "kr/gpu_bga_escape.hpp"
+#include "kr/bga_cost.hpp"
 
 #include <algorithm>
 #include <array>
@@ -573,6 +574,20 @@ std::size_t LayerAssignBatch::soa_bytes() const {
 // Part 1: BGA Array Detection, Candidate Enumeration, Scoring & Certification
 // ---------------------------------------------------------------------------
 
+std::optional<BgaAdapter> select_bga_adapter(const std::vector<BgaAdapter>& adapters) {
+    std::optional<BgaAdapter> best;
+    for (const auto& a : adapters) {
+        if (a.ordinal < 0 || a.integrated || a.compute_units <= 0 || !a.vram_bytes ||
+            (a.arch != "gfx1201" && !a.arch.starts_with("gfx1201:"))) continue;
+        // Prefer more compute units and memory, then a stable PCI address.
+        if (!best || std::tie(a.compute_units, a.vram_bytes) > std::tie(best->compute_units, best->vram_bytes) ||
+            (std::tie(a.compute_units, a.vram_bytes) == std::tie(best->compute_units, best->vram_bytes) &&
+             std::tie(a.pci_bus, a.pci_device, a.ordinal) < std::tie(best->pci_bus, best->pci_device, best->ordinal)))
+            best = a;
+    }
+    return best;
+}
+
 std::vector<BgaArraySpec> detect_bga_arrays(const Board& board, const RouterOptions& opt,
                                             int min_rows, int min_cols) {
     (void)opt;
@@ -1104,17 +1119,16 @@ std::vector<BgaChunkTelemetry> score_bga_escape_batch_cpu(BgaCandidateBatch& bat
     batch.scores.resize(n, 0);
     return run_chunked_parallel(n, threads, max_candidates_per_chunk, [&](std::size_t begin, std::size_t end) {
         for (std::size_t i = begin; i < end; ++i) {
-            const std::int64_t len_um = (batch.length_nm[i] + 500) / 1000;
-            const std::int64_t misalign_mm = (batch.target_misalign_nm[i] + 500000) / 1000000;
-            batch.scores[i] =
-                len_um * weights.length_per_um +
-                static_cast<std::int64_t>(batch.via_count[i]) * weights.via_penalty +
-                static_cast<std::int64_t>(batch.via_span_layers[i]) * weights.via_span_penalty +
-                static_cast<std::int64_t>(batch.channel_demand[i]) * weights.congestion_penalty +
-                static_cast<std::int64_t>(batch.crossing_inversions[i]) * weights.crossing_inversion_penalty +
-                misalign_mm * weights.target_misalign_per_mm +
-                static_cast<std::int64_t>(batch.ring_layer_mismatch[i]) * weights.ring_layer_penalty +
-                static_cast<std::int64_t>(batch.non_primary_dogbone[i]) * weights.non_primary_dogbone_penalty;
+            using namespace bga_cost;
+            batch.scores[i] = sum(
+                product(rounded(batch.length_nm[i], 1000), weights.length_per_um),
+                product(batch.via_count[i], weights.via_penalty),
+                product(batch.via_span_layers[i], weights.via_span_penalty),
+                product(batch.channel_demand[i], weights.congestion_penalty),
+                product(batch.crossing_inversions[i], weights.crossing_inversion_penalty),
+                product(rounded(batch.target_misalign_nm[i], 1000000), weights.target_misalign_per_mm),
+                product(batch.ring_layer_mismatch[i], weights.ring_layer_penalty),
+                product(batch.non_primary_dogbone[i], weights.non_primary_dogbone_penalty));
         }
     });
 }
@@ -1342,7 +1356,7 @@ BgaEscapeResult solve_bga_escapes_cpu_authoritative(const Board& board,
                         const double dt = my_t - side_axis_coord(peer.target_centroid, c.exit_side);
                         if ((de > 1.0 && dt < -1.0) || (de < -1.0 && dt > 1.0)) ++dyn_inv;
                     }
-                    sc += static_cast<std::int64_t>(dyn_inv) * escape_opt.weights.crossing_inversion_penalty;
+                    sc = bga_cost::add(sc, bga_cost::product(dyn_inv, escape_opt.weights.crossing_inversion_penalty));
                 }
             }
             return sc;
@@ -1589,12 +1603,13 @@ std::vector<BgaChunkTelemetry> score_layer_assign_batch_cpu(LayerAssignBatch& ba
                 batch.scores[i] = kIllegalPenalty;
                 continue;
             }
-            batch.scores[i] =
-                static_cast<std::int64_t>(batch.tile_overflow_delta[i]) * weights.alpha_overflow +
-                static_cast<std::int64_t>(batch.via_span_cost[i]) * weights.beta_via_span +
-                static_cast<std::int64_t>(batch.non_pref_dir_penalty[i]) * weights.gamma_non_pref_dir +
-                static_cast<std::int64_t>(batch.ref_plane_dist_penalty[i]) * weights.delta_ref_plane_dist +
-                static_cast<std::int64_t>(batch.bus_mismatch_penalty[i]) * weights.bus_cohesion_penalty;
+            using namespace bga_cost;
+            batch.scores[i] = sum(
+                product(batch.tile_overflow_delta[i], weights.alpha_overflow),
+                product(batch.via_span_cost[i], weights.beta_via_span),
+                product(batch.non_pref_dir_penalty[i], weights.gamma_non_pref_dir),
+                product(batch.ref_plane_dist_penalty[i], weights.delta_ref_plane_dist),
+                product(batch.bus_mismatch_penalty[i], weights.bus_cohesion_penalty));
         }
     });
 }
@@ -1716,15 +1731,15 @@ LayerAssignResult solve_layer_assignment_cpu_authoritative(const LayerAssignProb
                 }
                 // Combine live CPU-authoritative tile overflow with batch objective terms.
                 const auto [live_ovf, live_load] = live_overflow_and_load(ni, static_cast<int>(li), old_l);
-                const std::int64_t batch_ovf_term =
-                    static_cast<std::int64_t>(batch.tile_overflow_delta[bi]) * problem.weights.alpha_overflow;
-                const std::int64_t live_ovf_term =
-                    static_cast<std::int64_t>(live_ovf) * problem.weights.alpha_overflow;
-                // Add mild congestion-balancing tie-break proportional to live tile load so multi-layer
-                // assignments spread evenly before overflow occurs.
-                const std::int64_t cost =
-                    (batch.scores[bi] - batch_ovf_term) + live_ovf_term +
-                    static_cast<std::int64_t>(live_load) * 500;
+                // Recompute the live terms if saturation lost the original overflow term.
+                using namespace bga_cost;
+                const auto& w = problem.weights;
+                const auto score = live_ovf == batch.tile_overflow_delta[bi] ? batch.scores[bi] :
+                    sum(product(live_ovf, w.alpha_overflow), product(batch.via_span_cost[bi], w.beta_via_span),
+                        product(batch.non_pref_dir_penalty[bi], w.gamma_non_pref_dir),
+                        product(batch.ref_plane_dist_penalty[bi], w.delta_ref_plane_dist),
+                        product(batch.bus_mismatch_penalty[bi], w.bus_cohesion_penalty));
+                const auto cost = add(score, product(live_load, 500));
                 const int li_i = static_cast<int>(li);
                 if (best_l < 0 || std::tie(cost, live_load, li_i) < std::tie(best_cost, best_load, best_l)) {
                     best_l = li_i;
@@ -1791,11 +1806,11 @@ LayerAssignResult solve_layer_assignment_cpu_authoritative(const LayerAssignProb
 
     res.max_tile_overflow = global_max_ovf;
     res.total_via_span_cost = total_via_span;
-    res.total_objective =
-        static_cast<std::int64_t>(global_max_ovf) * problem.weights.alpha_overflow +
-        total_via_span * problem.weights.beta_via_span +
-        total_non_pref * problem.weights.gamma_non_pref_dir +
-        total_ref_dist * problem.weights.delta_ref_plane_dist;
+    res.total_objective = bga_cost::sum(
+        bga_cost::product(global_max_ovf, problem.weights.alpha_overflow),
+        bga_cost::product(total_via_span, problem.weights.beta_via_span),
+        bga_cost::product(total_non_pref, problem.weights.gamma_non_pref_dir),
+        bga_cost::product(total_ref_dist, problem.weights.delta_ref_plane_dist));
     res.result_sha256 = sha.hex();
     res.ok = all_assigned;
     if (!all_assigned) res.error = "one or more nets had no legal routing layer";

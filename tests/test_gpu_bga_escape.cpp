@@ -12,7 +12,11 @@
 #include <set>
 #include <vector>
 
+#include "../experiments/gpu_bga/connections.hpp"
 #include "kr/gpu_bga_escape.hpp"
+#include "kr/bga_cost.hpp"
+#include "kr/ses_writer.hpp"
+#include <sstream>
 #include "route_checks.hpp"
 
 using namespace kr;
@@ -579,5 +583,210 @@ TEST_CASE("GPU2: Modes (via-in-pad, cardinal dogbone, per-layer rules) and edge-
         const LayerAssignResult r_inf = solve_layer_assignment_cpu_authoritative(p_infeasible, LayerAssignOptions{});
         CHECK_FALSE(r_inf.ok);
         CHECK(r_inf.assigned_layer[0] == -1);
+    }
+}
+
+TEST_CASE("GPU2: reject incomplete or incompatible array exits", "[gpu_bga_escape]") {
+    Board board;
+    board.layers.resize(2);
+    board.nets.resize(1);
+    board.nets[0].pads = {0, 1};
+    RouteResult route;
+    route.nets.resize(1);
+    BgaEscapeResult result;
+    result.chosen.resize(2);
+    auto& a = result.chosen[0];
+    auto& z = result.chosen[1];
+    a.exit_side = BgaExitSide::North;
+    z.exit_side = BgaExitSide::South;
+    a.net_index = z.net_index = 0;
+    a.pad_index = 0;
+    z.pad_index = 1;
+    a.track_width_um = z.track_width_um = 100;
+    z.exit_point = {0, 1000};
+
+    SECTION("vertical connection in reverse order") {
+        std::reverse(result.chosen.begin(), result.chosen.end());
+        gpu2::join_exits(board, result, route);
+        REQUIRE(route.nets[0].wires.size() == 1);
+        return;
+    }
+    SECTION("missing exit") { result.chosen.pop_back(); }
+    SECTION("extra exit") { result.chosen.push_back(a); }
+    SECTION("duplicate pad") { z.pad_index = 0; }
+    SECTION("wrong pad") { z.pad_index = 2; }
+    SECTION("different layers") { z.escape_layer = 1; }
+    SECTION("plane") { board.layers[0].power = true; }
+    SECTION("different widths") { z.track_width_um = 200; }
+    SECTION("offset") { z.exit_point.x = 100; }
+    SECTION("same side") { z.exit_side = a.exit_side; }
+    SECTION("no room for the outside track") {
+        board.boundaries.push_back({{0, 0}, {10000, 0}, {10000, 10000}, {0, 10000}});
+        a.exit_point = {1600, 9000};
+        z.exit_point = {1600, 1000};
+    }
+    REQUIRE_THROWS_AS(gpu2::join_exits(board, result, route), std::runtime_error);
+    REQUIRE(route.nets[0].wires.empty());
+}
+
+TEST_CASE("GPU2: connect all 5000 nets on the 16-layer carrier", "[gpu_bga_escape]") {
+    CarrierGeneratorConfig cfg;
+    cfg.bga_grid_x = cfg.bga_grid_y = 10;
+    cfg.bga_rows = cfg.bga_cols = 10;
+    cfg.pitch_nm = 800000;
+    cfg.copper_layers = 16;
+    const auto carrier = make_synthetic_multibga_carrier(cfg);
+    const auto lanes = gpu2::carrier_lanes(carrier);
+    const auto& board = carrier.board;
+    const auto rules = default_bga_router_opts();
+    REQUIRE(board.nets.size() == 5000);
+    // The CPU and HIP screen gave this copper. KiCad checked the exported board.
+    constexpr auto expected = "a036243cc49ef3a38f64cd58471e80011ee174c6f1ade8f792e39cc98d306de6";
+    for (int threads : {1, 16}) {
+        CAPTURE(threads);
+        auto options = gpu2::lane_options();
+        options.threads = threads;
+        RouteResult route;
+        auto exits = solve_bga_escapes_cpu_authoritative(board, lanes, rules, options, route);
+        INFO(exits.error);
+        REQUIRE(exits.ok);
+        REQUIRE(exits.chosen.size() == 10000);
+        if (threads == 16) std::reverse(exits.chosen.begin(), exits.chosen.end());
+        gpu2::join_exits(board, exits, route);
+        REQUIRE(verify_routes(board, route, rules).empty());
+        int horizontal = 0, vertical = 0, outside = 0;
+        for (int i = 0; i < 5000; ++i) {
+            CAPTURE(i);
+            REQUIRE(krtest::copper_connected(board, route, i));
+            REQUIRE_FALSE(route.nets[i].wires.empty());
+            const auto& pts = route.nets[i].wires.back().pts;
+            if (pts.size() == 6) ++outside;
+            else if (pts.size() == 2 && pts.front().y == pts.back().y) ++horizontal;
+            else if (pts.size() == 2 && pts.front().x == pts.back().x) ++vertical;
+            else FAIL("The connection is not a straight track or an outside path.");
+        }
+        REQUIRE(horizontal == 4500);
+        REQUIRE(vertical == 450);
+        REQUIRE(outside == 50);
+        REQUIRE(hash_route_result_sha256(route) == expected);
+    }
+}
+
+TEST_CASE("GPU2: select the discrete gfx1201 by capabilities", "[gpu_bga_escape][gpu_macro]") {
+    BgaAdapter igpu{0, "Radeon", "gfx1036", true, 2, 512ULL << 20};
+    BgaAdapter rx{1, "RX 9070 XT", "gfx1201:xnack-", false, 64, 16ULL << 30, 3, 0};
+    REQUIRE(select_bga_adapter({igpu, rx})->ordinal == 1);
+    std::swap(igpu.ordinal, rx.ordinal);
+    REQUIRE(select_bga_adapter({rx, igpu})->ordinal == 0);
+    REQUIRE_FALSE(select_bga_adapter({igpu}));
+    igpu.arch = "gfx1201";
+    REQUIRE_FALSE(select_bga_adapter({igpu}));
+    igpu.integrated = false;
+    igpu.arch = "gfx12010";
+    REQUIRE_FALSE(select_bga_adapter({igpu}));
+    igpu.arch = "gfx1201";
+    REQUIRE(select_bga_adapter({igpu, rx})->ordinal == 0);
+    igpu.compute_units = 64;
+    REQUIRE(select_bga_adapter({igpu, rx})->ordinal == 0);
+    igpu.vram_bytes = rx.vram_bytes;
+    REQUIRE(select_bga_adapter({rx, igpu})->pci_bus == 0);
+    REQUIRE_FALSE(select_bga_adapter({}));
+}
+
+TEST_CASE("GPU2: bound dispatches and saturate fixed-point scores", "[gpu_bga_escape][gpu_macro]") {
+    using namespace kr::bga_cost;
+    REQUIRE(add(high, 1) == high);
+    REQUIRE(add(low, -1) == low);
+    REQUIRE(product(low, -1) == high);
+    REQUIRE(product(-2, high) == low);
+    REQUIRE(product(2, low) == low);
+    REQUIRE(product(-2, -3) == 6);
+    REQUIRE(rounded(high, 1000) == high / 1000 + 1);
+    LayerAssignBatch b;
+    const auto n = kGpu2MaxCandidatesPerChunk + 1;
+    b.net_idx.resize(n);
+    b.legal.resize(n, 1);
+    b.tile_overflow_delta.resize(n, 2);
+    b.via_span_cost.resize(n, 1);
+    b.non_pref_dir_penalty.resize(n);
+    b.ref_plane_dist_penalty.resize(n);
+    b.bus_mismatch_penalty.resize(n);
+    LayerAssignWeights weights;
+    weights.alpha_overflow = high;
+    const auto chunks = score_layer_assign_batch_cpu(b, weights, 4, n);
+    REQUIRE(chunks.size() == 2);
+    CHECK(chunks.front().count == kGpu2MaxCandidatesPerChunk);
+    CHECK(chunks.back().offset == kGpu2MaxCandidatesPerChunk);
+    CHECK(chunks.back().count == 1);
+    CHECK(b.scores.back() == high);
+}
+
+TEST_CASE("GPU2: certified first-pass guides survive permuted scores", "[gpu_bga_escape][gpu_macro]") {
+    CarrierGeneratorConfig cfg;
+    cfg.bga_grid_x = 2;
+    cfg.bga_grid_y = 1;
+    cfg.bga_rows = cfg.bga_cols = 4;
+    cfg.pitch_nm = 800000;
+    cfg.bga_spacing_mm = 8;
+    cfg.board_margin_mm = 2;
+    cfg.target_nets = 8;
+    for (int layers : {8, 16}) {
+        cfg.copper_layers = layers;
+        const auto board = make_synthetic_multibga_carrier(cfg).board;
+        auto opt = default_bga_router_opts();
+        opt.grid_um = 100;
+        REQUIRE_FALSE(opt.gpu_escape_macros);
+        opt.gpu_escape_macros = true;
+        opt.escape_planner = false;
+        REQUIRE_FALSE(route_board(board, opt).gpu_escape_macros.enabled);
+        opt.escape_planner = true;
+        std::string reference;
+        for (int threads : {1, 4, 16}) {
+            CAPTURE(layers, threads);
+            opt.threads = threads;
+            if (threads == 4) {
+                opt.bga_escape_scorer = [](auto batch, auto& scores) {
+                    score_bga_escape_batch_cpu(batch, {});
+                    scores.assign(batch.scores.rbegin(), batch.scores.rend());
+                };
+                opt.bga_layer_scorer = [](auto batch, auto& scores) {
+                    score_layer_assign_batch_cpu(batch, {});
+                    scores.assign(batch.scores.rbegin(), batch.scores.rend());
+                };
+            } else {
+                opt.bga_escape_scorer = {};
+                opt.bga_layer_scorer = {};
+            }
+            const auto result = route_board(board, opt);
+            const auto& report = result.gpu_escape_macros;
+            CAPTURE(report.error, report.fallback, report.arrays, report.escapes, report.assigned_nets,
+                    report.escape_chunks, report.layer_chunks, report.rejected_scores);
+            REQUIRE(report.enabled);
+            REQUIRE(report.error.empty());
+            REQUIRE(report.arrays == 2);
+            REQUIRE(report.escapes > 0);
+            REQUIRE(report.assigned_nets > 0);
+            if (threads == 4) {
+                REQUIRE(report.rejected_scores > 0);
+            } else {
+                REQUIRE(report.rejected_scores == 0);
+                if (report.selected_device) {
+                    REQUIRE(report.fallback.empty());
+                    REQUIRE(report.escape_chunks > 0);
+                    REQUIRE(report.layer_chunks > 0);
+                } else {
+                    REQUIRE_FALSE(report.fallback.empty());
+                }
+            }
+            REQUIRE(verify_routes(board, result, opt).empty());
+            REQUIRE(board.nets.size() == 8);
+            for (int net = 0; net < 8; ++net)
+                REQUIRE(krtest::copper_connected(board, result, net));
+            std::ostringstream session;
+            write_ses(session, board, result, "macro", "macro.dsn");
+            if (threads == 1) reference = session.str();
+            REQUIRE_FALSE(reference.empty());
+            REQUIRE(session.str() == reference);
+        }
     }
 }

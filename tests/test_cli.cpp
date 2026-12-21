@@ -89,6 +89,44 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK_THAT(cli({"--input", "a.kicad_pcb", "--output", "b.ses"}).err, ContainsSubstring("not the .kicad_pcb"));
 }
 
+TEST_CASE("cli: independent option handlers consume only their own arguments", "[cli][gpu_macro]") {
+    // Stop at the sentinel before the router opens a file or starts a live server.
+    const auto run = cli({"--plane-fanout-um", "200", "--power-stage-pours", "--plane", "GND:In1.Cu",
+                          "--plane-solid-nets", "GND", "--temp-rise-c", "10", "--stitch-spacing-mm", "2",
+                          "--auto-stitch", "--power-width-fallback", "--obstacle-zones", "--return-via-mm", "2",
+                          "--solder-heat-near-mm", "1", "--hole-head-clear-mm", "1", "--max-drill-aspect", "6",
+                          "--max-drill-mm", "1", "--live", "--live=0", "--live-port", "0", "--checkpoint",
+                          "--watchdog-s", "1", "--repair-bar-locked", "--escape-lanes", "--gpu-escape-macros",
+                          "--no-escape-lanes", "--via-renegotiate", "--prune-unroutable", "--pass-rollback",
+                          "--rnd-decompose", "--parallel-endgame", "--portfolio", "2", "--inspect-gerber", "a.gbr",
+                          "--time-matching", "--length-group", "bus", "--length-report", "length.json",
+                          "--cross-format-report", "cross.json", "--input-supplement", "extra.json",
+                          "--truth-manifest", "truth.json", "--strict-sizes", "--end-of-test"});
+    REQUIRE(run.code == kExitUsage);
+    CHECK_THAT(run.err, StartsWith("error: unknown option '--end-of-test'"));
+}
+
+TEST_CASE("cli: BGA macro advice requires the escape planner", "[cli][gpu_macro]") {
+    TempDir d;
+    const auto input = d.file("board.dsn", good_dsn());
+    const auto session = d.at("board.ses");
+    const auto report = d.at("board.json");
+    std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+    REQUIRE(cli(args).code == kExitOk);
+    const auto base = read_file(session);
+    CHECK(read_file(report).find("gpu_escape_macros") == std::string::npos);
+    args.insert(args.end(), {"--stall-iterations", "0", "--threads", "1", "--plane-share", "0",
+                             "--layer-direction-cost", "0", "--no-escape-planner", "--gpu-escape-macros",
+                             "--verbose"});
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK(read_file(report).find("gpu_escape_macros") == std::string::npos);
+    args.push_back("--escape-planner");
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK_THAT(read_file(report), ContainsSubstring(
+        "\"gpu_escape_macros\": {\"adapters_probed\": 0, \"selected_device\": null"));
+    CHECK(read_file(session) == base);
+}
+
 TEST_CASE("cli: only --conflict-repair adds the joint repair report", "[cli][conflict_repair]") {
     TempDir d;
     const auto dsn = d.file("board.dsn", good_dsn());

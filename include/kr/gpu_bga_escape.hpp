@@ -9,7 +9,7 @@
 // Strict contract:
 // - All scoring uses exact 64-bit fixed-point integer arithmetic (zero float tie-break ambiguity).
 // - Batches are partitioned into WDDM TDR-safe chunks (<= kGpu2MaxCandidatesPerChunk).
-// - Any advisory scorer output (CPU multi-threaded reference or future RX 9070 XT HIP kernel) is
+// - Any advisory scorer output (CPU multi-threaded reference or RX 9070 XT HIP kernel) is
 //   strictly untrusted: the CPU certifier enforces canonical tie-breaking, exact continuous
 //   clearance (StaticChecker + pairwise segment/via/pad checks + verify_routes()), and copper
 //   connectivity, guaranteeing bit-identical 1t == Nt output and 0 new clearance violations.
@@ -32,6 +32,9 @@ inline constexpr std::uint32_t kGpu2MaxCandidatesPerChunk = 65536u;
 inline constexpr std::size_t kGpu2MinDispatchCandidates = 2048u;
 
 // ---------------------------------------------------------------------------
+// The HIP object contains only gfx1201 code.
+std::optional<BgaAdapter> select_bga_adapter(const std::vector<BgaAdapter>& adapters);
+
 // Part 1: Dense Multi-BGA Escape (CERT-style candidate enumeration & scoring)
 // ---------------------------------------------------------------------------
 
@@ -127,7 +130,7 @@ struct BgaScoringWeights {
 };
 
 // Flat Structure-of-Arrays (SoA) batch representation designed to be scored identically by
-// score_bga_escape_batch_cpu() or a future RX 9070 XT HIP kernel in WDDM TDR chunks.
+// score_bga_escape_batch_cpu() or an RX 9070 XT HIP kernel in WDDM TDR chunks.
 struct BgaCandidateBatch {
     std::vector<std::int32_t> bga_idx;
     std::vector<std::int32_t> ball_idx;
@@ -168,7 +171,7 @@ struct BgaEscapeOptions {
     bool require_verify_routes = true;
     bool require_copper_connected = true;
     BgaScoringWeights weights;
-    // Optional untrusted advisory scorer (e.g., future GPU backend or fault-injection test).
+    // Optional untrusted advisory scorer (e.g., HIP backend or fault-injection test).
     // Must write one int64_t score per batch entry; malformed/hostile scores are caught and
     // rejected by the CPU-authoritative certifier.
     std::function<void(const BgaCandidateBatch&, std::vector<std::int64_t>&)> advisory_scorer;
