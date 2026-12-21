@@ -177,25 +177,32 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
     for (const auto& region : res.escape_lanes.regions)
         if (region.negotiable) soft_parts.insert(region.ref);
     std::map<int, std::set<int>> paths;
+    auto add_guide = [&](const PlannedEscapeLane& pl) {
+        const int px = to_cx(pl.pad_anchor.x), py = to_cy(pl.pad_anchor.y);
+        if (px < 0 || px >= nx_ || py < 0 || py >= ny_) return;
+        auto& path = paths[pl.net];
+        path.insert(static_cast<int>(idx(pl.pad_layer, px, py)));
+        if (pl.has_via) {
+            // The pad stub has only the via cell. Add the steps to that cell.
+            const auto [vx, vy] = pl.stub_cells.back();
+            int x = px, y = py;
+            while (x != vx || y != vy) {
+                x += (vx > x) - (vx < x);
+                y += (vy > y) - (vy < y);
+                path.insert(static_cast<int>(idx(pl.pad_layer, x, y)));
+            }
+            for (const auto& [xx, yy] : pl.lane_cells) path.insert(static_cast<int>(idx(pl.escape_layer, xx, yy)));
+        } else {
+            for (const auto& [x, y] : pl.stub_cells) path.insert(static_cast<int>(idx(pl.pad_layer, x, y)));
+        }
+    };
+    // Contested exits can only guide the first pass. A conflict adds
+    // history to the actual copper cells. The next pass can move the
+    // track and its via without a fixed terminal at the proposed exit.
+    for (const auto& guide : plan.contested_guides) add_guide(guide);
     for (auto& pl : plan.lanes) {
         if (soft_parts.count(pl.part_ref)) {
-            const int px = to_cx(pl.pad_anchor.x), py = to_cy(pl.pad_anchor.y);
-            if (px < 0 || px >= nx_ || py < 0 || py >= ny_) continue;
-            auto& path = paths[pl.net];
-            path.insert(static_cast<int>(idx(pl.pad_layer, px, py)));
-            if (pl.has_via) {
-                // The pad stub has only the via cell. Add the steps to that cell.
-                const auto [vx, vy] = pl.stub_cells.back();
-                int x = px, y = py;
-                while (x != vx || y != vy) {
-                    x += (vx > x) - (vx < x);
-                    y += (vy > y) - (vy < y);
-                    path.insert(static_cast<int>(idx(pl.pad_layer, x, y)));
-                }
-                for (const auto& [xx, yy] : pl.lane_cells) path.insert(static_cast<int>(idx(pl.escape_layer, xx, yy)));
-            } else {
-                for (const auto& [x, y] : pl.stub_cells) path.insert(static_cast<int>(idx(pl.pad_layer, x, y)));
-            }
+            add_guide(pl);
             continue;
         }
         Escape e;

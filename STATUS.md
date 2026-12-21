@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**2026-12-21, after [#340](https://github.com/lfarrand/hyperroute/pull/340) (`3d9e25e4`), item 202.**
+**2026-12-21, after [#396](https://github.com/lfarrand/hyperroute/pull/396) (`1e7e7b93`), item 94 in progress.**
 The [plan](docs/PLAN.md#4-the-items) has **129 completed items out of 202**.
 Of the remaining 73, 9 are in progress, 63 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
@@ -692,7 +692,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **82 (`MC10`).** [PR #271](https://github.com/lfarrand/hyperroute/pull/271) connects the solver from #229 to `--conflict-repair`. The default stays off. The [29-board check](bench/sweeps/2026-12-18_item82-conflict-repair/README.md) gained two connections. One and eight threads gave identical sessions. KiCad 10.0.9 found zero new DRC violations. Track A needs AMD uProf IBS measurements on the PC in an exclusive slot.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.
-  - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
+  - **94.** [PR #288](https://github.com/lfarrand/hyperroute/pull/288) keeps all three options off by default.
+    The [29-board check](bench/sweeps/2026-12-21_item94-qualification/README.md) found 17 more connections after smoothing.
+    GND co-negotiation kept the default sessions. Escape lanes lost four connections overall.
+    KiCad 10.0.9 found no new violations. The exclusive Step M2 test remains open.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
 - **Open (63 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128, 129, 131–139, 142–146, 148–156, 160–162, 169, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 199–202`)**

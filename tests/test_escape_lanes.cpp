@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "fixtures.hpp"
+#include "obstacles.hpp"
 #include "route_checks.hpp"
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
@@ -534,6 +535,123 @@ TEST_CASE("escape lanes: an incomplete BGA pattern can guide the outer ring", "[
     CHECK(coarse.lanes.empty());
 }
 
+TEST_CASE("escape lanes: reject sparse BGA and connector plans together", "[escape_lanes][mixed_rollback]") {
+    BgaFixtureSpec spec;
+    spec.n = 8;
+    spec.pitch_um = 500;
+    spec.pad_dia_um = 300;
+    spec.width_um = 80;
+    spec.clearance_um = 70;
+    spec.via_dia_um = 600;
+    spec.via_drill_um = 300;
+    spec.swap_bus_pairs = false;
+    std::string connector = "J1";
+    bool shared = true;
+    bool protect_link = false;
+    SECTION("A protected net cannot cancel guides") { protect_link = true; }
+    SECTION("A protected net cannot cancel connector lanes after BGA rollback") {
+        protect_link = true;
+        spec.pitch_um = 501;
+        connector = "Z1";
+    }
+    SECTION("The connector comes before a sparse set of guides") { connector = "A1"; }
+    SECTION("The connector and BGA have separate nets") { shared = false; }
+    SECTION("The connector comes after a rejected fixed pattern") {
+        spec.pitch_um = 501;
+        connector = "Z1";
+    }
+
+    Board b = read_dsn(make_bga_dsn(spec));
+    std::set<int> connector_nets;
+    for (auto& pad : b.pads) {
+        if (pad.pos.x <= spec.board_w - 3000) continue;
+        pad.pin = pad.ref;
+        pad.ref = connector;
+        connector_nets.insert(pad.net);
+    }
+    if (!shared) {
+        for (auto& pad : b.pads)
+            if (pad.ref == "U1" && connector_nets.count(pad.net)) pad.ref = "TP_" + pad.pin;
+    }
+    RouterOptions opt;
+    CHECK_FALSE(opt.escape_lanes);
+    opt.grid_um = 50;
+    opt.threads = 1;
+    opt.escape_lanes = true;
+    if (protect_link) {
+        // Keep N17 as the only common net. A protected net must not join the two regions.
+        const auto link = std::find_if(connector_nets.begin(), connector_nets.end(),
+                                       [&](int net) { return b.nets.at(net).name == "N17"; });
+        REQUIRE(link != connector_nets.end());
+        for (auto& pad : b.pads)
+            if (pad.ref == "U1" && connector_nets.count(pad.net) && pad.net != *link) pad.ref = "TP_" + pad.pin;
+        REQUIRE(plan_directional_escape_lanes(b, opt).lanes.empty());
+
+        opt.protected_nets.push_back("N17");
+        std::vector<uint8_t> mask(b.nets.size(), 1);
+        mask.at(*link) = 0;
+        const auto masked = detail::plan_directional_escape_lanes_raw(b, detail::with_margin(opt), {}, {}, &mask);
+        const auto standalone = plan_directional_escape_lanes(b, opt);
+        REQUIRE_FALSE(masked.lanes.empty());
+        REQUIRE(standalone.lanes.size() == masked.lanes.size());
+        for (std::size_t i = 0; i < standalone.lanes.size(); ++i) {
+            CHECK(standalone.lanes[i].net != *link);
+            CHECK(standalone.lanes[i].pad_index == masked.lanes[i].pad_index);
+        }
+        return;
+    }
+    const auto plan = plan_directional_escape_lanes(b, opt);
+    REQUIRE(plan.report.regions_bga == 1);
+    REQUIRE(plan.report.regions_connector == 1);
+    if (!shared) {
+        REQUIRE(plan.report.regions.size() == 2);
+        for (const auto& region : plan.report.regions) {
+            CHECK(region.pads_escaped > 0);
+            CHECK(region.negotiable);
+            if (region.kind == EscapeRegionKind::BgaArray) CHECK(2 * region.pads_escaped < region.pads_routable);
+        }
+        return;
+    }
+    REQUIRE(plan.lanes.empty());
+    CHECK(plan.contested_guides.empty());
+    CHECK(plan.report.pads_escaped == 0);
+    CHECK(plan.report.escape_vias == 0);
+    CHECK(plan.report.layers_used.empty());
+    CHECK(plan.report.bus_inversions_after == plan.report.bus_inversions_before);
+    for (const auto& region : plan.report.regions) {
+        const bool fixed = region.kind == EscapeRegionKind::BgaArray && spec.pitch_um > 500;
+        CHECK(region.skip_reason == (fixed ? "partial_escape_rollback" : "mixed_escape_rollback"));
+        CHECK_FALSE(region.negotiable);
+        CHECK(region.pads_escaped == 0);
+        CHECK(region.escape_vias == 0);
+        CHECK(region.layers_used.empty());
+        CHECK(region.bus_inversions_after == region.bus_inversions_before);
+    }
+
+    // Compare the actual search with a lane-free control. One pass exercises
+    // both the fixed terminals and the first-pass guide costs.
+    opt.grid_um = 100;
+    opt.max_iterations = 1;
+    opt.repair_rounds = 0;
+    opt.cleanup = false;
+    opt.escape_lanes = false;
+    const auto control = route_board(b, opt);
+    REQUIRE(control.connections_routed > 0);
+    opt.escape_lanes = true;
+    opt.threads = 2;
+    const auto routed = route_board(b, opt);
+    REQUIRE(routed.escape_lanes.enabled);
+    CHECK(std::any_of(routed.escape_lanes.regions.begin(), routed.escape_lanes.regions.end(),
+                      [](const auto& region) { return region.skip_reason == "mixed_escape_rollback"; }));
+    CHECK(routed.escape_lanes.pads_escaped == 0);
+    CHECK(routed.escape_lanes.pads_used == 0);
+    CHECK(routed.expansions == control.expansions);
+    CHECK(routed.connections_routed == control.connections_routed);
+    CHECK(render_ses(b, routed) == render_ses(b, control));
+    CHECK(verify_routes(b, routed, opt).empty());
+    check_all_routed_connected(b, routed);
+}
+
 TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted partial via", "[escape_lanes][via_spans]") {
     BgaFixtureSpec spec;
     spec.n = 4;
@@ -562,6 +680,15 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     opt.hole_to_hole_um = 100;
     opt.threads = 1;
     CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias == 0);
+    SECTION("An assigned microvia still needs permission and a drill") {
+        for (auto& net : b.nets) net.via = 1;
+        CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias == 0);
+        opt.allow_partial_vias = true;
+        CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias > 0);
+        b.vias.back().drill = 0;
+        CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias == 0);
+        return;
+    }
     opt.allow_partial_vias = true;
     SECTION("A microvia can reach the first inner layer") {
         // Only the assigned through via can supply a full span for this net.
@@ -592,6 +719,48 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
         REQUIRE(std::any_of(mixed.lanes.begin(), mixed.lanes.end(),
                             [](const PlannedEscapeLane& lane) { return lane.part_ref == "J1"; }));
     }
+    SECTION("The inner balls compete for the same drill clearance") {
+        // Two adjacent exits can each clear the board but violate the
+        // hole spacing if both become fixed copper.
+        opt.hole_to_hole_um = 1100;
+        opt.profile_nets = true;
+        const auto contested = plan_directional_escape_lanes(b, opt);
+        REQUIRE_FALSE(contested.contested_guides.empty());
+        std::set<int> pads, nets;
+        for (const auto& lane : contested.lanes) pads.insert(lane.pad_index);
+        for (const auto& guide : contested.contested_guides) {
+            REQUIRE(guide.ring > 0);
+            CHECK(guide.via_padstack == 1);
+            CHECK(guide.escape_layer == 1);
+            CHECK(pads.insert(guide.pad_index).second);
+            nets.insert(guide.net);
+        }
+        CHECK(contested.report.pads_escaped == static_cast<int>(contested.lanes.size()));
+        const auto one = route_board(b, opt);
+        CHECK(one.escape_lanes.pads_used == 0);
+        CHECK(one.connections_routed > 0);
+        CHECK(verify_routes(b, one, opt).empty());
+        CHECK(validate_via_span_rules(b, one).empty());
+        check_all_routed_connected(b, one);
+
+        // Check a real conflict and a later search for the same guided net.
+        std::set<int> conflicts;
+        bool retried = false;
+        for (const auto& pass : one.phases) {
+            for (const auto& task : pass.nets)
+                if (conflicts.count(task.net) && task.expansions + task.solo_expansions > 0) retried = true;
+            for (const auto& conflict : pass.conflicts)
+                if (nets.count(conflict.net) && conflict.vertices > 0) conflicts.insert(conflict.net);
+        }
+        CHECK(retried);
+        opt.threads = 4;
+        const auto many = route_board(b, opt);
+        CHECK(verify_routes(b, many, opt).empty());
+        check_all_routed_connected(b, many);
+        CHECK(many.expansions == one.expansions);
+        CHECK(render_ses(b, many) == render_ses(b, one));
+        return;
+    }
     Board blocked = b;
     DrillPairRule rule;
     rule.kind = b.vias.back().kind;
@@ -600,7 +769,13 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     rule.min_drill_um = 80;
     blocked.via_span_rules.enforce_drill_pairs = true;
     blocked.via_span_rules.drill_pairs.push_back(rule);
-    CHECK(plan_directional_escape_lanes(blocked, opt).report.escape_vias == 0);
+    const auto rejected = plan_directional_escape_lanes(blocked, opt);
+    CHECK(rejected.report.escape_vias == 0);
+    CHECK(rejected.contested_guides.empty());
+    const auto denied = route_board(blocked, opt);
+    CHECK(denied.partial_vias_placed == 0);
+    CHECK(verify_routes(blocked, denied, opt).empty());
+    check_all_routed_connected(blocked, denied);
 
     const auto plan = plan_directional_escape_lanes(b, opt);
     REQUIRE(plan.report.escape_vias > 0);
@@ -614,6 +789,11 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     CHECK(one.escape_lanes.pads_escaped > 0);
     CHECK(one.escape_lanes.pads_used == 0);  // No fixed stub can supply a terminal.
     CHECK(one.partial_vias_placed > 0);
+    int used = 0;
+    for (const auto& net : one.nets)
+        for (const auto& via : net.vias)
+            if (via.padstack == 1) ++used;
+    CHECK(used > 0);
     CHECK(one.connections_routed == 16);
     CHECK(verify_routes(b, one, opt).empty());
     CHECK(validate_via_span_rules(b, one).empty());
@@ -622,7 +802,7 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     unguided.escape_lanes = false;
     const RouteResult control = route_board(b, unguided);
     CHECK(one.expansions != control.expansions);
-    opt.threads = 8;
+    opt.threads = 4;
     const RouteResult many = route_board(b, opt);
     CHECK(many.expansions == one.expansions);
     CHECK(many.searches == one.searches);
@@ -834,6 +1014,7 @@ TEST_CASE("escape lanes: default OFF invariance and CLI --escape-lanes JSON repo
     {
         std::ofstream f(in_p);
         f << dsn;
+        f.close();
     }
 
     std::ostringstream out_s, err_s;
@@ -852,7 +1033,9 @@ TEST_CASE("escape lanes: default OFF invariance and CLI --escape-lanes JSON repo
 
     auto read_all = [](const std::filesystem::path& p) {
         std::ifstream f(p);
-        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        std::string data((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        f.close();
+        return data;
     };
     const std::string json_on = read_all(rep_on);
     const std::string json_off = read_all(rep_off);
@@ -2933,5 +3116,393 @@ TEST_CASE("escape lanes: PR #223 round-4 via-span regressions", "[escape_lanes][
         const RouteResult r = route_board(b, opt);
         CHECK(verify_routes(b, r, opt).empty());
         check_all_routed_connected(b, r);
+    }
+}
+
+#include "clear_path_recovery.hpp"
+
+TEST_CASE("Item 94: post-smoothing clear-path recovery closes direct, slot, and via-bridge opens",
+          "[escape_lanes]") {
+    auto make_two_layer_board = []() {
+        krtest::BoardSpec s;
+        s.w = 20000;
+        s.h = 16000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.with_via = true;
+        s.extra_library =
+            "    (image SmdF (pin PF 1 0 0))\n"
+            "    (image SmdB (pin PB 1 0 0))\n"
+            "    (padstack PF (shape (circle F.Cu 500)) (attach off))\n"
+            "    (padstack PB (shape (circle B.Cu 500)) (attach off))\n";
+        s.comps = {
+            {"SmdF", "U1", 4000, 8000},
+            {"SmdF", "U2", 12000, 8000},
+            {"SmdF", "U3", 4000, 4000},
+            {"SmdB", "U4", 12000, 4000},
+        };
+        s.nets = {
+            {"SIG_DIRECT", {"U1-1", "U2-1"}},
+            {"SIG_VIA", {"U3-1", "U4-1"}},
+        };
+        return read_dsn(krtest::make_dsn(s));
+    };
+
+    SECTION("direct U-jog and cross-layer via-bridge recovery pass ImprovementGate") {
+        Board b = make_two_layer_board();
+        // Place a small F.Cu keepout on the straight line between U1 and U2 so straight fails
+        // and the perpendicular U-jog direct route succeeds.
+        Keepout ko;
+        ko.layer = 0;
+        ko.kind = Keepout::Kind::All;
+        ko.shape = Shape::polygon({{7700, 7700}, {8300, 7700}, {8300, 8300}, {7700, 8300}});
+        b.keepouts.push_back(ko);
+
+        RouterOptions raw_opt;
+        raw_opt.edge_clearance_um = 300.0;
+        raw_opt.hole_clearance_um = 200.0;
+        raw_opt.hole_to_hole_um = 250.0;
+        raw_opt.grid_um = 100.0;
+        raw_opt.post_smooth_recovery = true;
+
+        RouteResult res;
+        res.grid_um = 100.0;
+        res.nets.resize(b.nets.size());
+        res.nets[0].connections = 1;
+        res.nets[0].connections_routed = 0;
+        res.nets[0].issues = {"no room left by other nets' routing: U2-1"};
+        res.nets[1].connections = 1;
+        res.nets[1].connections_routed = 0;
+        res.nets[1].issues = {"no room left by other nets' routing: U4-1"};
+
+        const int gained = detail::post_smooth_clear_path_recovery(b, res, detail::with_margin(raw_opt));
+        CHECK(gained == 2);
+        CHECK(res.clear_path_recovery.nets_checked == 2);
+        CHECK(res.clear_path_recovery.direct_hits == 1);
+        CHECK(res.clear_path_recovery.search_hits == 1);
+        CHECK(res.clear_path_recovery.vias_added >= 1);
+        CHECK(res.clear_path_recovery.gate_accepted == 2);
+        CHECK(res.clear_path_recovery.gate_rejected == 0);
+        CHECK(res.nets[0].complete());
+        CHECK(res.nets[0].issues.empty());
+        CHECK(res.nets[1].complete());
+        CHECK(res.nets[1].issues.empty());
+        CHECK(verify_routes(b, res, raw_opt).empty());
+        CHECK(copper_connected(b, res, 0));
+        CHECK(copper_connected(b, res, 1));
+    }
+
+    SECTION("slot A* finds multi-bend same-layer corridor through staggered obstacles") {
+        krtest::BoardSpec s;
+        s.w = 20000;
+        s.h = 16000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.with_via = true;
+        s.extra_library =
+            "    (image SmdF (pin PF 1 0 0))\n"
+            "    (padstack PF (shape (circle F.Cu 500)) (attach off))\n";
+        s.comps = {{"SmdF", "U1", 3000, 8000}, {"SmdF", "U2", 14000, 8000}};
+        s.nets = {{"SIG_MAZE", {"U1-1", "U2-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        // Two staggered walls force an S-bend that straight, 45-degree dogleg, and simple U-jog
+        // cannot clear, exercising the continuous-slot A* and polyline shortener.
+        Keepout w1;
+        w1.layer = 0;
+        w1.kind = Keepout::Kind::Wire;
+        w1.shape = Shape::polygon({{6500, 1000}, {7200, 1000}, {7200, 10200}, {6500, 10200}});
+        Keepout w2;
+        w2.layer = 0;
+        w2.kind = Keepout::Kind::Wire;
+        w2.shape = Shape::polygon({{10200, 5800}, {10900, 5800}, {10900, 15000}, {10200, 15000}});
+        b.keepouts.push_back(w1);
+        b.keepouts.push_back(w2);
+
+        RouterOptions raw_opt;
+        raw_opt.edge_clearance_um = 300.0;
+        raw_opt.grid_um = 100.0;
+        raw_opt.post_smooth_recovery = true;
+
+        RouteResult res;
+        res.grid_um = 100.0;
+        res.nets.resize(b.nets.size());
+        res.nets[0].connections = 1;
+        res.nets[0].connections_routed = 0;
+
+        const int gained = detail::post_smooth_clear_path_recovery(b, res, detail::with_margin(raw_opt));
+        CHECK(gained == 1);
+        CHECK(res.clear_path_recovery.search_hits == 1);
+        CHECK(res.clear_path_recovery.vias_added == 0);
+        CHECK(res.clear_path_recovery.expansions > 0);
+        CHECK(res.nets[0].complete());
+        CHECK(verify_routes(b, res, raw_opt).empty());
+        CHECK(copper_connected(b, res, 0));
+    }
+}
+
+TEST_CASE("Item 94: bounded B.Cu GND co-negotiation reroutes blocking GND without losing GND connectivity",
+          "[escape_lanes]") {
+    SECTION("single B.Cu GND segment detours on B.Cu so trapped signal completes") {
+        krtest::BoardSpec s;
+        s.w = 22000;
+        s.h = 18000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.with_via = true;
+        s.extra_library =
+            "    (image SmdB (pin PB 1 0 0))\n"
+            "    (padstack PB (shape (circle B.Cu 500)) (attach off))\n";
+        s.comps = {
+            {"SmdB", "G1", 11000, 4000},
+            {"SmdB", "G2", 11000, 14000},
+            {"SmdB", "S1", 7000, 9000},
+            {"SmdB", "S2", 13200, 9000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"SIG", {"S1-1", "S2-1"}},
+        };
+        Board b = read_dsn(krtest::make_dsn(s));
+        // Wall off F.Cu (so SIG cannot jump over via F.Cu) and bound a vertical corridor on B.Cu
+        // at y=7000..11000 so SIG must cross GND's straight vertical B.Cu segment at x=11000,
+        // while GND can detour around S1/S2 on B.Cu.
+        Keepout top_block;
+        top_block.layer = 0;
+        top_block.kind = Keepout::Kind::All;
+        top_block.shape = Shape::polygon({{1000, 1000}, {21000, 1000}, {21000, 17000}, {1000, 17000}});
+        b.keepouts.push_back(top_block);
+
+        // Box S1 and S2 above and below with B.Cu keepouts that leave GND room to pass outside x=5000..17000.
+        Keepout upper_bar;
+        upper_bar.layer = 1;
+        upper_bar.kind = Keepout::Kind::Wire;
+        upper_bar.shape = Shape::polygon({{6200, 10600}, {10200, 10600}, {10200, 11400}, {6200, 11400}});
+        Keepout lower_bar;
+        lower_bar.layer = 1;
+        lower_bar.kind = Keepout::Kind::Wire;
+        lower_bar.shape = Shape::polygon({{6200, 6600}, {10200, 6600}, {10200, 7400}, {6200, 7400}});
+        Keepout left_bar;
+        left_bar.layer = 1;
+        left_bar.kind = Keepout::Kind::Wire;
+        left_bar.shape = Shape::polygon({{5400, 6600}, {6200, 6600}, {6200, 11400}, {5400, 11400}});
+        b.keepouts.push_back(upper_bar);
+        b.keepouts.push_back(lower_bar);
+        b.keepouts.push_back(left_bar);
+
+        RouterOptions raw_opt;
+        raw_opt.edge_clearance_um = 300.0;
+        raw_opt.grid_um = 100.0;
+        raw_opt.gnd_conegotiate = true;
+
+        RouteResult res;
+        res.grid_um = 100.0;
+        res.nets.resize(b.nets.size());
+        // GND already routed straight down x=11000 on B.Cu (layer 1), sealing S1 inside the pocket.
+        res.nets[0].connections = 1;
+        res.nets[0].connections_routed = 1;
+        res.nets[0].wires.push_back({1, 200.0, {{11000, 4000}, {11000, 14000}}});
+        // SIG is open.
+        res.nets[1].connections = 1;
+        res.nets[1].connections_routed = 0;
+
+        REQUIRE(copper_connected(b, res, 0));
+        REQUIRE_FALSE(copper_connected(b, res, 1));
+
+        // Verify post-smooth recovery alone cannot solve SIG because GND seals the pocket.
+        RouteResult psr_copy = res;
+        CHECK(detail::post_smooth_clear_path_recovery(b, psr_copy, detail::with_margin(raw_opt)) == 0);
+
+        const int gained = detail::gnd_conegotiate_bcu(b, res, detail::with_margin(raw_opt));
+        CHECK(gained == 1);
+        CHECK(res.gnd_conegotiate.nets_checked == 1);
+        CHECK(res.gnd_conegotiate.gnd_segments_tested >= 1);
+        CHECK(res.gnd_conegotiate.signal_routes_found == 1);
+        CHECK(res.gnd_conegotiate.gnd_reroutes_found == 1);
+        CHECK(res.gnd_conegotiate.gate_accepted == 1);
+        CHECK(res.gnd_conegotiate.gate_rejected == 0);
+        CHECK(res.nets[1].complete());
+        CHECK(verify_routes(b, res, raw_opt).empty());
+        CHECK(copper_connected(b, res, 0));
+        CHECK(copper_connected(b, res, 1));
+    }
+
+    SECTION("bottom_copper GND multi-segment wire splits and uses a 2-via bridge over top_copper") {
+        krtest::BoardSpec s;
+        s.w = 22000;
+        s.h = 18000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.with_via = true;
+        s.extra_library =
+            "    (image SmdB (pin PB 1 0 0))\n"
+            "    (padstack PB (shape (circle B.Cu 500)) (attach off))\n";
+        s.comps = {
+            {"SmdB", "G1", 11000, 3000},
+            {"SmdB", "G2", 11000, 15000},
+            {"SmdB", "S1", 6000, 9000},
+            {"SmdB", "S2", 16000, 9000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"SIG", {"S1-1", "S2-1"}},
+        };
+        Board b = read_dsn(krtest::make_dsn(s));
+        // Rename layers to top_copper / bottom_copper (matching interf_u) to verify bottom-layer matching.
+        b.layers[0].name = "top_copper";
+        b.layers[1].name = "bottom_copper";
+
+        // Seal B.Cu around S1 so SIG must cross x=11000 on bottom_copper, and place ViaKeepout on S1's
+        // pocket so SIG stays on bottom_copper, while GND has free via sites at y=6000 and y=12000.
+        Keepout upper_bar;
+        upper_bar.layer = 1;
+        upper_bar.kind = Keepout::Kind::Wire;
+        upper_bar.shape = Shape::polygon({{1000, 10800}, {10000, 10800}, {10000, 11400}, {1000, 11400}});
+        Keepout lower_bar;
+        lower_bar.layer = 1;
+        lower_bar.kind = Keepout::Kind::Wire;
+        lower_bar.shape = Shape::polygon({{1000, 6600}, {10000, 6600}, {10000, 7200}, {1000, 7200}});
+        Keepout top_s1;
+        top_s1.layer = 0;
+        top_s1.kind = Keepout::Kind::All;
+        top_s1.shape = Shape::polygon({{1000, 6600}, {9800, 6600}, {9800, 11400}, {1000, 11400}});
+        Keepout right_wall;
+        right_wall.layer = 1;
+        right_wall.kind = Keepout::Kind::Wire;
+        right_wall.shape = Shape::polygon({{17200, 1000}, {18000, 1000}, {18000, 17000}, {17200, 17000}});
+        b.keepouts.push_back(upper_bar);
+        b.keepouts.push_back(lower_bar);
+        b.keepouts.push_back(top_s1);
+        b.keepouts.push_back(right_wall);
+
+        RouterOptions raw_opt;
+        raw_opt.edge_clearance_um = 300.0;
+        raw_opt.grid_um = 100.0;
+        raw_opt.gnd_conegotiate = true;
+
+        RouteResult res;
+        res.grid_um = 100.0;
+        res.nets.resize(b.nets.size());
+        res.nets[0].connections = 1;
+        res.nets[0].connections_routed = 1;
+        // Multi-segment GND wire: middle segment (11000,6000)-(11000,12000) blocks SIG.
+        res.nets[0].wires.push_back({1, 200.0, {{11000, 3000}, {11000, 6000}, {11000, 12000}, {11000, 15000}}});
+        res.nets[1].connections = 1;
+        res.nets[1].connections_routed = 0;
+
+        const int gained = detail::gnd_conegotiate_bcu(b, res, detail::with_margin(raw_opt));
+        CHECK(gained == 1);
+        CHECK(res.gnd_conegotiate.gate_accepted == 1);
+        CHECK(res.nets[1].complete());
+        CHECK(verify_routes(b, res, raw_opt).empty());
+        CHECK(copper_connected(b, res, 0));
+        CHECK(copper_connected(b, res, 1));
+    }
+
+    SECTION("does not alter GND when signal already has a clear path without lifting GND") {
+        krtest::BoardSpec s;
+        s.w = 20000;
+        s.h = 16000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.with_via = true;
+        s.extra_library =
+            "    (image SmdB (pin PB 1 0 0))\n"
+            "    (padstack PB (shape (circle B.Cu 500)) (attach off))\n";
+        s.comps = {
+            {"SmdB", "G1", 4000, 4000},
+            {"SmdB", "G2", 14000, 4000},
+            {"SmdB", "S1", 4000, 11000},
+            {"SmdB", "S2", 14000, 11000},
+        };
+        s.nets = {
+            {"GND", {"G1-1", "G2-1"}},
+            {"SIG", {"S1-1", "S2-1"}},
+        };
+        Board b = read_dsn(krtest::make_dsn(s));
+
+        RouterOptions raw_opt;
+        raw_opt.edge_clearance_um = 300.0;
+        raw_opt.grid_um = 100.0;
+        raw_opt.gnd_conegotiate = true;
+
+        RouteResult res;
+        res.grid_um = 100.0;
+        res.nets.resize(b.nets.size());
+        res.nets[0].connections = 1;
+        res.nets[0].connections_routed = 1;
+        res.nets[0].wires.push_back({1, 200.0, {{4000, 4000}, {14000, 4000}}});
+        res.nets[1].connections = 1;
+        res.nets[1].connections_routed = 0;
+
+        const int gained = detail::gnd_conegotiate_bcu(b, res, detail::with_margin(raw_opt));
+        CHECK(gained == 0);
+        CHECK(res.gnd_conegotiate.signal_routes_found == 0);
+        CHECK(res.nets[0].wires.size() == 1);
+    }
+
+    SECTION("end-to-end route_board and CLI report for --post-smooth-recovery and --gnd-conegotiate (1t == 4t)") {
+        krtest::BoardSpec s;
+        s.w = 18000;
+        s.h = 14000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.with_via = true;
+        s.extra_library =
+            "    (image Dip2 (pin Pth 1 0 -1000) (pin Pth 2 0 1000))\n"
+            "    (padstack Pth (shape (circle F.Cu 700)) (shape (circle B.Cu 700)) (attach off))\n";
+        s.comps = {
+            {"Dip2", "U1", 4000, 7000},
+            {"Dip2", "U2", 14000, 7000},
+        };
+        s.nets = {
+            {"GND", {"U1-1", "U2-1"}},
+            {"N1", {"U1-2", "U2-2"}},
+        };
+        const std::string dsn_text = krtest::make_dsn(s);
+        const Board b = read_dsn(dsn_text);
+
+        RouterOptions opt;
+        opt.grid_um = 100.0;
+        opt.post_smooth_recovery = true;
+        opt.gnd_conegotiate = true;
+        opt.threads = 1;
+        const RouteResult r1 = route_board(b, opt);
+        opt.threads = 4;
+        const RouteResult r4 = route_board(b, opt);
+
+        CHECK(render_ses(b, r1) == render_ses(b, r4));
+        CHECK(verify_routes(b, r1, opt).empty());
+        check_all_routed_connected(b, r1);
+
+        // CLI flag and JSON report smoke check.
+        const auto tmp = std::filesystem::temp_directory_path() / "hr_item94_cli_test";
+        std::error_code ec;
+        std::filesystem::remove_all(tmp, ec);
+        std::filesystem::create_directories(tmp);
+        const auto dsn_p = tmp / "board.dsn";
+        const auto ses_p = tmp / "board.ses";
+        const auto rep_p = tmp / "report.json";
+        {
+            std::ofstream f(dsn_p);
+            f << dsn_text;
+            f.close();
+        }
+        std::ostringstream out_s, err_s;
+        const int rc = run_cli({"--input", dsn_p.string(), "--output", ses_p.string(), "--report",
+                                rep_p.string(), "--threads", "1", "--post-smooth-recovery", "--gnd-conegotiate"},
+                               out_s, err_s);
+        CHECK(rc == 0);
+        std::ifstream rf(rep_p);
+        const std::string rep_text((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+        rf.close();
+        CHECK(rep_text.find("\"clear_path_recovery\"") != std::string::npos);
+        CHECK(rep_text.find("\"gnd_conegotiate\"") != std::string::npos);
+        std::filesystem::remove_all(tmp);
     }
 }

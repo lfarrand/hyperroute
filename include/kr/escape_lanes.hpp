@@ -120,6 +120,9 @@ struct EscapeLanePlan {
     EscapeGridSpec grid;
     std::vector<PlannedEscapeLane> lanes;
     EscapeLaneReport report;
+    // These exits clear the board but can conflict with another proposal.
+    // They never supply fixed copper, terminals or credit for pad coverage.
+    std::vector<PlannedEscapeLane> contested_guides;
 };
 
 // Count strict order inversions in a sequence of exit target coordinates: pairs (i < j)

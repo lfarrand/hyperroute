@@ -191,6 +191,10 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // The optional serial pass accepts only complete, certified assignments.
     bool conflict_repair = false;
+    // Plan item 94: opt-in post-smoothing clear-path recovery and bounded B.Cu GND
+    // co-negotiation. Both stay off by default so default routing stays byte-identical.
+    bool post_smooth_recovery = false;
+    bool gnd_conegotiate = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
@@ -991,6 +995,32 @@ struct ConflictRepairStats {
     bool operator==(const ConflictRepairStats&) const = default;
 };
 
+struct ClearPathRecoveryStats {
+    int nets_checked = 0;
+    int attempts = 0;
+    int direct_hits = 0;
+    int search_hits = 0;
+    int vias_added = 0;
+    int connections_gained = 0;
+    int gate_accepted = 0;
+    int gate_rejected = 0;
+    long long expansions = 0;
+    bool operator==(const ClearPathRecoveryStats&) const = default;
+};
+
+struct GndConegotiateStats {
+    int nets_checked = 0;
+    int gnd_segments_tested = 0;
+    int signal_routes_found = 0;
+    int gnd_reroutes_found = 0;
+    int vias_added = 0;
+    int connections_gained = 0;
+    int gate_accepted = 0;
+    int gate_rejected = 0;
+    long long expansions = 0;
+    bool operator==(const GndConegotiateStats&) const = default;
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -1057,6 +1087,8 @@ struct RouteResult {
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
+    ClearPathRecoveryStats clear_path_recovery;
+    GndConegotiateStats gnd_conegotiate;
     EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.

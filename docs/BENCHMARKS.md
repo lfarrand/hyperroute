@@ -9,6 +9,21 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 94, three optional passes (21 December 2026)
+
+The [functional check](../bench/sweeps/2026-12-21_item94-qualification/README.md)
+at `83354300` kept all 29 default sessions. KiCad 10.0.9 found no new DRC violations.
+The PC was in use. Each option gave identical sessions with 1, 4 and 16 threads.
+
+| Option | Demos | KRT | Total change |
+|---|---:|---:|---:|
+| Default | 2,805 | 3,940 | 0 |
+| `--post-smooth-recovery` | 2,807 | 3,955 | +17 |
+| `--gnd-conegotiate` | 2,805 | 3,940 | 0 |
+| `--escape-lanes` | 2,793 | 3,948 | −4 |
+
+All three options stay off by default. The exclusive Step M2 test remains open.
+
 ## Item 94, escape lanes (19 December 2026)
 
 The [29-board comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)

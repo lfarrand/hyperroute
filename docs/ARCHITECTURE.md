@@ -23,6 +23,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active. |
+| `clear_path_recovery` | `src/clear_path_recovery.cpp` and `src/clear_path_recovery.hpp` (plan item 94, opt-in) run exact-clearance post-smoothing open-connection recovery (`--post-smooth-recovery`) and bounded bottom-layer `GND` segment co-negotiation (`--gnd-conegotiate`) after pull-tight, gating every commit through `ImprovementGate`. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
@@ -1324,14 +1325,37 @@ even if fewer than half the pads have an exit. When one such BGA has guides,
 all connector lanes on the board also become guides. A fixed connector exit
 can block a route at the other end of a BGA net.
 
-With `--allow-partial-vias`, the planner
-also checks the permitted blind vias and microvias. Each guide includes only the
-cells on its pad layer and its exit layer.
+Before the router adds fixed copper or guide costs, it checks the full plan.
+It rejects the plan when both conditions apply.
+
+- A connector with accepted lanes shares a routable net with a BGA that
+  proposed at least one exit. Count the BGA exits before the local rollback.
+- No BGA has exits for at least half of its routable pads.
+
+The check includes all routable pads in these regions. A pad does not need
+its own lane. The check uses only the nets in the current route stage.
+The [net comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#losses-by-net-after-pr-278)
+shows losses outside the shared nets. Thus the planner drops all lanes for
+the stage. It marks the discarded regions with `mixed_escape_rollback`,
+keeps earlier skip reasons and restores the original inversion counts.
+It does not run a second search.
+
+For a fine-pitch BGA, the planner first tries to find exits that clear all
+other lanes. If only another proposal blocks a via exit, the planner keeps
+the first such exit for that pad in `contested_guides`. The exit must clear
+the board and pass the span rules. It can guide the search only if the
+region already has a pair of accepted exits. These extra guides do not
+count toward the half-coverage check. A rollback removes them too.
+
+A blind via or microvia on a fine-pitch BGA needs `--allow-partial-vias`
+and a legal drill pair, even if the net specifies that via. Each guide
+uses only the cells on its pad layer and exit layer.
 
 In the first negotiation pass, A* adds one step of cost to a track move next
 to a guide of that net. A move on the guide has its usual cost. The guides
 add no terminals or fixed copper. The search selects the actual via and checks
-its span. Later passes use the usual costs.
+its span. If routes conflict, the router adds history cost at the conflict
+cells. Later passes can change the track and the via without a guide cost.
 
 The report marks each such region as `negotiable`.
 The proposed lanes contribute to `pads_escaped` and `escape_vias`.

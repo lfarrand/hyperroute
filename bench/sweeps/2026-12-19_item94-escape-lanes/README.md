@@ -83,3 +83,62 @@ The separate ColdFire escape planner connected 534 of 534. Escape lanes connecte
 The PC was in use with ordinary pages. This run supplies no speed comparison.
 The full lane sweep requested eight threads. The exclusive PC tests and the
 comparison across thread counts remain open.
+
+## Losses by net after PR #278
+
+This offline check uses the [lane reports](lanes.json) above. For each board,
+take the BGA regions and the connector regions with at least one proposed lane.
+Include a BGA if the planner rejected its pattern with `partial_escape_rollback`.
+Match their references to the pads in the [KRT boards](../../corpus/krt/).
+For each net in `closed_delta`, check which groups contain a pad on that net.
+Sum positive values as gains and the magnitudes of negative values as losses.
+A pad in a group need not have a lane.
+
+| Net has a pad on | Glasgow gains | Glasgow losses | OrangeCrab gains | OrangeCrab losses |
+| --- | ---: | ---: | ---: | ---: |
+| BGA and connector | 0 | 5 | 7 | 6 |
+| BGA only | 7 | 7 | 14 | 11 |
+| Connector only | 0 | 11 | 0 | 3 |
+| Neither | 3 | 0 | 0 | 9 |
+| Total | 10 | 23 | 21 | 29 |
+
+On Glasgow, U30 failed the half-array check. The router used 101 of the
+151 fixed lanes from 11 connectors. It used no guides. The losses include
+three on `+3V3` and two each on `/IO_Banks/VIOB` and `/IO_Banks/IO_Buffer_B/Z1`.
+The [earlier control](../2026-12-17_item94-escape-lanes/README.md#glasgow)
+changed only the lane option.
+
+On OrangeCrab, U1, U2 and U7 each had two guides for 20 routable pads.
+U3 had 84 for 273. Eight connector regions supplied 54 more guides.
+There were no fixed lanes. The losses include five on `/sheetHyperRAM/RAM_VDD`
+and two on `/sheetHyperRAM/RAM_VDDQ`. Neither net touches these regions.
+The [earlier BGA-only run](../2026-12-17_item94-escape-lanes/README.md#orangecrab-checks)
+also connected 540 of 735. Removal of the connector guides alone did not
+increase that count.
+
+These results isolate the two types of lane plan. They do not identify
+which lane caused an open connection. A test of only the nets common to
+both groups would miss losses on both boards.
+
+### Planner check for PR #288
+
+The saved DSN files from the earlier lane tests match the two `dsn_body_sha256`
+values in [lanes.json](lanes.json). The hash excludes the first line.
+I called `plan_directional_escape_lanes_raw` on each file with the 100 µm
+grid below. I used the default options with `escape_lanes` on, applied
+`with_margin` once and let the planner select the nets. The project rule
+floors on Glasgow match the defaults. OrangeCrab has no project file here.
+
+| Board | Grid origin in µm | Cells per layer | At `345e8540` | With the check | Regions with `mixed_escape_rollback` |
+| --- | --- | --- | --- | --- | ---: |
+| Glasgow | (49800, -120200) | 805 × 495 | 151 fixed lanes, 38 vias | 0 lanes, 0 vias | 11 |
+| OrangeCrab | (134250, -114650) | 513 × 234 | 144 guides, 25 vias | 0 lanes, 0 vias | 12 |
+
+Use the pad offsets and border from `src/router_grid.cpp`. The standalone
+planner with the outline as its origin gave only 139 guides on OrangeCrab.
+With the aligned grid the base counts match the lane reports. U30 kept its
+earlier `partial_escape_rollback` reason on Glasgow.
+
+This check stops before route search. It does not show how many connections
+the router will make or whether KiCad will find new violations. Repeat the
+29-board comparison before accepting this rule.

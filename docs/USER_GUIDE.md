@@ -807,6 +807,16 @@ such a rule to the nets that need it.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)
   and how many connections it added (`gained`). In a plan, these counters include each route stage that the plan keeps.
   A repeated repair counts again. A failure to find a route applies only to the candidates in that group.
+- **Post-smoothing clear-path recovery.** The optional `--post-smooth-recovery` pass runs after
+  `pull_tight` straightens routed wires. It tries exact-clearance direct and local-slot routes
+  for still-open connections and commits each route only when `ImprovementGate` confirms zero
+  new violations and no lost connections. The `clear_path_recovery` section of `--report` gives
+  the counts and work separately from post-via recovery.
+- **Bounded bottom-layer GND co-negotiation.** The optional `--gnd-conegotiate` pass lifts one
+  blocking `B.Cu` or `bottom_copper` `GND` segment in a bounded window, routes a trapped open
+  connection, and reroutes the `GND` segment cleanly. `ImprovementGate` confirms zero new
+  violations and preserves every connected `GND` pad pair before commit. The `gnd_conegotiate`
+  section of `--report` gives the counts and work separately from `--conflict-repair`.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
   layer) use coarse corridors automatically, and long post-negotiation searches automatically
   activate an admissible obstacle- and congestion-aware backward heuristic (passing

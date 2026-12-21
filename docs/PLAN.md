@@ -8437,6 +8437,22 @@ and single-via ampacity test cases.
 
 **Status:** in progress
 
+**21 December 2026, [functional check on all 29 boards](../bench/sweeps/2026-12-21_item94-qualification/README.md).**
+At `83354300`, all 29 default sessions matched the 19 December records.
+The PC was in use. KiCad 10.0.9 found no new DRC violations.
+Each option gave identical sessions with 1, 4 and 16 threads.
+
+- `--post-smooth-recovery` raised the count from 6,745 to 6,762 of 7,523.
+  Ten boards gained connections. None lost a connection. The cost was eight more vias and 864,792 extra expansions.
+- `--gnd-conegotiate` kept all control sessions and used 1,778,673 extra expansions.
+- `--escape-lanes` reached 6,741. It gained 15 connections and lost 19.
+  The guard kept the default sessions on Glasgow and OrangeCrab.
+  No board retained a negotiable region. The synthetic 500 µm BGA checks the case
+  where another lane blocks a legal via exit. The first pass can use that exit
+  as a guide. A conflict adds history cost and the next pass can move the via.
+
+Keep the three options off by default. The exclusive Step M2 test in point 4 remains open.
+
 **19 December 2026, [repeat after item 82](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md).**
 All 29 default sessions matched item 82. KiCad 10.0.9 counted 6,745 of 7,523
 connections in `pc/0034` and `krt-boards/0027`. With `--escape-lanes`, the same
@@ -8447,17 +8463,45 @@ Neither run added a DRC violation. The PC was in use.
 Keep `--escape-lanes` off by default. The separate escape planner already connects
 534 of 534 on `coldfire` with KiCad 10.0.9. The lane option connected 533 of 534 on C10 and again after item 82.
 
-1. Check losses by net with fixed and negotiable lanes. Start with OrangeCrab and Glasgow.
-   With lanes, OrangeCrab connected 540 of 735 against 548 by default. Glasgow
-   connected 732 of 811 against 745. Only OrangeCrab used negotiable guides.
-   Isolate the effect of fixed lanes on Glasgow. OrangeCrab has only through vias.
+1. [Losses by net](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#losses-by-net-after-pr-278)
+   on 19 December 2026. Glasgow lost 13 connections with fixed connector lanes.
+   OrangeCrab lost eight with guides and through vias. Both lost connections
+   on nets outside the set common to the connector and BGA regions.
+   [PR #288](https://github.com/lfarrand/hyperroute/pull/288) rejects the full
+   plan when the regions share a routable net, the connector has lanes and the
+   BGA proposed exits, but no BGA reached half coverage.
+   On 20 December 2026, the [live check](../bench/sweeps/2026-12-20_item94-escape-lane-guard/README.md)
+   ran with KiCad 10.0.9 while the PC was in use (no speed claims).
+   With `--escape-lanes`, Glasgow recovers all 13 connections (732 to 745 of
+   811, 318 to 279 vias) and OrangeCrab recovers all 8 (540 to 548 of 735,
+   127 to 146 vias). Both sessions match the default session byte for byte.
+   The active-lane control `splitflap_driver` stays byte-identical (201 of
+   201, 132 vias, 119 planned lanes). One and eight threads produce identical
+   session SHA-256 hashes on all three boards. KiCad 10.0.9 finds zero new
+   DRC violations after session import. Offline planner checks showed identical
+   plans on all 27 other boards. The 21 December check above covers all 29 boards.
    The blind via and microvia results below are from synthetic boards.
-2. Test recovery of clear paths after smoothing. Separate its effect from the recovery
-   after via removal in item 41. Test bounded `B.Cu` GND co-negotiation on `StickHub`
-   and `interf_u` separately from the joint repair in item 82.
-3. Review the limit on whole-net rip-up on OrangeCrab before changing pruning.
-   Decide whether to remove `--via-renegotiate` and whether to enable `--pass-rollback`
-   by default. Keep the current defaults until the tests support a change.
+2. **Post-smoothing clear-path recovery and bounded `B.Cu` GND co-negotiation (20 December 2026,
+   [screen, PC in use](../bench/sweeps/2026-12-20_item94-clear-path-and-lanes/README.md)).**
+   `src/clear_path_recovery.cpp` adds opt-in `--post-smooth-recovery` (`phase("post-smooth recovery")`,
+   separate from item 41 post-via recovery and item 98 poured-layer recovery) and opt-in
+   `--gnd-conegotiate` (`phase("gnd co-negotiate")`, separate from item 82 `--conflict-repair`),
+   both off by default and gated by `ImprovementGate`. On `StickHub`, `--post-smooth-recovery`
+   closes `+1V8` directly after smoothing (`222` to `223/226`, `50` vias, `+0` vias, `0` new
+   KiCad `10.0.9` DRC, `1t == 4t` identical), and composes additively with `--conflict-repair`
+   (`224/226`, `51` vias, `0` new DRC). Bounded single-segment `B.Cu`/`bottom_copper` `GND`
+   co-negotiation preserves `GND` connectivity and `1t == 4t` parity (`0` new DRC), gains `+1`
+   on synthetic single-`GND`-blocker boards, and leaves `StickHub` (`222/226`) and `interf_u`
+   (`198/200`) unchanged because their remaining `GND`-touched opens (`/U3D-`, `/DONE`) each
+   require moving a second non-`GND` blocker (`/U3D+`, `/LED1`) together.
+3. **Whole-net rip-up audit and C12 defaults (20 December 2026,
+   [audit](../bench/sweeps/2026-12-20_item94-clear-path-and-lanes/README.md#3-audit-of-orangecrab_ext_pll-whole-net-rip-up-limit-and-c12-defaults)).**
+   In `src/router_negotiate.cpp`, `--prune-unroutable` caps whole-net rip-up after 3 failing
+   passes or 4 conflict passes (`cap_whole_ripup_`), freezing partial `clean_seed` trunks on
+   34 BGA/HyperRAM nets on `orangecrab_ext_pll` (`547` to `539/735`, `-8`). Keep `--prune-unroutable`,
+   `--via-renegotiate` (`0/41` commits, `+3.08%` wasted expansions), and `--pass-rollback` (`+7`
+   on `haasoscope_pro_max_test`, `0/29` regressions) off by default until bullet 4 qualifies
+   each candidate on all 29 boards in an exclusive M2 session.
 4. Qualify each candidate on all 29 boards in an exclusive M2 session. Compare completion
    and expansions, check for zero new DRC violations and compare one thread with multiple
    threads. Record both suites and the decision for each candidate.
