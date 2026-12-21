@@ -45,10 +45,17 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**21 December 2026, against `main` = `f2ce6a21` ([#364](https://github.com/lfarrand/hyperroute/pull/364)), item 161.**
+**21 December 2026, against `main` = `0ace14e0` ([#394](https://github.com/lfarrand/hyperroute/pull/394)), item 161.**
 [Item 161](#161-ci-guard-against-user-home-paths-in-tracked-files)
-([PR #335](https://github.com/lfarrand/hyperroute/pull/335)) is `done 2026-12-21`. Of **198 items,
-129 are done, 9 are in progress, 59 are open and 1 is blocked**.
+([PR #335](https://github.com/lfarrand/hyperroute/pull/335)) is `done 2026-12-21`. Of **201 items,
+129 are done, 9 are in progress, 62 are open and 1 is blocked**.
+
+**21 December 2026, after [#364](https://github.com/lfarrand/hyperroute/pull/364) (`f2ce6a21`).**
+The [Placemate report](research/placemate-2026-12-21/REPORT.md) and our [source checks](research/placemate-2026-12-21/NOTES.md) add **Phase AA, items 199 to 201**.
+Wave 13 covers variant parts lists, pick-and-place files and tool access.
+Item 197 gets a note about polarity evidence.
+Of **201 items, 128 are done, 9 are in progress, 63 are open and 1 is blocked**.
+Items 1 to 198 keep their numbers, order and status.
 
 **20 December 2026, against `main` = `023167d1` ([#342](https://github.com/lfarrand/hyperroute/pull/342)), item 188.**
 [Item 188](#188-per-pin-loaded-power-rail-v_min-sign-off-and-sense-branch-separation)
@@ -317,6 +324,21 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-21. Placemate and assembly checks (Phase AA, items 199–201)
+
+Parallel CLI `ultra` run `trun_a9856c0370424028898cd887e67784bb` examined [Placemate](https://placemate.io/).
+The [report](research/placemate-2026-12-21/REPORT.md) and our [source checks](research/placemate-2026-12-21/NOTES.md) cover a guide for manual assembly.
+The guide uses the positions on a finished board. We found no CAD placement or routing benchmark.
+[OTHER_ROUTERS.md](OTHER_ROUTERS.md) gives the product and license details.
+
+- **199.** Check each variant against its bill of materials. On Cynthion, 13 footprints exclude only position output.
+- **200.** Check the position file against the board. On StickHub, one export option reverses 51 X coordinates.
+- **201.** Check if a tall part blocks a tool for a later operation. A clear view alone cannot establish access.
+
+These are independent proposals for local C++20 checks. They need no Placemate files, cloud service or language model.
+Item 197 covers the difference between a pin-1 mark and a polarity mark.
+We omit the interactive assembly guide and progress tracker.
 
 ### 2026-12-20. Cathode deep research: power-stage bridges, gate returns, Kelvin taps and ordered channels (Phase Z, items 192–198)
 
@@ -1481,6 +1503,9 @@ item's work can be done on a cloud machine.
 | 196 | Switching commutation-loop copper geometry and calibrated partial-inductance audit | CI, VM | board_audit, audit_report, region_infer, CLI, tests | 71, 102 | done 2026-12-20 |
 | 197 | Semantic pin-1 orientation and connector-polarity silkscreen audit | CI, VM | board_audit, audit_report, kicad_pcb, CLI, tests | 65, 71 | open |
 | 198 | Schematic-to-board parity and multilayer zone conversion gate | CI, VM | kicad_pcb, zone_signature, kicad_noswig, kicad_roundtrip, board_audit, tests | 65, 186 | done 2026-12-20 |
+| 199 | Check the parts list for each assembly variant | CI, VM | kicad_pcb, placement_io, board_audit, audit_report, CLI, tests | 42, 65, 163, 170 | open |
+| 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | open |
+| 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | open |
 
 
 ### Order of work
@@ -1544,6 +1569,8 @@ than a wave has items, take them in the order the wave lists them.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
     **193**, **194**, **195** and **197**.
     Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
+13. **Wave 13 (Phase AA, assembly checks).**
+    Start **199** first. Items **200** and **201** each depend on 199.
 
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
@@ -1655,6 +1682,11 @@ flowchart LR
     i195["195 Ordered repeated-channel placement macros"]
     i197["197 Semantic pin-1 and connector-polarity silkscreen audit"]
   end
+  subgraph assembly [Lane: assembly checks]
+    i199["199 Parts list for each assembly variant"]
+    i200["200 Pick-and-place coordinate check"]
+    i201["201 Vertical tool access"]
+  end
   subgraph later ["Boards, editor, power, release and demos"]
     i5["5 Private boards and current data (blocked)"]
     i7["7 Test one undo in the live editor (in progress)"]
@@ -1682,9 +1714,14 @@ flowchart LR
   i17 --> i179
   i150 --> i179
   i177 --> i179
+  i199 --> i200
+  i199 --> i201
 ```
 
-**21 December 2026, item 161.** The graph shows 69 unfinished items and 20 dependencies. Item 161 had no dependencies.
+**21 December 2026, item 161.** The graph shows 72 unfinished items and 22 dependencies. Item 161 had no dependencies.
+
+**21 December 2026, Phase AA.** The graph shows 73 unfinished items and 22 dependencies.
+Item 199 has no open dependency. Items 200 and 201 each need the list from item 199.
 
 **20 December 2026, item 188.** The graph shows 70 unfinished items and 20 dependencies after closing item 188 and removing `i188` and `i188 --> i194`. Item 194 now has no open dependency and can start.
 
@@ -1873,6 +1910,7 @@ item 27.
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **180**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **189** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
 | power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **193**, **194**, **195**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
+| assembly checks | `src/kicad_pcb.cpp`, `src/placement_io.cpp`, `src/assembly_placement_audit.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `tests/` | **199**, **200**, **201** | Variant parts lists, position files and tool access |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -10871,6 +10909,11 @@ byte-identical, and default routes unchanged when off).
 
 **Status:** open
 
+**Added 2026-12-21 (Placemate [source checks](research/placemate-2026-12-21/NOTES.md)).**
+Keep pin identity separate from polarity. Cite the pad name and the schematic pin function for each polarity decision.
+If they conflict or give no polarity, report `unassessed`. A number alone cannot identify a cathode.
+Add two LED fixtures with the cathode on opposite pad numbers and a third with contradictory names.
+
 **Why.** Item 71's `SilkscreenHazard` (and item 126's text-height and under-body checks) verify only manufacturing clearances: a DRC-clean `+` label placed beside a `GND` pin or a rotated QFN/MOSFET missing a visible external pin-1 dot passes every current check. Cathode's `buck` board added explicit `F.SilkS` polarity/rating labels (`+`, `GND`, `18-30 V IN`, `5 V / 5 A OUT`) and `gr_circle` pin-1 dots outside `U1`, `Q1` and `Q2`.
 
 **Do.**
@@ -10895,6 +10938,103 @@ byte-identical, and default routes unchanged when off).
 **Tests.** Catch2 and Python tests: (a) native round-trip of a 4-layer `(layers "F.Cu" "B.Cu" "In1.Cu" "In2.Cu")` zone plus side-specific `connect_pads` (`yes` on `F.Cu`, thermal on `B.Cu`) preserves the exact zone signature; (b) dropping `In1.Cu`, changing `priority 4 -> 0`, or flipping `connect_pads yes -> thermal` triggers `ZoneSemanticDrift`; (c) `--schematic-parity` catches a seeded schematic-vs-PCB net mismatch and refuses a `20261031` schematic header cleanly.
 
 **Done when.** Multilayer zone semantic signatures and `--schematic-parity` checks pass C++ and Python unit tests (`>= 90%` C++ / `>= 80%` Python changed-line coverage) and run cleanly on KiCad `10.0.9` demo projects that ship schematics.
+
+### 199. Check the parts list for each assembly variant
+
+**Status:** open
+
+**Why.** The same board can give different lists of parts for purchase and machine placement.
+On [Cynthion r1.4.0](research/placemate-2026-12-21/NOTES.md), 13 footprints exclude position output alone.
+Item 163 uses the do-not-populate (DNP) flag for device heat. Item 121 proposes a routing experiment without optional terminals.
+Neither check tells the assembler which parts to install.
+
+**Do.**
+
+- For one KiCad 10 variant, make a read-only list from the board and project.
+  Use the footprint UUID and instance path. Include sheet overrides from the schematic update.
+  Keep the reference, package, value and manufacturer part number.
+
+- Record the source of each override.
+  Distinguish a missing override from an explicit false value. Refuse an unknown variant.
+
+- Record the fit state, bill of materials (BOM) inclusion and position file inclusion separately.
+  Show the reason for each decision. Keep all pads and copper.
+
+- Compare the list with a schematic BOM CSV for the same revision, variant and export options.
+  Expand reference groups and ranges. Check quantities, duplicate references, missing parts, extra parts and incorrect alternates.
+  Report ambiguous matches and absent required fields as `unassessed`. Never merge parts by value alone.
+
+- Give each result a stable object ID in the JSON and HTML reports from item 170.
+  Record the input digests and export options. Reject stale input when the supplied identities disagree.
+
+**Tests.** Use two variants with opposite DNP overrides and different part numbers for the same value.
+Include a manual part, an excluded test point, a repeated sheet, a quoted field and an incorrect group quantity.
+Compare the expected sets with KiCad 10.0.9 exports with and without `--exclude-dnp`.
+
+**Done when.** Every reference has a decision or an explicit reason for the missing evidence.
+The checks find each inserted fault and accept both correct variants.
+One and four threads give identical reports for each input. The board and default routes stay byte-identical.
+
+### 200. Check pick-and-place coordinates against the board
+
+**Status:** open
+
+**Why.** A correct part count can hide a reflected bottom side or a wrong origin.
+On StickHub, `--bottom-negate-x` changes 51 X coordinates and keeps all 86 references.
+Item 107 checks pad centers. Item 186 compares boards. Neither checks the position file for assembly.
+
+**Do.**
+
+- Read the KiCad 10 position CSV and the list from item 199. Require the export profile.
+  Include units, side filter, origin, bottom X convention, SMD and through-hole filters, and DNP policy.
+  Report unknown conventions as `unassessed`. Never select a transform to minimize the error.
+
+- Match each expected reference exactly once. Report missing, extra, duplicate and excluded rows.
+  Compare the package, side, footprint anchor and rotation modulo 360 degrees in a common board frame.
+  Keep the footprint anchor separate from the pad centroid.
+
+- For round-to-nearest output, use half a unit in the last decimal place as the limit.
+  Report the signed error, limit, source row and board object for each mismatch. Keep the check read-only.
+
+**Tests.** Export an asymmetric two-sided fixture with KiCad 10.0.9.
+Use millimeters and inches, a nonzero drill origin, both bottom X conventions and a footprint with an offset anchor.
+Insert a double reflection, a wrong unit, a side swap, a 90-degree error and a duplicate row.
+Check equivalent angles and errors at and just above the limit.
+
+**Done when.** Each correct export passes under its own profile. Each inserted fault identifies the affected reference.
+Reproduce the StickHub result in [the notes](research/placemate-2026-12-21/NOTES.md).
+One and four threads give identical reports. No check changes the board or the routes.
+
+### 201. Check access for a vertical assembly tool
+
+**Status:** open
+
+**Why.** Placemate shows a resistor below a light pipe. A change of view can reveal the resistor.
+It cannot tell the assembler if a tool can reach it. Item 124 checks heat and screw clearance.
+
+**Do.**
+
+- Use the fitted parts from item 199. Require a known body outline and height for each part.
+  Accept a pickup point, tool radius, minimum gap and lowest tool height above the board for each operation.
+  Limit the first check to straight vertical access on one side at a time.
+
+- Move the tool cylinder down to the specified height.
+  For each other body on that side, require at least the specified gap and no overlap.
+  If B blocks the tool for A, require A before B. Record both references and the minimum gap.
+  Report a fixed obstruction separately. Do not infer height from the courtyard or access from a view.
+
+- Combine these constraints with the specified assembly order. Break ties by stable part ID.
+  If the constraints form a cycle, show one cycle. If a required dimension is absent, report `unassessed`.
+  Give no order for a cycle, fixed obstruction or incomplete data. Keep placement and copper fixed.
+
+**Tests.** Use a short part beside a tall connector. Reverse the order and vary the tool radius.
+Include an opposite-side part, a DNP blocker, a fixed obstacle, an exact gap, a cycle and an unknown height.
+
+**Kill.** Stop if the check misses an obstruction or finds no new case beyond item 124.
+
+**Done when.** Replay each proposed order against the tool geometry. No proposed order hits an obstacle.
+The check identifies each impossible or incomplete case and gives identical results after input permutation.
+Results apply only to the specified tool and direction.
 
 ## 5. Findings for later stages, and left out on purpose
 
@@ -10941,6 +11081,13 @@ byte-identical, and default routes unchanged when off).
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**2026-12-21, Phase AA.** We kept the [prompt](research/placemate-2026-12-21/PROMPT.txt) and the
+[report](research/placemate-2026-12-21/REPORT.md) from Parallel CLI `ultra` run `trun_a9856c0370424028898cd887e67784bb`.
+Our [source checks](research/placemate-2026-12-21/NOTES.md) cover the public manual, terms, demo headers and Cynthion `r1.4.0`.
+We compared KiCad 10.0.9 exports on Cynthion, RoyalBlue54L-Feather and StickHub.
+We checked the proposals against `023167d1` and items 1 to 198.
+We did not run Placemate, import vendor code, route a board or measure speed.
 
 **2026-12-20, Phase Z.** Ran Parallel CLI `ultra` deep research (`trun_a9856c03704240288410518f0c29c6af`, archived verbatim in [REPORT.md](research/cathode-2026-12-20/REPORT.md) with [PROMPT.txt](research/cathode-2026-12-20/PROMPT.txt)) and verified primary sources directly on `https://cathode.ai` (`sitemap.xml`, `/`, `/download`, `/pricing`, `/demo`, `/case-studies/two-hour-pcb-race`, `/resources/`, `/resources/pcb-trace-resistance-calculator`, `/terms`, `/privacy`, and HTTP `HEAD` headers on `api/download` and `api/desktop-source`) and on the two public Cathode KiCad boards (`buck` and `iox32`) in an external read-only checkout of `mgwalkerjr95/ai-pcb-layout-boards` at `afedc4a3609ed79e24eb3a4a68dcc72a877f2152` ([NOTES.md](research/cathode-2026-12-20/NOTES.md)). Documented the live `2026-12-20` update on `/case-studies/two-hour-pcb-race` (`5 min 42 s` on 18 parts vs `15 min 47 s` on 19 parts in `REPORT.md`'s cached copy). Deduplicated every candidate against `main` (`6041429`) and items `1`–`191`, added Phase Z (`items 192–198`) and dated notes (`140, 170, 184`), updated [OTHER_ROUTERS.md](OTHER_ROUTERS.md), `STATUS.md`, and `docs/research/README.md`, and ran `tests/python/test_briefs.py`, `tests/python/test_dev_dashboard.py`, and `tools/check_options.py` in native WSL Ubuntu ext4 storage. **Cathode's desktop installer and GPL-3.0 `cathode-desktop-d6b698ead031676696191ac70870a96db747ec0c.zip` source archive were neither downloaded nor inspected, zero files from `ai-pcb-layout-boards` were copied into this repository, no C++ code was compiled or changed, and no board was routed or timed for this plan update.**
 
