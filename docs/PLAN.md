@@ -45,6 +45,12 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**20 December 2026, against `main` = `a48de20a` ([#390](https://github.com/lfarrand/hyperroute/pull/390)), item 192.**
+[Item 192](#192-terminal-aware-power-stage-polygon-bridges-and-priority-nested-multilayer-zone-families)
+([PR #381](https://github.com/lfarrand/hyperroute/pull/381)) is `done 2026-12-20`. Of **198 items,
+124 are done, 9 are in progress, 64 are open and 1 is blocked** (the forty-five items marked done
+since #266 are `89–91, 93, 97–102, 104, 105, 107, 108, 114, 115, 117, 124–127, 140, 141, 147, 158, 159, 163, 164, 165, 166, 167, 168, 170, 172, 173, 174, 175, 178, 182, 186, 190, 191, 192, 196` and `198`).
+
 **20 December 2026, against `main` = `5e570584` ([#305](https://github.com/lfarrand/hyperroute/pull/305)), item 126.**
 [Item 126](#126-kicad-pcb-workflow-parity-gaps-on-existing-thermal-plane-rule-audit-pre-flight-and-survey-modules)
 ([PR #390](https://github.com/lfarrand/hyperroute/pull/390)) is `done 2026-12-20`. Of **198 items,
@@ -1439,7 +1445,7 @@ item's work can be done on a cloud machine.
 | 189 | Whole-channel differential-pair topology, multi-net skew and plug-orientation audit | CI, VM | diff_pair_inspector, length_match, board_audit, routing_plan, CLI, tests | 58, 90, 141 | open |
 | 190 | Gerber sliver-erosion connectivity, hole-class rules, fab surcharges and five-fault self-test | CI, VM | board_audit, audit_report, verify, CLI, tools, tests | 147, 158, 167 | done 2026-12-20 |
 | 191 | Post-refill via-antipad plane-slot and same-net etching-sliver audit | CI, VM | board_audit, audit_report, teardrops, CLI, tests | 71 | done 2026-12-20 |
-| 192 | Terminal-aware power-stage polygon bridges and priority-nested multilayer zone families | CI, VM, PC | power_planes, kicad_pcb, routing_plan, board_audit, CLI, tests | 17, 68, 93 | open |
+| 192 | Terminal-aware power-stage polygon bridges and priority-nested multilayer zone families | CI, VM, PC | power_stage_pours, power_planes, kicad_pcb, routing_plan, board_audit, CLI, tests | 17, 68, 93 | done 2026-12-20 |
 | 193 | Gate-drive and switching-return loop routing and audit | CI, VM, PC | routing_plan, router, board_audit, audit_report, CLI, tests | 57, 71, 140 | open |
 | 194 | Physical Kelvin sense-tap and quiet-zone copper topology contracts | CI, VM | routing_plan, router, board_audit, verify, CLI, tests | 67, 71, 188 | open |
 | 195 | Ordered repeated-channel placement macros with routed wirelength comparison | CI, VM, PC | placer, region_infer, placement_io, placement_eval, CLI, tests | 46, 61, 125 | open |
@@ -1507,8 +1513,8 @@ than a wave has items, take them in the order the wave lists them.
     **184**, **185**, **187**, **188** and **189**.
     Items 147, 186, 190 and 191 are done. Start 184, 185, 187, 188 and 189 independently.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
-    **192**, **193**, **194**, **195** and **197**.
-    Items 196 and 198 are done. Start 193, 195 and 197 independently. Item 192 now waits only for 17.
+    **193**, **194**, **195** and **197**.
+    Items 192, 196 and 198 are done. Start 193, 195 and 197 independently.
     Item 194 follows 188.
 
 
@@ -1621,7 +1627,6 @@ flowchart LR
     i189["189 Whole-channel differential-pair audit"]
   end
   subgraph power_intent [Lane: power intent and channels]
-    i192["192 Power-stage polygon bridges and nested zone families"]
     i193["193 Gate-drive and switching-return loop routing and audit"]
     i194["194 Physical Kelvin sense-tap and quiet-zone contracts"]
     i195["195 Ordered repeated-channel placement macros"]
@@ -1656,9 +1661,10 @@ flowchart LR
   i17 --> i179
   i150 --> i179
   i177 --> i179
-  i17 --> i192
   i188 --> i194
 ```
+
+**20 December 2026, item 192.** The graph shows 74 unfinished items and 23 dependencies after closing item 192 and removing `i192` and `i17 --> i192`. Item 17 stays `in progress`.
 
 **20 December 2026, item 126.** The graph shows 75 unfinished items and 24 dependencies after closing item 126 and removing `i126`, `i92 --> i126` and `i112 --> i126`.
 
@@ -1836,7 +1842,7 @@ item 27.
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **169**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **176**, **177**, **179**, **180**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **188**, **189** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, per-pin `V_min` sign-off, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
-| power intent and channels | `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **192**, **193**, **194**, **195**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
+| power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **193**, **194**, **195**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -10723,7 +10729,19 @@ Seven items (**192 to 198**) from the Parallel CLI `ultra` deep-research report 
 
 ### 192. Terminal-aware power-stage polygon bridges and priority-nested multilayer zone families
 
-**Status:** open
+**Status:** done 2026-12-20
+
+**Result.** Added `include/kr/power_stage_pours.hpp` and `src/power_stage_pours.cpp` with
+declarative `zone_families` in `RoutingPlan` and opt-in `--power-stage-pours` mode.
+Synthesizes priority-nested bridges (`SW` priority 4 with `max_load_vias = 0`, `VIN` and `VOUT`
+priority 3, multilayer `GND` priority 0 with ground tie vias) and linked parallel `In2.Cu`/`B.Cu`
+output zones with deterministic IPC-2152 multi-via clusters at `L1`.
+Post-refill verification in `audit_power_stage_pours` and `audit_board` checks terminal contact,
+surviving neck width (`>= min_neck_um`), priority order, load-via limits, and transfer via counts,
+and rolls back cleanly to the pre-pour board on failure.
+Verified on a clean-room 4-layer synchronous buck fixture with live KiCad 10.0.9 refill and DRC
+(`0` violations, `0` unconnected items, `0` vias on `/SW`, `5` transfer vias at `L1-2`, `1t == 4t`
+byte-identical, and default routes unchanged when off).
 
 **Why.** In `src/power_planes.cpp`, `classify_power_rail()` excludes `_SW` suffixes, `--auto-planes` restricts 4+ layer pours to inner layers (`In1.Cu`, `In2.Cu`), and sibling zones on one layer must have disjoint outlines. On `buck`, Cathode reached `29` vias (`0` vias on `/SW`, versus `84–287` total vias on all other runs) by synthesizing three local `F.Cu` solid-connect (`connect_pads yes`) polygon pours — a `priority 4` `/SW` bridge joining `Q1`, `Q2` and `L1` without a load-current via, plus `priority 3` `/VIN` hot-loop and `/VOUT` output-bus pours — nested inside a single 4-layer `priority 0` `GND` zone, paired with a 2-layer `In2.Cu`/`B.Cu` parallel `/VOUT` zone fed by `5` vias at `L1`.
 

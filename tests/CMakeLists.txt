@@ -68,6 +68,7 @@ add_executable(kr_tests
   test_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
+  test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
   test_existing_normalize.cpp

@@ -86,6 +86,7 @@ add_library(kr_core STATIC
   src/router_portfolio.cpp
   src/gpu_mis.cpp
   src/power_planes.cpp
+  src/power_stage_pours.cpp
   src/routing_plan.cpp
   src/native_plan.cpp
   src/pin_audit.cpp

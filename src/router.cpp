@@ -170,7 +170,7 @@ bool is_checkpoint_phase(const std::string& name) {
 
 bool GridRouter::prepare(RouteResult& res) {
     res.nets.resize(b_.nets.size());
-    if (opt_.auto_planes || !opt_.plane_specs.empty()) {
+    if (opt_.auto_planes || !opt_.plane_specs.empty() || opt_.power_stage_pours || !opt_.zone_families.empty()) {
         phase("power planes");
         apply_power_planes(res);
     }

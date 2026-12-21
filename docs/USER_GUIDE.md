@@ -975,6 +975,14 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `verdict.board_digest_mismatch` | The current board file differs from the digest stored in the verdict report. | Lowercase SHA-256 digest of the current board bytes against the expected verdict digest. | Run the audit or routing plan again on the modified board before sign-off. |
 | `merged_plane_antipad_slot` | Multi-hole antipad clearances merge into a long slot or narrow copper web in a reference plane, and an adjacent-layer signal trace crosses the slot. | Merged antipad slot length against 1.50 mm and inter-hole copper web width against 0.15 mm on refilled plane polygons (or via, PTH and NPTH antipad unions), plus adjacent-layer trace crossings. | Increase via or hole pitch to restore a continuous reference-plane web, or move the adjacent-layer trace away from the slot. |
 | `same_net_etch_sliver` | Non-incident copper features on the same net and layer leave a narrow unbridged air gap that can trap photoresist or short a delay meander. | Non-overlapping same-net edge-to-edge gap (`0.5 um < gap < 90.0 um`) between tracks, routed arcs, vias and pads where no same-net copper or filled pour bridges the gap. | Increase the spacing between the same-net features to at least 0.09 mm, or overlap them cleanly. |
+| `power_stage.missing_zone` | A declared power-stage zone is absent from the board. | Presence of each zone family member and linked parallel zone in the PCB. | Synthesize or restore the missing zone and refill copper before sign-off. |
+| `power_stage.unfilled_zone` | A power-stage zone has no saved copper fill on a required layer. | Saved non-island filled polygons for each required layer of the zone. | Refill zones in KiCad and save the board before running the audit. |
+| `power_stage.terminal_unconnected` | A required terminal pad does not touch the refilled copper polygon. | Overlap between the pad copper shape and the refilled zone polygon on allowed layers. | Expand the zone outline or clear nearby obstacles so copper reaches the pad. |
+| `power_stage.terminal_disconnected` | Required terminal pads sit in separate copper islands. | Single-component connectivity between all required pads in the refilled polygon. | Widen the bridge corridor or move obstacles that split the pour. |
+| `power_stage.neck_too_narrow` | The surviving copper neck between required terminals is narrower than `min_neck_um`. | Exact widest-path inscribed copper width between each terminal pair after refill. | Move obstacles or increase clearance margin so the neck meets `min_neck_um`. |
+| `power_stage.priority_order` | Zone priorities violate the declared nesting order (`SW > VIN/VOUT > GND`). | Zone priority values across members that share a copper layer. | Set higher priority on `SW`, intermediate priority on `VIN` and `VOUT`, and lower priority on `GND`. |
+| `power_stage.load_via_exceeded` | A power-stage net uses more load-current vias than `max_load_vias` permits. | Total via count on the net against `max_load_vias`. | Keep the bridge on one layer so the net stays within `max_load_vias`. |
+| `power_stage.transfer_via_shortfall` | The parallel output transfer cluster has fewer vias than required at the anchor pad. | Same-net vias spanning source and parallel layers near the anchor pad against the IPC-2152 count. | Add clearance around the inductor pad so the full transfer via cluster fits. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
@@ -1115,3 +1123,16 @@ The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs a 
 - **Stage 2 (closed-form partial inductance):** calculates PCB partial inductance (`l_pcb_nh`) separately from unmodeled component package inductance (`l_pkg_nh`) with Grover/Neumann coplanar strip-loop equations, Hammerstad-Jensen microstrip image-return equations with fringing, and via-pair loop equations with stated validity bounds.
 
 Under plan decision 39, every electromagnetic value has the status `unvalidated_closed_form_estimate` and compares layouts under identical assumptions only. When `di_dt_a_per_ns` or `l_pkg_nh` is absent, the audit outputs `overshoot_status = "unassessed_missing_edge_rate_or_pkg_inductance"`, `v_overshoot_estimate_v = null`, and `ringing_signoff_verdict = "refused"`. Even when both values are present, the audit emits no hardware pass or fail verdict. These findings do not change routed copper or exit codes.
+
+## Power-stage polygon bridges and nested zone families
+
+Use `--power-stage-pours` or top-level `zone_families` in `--plan` to synthesize
+priority-nested power-stage pours for switching stages.
+Each family binds required terminal pads, allowed layers, `connect_pads` mode
+(`yes`, `thermal`, or `thru_hole_only`), explicit priority nesting
+(`SW` priority 4, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0),
+optional `max_load_vias` limits, and linked parallel output zones fed by a
+deterministic IPC-2152 multi-via cluster at the inductor pad.
+After zone refill, the audit measures surviving copper neck width between required
+terminals against `min_neck_um` and rolls back to the pre-pour board on failure.
+Default routes do not change when `--power-stage-pours` is off and `zone_families` is empty.

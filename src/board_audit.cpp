@@ -5485,6 +5485,9 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.zone_families.empty()) {
+        report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
+    }
     if (options.verdict_input) {
         report.verdict = classify_board_verdict(*options.verdict_input);
     }
@@ -5820,6 +5823,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (report.power_stage_pours.enabled)
+        o << "  \"power_stage_pours\": " << format_power_stage_audit_json(report.power_stage_pours) << ",\n";
 
     if (!report.zone_signature.zones.empty())
         o << "  \"zone_signature\": " << report.zone_signature.to_json() << ",\n";

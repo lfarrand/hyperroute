@@ -647,6 +647,7 @@ struct BoardAuditOptions {
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FindingWitnessOptions witness_options{};
     FabCapabilityProfile fab_profile{};
+    std::vector<ZoneFamilySpec> zone_families{};
 };
 
 struct BoardAuditReport {
@@ -666,6 +667,7 @@ struct BoardAuditReport {
     FindingWitnessBundle finding_witnesses;
     BoardZoneSignature zone_signature;
     FabProfileAuditReport fab_profile;
+    PowerStageAuditReport power_stage_pours;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

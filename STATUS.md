@@ -1,10 +1,15 @@
 # HyperRoute: status
 
-**2026-12-20, after [#305](https://github.com/lfarrand/hyperroute/pull/305) (`5e570584`), item 126.**
-The [plan](docs/PLAN.md#4-the-items) has **123 completed items out of 198**.
-Of the remaining 75, 9 are in progress, 65 are open and item 5 is blocked.
+**2026-12-20, after [#390](https://github.com/lfarrand/hyperroute/pull/390) (`a48de20a`), item 192.**
+The [plan](docs/PLAN.md#4-the-items) has **124 completed items out of 198**.
+Of the remaining 74, 9 are in progress, 64 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**20 December 2026.** [PR #381](https://github.com/lfarrand/hyperroute/pull/381) completes item 192 (`done 2026-12-20`).
+`include/kr/power_stage_pours.hpp` and `src/power_stage_pours.cpp` add declarative `zone_families` in `RoutingPlan`, opt-in `--power-stage-pours` switching-stage synthesis (`SW` priority 4 with `max_load_vias = 0`, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0), deterministic IPC-2152 multi-via parallel output transfer clusters at `L1`, and post-refill surviving-neck verification with rollback in `audit_board` (`8` new `power_stage.*` codes in `docs/USER_GUIDE.md`).
+Live KiCad 10.0.9 refill and DRC on the 4-layer buck fixture pass with `0` violations and `0` unconnected items (`0` vias on `/SW`, `5` transfer vias at `L1-2`, `1t == 4t` exact, `[golden]` unchanged).
+Default routing did not change.
 
 **20 December 2026.** [PR #390](https://github.com/lfarrand/hyperroute/pull/390) completes item 126 (`done 2026-12-20`).
 `include/kr/workflow_parity.hpp` and `src/workflow_parity.cpp` add all 19 `kicad-pcb-workflow` parity sub-capabilities and both FYTA thermal additions, with additive hooks in `thermal_dc`, `dru_rules`, `power_planes`, `router_grid`, `pour_cost`, `preflight`, `cli`, `board_audit`, `audit_report`, `placer`, and `tools/compare_routes.py`.
@@ -613,8 +618,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 75 items remain
-(`9` in progress, `65` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 74 items remain
+(`9` in progress, `64` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -627,7 +632,7 @@ The plan's section 4 gives the reasons and dependencies. 75 items remain
 9. Wave 9 (Phase W plus fabrication verification) covers **169** and **171**. Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Start 171 independently. Item 169 follows 152 and 153.
 10. Wave 10 (Phase X) covers **176**, **177**, **179**, **180**, **181** and **183**. Items 174, 175, 178 and 182 are done. Start 176, 180 and 181 independently. Item 177 needs 5 and 176. Item 179 follows 17, 150 and 177. Item 183 can use the item 127 ledger.
 11. Wave 11 (Phase Y) covers **184**, **185**, **187**, **188** and **189**. Items 147, 186, 190 and 191 are done. Start 184, 185, 187, 188 and 189 independently.
-12. Wave 12 (Phase Z) covers **192**, **193**, **194**, **195** and **197**. Items 196 and 198 are done. Start 193, 195 and 197 independently. Item 192 now waits only for 17. Item 194 follows 188.
+12. Wave 12 (Phase Z) covers **193**, **194**, **195** and **197**. Items 192, 196 and 198 are done. Start 193, 195 and 197 independently. Item 194 follows 188.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
 KiCad counts 2,805 of 2,835 connections in `pc/0034`. Five of the eight demos are complete.
@@ -660,7 +665,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (65 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128–139, 142–146, 148–157, 160–162, 169, 171, 176, 177, 179–181, 183–185, 187–189, 192–195, 197`)**
+- **Open (64 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128–139, 142–146, 148–157, 160–162, 169, 171, 176, 177, 179–181, 183–185, 187–189, 193–195, 197`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`103, 106, 109–113`) and `kicad-pcb-workflow` features (`116, 118–123`).
   - **Phase U (`128–139, 142–146, 148–149`) and decision 42 (`162`).** Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
@@ -668,7 +673,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Phase W (`169, 171`).** Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Preview replay (`171`) can start now, and item 169 follows 152 and 153. The remaining tasks cover rated sinks and chassis contacts, and replaying preview actions.
   - **Phase X (`176, 177, 179–181, 183`).** Items 174, 175, 178 and 182 are done. Check the placement and current models against independent references. Limit the memory that the profiler uses. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
   - **Phase Y (`184, 185, 187–189`).** Items 186, 190 and 191 are done. Open work covers the external `ai-pcb-layout-boards` fixed-kit adapter, `gpuroute` harness integration, unmatched `.kicad_pro` slash-pattern pre-flight, per-pin `V_min` sign-off, and whole-channel differential-pair skew.
-  - **Phase Z (`192–195, 197`).** Items 196 and 198 are done. Open work covers terminal-aware power-stage polygon bridges and priority-nested multilayer zone families, gate-drive and switching-return loops, physical Kelvin sense-tap contracts, ordered repeated-channel placement macros, and semantic pin-1 and connector-polarity silkscreen checks.
+  - **Phase Z (`193–195, 197`).** Items 192, 196 and 198 are done. Open work covers gate-drive and switching-return loops, physical Kelvin sense-tap contracts, ordered repeated-channel placement macros, and semantic pin-1 and connector-polarity silkscreen checks.
 - **Blocked (1 plan item, `5`).** `W4` awaits Lee's remaining private boards, corpus permission and independently known currents.
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.
