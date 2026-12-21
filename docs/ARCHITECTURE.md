@@ -220,6 +220,42 @@ Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
 
+## Heat loss from the two outer faces
+
+The default thermal solve uses a fixed film on each face. To use natural convection and
+radiation, set `ThermalDcOptions::surface_loss` to `NaturalSurfaceLoss{}`. The placement
+loop passes this option through `thermal_dc_options` for the copper check. The placement
+estimate still uses its fixed film.
+
+- The default orientation is `BoardOrientation::Vertical`. Use the Y span as the height.
+  The solver uses the Churchill and Chu correlation for an isothermal vertical plate.
+- For `TopUp` and `TopDown`, the length is the area of the domain rectangle divided by
+  its perimeter. The hot upper face uses the larger of 0.54 Ra^¼ and 0.15 Ra^⅓.
+  The hot lower face uses 0.27 Ra^¼. These are the horizontal plate correlations in
+  Incropera and DeWitt, *Fundamentals of Heat and Mass Transfer*. The solver joins the
+  upper curves at their intersection and sets a minimum Nusselt number of 1 for the
+  horizontal correlations. A cold face reverses the two roles.
+- Use still air near 300 K. The assumed thermal conductivity is 0.02624 W/(m·K).
+  The kinematic viscosity is 15.89 × 10⁻⁶ m²/s. The Prandtl number is 0.707.
+  The expansion coefficient is the reciprocal of the absolute film temperature.
+- Both faces see surroundings at ambient temperature. Emissivity is 0.9 by default.
+  Set it to 0 to disable radiation. For absolute temperatures T and Ta, the radiation
+  coefficient is εσ(T + Ta)(T² + Ta²). This expression also applies when T equals Ta.
+
+Each round uses one coefficient per face. The solver compares the calculated mean rise
+of each face with the rise used for that coefficient. It excludes holes, exterior cells
+and cells held at a fixed temperature. It uses half the change for the next round.
+Both differences must be at most 10⁻⁶ K. The solve fails after 64 unsuccessful rounds.
+The report gives the final coefficients, temperatures and residual under `surface_loss`.
+The top and bottom film values include radiation. The heat balance lists radiation
+separately from convection and heat transfer to fixed temperatures. If the solver
+rejects or cancels a run before the first valid film, the report keeps `surface_loss`
+with `rounds: 0`, sets the face films, residual and coefficients to `null`, and omits
+the fixed film constants.
+
+This model estimates the loss from flat faces. It ignores edges, shielding, fans and
+local variations of the film. The plate tests check the equations only.
+
 ## Native copper arcs and differential pairs
 
 The native reader keeps the start, middle and end points of each copper arc in
