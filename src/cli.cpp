@@ -176,6 +176,8 @@ Options:
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --position-csv FILE    check a KiCad position CSV against the selected assembly
+  --position-profile SPEC  units,side,origin,bottom-x,smd,through-hole,dnp (see README)
   --tool-access FILE     check vertical tool access for one side of the assembly
   --assembly-list        list the base assembly on the input board
   --assembly-variant NAME  select a named assembly instead of the base
@@ -764,6 +766,10 @@ void print_audit_summary(std::ostream& out,
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
+    if (ures.board_audit.pick_and_place) {
+        const auto& pos = *ures.board_audit.pick_and_place;
+        out << ", positions=" << pos.status << ", position_findings=" << pos.findings.size();
     }
     if (ures.board_audit.tool_access)
         out << ", tool_access=" << ures.board_audit.tool_access->status;
@@ -2040,6 +2046,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string tool_access_path;
     AssemblyVariantOptions assembly;
     std::string bom_path;
+    std::string position_path, position_profile;
     bool assembly_list = false;
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
@@ -2151,6 +2158,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             bounds_path = args[++i];
             list_file_inputs.emplace_back(bounds_path);
             audit_board_flag = true;
+            continue;
+        }
+        if (a == "--position-csv" || a == "--position-profile") {
+            auto& value = a == "--position-csv" ? position_path : position_profile;
+            if (!value.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: specify one value for " << a << "\n";
+                return kExitUsage;
+            }
+            value = args[++i];
+            if (a == "--position-csv") list_file_inputs.emplace_back(value);
+            assembly_list = audit_board_flag = true;
             continue;
         }
         if (a == "--tool-access") {
@@ -3416,6 +3434,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --reuse-layout conflicts with " << reuse_conflict << "\n";
         return kExitUsage;
     }
+    if ((!position_profile.empty() && position_path.empty()) ||
+        (!position_path.empty() && (!pcb_out.empty() || !output.empty() || !save_plan_file.empty() ||
+                                    !plan_report_path.empty() || place_only || !verify_against_input.empty() ||
+                                    !cross_format_report.empty() || !reuse_file.empty()))) {
+        err << "error: use --position-csv for a read-only board audit\n";
+        return kExitUsage;
+    }
     if (!tool_access_path.empty() && (!pcb_out.empty() || !output.empty() || !save_plan_file.empty() ||
                                       !plan_report_path.empty() || !cross_format_report.empty() ||
                                       !opt.initial_session.empty() || !verify_against_input.empty() ||
@@ -4634,6 +4659,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (assembly_list) {
                 assembly.project_json = read_file(fs::path(pcb_in).replace_extension(".kicad_pro").string());
                 if (!bom_path.empty()) assembly.bom_csv = read_file(bom_path);
+                if (!position_path.empty())
+                    uopt.board_audit.pick_and_place = PickAndPlaceOptions{read_file(position_path), position_profile};
                 if (!tool_access_path.empty()) uopt.board_audit.tool_access_json = read_file(tool_access_path);
                 uopt.board_audit.assembly_variant = std::move(assembly);
             }
