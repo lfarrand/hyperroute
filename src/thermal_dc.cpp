@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/thermal_dc.hpp"
+#include "kr/thermal_validation.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/workflow_parity.hpp"
 
@@ -3931,7 +3932,8 @@ std::string ThermalDcReport::to_json() const {
         if (i > 0) o << ", ";
         o << json_escape(assumptions.nonstandard_assumptions[i]);
     }
-    o << "]\n";
+    o << "],\n";
+    o << "    \"validation_comparison\": " << recorded_thermal_validation_summary().to_json() << "\n";
     o << "  },\n";
 
     // Solver & convergence
