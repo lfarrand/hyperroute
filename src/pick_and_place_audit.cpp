@@ -41,12 +41,11 @@ struct Profile {
 
 std::optional<Profile> parse_profile(std::string_view text) {
     std::array<std::string_view, 7> fields;
-    for (auto& field : fields) {
+    for (std::size_t i = 0; i < fields.size(); ++i) {
         const auto comma = text.find(',');
-        field = text.substr(0, comma);
-        if (comma == text.npos) break;
-        text.remove_prefix(comma + 1);
-        if (&field == &fields.back()) return {};
+        if ((comma == text.npos) != (i + 1 == fields.size())) return {};
+        fields[i] = text.substr(0, comma);
+        if (comma != text.npos) text.remove_prefix(comma + 1);
     }
     const auto& [units, side, origin, bottom, smd, th, dnp] = fields;
     if ((units != "mm" && units != "in") ||
@@ -60,8 +59,8 @@ std::optional<Profile> parse_profile(std::string_view text) {
                    th == "exclude", dnp == "exclude", side};
 }
 
-// Keep nine decimal places in the source unit. Ten ticks per nanometre
-// fraction below make both half a last digit and the factor 25.4 exact.
+// Keep nine decimal places in the source unit. The comparison uses 10^-10
+// mm or degrees so both half a last digit and the factor 25.4 are exact.
 // Bound each magnitude below 10^7 before scaling so sums fit in int64_t.
 struct Decimal {
     std::int64_t value, step;
@@ -87,6 +86,7 @@ std::optional<Decimal> decimal(std::string_view s) {
 }
 
 std::string exclusion(const AssemblyPart& p, const KiCadSExpr& node, const Profile& profile) {
+    // The BOM can have a different DNP policy from the position export.
     if (p.exclude_from_pos_files) return p.position_source;
     if (profile.exclude_dnp && p.dnp) return "DNP";
     if ((profile.side == "front" && p.layer == "B.Cu") ||
@@ -97,8 +97,10 @@ std::string exclusion(const AssemblyPart& p, const KiCadSExpr& node, const Profi
                                   [](const auto& a) { return a.atom == "smd"; })) return "SMD only";
     }
     if (profile.exclude_th) {
-        for (const auto* pad : node.find_all("pad"))
-            if (pad->atom_at(2) == "thru_hole") return "Through-hole pad";
+        for (const auto* pad : node.find_all("pad")) {
+            const auto& type = pad->atom_at(2);
+            if (type == "thru_hole" || type == "np_thru_hole") return "Through-hole pad";
+        }
     }
     return {};
 }
@@ -138,7 +140,7 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
     }
     std::vector<detail::Row> rows;
     try {
-        rows = detail::read_csv(options.csv, "position CSV");
+        rows = detail::read_csv(options.csv, "position CSV", true);
     } catch (const std::invalid_argument& e) {
         add(Issue::Unassessed, nullptr, "", 0, e.what());
         return result;
@@ -165,6 +167,7 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
         else ++result.expected;
     }
     std::set<std::string> seen;
+    bool complete = true;
     for (std::size_t i = 1; i < rows.size(); ++i) {
         const auto& row = rows[i];
         if (row.size() == 1 && row.front().empty()) continue;
@@ -173,6 +176,7 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
         const auto* part = it == parts.end() ? nullptr : it->second;
         auto fault = [&](Issue issue, const std::string& message) { add(issue, part, ref, i + 1, message); };
         if (ref.empty() || row.size() != 7) {
+            complete = false;
             fault(Issue::Unassessed, "Invalid position reference or row width");
             continue;
         }
@@ -231,7 +235,8 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
     }
     for (const auto& [ref, part] : parts)
         if (part && !excluded.contains(ref) && !seen.contains(ref))
-            add(Issue::Missing, part, ref, 0, "Missing position reference");
+            add(complete ? Issue::Missing : Issue::Unassessed, part, ref, 0,
+                complete ? "Missing position reference" : "Incomplete position data");
     return result;
 }
 

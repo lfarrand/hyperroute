@@ -961,6 +961,48 @@ The audit also checks optional `Revision`, `Variant` and `ExcludeDNP` columns on
 Use an empty variant for the base and `true` or `false` for the filter.
 If an identity differs, the audit stops. Without these identities, the audit cannot detect a stale export with identical data.
 
+## Check pick-and-place coordinates
+
+Export a CSV for the same board and assembly variant. Keep the project next to the board.
+For a named variant, use the same name with KiCad `--variant` and HyperRoute `--assembly-variant`.
+
+```sh
+kicad-cli pcb export pos --format csv --units mm --use-drill-file-origin --bottom-negate-x --exclude-dnp -o unit.pos unit.kicad_pcb
+hyperroute --pcb-in unit.kicad_pcb --position-csv unit.pos --position-profile mm,all,drill,negate,all,include,exclude --audit-json positions.json --report-html positions.html
+```
+
+Supply all seven fields of `--position-profile` in this order. Separate the fields with commas.
+
+| Field | Values | KiCad export option |
+|---|---|---|
+| Units | `mm`, `in` | `--units` |
+| Side | `all`, `front`, `back` | For `--side both`, use `all`. |
+| Origin | `board`, `drill` | Use `board` for the page origin. Use `drill` for `--use-drill-file-origin`. |
+| Bottom X | `normal`, `negate` | Use `negate` for `--bottom-negate-x`. |
+| Footprint type | `all`, `smd` | Use `smd` for `--smd-only`. |
+| Through-hole pads | `include`, `exclude` | Use `exclude` for `--exclude-fp-th`. |
+| DNP parts | `include`, `exclude` | Use `exclude` for `--exclude-dnp`. |
+
+The position check uses the assembly flags for the variant and its own DNP policy.
+An explicit position exclusion always applies. A missing or unknown profile gives `unassessed`.
+The audit never selects a transform from the errors. It does not change the board or routes.
+
+Read `pick_and_place` in JSON or **Pick-and-place coordinates** in HTML.
+The match count includes rows with a wrong package or position. Check the status and each error.
+The exit code gives the separate verdict for the board.
+
+Row 1 is the header. Row 0 means that no source row exists.
+The object ID identifies the board footprint. An unknown reference gets a board ID without a location.
+
+The package name omits the library prefix. The audit uses the footprint anchor independently of the pad centroid.
+The signed error equals the CSV value in board coordinates minus the board value.
+Board Y increases down. The rotation error uses the shortest angle in degrees.
+
+Use fixed decimal notation with a maximum of nine decimal places.
+The check reports larger precision or an absolute value of 10 million or more as `unassessed`.
+For each decimal value, the limit is half a unit in the last printed place.
+For example, six decimal places in inches give a limit of 0.0000127 mm. An error at the limit passes.
+
 ## Finding and refusal codes
 
 Find the name from the report in the first column. Use the reported net, layer,
@@ -969,6 +1011,16 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 
 | Code | Meaning | What the check measures | Usual correction |
 | --- | --- | --- | --- |
+| `position.unassessed` | The check lacks reliable data. | Profile, board identity, reference and CSV fields. | Supply all conventions and correct the source data. |
+| `position.missing` | An expected reference is absent. | Assembly list after all filters. | Check the variant and export filters. |
+| `position.extra` | The board lacks this reference. | CSV reference. | Check the board revision. |
+| `position.duplicate` | The file repeats a reference. | CSV row and reference. | Remove the duplicate row. |
+| `position.excluded` | The export contains an excluded part. | Position flag, DNP and profile filters. | Check the stated exclusion. |
+| `position.package` | The package differs. | Footprint name without the library prefix. | Check the part and variant. |
+| `position.side` | The board side differs. | Top or bottom copper layer. | Check the footprint side. |
+| `position.x` | The X error exceeds the limit. | Anchor X in mm. | Check units, origin and bottom X convention. |
+| `position.y` | The Y error exceeds the limit. | Anchor Y in mm. | Check units and origin. |
+| `position.rotation` | The angle error exceeds the limit. | Shortest angular difference in degrees. | Check the footprint rotation. |
 | `assembly.unassessed` | Evidence is missing or ambiguous. | Identity, fields, references and CSV structure. | Supply the missing data or correct the ambiguity. |
 | `assembly.duplicate` | A reference occurs more than once. | All references after range expansion. | Remove the duplicate from the BOM. |
 | `assembly.quantity` | The quantity is incorrect. | Reference count for the row. | Correct the group or quantity. |

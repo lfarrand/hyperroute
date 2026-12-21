@@ -11,7 +11,8 @@ namespace kr::detail {
 
 using Row = std::vector<std::string>;
 
-inline std::vector<Row> read_csv(std::string_view csv, const std::string& source) {
+inline std::vector<Row> read_csv(std::string_view csv, const std::string& source,
+                                 bool keep_blank_rows = false) {
     if (csv.starts_with("\xef\xbb\xbf")) csv.remove_prefix(3);
     std::vector<Row> rows;
     Row row;
@@ -28,7 +29,8 @@ inline std::vector<Row> read_csv(std::string_view csv, const std::string& source
             cell.clear();
             closed = false;
             if (c != ',') {
-                if (source != "BOM" || row.size() != 1 || !row.front().empty()) rows.push_back(std::move(row));
+                if (keep_blank_rows || row.size() != 1 || !row.front().empty())
+                    rows.push_back(std::move(row));
                 row.clear();
                 if (c == '\r' && i + 1 < csv.size() && csv[i + 1] == '\n') ++i;
             }
