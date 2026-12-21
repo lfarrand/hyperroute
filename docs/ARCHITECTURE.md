@@ -79,6 +79,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
 | `input_referee` | `include/kr/input_referee.hpp` and `src/input_referee.cpp` (plan item 186, extended in item 198) parse a reference `.kicad_pcb` and a candidate `.kicad_pcb` independently. The module checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts, net partitions with optional ECO swap files, and multilayer zone-family semantic signatures. |
 | `workflow_parity` | `include/kr/workflow_parity.hpp` and `src/workflow_parity.cpp` implement plan item 126 `kicad-pcb-workflow` parity checks and FYTA thermal additions: soldered-lead PTH conductance, via-kind and bore-fill barrel conduction, return-current density beneath sensitive parts, `2 oz` copper advisories, spoke-ampacity solid pad upgrades, configurable stitching clearances, foreign-pour via-piercing counts and costs, decoupling capacitor orientation, IMU spacing to buck inductors and high-current copper, opposite-side PTH pad overlap checks with allow-lists, KiCad DRC zone-to-nearest-pad localization, and joined power-net thin-run listing with sole-path flags. |
+| `name_hint` | `src/name_hint.hpp` suggests one unique name for an unknown CLI option, routing plan key, floorplan key or DC case field. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 The optional `net_bounds` audit reads the final native copper for each specified net.
@@ -1469,6 +1470,14 @@ wires and pads from an exported `.dsn` file. It calls `verify_routes()` and uses
 writer. The Python test checks the same fixture with live KiCad DRC, including a round-rectangle
 corner-arc pad exported to DSN and a copper arc track. Only the junction test requests all track
 errors. A separate unit test supplies a synthetic verifier gap.
+
+## Repository path check (item 161)
+
+In a Git checkout, CTest and CI run `tools/check_local_paths.py`. It reads the text files that
+`git ls-files` lists, except for the third-party files in `bench/corpus/`. It reports the file
+and line number for each Windows, macOS, Linux or WSL home path outside the exceptions.
+Each entry in `tools/local_paths.allow` gives a file, the SHA-256 digest of the applicable
+lines and a reason. A change to those lines or an unused entry fails the check.
 
 ## Known limitations (v0.1)
 
