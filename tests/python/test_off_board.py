@@ -616,7 +616,7 @@ class History(unittest.TestCase):
     def test_the_committed_page_is_the_generated_one(self):
         with open(bh.PAGE, encoding="utf-8") as f:
             page = f.read()
-        self.assertEqual(page, bh.render(bh.load(), bh.load_series()))
+        self.assertEqual(page, bh.report())
         self.assertIn("Pads off the board (plan item 36", page)
 
 
