@@ -42,13 +42,15 @@ class Release(unittest.TestCase):
                     archive.write(self.binary, folder + exe)
         return package
 
-    def rewrite(self, path, member, transform):
+    def rewrite(self, path, member, transform, mode=None):
         with zipfile.ZipFile(path) as archive:
             items = [(info, archive.read(info)) for info in archive.infolist()]
         with zipfile.ZipFile(path, "w") as archive:
             for info, data in items:
                 if info.filename == member:
                     data = transform(data)
+                    if mode is not None:
+                        info.external_attr = mode << 16
                 if data is not None:
                     archive.writestr(info, data)
 
@@ -109,6 +111,13 @@ class Release(unittest.TestCase):
             archive.writestr("../outside", b"x")
         with self.assertRaisesRegex(ValueError, "layout"):
             pcm.check(path, LINUX)
+
+    def test_binary_cannot_be_a_link_or_lose_execute_permission(self):
+        for mode, error in ((0o120755, "regular file"), (0o100644, "non-executable")):
+            path = self.package()
+            self.rewrite(path, "plugins/bin/hyperroute", lambda data: data, mode)
+            with self.assertRaisesRegex(ValueError, error):
+                pcm.check(path, LINUX)
 
     def test_incorrect_download_hash_or_size(self):
         path = self.package()
@@ -178,11 +187,11 @@ class Release(unittest.TestCase):
 
     def test_workflow_gates_and_notes(self):
         text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertIn('if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]', text)
-        self.assertIn('[[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]', text)
+        self.assertIn("(github.event_name == 'push' && github.ref_type == 'tag') ||", text)
+        self.assertIn("(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')", text)
         for os, secret in (("windows", "WINDOWS_SIGN_CERT_PFX"), ("macos", "MACOS_SIGN_CERT_P12")):
             self.assertIn(f"secrets.{secret} != ''", text)
-            self.assertIn(f"steps.config.outputs.{os} == 'true'", text)
+            self.assertIn(f"steps.identity.outputs.{os} == 'true'", text)
         self.assertIn("steps.macos.outputs.signature || 'unsigned'", text)
         self.assertIn('--signature "$SIGNATURE" | tee -a "$GITHUB_STEP_SUMMARY"', text)
         self.assertIn("--notes-file notes.md", text)

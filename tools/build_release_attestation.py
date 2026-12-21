@@ -48,7 +48,7 @@ def sbom(path, sha, platform, toolchain):
 
 
 def statement(path, sha, manifest):
-    workflow = pcm.PROJECT + "/.github/workflows/release.yml"
+    workflow = pcm.PROJECT + "/blob/" + manifest["commit"] + "/.github/workflows/release.yml"
     return {
         "_type": "https://in-toto.io/Statement/v1",
         "subject": [{"name": path.name, "digest": {"sha256": sha}}],
@@ -79,7 +79,7 @@ def process(folder, platform, commit, toolchain, signature, verify=False):
     if not re.fullmatch("[0-9a-f]{40}", commit) or not toolchain.strip():
         raise ValueError("Supply a full Git commit ID and the compiler.")
     signed = {"windows-x86_64": "signed", "macos-arm64": "signed and notarized"}
-    if signature != "unsigned" and signature != signed.get(platform):
+    if signature not in ("unsigned", signed.get(platform, "unsigned")):
         raise ValueError(f"Invalid signature status for {platform}")
     manifest = {"commit": commit, "compiler": toolchain, "platform": platform,
                 "signature": signature, "sha256": {}}

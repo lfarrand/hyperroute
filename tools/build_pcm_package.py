@@ -16,6 +16,7 @@ import check_version
 ROOT = Path(check_version.ROOT)
 VERSION = check_version.cmake_version((ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
 PROJECT = "https://github.com/lfarrand/hyperroute"
+IDENTIFIER = "com.github.lfarrand.hyperroute"
 LICENSE = "AGPL-3.0-or-later"
 PLATFORMS = ("windows-x86_64", "linux-x86_64", "macos-arm64")
 # Unmodified KiCad schema from https://go.kicad.org/pcm/schemas/v1 (21 December 2026).
@@ -51,8 +52,8 @@ def validate(value, rule=SCHEMA, path="metadata"):
             elif rule.get("additionalProperties") is False:
                 raise ValueError(f"{path}: invalid key {key}")
     elif isinstance(value, list):
-        if len(value) < rule.get("minItems", 0) or (rule.get("uniqueItems") and
-                                                  len({encode(v) for v in value}) != len(value)):
+        duplicate = rule.get("uniqueItems") and len({encode(v) for v in value}) != len(value)
+        if len(value) < rule.get("minItems", 0) or duplicate:
             raise ValueError(f"{path}: invalid array")
         for child in value:
             validate(child, rule["items"], path + "[]")
@@ -66,7 +67,7 @@ def validate(value, rule=SCHEMA, path="metadata"):
 def metadata(platform, size):
     # PCM v1 has no AGPL entry. Its open-source category covers other OSI licenses.
     return {"$schema": SCHEMA["$id"], "name": "HyperRoute", "type": "plugin",
-            "identifier": "com.github.lfarrand.hyperroute",
+            "identifier": IDENTIFIER,
             "description": "Route a board from the KiCad PCB Editor.",
             "description_full": f"HyperRoute IPC plugin and router for {platform}. License: {LICENSE}.",
             "author": {"name": "Lee Farrand", "contact": {"web": PROJECT}},
@@ -104,13 +105,17 @@ def check(path, platform):
         sources = payload()
         if sorted(archive.namelist()) != sorted([*sources, binary, "metadata.json"]):
             raise ValueError(f"Incorrect PCM layout. Expected {binary} and all IPC files.")
-        if not archive.read(binary) or not archive.getinfo(binary).external_attr >> 16 & stat.S_IXUSR:
+        for info in archive.infolist():
+            if not stat.S_ISREG(info.external_attr >> 16):
+                raise ValueError(f"Expected a regular file: {info.filename}")
+        mode = archive.getinfo(binary).external_attr >> 16
+        if not archive.read(binary) or not (mode & stat.S_IXUSR):
             raise ValueError(f"Empty or non-executable router: {binary}")
         for member, source in sources.items():
             if archive.read(member) != source.read_bytes():
                 raise ValueError(f"Incorrect PCM file: {member}")
         plugin = json.loads(archive.read("plugins/plugin.json"))
-        if plugin["identifier"] != metadata(platform, 0)["identifier"] or plugin["runtime"]["type"] != "python":
+        if plugin["identifier"] != IDENTIFIER or plugin["runtime"]["type"] != "python":
             raise ValueError("Incorrect IPC identifier or runtime")
         size = sum(info.file_size for info in archive.infolist() if info.filename.startswith("plugins/"))
         inside = json.loads(archive.read("metadata.json"))

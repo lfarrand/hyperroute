@@ -64,26 +64,29 @@ jobs:
           cmake --build build --config Release --parallel 4
           ctest --test-dir build -C Release --output-on-failure --parallel 8 -E python
           python tests/python/test_pcm_release.py
-      - name: Find the router and check the signature configuration
+      - name: Find the router
         id: config
         shell: bash
-        # Pull requests cannot use a signature identity. A manual run must use main.
-        env:
-          WINDOWS_READY: ${{ secrets.WINDOWS_SIGN_CERT_PFX != '' && secrets.WINDOWS_SIGN_CERT_PASSWORD != '' }}
-          MACOS_READY: ${{ secrets.MACOS_SIGN_CERT_P12 != '' && secrets.MACOS_SIGN_CERT_PASSWORD != '' && secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_TEAM_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' }}
         run: |
           BIN=build/${{ matrix.exe }}
           [ -f "$BIN" ] || BIN=build/Release/${{ matrix.exe }}
           test -s "$BIN"
           echo "bin=$BIN" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]] ||
-             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]; then
-            echo "windows=$WINDOWS_READY" >> "$GITHUB_OUTPUT"
-            echo "macos=$MACOS_READY" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Check the signature configuration on a tag push or a manual run on main
+        id: identity
+        if: >-
+          (github.event_name == 'push' && github.ref_type == 'tag') ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        shell: bash
+        env:
+          WINDOWS_READY: ${{ secrets.WINDOWS_SIGN_CERT_PFX != '' && secrets.WINDOWS_SIGN_CERT_PASSWORD != '' }}
+          MACOS_READY: ${{ secrets.MACOS_SIGN_CERT_P12 != '' && secrets.MACOS_SIGN_CERT_PASSWORD != '' && secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_TEAM_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' }}
+        run: |
+          echo "windows=$WINDOWS_READY" >> "$GITHUB_OUTPUT"
+          echo "macos=$MACOS_READY" >> "$GITHUB_OUTPUT"
       - name: Sign the Windows router and check Authenticode
         id: windows
-        if: runner.os == 'Windows' && steps.config.outputs.windows == 'true'
+        if: runner.os == 'Windows' && steps.identity.outputs.windows == 'true'
         shell: pwsh
         env:
           WINDOWS_SIGN_CERT_PFX: ${{ secrets.WINDOWS_SIGN_CERT_PFX }}
@@ -101,12 +104,12 @@ jobs:
             & $tool.FullName verify /pa /all $bin
             if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed.' }
           } finally {
-            Remove-Item -LiteralPath $pfx -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx }
           }
           'signature=signed' >> $env:GITHUB_OUTPUT
       - name: Sign the macOS router and request notarization
         id: macos
-        if: runner.os == 'macOS' && steps.config.outputs.macos == 'true'
+        if: runner.os == 'macOS' && steps.identity.outputs.macos == 'true'
         shell: bash
         env:
           MACOS_SIGN_CERT_P12: ${{ secrets.MACOS_SIGN_CERT_P12 }}
@@ -135,7 +138,13 @@ jobs:
           xcrun notarytool submit "$RUNNER_TEMP/router.zip" --wait --output-format json \
             --apple-id "$MACOS_NOTARY_APPLE_ID" --team-id "$MACOS_NOTARY_TEAM_ID" \
             --password "$MACOS_NOTARY_PASSWORD" > "$RUNNER_TEMP/notary.json"
-          python -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "Accepted")' "$RUNNER_TEMP/notary.json"
+          python - "$RUNNER_TEMP/notary.json" <<'PYTHON'
+          import json, sys
+          with open(sys.argv[1]) as stream:
+              result = json.load(stream)
+          if result["status"] != "Accepted":
+              sys.exit(f"Apple submission {result['id']}: {result['status']}")
+          PYTHON
           echo "signature=signed and notarized" >> "$GITHUB_OUTPUT"
       - name: Package
         shell: bash

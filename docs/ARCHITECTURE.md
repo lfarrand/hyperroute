@@ -1432,6 +1432,29 @@ writer. The Python test checks the same fixture with live KiCad DRC, including a
 corner-arc pad exported to DSN and a copper arc track. Only the junction test requests all track
 errors. A separate unit test supplies a synthetic verifier gap.
 
+## Release packages (item 137)
+
+The release workflow builds three ZIP files per platform. `tools/check_release_zip.py` checks
+the CLI and manual plugin archives. `tools/build_pcm_package.py` puts the IPC files directly
+under `plugins/`. KiCad adds the package directory at installation. The tool checks both
+metadata files offline with the KiCad v1 schema in `tools/pcm-v1.schema.json`.
+The source is [KiCad PCM v1](https://go.kicad.org/pcm/schemas/v1).
+The v1 license list has no AGPL entry. The package uses `open-source` and gives the exact
+license in `license_spdx`, the description and the SBOM. The installed size counts the plugin files.
+Only the separate `.metadata.json` file contains the final ZIP size, URL and SHA-256 digest.
+
+Pull requests always use unsigned builds. A tag push or a manual run on `main` can use
+`WINDOWS_SIGN_CERT_PFX` and `WINDOWS_SIGN_CERT_PASSWORD`, or `MACOS_SIGN_CERT_P12`,
+`MACOS_SIGN_CERT_PASSWORD`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID` and
+`MACOS_NOTARY_PASSWORD`. Each certificate secret contains base64 data. An incomplete set
+gives an unsigned build. A signature error or a notarization failure stops the job.
+Only a tag push can start the release job.
+
+`tools/build_release_attestation.py` checks that all copies of the router match.
+It writes a manifest per platform and a CycloneDX SBOM and an in-toto statement per ZIP.
+The final job checks the records against the archives and the source commit.
+The records describe the build. They have no independent signature.
+
 ## Known limitations (v0.1)
 
 - Through vias only; no blind, buried or micro vias.

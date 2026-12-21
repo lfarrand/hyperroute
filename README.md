@@ -80,6 +80,11 @@ in KiCad. Use the editor or an incremental DSN for a board whose tracks you want
 
 ### From the PCB editor: two plugins
 
+For KiCad 10, select the `hyperroute-kicad-pcm-<tag>-<os>.zip` file for your system.
+Check the signature status and the SHA-256 digest as specified in `docs/USER_GUIDE.md`.
+In the Plugin and Content Manager, select **Install from File**.
+This package includes the IPC plugin and the router. Omit the manual copy steps below.
+
 **The IPC plugin** supports KiCad 9 and 10. Copy `hyperroute_ipc` from the plugin
 archive to the version's `plugins` directory, for example
 `Documents\KiCad\10.0\plugins` on Windows.
