@@ -2011,6 +2011,14 @@ def run_kicad_drc(kicad_cli: str, pcb_path: str, out_json_path: str) -> dict[str
         return summarize_drc_json(json.load(f))
 
 
+def _noswig():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import kicad_noswig  # noqa: imported lazily
+    return kicad_noswig
+
+
 def check_drc_parity(
     kicad_cli: str,
     src_pcb: str,
@@ -2038,6 +2046,109 @@ def check_drc_parity(
         "original": orig_drc,
         "roundtrip": rt_drc,
         "parity_ok": parity_ok,
+    }
+
+
+def check_schematic_parity_roundtrip(
+    kicad_cli: Optional[str],
+    src_pcb: str,
+    restored_text: str,
+    workdir: str,
+    board_name: str,
+    *,
+    max_schematic_version: Optional[int] = None,
+) -> dict[str, Any]:
+    noswig = _noswig()
+    max_ver = (
+        noswig.KICAD10_MAX_SCHEMATIC_VERSION
+        if max_schematic_version is None
+        else max_schematic_version
+    )
+    schema = noswig.inspect_schematic_schema(src_pcb, max_schema_version=max_ver)
+    if not schema["present"]:
+        return {
+            "active": True,
+            "checked": False,
+            "status": "no_schematic",
+            "refusal_code": None,
+            "parity_ok": True,
+            "roundtrip_preserved": True,
+            "detail": "",
+            "schema": schema,
+        }
+    if schema["refusal_code"] == noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE:
+        return {
+            "active": True,
+            "checked": False,
+            "status": "refused",
+            "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
+            "parity_ok": False,
+            "roundtrip_preserved": False,
+            "detail": schema["detail"],
+            "schema": schema,
+        }
+    if not kicad_cli:
+        raise RuntimeError("kicad-cli not found for --schematic-parity check")
+
+    orig_dir = os.path.join(workdir, board_name + "_sch_orig")
+    rt_dir = os.path.join(workdir, board_name + "_sch_rt")
+    os.makedirs(orig_dir, exist_ok=True)
+    os.makedirs(rt_dir, exist_ok=True)
+    orig_copy = os.path.join(orig_dir, board_name + ".kicad_pcb")
+    rt_copy = os.path.join(rt_dir, board_name + ".kicad_pcb")
+    shutil.copyfile(src_pcb, orig_copy)
+    _copy_companion_rules(src_pcb, orig_copy)
+    noswig.copy_companion_schematics(src_pcb, orig_copy)
+    with open(rt_copy, "w", encoding="utf-8", newline="") as f:
+        f.write(restored_text)
+    _copy_companion_rules(src_pcb, rt_copy)
+    noswig.copy_companion_schematics(src_pcb, rt_copy)
+
+    orig_sp = noswig.run_schematic_parity(
+        orig_copy,
+        os.path.join(orig_dir, "sch_drc.json"),
+        kicad_cli=kicad_cli,
+        max_schema_version=max_ver,
+    )
+    rt_sp = noswig.run_schematic_parity(
+        rt_copy,
+        os.path.join(rt_dir, "sch_drc.json"),
+        kicad_cli=kicad_cli,
+        max_schema_version=max_ver,
+    )
+    refusal = orig_sp["refusal_code"] or rt_sp["refusal_code"]
+    roundtrip_preserved = (
+        orig_sp["parity_violations"] == rt_sp["parity_violations"]
+        and orig_sp["parity_types"] == rt_sp["parity_types"]
+    )
+    parity_ok = (
+        refusal is None
+        and roundtrip_preserved
+        and orig_sp["net_conflict_count"] == 0
+        and rt_sp["net_conflict_count"] == 0
+    )
+    status = "refused" if refusal else ("passed" if parity_ok else "failed")
+    return {
+        "active": True,
+        "checked": bool(orig_sp["checked"] and rt_sp["checked"]),
+        "status": status,
+        "refusal_code": refusal,
+        "parity_ok": parity_ok,
+        "roundtrip_preserved": roundtrip_preserved,
+        "original": {
+            "parity_violations": orig_sp["parity_violations"],
+            "net_conflict_count": orig_sp["net_conflict_count"],
+            "parity_types": orig_sp["parity_types"],
+            "violations": orig_sp["violations"],
+        },
+        "roundtrip": {
+            "parity_violations": rt_sp["parity_violations"],
+            "net_conflict_count": rt_sp["net_conflict_count"],
+            "parity_types": rt_sp["parity_types"],
+            "violations": rt_sp["violations"],
+        },
+        "detail": orig_sp["detail"] or rt_sp["detail"],
+        "schema": schema,
     }
 
 
@@ -3171,6 +3282,9 @@ def check_board(
     export_dsn_python: Optional[str] = None,
     kicad_cli: Optional[str] = None,
     run_drc: bool = False,
+    schematic_parity: Optional[bool] = None,
+    strict: bool = False,
+    max_schematic_version: Optional[int] = None,
     ipcd356: bool = False,
     kr_tests_exe: Optional[str] = None,
     workdir: Optional[str] = None,
@@ -3191,11 +3305,17 @@ def check_board(
     roundtrip, restored_text = verify_lossless_roundtrip(raw, native)
 
     drc_result: dict[str, Any] = {"checked": False}
+    sch_parity_result: dict[str, Any] = {"active": False, "checked": False, "status": "skipped", "refusal_code": None, "parity_ok": True}
     dsn_result: dict[str, Any] = {"compared": False}
     cpp_result: dict[str, Any] = {"checked": False}
 
+    auto_sch_parity = (
+        schematic_parity is True
+        or (schematic_parity is None and strict and run_drc and os.path.isfile(stem + ".kicad_sch"))
+    )
+
     def _run_with_dir(wdir: str) -> None:
-        nonlocal drc_result, dsn_result, cpp_result
+        nonlocal drc_result, sch_parity_result, dsn_result, cpp_result
         if ipcd356:
             if not kr_tests_exe or not kicad_cli:
                 raise ValueError("IPC-D-356 requires kr_tests and kicad-cli")
@@ -3208,6 +3328,15 @@ def check_board(
             if not kicad_cli:
                 raise RuntimeError("kicad-cli not found for --drc parity check")
             drc_result = check_drc_parity(kicad_cli, pcb_path, restored_text, wdir, board_name)
+        if auto_sch_parity:
+            sch_parity_result = check_schematic_parity_roundtrip(
+                kicad_cli,
+                pcb_path,
+                restored_text,
+                wdir,
+                board_name,
+                max_schematic_version=max_schematic_version,
+            )
         eff_dsn = dsn_path
         if eff_dsn is None and export_dsn_python:
             eff_dsn = os.path.join(wdir, board_name + ".dsn")
@@ -3231,6 +3360,7 @@ def check_board(
         and roundtrip["silkscreen_preserved"]
         and (not cpp_result["checked"] or cpp_result["parity_ok"])
         and (not drc_result["checked"] or drc_result["parity_ok"])
+        and (not sch_parity_result["active"] or sch_parity_result["parity_ok"])
         and (not dsn_result["compared"] or dsn_result["overall_ok"])
     )
 
@@ -3250,6 +3380,7 @@ def check_board(
         "structural_features": native["structural_features"],
         "rules": native["rules"],
         "drc_parity": drc_result,
+        "schematic_parity": sch_parity_result,
         "dsn_parity": dsn_result,
     }
 
@@ -3257,6 +3388,9 @@ def check_board(
 def build_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
     rows_sorted = sorted(rows, key=lambda r: (0 if r["suite"] == "demos" else (1 if r["suite"] == "krt" else 2), r["board"]))
     drc_checked = [r for r in rows_sorted if r["drc_parity"].get("checked")]
+    sch_active = [r for r in rows_sorted if r.get("schematic_parity", {}).get("active")]
+    sch_checked = [r for r in sch_active if r["schematic_parity"].get("checked")]
+    sch_refused = [r for r in sch_active if r["schematic_parity"].get("refusal_code")]
     dsn_checked = [r for r in rows_sorted if r["dsn_parity"].get("compared")]
     cpp_checked = [r for r in rows_sorted if r["cpp_crosscheck"].get("checked")]
     return {
@@ -3271,6 +3405,9 @@ def build_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "cpp_parity_ok": sum(1 for r in cpp_checked if r["cpp_crosscheck"]["parity_ok"]),
             "drc_checked": len(drc_checked),
             "drc_parity_ok": sum(1 for r in drc_checked if r["drc_parity"]["parity_ok"]),
+            "schematic_parity_checked": len(sch_checked),
+            "schematic_parity_ok": sum(1 for r in sch_checked if r["schematic_parity"]["parity_ok"]),
+            "schematic_parity_refused": len(sch_refused),
             "dsn_compared": len(dsn_checked),
             "dsn_pad_net_parity_ok": sum(1 for r in dsn_checked if r["dsn_parity"]["overall_ok"]),
             "schema_versions": dict(sorted(Counter(str(r["format_version"]) for r in rows_sorted).items())),
@@ -3360,6 +3497,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--ipcd356", action="store_true",
                     help="Check C++ pad centres against KiCad IPC-D-356 exports (requires --kr-tests)")
     ap.add_argument("--drc", action="store_true", help="Run kicad-cli pcb drc parity on original vs round-tripped")
+    ap.add_argument("--schematic-parity", dest="schematic_parity", action="store_true", default=None,
+                    help="Run kicad-cli pcb drc --schematic-parity with schema version pre-flight")
+    ap.add_argument("--no-schematic-parity", dest="schematic_parity", action="store_false",
+                    help="Disable automatic schematic parity check during --strict --drc runs")
     ap.add_argument("--kicad-cli", help="Explicit path to kicad-cli executable")
     ap.add_argument("--export-dsn", action="store_true", help="Export DSN via external KiCad Python subprocess")
     ap.add_argument("--kicad-python", help="Explicit path to KiCad's external Python executable for --export-dsn")
@@ -3417,8 +3558,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.ipcd356 and not args.kr_tests:
         print("native_roundtrip_check: --ipcd356 requires --kr-tests", file=sys.stderr)
         return 2
-    kcli = find_kicad_cli(args.kicad_cli) if args.drc or args.ipcd356 else None
-    if (args.drc or args.ipcd356) and not kcli:
+    need_kcli = args.drc or args.ipcd356 or (args.schematic_parity is True)
+    kcli = find_kicad_cli(args.kicad_cli) if need_kcli else None
+    if need_kcli and not kcli:
         print("native_roundtrip_check: kicad-cli was not found", file=sys.stderr)
         return 2
     kpy = find_kicad_python(args.kicad_python) if args.export_dsn else None
@@ -3460,6 +3602,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 export_dsn_python=kpy if dsn_for_board is None else None,
                 kicad_cli=kcli,
                 run_drc=args.drc,
+                schematic_parity=args.schematic_parity,
+                strict=args.strict,
                 ipcd356=args.ipcd356,
                 kr_tests_exe=args.kr_tests,
                 workdir=args.out,

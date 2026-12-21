@@ -4,10 +4,13 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "existing.hpp"
+#include "pour_cost.hpp"
+#include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
 #include "kr/live_view.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/via_spans.hpp"
+#include "kr/copperhead_parity.hpp"
 
 #include <unordered_set>
 #ifdef KR_NATIVE_GPU
@@ -380,6 +383,11 @@ RouteResult GridRouter::run(long long test_budget) {
     }
     if (opt_.escape_planner) phase("finish escapes");
     finish_escapes(res);
+    if (opt_.poured_inner_layers != 0 && !out_of_time() && !live_stop_requested()) {
+        phase("narrow-gap recovery");
+        const int recovered = detail::recover_narrow_gaps(b_, res, opt_);
+        if (recovered > 0) note(res, "narrow-gap recovery connected " + std::to_string(recovered) + " open connections");
+    }
     if (opt_.explain_unrouted) {
         phase("explain");
         explain_unrouted_nets(res, smoothed > 0 ? &pre_smooth : nullptr,
@@ -2142,6 +2150,7 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
 }  // namespace
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
+    require_routing_input(board);
     if (!opt.initial_session.empty()) {
         throw std::invalid_argument(
             "RouterOptions::initial_session cannot be used with const Board route_board(): apply it to Board via "
@@ -2166,12 +2175,18 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
         server.wait_for_final_delivery(600);
         return res;
     }
+    if (opt.power_width_fallback) {
+        RouteResult fb_res = route_with_power_width_fallback(board, opt);
+        if (opt.live_view) publish_final_live_snapshot(board, fb_res, *opt.live_view, opt.incremental != 0);
+        return fb_res;
+    }
     RouteResult res = opt.portfolio > 1 ? detail::route_board_portfolio(board, opt) : detail::route_board_single(board, opt);
     if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view, opt.incremental != 0);
     return res;
 }
 
 RouteResult route_board_with_session(Board& board, const RouterOptions& opt, InitialSessionStats* stats_out) {
+    require_routing_input(board);
     RouterOptions next = opt;
     std::vector<std::string> session_warnings;
     if (!opt.initial_session.empty()) {
