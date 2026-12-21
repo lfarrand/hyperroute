@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -822,11 +823,13 @@ TEST_CASE("route_tidy exercises line-slide, 3-point acute shortcut, via-pair dog
 }
 
 TEST_CASE("route_tidy CLI --route-tidy flag runs end-to-end and emits route_tidy report block", "[route_tidy]") {
-    const std::string dsn_path = "/tmp/kr_test_route_tidy_cli.dsn";
-    const std::string ses_path = "/tmp/kr_test_route_tidy_cli.ses";
-    const std::string rep_path = "/tmp/kr_test_route_tidy_cli.json";
+    const auto dir = std::filesystem::temp_directory_path();
+    const std::string dsn_path = (dir / "kr_test_route_tidy_cli.dsn").string();
+    const std::string ses_path = (dir / "kr_test_route_tidy_cli.ses").string();
+    const std::string rep_path = (dir / "kr_test_route_tidy_cli.json").string();
     {
         std::ofstream os(dsn_path);
+        REQUIRE(os.good());
         os << "(pcb tidy_cli\n"
            << "  (parser (string_quote \") (space_in_quoted_tokens on) (host_cad KiCad) (host_version 10))\n"
            << "  (resolution um 10)\n"

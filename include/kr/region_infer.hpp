@@ -190,6 +190,9 @@ struct RegionInferOptions {
     double linear_power_to_analog_keep_away_mm = 5.0;
     double switching_to_clock_keep_away_mm = 5.0;
     double high_speed_digital_to_analog_keep_away_mm = 5.0;
+
+    // Opt-in partition competition across intent, sheet, nearest_anchor, and louvain (Plan item 115).
+    bool compete_partition_sources = false;
 };
 
 struct InferNetClassification {
@@ -290,6 +293,38 @@ struct PlacementRuleSet {
     std::vector<RegionAdjacencyRule> adjacency;
 };
 
+struct BootstrapRelation {
+    std::string cap_ref;
+    std::string driver_ref;
+    std::string supply_net;
+    std::string switch_net;
+};
+
+struct InferredCommutationLoop {
+    std::string name;
+    std::string topology;  // "buck_discrete", "buck_monolithic", "boost_discrete", "boost_monolithic", "half_bridge"
+    std::string switch_net;
+    std::string supply_net;
+    std::string return_net;
+    std::string input_cap_ref;
+    std::vector<std::string> candidate_input_cap_refs;
+    std::string high_switch_ref;
+    std::string low_switch_ref;
+    std::string inductor_ref;
+    std::string evidence;
+};
+
+struct PartitionVariantSummary {
+    std::string source;
+    bool available = false;
+    int region_count = 0;
+    double domain_purity = 0.0;
+    double net_cohesion = 0.0;
+    double modularity = 0.0;
+    double composite_purity_score = 0.0;
+    std::string reason;
+};
+
 struct RegionInferReport {
     int schema_version = kRegionInferSchemaVersion;
     std::string board_name;
@@ -300,6 +335,10 @@ struct RegionInferReport {
     std::vector<InferNetClassification> nets;
     std::vector<DiscoveredRegion> regions;
     PlacementRuleSet placement_rules;
+    std::vector<BootstrapRelation> bootstrap;
+    std::vector<InferredCommutationLoop> commutation_loops;
+    std::string winning_partition_source;
+    std::vector<PartitionVariantSummary> partition_competition;
 
     // Lookup helpers (return nullptr if not found).
     const DiscoveredRegion* find_region(std::string_view name) const;

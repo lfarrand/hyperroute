@@ -22,11 +22,16 @@
 #include <utility>
 #include <vector>
 
+#include "kr/antipad_sliver_audit.hpp"
+#include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
+#include "kr/commutation_loop.hpp"
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/fab_profile_audit.hpp"
 #include "kr/finding_witness.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
 
@@ -125,12 +130,12 @@ struct ImpedanceInverseResult {
 };
 
 struct StackupLayerImpedanceRequest {
-    std::string layer;                              // empty => solve all copper layers
-    std::optional<double> target_z0_ohm;            // e.g. 50.0
-    std::optional<double> target_zdiff_ohm;         // e.g. 90.0 or 100.0
-    std::optional<double> diff_gap_um;              // fixed edge-to-edge gap for diff solve
-    std::optional<double> diff_gap_to_width_ratio;  // alternative proportional gap = ratio * w
-    std::optional<double> coplanar_gap_um;          // if set on outer layers, use CPWG
+    std::string layer{};                            // empty => solve all copper layers
+    std::optional<double> target_z0_ohm = std::nullopt;            // e.g. 50.0
+    std::optional<double> target_zdiff_ohm = std::nullopt;         // e.g. 90.0 or 100.0
+    std::optional<double> diff_gap_um = std::nullopt;              // fixed edge-to-edge gap for diff solve
+    std::optional<double> diff_gap_to_width_ratio = std::nullopt;  // alternative proportional gap = ratio * w
+    std::optional<double> coplanar_gap_um = std::nullopt;          // if set on outer layers, use CPWG
     bool model_solder_mask = false;
 };
 
@@ -278,6 +283,27 @@ struct SiAuditOptions {
     std::optional<double> reference_transition_max_distance_um;
 };
 
+struct ConnectorStitchMetric {
+    std::string ref{};
+    Vec2 center_um{0.0, 0.0};
+    int stitching_vias_within_radius = 0;
+    std::optional<double> nearest_stitch_via_mm = std::nullopt;
+    bool meets_minimum = false;
+};
+
+struct TwoLayerReturnPathMetrics {
+    bool applicable = false;
+    double bottom_layer_signal_length_mm = 0.0;
+    double total_signal_length_mm = 0.0;
+    double bottom_signal_ratio = 0.0;
+    int bottom_signal_segment_count = 0;
+    double connector_radius_mm = 5.0;
+    int total_connectors = 0;
+    int connectors_with_stitching = 0;
+    int connectors_missing_stitching = 0;
+    std::vector<ConnectorStitchMetric> connectors{};
+};
+
 struct SiAuditReport {
     CheckStatus check_impedance = CheckStatus::Unavailable;
     CheckStatus check_reference_planes = CheckStatus::Unavailable;
@@ -292,6 +318,7 @@ struct SiAuditReport {
     std::vector<ReferencePlaneSplitFinding> reference_splits;
     std::vector<ReturnViaFinding> return_via_findings;
     std::vector<ReferenceTransition> reference_transitions;
+    std::optional<TwoLayerReturnPathMetrics> two_layer_return_path = std::nullopt;
 };
 
 const char* transition_status_name(CheckStatus status);
@@ -369,6 +396,9 @@ struct HygieneAuditOptions {
     double mounting_hole_clearance_um = 500.0;
     double solder_mask_clearance_um = 100.0;
     double silkscreen_pad_clearance_um = 150.0;
+    double silkscreen_min_text_height_um = 800.0;  // 0.8 mm minimum readable silkscreen text height
+    bool check_silkscreen_text_height = true;
+    bool check_silkscreen_under_body = true;
 };
 
 struct HygieneAuditReport {
@@ -509,6 +539,7 @@ struct BoardVerdictInput {
     std::vector<std::string> escalated_nets;
     bool strict_escalation_exit = false;  // applies only after the native check passed
     FabRuleCheck rule_checks{};
+    std::vector<std::string> checks_not_run;
 };
 
 struct BoardVerdictReport {
@@ -518,6 +549,7 @@ struct BoardVerdictReport {
     std::string exit_code_policy;
     std::string summary;
     std::vector<std::string> reasons;
+    std::vector<std::string> checks_not_run;
     FabRuleCheck rule_checks{};
 };
 
@@ -527,22 +559,71 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input);
 // 5. Consolidated Read-Only Whole-Board Audit & Deterministic JSON Serializer
 // ---------------------------------------------------------------------------
 
+// The caller specifies the design limits. An empty request leaves the report unchanged.
+struct LoopContact {
+    std::string reference{};
+    std::string net{};
+};
+
+struct HotLoopIntent {
+    std::string name{};
+    std::vector<LoopContact> contacts{};  // Pad centres in current path order.
+    double max_area_mm2 = -1;  // A missing limit skips the check.
+};
+
+struct ChainIntent {
+    std::string name{};
+    std::vector<std::string> references{};  // Source, intermediate parts, load.
+    double max_detour_ratio = -1;
+};
+
+struct BlockIntent {
+    std::string name{};
+    std::vector<std::string> members{};
+    std::vector<std::string> foreign_parts{};
+};
+
+struct PlacementIntent {
+    std::vector<HotLoopIntent> hot_loops{};
+    std::vector<ChainIntent> chains{};
+    std::vector<std::pair<std::string, double>> crystal_min_edge_mm{};
+    std::vector<std::pair<std::string, double>> radio_max_edge_mm{};
+    std::vector<BlockIntent> blocks{};
+};
+
+struct PlacementMeasurement {
+    std::string check{};
+    std::string subject{};
+    std::string unit{};
+    std::string comparison{};
+    std::optional<double> measured = std::nullopt;
+    std::optional<double> permitted = std::nullopt;
+    std::string status{};  // pass, fail or skipped
+    std::string reason{};
+};
+
+using PlacementAudit = std::vector<PlacementMeasurement>;
+PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent);
+std::string format_placement_audit_json(const PlacementAudit& audit);
+
+constexpr double kDefaultMinInsideRadiusUm = 250.0;
+
 struct InsideCornerFinding {
-    Vec2 position_um;
-    double radius_um;
+    Vec2 position_um{};
+    double radius_um = 0.0;
     std::string layer = "Edge.Cuts";
     std::string source_kind = "outline_corner";
-    std::string reference;
-    std::string object_id;
+    std::string reference{};
+    std::string object_id{};
 };
 
 struct InsideCornerReport {
-    double min_radius_um = 250.0;
+    double min_radius_um = kDefaultMinInsideRadiusUm;
     std::size_t contours = 0;
     int checked = 0;
     int skipped = 0;
-    std::optional<double> smallest_um;
-    std::vector<InsideCornerFinding> findings;
+    std::optional<double> smallest_um = std::nullopt;
+    std::vector<InsideCornerFinding> findings{};
 
     const char* status() const {
         if (!contours) return checked ? "partial" : "not_run";
@@ -554,13 +635,19 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
 std::string format_inside_corners_json(const InsideCornerReport& report);
 
 struct BoardAuditOptions {
-    StackupLayerImpedanceRequest impedance_request;
-    SiAuditOptions si;
-    HygieneAuditOptions hygiene;
-    std::optional<BoardVerdictInput> verdict_input;
-    NetBoundsMap net_bounds;
-    double min_inside_radius_um = 250.0;
-    FindingWitnessOptions witness_options;
+    StackupLayerImpedanceRequest impedance_request{};
+    SiAuditOptions si{};
+    HygieneAuditOptions hygiene{};
+    AntipadSliverAuditOptions antipad_sliver{};
+    CommutationLoopAuditOptions commutation_loops{};
+    std::optional<BoardVerdictInput> verdict_input = std::nullopt;
+    NetBoundsMap net_bounds{};
+    PlacementIntent placement_intent{};
+    AssemblyPlacementAuditOptions assembly_placement{};
+    double min_inside_radius_um = kDefaultMinInsideRadiusUm;
+    FindingWitnessOptions witness_options{};
+    FabCapabilityProfile fab_profile{};
+    std::vector<ZoneFamilySpec> zone_families{};
 };
 
 struct BoardAuditReport {
@@ -569,16 +656,31 @@ struct BoardAuditReport {
     std::vector<StackupLayerImpedanceSummary> stackup_impedances;
     SiAuditReport si;
     HygieneAuditReport hygiene;
+    AntipadSliverAuditReport antipad_sliver;
+    CommutationLoopAuditReport commutation_loops;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    PlacementAudit placement_intent;
+    AssemblyPlacementAuditReport assembly_placement;
     InsideCornerReport inside_corners;
     FindingWitnessBundle finding_witnesses;
+    BoardZoneSignature zone_signature;
+    FabProfileAuditReport fab_profile;
+    PowerStageAuditReport power_stage_pours;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
                              const KiCadDesignRules* rules = nullptr,
                              const BoardAuditOptions& options = {});
+
+// Compare zone-family semantic signatures across native write-back or format conversion
+// (plan item 198). The two-argument overload checks post-refill filled copper and pad contacts.
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb);
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb,
+                                                  const ZoneComparisonOptions& options);
 
 // Deterministic, versioned JSON serialization (schema_version = 1).
 std::string format_board_audit_json(const BoardAuditReport& report);
