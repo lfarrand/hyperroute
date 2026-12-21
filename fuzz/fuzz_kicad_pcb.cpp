@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -195,8 +196,10 @@ std::string difference(const KiCadPcb& a, const KiCadPcb& b) {
             return std::tie(p.key, p.value);
         })) return "property";
     if (!same_pred(a.footprints, b.footprints, [](const KiCadFootprint& x, const KiCadFootprint& y) {
-            return std::tie(x.library_id, x.reference, x.value, x.layer, x.uuid, x.locked) ==
-                       std::tie(y.library_id, y.reference, y.value, y.layer, y.uuid, y.locked) &&
+            return std::tie(x.library_id, x.reference, x.value, x.layer, x.uuid, x.locked,
+                            x.dnp, x.exclude_from_bom) ==
+                       std::tie(y.library_id, y.reference, y.value, y.layer, y.uuid, y.locked,
+                                y.dnp, y.exclude_from_bom) &&
                    same_vec2(x.position_um, y.position_um) &&
                    same_double(x.rotation_deg, y.rotation_deg);
         })) return "footprint";
@@ -452,11 +455,15 @@ extern "C" size_t LLVMFuzzerCustomCrossOver(const uint8_t* data1, size_t size1,
     return 0;
 }
 
-// A board can omit its version, but a present value must fit the model.
+// A board can omit its version, but a present value must fit the supported KiCad 10 range.
 bool invalid_version(const KiCadSExpr& ver) {
-    double value = 0;
-    return ver.size() < 2 || ver.items[1].is_list || !parse_number(ver.items[1].atom, value) ||
-           value < 0 || value > std::numeric_limits<int>::max() || std::trunc(value) != value;
+    if (ver.size() != 2 || ver.items[1].is_list || ver.items[1].quoted) return true;
+    const auto& text = ver.items[1].atom;
+    int value = 0;
+    const auto* end = text.data() + text.size();
+    const auto res = std::from_chars(text.data(), end, value);
+    return res.ptr != end || res.ec != std::errc{} || value < 0 ||
+           value > kMaxSupportedKiCadPcbVersion;
 }
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
@@ -478,11 +485,16 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 std::abort();
             }
             if (root.head() == "kicad_pcb") {
-                const auto* ver = root.find("version");
-                if (ver && invalid_version(*ver)) {
+                const auto versions = root.find_all("version");
+                if (versions.size() > 1) {
                     if (msg.find("version") == std::string_view::npos) std::abort();
-                    if (ver->size() >= 2 && !ver->items[1].is_list &&
-                        msg.find(ver->items[1].atom) == std::string_view::npos) std::abort();
+                } else if (!versions.empty() && invalid_version(*versions.front())) {
+                    const auto* ver = versions.front();
+                    if (msg.find("version") == std::string_view::npos) std::abort();
+                    if (ver->size() == 2 && !ver->items[1].is_list && !ver->items[1].quoted &&
+                        msg.find(ver->items[1].atom) == std::string_view::npos) {
+                        std::abort();
+                    }
                 }
             }
         } catch (const ParseError&) {
@@ -494,8 +506,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         if (std::string_view(e.what()) != "incomplete KiCad copper arc") throw;
         return 0;
     }
-    const auto* version = pcb.root.find("version");
-    if (version && invalid_version(*version)) std::abort();
+    const auto versions = pcb.root.find_all("version");
+    if (versions.size() > 1 || (!versions.empty() && invalid_version(*versions.front()))) std::abort();
 
     // Invariant 1: unchanged write is byte-identical and re-reads to the identical model.
     const std::string unchanged = pcb.write_with_edits({});

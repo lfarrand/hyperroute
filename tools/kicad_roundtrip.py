@@ -394,13 +394,8 @@ def _noswig():
     return kicad_noswig
 
 
-def use_no_swig():
-    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
-
-    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
-    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
-    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
-    """
+def no_swig_requested():
+    """Return the explicit backend choice, or None for automatic detection without a probe."""
     if _NO_SWIG is not None:
         return _NO_SWIG
     env = os.environ.get("KR_NO_SWIG", "").strip().lower()
@@ -408,6 +403,19 @@ def use_no_swig():
         return True
     if env in ("0", "false", "no", "off"):
         return False
+    return None
+
+
+def use_no_swig():
+    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
+
+    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
+    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
+    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
+    """
+    requested = no_swig_requested()
+    if requested is not None:
+        return requested
     try:
         _pcbnew()
         return False
@@ -418,7 +426,8 @@ def use_no_swig():
 def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     """Get a loaded board ready for DSN export; returns the nets of kept copper pours.
 
-    Tracks and vias are deleted unless keep_tracks. Rule areas that restrict neither tracks
+    Unless keep_tracks is set, remove tracks, vias, teardrops, board shapes on copper nets
+    and old pour fills. Keep the outlines of requested pours. Rule areas that restrict neither tracks
     nor vias (e.g. placement areas) are deleted, because KiCad's DSN export writes every rule
     area as a routing keepout regardless of its "do not allow" flags. Copper pours are deleted,
     or with keep_pours kept and their nets returned so they can be left to the pour. Copper and
@@ -427,12 +436,21 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     if not keep_tracks:
         for item in list(board.GetTracks()):
             board.Delete(item)
+        for item in list(board.GetDrawings()):
+            if (isinstance(item, pcbnew.PCB_SHAPE) and pcbnew.IsCopperLayer(item.GetLayer())
+                    and item.GetNetname()):
+                board.Delete(item)
     pour_nets = []
     for zone in list(board.Zones()):
         if zone.GetIsRuleArea():
             if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
                 board.Delete(zone)
+        elif zone.IsTeardropArea():
+            if not keep_tracks:
+                board.Delete(zone)
         elif keep_pours and zone.GetNetname():
+            if not keep_tracks:
+                zone.UnFill()
             if zone.GetNetname() not in pour_nets:
                 pour_nets.append(zone.GetNetname())
         else:
@@ -644,6 +662,8 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
     cancel_file stops the router early (keeping what it has routed). Returns (exit code,
     router report dict or None, stderr text). The report gains "rule_notes": the project's
     custom rules that could not be passed to the router (KiCad's DRC still checks them)."""
+    if no_swig_requested():
+        raise RuntimeError("route_live requires pcbnew to change the open board. Use the file-based harness instead.")
     pcbnew = _pcbnew()
     os.makedirs(workdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
