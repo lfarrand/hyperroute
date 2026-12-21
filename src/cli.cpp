@@ -55,6 +55,7 @@
 #include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
+#include "estimate.hpp"
 #include "existing.hpp"
 #include "name_hint.hpp"
 #include "native_plan.hpp"
@@ -84,6 +85,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
+  hyperroute --input board.dsn --estimate [--grid-um N]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --inspect-gerber PATH [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
@@ -108,6 +110,7 @@ Usage:
              [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
 
 Options:
+  --estimate             print grid, connections, peak RAM and PC time range without routing
   --grid-um N            routing grid pitch in micrometres (default: automatic)
   --edge-clearance-um N  copper to board-edge clearance (default 500)
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
@@ -1948,6 +1951,35 @@ std::string explain_text(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
+int run_estimate(const std::string& input, const RouterOptions& opt, const std::vector<RuleFloor>& floors,
+                 std::ostream& out, std::ostream& err) {
+    try {
+        Board board = read_dsn(read_file(input));
+        for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
+        const auto grid = grid_router::estimate_grid(board, opt);
+        if (!grid.cells) {
+            err << "error: --estimate needs copper layers and a board outline or pads.\n";
+            return kExitError;
+        }
+        // tools/fit_estimate.py fits log process seconds. Round both limits outwards.
+        const double scale = 1.50943151 * std::log1p(grid.connections / 32.0) +
+                             0.50142740 * std::log1p(grid.cells / 1e6);
+        std::ostringstream text;
+        text.imbue(std::locale::classic());
+        text << "Grid cells: " << grid.cells << "\nCopper layers: " << grid.layers
+             << "\nConnections: " << grid.connections << "\nEstimated peak RAM: " << grid.peak_mib
+             << " MiB (grid and scratch model)\nEstimated time: " << std::fixed << std::setprecision(2)
+             << std::floor(100 * std::exp(scale - 3.31064096)) / 100 << " to "
+             << std::ceil(100 * std::exp(scale + 0.04825024)) / 100
+             << " s\nPC fit: pc/0034, krt-boards/0027 (32 threads, ordinary pages)\n";
+        out << text.str();
+        return kExitOk;
+    } catch (const std::exception& e) {
+        err << "error: " << input << ": " << e.what() << "\n";
+        return kExitError;
+    }
+}
+
 int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, const std::string& cases,
                  const std::string& part_data_path, const std::string& report, const std::string& html,
                  std::ostream& out, std::ostream& err) {
@@ -2076,8 +2108,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input_supplement;
     std::string truth_manifest;
     bool pour_layer_cost = false;
+    // Reject output modes before a missing value can consume the estimate switch.
+    const bool estimate = std::find(args.begin(), args.end(), "--estimate") != args.end();
+    bool seen_estimate = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a == "--estimate" && !seen_estimate) {
+            seen_estimate = true;
+            continue;
+        }
+        if (estimate && a != "--input" && a != "--grid-um" && a != "--skip-net" &&
+            a != "--class-width-um" && a != "--class-clearance-um" && a != "--net-width-um" &&
+            a != "--net-clearance-um" && a != "--min-clearance-um" && a != "--edge-clearance-um" &&
+            a != "--hole-clearance-um" && a != "--hole-to-hole-um" && a != "--clearance-margin-um") {
+            err << "error: invalid or repeated option for --estimate: " << a << "\n";
+            return kExitUsage;
+        }
         if (a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
@@ -2197,7 +2243,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         if (a == "--input" || a == "--output" || a == "--report") {
-            if (i + 1 >= args.size() || args[i + 1] == "--preflight") {
+            // A missing path must not turn a read-only command into a routing command.
+            if (i + 1 >= args.size() || args[i + 1] == "--preflight" || args[i + 1] == "--estimate") {
                 err << "error: " << a << " needs a path\n";
                 return kExitUsage;
             }
@@ -2233,7 +2280,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         if (a == "--skip-net") {
-            if (i + 1 >= args.size()) {
+            if (i + 1 >= args.size() || args[i + 1] == "--estimate") {
                 err << "error: --skip-net needs a net name\n";
                 return kExitUsage;
             }
@@ -3326,6 +3373,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
+    }
+    if (estimate) {
+        if (!seen_estimate || !native_path_error.empty() || input.empty()) {
+            err << "error: --estimate requires one --input board.dsn and accepts only grid and rule options.\n";
+            return kExitUsage;
+        }
+        return run_estimate(input, opt, floors, out, err);
     }
     const bool preview_only = !floorplan_svg.empty() && !place_set;
     if (!floorplan_svg.empty()) {

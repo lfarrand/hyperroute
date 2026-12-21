@@ -61,6 +61,62 @@ their expansions add up to the report's total (tested, and checked again on thes
 every count here is the same for any thread count (tested). Wall times are for 2 threads on this
 VM. No routing changed, so this measurement has no record in the benchmark history.
 
+## Estimate a run before routing (item 123, 2026-12-21)
+
+Use `hyperroute --input board.dsn --estimate`. The command reads the DSN and plans the nets.
+It selects the grid pitch and counts cells on all copper layers, including the grid border.
+It counts on-board tree connections. It stops before the search and writes no files.
+
+### Time on the reference PC
+
+Run `python tools/fit_estimate.py` to reproduce the fit. The tool uses the process times in
+`pc/0034` and `krt-boards/0027` (item 94, commit `80b3995a`). The previous records are
+`pc/0033` and `krt-boards/0026` (item 82, commit `52d98c6d`). Both runs used the default
+options, KiCad 10.0.9, 32 threads and ordinary pages. Other tasks used the PC at the same time.
+Use the ranges to plan a job. Do not use these records to compare speeds.
+
+The tool checks the commit, the process times to 0.01 s and the router connection counts
+against the original reports. KiCad counts fewer connections on five boards. For example,
+tigard has 311 tree connections and 290 KiCad connections. The tool checks the dimensions in
+[grids.csv](../bench/sweeps/2026-12-19_item123-estimate/grids.csv) against the grid dimensions
+and the ratio of 3D tiles to 2D tiles. It checks that both runs used the same DSN bodies.
+
+For `N` connections and `G` grid cells, calculate
+`s = 1.50943151 ln(1 + N/32) + 0.50142740 ln(1 + G/1000000)`.
+The slopes use least squares on log seconds with an intercept. The limits use the nearest-rank
+5th and 95th percentiles of `ln(seconds) - s`. Round the lower limit `exp(s - 3.31064096)` down
+and the upper limit `exp(s + 0.04825024)` up to hundredths of a second.
+
+| Check | Inside the range | Outside the range |
+|---|---:|---|
+| Fit on the current records | 28/29 | fb_t2q_fresh |
+| Previous records, same boards | 26/29 | multichannel_mixer-unrouted, fb_t2q_fresh, fb_t2q_pairs |
+| Each family excluded from the fit, current records | 23/29 | multichannel_mixer-unrouted, tigard, all four fb_t2q boards |
+| Each family excluded from the fit, previous records | 23/29 | Same six boards |
+
+The current record for `fb_t2q_fresh` is 18.17 s. The upper limit is 18.14 s.
+The [Windows measurements](../bench/sweeps/2026-12-21_item123-estimate/README.md) give each printed range and the corresponding record.
+Other tasks used the PC during the check. The one-second limit still needs a check on an idle PC.
+
+The family check measures how well the model applies to other boards. For each of 26 families,
+the tool fits both slopes and both limits again without that family. It then checks the
+excluded boards in both sets of records. All four `fb_t2q` boards form one family.
+Each other board forms one family. No DSN body hash crosses a family boundary.
+
+The four bus boards each have 139 connections and an 869 by 513 grid on two layers.
+Without this family, the model gives them 0.65 to 8.23 s. They took 11.09 to 18.17 s
+in the current records. Grid size and connection count cannot predict all the search work.
+The full fit gives a wide range. A run above the upper limit can still make progress.
+
+### Estimated peak RAM
+
+The records have no measured memory peaks. For `S` sites on one layer, allow `14G + 4S` bytes for
+the shared grid and site maps. Allow `32G + 8S` bytes per worker for node records, two occupancy
+tables and site records. Use one worker per routable net, with a minimum of 1 and a maximum of 32.
+Limit the worker sum to the default 2048 MiB scratch budget, with room for at least one worker.
+Round the total up to MiB. This model omits board data, other caches and allocator overhead.
+Paged scratch can use less memory. The figure is neither a measured process peak nor a hard limit.
+
 ## The three questions
 
 **Which phase dominates on coldfire and on video?** Negotiation, on both, but only about half:

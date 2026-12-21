@@ -615,6 +615,10 @@ class Briefs(unittest.TestCase):
         for target in re.findall(r"docs/NEXT_50\.md#([\w-]+)", read("STATUS.md")):
             self.assertIn(target, anchors)
 
+    def test_performance_links(self):
+        rel = "docs/PERFORMANCE.md"
+        self.assertEqual(missing(rel, read(rel), check_named=False), [])
+
     def test_briefs_exist(self):
         for rel in BRIEFS:
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)

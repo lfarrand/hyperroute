@@ -1639,7 +1639,36 @@ void GridRouter::plan_fanout(int net, NetPlan& p) const {
     if (p.fanout_count > 0) p.fanout = p.routable = true;
 }
 
-void GridRouter::choose_grid(RouteResult& res) {
+GridEstimate estimate_grid(const Board& board, const RouterOptions& opt) {
+    GridRouter router(board, detail::with_margin(opt), opt);
+    return router.estimate();
+}
+
+GridEstimate GridRouter::estimate() {
+    RouteResult res;
+    plan_nets();
+    choose_grid(res, true);
+    GridEstimate result;
+    result.layers = nl_;
+    const long long sites = 1LL * res.grid_nx * res.grid_ny;
+    result.cells = sites * nl_;
+    int nets = 0;
+    for (const auto& plan : plans_) {
+        if (!plan.routable) continue;
+        ++nets;
+        result.connections += plan.fanout ? plan.fanout_count : std::max(0, plan.on_board - 1);
+    }
+    // Reference PC, ordinary pages. Use the shared grid allowance from plan_paged_scratch
+    // and a flat worker with two occupancy tables. The scratch budget is a soft limit.
+    constexpr long long mib = 1024 * 1024;
+    const long long worker = 32 * result.cells + 8 * sites;
+    const long long budget = static_cast<long long>(opt_.max_scratch_mb * mib);
+    const long long scratch = std::min(std::max(worker, budget), worker * std::clamp(nets, 1, 32));
+    result.peak_mib = (14 * result.cells + 4 * sites + scratch + mib - 1) / mib;
+    return result;
+}
+
+void GridRouter::choose_grid(RouteResult& res, bool dimensions_only) {
     if (nl_ == 0) {
         note(res, "board has no copper layers");
         return;
@@ -1708,6 +1737,7 @@ void GridRouter::choose_grid(RouteResult& res) {
     res.grid_um = g_;
     res.grid_nx = nx_;
     res.grid_ny = ny_;
+    if (dimensions_only) return;
     partial_vias_active_ = opt_.allow_partial_vias && nl_ > 1 && !b_.vias.empty();
     double max_dv = 0;
     for (const auto& v : b_.vias) max_dv = std::max(max_dv, v.diameter);

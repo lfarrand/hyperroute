@@ -1459,7 +1459,7 @@ item's work can be done on a cloud machine.
 | 120 | Detour outlier audit and optional re-route gate | VM, PC | router report, router_cleanup, compare_routes | | open |
 | 121 | What-if route without optional parts (`--without-parts`, `--without-dnp`) | VM, PC | CLI, board, region_infer, tests | 47 | open |
 | 122 | Checked manual pre-routes (`--preroute`) and box rip-up (`--reroute-box`) | CI, VM | existing, routing_plan, CLI, tests | 72 | open |
-| 123 | Pre-run time and memory estimate (`--estimate`) | PC | CLI, bench fit tools, PERFORMANCE | | open |
+| 123 | Pre-run time and memory estimate (`--estimate`) | PC | CLI, bench fit tools, PERFORMANCE | | in progress |
 | 124 | Assembly heat and screw-access placement audit | CI, VM | board_audit, placement_io, tests | 102 | done 2026-12-20 |
 | 125 | Bus airline crossing count and allow-listed equal-part swap | VM, PC | placer, bus_guidance, placement report, tests | 46, 61, 70 | done 2026-12-20 |
 | 126 | `kicad-pcb-workflow` parity gaps on existing thermal, plane, rule, audit, pre-flight and survey modules | CI, VM, PC | workflow_parity, thermal_dc, dru_rules, power_planes, kicad_pcb, board_audit, audit_report, placer, placement_io, preflight, compare_routes, tests | 42, 45, 46, 47, 49, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115 | done 2026-12-20 |
@@ -1659,7 +1659,7 @@ flowchart LR
     i120["120 Detour outlier audit and optional re-route gate"]
     i121["121 What-if route without optional parts"]
     i122["122 Checked manual pre-routes and box rip-up"]
-    i123["123 Pre-run time and memory estimate (--estimate)"]
+    i123["123 Pre-run time and memory estimate (--estimate) (in progress)"]
   end
   subgraph research_round [Lane: research round]
     i128["128 Off-grid legal pad stubs and compatible access patterns"]
@@ -9271,7 +9271,12 @@ Item 163 must connect the footprint fields. These results are simulations only.
 
 ### 123. Pre-run time and memory estimate (`--estimate`)
 
-**Status:** open
+**Status:** in progress
+
+**21 December 2026.** The [estimate](PERFORMANCE.md#estimate-a-run-before-routing-item-123-2026-12-21)
+uses `pc/0034` and `krt-boards/0027`. The range includes 28 of 29 recorded times.
+The [Windows measurements](../bench/sweeps/2026-12-21_item123-estimate/README.md) include the peak working set for each estimate.
+Other tasks used the PC during the check. The one-second limit still needs a check on an idle PC.
 
 **Why.** `kicad-pcb-workflow` (`skills/pcb-design-workflow/SKILL.md`, lessons 8, 56 and 67 at `7d457ccd`) requires estimating step duration before launching long runs so users know whether a job is normal or stuck. HyperRoute's `--progress` and `--watchdog-s` report during a run, but no option estimates time and RAM upfront.
 

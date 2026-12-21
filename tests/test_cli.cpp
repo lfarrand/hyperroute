@@ -12,6 +12,7 @@
 #include "name_hint.hpp"
 #include "strict_json.hpp"
 #include "fixtures.hpp"
+#include "estimate.hpp"
 #include "kr/cli.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/part_data.hpp"
@@ -78,6 +79,7 @@ TEST_CASE("cli: the suggestion catalog matches every parsed option", "[cli][name
 
 TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion", "[cli]") {
     for (const auto& [option, hint] : std::vector<std::pair<std::string, std::string>>{
+             {"--estimat", " Did you mean '--estimate'?"},
              {"--prefligth", " Did you mean '--preflight'?"},
              {"--dc-caess", " Did you mean '--dc-cases'?"},
              {"--threds", " Did you mean '--threads'?"},
@@ -3155,4 +3157,78 @@ TEST_CASE("cli: --place-only supports uniform and inferred weights and determini
                "--place-report", d.at("absent/rep.json")}).code == kExitError);
     CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-only",
                "--report", d.at("absent/rep2.json")}).code == kExitError);
+}
+
+TEST_CASE("cli: --estimate prints grid and bounds without writing files", "[cli]") {
+    TempDir d;
+    const std::string data = good_dsn();
+    const std::string dsn = d.file("board.dsn", data);
+    const std::string out_ses = d.at("out.ses");
+    const std::string out_rep = d.at("out.json");
+    const std::string out_plan = d.at("plan.json");
+
+    // A rule that matches no net produces a warning.
+    Run r = cli({"--input", dsn, "--grid-um", "100", "--estimate", "--net-width-um", "NO_SUCH_NET=200"});
+    INFO(r.err);
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("Grid cells: "));
+    CHECK_THAT(r.out, ContainsSubstring("Copper layers: 2\n"));
+    CHECK_THAT(r.out, ContainsSubstring("Connections: 1\n"));
+    CHECK_THAT(r.out, ContainsSubstring("Estimated peak RAM: "));
+    CHECK_THAT(r.out, ContainsSubstring("Estimated time: "));
+    CHECK_THAT(r.out, ContainsSubstring("PC fit: pc/0034, krt-boards/0027"));
+    CHECK_THAT(r.err, ContainsSubstring("warning: net 'NO_SUCH_NET' matches no net"));
+    CHECK(read_file(dsn) == data);
+
+    // Skipped net drops connection count to zero while preserving read-only behavior.
+    Run r_skip = cli({"--estimate", "--input", dsn, "--skip-net", "A", "--edge-clearance-um", "300"});
+    INFO(r_skip.err);
+    CHECK(r_skip.code == kExitOk);
+    CHECK_THAT(r_skip.out, ContainsSubstring("Connections: 0\n"));
+
+    // Power-plane fanout net exercises the fanout branch in grid_router::estimate_grid.
+    krtest::BoardSpec ps;
+    ps.layers = 2;
+    ps.comps = {{"SMD1", "P1", 3000, 5000}, {"SMD1", "P2", 17000, 5000}};
+    ps.nets = {{"GND", {"P1-1", "P2-1"}}};
+    ps.extra_structure =
+        "    (plane GND (polygon B.Cu 0 1000 1000 19000 1000 19000 9000 1000 9000))\n";
+    Board plane_board = read_dsn(krtest::make_dsn(ps));
+    RouterOptions fan_opt;
+    fan_opt.skip_nets = {"GND"};
+    fan_opt.plane_fanout_um = 500.0;
+    const auto fan_est = grid_router::estimate_grid(plane_board, fan_opt);
+    CHECK(fan_est.layers == 2);
+    CHECK(fan_est.cells > 0);
+    CHECK(fan_est.connections == 2);
+
+    // Output-path refusals and invalid invocations write no files.
+    CHECK(cli({"--estimate"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--estimate", "--estimate"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--input", dsn, "--estimate"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", out_ses, "--estimate"}).code == kExitUsage);
+    CHECK(cli({"--estimate", "--input", dsn, "--output", out_ses}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--report", out_rep, "--estimate"}).code == kExitUsage);
+    CHECK(cli({"--estimate", "--input", dsn, "--save-plan", out_plan}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", "--estimate"}).code == kExitUsage);
+    CHECK(cli({"--input", "--estimate"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--live", "--estimate"}).code == kExitUsage);
+    CHECK(cli({"--preflight", "--input", dsn, "--report", out_rep, "--estimate"}).code == kExitUsage);
+    CHECK_FALSE(fs::exists(out_rep));
+    CHECK(cli({"--input", dsn, "--skip-net", "--estimate", "--output", out_ses}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--estimate", "--skip-net", "--estimate"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--floorplan-svg", out_plan, "--estimate"}).code == kExitUsage);
+    CHECK_FALSE(fs::exists(out_ses));
+    CHECK_FALSE(fs::exists(out_plan));
+
+    // Empty board (no outline, no pads) and broken DSN fail cleanly with kExitError.
+    const std::string empty_dsn = d.file("empty.dsn", "(pcb empty (structure (layer F.Cu (type signal))))");
+    Run r_empty = cli({"--input", empty_dsn, "--estimate"});
+    CHECK(r_empty.code == kExitError);
+    CHECK_THAT(r_empty.err, ContainsSubstring("--estimate needs copper layers"));
+
+    const std::string broken_dsn = d.file("broken.dsn", "(pcb broken");
+    Run r_broken = cli({"--input", broken_dsn, "--estimate"});
+    CHECK(r_broken.code == kExitError);
+    CHECK_THAT(r_broken.err, ContainsSubstring("error: "));
 }

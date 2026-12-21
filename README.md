@@ -365,6 +365,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 |---|---|---|
 | `--input FILE` | | The Specctra DSN to route, or a native board for pair inspection, tuning, pin swaps, current estimates or part lookup. |
 | `--output FILE` | | For DSN routing, the required `.ses` output. For tuning, pin swaps or length matching, an optional new `.kicad_pcb` file. |
+| `--estimate` | off | Use `--input board.dsn` without output options. Print grid cells, copper layers, connections, estimated peak RAM, a PC time range and the fit records. Do not route. See docs/PERFORMANCE.md for the limits. |
 | `--grid-um N` | auto | Routing grid pitch. Auto picks about a quarter of track+clearance, aligned to inch/mm placement grids. |
 | `--edge-clearance-um N` | 500 | Copper to board edge (KiCad keeps this in the project, not the DSN). |
 | `--min-clearance-um N` | 0 | Board-wide minimum clearance floor. |
