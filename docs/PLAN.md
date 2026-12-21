@@ -9450,6 +9450,8 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 **Status:** open
 
+**21 December 2026.** Work on the package starts in a draft. Items 7 and 20 are incomplete.
+
 **Why.** The release workflow builds zip files. No workflow signs a binary, notarises one, or writes a bill of materials or a provenance attestation (searched `.github/workflows/`). [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports what a user meets otherwise: a SmartScreen warning on Windows, a Gatekeeper refusal on macOS, and no entry in KiCad's Plugin and Content Manager, whose package format has a field for IPC plugins.
 
 **Do.**
