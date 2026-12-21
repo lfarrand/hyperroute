@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "terminals": [
+    {
+      "component": "U1",
+      "pin": "1",
+      "net": "SIG1",
+      "source_id": "u1-p1",
+      "x_um": 5000,
+      "y_um": 6000,
+      "layers": ["F.Cu"],
+      "size_um": [1200, 1200]
+    },
+    {
+      "component": "U2",
+      "pin": "1",
+      "net": "SIG1",
+      "source_id": "u2-p1",
+      "x_um": 25000,
+      "y_um": 6000,
+      "layers": ["F.Cu"],
+      "size_um": [1200, 1200]
+    },
+    {
+      "component": "U1",
+      "pin": "2",
+      "net": "SIG2",
+      "source_id": "u1-p2",
+      "x_um": 5000,
+      "y_um": 10000,
+      "layers": ["F.Cu"],
+      "size_um": [1200, 1200]
+    },
+    {
+      "component": "U2",
+      "pin": "2",
+      "net": "SIG2",
+      "source_id": "u2-p2",
+      "x_um": 25000,
+      "y_um": 10000,
+      "layers": ["B.Cu"],
+      "size_um": [1200, 1200]
+    }
+  ],
+  "nets": [
+    {"name": "SIG1", "terminals": ["U1-1", "U2-1"], "width_um": 250, "clearance_um": 200, "class": "default", "via": "Via[0-1]_600:300_um"},
+    {"name": "SIG2", "terminals": ["U1-2", "U2-2"], "width_um": 250, "clearance_um": 200, "class": "default", "via": "Via[0-1]_600:300_um"}
+  ],
+  "keepouts": [
+    {
+      "kind": "wire",
+      "layer": "B.Cu",
+      "name": "bottom_keepout",
+      "shape": {"kind": "rect", "x0_um": 19000, "y0_um": 2000, "x1_um": 22000, "y1_um": 4000}
+    }
+  ],
+  "keepouts_supplied": true,
+  "rules": {
+    "default_width_um": 250,
+    "default_clearance_um": 200,
+    "edge_clearance_um": 300,
+    "hole_clearance_um": 300,
+    "vias": [
+      {"name": "Via[0-1]_600:300_um", "diameter_um": 600, "drill_um": 300, "layer_from": 0, "layer_to": 1}
+    ]
+  }
+}
