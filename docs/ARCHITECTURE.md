@@ -1329,6 +1329,23 @@ the area its attempt touched; on interf_u that cut the second round from 4 s to 
 
 Depth 2 or 3 and up to 6 blockers per repair were tried on interf_u: no gain, only time.
 
+**Bounded shove (item 129).** Set `--shove` to try a serial pass after cleanup and optional joint repair.
+The pass uses the remaining repair budget. It probes up to 16 nets in net order.
+Each net must have one open connection. The search can use up to 240,000 fine A* expansions per probe.
+All retries share that limit. The search keeps the old paths and can cross other routed tracks.
+
+The router can move one or two complete blocker nets. It selects a straight horizontal or vertical run
+near the centre of the conflict area on each blocker. It tries both sides of the run.
+The bends start up to four or eight cells from the contact. The offset is at most four cells.
+Each blocker has up to eight choices. A pair has up to 64 combinations.
+The ends, vias and existing copper stay in place. The pass excludes protected and unselected nets,
+plane fan-out, Kelvin nets and nets with guides.
+
+The router checks the width floor before and after rounding to session units.
+It checks the whole board for clearance and each changed net for pad connectivity.
+Only a complete solution can replace the exported copper and the grid paths.
+All failed combinations leave the old copper and the occupancy maps in place.
+
 **Joint repair (item 82, Track B).** The `--conflict-repair` option starts one serial pass
 after cleanup and before the router smooths the copper. The default is off.
 The pass tries up to 16 open nets, first by the number of open connections and then by net index.

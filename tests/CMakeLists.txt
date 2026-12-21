@@ -61,6 +61,7 @@ add_executable(kr_tests
   test_convergence.cpp
   test_via_reduce.cpp
   test_region_fixtures.cpp
+  test_shove.cpp
   test_witnessed_repair.cpp
   test_clearance_memory.cpp
   test_pad_access_interval.cpp
