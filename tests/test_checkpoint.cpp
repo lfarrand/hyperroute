@@ -2011,8 +2011,9 @@ TEST_CASE("ses_reader: bounded large-diagonal spatial index, zero-clearance shor
     // (no O(L^2) cell explosion) while still catching crossing shorts and accepting non-crossing diagonals.
     {
         krtest::BoardSpec s;
-        s.w = 2200000;
-        s.h = 2200000;
+        // Keep the 2 m diagonals inside the signed nanometre range.
+        s.w = 2140000;
+        s.h = 2140000;
         s.comps = {{"TP1", "T1", 10000, 10000}, {"TP1", "T2", 2100000, 2100000}};
         s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {}}};
         Board b = read_dsn(krtest::make_dsn(s));

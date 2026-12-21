@@ -4468,7 +4468,15 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         }
     };
     std::size_t in_count = 0;
-    if (!seed_pads.empty()) {
+    // A partial seed can join a later load before its predecessor. Rebuild a
+    // constrained tree from its root. Retained board copper still uses groups.
+    const PinTree* tree = static_cast<std::size_t>(net) < opt_.pin_trees.size()
+        ? &opt_.pin_trees[static_cast<std::size_t>(net)] : nullptr;
+    if (tree && tree->order.empty()) tree = nullptr;
+    if (tree && (tree->order.size() != np ||
+                 std::any_of(tree->order.begin(), tree->order.end(), [np](auto k) { return k >= np; })))
+        return;
+    if (!tree && !seed_pads.empty()) {
         for (std::size_t k = 0; k < np; ++k)
             if (seed_pads[k] && !terms[k].empty()) {
                 ++in_count;
@@ -4506,6 +4514,10 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
                 first = k;
                 break;
             }
+        if (tree) {
+            first = tree->order.front();
+            if (group_terms(first).empty()) first = np;
+        }
         if (first == np) {
             st.routed = routed_count(net, connected);
             return;
@@ -4522,7 +4534,35 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         // Choose the next pad not yet in the tree (default: Prim's nearest-first; plan item 33
         // count 3 also measures farthest-first and DSN order).
         std::size_t best = np;
-        if (opt_.pin_order == PinOrder::Dsn) {
+        if (tree) {
+            const auto& order = tree->order;
+            std::size_t i = 1;
+            while (i < np && in_tree[order[i]]) ++i;
+            if (i == np) break;
+            best = order[i];
+            // A chain can target only the preceding pad. Each star arm
+            // goes to the hub. A tee joins the second load to the trunk.
+            const auto parent = tree->kind == PinTree::Kind::Chain ? order[i - 1] : order.front();
+            if (!connected[parent]) break;
+            clear_flag(cx, cx.marked_targets, kFlagTarget);
+            tree_nodes.clear();
+            tree_state = {};
+            if (tree->kind == PinTree::Kind::Tee && i == 2) {
+                if (!connected[order[1]]) break;
+                // Neither end pad can be the junction of the tee.
+                for (const auto& trunk : st.conns) {
+                    for (int n : trunk.nodes) {
+                        const auto& a = group_terms(parent);
+                        const auto& b = group_terms(order[1]);
+                        if (std::find(a.begin(), a.end(), n) == a.end() &&
+                            std::find(b.begin(), b.end(), n) == b.end()) add_target(n);
+                    }
+                }
+                if (tree_nodes.empty()) break;
+            } else {
+                for (int n : group_terms(parent)) add_target(n);
+            }
+        } else if (opt_.pin_order == PinOrder::Dsn) {
             for (std::size_t k = 0; k < np; ++k) {
                 if (!in_tree[k]) {
                     best = k;
