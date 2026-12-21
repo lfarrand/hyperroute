@@ -240,4 +240,6 @@ copies already have errors, including 13 hole clearance errors on Kintex and
 three edge clearance errors on DDR5. These counts do not measure new violations.
 
 See [the PC procedure](../../../docs/BENCHMARKS.md#public-large-boards-item-132) for the first run.
-No completion, DRC, time or peak memory result is available yet.
+The [first record](../../../bench/history/large-boards/0001_2026-12-21_item-132-large-boards_4e43dc9.json) gives completion, new DRC violations, elapsed time and peak RSS for each board.
+Four boards had one new DRC error each. The [second record](../../../bench/history/large-boards/0002_2026-12-21_item-132-stricter-copper-floors_e6fda26.json) uses stricter copper floors on those boards.
+The PC was in use. These times give no speed comparison.
