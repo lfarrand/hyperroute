@@ -708,6 +708,8 @@ def run_multi_candidate_preview(
         return route_preview.preview_inputs(settings=[action, sorted(nets), sorted(refs), digests])
 
     initial_state = None
+    built = []
+    multi = None
     progress = ui.progress("HyperRoute: Multi-Candidate Preview")
     try:
         if not progress.update("Saving a copy of the board"):
@@ -730,7 +732,6 @@ def run_multi_candidate_preview(
             dsn_text = f.read()
         rule_notes = []
         rules = rt.project_rules(copy_path, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
-        built = []
         for idx, spec in enumerate(candidate_specs):
             label = str(spec.get("label") or ("Candidate %d" % (idx + 1)))
             cdir = os.path.join(workdir, "cand_%d" % idx)
@@ -802,9 +803,9 @@ def run_multi_candidate_preview(
                 workdir=cdir,
                 report=report,
             )
+            built.append({"label": label, "controller": ctrl, "report": report})
             if not progress.pump():
                 raise Problem("Cancelled during preview. The board is unchanged.")
-            built.append({"label": label, "controller": ctrl, "report": report})
         multi = route_preview.MultiCandidatePreviewController(
             [{"label": b["label"], "controller": b["controller"]} for b in built]
         )
@@ -816,9 +817,13 @@ def run_multi_candidate_preview(
             active_report = built[multi.active_index]["report"]
             ui.info(result_text(active_report, res["created"], res["removed"], res["notes"], live.has_pours()))
             return 0
-        multi.discard()
         return 2
     finally:
+        if multi is None:
+            for entry in built:
+                entry["controller"].discard()
+        elif multi.status == "open":
+            multi.discard()
         if initial_state is not None:
             route_preview.cancel_preview(live, initial_state)
         if progress is not None:

@@ -494,7 +494,9 @@ TEST_CASE("routing_plan: plugin keys use the plugin schema", "[routing_plan][nam
             {"id":"planes","enabled":true,"options":{"auto_plane":true}},
             {"id":"fanout","enabled":true,"options":{"bga_ref":[]}},
             {"id":"differential","enabled":true,"options":{"routing_mod":"joint"}},
-            {"id":"route","enabled":true,"options":{"live_por":1234}},
+            {"id":"route","enabled":true,"options":{"live_por":1234,
+                "bus_corridor":true,"guide_layer":[],"guide_mod":"soft",
+                "place_mod":"all","place_round":1,"floorpla":"board.json"}},
             {"id":"matching_audit","enabled":true,"options":{"si_audi":true}}
         ]
     })");
@@ -509,6 +511,12 @@ TEST_CASE("routing_plan: plugin keys use the plugin schema", "[routing_plan][nam
     CHECK(has_error_at(errors, "stages[2].options.bga_ref", "Did you mean 'bga_refs'?"));
     CHECK(has_error_at(errors, "stages[3].options.routing_mod", "Did you mean 'routing_mode'?"));
     CHECK(has_error_at(errors, "stages[4].options.live_por", "Did you mean 'live_port'?"));
+    CHECK(has_error_at(errors, "stages[4].options.bus_corridor", "Did you mean 'bus_corridors'?"));
+    CHECK(has_error_at(errors, "stages[4].options.guide_layer", "Did you mean 'guide_layers'?"));
+    CHECK(has_error_at(errors, "stages[4].options.guide_mod", "Did you mean 'guide_mode'?"));
+    CHECK(has_error_at(errors, "stages[4].options.place_mod", "Did you mean 'place_mode'?"));
+    CHECK(has_error_at(errors, "stages[4].options.place_round", "Did you mean 'place_rounds'?"));
+    CHECK(has_error_at(errors, "stages[4].options.floorpla", "Did you mean 'floorplan'?"));
     CHECK(has_error_at(errors, "stages[5].options.si_audi", "Did you mean 'si_audit'?"));
 }
 

@@ -2300,6 +2300,43 @@ class NativePluginTest(unittest.TestCase):
         self.assertEqual(original.read_bytes(), before)
         self.assertEqual(src.read_bytes(), before)
 
+    def test_native_zone_removal_checks_each_rule(self):
+        ns = rt._noswig()
+        base = ns.parse_board(_kicad_board_shell(["", "GND"], ""))
+        zone = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001", clearance=0)
+        zone = zone.replace("(connect_pads ", "(connect_pads thru_hole_only ")
+        item, = hr_kicad.extract_native_zones("(kicad_pcb " + zone + ")")
+        self.assertEqual(item["pad_connection"], "thru_hole_only")
+        for key, value in (("priority", 1), ("clearance", 1), ("min_thickness", 250001),
+                           ("pad_connection", "thermal")):
+            with self.subTest(rule=key):
+                other = dict(item, **{key: value})
+                one = ns.parse_board(rp._native_changes(base, {"add": [other]}))
+                with self.assertRaisesRegex(ValueError, "Missing or ambiguous zone"):
+                    rp._native_changes(one, {"remove": [item]})
+                pair = ns.parse_board(rp._native_changes(one, {"add": [item]}))
+                partial = dict(item)
+                del partial[key]
+                with self.assertRaisesRegex(ValueError, "ambiguous zone"):
+                    rp._native_changes(pair, {"remove": [partial]})
+                remaining = rp._native_changes(pair, {"remove": [item]})
+                self.assertEqual(hr_kicad.extract_native_zones(remaining), [other])
+
+    @unittest.skipUnless(KICAD_CLI, "KiCad CLI required")
+    def test_native_preview_reports_invalid_zone_pad_connection(self):
+        src = self.root / "zones.kicad_pcb"
+        zone = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001")
+        original = _kicad_board_shell(["", "GND"], zone)
+        src.write_text(original, encoding="utf-8")
+        item, = hr_kicad.extract_native_zones(original)
+        for invalid in ("unknown", None):
+            with self.subTest(connection=invalid):
+                changes = {"remove": [item], "add": [dict(item, pad_connection=invalid)]}
+                art = rp.prepare_kicad_preview_artifacts(
+                    str(src), str(self.work), changes=changes, kicad_cli=KICAD_CLI, refill_zones=False)
+                self.assertEqual(art["verification_errors"], ["Invalid zone pad connection on GND"])
+                self.assertEqual(Path(art["after_board_path"]).read_text(encoding="utf-8"), original)
+
     def test_native_delta_preserves_other_copper_and_rejects_uncertain_removal(self):
         ns = rt._noswig()
         text = _kicad_board_shell(["", "SIG"], _kicad_segment(5, 5, 10, 5, 1, "0001"))

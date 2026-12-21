@@ -1337,6 +1337,21 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
             self.assertEqual(rc_mc, 0)
             self.assertEqual(len(mc_live.applied), 1)
 
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(mc_ui, "preview", side_effect=RuntimeError("dialog failed")) as show:
+                with self.assertRaisesRegex(RuntimeError, "dialog failed"):
+                    self.hr_core.run_multi_candidate_preview(
+                        "route_unrouted", mc_live, mc_ui, {}, os.path.join(d, "mc_work"),
+                        [{}, {}], runner=fake_export, poll_s=0, preview_builder=preview_builder,
+                    )
+            abandoned = show.call_args.args[0]
+            self.assertEqual(abandoned.status, "discarded")
+            self.assertEqual([c["controller"].status for c in abandoned.candidates], ["discarded", "discarded"])
+            self.assertIsNone(mc_live._preview_inputs)
+            self.assertFalse(abandoned.apply()["applied"])
+            self.assertEqual(len(mc_live.applied), 1)
+
             def change_candidate_plan(ctrl):
                 self.assertTrue(ctrl.check_apply_readiness()["can_apply"])
                 Path(plan_file).write_text("{}", encoding="utf-8")
@@ -1356,19 +1371,29 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
             self.assertEqual(len(mc_live.applied), 1)
 
             cancel_ui = mock.Mock()
+            built = []
+
+            def capture_candidate(*args, **kwargs):
+                ctrl = original_controller(*args, **kwargs)
+                built.append(ctrl)
+                return ctrl
+
+            original_controller = self.rp.RoutePreviewController
 
             def cancel_after_route(*args):
                 cancel_ui.progress.return_value.pump.return_value = False
                 return preview_builder(*args)
 
             with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
-                    mock.patch.object(rt, "router_command", side_effect=patched_rc):
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(self.rp, "RoutePreviewController", side_effect=capture_candidate):
                 with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled during preview"):
                     self.hr_core.run_multi_candidate_preview(
                         "route_unrouted", mc_live, cancel_ui, {}, os.path.join(d, "mc_work"),
                         [{}], runner=fake_export, poll_s=0, preview_builder=cancel_after_route,
                     )
             cancel_ui.preview.assert_not_called()
+            self.assertEqual([c.status for c in built], ["discarded"])
             self.assertIsNone(mc_live._preview_inputs)
             self.assertEqual(len(mc_live.applied), 1)
 

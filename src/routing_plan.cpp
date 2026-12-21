@@ -3346,7 +3346,9 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             read_trimmed_non_empty_array(ov, okp, sl, res.errors);
                         } else {
                             push_unknown_key(res.errors, okp, ov, "route option", ok,
-                                             {"wide_batch", "parallel_astar", "global_route", "portfolio",
+                                             {"wide_batch", "parallel_astar", "global_route", "bus_corridors",
+                                              "guide_layers", "guide_mode", "place_mode", "place_rounds",
+                                              "floorplan", "portfolio",
                                               "threads", "max_iterations", "clearance_scale", "time_limit_s",
                                               "watchdog_s", "live", "live_port", "checkpoint", "initial_session",
                                               "incremental_scope", "incremental", "drop_dangling", "only_nets",

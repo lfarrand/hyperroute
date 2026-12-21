@@ -1962,6 +1962,27 @@ def _native_changes(board, changes):
     def zone_layers(item):
         return [layer(name) for name in (item.get("layers") or [item["layer"]])]
 
+    def pad_mode(item):
+        modes = {"thermal": "", "solid": "yes", "none": "no", "thru_hole_only": "thru_hole_only"}
+        connection = item.get("pad_connection", "thermal")
+        if not isinstance(connection, str) or connection not in modes:
+            raise ValueError("Invalid zone pad connection on %s" % item["net"])
+        return modes[connection]
+
+    def zone_rules_match(node, item):
+        priority = node.find("priority")
+        thickness = node.find("min_thickness")
+        pads = node.find("connect_pads")
+        clearance = pads.find("clearance") if pads else None
+        rules = {
+            "priority": int(priority.atom(1)) if priority else 0,
+            "clearance": ns._mm_to_nm(clearance.atom(1)) if clearance else None,
+            "min_thickness": ns._mm_to_nm(thickness.atom(1)) if thickness else None,
+        }
+        if any(item.get(key) is not None and item[key] != value for key, value in rules.items()):
+            return False
+        return item.get("pad_connection") is None or pad_mode(item) == (pads.atom(1) if pads else "")
+
     def matching(item):
         if item["kind"] == "track":
             a, b = item["start"], item["end"]
@@ -1986,8 +2007,8 @@ def _native_changes(board, changes):
             for z in board["zones"]:
                 if z["is_rule_area"] or set(z["layers"]) != set(zone_layers(item)):
                     continue
-                if list(map(tuple, item["outline"])) == z["outline"]:
-                    yield z, z["node"].start  # Coincident pours can have different rules.
+                if list(map(tuple, item["outline"])) == z["outline"] and zone_rules_match(z["node"], item):
+                    yield z, z["node"].start
 
     edits = []
     taken = set()
@@ -2021,8 +2042,7 @@ def _native_changes(board, changes):
             names = zone_layers(item)
             clause = "layer" if len(names) == 1 else "layers"
             pts = " ".join("(xy %s)" % xy(p) for p in item["outline"])
-            modes = {"thermal": "", "solid": "yes", "none": "no", "thru_hole_only": "thru_hole_only"}
-            mode = modes[item.get("pad_connection", "thermal")]
+            mode = pad_mode(item)
             clearance = "" if item.get("clearance") is None else "(clearance %s)" % mm(item["clearance"])
             thickness = "" if item.get("min_thickness") is None else "(min_thickness %s)" % mm(item["min_thickness"])
             expr = (f'zone ({clause} {" ".join(map(quote, names))}) (priority {int(item.get("priority", 0))}) '
