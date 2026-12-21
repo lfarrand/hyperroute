@@ -34,6 +34,7 @@
 #include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/vmin_signoff.hpp"
 
 namespace kr {
 
@@ -648,6 +649,8 @@ struct BoardAuditOptions {
     FindingWitnessOptions witness_options{};
     FabCapabilityProfile fab_profile{};
     std::vector<ZoneFamilySpec> zone_families{};
+    std::vector<VminCaseSpec> vmin_signoff_cases{};
+    const PartDataCache* vmin_part_cache = nullptr;
 };
 
 struct BoardAuditReport {
@@ -668,6 +671,7 @@ struct BoardAuditReport {
     BoardZoneSignature zone_signature;
     FabProfileAuditReport fab_profile;
     PowerStageAuditReport power_stage_pours;
+    std::vector<VminCaseSignoffResult> vmin_signoff;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

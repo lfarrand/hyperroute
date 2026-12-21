@@ -250,10 +250,22 @@ inline bool footprints_overlap(const Footprint2D& a, const Footprint2D& b, int b
     return false;
 }
 
+// Item 180. Save one bit per ordered pair i < j, or check each pair again on completion.
+// The two schedules use the same cache. A zero size always selects the exact second method.
+inline constexpr std::size_t kCorridorCacheBytes = 1024 * 1024;
+
+inline std::size_t corridor_cache_bytes(std::size_t count, std::size_t budget) {
+    if (count < 2 || count > std::numeric_limits<std::size_t>::max() / (count - 1)) return 0;
+    const std::size_t pairs = count * (count - 1) / 2;
+    const std::size_t bytes = (pairs + 7) / 8;
+    return bytes <= std::min(budget, kCorridorCacheBytes) ? bytes : 0;
+}
+
 template <class GetFp, class GetConfined>
 inline CorridorDomainProfile analyse_corridor_domain(int nx, int ny, const std::vector<CorridorSearchRec>& recs,
                                                      long long pass_expansions, long long max_search_exp,
-                                                     long long max_net_exp, GetFp get_fp, GetConfined get_conf) {
+                                                     long long max_net_exp, GetFp get_fp, GetConfined get_conf,
+                                                     std::size_t cache_budget = kCorridorCacheBytes) {
     constexpr std::size_t kWorkers = 8;
     CorridorDomainProfile out;
     const int blk_nx = (nx + 7) >> 3;
@@ -439,19 +451,36 @@ inline CorridorDomainProfile analyse_corridor_domain(int nx, int ny, const std::
 
     // 4. Fixed-commit-order dependency DAG on 8 workers, plus commit-order batching on 8 workers.
     {
-        std::vector<std::vector<std::size_t>> users(P);
-        std::vector<int> waiting(P, 0);
+        std::vector<uint8_t> cache(corridor_cache_bytes(P, cache_budget));
+        std::vector<std::size_t> wait_bat(P, 0);
+        auto depends = [&](std::size_t i, std::size_t j) {
+            const auto& a = recs[pos[i]];
+            const auto& b = recs[pos[j]];
+            return a.pass_order == b.pass_order || footprints_overlap(get_fp(a), get_fp(b), blk_nx);
+        };
+        // Only use this index if the size check above permits the product.
+        auto bit = [](std::size_t i, std::size_t j) { return j * (j - 1) / 2 + i; };
         for (std::size_t j = 0; j < P; ++j) {
-            const Footprint2D& fj = get_fp(recs[pos[j]]);
-            const int poj = recs[pos[j]].pass_order;
             for (std::size_t i = 0; i < j; ++i) {
-                if (recs[pos[i]].pass_order == poj || footprints_overlap(get_fp(recs[pos[i]]), fj, blk_nx)) {
-                    users[i].push_back(j);
-                    ++waiting[j];
+                if (!depends(i, j)) continue;
+                ++wait_bat[j];
+                if (!cache.empty()) {
+                    const auto index = bit(i, j);
+                    cache[index / 8] |= static_cast<uint8_t>(1u << (index % 8));
                 }
             }
         }
-        std::vector<int> wait_dag = waiting;
+        auto for_each_user = [&](std::size_t i, auto release) {
+            for (std::size_t j = i + 1; j < P; ++j) {
+                if (cache.empty()) {
+                    if (depends(i, j)) release(j);
+                } else {
+                    const auto index = bit(i, j);
+                    if (cache[index / 8] & (1u << (index % 8))) release(j);
+                }
+            }
+        };
+        auto wait_dag = wait_bat;
         std::priority_queue<std::size_t, std::vector<std::size_t>, std::greater<std::size_t>> ready;
         for (std::size_t i = 0; i < P; ++i)
             if (wait_dag[i] == 0) ready.push(i);
@@ -474,9 +503,9 @@ inline CorridorDomainProfile analyse_corridor_domain(int nx, int ny, const std::
             for (const auto& a : running) {
                 if (a.finish == next_t) {
                     ++done;
-                    for (std::size_t u : users[a.p_idx]) {
+                    for_each_user(a.p_idx, [&](std::size_t u) {
                         if (--wait_dag[u] == 0) ready.push(u);
-                    }
+                    });
                 } else {
                     running[keep++] = a;
                 }
@@ -489,7 +518,6 @@ inline CorridorDomainProfile analyse_corridor_domain(int nx, int ny, const std::
 
         // 5. Commit-order synchronized batches (up to 8 searches per batch, barrier between batches).
         // Ready tasks (all DAG predecessors completed in earlier batches) are pairwise disjoint!
-        std::vector<int> wait_bat = waiting;
         std::vector<uint8_t> done_bat(P, 0);
         long long bat_span = 0;
         long long bat_conc = 0;
@@ -516,7 +544,7 @@ inline CorridorDomainProfile analyse_corridor_domain(int nx, int ny, const std::
             for (std::size_t p : batch) {
                 done_bat[p] = 1;
                 ++bat_done;
-                for (std::size_t u : users[p]) --wait_bat[u];
+                for_each_user(p, [&](std::size_t u) { --wait_bat[u]; });
             }
         }
         out.fixed_order_batch_span_8 = bat_span;
