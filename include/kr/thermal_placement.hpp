@@ -22,6 +22,7 @@
 //    a byte-for-byte identical placement.
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -56,6 +57,7 @@ struct ThermalPartSpec {
     // Optional package junction-to-ambient thermal resistance (C/W, >= 0).
     std::optional<double> theta_ja_c_per_w;
     bool power_specified = false;  // Keep a zero-watt probe when a load was specified.
+    PackageThermalData package{};
 };
 
 struct ThermalPlacementCopperModel {
@@ -70,6 +72,8 @@ struct ThermalPlacementCopperModel {
     std::vector<CopperPad> pads;
     std::vector<CopperVia> vias;
     std::vector<FixedTempBoundary> fixed_temps;
+    // Part poses in the board frame at the time of the copper snapshot.
+    std::map<std::string, Transform> pad_poses{};
 };
 
 struct ThermalPlacementOptions {
@@ -173,6 +177,7 @@ struct FullSolveCorrection {
     std::vector<std::string> canonical_refs;
     std::vector<double> kernel_rise_c;
     std::vector<double> full_rise_c;
+    std::vector<PackageThermalResult> packages;
     std::vector<double> residual_c;  // full_rise_c[i] - kernel_rise_c[i]
 
     double max_abs_error_c = 0.0;
@@ -199,6 +204,7 @@ struct ThermalPartEval {
     double predicted_temp_c = 25.0;
     double full_solver_rise_c = 0.0;
     double full_solver_temp_c = 25.0;
+    std::optional<PackageThermalResult> package;
 
     std::optional<double> limit_c;
     double margin_c = 0.0;
