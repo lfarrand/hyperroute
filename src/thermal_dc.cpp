@@ -157,6 +157,13 @@ void init_surface_assumptions(
     loss.bottom = {kNaN, kNaN, kNaN};
     loss.rounds = 0;
     loss.residual_c = kNaN;
+    if (std::isfinite(loss.model.air_speed_m_s) && loss.model.air_speed_m_s > 0.0) {
+        a.forced_air = init_forced_air_report(
+            loss.model.air_speed_m_s,
+            loss.model.air_angle_deg,
+            loss.model.air_channel_height_m,
+            loss.model.convection_mode);
+    }
 }
 
 ThermalDcAssumptions make_assumptions(
@@ -1686,6 +1693,10 @@ struct ThermalSystemCache {
     std::vector<double> conduction_diag;
     std::vector<double> g_conv_top;
     std::vector<double> g_conv_bot;
+    std::vector<double> g_rad_top;
+    std::vector<double> g_rad_bot;
+    std::vector<double> theta_air_top;
+    std::vector<double> theta_air_bot;
     std::vector<std::uint8_t> dir_mask;
     std::vector<double> dir_theta;
     std::vector<double> part_power_w;
@@ -1785,6 +1796,14 @@ bool build_thermal_system(
             !is_finite_pos(board.materials.ambient_c + 273.15) ||
             !is_finite_pos(board.materials.ambient_c + model.initial_rise_c + 273.15)) {
             out_error = "invalid surface orientation, emissivity or temperature";
+            return false;
+        }
+        if (!validate_forced_air_params(
+                model.air_speed_m_s,
+                model.air_angle_deg,
+                model.air_channel_height_m,
+                model.convection_mode,
+                out_error)) {
             return false;
         }
     }
@@ -2216,6 +2235,208 @@ bool solve_surface(const GridSpec& grid, ThermalSystemCache& cache, const Therma
     return false;
 }
 
+bool solve_surface_forced_air(
+    const GridSpec& grid,
+    ThermalSystemCache& cache,
+    const ThermalDcOptions& opt,
+    const std::vector<double>& rhs,
+    std::vector<double>& theta,
+    ThermalSolveResult& res) {
+    constexpr double kForcedAirToleranceC = 1e-7;
+    const auto& model = *opt.surface_loss;
+    const double ambient = res.assumptions.ambient_c;
+    const double area = grid.dx_m * grid.dy_m;
+    const std::size_t plane = static_cast<std::size_t>(grid.nx) * static_cast<std::size_t>(grid.ny);
+    const std::size_t last = grid.total_cells() - plane;
+
+    if (!res.assumptions.surface_loss) init_surface_assumptions(res.assumptions, opt, &grid);
+    auto& loss = *res.assumptions.surface_loss;
+    if (!res.assumptions.forced_air) {
+        res.assumptions.forced_air = init_forced_air_report(
+            model.air_speed_m_s, model.air_angle_deg,
+            model.air_channel_height_m, model.convection_mode);
+    }
+    auto& fa = *res.assumptions.forced_air;
+
+    const ForcedAirGridLayout layout = build_forced_air_grid_layout(
+        grid.nx, grid.ny, grid.dx_m, grid.dy_m, cache.in_board,
+        model.air_speed_m_s, model.air_angle_deg, model.air_channel_height_m);
+    if (!(layout.flow_length_m > 0.0) || layout.h_forced_w_m2k.size() != plane) {
+        res.error = "invalid forced-air board layout";
+        return false;
+    }
+
+    fa.flow_length_m = layout.flow_length_m;
+    fa.reynolds_l = forced_air_reynolds(model.air_speed_m_s, layout.flow_length_m);
+    fa.nusselt_avg_closed_form =
+        forced_air_plate_nusselt_avg(model.air_speed_m_s, layout.flow_length_m);
+    fa.mean_forced_conv_w_m2k = layout.mean_forced_conv_w_m2k;
+
+    cache.g_rad_top.assign(plane, 0.0);
+    cache.g_rad_bot.assign(plane, 0.0);
+    std::vector<double> g_conv_top_face(plane, 0.0);
+    std::vector<double> g_conv_bot_face(plane, 0.0);
+    std::vector<double> theta_air_top(plane, 0.0);
+    std::vector<double> theta_air_bot(plane, 0.0);
+
+    const bool has_mask = (cache.in_board.size() == plane);
+    const auto set_row = [&](std::size_t row) {
+        if (cache.dir_mask[row]) return;
+        double diag = cache.conduction_diag[row];
+        if (row < plane) diag += cache.g_conv_top[row] + cache.g_rad_top[row];
+        if (row >= last) diag += cache.g_conv_bot[row] + cache.g_rad_bot[row - last];
+        auto& a = cache.A;
+        a.diag[row] = diag;
+        for (auto j = a.row_ptr[row]; j < a.row_ptr[row + 1]; ++j) {
+            if (a.col_idx[j] == row) {
+                a.values[j] = diag;
+                break;
+            }
+        }
+    };
+
+    double top = model.initial_rise_c;
+    double bottom = top;
+    for (int round = 1; round <= kSurfaceRoundLimit; ++round) {
+        if (opt.cancelled && opt.cancelled()) {
+            res.error = "solver canceled";
+            return false;
+        }
+        const SurfaceFilm top_nat = surface_film(model, true, loss.length_m, ambient, ambient + top);
+        const SurfaceFilm bot_nat = surface_film(model, false, loss.length_m, ambient, ambient + bottom);
+
+        double sum_top_conv = 0.0;
+        double sum_bot_conv = 0.0;
+        std::size_t active_cells = 0;
+        for (std::size_t i = 0; i < plane; ++i) {
+            if (has_mask && cache.in_board[i] == 0u) {
+                g_conv_top_face[i] = 0.0;
+                g_conv_bot_face[i] = 0.0;
+                cache.g_conv_top[i] = 0.0;
+                cache.g_rad_top[i] = 0.0;
+                cache.g_conv_bot[last + i] = 0.0;
+                cache.g_rad_bot[i] = 0.0;
+                continue;
+            }
+            const double h_ct = forced_air_combine_convection(
+                layout.h_forced_w_m2k[i], top_nat.convection_w_m2k, model.convection_mode);
+            const double h_cb = forced_air_combine_convection(
+                layout.h_forced_w_m2k[i], bot_nat.convection_w_m2k, model.convection_mode);
+            g_conv_top_face[i] = area * h_ct;
+            g_conv_bot_face[i] = area * h_cb;
+            cache.g_conv_top[i] = g_conv_top_face[i];
+            cache.g_rad_top[i] = area * top_nat.radiation_w_m2k;
+            cache.g_conv_bot[last + i] = g_conv_bot_face[i];
+            cache.g_rad_bot[i] = area * bot_nat.radiation_w_m2k;
+            sum_top_conv += h_ct;
+            sum_bot_conv += h_cb;
+            ++active_cells;
+            set_row(i);
+            if (last != 0) set_row(last + i);
+        }
+        if (active_cells == 0) {
+            res.error = "no active board cells for forced air";
+            return false;
+        }
+        const double mean_top_conv = sum_top_conv / static_cast<double>(active_cells);
+        const double mean_bot_conv = sum_bot_conv / static_cast<double>(active_cells);
+        const SurfaceFilm top_film{ambient + top, mean_top_conv, top_nat.radiation_w_m2k};
+        const SurfaceFilm bot_film{ambient + bottom, mean_bot_conv, bot_nat.radiation_w_m2k};
+        if (!is_finite_pos(top_film.total_w_m2k()) || !is_finite_pos(bot_film.total_w_m2k())) {
+            res.error = "invalid surface coefficient";
+            return false;
+        }
+
+        loss.rounds = round;
+        loss.residual_c = std::numeric_limits<double>::quiet_NaN();
+        loss.top = top_film;
+        loss.bottom = bot_film;
+        res.assumptions.film_coeff_top_w_m2k = top_film.total_w_m2k();
+        res.assumptions.film_coeff_bot_w_m2k = bot_film.total_w_m2k();
+
+        for (auto& pkg : cache.packages) {
+            if (!pkg.has_case) continue;
+            const double h = pkg.on_top ? top_film.total_w_m2k() : bot_film.total_w_m2k();
+            pkg.case_film = h * pkg.case_area_m2;
+            const std::size_t row = pkg.junction + 1;
+            if (cache.dir_mask[row]) continue;
+            const double diag = cache.conduction_diag[row] + pkg.case_film;
+            auto& a = cache.A;
+            a.diag[row] = diag;
+            for (auto j = a.row_ptr[row]; j < a.row_ptr[row + 1]; ++j) {
+                if (a.col_idx[j] == row) {
+                    a.values[j] = diag;
+                    break;
+                }
+            }
+        }
+
+        std::vector<double> rhs_round = rhs;
+        for (std::size_t i = 0; i < plane; ++i) {
+            if (cache.dir_mask[i] == 0u) {
+                rhs_round[i] += g_conv_top_face[i] * theta_air_top[i];
+            }
+            const std::size_t bi = last + i;
+            if (cache.dir_mask[bi] == 0u) {
+                rhs_round[bi] += g_conv_bot_face[i] * theta_air_bot[i];
+            }
+        }
+        if (!solve_temperature(grid, cache, opt, rhs_round, theta, res)) return false;
+
+        const double next_top = mean_rise(theta, cache, 0, plane);
+        const double next_bottom = mean_rise(theta, cache, last, plane);
+        if (!is_finite_pos(ambient + next_top + 273.15) ||
+            !is_finite_pos(ambient + next_bottom + 273.15)) {
+            res.error = "invalid absolute surface temperature";
+            return false;
+        }
+
+        ForcedAirFaceMarchResult top_march =
+            march_forced_air_face(layout, theta, 0, cache.dir_mask, g_conv_top_face);
+        ForcedAirFaceMarchResult bot_march =
+            march_forced_air_face(layout, theta, last, cache.dir_mask, g_conv_bot_face);
+
+        double air_res = 0.0;
+        for (std::size_t i = 0; i < plane; ++i) {
+            if (cache.dir_mask[i] == 0u) {
+                air_res = std::max(air_res, std::abs(top_march.theta_air_c[i] - theta_air_top[i]));
+            }
+            if (cache.dir_mask[last + i] == 0u) {
+                air_res = std::max(air_res, std::abs(bot_march.theta_air_c[i] - theta_air_bot[i]));
+            }
+        }
+
+        const double face_res =
+            std::max(std::abs(next_top - top), std::abs(next_bottom - bottom));
+        loss.residual_c = std::max(face_res, air_res);
+
+        fa.rounds = round;
+        fa.residual_c = loss.residual_c;
+        fa.top_mean_conv_w_m2k = mean_top_conv;
+        fa.bot_mean_conv_w_m2k = mean_bot_conv;
+        fa.top_mean_rad_w_m2k = top_nat.radiation_w_m2k;
+        fa.bot_mean_rad_w_m2k = bot_nat.radiation_w_m2k;
+        fa.top_mean_air_rise_c = top_march.mean_air_rise_c;
+        fa.bot_mean_air_rise_c = bot_march.mean_air_rise_c;
+        fa.max_air_temp_c = ambient + std::max(top_march.max_air_rise_c, bot_march.max_air_rise_c);
+        fa.q_air_top_w = top_march.q_air_exit_w;
+        fa.q_air_bot_w = bot_march.q_air_exit_w;
+        fa.q_air_total_w = fa.q_air_top_w + fa.q_air_bot_w;
+
+        if (face_res <= kSurfaceToleranceC && air_res <= kForcedAirToleranceC) {
+            // Keep the exact air rise vector used in the converged linear solve.
+            cache.theta_air_top = std::move(theta_air_top);
+            cache.theta_air_bot = std::move(theta_air_bot);
+            return true;
+        }
+        top = 0.5 * (top + next_top);
+        bottom = 0.5 * (bottom + next_bottom);
+        theta_air_top = std::move(top_march.theta_air_c);
+        theta_air_bot = std::move(bot_march.theta_air_c);
+    }
+    res.error = "forced-air surface loss did not converge in 64 rounds";
+    return false;
+}
 ThermalSolveResult solve_thermal_with_cache(
     const ThermalDcBoard& board,
     const GridSpec& grid,
@@ -2277,7 +2498,11 @@ ThermalSolveResult solve_thermal_with_cache(
         if (cache.dir_mask[i] != 0u) theta[i] = cache.dir_theta[i];
     }
 
-    if (opt.surface_loss) {
+    const bool use_forced_air =
+        opt.surface_loss && opt.surface_loss->air_speed_m_s > 0.0;
+    if (use_forced_air) {
+        if (!solve_surface_forced_air(grid, cache, opt, rhs, theta, res)) return res;
+    } else if (opt.surface_loss) {
         if (!solve_surface(grid, cache, opt, rhs, theta, res)) return res;
     } else if (!solve_temperature(grid, cache, opt, rhs, theta, res)) {
         return res;
@@ -2295,7 +2520,12 @@ ThermalSolveResult solve_thermal_with_cache(
     Vec2 hot_pos{};
     double q_conv_top = 0.0;
     double q_conv_bot = 0.0;
+    double q_rad_top = 0.0;
+    double q_rad_bot = 0.0;
     double q_dir = 0.0;
+    const std::size_t plane_cells =
+        static_cast<std::size_t>(grid.nx) * static_cast<std::size_t>(grid.ny);
+    const std::size_t last_plane = grid.total_cells() - plane_cells;
 
     for (int l = 0; l < grid.num_layers; ++l) {
         for (int iy = 0; iy < grid.ny; ++iy) {
@@ -2320,8 +2550,20 @@ ThermalSolveResult solve_thermal_with_cache(
                     hot_pos = grid.cell_center_um(ix, iy);
                 }
                 if (cache.dir_mask[idx] == 0u) {
-                    q_conv_top += cache.g_conv_top[idx] * th;
-                    q_conv_bot += cache.g_conv_bot[idx] * th;
+                    if (use_forced_air) {
+                        if (l == 0) {
+                            q_conv_top += cache.g_conv_top[idx] * (th - cache.theta_air_top[idx]);
+                            q_rad_top += cache.g_rad_top[idx] * th;
+                        }
+                        if (l + 1 == grid.num_layers) {
+                            const std::size_t c2d = idx - last_plane;
+                            q_conv_bot += cache.g_conv_bot[idx] * (th - cache.theta_air_bot[c2d]);
+                            q_rad_bot += cache.g_rad_bot[c2d] * th;
+                        }
+                    } else {
+                        q_conv_top += cache.g_conv_top[idx] * th;
+                        q_conv_bot += cache.g_conv_bot[idx] * th;
+                    }
                 } else {
                     q_dir += q_total[idx];
                 }
@@ -2361,7 +2603,7 @@ ThermalSolveResult solve_thermal_with_cache(
         if (data.t_j_max_c && *data.t_j_max_c > t_amb)
             part.margin_used = rise / (*data.t_j_max_c - t_amb);
     }
-    const double q_out = q_conv_top + q_conv_bot + q_dir + res.q_case_w;
+    const double q_out = q_conv_top + q_conv_bot + q_rad_top + q_rad_bot + q_dir + res.q_case_w;
     res.min_temp_c = min_t;
     res.max_temp_c = max_t;
     res.max_rise_c = max_t - t_amb;
@@ -2371,7 +2613,16 @@ ThermalSolveResult solve_thermal_with_cache(
     res.q_out_w = q_out;
     res.q_conv_top_w = q_conv_top;
     res.q_conv_bot_w = q_conv_bot;
-    if (const auto& loss = res.assumptions.surface_loss) {
+    if (use_forced_air) {
+        res.q_rad_top_w = q_rad_top;
+        res.q_rad_bot_w = q_rad_bot;
+        if (auto& fa = res.assumptions.forced_air) {
+            const double q_conv_total = q_conv_top + q_conv_bot;
+            fa->air_energy_balance_rel_err =
+                std::abs(fa->q_air_total_w - q_conv_total) /
+                std::max(std::abs(q_conv_total), 1e-12);
+        }
+    } else if (const auto& loss = res.assumptions.surface_loss) {
         res.q_rad_top_w = q_conv_top * (loss->top.radiation_w_m2k / loss->top.total_w_m2k());
         res.q_rad_bot_w = q_conv_bot * (loss->bottom.radiation_w_m2k / loss->bottom.total_w_m2k());
         res.q_conv_top_w -= res.q_rad_top_w;
@@ -3643,6 +3894,9 @@ std::string ThermalDcReport::to_json() const {
     } else {
         o << "    \"film_coeff_w_m2k\": " << json_num(assumptions.film_coeff_w_m2k) << ",\n";
     }
+    if (assumptions.forced_air) {
+        o << "    \"forced_air\": " << assumptions.forced_air->to_json() << ",\n";
+    }
     o << "    \"film_coeff_top_w_m2k\": " << json_num(assumptions.film_coeff_top_w_m2k) << ",\n";
     o << "    \"film_coeff_bot_w_m2k\": " << json_num(assumptions.film_coeff_bot_w_m2k) << ",\n";
     o << "    \"ambient_c\": " << json_num(assumptions.ambient_c) << ",\n";
@@ -3714,6 +3968,13 @@ std::string ThermalDcReport::to_json() const {
     if (assumptions.surface_loss) {
         o << "    \"q_rad_top_w\": " << json_num(thermal_result.q_rad_top_w) << ",\n";
         o << "    \"q_rad_bot_w\": " << json_num(thermal_result.q_rad_bot_w) << ",\n";
+    }
+    if (assumptions.forced_air) {
+        o << "    \"q_air_top_w\": " << json_num(assumptions.forced_air->q_air_top_w) << ",\n";
+        o << "    \"q_air_bot_w\": " << json_num(assumptions.forced_air->q_air_bot_w) << ",\n";
+        o << "    \"q_air_total_w\": " << json_num(assumptions.forced_air->q_air_total_w) << ",\n";
+        o << "    \"air_energy_balance_rel_err\": "
+          << json_num(assumptions.forced_air->air_energy_balance_rel_err) << ",\n";
     }
     o << "    \"q_dirichlet_w\": " << json_num(thermal_result.q_dirichlet_w) << ",\n";
     o << "    \"rel_err\": " << json_num(energy_balance_rel_err) << "\n";
