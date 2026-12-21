@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "entries": {
+    "mpn=D5V0H1B2LP-7B|mfr=|val=5V|fp=FOOTPRINTS:D_0402|pkg=0402": {
+      "key": {"mpn":"D5V0H1B2LP-7B","manufacturer":"","value":"5V","footprint_name":"FOOTPRINTS:D_0402","package_hint":"0402"},
+      "role": "diode",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.diodes.com/datasheet/download/D5V0H1B2LP.pdf","datasheet_ref":"Diodes Inc. DS38722 Rev. 2-2, pp. 1-2, Thermal Characteristics","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "t_j_max_c": {"value":150,"qualification":"exact_max","conditions":"X1-DFN1006-2, operating junction limit","unit":"C"}
+      }
+    },
+    "mpn=DS90LV032ATMTCX/NOPB|mfr=|val=DS90LV032ATMTCX_NOPB|fp=SAMACSYS:SOP65P640X120-16N|pkg=SOP65P640X120-16N": {
+      "key": {"mpn":"DS90LV032ATMTCX/NOPB","manufacturer":"","value":"DS90LV032ATMTCX_NOPB","footprint_name":"SAMACSYS:SOP65P640X120-16N","package_hint":"SOP65P640X120-16N"},
+      "role": "ic_other",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.ti.com/lit/ds/symlink/ds90lv032a.pdf","datasheet_ref":"TI SNLS011D sections 6.1, 6.3 and 6.4, PW (TSSOP-16)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "v_in_min_v": {"value":3,"qualification":"min_guaranteed","conditions":"VCC supply, TA -40 to 85 C","unit":"V"},
+        "v_in_max_v": {"value":3.6,"qualification":"exact_max","conditions":"VCC supply, TA -40 to 85 C","unit":"V"},
+        "t_ambient_max_c": {"value":85,"qualification":"exact_max","conditions":"Recommended free-air range -40 to 85 C","unit":"C"},
+        "t_j_max_c": {"value":150,"qualification":"exact_max","conditions":"Absolute maximum junction temperature","unit":"C"},
+        "theta_ja_c_per_w": {"value":110,"qualification":"nominal","conditions":"PW TSSOP-16","unit":"C/W"},
+        "theta_jc_c_per_w": {"value":47,"qualification":"nominal","conditions":"PW TSSOP-16 (top)","unit":"C/W"},
+        "theta_jb_c_per_w": {"value":55,"qualification":"nominal","conditions":"PW TSSOP-16","unit":"C/W"}
+      }
+    },
+    "mpn=GRM188R61A226ME15D|mfr=|val=22UF 10V|fp=FOOTPRINTS:1608_C|pkg=1608_C": {
+      "key": {"mpn":"GRM188R61A226ME15D","manufacturer":"","value":"22UF 10V","footprint_name":"FOOTPRINTS:1608_C","package_hint":"1608_C"},
+      "role": "capacitor",
+      "provenance": {"provider":"manufacturer","source_url":"https://pim.murata.com/en-us/pim/details?partNum=GRM188R61A226ME15D","datasheet_ref":"Murata GRM188R61A226ME15#, Specifications, suffix D","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "nominal_capacitance_f": {"value":0.000022,"qualification":"nominal","conditions":"1608M/0603, X5R, +/-20%, 10 V DC rating, no bias correction","unit":"F"}
+      }
+    },
+    "mpn=INA233AIDGSR|mfr=|val=INA233|fp=GLASGOW:VSSOP-10_3X3MM_P0.5MM|pkg=SOP-10": {
+      "key": {"mpn":"INA233AIDGSR","manufacturer":"","value":"INA233","footprint_name":"GLASGOW:VSSOP-10_3X3MM_P0.5MM","package_hint":"SOP-10"},
+      "role": "ic_other",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.ti.com/lit/ds/symlink/ina233.pdf","datasheet_ref":"TI SBOS790A sections 5.1, 5.3 and 5.4, DGS (VSSOP-10)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "v_in_min_v": {"value":2.7,"qualification":"min_guaranteed","conditions":"VS supply, TA -40 to 125 C","unit":"V"},
+        "v_in_max_v": {"value":5.5,"qualification":"exact_max","conditions":"VS supply, TA -40 to 125 C","unit":"V"},
+        "t_j_max_c": {"value":150,"qualification":"exact_max","conditions":"Absolute maximum junction temperature","unit":"C"},
+        "t_ambient_max_c": {"value":125,"qualification":"exact_max","conditions":"Recommended free-air range -40 to 125 C","unit":"C"},
+        "theta_ja_c_per_w": {"value":171.4,"qualification":"nominal","conditions":"DGS VSSOP-10","unit":"C/W"},
+        "theta_jc_c_per_w": {"value":42.9,"qualification":"nominal","conditions":"DGS VSSOP-10 (top)","unit":"C/W"},
+        "theta_jb_c_per_w": {"value":91.8,"qualification":"nominal","conditions":"DGS VSSOP-10","unit":"C/W"}
+      }
+    },
+    "mpn=SM04B-SRSS-TB(LF)(SN)|mfr=|val=USB1|fp=FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL|pkg=JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL": {
+      "key": {"mpn":"SM04B-SRSS-TB(LF)(SN)","manufacturer":"","value":"USB1","footprint_name":"FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL","package_hint":"JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL"},
+      "role": "connector",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.jst-mfg.com/product/pdf/eng/eSH.pdf","datasheet_ref":"JST SH, Specifications and side-entry header table (4 circuits)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "max_current_a": {"value":1,"qualification":"exact_max","conditions":"SH 1 mm, 4 contacts, AWG 28, AC or DC, including temperature rise within -25 to 85 C","unit":"A"}
+      }
+    },
+    "mpn=SM04B-SRSS-TB(LF)(SN)|mfr=|val=USB2|fp=FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL|pkg=JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL": {
+      "key": {"mpn":"SM04B-SRSS-TB(LF)(SN)","manufacturer":"","value":"USB2","footprint_name":"FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL","package_hint":"JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL"},
+      "role": "connector",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.jst-mfg.com/product/pdf/eng/eSH.pdf","datasheet_ref":"JST SH, Specifications and side-entry header table (4 circuits)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "max_current_a": {"value":1,"qualification":"exact_max","conditions":"SH 1 mm, 4 contacts, AWG 28, AC or DC, including temperature rise within -25 to 85 C","unit":"A"}
+      }
+    },
+    "mpn=SM04B-SRSS-TB(LF)(SN)|mfr=|val=USB3|fp=FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL|pkg=JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL": {
+      "key": {"mpn":"SM04B-SRSS-TB(LF)(SN)","manufacturer":"","value":"USB3","footprint_name":"FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL","package_hint":"JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL"},
+      "role": "connector",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.jst-mfg.com/product/pdf/eng/eSH.pdf","datasheet_ref":"JST SH, Specifications and side-entry header table (4 circuits)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "max_current_a": {"value":1,"qualification":"exact_max","conditions":"SH 1 mm, 4 contacts, AWG 28, AC or DC, including temperature rise within -25 to 85 C","unit":"A"}
+      }
+    },
+    "mpn=SM04B-SRSS-TB(LF)(SN)|mfr=|val=USB4|fp=FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL|pkg=JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL": {
+      "key": {"mpn":"SM04B-SRSS-TB(LF)(SN)","manufacturer":"","value":"USB4","footprint_name":"FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL","package_hint":"JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL"},
+      "role": "connector",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.jst-mfg.com/product/pdf/eng/eSH.pdf","datasheet_ref":"JST SH, Specifications and side-entry header table (4 circuits)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "max_current_a": {"value":1,"qualification":"exact_max","conditions":"SH 1 mm, 4 contacts, AWG 28, AC or DC, including temperature rise within -25 to 85 C","unit":"A"}
+      }
+    },
+    "mpn=SM04B-SRSS-TB(LF)(SN)|mfr=|val=USB5|fp=FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL|pkg=JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL": {
+      "key": {"mpn":"SM04B-SRSS-TB(LF)(SN)","manufacturer":"","value":"USB5","footprint_name":"FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL","package_hint":"JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL"},
+      "role": "connector",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.jst-mfg.com/product/pdf/eng/eSH.pdf","datasheet_ref":"JST SH, Specifications and side-entry header table (4 circuits)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "max_current_a": {"value":1,"qualification":"exact_max","conditions":"SH 1 mm, 4 contacts, AWG 28, AC or DC, including temperature rise within -25 to 85 C","unit":"A"}
+      }
+    },
+    "mpn=SM04B-SRSS-TB(LF)(SN)|mfr=|val=USB6|fp=FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL|pkg=JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL": {
+      "key": {"mpn":"SM04B-SRSS-TB(LF)(SN)","manufacturer":"","value":"USB6","footprint_name":"FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL","package_hint":"JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL"},
+      "role": "connector",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.jst-mfg.com/product/pdf/eng/eSH.pdf","datasheet_ref":"JST SH, Specifications and side-entry header table (4 circuits)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "max_current_a": {"value":1,"qualification":"exact_max","conditions":"SH 1 mm, 4 contacts, AWG 28, AC or DC, including temperature rise within -25 to 85 C","unit":"A"}
+      }
+    },
+    "mpn=SM04B-SRSS-TB(LF)(SN)|mfr=|val=USB7|fp=FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL|pkg=JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL": {
+      "key": {"mpn":"SM04B-SRSS-TB(LF)(SN)","manufacturer":"","value":"USB7","footprint_name":"FOOTPRINTS:JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL","package_hint":"JST_SH_SM04B-SRSS-TB_1X04-1MP_P1.00MM_HORIZONTAL"},
+      "role": "connector",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.jst-mfg.com/product/pdf/eng/eSH.pdf","datasheet_ref":"JST SH, Specifications and side-entry header table (4 circuits)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "max_current_a": {"value":1,"qualification":"exact_max","conditions":"SH 1 mm, 4 contacts, AWG 28, AC or DC, including temperature rise within -25 to 85 C","unit":"A"}
+      }
+    },
+    "mpn=SN74LVC1T45DCKR|mfr=|val=SN74LVC1T45DCKR|fp=GLASGOW:SOT-363_SC-70-6|pkg=SOT-363": {
+      "key": {"mpn":"SN74LVC1T45DCKR","manufacturer":"","value":"SN74LVC1T45DCKR","footprint_name":"GLASGOW:SOT-363_SC-70-6","package_hint":"SOT-363"},
+      "role": "ic_other",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.ti.com/lit/ds/symlink/sn74lvc1t45.pdf","datasheet_ref":"TI SCES515N sections 5.1, 5.3 and 5.4, DCK (SC70-6)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "t_ambient_max_c": {"value":85,"qualification":"exact_max","conditions":"Recommended free-air range -40 to 85 C","unit":"C"},
+        "t_j_max_c": {"value":150,"qualification":"exact_max","conditions":"Absolute maximum junction temperature","unit":"C"},
+        "theta_ja_c_per_w": {"value":210.9,"qualification":"nominal","conditions":"DCK SC70-6","unit":"C/W"},
+        "theta_jc_c_per_w": {"value":139.2,"qualification":"nominal","conditions":"DCK SC70-6 (top)","unit":"C/W"},
+        "theta_jb_c_per_w": {"value":72,"qualification":"nominal","conditions":"DCK SC70-6","unit":"C/W"}
+      }
+    },
+    "mpn=SN74LVC74ADBR|mfr=|val=SN74LVC74ADBR|fp=SAMACSYS:SOP65P780X200-14N|pkg=SOP65P780X200-14N": {
+      "key": {"mpn":"SN74LVC74ADBR","manufacturer":"","value":"SN74LVC74ADBR","footprint_name":"SAMACSYS:SOP65P780X200-14N","package_hint":"SOP65P780X200-14N"},
+      "role": "ic_other",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.ti.com/lit/ds/symlink/sn74lvc74a.pdf","datasheet_ref":"TI SCAS287W sections 5.3 and 5.4, SN74LVC74A, DB (SSOP-14)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "t_ambient_max_c": {"value":125,"qualification":"exact_max","conditions":"Recommended free-air range -40 to 125 C","unit":"C"},
+        "theta_ja_c_per_w": {"value":140.4,"qualification":"nominal","conditions":"DB SSOP-14","unit":"C/W"},
+        "theta_jc_c_per_w": {"value":59.2,"qualification":"nominal","conditions":"DB SSOP-14 (top)","unit":"C/W"},
+        "theta_jb_c_per_w": {"value":54.6,"qualification":"nominal","conditions":"DB SSOP-14","unit":"C/W"}
+      }
+    },
+    "mpn=TL072CD|mfr=TEXAS INSTRUMENTS|val=TL072CD|fp=ICS AND SEMICONDUCTORS SMD:SOIC127P600X175-8N|pkg=SOIC127P600X175-8N": {
+      "key": {"mpn":"TL072CD","manufacturer":"TEXAS INSTRUMENTS","value":"TL072CD","footprint_name":"ICS AND SEMICONDUCTORS SMD:SOIC127P600X175-8N","package_hint":"SOIC127P600X175-8N"},
+      "role": "ic_other",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.ti.com/lit/ds/symlink/tl072.pdf","datasheet_ref":"TI SLOS080W sections 5.3 and 5.5, TL072C, D (SOIC-8)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "t_ambient_max_c": {"value":70,"qualification":"exact_max","conditions":"C grade, specified free-air range 0 to 70 C","unit":"C"},
+        "theta_ja_c_per_w": {"value":147.8,"qualification":"nominal","conditions":"D SOIC-8, dual-channel thermal table","unit":"C/W"},
+        "theta_jc_c_per_w": {"value":88.2,"qualification":"nominal","conditions":"D SOIC-8, dual-channel thermal table (top)","unit":"C/W"},
+        "theta_jb_c_per_w": {"value":91.4,"qualification":"nominal","conditions":"D SOIC-8, dual-channel thermal table","unit":"C/W"}
+      }
+    },
+    "mpn=TLV75533PDRVR|mfr=|val=TLV75533PDRVR|fp=GLASGOW:DFN-6-1EP_2X2MM_P0.65MM_EP1X1.6MM_THERMALVIAS|pkg=DFN-6-1": {
+      "key": {"mpn":"TLV75533PDRVR","manufacturer":"","value":"TLV75533PDRVR","footprint_name":"GLASGOW:DFN-6-1EP_2X2MM_P0.65MM_EP1X1.6MM_THERMALVIAS","package_hint":"DFN-6-1"},
+      "role": "ldo_regulator",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.ti.com/lit/ds/symlink/tlv755p.pdf","datasheet_ref":"TI SBVS320D sections 5.3 and 5.4, DRV (WSON-6)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "v_in_min_v": {"value":1.45,"qualification":"min_guaranteed","conditions":"Family VIN operating range, output regulation also needs headroom above 3.3 V","unit":"V"},
+        "v_in_max_v": {"value":5.5,"qualification":"exact_max","conditions":"Family VIN operating range, output regulation also needs headroom above 3.3 V","unit":"V"},
+        "t_j_max_c": {"value":125,"qualification":"exact_max","conditions":"Recommended operating junction limit","unit":"C"},
+        "theta_ja_c_per_w": {"value":100.2,"qualification":"nominal","conditions":"DRV WSON-6, JEDEC board","unit":"C/W"},
+        "theta_jc_c_per_w": {"value":108.5,"qualification":"nominal","conditions":"DRV WSON-6, JEDEC board (top)","unit":"C/W"},
+        "theta_jb_c_per_w": {"value":64.3,"qualification":"nominal","conditions":"DRV WSON-6, JEDEC board","unit":"C/W"}
+      }
+    },
+    "mpn=TPD3S014DBVR|mfr=|val=TPD3S014|fp=GLASGOW:SOT-23-6|pkg=SOT-23-6": {
+      "key": {"mpn":"TPD3S014DBVR","manufacturer":"","value":"TPD3S014","footprint_name":"GLASGOW:SOT-23-6","package_hint":"SOT-23-6"},
+      "role": "ic_other",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.ti.com/document-viewer/TPD3S014/datasheet/specifications","datasheet_ref":"TI TPD3S014 sections 7.3 and 7.4, DBV (SOT-23-6)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "v_in_min_v": {"value":4.5,"qualification":"min_guaranteed","conditions":"IN supply, recommended operation","unit":"V"},
+        "v_in_max_v": {"value":5.5,"qualification":"exact_max","conditions":"IN supply, recommended operation","unit":"V"},
+        "t_j_max_c": {"value":125,"qualification":"exact_max","conditions":"Operating junction limit, see ambient derating in note 1","unit":"C"},
+        "theta_ja_c_per_w": {"value":185.8,"qualification":"nominal","conditions":"DBV SOT-23-6","unit":"C/W"},
+        "theta_jc_c_per_w": {"value":124.7,"qualification":"nominal","conditions":"DBV SOT-23-6 (top)","unit":"C/W"},
+        "theta_jb_c_per_w": {"value":32,"qualification":"nominal","conditions":"DBV SOT-23-6","unit":"C/W"}
+      }
+    },
+    "mpn=TPS73101DBVR|mfr=|val=TPS73101DBV|fp=GLASGOW:SOT-23-5|pkg=SOT-23-5": {
+      "key": {"mpn":"TPS73101DBVR","manufacturer":"","value":"TPS73101DBV","footprint_name":"GLASGOW:SOT-23-5","package_hint":"SOT-23-5"},
+      "role": "ldo_regulator",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.ti.com/lit/ds/symlink/tps731.pdf","datasheet_ref":"TI SBVS034P section 5.3, DBV (SOT-23-5)","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "v_in_min_v": {"value":1.7,"qualification":"min_guaranteed","conditions":"VIN operating range, TJ -40 to 125 C, minimum is max(1.7 V, VOUT + dropout)","unit":"V"},
+        "v_in_max_v": {"value":5.5,"qualification":"exact_max","conditions":"VIN operating range, TJ -40 to 125 C, minimum is max(1.7 V, VOUT + dropout)","unit":"V"},
+        "t_j_max_c": {"value":125,"qualification":"exact_max","conditions":"Operating junction limit","unit":"C"},
+        "max_current_a": {"value":0.15,"qualification":"exact_max","conditions":"Recommended output current, subject to dropout and thermal limits","unit":"A"}
+      }
+    },
+    "mpn=XR22417CV48TR-F|mfr=|val=MAXLINEAR_XR22417-48|fp=FOOTPRINTS:LQFP-48_7X7MM_P0.5MM|pkg=LQFP-48": {
+      "key": {"mpn":"XR22417CV48TR-F","manufacturer":"","value":"MAXLINEAR_XR22417-48","footprint_name":"FOOTPRINTS:LQFP-48_7X7MM_P0.5MM","package_hint":"LQFP-48"},
+      "role": "ic_other",
+      "provenance": {"provider":"manufacturer","source_url":"https://www.maxlinear.com/ds/xr22417.pdf","datasheet_ref":"MaxLinear XR22417 Rev. 1A, pp. 2 and 17, LQFP-48","read_method":"datasheet_answer","fetched_utc":"2026-12-19T22:50:19Z"},
+      "ratings": {
+        "t_j_max_c": {"value":125,"qualification":"exact_max","conditions":"Absolute maximum junction temperature","unit":"C"},
+        "t_ambient_max_c": {"value":70,"qualification":"exact_max","conditions":"Operating ambient 0 to 70 C","unit":"C"},
+        "v_in_min_v": {"value":4.4,"qualification":"min_guaranteed","conditions":"VCC5 operating range, TA 0 to 70 C","unit":"V"},
+        "v_in_max_v": {"value":5.5,"qualification":"exact_max","conditions":"VCC5 operating range, TA 0 to 70 C","unit":"V"}
+      }
+    }
+  }
+}

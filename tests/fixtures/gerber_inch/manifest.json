@@ -1,0 +1,16 @@
+{
+  "manifest_version": 1,
+  "unit": "in",
+  "copper_layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+  "files": [
+    {"path": "f_cu.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+    {"path": "in1_cu.g2", "role": "copper", "layer": "In1.Cu", "copper_index": 1},
+    {"path": "in2_cu.g3", "role": "copper", "layer": "In2.Cu", "copper_index": 2},
+    {"path": "b_cu.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 3},
+    {"path": "profile.gm1", "role": "profile"},
+    {"path": "pth.drl", "role": "drill", "plating": "plated", "span": [0, 3]},
+    {"path": "npth.drl", "role": "drill", "plating": "non_plated", "span": [0, 3]},
+    {"path": "blind_1_2.drl", "role": "drill", "plating": "plated", "span": [0, 1]},
+    {"path": "buried_2_3.drl", "role": "drill", "plating": "plated", "span": [1, 2]}
+  ]
+}

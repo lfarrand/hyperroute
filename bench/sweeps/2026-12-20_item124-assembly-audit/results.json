@@ -1,0 +1,827 @@
+{
+  "date": "2026-12-20",
+  "item": 124,
+  "kicad_version": "10.0.9",
+  "board_count": 29,
+  "all_sha256_unchanged": true,
+  "totals": {
+    "solder_heat_near": 149,
+    "hole_covered": 2,
+    "hole_head_clear": 32,
+    "total": 183
+  },
+  "boards": [
+    {
+      "suite": "kicad-demo",
+      "board": "ecc83-pp",
+      "exit_code": 0,
+      "sha256_before": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "sha256_after": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "kicad-demo",
+      "board": "interf_u",
+      "exit_code": 0,
+      "sha256_before": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "sha256_after": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "kicad-demo",
+      "board": "pic_programmer",
+      "exit_code": 0,
+      "sha256_before": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "sha256_after": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "kicad-demo",
+      "board": "StickHub",
+      "exit_code": 3,
+      "sha256_before": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "sha256_after": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 1,
+        "hole_head_clear": 20,
+        "solder_heat_near": 0,
+        "total": 21
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": 2.75,
+      "min_hole_head_clear_mm": 0.951,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "kicad-demo",
+      "board": "multichannel_mixer-unrouted",
+      "exit_code": 2,
+      "sha256_before": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "sha256_after": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "kicad-demo",
+      "board": "complex_hierarchy",
+      "exit_code": 0,
+      "sha256_before": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "sha256_after": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "kicad-demo",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "exit_code": 0,
+      "sha256_before": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "sha256_after": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 3,
+        "total": 3
+      },
+      "min_solder_heat_near_mm": 1.697,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "kicad-demo",
+      "board": "video",
+      "exit_code": 3,
+      "sha256_before": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "sha256_after": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "cap_chain",
+      "exit_code": 2,
+      "sha256_before": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "sha256_after": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "esp_prog",
+      "exit_code": 2,
+      "sha256_before": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "sha256_after": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "fb_t2q_fresh",
+      "exit_code": 2,
+      "sha256_before": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "sha256_after": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "fb_t2q_human",
+      "exit_code": 3,
+      "sha256_before": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "sha256_after": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "fb_t2q_pairs",
+      "exit_code": 2,
+      "sha256_before": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "sha256_after": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "fb_t2q_pairs2",
+      "exit_code": 2,
+      "sha256_before": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "sha256_after": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "flat_hierarchy",
+      "exit_code": 2,
+      "sha256_before": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "sha256_after": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "glasgow_revC",
+      "exit_code": 2,
+      "sha256_before": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "sha256_after": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 86,
+        "total": 86
+      },
+      "min_solder_heat_near_mm": 0.5062,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "haasoscope_pro_max_test",
+      "exit_code": 2,
+      "sha256_before": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "sha256_after": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "lvds_converter_dualclk",
+      "exit_code": 2,
+      "sha256_before": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "sha256_after": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "orangecrab_ext_pll",
+      "exit_code": 3,
+      "sha256_before": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "sha256_after": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 10,
+        "solder_heat_near": 11,
+        "total": 21
+      },
+      "min_solder_heat_near_mm": 0.403,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": 1.805,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "qfn_csi_underpad_diff",
+      "exit_code": 2,
+      "sha256_before": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "sha256_after": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "qfn_diffpair_escape",
+      "exit_code": 2,
+      "sha256_before": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "sha256_after": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "qfn_interior_pads",
+      "exit_code": 2,
+      "sha256_before": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "sha256_after": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "qfn_underpad_coupling",
+      "exit_code": 0,
+      "sha256_before": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "sha256_after": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "rp2350_fpga_eensy_prePlane",
+      "exit_code": 2,
+      "sha256_before": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "sha256_after": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 9,
+        "total": 9
+      },
+      "min_solder_heat_near_mm": 2.5025,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "sonde_u",
+      "exit_code": 2,
+      "sha256_before": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "sha256_after": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "splitflap_driver",
+      "exit_code": 2,
+      "sha256_before": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "sha256_after": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 0,
+        "total": 0
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "tigard",
+      "exit_code": 2,
+      "sha256_before": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "sha256_after": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 1,
+        "solder_heat_near": 0,
+        "total": 1
+      },
+      "min_solder_heat_near_mm": null,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": 3.084,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "ulx3s",
+      "exit_code": 2,
+      "sha256_before": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "sha256_after": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 1,
+        "hole_head_clear": 1,
+        "solder_heat_near": 6,
+        "total": 8
+      },
+      "min_solder_heat_near_mm": 0.366,
+      "max_hole_covered_mm": 0.18,
+      "min_hole_head_clear_mm": 3.2815,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    },
+    {
+      "suite": "krt-corpus",
+      "board": "watchy",
+      "exit_code": 2,
+      "sha256_before": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "sha256_after": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "sha256_unchanged": true,
+      "counts": {
+        "hole_covered": 0,
+        "hole_head_clear": 0,
+        "solder_heat_near": 34,
+        "total": 34
+      },
+      "min_solder_heat_near_mm": 0.683,
+      "max_hole_covered_mm": null,
+      "min_hole_head_clear_mm": null,
+      "thresholds": {
+        "check_copper_features_in_head_clear": true,
+        "default_m3_head_clear_mm": 3.3,
+        "heavy_pad_min_area_mm2": 4.0,
+        "hole_covered_margin_mm": 0.0,
+        "hole_head_clear_mm": null,
+        "module_min_span_mm": 10.0,
+        "mounting_hole_min_drill_mm": 2.0,
+        "small_smt_max_span_mm": 4.0,
+        "solder_heat_near_mm": 2.7
+      }
+    }
+  ]
+}

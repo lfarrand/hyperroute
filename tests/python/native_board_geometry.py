@@ -301,8 +301,9 @@ def check_geometry(driver, side, pcbnew=None):
 
 if __name__ == "__main__":
     import pcbnew
+    from test_native_board_checks import supported_kicad
 
-    if len(sys.argv) != 2 or pcbnew.GetBuildVersion() != "10.0.9":
+    if len(sys.argv) != 2 or not supported_kicad(pcbnew.GetBuildVersion()):
         sys.exit("Use KiCad 10.0.9 and supply the path to fuzz_kicad_pcb.")
     for side in ("front", "back"):
         check_geometry(Path(sys.argv[1]).resolve(), side, pcbnew)

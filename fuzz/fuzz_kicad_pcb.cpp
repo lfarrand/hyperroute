@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -65,6 +66,8 @@ bool same_pad(const KiCadPad& a, const KiCadPad& b) {
            same_vec2(a.size_um, b.size_um) &&
            same_double(a.drill_um, b.drill_um) &&
            same_vec2(a.drill_offset_um, b.drill_offset_um) &&
+           same_opt_double(a.thermal_gap_um, b.thermal_gap_um) &&
+           same_opt_double(a.thermal_bridge_width_um, b.thermal_bridge_width_um) &&
            same_opt_double(a.package_length_um, b.package_length_um) &&
            same_opt_double(a.package_delay_ps, b.package_delay_ps);
 }
@@ -167,6 +170,13 @@ bool pads_unmoved(const KiCadPcb& before, const KiCadPcb& after) {
     return true;
 }
 
+// The audits read per-face tenting from the via subtree, outside KiCadVia.
+std::string_view tenting(const KiCadPcb& board, const KiCadVia& via) {
+    const auto* node = board.root.items.at(via.top_level_index).find("tenting");
+    if (!node) return {};
+    return std::string_view(board.raw_text).substr(node->byte_start, node->byte_end - node->byte_start);
+}
+
 // Byte offsets can change after a property or copper edit.
 std::string difference(const KiCadPcb& a, const KiCadPcb& b) {
     auto board = [](const KiCadPcb& p) {
@@ -197,6 +207,9 @@ std::string difference(const KiCadPcb& a, const KiCadPcb& b) {
     if (!same_pred(a.segments, b.segments, same_segment)) return "segment";
     if (!same_pred(a.arcs, b.arcs, same_arc)) return "arc";
     if (!same_pred(a.vias, b.vias, same_via)) return "via";
+    for (std::size_t i = 0; i < a.vias.size(); ++i) {
+        if (tenting(a, a.vias[i]) != tenting(b, b.vias[i])) return "via tenting";
+    }
     if (!same_pred(a.zones, b.zones, same_zone)) return "zone";
     return {};
 }
@@ -209,7 +222,7 @@ constexpr std::size_t kMaxFuzzInputBytes = 262144;
 constexpr std::size_t kMaxTreeChildren = 64;
 constexpr int kMaxSerializeDepth = 128;
 
-const std::array<const char*, 56> kTokens = {
+constexpr std::array kTokens = {
     "kicad_pcb", "kicad_sch", "version", "generator", "general", "thickness", "layers",
     "signal", "power", "mixed", "user", "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu",
     "*.Cu", "F&B.Cu", "F.Mask", "B.Mask", "Edge.Cuts", "setup", "stackup", "layer", "type",
@@ -217,14 +230,18 @@ const std::array<const char*, 56> kTokens = {
     "epsilon_r", "loss_tangent", "copper_finish", "dielectric_constraints", "net", "net_name",
     "property", "footprint", "module", "pad", "thru_hole", "smd", "circle", "rect", "oval",
     "roundrect", "segment", "arc", "via", "blind", "micro", "zone",
+    "tenting", "front", "back", "connect_pads", "thermal_gap", "thermal_bridge_width",
+    "priority", "thru_hole_only", "solid", "mode",
 };
 
-const std::array<const char*, 12> kSnippets = {
+constexpr std::array kSnippets = {
     R"((via (at 9 11) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "GND")))",
-    R"((via blind (at 10 7) (size 0.6) (drill 0.3) (layers "F.Cu" "In1.Cu") (net "SIG")))",
+    R"((via blind (at 10 7) (size 0.6) (drill 0.3) (layers "F.Cu" "In1.Cu") (net "SIG") (tenting (front yes) (back no))))",
     R"((via blind (at 12 7) (size 0.5) (drill 0.25) (layers "In1.Cu" "In2.Cu") (net "SIG")))",
-    R"((via micro (at 11 9) (size 0.3) (drill 0.15) (layers "F.Cu" "In1.Cu") (net "SIG") (filling yes) (capping yes)))",
+    R"((via micro (at 11 9) (size 0.3) (drill 0.15) (layers "F.Cu" "In1.Cu") (net "SIG") (tenting (front no) (back yes)) (filling yes) (capping yes)))",
     R"((via (at 13 9) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "SIG") (backdrill (size 0.5) (layers "In2.Cu" "B.Cu"))))",
+    R"((zone (net "GND") (layers "F.Cu" "In1.Cu" "B.Cu") (priority 1) (connect_pads (clearance 0.2)) (fill yes (thermal_gap 0.35) (thermal_bridge_width 0.4)) (polygon (pts (xy 1 1) (xy 17 1) (xy 17 17) (xy 1 17)))))",
+    R"((zone (net "SIG") (layer "F.Cu") (priority 4) (connect_pads thru_hole_only (clearance 0.15)) (polygon (pts (xy 3 3) (xy 9 3) (xy 9 9) (xy 3 9)))))",
     R"((zone (net "GND") (layer "In1.Cu") (priority 2) (connect_pads (clearance 0.2)) (min_thickness 0.25) (polygon (pts (xy 3 3) (xy 15 3) (xy 15 15) (xy 3 15))) (filled_polygon (layer "In1.Cu") (pts (xy 4 4) (xy 14 4) (xy 14 14) (xy 4 14)))))",
     R"((zone (net "") (layers "F.Cu" "In2.Cu") (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed) (footprints allowed)) (polygon (pts (xy 6 6) (xy 9 6) (xy 9 9) (xy 6 9)))))",
     R"((layer "dielectric 4" (type "prepreg") (material "FR4") (thickness 0.15) (epsilon_r 4.2) (loss_tangent 0.018)))",
@@ -279,7 +296,7 @@ void mutate_tree(KiCadSExpr& root, std::mt19937& rng) {
     collect_nodes(root, lists, atoms);
     if (lists.empty()) return;
 
-    const unsigned op = rng() % 8;
+    const unsigned op = rng() % 9;
     if (op == 0 && !atoms.empty()) {
         // Numeric atom mutation
         KiCadSExpr* target = atoms[rng() % atoms.size()];
@@ -332,24 +349,21 @@ void mutate_tree(KiCadSExpr& root, std::mt19937& rng) {
     } else if (op == 5) {
         // Insert a structured KiCad subtree (via, zone, stackup layer, arc, segment, property)
         const char* snip = kSnippets[rng() % kSnippets.size()];
-        try {
-            KiCadSExpr sub = parse_kicad_sexpr(snip);
-            KiCadSExpr* dest = &root;
-            if (sub.head() == "layer") {
-                for (auto* l : lists) {
-                    if (l->head() == "stackup") {
-                        dest = l;
-                        break;
-                    }
+        KiCadSExpr sub = parse_kicad_sexpr(snip);
+        KiCadSExpr* dest = &root;
+        if (sub.head() == "layer") {
+            for (auto* l : lists) {
+                if (l->head() == "stackup") {
+                    dest = l;
+                    break;
                 }
             }
-            if (dest->items.size() < kMaxTreeChildren) {
-                const std::size_t pos =
-                    dest->items.empty() ? 0 : 1 + (rng() % dest->items.size());
-                dest->items.insert(dest->items.begin() + static_cast<std::ptrdiff_t>(pos),
-                                   std::move(sub));
-            }
-        } catch (const std::exception&) {
+        }
+        if (dest->items.size() < kMaxTreeChildren) {
+            const std::size_t pos =
+                dest->items.empty() ? 0 : 1 + (rng() % dest->items.size());
+            dest->items.insert(dest->items.begin() + static_cast<std::ptrdiff_t>(pos),
+                               std::move(sub));
         }
     } else if (op == 6 && !atoms.empty()) {
         // Quoted string with escapes / special characters
@@ -359,6 +373,9 @@ void mutate_tree(KiCadSExpr& root, std::mt19937& rng) {
         KiCadSExpr* target = atoms[rng() % atoms.size()];
         target->atom = kStrings[rng() % kStrings.size()];
         target->quoted = true;
+    } else if (op == 7 && root.head() == "kicad_pcb") {
+        // Put a malformed header first, even if the seed already has a version.
+        root.items.insert(root.items.begin() + 1, parse_kicad_sexpr("(version invalid_header)"));
     } else if (!root.items.empty() && !root.items[0].is_list) {
         // Toggle root token or yes/no flag
         if ((rng() % 4) == 0) {
@@ -392,7 +409,7 @@ extern "C" size_t LLVMFuzzerCustomMutator(uint8_t* data, size_t size, size_t max
         }
         std::memcpy(data, out.data(), out.size());
         return out.size();
-    } catch (const std::exception&) {
+    } catch (const ParseError&) {
         return LLVMFuzzerMutate(data, size, max_size);
     }
 }
@@ -426,11 +443,20 @@ extern "C" size_t LLVMFuzzerCustomCrossOver(const uint8_t* data1, size_t size1,
             std::memcpy(out, serialized.data(), serialized.size());
             return serialized.size();
         }
-    } catch (const std::exception&) {
+    } catch (const ParseError&) {
+        // Keep malformed parents eligible for byte mutation.
+        const std::size_t n = std::min(size1, max_out_size);
+        std::memcpy(out, data1, n);
+        return LLVMFuzzerMutate(out, n, max_out_size);
     }
-    const std::size_t copy_n = std::min(size1, max_out_size);
-    std::memcpy(out, data1, copy_n);
-    return copy_n;
+    return 0;
+}
+
+// A board can omit its version, but a present value must fit the model.
+bool invalid_version(const KiCadSExpr& ver) {
+    double value = 0;
+    return ver.size() < 2 || ver.items[1].is_list || !parse_number(ver.items[1].atom, value) ||
+           value < 0 || value > std::numeric_limits<int>::max() || std::trunc(value) != value;
 }
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
@@ -451,16 +477,29 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 std::cerr << "refusal omitted root token '" << root.head() << "': " << msg << '\n';
                 std::abort();
             }
+            if (root.head() == "kicad_pcb") {
+                const auto* ver = root.find("version");
+                if (ver && invalid_version(*ver)) {
+                    if (msg.find("version") == std::string_view::npos) std::abort();
+                    if (ver->size() >= 2 && !ver->items[1].is_list &&
+                        msg.find(ver->items[1].atom) == std::string_view::npos) std::abort();
+                }
+            }
         } catch (const ParseError&) {
+            return 0;  // A syntax error has no complete tree to inspect.
         }
         return 0;
-    } catch (const std::invalid_argument&) {
+    } catch (const std::invalid_argument& e) {
+        // The reader uses invalid_argument for an incomplete copper arc only.
+        if (std::string_view(e.what()) != "incomplete KiCad copper arc") throw;
         return 0;
     }
+    const auto* version = pcb.root.find("version");
+    if (version && invalid_version(*version)) std::abort();
 
     // Invariant 1: unchanged write is byte-identical and re-reads to the identical model.
     const std::string unchanged = pcb.write_with_edits({});
-    if (unchanged != pcb.raw_text) {
+    if (unchanged != sv) {
         std::cerr << "unchanged write differs\n";
         std::abort();
     }
@@ -487,7 +526,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             if (fp.reference.empty()) continue;
             for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
                 const auto& pad = fp.pads[pi];
-                if (pad.pad_number.empty() || pad.byte_end <= pad.byte_start + 1 ||
+                if (pad.pad_number.empty() || pad.pad_number.find('@') != std::string::npos ||
+                    pad.byte_end <= pad.byte_start + 1 ||
                     pad.byte_end > pcb.raw_text.size()) {
                     continue;
                 }
@@ -507,6 +547,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 if (close_matches == 1) {
                     edits.set_pad_zone_connect.push_back(
                         {fp.reference, pad.pad_number, 1, pad.position_um});
+                    edits.set_pad_thermal_relief.push_back(
+                        {fp.reference, pad.pad_number, 200., 300., pad.position_um});
                     edited_fp_idx = fi;
                     edited_pad_idx = pi;
                     edited_pad = true;
@@ -514,39 +556,59 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 }
             }
         }
-        std::string edited_text;
-        try {
-            edited_text = pcb.write_with_edits(edits);
-        } catch (const std::invalid_argument&) {
-            return 0;
-        }
-        const KiCadPcb edited = read_kicad_pcb(edited_text);
-        if (!pads_unmoved(pcb, edited)) {
-            std::cerr << "pad moved after property/pad edit\n";
+        KiCadPcb edited = read_kicad_pcb(pcb.write_with_edits(edits));
+        if (!pads_unmoved(pcb, edited)) std::abort();
+        const auto revision = std::find_if(edited.properties.begin(), edited.properties.end(),
+                                           [](const auto& p) { return p.key == "Revision"; });
+        if (revision == edited.properties.end() || revision->value != edits.upsert_properties[0].value)
             std::abort();
-        }
-        if (edited_pad && edited.footprints[edited_fp_idx].pads[edited_pad_idx].zone_connect != 1) {
-            std::cerr << "pad zone_connect edit did not persist\n";
-            std::abort();
+        if (edited_pad) {
+            const auto& pad = edited.footprints[edited_fp_idx].pads[edited_pad_idx];
+            if (pad.zone_connect != 1 || pad.thermal_gap_um != 200. || pad.thermal_bridge_width_um != 300.)
+                std::abort();
         }
         const KiCadPcb edited_reread = read_kicad_pcb(edited.write_with_edits({}));
         if (const auto diff = difference(edited, edited_reread); !diff.empty()) {
             std::cerr << "post-edit readback mismatch: " << diff << '\n';
             std::abort();
         }
+        // Undo only the requested fields in the model and compare every other field.
+        if (edited_pad) {
+            const auto& original = pcb.footprints[edited_fp_idx].pads[edited_pad_idx];
+            auto& pad = edited.footprints[edited_fp_idx].pads[edited_pad_idx];
+            pad.zone_connect = original.zone_connect;
+            pad.thermal_gap_um = original.thermal_gap_um;
+            pad.thermal_bridge_width_um = original.thermal_bridge_width_um;
+        }
+        const auto old = std::find_if(pcb.properties.begin(), pcb.properties.end(),
+                                      [](const auto& p) { return p.key == "Revision"; });
+        if (old == pcb.properties.end()) edited.properties.erase(revision);
+        else revision->value = old->value;
+        if (!difference(pcb, edited).empty()) std::abort();
     }
 
-    // Invariant 3: adding vias (through/blind/buried) and a copper zone preserves all pads
-    // and existing stackup/zones, and reads back cleanly.
+    // Invariant 3: append vias and nested zones without changing existing copper.
     const auto copper = pcb.copper_layer_names();
+    // Compare appended objects only when the board has an unambiguous layer and net table.
+    if (const auto* fonts = pcb.root.find("embedded_fonts"); fonts && fonts != &pcb.root.items.back())
+        return 0;
+    for (auto it = copper.begin(); it != copper.end(); ++it) {
+        if (it->find_first_of("*?") != std::string::npos || std::find(copper.begin(), it, *it) != it)
+            return 0;
+    }
     std::string net_name;
+    int net_id = -1;
     for (const auto& n : pcb.nets) {
         if (!n.name.empty()) {
             net_name = n.name;
+            net_id = n.id;
             break;
         }
     }
     if (copper.size() >= 2 && !net_name.empty()) {
+        if (net_id < 0 || std::count_if(pcb.nets.begin(), pcb.nets.end(), [&](const auto& n) {
+                return n.name == net_name || n.id == net_id;
+            }) != 1) return 0;
         KiCadEditSet ce;
         KiCadVia v_thru;
         v_thru.position_um = {10000.0, 10000.0};
@@ -567,6 +629,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             v_blind.start_layer = copper[0];
             v_blind.end_layer = copper[1];
             ce.add_vias.push_back(v_blind);
+            KiCadVia micro = v_blind;
+            micro.via_type = "micro";
+            micro.position_um = {13000., 10000.};
+            micro.size_um = 300.;
+            micro.drill_um = 150.;
+            ce.add_vias.push_back(micro);
         }
         if (copper.size() >= 4) {
             KiCadVia v_buried = v_thru;
@@ -582,19 +650,22 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         KiCadZone z;
         z.net_name = net_name;
         z.layers = {copper.front()};
+        if (copper.size() >= 3) z.layers = {copper.front(), copper[1], copper.back()};
+        z.thermal_gap_um = 350.;
+        z.thermal_bridge_width_um = 400.;
         z.priority = 1;
         z.clearance_um = 200.0;
         z.min_thickness_um = 250.0;
         z.outline_um = {{2000.0, 2000.0}, {8000.0, 2000.0}, {8000.0, 8000.0}, {2000.0, 8000.0}};
         ce.add_zones.push_back(z);
 
-        std::string copper_text;
-        try {
-            copper_text = pcb.write_with_edits(ce);
-        } catch (const std::invalid_argument&) {
-            return 0;
-        }
-        const KiCadPcb after = read_kicad_pcb(copper_text);
+        z.layers = {copper.front()};
+        z.priority = 3;
+        z.connect_pads_mode = "thru_hole_only";
+        z.outline_um = {{3000., 3000.}, {6000., 3000.}, {6000., 6000.}, {3000., 6000.}};
+        ce.add_zones.push_back(z);
+
+        KiCadPcb after = read_kicad_pcb(pcb.write_with_edits(ce));
         if (!pads_unmoved(pcb, after)) {
             std::cerr << "pad moved after via/zone edit\n";
             std::abort();
@@ -613,6 +684,26 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             std::cerr << "post-copper readback mismatch: " << diff << '\n';
             std::abort();
         }
+        for (std::size_t i = 0; i < ce.add_vias.size(); ++i) {
+            auto& expected = ce.add_vias[i];
+            const auto& actual = after.vias[pcb.vias.size() + i];
+            expected.net_id = net_id;
+            expected.uuid = actual.uuid;
+            if (expected.via_type == "buried") expected.via_type = "blind";
+            expected.span_layers = expected.via_type == "through" ? copper :
+                std::vector<std::string>{expected.start_layer, expected.end_layer};
+            if (!same_via(expected, actual)) std::abort();
+        }
+        for (std::size_t i = 0; i < ce.add_zones.size(); ++i) {
+            auto& expected = ce.add_zones[i];
+            const auto& actual = after.zones[pcb.zones.size() + i];
+            expected.net_id = net_id;
+            expected.uuid = actual.uuid;
+            if (!same_zone(expected, actual)) std::abort();
+        }
+        after.vias.resize(pcb.vias.size());
+        after.zones.resize(pcb.zones.size());
+        if (!difference(pcb, after).empty()) std::abort();
     }
 
     return 0;

@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 import pcbnew
-from test_native_board_checks import READBACKS
+from test_native_board_checks import READBACKS, supported_kicad
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -191,6 +191,6 @@ if __name__ == "__main__":
         sys.exit("Supply [--heldout] the driver path and the KiCad demos directory.")
     version = pcbnew.GetBuildVersion()
     print(f"pcbnew {version}", flush=True)
-    if version != "10.0.9":
+    if not supported_kicad(version):
         sys.exit("Use KiCad 10.0.9")
     sys.exit(0 if replay(Path(args[0]).resolve(), Path(args[1]), include_heldout=include_heldout) else 1)

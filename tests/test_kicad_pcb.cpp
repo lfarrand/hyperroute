@@ -14,6 +14,7 @@
 #include <string>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/board_input.hpp"
 #include "kr/kicad_pcb.hpp"
 
 using namespace kr;
@@ -882,6 +883,34 @@ TEST_CASE("Hand-routed pair inspection: pads, tracks, vias, reference gap, byte-
     }
 }
 
+TEST_CASE("A native buried via obeys the blind and buried via rule", "[kicad_pcb][fab158]") {
+    auto board = make_hand_routed_pair_pcb(true, true, true, false);
+    const auto start = board.find("(via (at 28 10)");
+    REQUIRE(start != std::string::npos);
+    board.replace(start, board.find('\n', start) - start, R"(
+        (via micro (at 28 10) (size 0.4) (drill 0.1) (layers "F.Cu" "In1.Cu") (net "DIFF_P"))
+        (via buried (at 28 10) (size 0.5) (drill 0.2) (layers "In1.Cu" "In2.Cu") (net "DIFF_P"))
+        (via micro (at 28 10) (size 0.4) (drill 0.1) (layers "In2.Cu" "B.Cu") (net "DIFF_P")))");
+    DiffPairIntent intent;
+    intent.name = "DIFF";
+    intent.net_p = "DIFF_P";
+    intent.net_n = "DIFF_N";
+    KiCadDesignRules rules;
+    rules.board_rules.allow_blind_buried_vias = false;
+    const auto pcb = read_kicad_pcb(board);
+    const auto view = inspect_routed_diff_pair(pcb, intent, &rules);
+    REQUIRE(view.leg_p.vias.size() == 3);
+    CHECK(view.leg_p.vias[0].transition_permitted);
+    CHECK(view.leg_p.vias[1].via_type == "buried");
+    CHECK_FALSE(view.leg_p.vias[1].transition_permitted);
+    CHECK(view.leg_p.vias[2].transition_permitted);
+
+    rules.board_rules.allow_blind_buried_vias = true;
+    const auto allowed = inspect_routed_diff_pair(pcb, intent, &rules);
+    REQUIRE(allowed.leg_p.vias.size() == 3);
+    CHECK(allowed.leg_p.vias[1].transition_permitted);
+}
+
 TEST_CASE("Refusal of ambiguous or unsupported electrical models and floor violations on routed legs", "[kicad_pcb]") {
     DiffPairIntent intent;
     intent.name = "DIFF";
@@ -1117,7 +1146,7 @@ TEST_CASE("JSON escapes, DRU units/expressions, and rule resolution edge cases",
     lc.min_clearance_um = 120.0;
     lc.min_gap_um = 150.0;
     lc.max_gap_um = 300.0;
-    lc_rules.net_classes.push_back({"Default", 2147483647});
+    lc_rules.net_classes.emplace_back().name = "Default";
     lc_rules.layer_constraints.push_back(lc);
     ResolvedPairRules r_lc_f = resolve_diff_pair_rules(pcb, intent, lc_rules, "F.Cu");
     CHECK(r_lc_f.ok);
@@ -1354,7 +1383,10 @@ TEST_CASE("All 21 KRT corpus boards and installed KiCad demos round-trip lossles
         const std::string raw = read_file(path);
         REQUIRE_FALSE(raw.empty());
 
-        KiCadPcb pcb = read_kicad_pcb(raw);
+        auto input = read_kicad_input(raw, path);
+        REQUIRE(eligibility(input.board.input.value(), InputOperation::Inspect).allowed());
+        CHECK_FALSE(eligibility(input.board.input.value(), InputOperation::Route).allowed());
+        KiCadPcb pcb = std::move(std::get<KiCadPcb>(input.records));
         CHECK(pcb.format_version >= 20210000);
         CHECK(pcb.copper_layer_names().size() >= 2);
         CHECK_FALSE(pcb.footprints.empty());
@@ -1814,5 +1846,75 @@ TEST_CASE("Native reader fuzz regressions: NUL bytes, empty zone_connect, and st
         CHECK(pcb.zones[0].filled_polygons.size() == 1);
         CHECK(pcb.zones[1].is_keepout);
         CHECK(pcb.zones[1].layers == std::vector<std::string>{"F.Cu", "In2.Cu"});
+    }
+}
+
+TEST_CASE("Native board headers and net IDs fail with a named diagnostic", "[kicad_pcb]") {
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/regressions/incomplete-arc.kicad_pcb")),
+                      ContainsSubstring("incomplete KiCad copper arc"));
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/kicad_pcb_corpus/06_refusal_version.kicad_pcb")),
+                      ContainsSubstring("version") && ContainsSubstring("invalid_header"));
+    for (const char* header : {"(version)", "(version (bad))", "(version 1.5)", "(version 1e12)"}) {
+        CHECK_THROWS_WITH(read_kicad_pcb(std::string("(kicad_pcb ") + header + ")"),
+                          ContainsSubstring("version"));
+    }
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/regressions/net-id-exhausted.kicad_pcb")),
+                      ContainsSubstring("net id"));
+    const auto full = read_kicad_pcb(R"((kicad_pcb (net 2147483647 "last")))");
+    KiCadEditSet edit;
+    edit.add_vias.emplace_back().net_name = "next";
+    CHECK_THROWS_WITH(full.write_with_edits(edit), ContainsSubstring("net id"));
+}
+
+TEST_CASE("Pad thermal edits replace malformed fields in place", "[kicad_pcb]") {
+    const auto pcb = read_kicad_pcb_file(repo_path("fuzz/regressions/empty-pad-thermal.kicad_pcb"));
+    KiCadEditSet edit;
+    edit.set_pad_thermal_relief.push_back({"J1", "1", 200., 300., std::nullopt});
+    const auto after = read_kicad_pcb(pcb.write_with_edits(edit));
+    const auto& pad = after.footprints.at(0).pads.at(0);
+    CHECK(pad.thermal_gap_um == 200.);
+    CHECK(pad.thermal_bridge_width_um == 300.);
+    CHECK(pad.net_name == "GND");
+    CHECK(pad.position_um.x == 1000.);
+    CHECK(pad.position_um.y == 1000.);
+}
+
+TEST_CASE("Native edits keep both via faces and the nested thermal zones", "[kicad_pcb]") {
+    const auto pcb = read_kicad_pcb_file(repo_path("fuzz/kicad_pcb_corpus/05_thermal_family.kicad_pcb"));
+    for (int mode : {0, 1, 2}) {
+        KiCadEditSet edit;
+        edit.set_pad_zone_connect.push_back({"U1", "1", mode, std::nullopt});
+        const auto after = read_kicad_pcb(pcb.write_with_edits(edit));
+        const auto& pad = after.footprints.at(0).pads.at(0);
+        CHECK(pad.zone_connect == mode);
+        CHECK(pad.net_name == "FP_01");
+        CHECK(pad.position_um.x == Approx(21400.));
+        CHECK(pad.position_um.y == Approx(26250.));
+        REQUIRE(after.vias.size() == 2);
+        CHECK(after.vias[0].via_type == "blind");
+        CHECK(after.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+        CHECK(after.vias[1].via_type == "micro");
+        CHECK(after.vias[1].span_layers == std::vector<std::string>{"In2.Cu", "B.Cu"});
+        for (const auto& via : after.vias) {
+            const auto* tent = after.root.items.at(via.top_level_index).find("tenting");
+            REQUIRE(tent);
+            REQUIRE(tent->find("front"));
+            REQUIRE(tent->find("back"));
+            CHECK(tent->find("front")->atom_at(1) == (via.via_type == "blind" ? "yes" : "no"));
+            CHECK(tent->find("back")->atom_at(1) == (via.via_type == "blind" ? "no" : "yes"));
+        }
+        REQUIRE(after.zones.size() == 2);
+        const auto& outer = after.zones[0];
+        const auto& inner = after.zones[1];
+        CHECK(outer.layers == std::vector<std::string>{"F.Cu", "In1.Cu", "B.Cu"});
+        CHECK(outer.priority == 1);
+        CHECK(outer.net_name == "GND");
+        CHECK(outer.connect_pads_mode == "thermal");
+        CHECK(outer.thermal_gap_um == 350.);
+        CHECK(outer.thermal_bridge_width_um == 400.);
+        CHECK(inner.net_name == pad.net_name);
+        CHECK(inner.priority == 3);
+        CHECK(inner.connect_pads_mode == "thru_hole_only");
+        CHECK(inner.layers == std::vector<std::string>{"F.Cu"});
     }
 }

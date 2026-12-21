@@ -27,15 +27,60 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [pcb-routing](https://github.com/9thAxis/pcb-routing) | MIT or Apache-2.0 | Rust negotiated-congestion grid router, driven by its Python KiCad bridge | `.kicad_pcb` → `.kicad_pcb` | yes |
 | [tscircuit autorouter](https://github.com/tscircuit/tscircuit-autorouter) (`@tscircuit/capacity-autorouter`) | MIT | JavaScript library, a pipeline of solvers over hypergraphs; reads its own SimpleRouteJson | DSN → SES through this repository's bridge (`tools/tscircuit_bridge.py`) | yes, from npm |
 | [TraceMaker](https://github.com/DingoOz/TraceMaker) | GPL-3.0 | C++20 lattice router with rip-up chains, a relaxed-clearance rescue and optional CUDA/Metal cost fields; built here for the processor only | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-11-29 |
+| [gpuroute](https://github.com/mikehoyer/gpuroute) | MIT | C++ PathFinder router, placer, fanout and DC sign-off kit (CUDA, ROCm HIP or CPU), driven by its Python KiCad JSON exporter and importer | `.kicad_pcb` → `.kicad_pcb` | planned (plan item 185) |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
+| [Sprocket](https://github.com/spikonado/sprocket) | FSL-1.1 (Apache-2.0 future) | AI hardware agent with desktop, CLI and server modes; writes KiCad 10.99 (`20261031`) boards | agent session | no: see below |
+| [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT workspace (GPL-3.0 KiCad fork) | AI hardware workspace over a forked KiCad 10.99 IPC server | agent session | no: see below |
+| [Cathode](https://cathode.ai) | commercial (GPL-3.0 KiCad 10.99 component) | desktop app (macOS, Windows, Linux beta) connected to hosted `Cathode Pro` / `Lite` models; no headless CLI | `.kicad_sch` + `.kicad_pcb` (`20261031` → `20260206` via `kicad-cli pcb downgrade`) | no: see below |
+| [Placemate](https://placemate.io/) | proprietary | KiCad 10 or Altium | board → offline HTML assembly guide | no routing result |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
 | [Quilter](https://www.quilter.ai) | commercial | cloud service | uploads the board | no: needs an account |
 | TopoR, Allegro/Specctra, Altium | commercial | desktop, mostly Windows | own formats or DSN | no: licences |
 
 Not benchmarked here:
 
+- **gpuroute** ([`mikehoyer/gpuroute`](https://github.com/mikehoyer/gpuroute), MIT, `v0.3.1` of
+  2026-12-14): public GPU and CPU PathFinder router, placer (`gpuroute-placer`), fanout tool
+  (`gpuroute-fanout`), physical router (`gpuroute-physroute`) and DC sheet-resistance checker
+  (`gpuroute-signoff`). Written for KiCad 7 to 9; on KiCad 10 its Python exporter and importer need
+  three small adjustments (`GetDoNotAllowZoneFills` on rule areas, `--no-drc` and `--no-fill` on
+  import followed by external zone refill). Plan item 185 adds its out-of-process CPU (and optional
+  ROCm HIP) adapter to `tools/other_routers.py` with stage provenance logging.
+- **Sprocket and Backplane** (reviewed 2026-12-20 from
+  [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards)):
+  agent-driven design products rather than deterministic single-command batch autorouters. Sprocket
+  uses the Functional Source License (`FSL-1.1`, source-available with competitive-use limits until
+  its Apache-2.0 conversion date); Backplane combines an MIT Rust workspace with a GPL-3.0-or-later
+  KiCad fork. Both exported KiCad 10.99 (`(version 20261031)`) files requiring
+  `kicad-cli pcb downgrade` before KiCad 10.0 checks.
+- **Cathode** ([`cathode.ai`](https://cathode.ai), Cathode Labs, Inc.; reviewed 2026-12-20, see
+  [`docs/research/cathode-2026-12-20/NOTES.md`](research/cathode-2026-12-20/NOTES.md)): commercial
+  desktop schematic and PCB editor (`0.1.1185` tested in `ai-pcb-layout-boards`; live installer
+  `0.1.1577` observed 2026-12-20 for Windows x64 and macOS arm64, plus a Linux x64 AppImage). It
+  embeds a modified KiCad 10.99 desktop component (corresponding source offered under GPL-3.0-or-later
+  at `https://cathode.ai/api/desktop-source`) and sends AI agent requests through its hosted gateway
+  (`Hobby` `$24/month`, `Pro` `$100/month`, `Teams & Enterprise` custom; no headless batch CLI). Under
+  its consumer terms (`2026-11-18`), hosted chats and opened project files may be retained for
+  evaluation and model training without a fixed expiration. On `ai-pcb-layout-boards` (`0` DRC and
+  `0` opens on both runs after `kicad-cli pcb downgrade` from `20261031` to `20260206`), `Cathode Pro`
+  finished `buck` in `7.7 min` (`$2.39` reported Pro credit estimate, `85` segments, `29` vias with
+  `0` vias on `/SW`, `5` priority-nested and multilayer zones; switching-loop inductance and `5 A`
+  temperature rise were not simulated) and `iox32` in `11.7 min` (`$3.75`, `449` segments, `35` vias,
+  `2` ground zones, `954.4 mm` track length — the longest of the ten runs, trading wirelength for 32
+  collinear channel-ordered LEDs). Clean-room deterministic capabilities inspired by those artifacts
+  are tracked in Phase Z (plan items 192 to 198).
+- **Placemate** (Fermium GmbH, [checked on 2026-12-21](research/placemate-2026-12-21/NOTES.md))
+  guides manual assembly of a finished board. Version `1.0.0` supports KiCad 10.0 or later on Windows, macOS and Linux.
+  Altium Designer 26, Altium Develop and the CLI require Windows.
+  The guide shows parts, pin marks and assembly progress in one offline HTML file.
+  The [terms](https://placemate.io/terms/) give one person a perpetual USD 25 license for both editors.
+
+  Readers need no license. Fermium states that the full product needs no server.
+  The [trial](https://placemate.io/privacy/) needs a key.
+  The EuroC and Cynthion demos give no routing result. We exclude Placemate from the router benchmark.
+  Phase AA covers independent assembly checks in items 199 to 201.
 - **route-rnd**: the Ubuntu packages (pcb-rnd 3.1.4, route-rnd 0.9.2) can't read KiCad 10
   boards ("unexpected layout version number"). pcb-rnd's DSN import loads the board with
   broken padstacks, and route-rnd then routes nothing.
