@@ -22,7 +22,10 @@
 #include <utility>
 #include <vector>
 
+#include "kr/antipad_sliver_audit.hpp"
+#include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
+#include "kr/commutation_loop.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/finding_witness.hpp"
@@ -551,6 +554,53 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input);
 // 5. Consolidated Read-Only Whole-Board Audit & Deterministic JSON Serializer
 // ---------------------------------------------------------------------------
 
+// The caller specifies the design limits. An empty request leaves the report unchanged.
+struct LoopContact {
+    std::string reference{};
+    std::string net{};
+};
+
+struct HotLoopIntent {
+    std::string name{};
+    std::vector<LoopContact> contacts{};  // Pad centres in current path order.
+    double max_area_mm2 = -1;  // A missing limit skips the check.
+};
+
+struct ChainIntent {
+    std::string name{};
+    std::vector<std::string> references{};  // Source, intermediate parts, load.
+    double max_detour_ratio = -1;
+};
+
+struct BlockIntent {
+    std::string name{};
+    std::vector<std::string> members{};
+    std::vector<std::string> foreign_parts{};
+};
+
+struct PlacementIntent {
+    std::vector<HotLoopIntent> hot_loops{};
+    std::vector<ChainIntent> chains{};
+    std::vector<std::pair<std::string, double>> crystal_min_edge_mm{};
+    std::vector<std::pair<std::string, double>> radio_max_edge_mm{};
+    std::vector<BlockIntent> blocks{};
+};
+
+struct PlacementMeasurement {
+    std::string check{};
+    std::string subject{};
+    std::string unit{};
+    std::string comparison{};
+    std::optional<double> measured = std::nullopt;
+    std::optional<double> permitted = std::nullopt;
+    std::string status{};  // pass, fail or skipped
+    std::string reason{};
+};
+
+using PlacementAudit = std::vector<PlacementMeasurement>;
+PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent);
+std::string format_placement_audit_json(const PlacementAudit& audit);
+
 constexpr double kDefaultMinInsideRadiusUm = 250.0;
 
 struct InsideCornerFinding {
@@ -583,8 +633,12 @@ struct BoardAuditOptions {
     StackupLayerImpedanceRequest impedance_request{};
     SiAuditOptions si{};
     HygieneAuditOptions hygiene{};
+    AntipadSliverAuditOptions antipad_sliver{};
+    CommutationLoopAuditOptions commutation_loops{};
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
     NetBoundsMap net_bounds{};
+    PlacementIntent placement_intent{};
+    AssemblyPlacementAuditOptions assembly_placement{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FindingWitnessOptions witness_options{};
     FabCapabilityProfile fab_profile{};
@@ -596,9 +650,13 @@ struct BoardAuditReport {
     std::vector<StackupLayerImpedanceSummary> stackup_impedances;
     SiAuditReport si;
     HygieneAuditReport hygiene;
+    AntipadSliverAuditReport antipad_sliver;
+    CommutationLoopAuditReport commutation_loops;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    PlacementAudit placement_intent;
+    AssemblyPlacementAuditReport assembly_placement;
     InsideCornerReport inside_corners;
     FindingWitnessBundle finding_witnesses;
     BoardZoneSignature zone_signature;

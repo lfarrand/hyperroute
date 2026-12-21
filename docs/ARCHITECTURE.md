@@ -57,17 +57,21 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. |
 | `teardrops` | Native KiCad 8/9/10 teardrop generator and Copperhead manufacturing/PI audits (`include/kr/teardrops.hpp`, `src/teardrops.cpp`; plan item 71, PR 2): deterministic pad/via `(teardrops ...)` parameter emission and exact-clearance-guarded teardrop copper zones with RFC-4122 UUIDv5 and lossless `.kicad_pcb` write-back, `fab-rules.max-drill` / `min-drill` audit across PTH/NPTH/via drills, advisory depth-to-diameter check by copper span, `decoupling-review.net-uncoupled` and proximity (Euclidean + routed copper path) IC decoupling audit, and deterministic `schema_version = 1` JSON reporting. |
+| `antipad_sliver_audit` | Read-only post-refill plane-slot and same-net etching-sliver audit (`include/kr/antipad_sliver_audit.hpp`, `src/antipad_sliver_audit.cpp`; plan item 191). It checks refilled reference-plane polygons (or exact via, PTH and NPTH antipad unions where fills are absent) for merged multi-hole antipad slots and flags adjacent-layer traces that cross them (`merged_plane_antipad_slot`). It also finds sub-minimum non-overlapping same-net copper gaps (`same_net_etch_sliver`) while excluding connected joints, bridging copper and filled pours, and formats deterministic JSON and HTML sections. |
+| `assembly_placement_audit` | Read-only assembly heat and screw-access placement audit (`include/kr/assembly_placement_audit.hpp`, `src/assembly_placement_audit.cpp`; plan item 124): checks `solder-heat-near`, `hole-covered` (strictly as an assembly-sequence note, never a refusal), and `hole-head-clear` with configurable limits, exact millimetre distances, deterministic sorting, and zero file mutation. |
+| `commutation_loop` | Read-only two-stage switching commutation-loop geometry and partial-inductance audit (`include/kr/commutation_loop.hpp`, `src/commutation_loop.cpp`; plan item 196). Stage 1 traces the minimum-impedance closed AC copper path for declared or topology-inferred buck, boost, and half-bridge loops across routed tracks, refilled pours, vias, and the nearest continuous return plane. It reports planar area, vertical flux area, pulsed-path vias, and return-plane slot crossings linked to item 191. Stage 2 calculates closed-form PCB partial inductance (`L_pcb_nh`) separately from package inductance (`L_pkg_nh`), marks all electromagnetic values as unvalidated closed-form estimates per decision 39, and refuses overshoot sign-off when edge rate or package inductance is absent. |
 | `board_audit` | Stackup impedance solver, whole-board signal-integrity and manufacturing/hygiene audit, safe deterministic hygiene repairs, step-level improvement gate, and single designer verdict engine (`include/kr/board_audit.hpp`, `src/board_audit.cpp`; plan item 71): Hammerstad-Jensen / Kirschning-Jansen microstrip, Wadell/Cohn symmetric and asymmetric stripline, and CPWG elliptic-integral solvers with explicit equation IDs, validity bounds and missing-stackup refusals; whole-board impedance, reference-plane split, return-via, and 10-class hygiene audits, [inside radii of outlines and slots](FABRICATION_AUDIT.md), connectivity-preserving stub/via pruning, lexicographic rollback gate and versioned JSON reporting. The advisory reference transition check uses local plane islands and connected return vias or capacitors (item 140). It does not affect the score. |
 | `finding_witness` | Deterministic object-linked finding witnesses, canonical layer-scoped object IDs, stale and missing geometry highlight guards, off-board probe refusals, tie retention, and electrical-intent contract obligations (`include/kr/finding_witness.hpp`, `src/finding_witness.cpp`; plan item 170): links `--audit-json` and `--report-html` rows to identical board geometry objects, keeps hidden UI state visual-only, and marks power-stage bridge, gate-return loop, Kelvin sense-tap, commutation-loop, and thermal-DC obligations as `verified`, `violated`, or `unassessed` with named missing assumptions. |
 | `copperhead_parity` | Deterministic Copperhead parity functions and opt-in module hooks (`include/kr/copperhead_parity.hpp`, `src/copperhead_parity.cpp`; plan item 115): converts cited datasheet layout rules into floorplan constraints, evaluates the per-side courtyard utilization gate (`62%` warn, `95%` refuse), checks per-part floorplan keys (`fixed_point`, `board_edge`, `attach_to_pin` + `max_distance_mm`), ranks placement candidates in tolerance bands (`10%` loop area, `5%` length) with per-candidate reasons, competes `intent`, `sheet`, `nearest_anchor`, and `louvain` partitions by purity, computes PCBWorld routability and compactness scores, selects fabrication profiles by copper layer count with critical vs advisory DRC splits, computes automatic `2`–`5 mm` ground stitching pitch while avoiding foreign pours, measures 2-layer return-path metrics, records input and output board SHA-256 digests and four provenance labels in verdict reports, and retries incomplete wide power nets at netclass width (`--power-width-fallback`). |
 | `audit_report` | Unified post-route audit pipeline, gated teardrops/hygiene orchestration, and JSON/HTML report engine (`include/kr/audit_report.hpp`, `src/audit_report.cpp`; plan item 71): combines stackup impedance, SI, hygiene, fab-drill, decoupling proximity, native copper/DRU verification, and teardrop telemetry into a single read-only-by-default pipeline with automatic `ImprovementGate` rollback on regression and CLI flags (`--audit-board`, `--audit-json`, `--report-html`, `--add-teardrops`, `--repair-hygiene`, `--max-drill-mm`, `--max-drill-aspect`, `--min-inside-radius-mm`). |
 | `live_view` | Embedded local live browser routing viewer (`include/kr/live_view.hpp`, `src/live_view.cpp`, `src/live_view_3d.cpp`; plan item 85, `--live`, `--live-port`): zero-dependency single-thread loopback (`127.0.0.1`) HTTP/1.1 server serving a self-contained HTML5 Canvas 2D and WebGL2 GLSL 3D ray-traced PCB UI (`/`), JSON board/cutout/drill-hole/exact-pad-shape/copper/via-span/airline/pass-history snapshots (`/api/state`), and an interactive stop endpoint (`POST /api/stop`) polled only at deterministic pass boundaries so non-stopped runs stay byte-identical. |
 | `conflict_sat` | Bounded deterministic minimal UNSAT-core (`SATRoute` pattern) and local conflict-zone multi-net solver (`include/kr/conflict_sat.hpp`, `src/conflict_sat.cpp`; plan item 82 / Step MC10, Track B): builds exact continuous-geometry pairwise incompatibility graphs matching `verify_routes()`, solves coupled 1–32 net zones via zero-dependency CDCL (2-watched literals, 1-UIP learning, conflict-directed backjumping, deterministic Luby restarts) and connected-component weighted branch-and-bound (full exact optimization and MaxSAT partial fallback), extracts deletion-minimized minimal UNSAT cores, and commits solutions only after exact `verify_routes()` certification with clean rollback on violations. |
+| `floorplan_svg` | Read-only preview of the input board (`src/floorplan_svg.cpp`). The placement loop and the preview use the same current, part power and region calculations. The renderer joins parts by input index and converts Y-up fences to Y-down board coordinates. |
 | `region_infer` | Deterministic functional-region & net classification, hierarchical/hypergraph clustering, and placement weight/constraint synthesis (`include/kr/region_infer.hpp`, `src/region_infer.cpp`; plan item 47, PR 1 of 2): self-contained netlist/hierarchy model plus read-only `KiCadPcb` adapter, rail-aligned net-role classification (`power_rail`, `ground_rail`, `switching_node`, `clock_or_high_speed`, `analog_or_rf`, `control_or_enable`, `digital_signal`), 4-tier cascade (floorplan hints → KiCad `(group ...)` → multi-sheet hierarchy → deterministic Louvain modularity clustering with decoupling-cap and pull-resistor attachment), smooth evidence-based `RegionKind` inference (`power`, `digital`, `analog_rf`, `mixed`, `other` with Decision 36 `other_parts` accounting), `PlacementRuleSet` synthesis (`keep_away`, signal-flow `adjacency`, cohesion/thermal/escape/switching-loop weights), and locale-independent JSON reporting. |
 | `gpu_mis` | CPU-authoritative / GPU-advisory bulk conflict-graph Maximum Independent Set (MIS) and fixed-point candidate scoring engine (`include/kr/gpu_mis.hpp`, `src/gpu_mis.cpp`; plan item 83, Phase 1): pure `int64_t` saturated fixed-point scoring, WDDM TDR (`<= 2 s`) dispatch chunking, untrusted advisory sanitization (`NaN`/`Inf`, invalid/colliding proposals), deterministic Blelloch/Luby parallel-friendly MIS with canonical `(net_id, cand_id)` tie-breaking (`1t == 16t`), and exact continuous-clearance commit gating (`verify_routes()`) with rollback. |
 | `gpu_bga_escape` | The CPU generates synthetic carriers, escape candidates (`CERT`) and layer assignments (`GAP-LA`) in `include/kr/gpu_bga_escape.hpp` and `src/gpu_bga_escape.cpp` (item 84). The optional `KR_GPU2_SCREEN` target uses `experiments/gpu_bga/screen.cpp`, `scores.hpp` and `scores.hip` on the RX 9070 XT. The CPU checks each fixed-point score before it applies live costs, resolves ties and checks copper. `check.py` checks the paired boards with KiCad 10.0.9. The router does not call this experiment. |
 | `thermal_placement` | Thermal-aware placement term (`include/kr/thermal_placement.hpp`, `src/thermal_placement.cpp`; plan item 48 / Step T7): unit-heat impulse-response thermal kernel (`ThermalPlacementKernel`) built from `thermal_dc`'s `solve_thermal_steady()` under the ranking-only pessimistic still-air film coefficient (`5.0 W/(m²·K)`) with existing pours or stated per-layer copper fill fractions, deterministic `1t == Nt` 2D superposition (`evaluate_thermal_superposition()`), periodic full-3D solver residual correction (`FullSolveCorrection`), hard-constraint-preserving thermal refinement (`place_board_with_thermals()`) with exact zero-power delegation to `place_board()`, thermal-weight trade-off sweep, and 20-candidate Spearman rank correlation benchmark. With `empirical_green`, the full solver excludes cells outside the outline and in cutouts. The kernel samples one source per occupied tile on each outer layer of a 4 × 4 partition. It interpolates the difference from the free field and adds the zero-load field once. |
-| `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. |
+| `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2; standalone `run_place_only` for `--place-only` in item 178): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. |
 | `preflight` | `src/preflight.cpp` and `src/preflight.hpp` check a native board, its placement data and companion rules. Each fault has a stable code and an object. |
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
 | `input_referee` | `include/kr/input_referee.hpp` and `src/input_referee.cpp` (plan item 186, extended in item 198) parse a reference `.kicad_pcb` and a candidate `.kicad_pcb` independently. The module checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts, net partitions with optional ECO swap files, and multilayer zone-family semantic signatures. |
@@ -81,6 +85,77 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Placement intent (item 102)
+
+Set `BoardAuditOptions::placement_intent` in C++ to check the final board. Supply each
+reference and design limit. The audit does not change the board or the verdict.
+An empty request adds no fields. Each requested check gives a result in the board
+and unified JSON reports and in the unified HTML report. A skipped check has a
+reason and no measured value.
+
+- Specify the hot loop as a sequence of footprint references and net names.
+  The audit uses the minimum area in mm² of a simple polygon through the pad
+  centres in that order. It checks all pad combinations. It skips loops with
+  fewer than 3 or more than 32 contacts, more than 4096 combinations, missing
+  contacts or no simple polygon with positive area. This is a placement check.
+  It does not calculate the return path in the copper.
+- List chain references from source to load. Each step with a negative projection
+  on that axis counts as one reversal. The limit is zero. The detour ratio is
+  the total distance between successive footprint origins divided by the direct
+  distance from source to load. Coincident end points give no result.
+- Specify a minimum distance for each crystal and a maximum for each radio module.
+  The audit measures from the footprint origin to the outer polygon from
+  `extract_placement_board` in mm. Cutouts do not count as outer edges.
+  A missing or open outline, multiple outer polygons or an origin outside the
+  board prevents the measurement. Curved edges use the placement polygon.
+- For each block, list the members and the foreign parts to check. The intrusion
+  depth is the distance in mm from a foreign origin inside the convex hull of
+  member origins to its boundary. The limit is zero. A point on or outside the
+  hull has zero depth. A line or a point cannot define a block interior.
+
+Region inference lists a bootstrap capacitor when its two pins connect the same
+driver's bootstrap supply and switch node (or Kelvin `PHASE` return pin on a driver
+with an active switching node), either directly or through a fitted two-hop series
+resistor (`<= 100 ohm`) over a non-global intermediate net. The supply matches
+exact, numbered, or channelized `BOOT`, `BST`, `VBST`, or `VBOOT` tokens (such as
+`BOOT_23`, `CH_BOOT`, or `BST_A`) while rejecting MCU boot straps (`BOOT0`, `BOOT1`,
+`BOOT_MODE`, `BOOT_BTN`) and `GPIO` pins (including multiplexed pins such as
+`GPIO0/BOOT`). Unfitted (DNP) drivers, capacitors, series resistors, and inductors
+supply no active bootstrap or switch-node topology evidence. Topological switch
+inference also recognizes pin-number-suffixed switch functions (such as `Vsw_8`)
+and unnamed buck converter ICs bridging a fitted two-pin power inductor to a power
+rail or bulk output capacitor when no shunt capacitor to ground is present on the
+switch node. IC-to-IC `PHASE` logic control inputs without power inductors, power
+semiconductors, capacitors, load connectors, or switch pin functions classify as
+`control_or_enable` rather than `switching_node`.
+
+## Assembly placement audit (item 124)
+
+`audit_assembly_placement()` in `src/assembly_placement_audit.cpp` checks three
+assembly hazards on the read-only placement model (`src/placement_io.cpp`) and
+the parsed board (`KiCadPcb`). The audit does not modify any board file and does
+not change the routing verdict.
+
+- `solder-heat-near`: checks small SMT parts (`<= 4.0 mm` span by default) against
+  heavy thermal-mass or solid-pour pads (`(zone_connect 2)`, solid-connected pour
+  pads, or large copper pads) on the affected side. It reports the exact
+  edge-to-edge distance in mm and both part and pad names. The default limit is
+  `2.7 mm` (`--solder-heat-near-mm`).
+- `hole-covered`: checks modules and daughterboards whose courtyard or body
+  (`F.Fab` or `B.Fab`) overhangs a mechanical mounting hole on the mounting side.
+  It emits strictly an assembly-sequence note (`severity = note`, `refusal = false`),
+  never a hard refusal, with exact overhang and center distance in mm plus both
+  part and hole names.
+- `hole-head-clear`: checks outer-layer stitching vias, non-hole-net vias, and
+  non-hole-net outer-layer copper pads inside the screw-head clearance radius
+  around each mounting hole. By default the radius scales from recognized metric
+  drills (`M2 = 2.4 mm`, `M2.5 = 2.85 mm`, `M3 = 3.3 mm`, `M4 = 4.2 mm`) or uses
+  a manual override (`--hole-head-clear-mm`). Each finding reports exact edge and
+  center distances in mm, via or pad coordinates, and mounting hole coordinates.
+
+Both `--audit-json` and `--report-html` include the configured limits,
+per-class counts, and sorted findings.
 
 ## Bus crossings in the C++ placer
 

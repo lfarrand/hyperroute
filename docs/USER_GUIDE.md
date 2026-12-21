@@ -360,6 +360,28 @@ rating and the inferred maximum, if available. It does not add these values. A g
 specify operating power. A part marked DNP adds no device heat. Its copper can still
 produce Joule heat. Temperatures are simulation results. They have no measurement validation.
 
+## Inspect the floorplan before placement
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --floorplan-svg board.svg --report regions.json
+```
+
+This command reads the input positions. It does not move parts or route the board.
+Add `--floorplan FILE` to supply named blocks and fences. Use explicit references for
+region hints. The preview does not check whether a fence is feasible.
+Use separate paths for the input, the SVG and the optional JSON report.
+
+Match the numbers to the domain legend. A shaded box shows the extent of a block.
+Black dashes show a hard fence. Hatching marks the back. Short dashes mark a part
+that is not fitted. The drawing uses the courtyard or, if absent, the pad bounds.
+Drills appear as circles. Use KiCad to check the actual hole shape.
+
+Add `--place missing` or `--place all` to run the placement loop as well.
+The SVG still shows the input positions. The report then describes the loop.
+Add `--place-only` to run placement and legality checks without routing or thermal
+simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
+using inferred region weights, and use `--place-seed N` to select a deterministic seed.
+
 ## Use a layout from an earlier revision
 
 Use an unrouted target board. Lock the connectors and other parts that must stay in position.
@@ -950,6 +972,8 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `dru.fab_profile_unknown` | The requested fabrication profile name does not exist. | Profile name lookup in the built-in fabrication profile table. | Pass a supported profile name such as `jlcpcb_2l_standard`, `jlcpcb_4l_standard`, `2026-standard-2layer` or `2026-standard-multilayer`. |
 | `dru.fab_profile_unsupported_layers` | The board copper layer count has no default fabrication profile. | Board copper layer count against the supported default profiles (2, 4, 6 or 8 layers). | Specify a valid copper layer count or supply an explicit custom rule file. |
 | `verdict.board_digest_mismatch` | The current board file differs from the digest stored in the verdict report. | Lowercase SHA-256 digest of the current board bytes against the expected verdict digest. | Run the audit or routing plan again on the modified board before sign-off. |
+| `merged_plane_antipad_slot` | Multi-hole antipad clearances merge into a long slot or narrow copper web in a reference plane, and an adjacent-layer signal trace crosses the slot. | Merged antipad slot length against 1.50 mm and inter-hole copper web width against 0.15 mm on refilled plane polygons (or via, PTH and NPTH antipad unions), plus adjacent-layer trace crossings. | Increase via or hole pitch to restore a continuous reference-plane web, or move the adjacent-layer trace away from the slot. |
+| `same_net_etch_sliver` | Non-incident copper features on the same net and layer leave a narrow unbridged air gap that can trap photoresist or short a delay meander. | Non-overlapping same-net edge-to-edge gap (`0.5 um < gap < 90.0 um`) between tracks, routed arcs, vias and pads where no same-net copper or filled pour bridges the gap. | Increase the spacing between the same-net features to at least 0.09 mm, or overlap them cleanly. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
@@ -1070,3 +1094,23 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+## Plane antipad slots and same-net etching slivers
+
+The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs two physical copper checks on native `.kicad_pcb` files. Both checks are read-only and deterministic.
+
+| Finding code | What it checks | Default limit |
+| --- | --- | --- |
+| `merged_plane_antipad_slot` | Multi-hole merged antipad slots in reference planes (`filled_polygon` cutouts when refilled, or exact via, PTH and NPTH antipad unions when fills are absent) that adjacent-layer signal, differential-pair, clock or switching-loop traces cross. | Slot length `> 1.5 mm` or inter-hole copper web `< 0.15 mm` |
+| `same_net_etch_sliver` | Non-overlapping air gaps between non-incident same-net tracks, routed arcs, vias and pads on the same copper layer where no other same-net copper bridges the gap. | `0 < gap < 0.09 mm` (`90 um`) |
+
+Read `antipad_sliver_audit` in the audit JSON or **Plane Antipad Slots & Same-Net Etching Slivers** in the HTML report. Each finding gives exact coordinates in mm, slot or gap dimensions in mm and um, the copper layer, and the crossed net names. These findings do not change routed copper or exit codes.
+
+## Switching commutation-loop geometry and partial inductance
+
+The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs a read-only two-stage switching commutation-loop audit on native `.kicad_pcb` files. Pass `--commutation-loops FILE` with a UTF-8 JSON array or `{"loops": [...]}` object to audit declared loops alongside topology-inferred buck, boost, and half-bridge loops.
+
+- **Stage 1 (exact copper geometry):** traces the minimum-impedance closed AC current path across routed tracks, routed arcs, refilled pours, vias, and the nearest continuous return plane (`KiCadStackup::dielectrics_between`). Reports planar loop area (`mm²`), vertical loop flux area (`length_mm * h_mm`), via transitions in the pulsed forward and return paths, and return-plane slot crossings linked to item 191 antipad slots and plane voids.
+- **Stage 2 (closed-form partial inductance):** calculates PCB partial inductance (`l_pcb_nh`) separately from unmodeled component package inductance (`l_pkg_nh`) with Grover/Neumann coplanar strip-loop equations, Hammerstad-Jensen microstrip image-return equations with fringing, and via-pair loop equations with stated validity bounds.
+
+Under plan decision 39, every electromagnetic value has the status `unvalidated_closed_form_estimate` and compares layouts under identical assumptions only. When `di_dt_a_per_ns` or `l_pkg_nh` is absent, the audit outputs `overshoot_status = "unassessed_missing_edge_rate_or_pkg_inductance"`, `v_overshoot_estimate_v = null`, and `ringing_signoff_verdict = "refused"`. Even when both values are present, the audit emits no hardware pass or fail verdict. These findings do not change routed copper or exit codes.

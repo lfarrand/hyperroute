@@ -51,6 +51,9 @@ add_library(kr_core STATIC
   src/dc_cases.cpp
   src/length_match.cpp
   src/placer.cpp
+  src/antipad_sliver_audit.cpp
+  src/assembly_placement_audit.cpp
+  src/commutation_loop.cpp
   src/board_audit.cpp
   src/fab_profile_audit.cpp
   src/finding_witness.cpp
@@ -59,6 +62,7 @@ add_library(kr_core STATIC
   src/audit_report.cpp
   src/conflict_sat.cpp
   src/region_infer.cpp
+  src/floorplan_svg.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
   src/obstacles.cpp

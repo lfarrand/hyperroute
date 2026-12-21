@@ -350,6 +350,7 @@ jobs:
           run_bg test_no_swig_harness 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_no_swig_harness.py || rc=1'
           run_bg test_schematic_parity 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_schematic_parity.py || rc=1'
           run_bg test_placement_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_placement_eval.py || rc=1'
+          run_bg test_demo_placement_178 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_demo_placement_178.py || rc=1'
           run_bg test_connectivity_diff 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_connectivity_diff.py || rc=1'
           run_bg test_meander_validation 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_meander_validation.py || rc=1'
           run_bg test_tail_pricing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tail_pricing.py || rc=1'
