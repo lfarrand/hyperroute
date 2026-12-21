@@ -131,6 +131,12 @@ struct RouteStageParams {
     std::vector<std::string> protect_nets;
     IncrementalMode incremental = IncrementalMode::Auto;
     std::optional<double> clearance_scale = std::nullopt;  // This route stage only. The minimum factor is 1.
+    bool bus_corridors = false;
+    std::vector<std::string> guide_layers = {};
+    std::string guide_mode = "soft";  // "soft" or "hard"
+    std::string place_mode = "off";   // "off", "missing", or "all"
+    int place_rounds = 4;             // 1..20
+    std::string floorplan = {};       // optional JSON floorplan path
 
     bool operator==(const RouteStageParams&) const = default;
 };

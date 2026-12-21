@@ -45,10 +45,14 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**21 December 2026, after [#328](https://github.com/lfarrand/hyperroute/pull/328) (`a3279d30`).**
+Items 92 and 171 are in progress. Of **198 items, 126 are done, 11 are in progress,
+60 are open and 1 is blocked**.
+
 **20 December 2026, against `main` = `238c4c4b` ([#379](https://github.com/lfarrand/hyperroute/pull/379)), item 157.**
 [Item 157](#157-a-local-data-sheet-folder-as-a-part-data-source)
 ([PR #328](https://github.com/lfarrand/hyperroute/pull/328)) is `done 2026-12-20`. Of **198 items,
-126 are done, 10 are in progress, 61 are open and 1 is blocked** (the forty-seven items marked done
+126 are done, 9 are in progress, 62 are open and 1 is blocked** (the forty-seven items marked done
 since #266 are `89–91, 93, 97–102, 104, 105, 107, 108, 114, 115, 117, 124–127, 130, 140, 141, 147, 157–159, 163, 164, 165, 166, 167, 168, 170, 172, 173, 174, 175, 178, 182, 186, 190, 191, 192, 196` and `198`).
 
 **20 December 2026, against `main` = `74de85ac` ([#381](https://github.com/lfarrand/hyperroute/pull/381)), item 130.**
@@ -1357,7 +1361,7 @@ item's work can be done on a cloud machine.
 | 89 | Harness and timing-protocol hardening | CI, VM, PC | ab_bench, compare_routes, connectivity_score, paired_bench, placement_eval, tests | 18, 61 | done 2026-12-17 |
 | 90 | Native KiCad arc copper parsing and differential-pair geometry/EM fidelity | CI, VM | kicad_pcb, diff_pair_router, diff_pair_inspector, diff_pair_tuner, length_match, board_audit, tests | | done 2026-12-17 |
 | 91 | Remaining CLI flags and cross-module option plumbing | CI, VM | CLI, router, existing, routing_plan, part_data, bus_router, README, tests | 43, 66, 70, 72 | done 2026-12-17 |
-| 92 | KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export | CI, VM, PC | kicad_plugin, routing_plan, tests | 7, 72 | open |
+| 92 | KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export | CI, VM, PC | kicad_plugin, routing_plan, tests | 7, 72 | in progress |
 | 93 | Power-plane and closed-loop copper escalation hardening | VM, PC | power_planes, place_route_loop, current_sizing, existing, tests | 17, 49, 68 | done 2026-12-20 |
 | 94 | Post-smoothing clear-path recovery, regional GND co-negotiation, KiCad 10.0.9 escape parity and negotiable escape lanes | VM, PC | router_escape, router_cleanup, router_repair, tests | 14, 15, 53, 55 | in progress |
 | 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81 | open |
@@ -1562,7 +1566,7 @@ flowchart LR
     i84["84 Route full BGA boards and compare CPU with GPU (in progress)"]
   end
   subgraph hardening [Lane: pre-ship hardening]
-    i92["92 IPC plugin live-editor orchestration, native zone commit and async export"]
+    i92["92 IPC plugin live-editor orchestration, native zone commit and async export (in progress)"]
     i94["94 Check lane losses, smoothing recovery and GND (in progress)"]
     i95["95 Large-board compute and memory scaling follow-ups"]
     i96["96 Verify solver scaling and calibrate with item 175 labels (in progress)"]
@@ -8268,7 +8272,14 @@ coverage.
 
 ### 92. KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-20, PR #387, `item-92-ipc-plugin-orchestration`).** All four code deliverables and PR-review checks are implemented and verified headlessly and with mocked IPC and wx harnesses:
+- `hr_core.py` and interactive wx editors in `hr_ui.py` drive `--autoroute` and `--plan` directly; `hr_kicad.py` implements `LiveBoard.plan()` native copper zone commit and removal in one KiCad IPC commit/undo transaction and lifts the native-zone Apply guard in `plugin_tabs.py` when the IPC host supports zone creation (preserving rollback and refusal when unsupported).
+- `PluginTabSettings` (`plugin_tabs.py`) and `src/routing_plan.cpp` add lockstep `bus_corridors`, `guide_layers`, `guide_mode`, `place_mode`, `place_rounds`, and `floorplan` support while keeping backward compatibility for existing `schema_version = 1` plans.
+- `hr_core.export_dsn_async()` moves DSN export onto a cancellable background worker thread while pumping the progress dialog on the main wx thread.
+- `hr_kicad.py`, `route_preview.py`, `hr_core.py`, and `hr_ui.py` add `select_pad_by_uuid`, `pan_and_zoom` (with graceful fallback when absent from `kicad-python`), `focus_finding`, multi-candidate preview comparison (`MultiCandidatePreviewController`), interactive Item 58 differential-pair inspector + Item 60 skew tuner preview (`DiffPairTunePreviewController`) before Apply/Discard/single Undo, canvas pan/zoom controls, and high-DPI/dense-board pane-sizing layout checks (`compute_dialog_layout`).
+- **Remaining for completion:** manual interactive verification inside a visible live KiCad GUI editor window (item 7 dependency `i7 --> i92`, dense-board pane sizes, high-DPI rendering, live pan/zoom, and live single-step Undo).
 
 **PR review (2026-12-17).** Include #162’s dense-board live check of pane sizes, high-DPI scaling, pan and zoom. Exercise item 58’s pair inspector and item 60’s tuner from the editor (#170, #173). Show the selected pair and tuning preview before Apply, then verify Discard and a single Undo.
 
@@ -10268,18 +10279,29 @@ preview, or overwrite approved copper on the same board. All six previously skip
 (five live `pcbnew` and `kicad-cli` board tests and the Linux KiCad manifest schema test) and
 the live separate-process test passed on Linux under `/usr/bin/python3` with KiCad 10.0.9.
 
-**Remaining work.** Check the legal sequences in the interactive KiCad GUI editor on a test
-copy. Check Apply, a second Apply, single-step Undo, Discard, Cancel, and Board Setup edits.
-Add native zone commit cases when item 92 supplies that path. An edit that the user reverses
-between two reads can escape detection.
+**21 December 2026.** The replay now includes the native zones from item 92.
+For each of 16 seeds, the model checks the copper and the undo history after each action.
+One Apply adds a track and a zone. One Undo restores both.
+
+The replay also checks removal, cancellation, refusal on an unsupported host, and rollback after a partial write.
+If rollback fails, the controller blocks a second Apply. A test changes the zone priority
+after approval. The model detects the error at the first Apply.
+
+KiCad 10.0.9 on Linux read the old zone and wrote the new zone and track on a comparison copy.
+The controller checks the optional `edit_generation` counter before and after a board read.
+The host must increase this counter for each edit and Undo. With a counter, an edit and its
+reversal invalidate the preview. Without a counter, the controller can detect only changes
+that it reads. The tests cover both types of host.
+
+**Remaining work.** Open a test copy in the visible KiCad editor. Check Apply and a second Apply.
+Make sure that one Undo restores the zone and the track. Check Discard, Cancel and Board Setup edits.
 
 **Do.** Generate bounded, seeded action sequences against `RoutePreviewController` and
 `StatefulMockLive` with a separate model of the board, rules, preview revision, approved copper
 and undo depth. Interleave preview, edit, replace, cancel, discard, failed verification, Apply,
 repeat Apply and Undo. Include a late completion from an older request. Key results by board and
 sidecar contents, selected variant, loads and effective settings. Inaccessible input invalidates
-approval. Report partial writes and uncertain rollback explicitly. Add item 92's native zone
-commit cases when that path exists.
+approval. Report partial writes and uncertain rollback explicitly. Include native zone changes from item 92.
 
 **Tests.** Deliberately accept a stale result and make the suite catch it. Include a gained and a
 lost pad group with no net count change, a failed second output and an edit followed by a revert.

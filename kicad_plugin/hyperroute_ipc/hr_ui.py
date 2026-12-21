@@ -84,6 +84,12 @@ class LogUi:
         self.write(controller.format_summary())
         return "cancelled"
 
+    def pair_tuner_preview(self, controller):
+        """Log the Item 58/60 pair inspector and skew tuner summary and discard safely."""
+        self.write(controller.format_summary())
+        controller.discard()
+        return controller.status
+
 
 class WxProgress:
     def __init__(self, wx, title):
@@ -118,6 +124,96 @@ def _fill_list(wx, listing, columns, rows):
         listing.SetColumnWidth(i, wx.LIST_AUTOSIZE_USEHEADER)
 
 
+def compute_dialog_layout(display_size=(1920, 1080), dpi_scale=1.0, *, dense_board=False, kind="preview"):
+    """Compute DPI-aware dialog and pane sizes that keep canvas and tables legible on dense
+    boards and 100%-250% high-DPI displays without overflowing the screen."""
+    disp_w = max(320, int(display_size[0]))
+    disp_h = max(240, int(display_size[1]))
+    scale = max(1.0, float(dpi_scale or 1.0))
+
+    if kind == "settings":
+        base_w, base_h = (980, 680)
+        min_w, min_h = (720, 500)
+        canvas_ratio = 0.0
+    elif kind == "pair_tuner":
+        base_w, base_h = (920, 620)
+        min_w, min_h = (680, 460)
+        canvas_ratio = 0.0
+    else:
+        base_w, base_h = (1200, 840) if dense_board else (1060, 740)
+        min_w, min_h = (820, 580) if dense_board else (740, 520)
+        canvas_ratio = 0.40 if dense_board else 0.36
+
+    # Logical DIP targets stay legible under high DPI while clamping to 92% of physical display.
+    max_w = int(round(disp_w * 0.92))
+    max_h = int(round(disp_h * 0.92))
+    target_w = int(round(base_w * min(scale, 1.35)))
+    target_h = int(round(base_h * min(scale, 1.35)))
+    dlg_w = max(min(min_w, max_w), min(target_w, max_w))
+    dlg_h = max(min(min_h, max_h), min(target_h, max_h))
+
+    warnings = []
+    if dlg_w < min_w or dlg_h < min_h:
+        warnings.append(
+            "display %dx%d at %.0f%% DPI is smaller than recommended minimum %dx%d"
+            % (disp_w, disp_h, scale * 100.0, min_w, min_h)
+        )
+
+    if canvas_ratio > 0.0:
+        if not dense_board and dlg_w == 1060 and dlg_h == 740:
+            canvas_w, canvas_h = 980, 260
+        else:
+            canvas_w = max(320, dlg_w - 80)
+            canvas_h = max(min(220, int(dlg_h * 0.45)), int(round(dlg_h * canvas_ratio)))
+    else:
+        canvas_w, canvas_h = max(320, dlg_w - 80), 0
+    notebook_h = max(180, dlg_h - canvas_h - 150)
+
+    return {
+        "kind": kind,
+        "dpi_scale": scale,
+        "dense_board": bool(dense_board),
+        "display_size": (disp_w, disp_h),
+        "dialog_size": (dlg_w, dlg_h),
+        "min_dialog_size": (min(min_w, max_w), min(min_h, max_h)),
+        "canvas_min_size": (canvas_w, canvas_h),
+        "notebook_min_size": (max(320, dlg_w - 48), notebook_h),
+        "layout_ok": len(warnings) == 0,
+        "warnings": warnings,
+    }
+
+
+def _display_size(wx):
+    fn = getattr(wx, "GetDisplaySize", None)
+    if callable(fn):
+        try:
+            sz = fn()
+            if len(sz) >= 2 and sz[0] > 0 and sz[1] > 0:
+                return int(sz[0]), int(sz[1])
+        except Exception:
+            pass
+    return (1920, 1080)
+
+
+def _dpi_scale(wx, win=None):
+    if win is not None and callable(getattr(win, "GetDPIScaleFactor", None)):
+        try:
+            val = float(win.GetDPIScaleFactor())
+            if val > 0.0:
+                return val
+        except Exception:
+            pass
+    fn = getattr(wx, "GetDPIScaleFactor", None)
+    if callable(fn):
+        try:
+            val = float(fn())
+            if val > 0.0:
+                return val
+        except Exception:
+            pass
+    return 1.0
+
+
 def _draw_preview_scene(wx, dc, scene, width, height):
     """Draw a route preview scene (original/proposed copper, highlighted pads, DRC) onto a wx.DC."""
     b = scene["bounds_mm"]
@@ -126,9 +222,16 @@ def _draw_preview_scene(wx, dc, scene, width, height):
     pad = 18.0
     draw_w = max(float(width) - 2.0 * pad, 10.0)
     draw_h = max(float(height) - 2.0 * pad, 10.0)
-    scale = min(draw_w / span_x, draw_h / span_y)
-    ox = pad + 0.5 * (draw_w - span_x * scale) - b["x_min_mm"] * scale
-    oy = pad + 0.5 * (draw_h - span_y * scale) - b["y_min_mm"] * scale
+    vp = scene.get("viewport") or {}
+    zoom = max(0.25, min(16.0, float(vp.get("zoom", 1.0))))
+    pan = vp.get("pan_mm") or (0.0, 0.0)
+    pan_x, pan_y = float(pan[0]), float(pan[1])
+    base_scale = min(draw_w / span_x, draw_h / span_y)
+    scale = base_scale * zoom
+    cx_mm = 0.5 * (b["x_min_mm"] + b["x_max_mm"]) + pan_x
+    cy_mm = 0.5 * (b["y_min_mm"] + b["y_max_mm"]) + pan_y
+    ox = 0.5 * float(width) - cx_mm * scale
+    oy = 0.5 * float(height) - cy_mm * scale
 
     def pt(x_mm, y_mm):
         return int(round(ox + x_mm * scale)), int(round(oy + y_mm * scale))
@@ -232,34 +335,69 @@ class WxUi:
 
     def preview(self, controller):
         """Interactive route preview dialog: copper diff overlay, joined/split pad groups,
-        existing vs new DRC findings, and Apply / Discard actions."""
+        existing vs new DRC findings, optional multi-candidate comparison, pan/zoom controls,
+        high-DPI dense-board sizing, and Apply / Discard actions."""
         import route_preview as rp
         wx = self.wx
         prev = controller.preview
+        cu_tot = (prev.get("copper") or {}).get("totals") or {}
+        dense_board = (
+            len(prev.get("all_nets") or ()) >= 50
+            or int(cu_tot.get("after_tracks", 0)) + int(cu_tot.get("after_vias", 0)) >= 500
+        )
+        layout = compute_dialog_layout(
+            _display_size(wx),
+            _dpi_scale(wx),
+            dense_board=dense_board,
+            kind="preview",
+        )
         dialog = wx.Dialog(
             None,
             title="HyperRoute: Route Preview — %s" % controller.action_label,
-            size=(1060, 740),
+            size=layout["dialog_size"],
             style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP,
         )
+        if callable(getattr(dialog, "SetMinSize", None)):
+            dialog.SetMinSize(layout["min_dialog_size"])
         root = wx.BoxSizer(wx.VERTICAL)
 
         summary_label = wx.StaticText(dialog, label=controller.format_summary(recheck_live=False))
         root.Add(summary_label, 0, wx.EXPAND | wx.ALL, 8)
 
-        # Net filter bar
+        # Net filter + optional multi-candidate selector + pan/zoom bar
         bar = wx.BoxSizer(wx.HORIZONTAL)
+        candidate_labels = list(getattr(controller, "candidate_labels", ()))
+        cand_choice = None
+        if len(candidate_labels) > 1:
+            bar.Add(wx.StaticText(dialog, label="Candidate:"), 0, wx.ALL, 4)
+            cand_choice = wx.Choice(dialog, choices=candidate_labels)
+            cand_choice.SetSelection(getattr(controller, "active_index", 0))
+            bar.Add(cand_choice, 0, wx.ALL, 4)
+
         bar.Add(wx.StaticText(dialog, label="Overlay net:"), 0, wx.ALL, 4)
         net_choices = ["All changed nets"] + list(prev["all_nets"])
         net_choice = wx.Choice(dialog, choices=net_choices)
         net_choice.SetSelection(0)
         bar.Add(net_choice, 0, wx.ALL, 4)
+
+        any_id = getattr(wx, "ID_ANY", -1)
+        zoom_in_btn = wx.Button(dialog, any_id, "Zoom +")
+        zoom_out_btn = wx.Button(dialog, any_id, "Zoom -")
+        reset_view_btn = wx.Button(dialog, any_id, "Reset View")
+        focus_btn = wx.Button(dialog, any_id, "Focus in KiCad")
+        bar.Add(zoom_in_btn, 0, wx.ALL, 2)
+        bar.Add(zoom_out_btn, 0, wx.ALL, 2)
+        bar.Add(reset_view_btn, 0, wx.ALL, 2)
+        bar.Add(focus_btn, 0, wx.ALL, 2)
+
         detail_label = wx.StaticText(dialog, label="Green=Added  Orange=Moved  Red=Removed  Cyan=Selected pads  Red X=New DRC")
         bar.Add(detail_label, 1, wx.EXPAND | wx.ALL, 4)
         root.Add(bar, 0, wx.EXPAND | wx.ALL, 4)
 
         # 2D Copper Diff Canvas
-        canvas = wx.Panel(dialog, size=(980, 260))
+        canvas = wx.Panel(dialog, size=layout["canvas_min_size"])
+        if callable(getattr(canvas, "SetMinSize", None)):
+            canvas.SetMinSize(layout["canvas_min_size"])
 
         def on_paint(event):
             dc = wx.PaintDC(canvas)
@@ -269,8 +407,10 @@ class WxUi:
         canvas.Bind(wx.EVT_PAINT, on_paint)
         root.Add(canvas, 1, wx.EXPAND | wx.ALL, 8)
 
-        # Tabbed inspection tables: Pad Groups, Per-Net Copper, DRC Findings
+        # Tabbed inspection tables: Pad Groups, Per-Net Copper, DRC Findings, optional Candidates
         notebook = wx.Notebook(dialog)
+        if callable(getattr(notebook, "SetMinSize", None)):
+            notebook.SetMinSize(layout["notebook_min_size"])
 
         groups_list = wx.ListCtrl(notebook, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
         _fill_list(wx, groups_list, rp.PAD_GROUP_COLUMNS, rp.pad_group_table_rows(prev))
@@ -296,11 +436,35 @@ class WxUi:
         drc_panel.SetSizer(drc_sizer)
         notebook.AddPage(drc_panel, "DRC Findings (%d new / %d existing)"
                          % (len(prev["drc"]["new"]), len(prev["drc"]["existing"])))
+
+        cand_list = None
+        if len(candidate_labels) > 1:
+            cand_list = wx.ListCtrl(notebook, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+            _fill_list(wx, cand_list, rp.CANDIDATE_COLUMNS, controller.comparison_rows())
+            notebook.AddPage(cand_list, "Compare Candidates (%d)" % len(candidate_labels))
+
         root.Add(notebook, 1, wx.EXPAND | wx.ALL, 8)
+
+        state = {"prev": prev, "ordered_nets": ordered_nets}
 
         def sync_net_choice(net_name):
             idx = net_choices.index(net_name) if net_name in net_choices else 0
             net_choice.SetSelection(idx)
+
+        def on_candidate_selected(idx):
+            if idx < 0 or idx >= len(candidate_labels):
+                return
+            info = controller.select_candidate(idx)
+            state["prev"] = controller.preview
+            summary_label.SetLabel(controller.format_summary(recheck_live=False))
+            d = info["delta_vs_first"]
+            detail_label.SetLabel(
+                "Candidate %s | delta vs #1: DRC %+d, Opens %+d, Vias %+d, Length %+.2f mm"
+                % (info["label"], d["new_drc"], d["opens_after"], d["vias_after"], d["track_mm_after"])
+            )
+            if cand_choice is not None:
+                cand_choice.SetSelection(idx)
+            canvas.Refresh()
 
         def on_net_choice(event):
             idx = net_choice.GetSelection()
@@ -317,7 +481,8 @@ class WxUi:
 
         def on_group_select(event):
             idx = event.GetIndex()
-            if idx < 0 or idx >= len(prev["changed_pad_groups"]):
+            cur_prev = state["prev"]
+            if idx < 0 or idx >= len(cur_prev["changed_pad_groups"]):
                 return
             sel = controller.select_pad_group(idx)
             sync_net_choice(sel["net"])
@@ -328,8 +493,9 @@ class WxUi:
 
         def on_net_row_select(event):
             idx = event.GetIndex()
-            if 0 <= idx < len(ordered_nets):
-                net = ordered_nets[idx]
+            cur_nets = state["ordered_nets"]
+            if 0 <= idx < len(cur_nets):
+                net = cur_nets[idx]
                 controller.select_net(net)
                 sync_net_choice(net)
                 detail_label.SetLabel("Overlay net: %s" % net)
@@ -338,7 +504,8 @@ class WxUi:
         def on_drc_select(kind):
             def handler(event):
                 idx = event.GetIndex()
-                if idx < 0 or idx >= len(prev["drc"][kind]):
+                cur_prev = state["prev"]
+                if idx < 0 or idx >= len(cur_prev["drc"][kind]):
                     return
                 finding = controller.select_drc_finding(kind, idx)
                 if finding["nets"]:
@@ -349,11 +516,42 @@ class WxUi:
                 canvas.Refresh()
             return handler
 
+        def on_zoom(factor):
+            def handler(event):
+                cur_z = float((controller.canvas_scene().get("viewport") or {}).get("zoom", 1.0))
+                if callable(getattr(controller, "set_viewport", None)):
+                    vp = controller.set_viewport(zoom=cur_z * factor)
+                    detail_label.SetLabel("Viewport zoom: %.2fx" % vp["zoom"])
+                canvas.Refresh()
+            return handler
+
+        def on_reset_view(event):
+            if callable(getattr(controller, "reset_viewport", None)):
+                controller.reset_viewport()
+            detail_label.SetLabel("Viewport reset to 1.00x")
+            canvas.Refresh()
+
+        def on_focus_kicad(event):
+            focused = False
+            if callable(getattr(controller, "focus_selected_in_kicad", None)):
+                focused = bool(controller.focus_selected_in_kicad())
+            detail_label.SetLabel(
+                "Focused active item in KiCad." if focused else "Select a pad group or DRC finding first to focus in KiCad."
+            )
+
+        if cand_choice is not None:
+            cand_choice.Bind(wx.EVT_CHOICE, lambda e: on_candidate_selected(cand_choice.GetSelection()))
+        if cand_list is not None:
+            cand_list.Bind(wx.EVT_LIST_ITEM_SELECTED, lambda e: on_candidate_selected(e.GetIndex()))
         net_choice.Bind(wx.EVT_CHOICE, on_net_choice)
         groups_list.Bind(wx.EVT_LIST_ITEM_SELECTED, on_group_select)
         nets_list.Bind(wx.EVT_LIST_ITEM_SELECTED, on_net_row_select)
         new_drc_list.Bind(wx.EVT_LIST_ITEM_SELECTED, on_drc_select("new"))
         existing_drc_list.Bind(wx.EVT_LIST_ITEM_SELECTED, on_drc_select("existing"))
+        zoom_in_btn.Bind(wx.EVT_BUTTON, on_zoom(1.25))
+        zoom_out_btn.Bind(wx.EVT_BUTTON, on_zoom(0.8))
+        reset_view_btn.Bind(wx.EVT_BUTTON, on_reset_view)
+        focus_btn.Bind(wx.EVT_BUTTON, on_focus_kicad)
 
         # Apply / Discard / Why is this open? buttons
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
@@ -447,51 +645,228 @@ class WxUi:
         dialog.Destroy()
         return finding.get("status")
 
+    @staticmethod
+    def _format_editor_value(kind, value):
+        if kind == "list":
+            return ", ".join(str(x) for x in (value or ()))
+        if kind == "map":
+            return ", ".join("%s=%s" % (k, value[k]) for k in sorted(value or {}))
+        return "" if value is None else str(value)
+
+    @staticmethod
+    def _parse_editor_value(field_spec, raw):
+        kind = field_spec.kind
+        if kind == "bool":
+            return bool(raw)
+        if kind == "choice":
+            return str(raw)
+        text = str(raw).strip()
+        if kind == "int":
+            return int(text)
+        if kind == "float":
+            return float(text)
+        if kind == "str":
+            return text
+        if kind == "list":
+            if not text:
+                return []
+            return [tok.strip() for tok in re.split(r"[\n,]+", text) if tok.strip()]
+        if kind == "map":
+            out = {}
+            if not text:
+                return out
+            for part in re.split(r"[\n,]+", text):
+                part = part.strip()
+                if not part:
+                    continue
+                if "=" not in part:
+                    raise ValueError("map entry %r must use key=value syntax" % (part,))
+                k, v = part.split("=", 1)
+                k = k.strip()
+                v_s = v.strip()
+                if v_s.lower() in ("true", "false"):
+                    out[k] = v_s.lower() == "true"
+                else:
+                    out[k] = float(v_s)
+            return out
+        return raw
+
     def settings_tabs(self, controller):
-        """Thin 8-tab wx.Notebook settings dialog driven by plugin_tabs.TAB_SPECIFICATIONS."""
+        """Interactive 8-tab wx.Notebook settings dialog driven by plugin_tabs.TAB_SPECIFICATIONS,
+        wired to Preview Route, --autoroute, and --plan actions."""
         import plugin_tabs as pt
         wx = self.wx
+        layout = compute_dialog_layout(_display_size(wx), _dpi_scale(wx), kind="settings")
         dialog = wx.Dialog(
             None,
             title="HyperRoute: Routing Settings",
-            size=(920, 640),
+            size=layout["dialog_size"],
             style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP,
         )
+        if callable(getattr(dialog, "SetMinSize", None)):
+            dialog.SetMinSize(layout["min_dialog_size"])
         root = wx.BoxSizer(wx.VERTICAL)
         notebook = wx.Notebook(dialog)
+        interactive = all(hasattr(wx, cls) for cls in ("CheckBox", "Choice", "TextCtrl"))
+        editors = []
+
         for spec in pt.TAB_SPECIFICATIONS:
             page = wx.Panel(notebook)
             sizer = wx.BoxSizer(wx.VERTICAL)
             sizer.Add(wx.StaticText(page, label=spec.description), 0, wx.EXPAND | wx.ALL, 6)
             tab_state = getattr(controller.settings, spec.key)
-            rows = [(fld.label, str(getattr(tab_state, fld.name))) for fld in spec.fields]
-            listing = wx.ListCtrl(page, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
-            _fill_list(wx, listing, ("Setting", "Value"), rows)
-            sizer.Add(listing, 1, wx.EXPAND | wx.ALL, 6)
+            if interactive:
+                for fld in spec.fields:
+                    cur_val = getattr(tab_state, fld.name)
+                    row = wx.BoxSizer(wx.HORIZONTAL)
+                    label_text = "%s (%s)" % (fld.label, fld.unit) if fld.unit else fld.label
+                    if fld.kind == "bool":
+                        cb = wx.CheckBox(page, label=label_text)
+                        cb.SetValue(bool(cur_val))
+                        row.Add(cb, 1, wx.EXPAND | wx.ALL, 2)
+                        editors.append((spec.key, fld, cb, "bool"))
+                    elif fld.kind == "choice":
+                        row.Add(wx.StaticText(page, label=label_text + ":"), 0, wx.ALL, 4)
+                        ch = wx.Choice(page, choices=list(fld.choices))
+                        idx = list(fld.choices).index(cur_val) if cur_val in fld.choices else 0
+                        ch.SetSelection(idx)
+                        row.Add(ch, 1, wx.EXPAND | wx.ALL, 2)
+                        editors.append((spec.key, fld, ch, "choice"))
+                    else:
+                        row.Add(wx.StaticText(page, label=label_text + ":"), 0, wx.ALL, 4)
+                        tc = wx.TextCtrl(page, value=self._format_editor_value(fld.kind, cur_val))
+                        row.Add(tc, 1, wx.EXPAND | wx.ALL, 2)
+                        editors.append((spec.key, fld, tc, "text"))
+                    sizer.Add(row, 0, wx.EXPAND | wx.ALL, 2)
+            else:
+                rows = [(fld.label, str(getattr(tab_state, fld.name))) for fld in spec.fields]
+                listing = wx.ListCtrl(page, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+                _fill_list(wx, listing, ("Setting", "Value"), rows)
+                sizer.Add(listing, 1, wx.EXPAND | wx.ALL, 6)
             page.SetSizer(sizer)
             notebook.AddPage(page, spec.title)
+
         root.Add(notebook, 1, wx.EXPAND | wx.ALL, 8)
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         result = {"action": "cancelled"}
+        any_id = getattr(wx, "ID_ANY", -1)
         preview_btn = wx.Button(dialog, wx.ID_OK, "Preview Route")
+        autoroute_btn = wx.Button(dialog, any_id, "Run Autoroute (--autoroute)")
+        plan_btn = wx.Button(dialog, any_id, "Run Plan (--plan)")
         close_btn = wx.Button(dialog, wx.ID_CANCEL, "Close")
 
-        def on_preview(event):
-            result["action"] = "preview"
-            dialog.EndModal(wx.ID_OK)
+        def commit_editors():
+            if not editors:
+                return True
+            candidate = pt.PluginTabSettings.from_dict(controller.settings.to_dict())
+            try:
+                for tab_key, fld, widget, wkind in editors:
+                    if wkind == "bool":
+                        raw = widget.GetValue()
+                    elif wkind == "choice":
+                        sel = widget.GetSelection()
+                        raw = fld.choices[sel] if 0 <= sel < len(fld.choices) else fld.choices[0]
+                    else:
+                        raw = widget.GetValue()
+                    parsed = self._parse_editor_value(fld, raw)
+                    setattr(getattr(candidate, tab_key), fld.name, parsed)
+                candidate.validate()
+            except Exception as e:
+                self.error("Invalid setting value: %s" % e)
+                return False
+            controller.settings = candidate
+            controller.log.resize(candidate.log_plan.max_log_lines)
+            return True
+
+        def make_action(act_name):
+            def handler(event):
+                if not commit_editors():
+                    return
+                result["action"] = act_name
+                dialog.EndModal(wx.ID_OK)
+            return handler
 
         def on_close(event):
             dialog.EndModal(wx.ID_CANCEL)
 
-        preview_btn.Bind(wx.EVT_BUTTON, on_preview)
+        preview_btn.Bind(wx.EVT_BUTTON, make_action("preview"))
+        autoroute_btn.Bind(wx.EVT_BUTTON, make_action("autoroute"))
+        plan_btn.Bind(wx.EVT_BUTTON, make_action("plan"))
         close_btn.Bind(wx.EVT_BUTTON, on_close)
         btn_row.Add(preview_btn, 0, wx.ALL, 6)
+        btn_row.Add(autoroute_btn, 0, wx.ALL, 6)
+        btn_row.Add(plan_btn, 0, wx.ALL, 6)
         btn_row.Add(close_btn, 0, wx.ALL, 6)
         root.Add(btn_row, 0, wx.ALL, 6)
         dialog.SetSizer(root)
         dialog.ShowModal()
         dialog.Destroy()
         return result["action"]
+
+    def pair_tuner_preview(self, controller):
+        """Interactive Item 58 differential-pair inspector + Item 60 skew tuner preview dialog
+        before Apply, Discard, and single-step Undo."""
+        import route_preview as rp
+        wx = self.wx
+        layout = compute_dialog_layout(_display_size(wx), _dpi_scale(wx), kind="pair_tuner")
+        dialog = wx.Dialog(
+            None,
+            title="HyperRoute: Differential Pair Inspector & Skew Tuner — %s" % controller.pair_name,
+            size=layout["dialog_size"],
+            style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP,
+        )
+        if callable(getattr(dialog, "SetMinSize", None)):
+            dialog.SetMinSize(layout["min_dialog_size"])
+        root = wx.BoxSizer(wx.VERTICAL)
+        summary_label = wx.StaticText(dialog, label=controller.format_summary())
+        root.Add(summary_label, 0, wx.EXPAND | wx.ALL, 8)
+        detail_label = wx.StaticText(dialog, label="Select an inspector finding to highlight its board coordinates.")
+        root.Add(detail_label, 0, wx.EXPAND | wx.ALL, 4)
+
+        notebook = wx.Notebook(dialog)
+        findings_list = wx.ListCtrl(notebook, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        _fill_list(wx, findings_list, rp.PAIR_FINDING_COLUMNS, controller.finding_rows())
+        notebook.AddPage(findings_list, "Pair Inspector Findings (%d)" % len(controller.finding_rows()))
+
+        cand_list = wx.ListCtrl(notebook, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        _fill_list(wx, cand_list, rp.TUNE_CANDIDATE_COLUMNS, controller.candidate_rows())
+        notebook.AddPage(cand_list, "Skew Tuner Candidates (%d)" % len(controller.candidate_rows()))
+        root.Add(notebook, 1, wx.EXPAND | wx.ALL, 8)
+
+        def on_finding_select(event):
+            idx = event.GetIndex()
+            if 0 <= idx < len(controller.finding_rows()):
+                f = controller.select_finding(idx)
+                detail_label.SetLabel("[%s] %s: %s" % (f["status"], f["check"], f["detail"]))
+
+        findings_list.Bind(wx.EVT_LIST_ITEM_SELECTED, on_finding_select)
+
+        btn_row = wx.BoxSizer(wx.HORIZONTAL)
+        apply_btn = wx.Button(dialog, wx.ID_OK, "Apply")
+        discard_btn = wx.Button(dialog, wx.ID_CANCEL, "Discard")
+
+        def on_apply(event):
+            res = controller.apply()
+            if res.get("applied"):
+                dialog.EndModal(wx.ID_OK)
+            else:
+                self.error(res.get("message", "Could not apply tuning."))
+
+        def on_discard(event):
+            controller.discard()
+            dialog.EndModal(wx.ID_CANCEL)
+
+        apply_btn.Bind(wx.EVT_BUTTON, on_apply)
+        discard_btn.Bind(wx.EVT_BUTTON, on_discard)
+        btn_row.Add(apply_btn, 0, wx.ALL, 6)
+        btn_row.Add(discard_btn, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.ALL, 6)
+        dialog.SetSizer(root)
+        dialog.ShowModal()
+        if controller.status == "open":
+            controller.discard()
+        dialog.Destroy()
+        return controller.status
 
 
 # Where a Linux distribution keeps the wxPython that KiCad itself depends on. The plugin's

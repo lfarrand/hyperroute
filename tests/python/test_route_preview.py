@@ -141,6 +141,19 @@ class StatefulMockLive:
         self.fail_plan = fail_plan
         self.fail_apply = fail_apply
         self._selection = ({"NET_CLOSE"}, {"R1"})
+        self.edit_generation = 0
+        self.zone_support = True
+
+    def supports_native_zone_commit(self):
+        return self.zone_support
+
+    def move(self, *, revert=False):
+        if revert:
+            self.unsaved_edits.pop()
+        else:
+            self.unsaved_edits.append("move")
+        if self.edit_generation is not None:
+            self.edit_generation += 1
 
     def path(self):
         return self.saved_path
@@ -188,12 +201,16 @@ class StatefulMockLive:
                     self.copper.pop(idx)
                     break
         self.copper.extend(copy.deepcopy(create))
+        if self.edit_generation is not None:
+            self.edit_generation += 1
         return len(create), len(remove)
 
     def undo(self):
         if not self.undo_stack:
             raise RuntimeError("undo stack is empty")
         self.copper = self.undo_stack.pop()
+        if self.edit_generation is not None:
+            self.edit_generation += 1
 
 
 # ---------------------------------------------------------------------------
@@ -339,10 +356,12 @@ class EqualTotalPadGroupSelectionTest(unittest.TestCase):
 class PreviewReplayTest(unittest.TestCase):
     """Compare every prefix with a model that uses no controller state or digests."""
 
-    def replay(self, actions, *, inspect=True):
+    def replay(self, actions, *, inspect=True, notifications=True):
         tracks = [make_track("NET_OPEN", "F.Cu", 10, 25, 25, 25),
                   make_track("NET_CLOSE", "F.Cu", 10, 10, 25, 10)]
         live = StatefulMockLive(copper=[copy.deepcopy(tracks[0])])
+        if not notifications:
+            live.edit_generation = None
         inputs = {"variant": "A", "loads": [1], "settings": {"threads": 1}}
         copper, edits, rules, commits = 0, 0, 1, 0
         history = []
@@ -389,13 +408,19 @@ class PreviewReplayTest(unittest.TestCase):
                 ctrl.discard()
                 approved = None
             elif action == "edit":
-                live.unsaved_edits.append("move")
+                live.move()
                 edits += 1
                 approved = None
             elif action == "revert" and edits:
-                live.unsaved_edits.pop()
+                live.move(revert=True)
                 edits -= 1
                 approved = None
+            elif action == "move-back":
+                # Both events occur between controller reads.
+                live.move()
+                live.move(revert=True)
+                if notifications:
+                    approved = None
             elif action == "rules":
                 rules += 1
                 live._rules_rev = "rules-v%d" % rules
@@ -421,6 +446,155 @@ class PreviewReplayTest(unittest.TestCase):
             self.assertEqual(live.unsaved_edits, ["unsaved_initial_track"] + ["move"] * edits, prefix)
             self.assertEqual(live.rules_fingerprint(), "rules-v%d" % rules, prefix)
             self.assertEqual(live.saved_disk_writes, 0, prefix)
+
+    def replay_zones(self, actions):
+        # The model stores complete board contents. The adapter receives only a delta.
+        live = StatefulMockLive()
+        track = make_track("GND", "F.Cu", 2, 2, 5, 2)
+        zone = {"kind": "zone", "net": "GND", "layers": ["F.Cu"],
+                "outline": [[1000000, 1000000], [8000000, 1000000], [8000000, 8000000]],
+                "priority": 0, "clearance": 300000, "min_thickness": 250000,
+                "pad_connection": "thermal", "name": ""}
+        board = "(kicad_pcb)"
+        plane = "(kicad_pcb " + _kicad_zone(1, "GND", [(1, 1), (8, 1), (8, 8)], "0001") + ")"
+        expected = []
+        history = []
+        commits = 0
+        approved = None
+        ctrl = None
+        for i, action in enumerate(actions):
+            prefix = " ".join(actions[:i + 1])
+            if action in ("zones", "unsupported"):
+                live.zone_support = action == "zones"
+                state = rp.begin_preview(live, inputs=lambda: rp.preview_inputs(settings={}))
+                before, after = (plane, board) if expected else (board, plane)
+                changes = hr_kicad.diff_native_zones(before, after)
+                changes["remove" if expected else "add"].insert(0, copy.deepcopy(track))
+                snap = {"pads": [], "copper_items": []}
+                preview = rp.build_route_preview(
+                    "zones", "route_unrouted", snap, snap, reviewed_changes=changes,
+                    before_drc={"violations": []}, after_drc={"violations": []},
+                    board_revision=state["board_revision"], zone_count_before=int(bool(expected)),
+                    zone_count_after=int(not expected))
+                ctrl = rp.RoutePreviewController(preview, live=live, action="route_unrouted",
+                                                 initial_state=state, reviewed_changes=changes)
+                self.assertIn("GND on F.Cu", ctrl.format_summary(), prefix)
+                approved = ([] if expected else [track, zone]) if action == "zones" else None
+            elif action == "move-back":
+                live.move()
+                live.move(revert=True)
+                approved = None
+            elif action == "tamper":
+                ctrl.reviewed_changes["add"][1]["priority"] += 1
+                approved = None
+            elif action == "cancel":
+                rp.cancel_preview(live, ctrl.initial_state)
+                approved = None
+            elif action == "apply":
+                result = ctrl.apply()
+                self.assertEqual(result["applied"], approved is not None, prefix)
+                if approved is not None:
+                    history.append(expected)
+                    expected = approved
+                    commits += 1
+                    approved = None
+            elif action == "undo" and history:
+                live.undo()
+                expected = history.pop()
+                approved = None
+            elif action in ("rollback", "partial"):
+                # Exercise the real IPC transaction after the zone removal succeeds.
+                host = mock.Mock()
+                original = copy.deepcopy(live.copper)
+
+                def remove_zone(items):
+                    live.copper.remove(items[1])
+                    raise RuntimeError("track removal failed")
+
+                host.remove_items.side_effect = remove_zone
+                if action == "partial":
+                    host.drop_commit.side_effect = RuntimeError("drop failed")
+                else:
+                    host.drop_commit.side_effect = lambda commit: setattr(live, "copper", original)
+                adapter = hr_kicad.LiveBoard(types.SimpleNamespace(get_board=lambda: host))
+                with mock.patch.object(live, "apply", side_effect=adapter.apply):
+                    result = ctrl.apply()
+                    self.assertFalse(result["applied"], prefix)
+                    if action == "partial":
+                        self.assertIn("drop failed", result["message"], prefix)
+                        self.assertFalse(ctrl.apply()["applied"], prefix)
+                        expected = [track]
+                        approved = None
+                    else:
+                        self.assertIsNone(result["rollback_error"], prefix)
+                    host.begin_commit.assert_called_once()
+                    host.drop_commit.assert_called_once()
+            self.assertEqual(live.copper, expected, prefix)
+            self.assertEqual(live.undo_stack, history, prefix)
+            self.assertEqual(len(live.commits), commits, prefix)
+            self.assertEqual(ctrl.check_apply_readiness()["can_apply"], approved is not None, prefix)
+
+    def test_seeded_zone_transactions(self):
+        for seed in range(16):
+            rng = random.Random(seed)
+            blocks = ["zones apply apply unsupported apply zones rollback apply undo undo", "unsupported apply",
+                      "zones cancel apply", "zones move-back apply", "zones tamper apply"]
+            rng.shuffle(blocks)
+            with self.subTest(seed=seed):
+                self.replay_zones((" ".join(blocks) + " zones apply zones partial apply").split())
+
+    def test_model_detects_unapproved_zone(self):
+        # Inject a different zone after approval. The write count still matches.
+        plan = StatefulMockLive.plan
+
+        def wrong_zone(live, changes):
+            create, remove, notes = plan(live, changes)
+            create[1]["priority"] += 1
+            return create, remove, notes
+
+        with mock.patch.object(StatefulMockLive, "plan", wrong_zone):
+            with self.assertRaisesRegex(AssertionError, "zones apply"):
+                self.replay_zones(["zones", "apply"])
+
+    def test_zone_support_lost_during_plan_blocks_the_first_write(self):
+        plan = StatefulMockLive.plan
+
+        def lose_support(live, changes):
+            live.zone_support = False
+            return plan(live, changes)
+
+        with mock.patch.object(StatefulMockLive, "plan", lose_support):
+            live = StatefulMockLive()
+            state = rp.capture_board_state(live)
+            changes = {"add": [{"kind": "zone", "net": "GND"}]}
+            snap = {"pads": [], "copper_items": []}
+            for refill in (False, True):
+                preview = rp.build_route_preview(
+                    "zones", "route_unrouted", snap, snap, reviewed_changes=changes,
+                    before_drc={"violations": []}, after_drc={"violations": []}, zones_refilled=refill)
+                ctrl = rp.RoutePreviewController(preview, live=live, action="route_unrouted",
+                                                 initial_state=state, reviewed_changes=changes)
+                result = ctrl.apply()
+                self.assertFalse(result["applied"])
+                self.assertIn("one undo step" if refill else "zone refill", result["message"])
+                self.assertEqual((live.copper, live.undo_stack), ([], []))
+
+    def test_edit_notifications_and_digest_only_host(self):
+        for notifications in (True, False):
+            with self.subTest(notifications=notifications):
+                self.replay("preview move-back apply".split(), notifications=notifications)
+                self.replay("preview edit revert apply".split(), notifications=notifications)
+        live = StatefulMockLive()
+        live.edit_generation = None
+        live.board = types.SimpleNamespace(edit_generation=lambda: 0)
+        state = rp.capture_board_state(live)
+        live.board.edit_generation = 2
+        self.assertFalse(rp.compare_board_states(state, rp.capture_board_state(live))[0])
+        with self.assertRaisesRegex(ValueError, "during the read"):
+            rp.capture_board_state(live, initial_generation=0)
+        live.board.edit_generation = -1
+        with self.assertRaisesRegex(ValueError, "Invalid board edit counter"):
+            rp.capture_board_state(live)
 
     def test_changed_or_unreadable_inputs_retire_approval(self):
         with tempfile.TemporaryDirectory() as work:
@@ -1901,6 +2075,27 @@ class LiveKiCadRoutePreviewTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.d = self.tmp.name
 
+    def test_native_zone_and_track_on_comparison_copy(self):
+        old = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001")
+        new = _kicad_zone(1, "GND", [(2, 2), (8, 2), (8, 8)], "0002")
+        src = os.path.join(self.d, "zones.kicad_pcb")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write(_kicad_board_shell(["", "GND"], old))
+        changes = hr_kicad.diff_native_zones("(kicad_pcb " + old + ")", "(kicad_pcb " + new + ")")
+        changes["add"].append(make_track("GND", "F.Cu", 3, 2, 7, 2))
+        art = rp.prepare_kicad_preview_artifacts(src, self.d, changes=changes, kicad_cli=KICAD_CLI)
+        self.assertEqual(art["verification_errors"], [])
+        self.assertEqual((art["zone_count_before"], art["zone_count_after"]), (1, 1))
+        with open(art["after_board_path"], encoding="utf-8") as f:
+            self.assertEqual(hr_kicad.extract_native_zones(f.read()), changes["add"][:1])
+        self.assertEqual(len(art["after_snapshot"]["copper_items"]), 1)
+        board = pcbnew.LoadBoard(src)
+        bad = dict(changes["add"][0], layers=["In9.Cu"])
+        added, removed, errors = rp.apply_changes_to_pcbnew_board(
+            pcbnew, board, {"add": [bad], "remove": changes["add"][:1]})
+        self.assertEqual((added, removed, len(errors)), (0, 0, 2))
+        self.assertEqual(len(board.Zones()), 1)
+
     def test_live_equal_total_one_closes_one_opens_selects_exact_pads(self):
         body = "\n".join([
             _kicad_pad_fp("R1", 10, 10, 1, "NET_CLOSE", "001"),
@@ -2356,6 +2551,28 @@ class LiveKiCadRoutePreviewTest(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_KIPY or REQUIRE_LIVE, "kicad-python is not installed")
 class LiveKipyAdapterPreviewTest(unittest.TestCase):
+    def test_native_zone_plan_uses_kicad_10_net_name_and_pad_style(self):
+        from kipy.board_types import Net, ZoneConnectionStyle
+
+        board = mock.Mock()
+        board.get_nets.return_value = [Net()]
+        board.get_nets.return_value[0].name = "GND"
+        live = hr_kicad.LiveBoard(types.SimpleNamespace(get_board=lambda: board))
+        zone = _kicad_zone(1, "GND", [(1, 1), (8, 1), (8, 8)], "0001")
+        zone = zone.replace('(net 1) (net_name "GND")', '(net "GND")').replace("connect_pads ", "connect_pads yes ")
+        changes = hr_kicad.diff_native_zones("(kicad_pcb)", "(kicad_pcb " + zone + ")")
+        with mock.patch.object(live, "layers_by_name", return_value={"F.Cu": 3}):
+            create, remove, notes = live.plan(changes)
+            self.assertEqual((remove, notes), ([], []))
+            self.assertEqual(create[0].net.name, "GND")
+            self.assertEqual(create[0].connection.zone_connection, ZoneConnectionStyle.ZCS_FULL)
+            self.assertEqual(live._existing_zone_points(create[0]), [(1000000, 1000000),
+                                                                    (8000000, 1000000),
+                                                                    (8000000, 8000000)])
+            board.supports_zone_commit = False
+            with self.assertRaises(NotImplementedError):
+                live.plan({"remove": changes["add"]})
+
     def test_kipy_live_board_single_commit_and_stale_detection(self):
         from google.protobuf.any_pb2 import Any
         from kipy.board_types import Net

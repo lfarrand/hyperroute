@@ -2866,3 +2866,136 @@ TEST_CASE("Via reduction and native output reject incompatible requests before r
     CHECK_FALSE(has_error_at(with_pass.validation_errors, "stages[1].params.via_reduce"));
     CHECK(with_pass.stages_executed == 0);
 }
+
+TEST_CASE("Item 92 lockstep route params round-trip in pipeline and plugin plans", "[routing_plan]") {
+    RoutingPlan plan = make_default_autoroute_plan();
+    auto& route = std::get<RouteStageParams>(plan.stages[0].params);
+    route.bus_corridors = true;
+    route.guide_layers = {"User.Drawings", "User.1"};
+    route.guide_mode = "hard";
+    route.place_mode = "missing";
+    route.place_rounds = 6;
+    route.floorplan = "floorplan.json";
+
+    const std::string pipe_json = serialize_routing_plan_json(plan);
+    CHECK_THAT(pipe_json, ContainsSubstring("\"bus_corridors\": true"));
+    CHECK_THAT(pipe_json, ContainsSubstring("\"guide_layers\": [\"User.Drawings\", \"User.1\"]"));
+    CHECK_THAT(pipe_json, ContainsSubstring("\"guide_mode\": \"hard\""));
+    CHECK_THAT(pipe_json, ContainsSubstring("\"place_mode\": \"missing\""));
+    CHECK_THAT(pipe_json, ContainsSubstring("\"place_rounds\": 6"));
+    CHECK_THAT(pipe_json, ContainsSubstring("\"floorplan\": \"floorplan.json\""));
+
+    const PlanParseResult pipe_parsed = parse_routing_plan_json(pipe_json);
+    REQUIRE(pipe_parsed.ok);
+    CHECK(pipe_parsed.plan == plan);
+    CHECK(serialize_routing_plan_json(pipe_parsed.plan) == pipe_json);
+
+    const std::string plugin_json = serialize_plugin_routing_plan_json(plan);
+    CHECK_THAT(plugin_json, ContainsSubstring("\"bus_corridors\": true"));
+    CHECK_THAT(plugin_json, ContainsSubstring("\"guide_layers\": [\"User.Drawings\", \"User.1\"]"));
+    CHECK_THAT(plugin_json, ContainsSubstring("\"guide_mode\": \"hard\""));
+    CHECK_THAT(plugin_json, ContainsSubstring("\"place_mode\": \"missing\""));
+    CHECK_THAT(plugin_json, ContainsSubstring("\"place_rounds\": 6"));
+    CHECK_THAT(plugin_json, ContainsSubstring("\"floorplan\": \"floorplan.json\""));
+
+    const PlanParseResult plugin_parsed = parse_routing_plan_json(plugin_json);
+    REQUIRE(plugin_parsed.ok);
+    bool found_route = false;
+    for (const PlanStage& st : plugin_parsed.plan.stages) {
+        if (st.kind != PlanStageKind::Route) continue;
+        found_route = true;
+        const auto& rp = std::get<RouteStageParams>(st.params);
+        CHECK(rp.bus_corridors);
+        CHECK(rp.guide_layers == std::vector<std::string>{"User.Drawings", "User.1"});
+        CHECK(rp.guide_mode == "hard");
+        CHECK(rp.place_mode == "missing");
+        CHECK(rp.place_rounds == 6);
+        CHECK(rp.floorplan == "floorplan.json");
+    }
+    CHECK(found_route);
+
+    // Backward compatibility: schema_version=1 plugin plans omitting the new route options still parse cleanly.
+    const char* legacy_plugin_json = R"({
+      "schema_version": 1,
+      "kind": "hyperroute_routing_plan",
+      "preset": "standard",
+      "gates": {
+        "single_verdict": true,
+        "improvement_gate": false,
+        "rollback_on_regression": false,
+        "zero_new_drc": true
+      },
+      "stages": [
+        {
+          "id": "route",
+          "enabled": true,
+          "options": {
+            "wide_batch": false,
+            "parallel_astar": false,
+            "global_route": false,
+            "portfolio": 1,
+            "threads": 0,
+            "max_iterations": 40,
+            "incremental": true
+          }
+        }
+      ]
+    })";
+    const PlanParseResult legacy_res = parse_routing_plan_json(legacy_plugin_json);
+    REQUIRE(legacy_res.ok);
+    const auto& lrp = std::get<RouteStageParams>(legacy_res.plan.stages[0].params);
+    CHECK_FALSE(lrp.bus_corridors);
+    CHECK(lrp.guide_layers.empty());
+    CHECK(lrp.guide_mode == "soft");
+    CHECK(lrp.place_mode == "off");
+    CHECK(lrp.place_rounds == 4);
+    CHECK(lrp.floorplan.empty());
+}
+
+TEST_CASE("Item 92 route param validation rejects invalid guide and placement fields", "[routing_plan]") {
+    RoutingPlan bad = make_default_autoroute_plan();
+    auto& route = std::get<RouteStageParams>(bad.stages[0].params);
+    route.guide_layers = {"F.Cu"};
+    route.guide_mode = "invalid";
+    route.place_mode = "off";
+    route.place_rounds = 25;
+    route.floorplan = "fp.json";
+
+    const auto errs = validate_routing_plan(bad);
+    CHECK(has_error_at(errs, "stages[0].params.guide_layers[0]", "User.*"));
+    CHECK(has_error_at(errs, "stages[0].params.guide_mode", "soft"));
+    CHECK(has_error_at(errs, "stages[0].params.place_rounds", "[1, 20]"));
+    CHECK(has_error_at(errs, "stages[0].params.floorplan", "place_mode='off'"));
+
+    route.place_mode = "bogus";
+    route.floorplan.clear();
+    const auto errs2 = validate_routing_plan(bad);
+    CHECK(has_error_at(errs2, "stages[0].params.place_mode", "off"));
+}
+
+TEST_CASE("Item 92 RoutingPlanRunner forwards bus_corridors and User.* guide polylines", "[routing_plan]") {
+    const std::string pcb_with_guide =
+        "(kicad_pcb (version 20240108) (generator pcbnew)\n"
+        "  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (40 \"Dwgs.User\" user \"User.Drawings\"))\n"
+        "  (net 0 \"\") (net 1 \"CLK\") (net 2 \"DATA\")\n"
+        "  (gr_line (start 1 2) (end 11 2) (layer \"User.Drawings\") (stroke (width 0.2) (type solid)))\n"
+        ")\n";
+    const auto pcb = read_kicad_pcb(pcb_with_guide);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    RoutingPlanRunner runner(options);
+
+    RoutingPlan plan;
+    RouteStageParams rp;
+    rp.bus_corridors = true;
+    rp.guide_layers = {"User.Drawings"};
+    rp.guide_mode = "hard";
+    plan.stages = {
+        {"route", PlanStageKind::Route, true, false, false, rp},
+    };
+    const PlanExecutionReport rep = runner.run(bare_plan_board(), plan);
+    REQUIRE(rep.validation_errors.empty());
+    REQUIRE(rep.stages.size() == 1);
+    CHECK(rep.stages[0].executed);
+}

@@ -26,6 +26,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))  # realpath: works when the folder is a symlink
 for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
@@ -37,9 +39,13 @@ import kicad_roundtrip as rt  # noqa: E402
 import session_copper  # noqa: E402
 
 import hr_bridge  # noqa: E402
+import hr_kicad  # noqa: E402
 import hr_ui  # noqa: E402
 import pad_explain  # noqa: E402
+import plugin_tabs  # noqa: E402
 import route_preview  # noqa: E402
+
+_ORIG_RUN_HIDDEN = rt.run_hidden
 
 ACTIONS = {
     "route_unrouted": "Route unrouted",
@@ -94,19 +100,73 @@ def python_candidates(env, kicad_cli=None, platform=None, executable=None, base_
     return out
 
 
-def export_dsn(board_copy, dsn, candidates, runner=None, bridge=None):
+def _run_cancellable_export(cmd, cancel_event, active_proc, timeout=600, popen=None):
+    """Run one hr_bridge.py export subprocess with immediate cancellation support."""
+    popen_fn = subprocess.Popen if popen is None else popen
+    kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
+    if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    proc = popen_fn(cmd, **kwargs)
+    active_proc[0] = proc
+    deadline = time.monotonic() + float(timeout)
+    try:
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                try:
+                    proc.terminate()
+                except OSError:
+                    pass
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
+                raise Problem("Cancelled while exporting the board: nothing was changed.")
+            rc = proc.poll()
+            if rc is not None:
+                out, err = proc.communicate()
+                return subprocess.CompletedProcess(cmd, rc, out, err)
+            if time.monotonic() >= deadline:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            time.sleep(0.02)
+    finally:
+        active_proc[0] = None
+
+
+def export_dsn(board_copy, dsn, candidates, runner=None, bridge=None, cancel_event=None, popen=None, active_proc=None):
     """Export the DSN with the first interpreter that has pcbnew. Returns (pour nets, the
     interpreter used). Raises Problem naming every interpreter tried when none has it, or
     with the exporter's own message when the export fails."""
+    use_cancellable_popen = (
+        runner is None
+        and (popen is not None or (cancel_event is not None and rt.run_hidden is _ORIG_RUN_HIDDEN))
+    )
     runner = rt.run_hidden if runner is None else runner
     bridge = os.path.join(HERE, "hr_bridge.py") if bridge is None else bridge
+    proc_slot = [None] if active_proc is None else active_proc
     tried = []
     for python in candidates:
+        if cancel_event is not None and cancel_event.is_set():
+            raise Problem("Cancelled while exporting the board: nothing was changed.")
+        cmd = [python, bridge, "export", board_copy, dsn]
         try:
-            done = runner([python, bridge, "export", board_copy, dsn], capture_output=True, text=True, timeout=600)
+            if use_cancellable_popen:
+                done = _run_cancellable_export(cmd, cancel_event, proc_slot, timeout=600, popen=popen)
+            else:
+                done = runner(cmd, capture_output=True, text=True, timeout=600)
+        except Problem:
+            raise
         except (OSError, subprocess.SubprocessError) as e:
             tried.append("%s: %s" % (python, e))
             continue
+        if cancel_event is not None and cancel_event.is_set():
+            raise Problem("Cancelled while exporting the board: nothing was changed.")
         if done.returncode == 0:
             try:
                 return json.loads(done.stdout.strip().splitlines()[-1])["pour_nets"], python
@@ -120,9 +180,56 @@ def export_dsn(board_copy, dsn, candidates, runner=None, bridge=None):
                   "Python. Tried:\n  " + "\n  ".join(tried or ["nothing"]))
 
 
+def export_dsn_async(board_copy, dsn, candidates, progress, *, runner=None, bridge=None, poll_s=0.05, popen=None):
+    """Run DSN export on a background worker thread while pumping the progress dialog on the
+    main (wx) thread so repaints and Cancel stay responsive on large boards."""
+    cancel_event = threading.Event()
+    done_event = threading.Event()
+    active_proc = [None]
+    outcome = {"result": None, "error": None}
+
+    def _worker():
+        try:
+            outcome["result"] = export_dsn(
+                board_copy,
+                dsn,
+                candidates,
+                runner=runner,
+                bridge=bridge,
+                cancel_event=cancel_event,
+                popen=popen,
+                active_proc=active_proc,
+            )
+        except BaseException as exc:
+            outcome["error"] = exc
+        finally:
+            done_event.set()
+
+    worker = threading.Thread(target=_worker, name="hyperroute-dsn-export", daemon=True)
+    worker.start()
+    wait_s = max(0.005, float(poll_s)) if poll_s and poll_s > 0 else 0.005
+    while not done_event.wait(timeout=wait_s):
+        if not progress.pump():
+            cancel_event.set()
+            proc = active_proc[0]
+            if proc is not None:
+                try:
+                    proc.terminate()
+                except OSError:
+                    pass
+            worker.join(timeout=0.5)
+            raise Problem("Cancelled while exporting the board: nothing was changed.")
+    worker.join(timeout=1.0)
+    if cancel_event.is_set():
+        raise Problem("Cancelled while exporting the board: nothing was changed.")
+    if outcome["error"] is not None:
+        raise outcome["error"]
+    return outcome["result"]
+
+
 # --- pure helpers ------------------------------------------------------------------------
 
-def router_args(action, nets, refs, workdir, extra):
+def router_args(action, nets, refs, workdir, extra, *, autoroute=False, plan_path=None, plan_report=None):
     """The router options of an action. Net and part names go through @files, one name per
     line, so a name with a comma in it stays one name."""
     args = []
@@ -132,6 +239,12 @@ def router_args(action, nets, refs, workdir, extra):
         args += ["--only-parts", "@" + _write_list(os.path.join(workdir, "parts.txt"), refs), "--drop-dangling"]
     elif action == "explain_unrouted":
         args += ["--explain-unrouted"]
+    if plan_path:
+        args += ["--plan", plan_path]
+    elif autoroute:
+        args.append("--autoroute")
+    if plan_report and (plan_path or autoroute):
+        args += ["--plan-report", plan_report]
     if "--time-limit-s" not in extra:
         args += ["--time-limit-s", DEFAULT_TIME_LIMIT_S]
     return args + list(extra)
@@ -200,7 +313,40 @@ def should_preview(ui, env):
 
 # --- the flow ----------------------------------------------------------------------------
 
-def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder=None):
+def _merge_native_zone_changes(before_pcb_path, after_pcb_path, changes):
+    """Append native copper zone additions/removals from `--pcb-out` into `changes`."""
+    if not after_pcb_path:
+        return changes
+    if not os.path.isfile(after_pcb_path):
+        raise Problem("The router did not write the native board. The board is unchanged.")
+    with open(before_pcb_path, encoding="utf-8") as f:
+        before_text = f.read()
+    with open(after_pcb_path, encoding="utf-8") as f:
+        after_text = f.read()
+    zdiff = hr_kicad.diff_native_zones(before_text, after_text)
+    if zdiff["add"] or zdiff["remove"]:
+        merged = dict(changes)
+        merged["add"] = list(changes.get("add") or ()) + list(zdiff["add"])
+        merged["remove"] = list(changes.get("remove") or ()) + list(zdiff["remove"])
+        return merged
+    return changes
+
+
+def run(
+    action,
+    live,
+    ui,
+    env,
+    workdir,
+    runner=None,
+    poll_s=0.1,
+    preview_builder=None,
+    *,
+    settings=None,
+    autoroute=False,
+    plan_path=None,
+    popen=None,
+):
     """One action on the open board. Returns the router's exit code (0 or 2). Raises Problem
     for anything the user has to be told; the board is then unchanged."""
     router = rt.find_router(HERE, env)
@@ -230,6 +376,10 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             if os.path.exists(stale):
                 os.remove(stale)
 
+    eff_autoroute = bool(autoroute or (env.get("HYPERROUTE_AUTOROUTE") or "").strip().lower() in ("1", "true", "yes"))
+    eff_plan_path = plan_path or (env.get("HYPERROUTE_PLAN") or "").strip() or None
+    pcb_out = None
+
     progress = ui.progress("HyperRoute: " + ACTIONS[action])
 
     def step(text):
@@ -238,6 +388,7 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
 
     try:
         step("Saving a copy of the board")
+        generation = route_preview.edit_generation(live) if use_preview else None
         before = live.fingerprint()
         if use_preview:
             # Give each preview request its own directory so separate plugin processes sharing
@@ -248,12 +399,22 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             dsn, ses, report_path = (os.path.join(run_dir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
             cancel_file = os.path.join(run_dir, "cancel")
         live.save_copy(copy)
+
+        def inputs():
+            args = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
+            plan = plan_path or (env.get("HYPERROUTE_PLAN") or "").strip()
+            if settings is not None:
+                plan = settings.log_plan.plan_path or plan
+            if plan:
+                args += ["--plan", plan]
+            return route_preview.routing_inputs(
+                args, [action, sorted(nets), sorted(refs), settings.to_dict() if settings else None],
+            )
+
         initial_state = (
             route_preview.begin_preview(
                 live, original_path=original, copy_path=copy, board_fingerprint=before,
-                inputs=lambda: route_preview.routing_inputs(
-                    rt.split_command(env.get("HYPERROUTE_ARGS", "")), [action, sorted(nets), sorted(refs)],
-                ),
+                inputs=inputs, initial_generation=generation,
             )
             if use_preview else None
         )
@@ -261,12 +422,77 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
         step("Exporting the board")
         kicad_cli = live.kicad_binary("kicad-cli")
         candidates = python_candidates(env, kicad_cli)
-        pour_nets, kicad_python = export_dsn(copy, dsn, candidates, runner)
+        pour_nets, kicad_python = export_dsn_async(
+            copy, dsn, candidates, progress, runner=runner, poll_s=poll_s, popen=popen
+        )
         rule_notes = []
         rules = rt.project_rules(copy, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
         extra = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
-        _, cmd = rt.router_command(router, dsn, ses, report_path, rules,
-                                   router_args(action, nets, refs, run_dir, extra) + ["--progress"])
+        if settings is not None:
+            eff_settings = plugin_tabs.PluginTabSettings.from_dict(settings.to_dict())
+            if eff_plan_path and not eff_settings.log_plan.plan_path:
+                eff_settings.log_plan.plan_path = eff_plan_path
+            if eff_autoroute and not eff_settings.log_plan.plan_path:
+                eff_settings.auto.single_verdict = True
+            needs_native_out = bool(
+                (plugin_tabs.effective_stage_enabled(eff_settings, "planes")
+                 and (eff_settings.planes.auto_planes or eff_settings.planes.planes))
+                or (plugin_tabs.effective_stage_enabled(eff_settings, "matching_audit")
+                    and eff_settings.matching_audit.add_teardrops)
+            )
+            needs_native_in = bool(
+                needs_native_out
+                or eff_settings.route.guide_layers
+                or (plugin_tabs.effective_stage_enabled(eff_settings, "matching_audit")
+                    and (eff_settings.matching_audit.impedance_audit
+                         or eff_settings.matching_audit.si_audit
+                         or eff_settings.matching_audit.hygiene_audit
+                         or eff_settings.matching_audit.html_audit_report))
+            )
+            pcb_out = os.path.join(run_dir, name + ".routed.kicad_pcb") if needs_native_out else None
+            plan_report = (
+                os.path.join(run_dir, name + ".plan.report.json")
+                if (eff_autoroute or eff_settings.log_plan.plan_path or eff_settings.auto.single_verdict
+                    or eff_settings.auto.improvement_gate or eff_settings.auto.rollback_on_regression)
+                else None
+            )
+            tab_cli = plugin_tabs.build_cli_args(
+                eff_settings,
+                dsn,
+                ses,
+                pcb_in=copy if needs_native_in else None,
+                pcb_out=pcb_out,
+                selector_dir=run_dir,
+                plan_report=plan_report,
+            )
+            # Strip --input/--output pairs because rt.router_command supplies them.
+            filtered = []
+            idx = 0
+            while idx < len(tab_cli):
+                if tab_cli[idx] in ("--input", "--output") and idx + 1 < len(tab_cli):
+                    idx += 2
+                    continue
+                filtered.append(tab_cli[idx])
+                idx += 1
+            extra = filtered + extra
+            act_args = router_args(action, nets, refs, run_dir, extra)
+        else:
+            plan_report = (
+                os.path.join(run_dir, name + ".plan.report.json")
+                if (eff_autoroute or eff_plan_path)
+                else None
+            )
+            act_args = router_args(
+                action,
+                nets,
+                refs,
+                run_dir,
+                extra,
+                autoroute=eff_autoroute,
+                plan_path=eff_plan_path,
+                plan_report=plan_report,
+            )
+        _, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
         cmd += ["--cancel-file", cancel_file]
 
         def cancel_unless(keep_going):
@@ -296,6 +522,7 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
         with open(ses, encoding="utf-8") as f:
             ses_text = f.read()
         changes = session_copper.changes(dsn_text, ses_text)
+        changes = _merge_native_zone_changes(copy, pcb_out, changes)
         if use_preview:
             # A router stop keeps its partial session for review. A new Cancel
             # during preview preparation must not open a late result.
@@ -380,6 +607,255 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
     finally:
         if progress is not None:
             progress.close()
+
+
+def run_with_settings_tabs(live, ui, env, workdir, *, settings=None, runner=None, poll_s=0.1, preview_builder=None):
+    """Open the interactive 8-tab settings dialog and invoke --autoroute, --plan, or preview."""
+    original = live.path()
+    init_settings = settings
+    if init_settings is None:
+        init_settings = plugin_tabs.load_project_settings(original) if original else plugin_tabs.PluginTabSettings()
+    ctrl = plugin_tabs.PluginTabsController(init_settings, board_path=original)
+    choice = ui.settings_tabs(ctrl)
+    if choice == "cancelled":
+        return 2
+    scope_to_action = {
+        "all": "route_unrouted",
+        "unrouted_only": "route_unrouted",
+        "selected_nets": "route_selected_nets",
+        "selected_parts": "reroute_selected_parts",
+    }
+    action = scope_to_action.get(ctrl.settings.route.incremental_scope, "route_unrouted")
+    plan_file = None
+    autoroute = False
+    if choice == "autoroute":
+        autoroute = True
+    elif choice == "plan":
+        plan_file = ctrl.settings.log_plan.plan_path or os.path.join(workdir, "active.plan.json")
+        if not os.path.isfile(plan_file):
+            ctrl.save_routing_plan(plan_file)
+    return run(
+        action,
+        live,
+        ui,
+        env,
+        workdir,
+        runner=runner,
+        poll_s=poll_s,
+        preview_builder=preview_builder,
+        settings=ctrl.settings,
+        autoroute=autoroute,
+        plan_path=plan_file,
+    )
+
+
+def run_multi_candidate_preview(
+    action,
+    live,
+    ui,
+    env,
+    workdir,
+    candidate_specs,
+    *,
+    runner=None,
+    poll_s=0.1,
+    preview_builder=None,
+    popen=None,
+):
+    """Route multiple named candidate configurations on one board copy and compare them side by
+    side in a single preview session before applying at most one candidate in one undo step."""
+    if not candidate_specs:
+        raise Problem("At least one routing candidate is required for comparison.")
+    router = rt.find_router(HERE, env)
+    if not router:
+        raise Problem("hyperroute was not found.")
+    original = live.path()
+    name = os.path.splitext(os.path.basename(original))[0] if original else "board"
+    os.makedirs(workdir, exist_ok=True)
+    copy_path = os.path.join(workdir, name + ".kicad_pcb")
+    dsn = os.path.join(workdir, name + ".dsn")
+    progress = ui.progress("HyperRoute: Multi-Candidate Preview")
+    try:
+        if not progress.update("Saving a copy of the board"):
+            raise Problem("Cancelled before routing started: nothing was changed.")
+        before = live.fingerprint()
+        live.save_copy(copy_path)
+        initial_state = route_preview.capture_board_state(
+            live, original_path=original, copy_path=copy_path, board_fingerprint=before
+        )
+        bring_rules(original, copy_path)
+        if not progress.update("Exporting the board"):
+            raise Problem("Cancelled before routing started: nothing was changed.")
+        kicad_cli = live.kicad_binary("kicad-cli")
+        pour_nets, kicad_python = export_dsn_async(
+            copy_path, dsn, python_candidates(env, kicad_cli), progress, runner=runner, poll_s=poll_s, popen=popen
+        )
+        with open(dsn, encoding="utf-8") as f:
+            dsn_text = f.read()
+        rule_notes = []
+        rules = rt.project_rules(copy_path, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
+        built = []
+        for idx, spec in enumerate(candidate_specs):
+            label = str(spec.get("label") or ("Candidate %d" % (idx + 1)))
+            cdir = os.path.join(workdir, "cand_%d" % idx)
+            os.makedirs(cdir, exist_ok=True)
+            ses = os.path.join(cdir, name + ".ses")
+            report_path = os.path.join(cdir, name + ".route.json")
+            extra = list(spec.get("extra_args") or ())
+            act_args = router_args(
+                action,
+                set(),
+                set(),
+                cdir,
+                extra,
+                autoroute=bool(spec.get("autoroute", False)),
+                plan_path=spec.get("plan_path"),
+            )
+            _, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
+            if not progress.update("Routing candidate %d/%d: %s" % (idx + 1, len(candidate_specs), label)):
+                raise Problem("Cancelled during candidate routing: nothing was changed.")
+            code, err = rt.run_router(cmd, lambda p: progress.update(progress_text(p)), tick=progress.pump, poll_s=poll_s)
+            if code not in (0, 2) or not os.path.exists(ses):
+                raise Problem("Candidate %s failed with code %d.\n\n%s" % (label, code, err[-1000:]))
+            with open(report_path, encoding="utf-8") as f:
+                report = json.load(f)
+            with open(ses, encoding="utf-8") as f:
+                ses_text = f.read()
+            changes = session_copper.changes(dsn_text, ses_text)
+            pdir = os.path.join(cdir, "preview")
+            if preview_builder is not None:
+                artifacts = preview_builder(copy_path, changes, pdir, kicad_python, kicad_cli)
+            else:
+                artifacts = route_preview.prepare_preview_via_bridge(
+                    copy_path, changes, pdir, kicad_python, kicad_cli=kicad_cli, runner=runner
+                )
+            prev = route_preview.build_route_preview(
+                name,
+                action,
+                artifacts["before_snapshot"],
+                artifacts["after_snapshot"],
+                before_drc=artifacts.get("before_drc"),
+                after_drc=artifacts.get("after_drc"),
+                reviewed_changes=changes,
+                board_revision=initial_state["board_revision"],
+                route_report=report,
+                dsn_text=dsn_text,
+                ses_text=ses_text,
+                verification_errors=artifacts.get("verification_errors") or (),
+                zones_refilled=artifacts.get("zones_refilled", True),
+                zone_count_before=artifacts.get("zone_count_before", 0),
+                zone_count_after=artifacts.get("zone_count_after", 0),
+                pour_count=artifacts.get("pour_count", 0),
+                before_board_path=artifacts.get("before_board_path"),
+                after_board_path=artifacts.get("after_board_path"),
+            )
+            ctrl = route_preview.RoutePreviewController(
+                prev,
+                live=live,
+                action=action,
+                action_label=ACTIONS[action],
+                initial_state=initial_state,
+                reviewed_changes=changes,
+                original_path=original,
+                workdir=cdir,
+                report=report,
+            )
+            built.append({"label": label, "controller": ctrl, "report": report})
+        multi = route_preview.MultiCandidatePreviewController(
+            [{"label": b["label"], "controller": b["controller"]} for b in built]
+        )
+        progress.close()
+        progress = None
+        ui.preview(multi)
+        if multi.status == "applied" and multi.apply_result:
+            res = multi.apply_result
+            active_report = built[multi.active_index]["report"]
+            ui.info(result_text(active_report, res["created"], res["removed"], res["notes"], live.has_pours()))
+            return 0
+        multi.discard()
+        return 2
+    finally:
+        if progress is not None:
+            progress.close()
+
+
+def inspect_and_tune_selected_pair(live, ui, env, workdir, *, pair_name=None, runner=None):
+    """Run Item 58 differential-pair inspection and Item 60 skew tuning on a board copy,
+    preview before Apply, and support Discard and single-step Undo."""
+    router = rt.find_router(HERE, env)
+    if not router:
+        raise Problem("hyperroute was not found.")
+    chosen_pair = pair_name
+    if not chosen_pair:
+        sel_nets, _ = live.selection()
+        chosen_pair = route_preview.infer_pair_name_from_nets(sel_nets)
+    if not chosen_pair:
+        raise Problem("Select tracks or pads of a differential pair first (or specify pair_name).")
+    original = live.path()
+    name = os.path.splitext(os.path.basename(original))[0] if original else "board"
+    os.makedirs(workdir, exist_ok=True)
+    copy_path = os.path.join(workdir, name + ".kicad_pcb")
+    before = live.fingerprint()
+    live.save_copy(copy_path)
+    bring_rules(original, copy_path)
+    initial_state = route_preview.capture_board_state(
+        live, original_path=original, copy_path=copy_path, board_fingerprint=before
+    )
+
+    run_fn = rt.run_hidden if runner is None else runner
+    inspect_json = os.path.join(workdir, "pair_inspect.json")
+    tune_json = os.path.join(workdir, "pair_tune.json")
+    tuned_pcb = os.path.join(workdir, name + ".tuned.kicad_pcb")
+
+    insp_done = run_fn(
+        [router, "--input", copy_path, "--inspect-diff-pair", chosen_pair, "--report", inspect_json],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if insp_done.returncode != 0 or not os.path.isfile(inspect_json):
+        raise Problem("Differential pair inspection failed for %s (exit %d):\n%s"
+                      % (chosen_pair, insp_done.returncode, (insp_done.stderr or insp_done.stdout or "")[-1000:]))
+    with open(inspect_json, encoding="utf-8") as f:
+        inspect_report = json.load(f)
+
+    tune_done = run_fn(
+        [router, "--input", copy_path, "--tune-diff-pair", chosen_pair, "--output", tuned_pcb, "--report", tune_json],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if tune_done.returncode not in (0, 2) or not os.path.isfile(tune_json):
+        raise Problem("Differential pair tuning failed for %s (exit %d):\n%s"
+                      % (chosen_pair, tune_done.returncode, (tune_done.stderr or tune_done.stdout or "")[-1000:]))
+    with open(tune_json, encoding="utf-8") as f:
+        tune_report = json.load(f)
+
+    with open(copy_path, encoding="utf-8") as f:
+        before_text = f.read()
+    if os.path.isfile(tuned_pcb):
+        with open(tuned_pcb, encoding="utf-8") as f:
+            after_text = f.read()
+        changes = hr_kicad.diff_native_segments(before_text, after_text)
+    else:
+        changes = {"add": [], "remove": [], "skipped": []}
+
+    ctrl = route_preview.DiffPairTunePreviewController(
+        chosen_pair,
+        inspect_report,
+        tune_report,
+        changes,
+        live=live,
+        initial_state=initial_state,
+        original_path=original,
+        workdir=workdir,
+    )
+    if callable(getattr(ui, "pair_tuner_preview", None)):
+        ui.pair_tuner_preview(ctrl)
+    else:
+        ui.info(ctrl.format_summary())
+        ctrl.discard()
+    return ctrl
 
 
 def why_pad_open(
