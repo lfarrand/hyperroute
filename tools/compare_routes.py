@@ -6,6 +6,7 @@
 Usage:
   python3 tools/compare_routes.py A.kicad_pcb B.kicad_pcb [--labels ours,theirs] [--md FILE] [--json FILE]
       [--paths] [--gap-mm 0.2] [--vias] [--escape-mm 2.0] [--planes-from ORIGINAL.kicad_pcb]
+  python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb
   python3 tools/compare_routes.py dump BOARD.kicad_pcb BOARD.routes.json
   python3 tools/compare_routes.py explain REPORT.json [--md FILE]
 
@@ -27,6 +28,7 @@ A and B are the same board routed by two routers (for example the `*.routed.kica
   zone (--planes-from, a plane net) or a signal net. A net whose pads are all through-hole needs
   no via to reach a pad, so its vias are listed apart.
 
+`survey` prints the designer comparison as JSON. Supply two copies of the same board.
 `dump` writes what was read from a board as JSON, and a `.json` path is accepted wherever a
 board is: the comparison itself never needs KiCad. `explain` groups the unrouted connections of
 a hyperroute `--report` written with `--explain-unrouted` by cause.
@@ -945,6 +947,52 @@ def _median(values):
 # Reading boards. Only load_board touches KiCad.
 # ---------------------------------------------------------------------------------------------
 
+def _survey_board(path):
+    """Measure tracks on all nets. Use the actual arc length and the canonical layer names."""
+    import kicad_noswig as ns
+
+    with open(path, encoding="utf-8") as f:
+        board = ns.parse_board(f.read())
+    widths = []
+    by_net = {}
+    total = wide = inner = 0.0
+    for t in board["tracks"]:
+        start, end = t["start_nm"], t["end_nm"]
+        if t["kind"] == "arc":
+            length = track_len({"x1": start[0], "y1": start[1], "mid": t["mid_nm"],
+                                "x2": end[0], "y2": end[1]})
+        else:
+            length = math.dist(start, end)
+        if not length:
+            continue
+        width = t["width_nm"]
+        widths.append(width)
+        if t["net"]:
+            by_net.setdefault(t["net"], []).append(width)
+        total += length
+        if width >= 400000:
+            wide += length
+        if t["layer"] not in ("F.Cu", "B.Cu"):
+            inner += length
+    stats = {
+        "width_mm": [v / 1e6 for v in (min(widths), _median(widths), max(widths))] if widths else None,
+        "wide_share": wide / total if total else None,
+        "inner_share": inner / total if total else None,
+        "vias": len(board["vias"]),
+    }
+    return stats, {net: _median(values) for net, values in by_net.items()}
+
+
+def designer_parity(original, routed):
+    """Compare two copies of one board. A net needs track on both copies to have a width change."""
+    designer, before = _survey_board(original)
+    result, after = _survey_board(routed)
+    common = before.keys() & after.keys()
+    return {"designer": designer, "routed": result, "common_nets": len(common),
+            "narrower_nets": sum(after[n] < before[n] for n in common) if common else None,
+            "via_ratio": result["vias"] / designer["vias"] if designer["vias"] else None}
+
+
 def load_board(path):
     """Read the copper graph, with one vertex per pad, via or track."""
     import kicad_noswig as ns
@@ -1130,6 +1178,12 @@ def _write(path, text):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "survey":
+        if len(argv) != 3:
+            print(__doc__)
+            return 2
+        print(json.dumps(designer_parity(argv[1], argv[2])))
+        return 0
     if argv and argv[0] == "dump":
         if len(argv) != 3:
             print(__doc__)

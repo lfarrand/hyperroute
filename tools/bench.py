@@ -56,6 +56,7 @@ sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
     explain_rows, fab_exit, fab_request, round_trip_share, router_kind, run_tree, split_label,
 )
+import compare_routes  # noqa: E402
 import corpus  # noqa: E402
 import gap_report  # noqa: E402
 import other_routers  # noqa: E402
@@ -525,6 +526,9 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            if row.get("router_kind") == "hyperroute" and "error" not in row:
+                routed = os.path.join(outdir, name + ".routed.kicad_pcb")
+                row["designer_parity"] = compare_routes.designer_parity(board, routed)
             tier = fab_request(extra, row.get("router"))
             if tier and "fab_check" not in row:
                 row["fab_check"] = incomplete_fab_check(tier)

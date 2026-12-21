@@ -633,6 +633,11 @@ Run the suites one at a time with KiCad 10.0.9. Each board is scored against
 its own unrouted copy. The PC records track HyperRoute over time. The
 [comparison above](#autorouter-comparison) uses separate GitHub Actions runners.
 
+The HyperRoute JSON rows compare track widths, wide track length, inner layers and
+vias with the original board. To check one saved pair, run
+`python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb`.
+Use two copies of the same board. See `docs/BENCHMARKS.md` for the definitions.
+
 For local comparisons, see [the build prerequisites](docs/OTHER_ROUTERS.md)
 for Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing,
 tscircuit and TraceMaker. Fetch their latest versions outside the repository,
