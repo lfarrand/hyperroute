@@ -57,6 +57,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. |
 | `teardrops` | Native KiCad 8/9/10 teardrop generator and Copperhead manufacturing/PI audits (`include/kr/teardrops.hpp`, `src/teardrops.cpp`; plan item 71, PR 2): deterministic pad/via `(teardrops ...)` parameter emission and exact-clearance-guarded teardrop copper zones with RFC-4122 UUIDv5 and lossless `.kicad_pcb` write-back, `fab-rules.max-drill` / `min-drill` audit across PTH/NPTH/via drills, advisory depth-to-diameter check by copper span, `decoupling-review.net-uncoupled` and proximity (Euclidean + routed copper path) IC decoupling audit, and deterministic `schema_version = 1` JSON reporting. |
+| `assembly_placement_audit` | Read-only assembly heat and screw-access placement audit (`include/kr/assembly_placement_audit.hpp`, `src/assembly_placement_audit.cpp`; plan item 124): checks `solder-heat-near`, `hole-covered` (strictly as an assembly-sequence note, never a refusal), and `hole-head-clear` with configurable limits, exact millimetre distances, deterministic sorting, and zero file mutation. |
 | `board_audit` | Stackup impedance solver, whole-board signal-integrity and manufacturing/hygiene audit, safe deterministic hygiene repairs, step-level improvement gate, and single designer verdict engine (`include/kr/board_audit.hpp`, `src/board_audit.cpp`; plan item 71): Hammerstad-Jensen / Kirschning-Jansen microstrip, Wadell/Cohn symmetric and asymmetric stripline, and CPWG elliptic-integral solvers with explicit equation IDs, validity bounds and missing-stackup refusals; whole-board impedance, reference-plane split, return-via, and 10-class hygiene audits, [inside radii of outlines and slots](FABRICATION_AUDIT.md), connectivity-preserving stub/via pruning, lexicographic rollback gate and versioned JSON reporting. The advisory reference transition check uses local plane islands and connected return vias or capacitors (item 140). It does not affect the score. |
 | `finding_witness` | Deterministic object-linked finding witnesses, canonical layer-scoped object IDs, stale and missing geometry highlight guards, off-board probe refusals, tie retention, and electrical-intent contract obligations (`include/kr/finding_witness.hpp`, `src/finding_witness.cpp`; plan item 170): links `--audit-json` and `--report-html` rows to identical board geometry objects, keeps hidden UI state visual-only, and marks power-stage bridge, gate-return loop, Kelvin sense-tap, commutation-loop, and thermal-DC obligations as `verified`, `violated`, or `unassessed` with named missing assumptions. |
 | `copperhead_parity` | Deterministic Copperhead parity functions and opt-in module hooks (`include/kr/copperhead_parity.hpp`, `src/copperhead_parity.cpp`; plan item 115): converts cited datasheet layout rules into floorplan constraints, evaluates the per-side courtyard utilization gate (`62%` warn, `95%` refuse), checks per-part floorplan keys (`fixed_point`, `board_edge`, `attach_to_pin` + `max_distance_mm`), ranks placement candidates in tolerance bands (`10%` loop area, `5%` length) with per-candidate reasons, competes `intent`, `sheet`, `nearest_anchor`, and `louvain` partitions by purity, computes PCBWorld routability and compactness scores, selects fabrication profiles by copper layer count with critical vs advisory DRC splits, computes automatic `2`–`5 mm` ground stitching pitch while avoiding foreign pours, measures 2-layer return-path metrics, records input and output board SHA-256 digests and four provenance labels in verdict reports, and retries incomplete wide power nets at netclass width (`--power-width-fallback`). |
@@ -126,6 +127,33 @@ rail or bulk output capacitor when no shunt capacitor to ground is present on th
 switch node. IC-to-IC `PHASE` logic control inputs without power inductors, power
 semiconductors, capacitors, load connectors, or switch pin functions classify as
 `control_or_enable` rather than `switching_node`.
+
+## Assembly placement audit (item 124)
+
+`audit_assembly_placement()` in `src/assembly_placement_audit.cpp` checks three
+assembly hazards on the read-only placement model (`src/placement_io.cpp`) and
+the parsed board (`KiCadPcb`). The audit does not modify any board file and does
+not change the routing verdict.
+
+- `solder-heat-near`: checks small SMT parts (`<= 4.0 mm` span by default) against
+  heavy thermal-mass or solid-pour pads (`(zone_connect 2)`, solid-connected pour
+  pads, or large copper pads) on the affected side. It reports the exact
+  edge-to-edge distance in mm and both part and pad names. The default limit is
+  `2.7 mm` (`--solder-heat-near-mm`).
+- `hole-covered`: checks modules and daughterboards whose courtyard or body
+  (`F.Fab` or `B.Fab`) overhangs a mechanical mounting hole on the mounting side.
+  It emits strictly an assembly-sequence note (`severity = note`, `refusal = false`),
+  never a hard refusal, with exact overhang and center distance in mm plus both
+  part and hole names.
+- `hole-head-clear`: checks outer-layer stitching vias, non-hole-net vias, and
+  non-hole-net outer-layer copper pads inside the screw-head clearance radius
+  around each mounting hole. By default the radius scales from recognized metric
+  drills (`M2 = 2.4 mm`, `M2.5 = 2.85 mm`, `M3 = 3.3 mm`, `M4 = 4.2 mm`) or uses
+  a manual override (`--hole-head-clear-mm`). Each finding reports exact edge and
+  center distances in mm, via or pad coordinates, and mounting hole coordinates.
+
+Both `--audit-json` and `--report-html` include the configured limits,
+per-class counts, and sorted findings.
 
 ## Bus crossings in the C++ placer
 

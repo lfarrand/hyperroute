@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
@@ -633,6 +634,7 @@ struct BoardAuditOptions {
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
     NetBoundsMap net_bounds{};
     PlacementIntent placement_intent{};
+    AssemblyPlacementAuditOptions assembly_placement{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FindingWitnessOptions witness_options{};
     FabCapabilityProfile fab_profile{};
@@ -648,6 +650,7 @@ struct BoardAuditReport {
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
     PlacementAudit placement_intent;
+    AssemblyPlacementAuditReport assembly_placement;
     InsideCornerReport inside_corners;
     FindingWitnessBundle finding_witnesses;
     BoardZoneSignature zone_signature;

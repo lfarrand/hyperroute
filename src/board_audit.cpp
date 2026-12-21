@@ -5295,6 +5295,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
+    report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
     report.zone_signature = compute_board_zone_signature(pcb);
@@ -5621,6 +5622,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     }
     o << "  ],\n";
 
+    o << "  \"assembly_placement\": "
+      << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     if (!report.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(report.placement_intent) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";

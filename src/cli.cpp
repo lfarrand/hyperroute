@@ -89,7 +89,8 @@ Usage:
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
-             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--audit-json out.json] [--report-html out.html]
+             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--solder-heat-near-mm N]
+             [--hole-head-clear-mm N] [--audit-json out.json] [--report-html out.html]
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
              [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
@@ -179,6 +180,11 @@ Options:
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
   --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
+  --solder-heat-near-mm N
+                         minimum edge clearance in mm from small SMT parts to heavy thermal pads
+                         (default 2.7, implies --audit-board)
+  --hole-head-clear-mm N screw-head clearance radius in mm around mounting holes
+                         (default auto-scaled by metric drill with M3=3.3, implies --audit-board)
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
@@ -1960,6 +1966,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     FabCapabilityProfile fab_profile = standard_multilayer_fab_profile_2026();
     std::string fab_profile_name;
     std::optional<double> transition_limit_um;
+    std::optional<double> solder_heat_near_mm;
+    std::optional<double> hole_head_clear_mm;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -2343,6 +2351,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             transition_limit_um = v * 1000.0;
+            audit_board_flag = true;
+        } else if (a == "--solder-heat-near-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            solder_heat_near_mm = v;
+            audit_board_flag = true;
+        } else if (a == "--hole-head-clear-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            hole_head_clear_mm = v;
             audit_board_flag = true;
         } else if (a == "--max-drill-aspect" || a == "--min-inside-radius-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
@@ -4162,6 +4178,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
         uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
+        if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
+        if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
 
@@ -5188,6 +5206,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
                 uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
+                if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
+                if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
                 BoardVerdictInput vi;

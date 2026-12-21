@@ -1770,6 +1770,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     const auto dc_supply = sorted_strings(res.decoupling.identified_supply_nets);
 
     o << "{\n";
+    o << "  \"assembly_placement\": "
+      << format_assembly_placement_audit_json(res.board_audit.assembly_placement) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
 
     // decoupling_review
@@ -2364,6 +2366,43 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    {
+        const auto& ap = res.board_audit.assembly_placement;
+        o << "<h2>Assembly placement audit</h2>\n<div class=\"panel\">\n"
+          << "<p class=\"meta\">Read-only checks (do not mutate board files or change the verdict; "
+          << "<code>hole-covered</code> is an assembly-sequence note, never a refusal). "
+          << "Thresholds: <code>solder_heat_near_mm=" << html_num(ap.options.solder_heat_near_mm, 3)
+          << "</code>, <code>hole_head_clear_mm="
+          << (ap.options.hole_head_clear_mm ? html_num(*ap.options.hole_head_clear_mm, 3)
+                                            : ("auto (M3=" + html_num(ap.options.default_m3_head_clear_mm, 3) + ")"))
+          << "</code>, <code>hole_covered_margin_mm=" << html_num(ap.options.hole_covered_margin_mm, 3)
+          << "</code> &middot; Counts: solder-heat-near=<strong>" << ap.counts.solder_heat_near
+          << "</strong>, hole-covered=<strong>" << ap.counts.hole_covered
+          << "</strong>, hole-head-clear=<strong>" << ap.counts.hole_head_clear << "</strong>.</p>\n";
+        if (ap.findings.empty()) {
+            o << "<p>No assembly placement findings.</p>\n";
+        } else {
+            o << "<table><thead><tr><th>Class</th><th>Severity</th><th>Primary</th>"
+              << "<th>Secondary</th><th>Layer</th><th>Measured (mm)</th>"
+              << "<th>Center (mm)</th><th>Threshold (mm)</th><th>Detail</th></tr></thead><tbody>\n";
+            for (const auto& f : ap.findings) {
+                const std::string primary = f.primary_pad.empty() ? f.primary_ref : (f.primary_ref + "." + f.primary_pad);
+                const std::string secondary = f.secondary_pad.empty() ? f.secondary_ref : (f.secondary_ref + "." + f.secondary_pad);
+                o << "<tr><td><code>" << html_escape(assembly_audit_class_name(f.audit_class))
+                  << "</code></td><td>" << html_escape(assembly_audit_severity_name(f.severity))
+                  << "</td><td>" << html_escape(primary)
+                  << "</td><td>" << html_escape(secondary)
+                  << "</td><td>" << html_escape(f.layer)
+                  << "</td><td>" << html_num(f.measured_mm, 4)
+                  << "</td><td>" << html_opt_num(f.center_distance_mm, 1.0, 4)
+                  << "</td><td>" << html_num(f.threshold_mm, 4)
+                  << "</td><td>" << html_escape(f.reason) << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+        }
+        o << "</div>\n";
+    }
 
     if (!res.board_audit.placement_intent.empty()) {
         o << "<h2>Placement intent</h2>\n<div class=\"panel\">\n"
