@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Offline probe. Include the loop to use its private cache merge without starting a route.
+// The probe uses the coordinate conversions in the loop and the earlier private cache merge.
 #include "place_route_loop.cpp"
 #include <filesystem>
 #include <iostream>
@@ -26,7 +26,13 @@ void inspect(const std::string& path, const PartDataCache& cache) {
     const auto name = std::filesystem::path(path).stem().string();
     const auto pcb = read_kicad_pcb_file(path);
     std::string source;
+#ifdef BEFORE
     const auto specs = merge_part_thermal_specs(pcb, &cache, nullptr, {}, 25, source);
+#else
+    PlaceRouteLoopOptions loop;
+    loop.part_data_cache = &cache;
+    const auto specs = placement_part_thermal_specs(pcb, loop, nullptr, source);
+#endif
     for (const auto& s : specs) check(s.power_w == 0, "unexpected load: " + s.ref);
     const auto placement = extract_placement_board(pcb);
     auto board = build_placer_board_from_placement(placement, pcb);

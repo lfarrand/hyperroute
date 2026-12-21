@@ -25,6 +25,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
 #include "kr/part_data.hpp"
+#include "kr/place_route_loop.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -697,6 +698,71 @@ TEST_CASE("part_data: CompositeCacheProvider layering, deduplication, zero-call 
     CHECK(cap_res.status == PartLookupStatus::BudgetExceeded);
 }
 
+TEST_CASE("part_data: replay corrected placement inputs without contacting a provider", "[part_data]") {
+    const auto pcb = read_kicad_pcb(R"pcb(
+(kicad_pcb (version 20240108) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (footprint "Test:SOT-23" (layer "F.Cu") (at 10 10)
+    (property "Reference" "U2") (property "Value" "Test") (property "MPN" "SYNTH"))
+  (footprint "Test:SOT-23" (layer "F.Cu") (at 15 10)
+    (property "Reference" "U1") (property "Value" "Test") (property "MPN" "SYNTH")))
+)pcb");
+    const auto keys = extract_board_part_queries(pcb);
+    REQUIRE(keys.size() == 1);
+    PartThermalElectricalRecord rec;
+    rec.key = keys.front();
+    rec.provenance.provider = "synthetic";
+    rec.provenance.read_method = "datasheet_answer";
+    rec.t_j_max_c = {90, PartValueQualification::ExactMax, "synthetic limit", "C"};
+    PartDataCache cache;
+    CHECK_FALSE(cache.put(rec));  // No citation.
+    rec.provenance.datasheet_ref = "Synthetic table 1";
+    rec.t_j_max_c.qualification = PartValueQualification::TypicalOnly;
+    CHECK_FALSE(cache.put(rec));
+    rec.t_j_max_c.qualification = PartValueQualification::ExactMax;
+    REQUIRE(cache.put(rec));
+    rec.t_j_max_c.value = 85;
+    rec.provenance.user_corrected = true;
+    REQUIRE(cache.put(rec));
+
+    PartDataCache replay;
+    REQUIRE(replay.load_from_string(cache.serialize_canonical_json()));
+    MockProvider provider("synthetic");
+    CompositeLookupOptions refresh;
+    refresh.refresh = true;
+    CompositeCacheProvider resolver(replay, {&provider}, refresh);
+    CHECK(resolver.lookup(keys.front()).from_cache);
+    CHECK(provider.calls == 0);
+    PlaceRouteLoopOptions options;
+    options.part_data_cache = &replay;
+    std::string source;
+    for (const auto mode : {PlacementMode::All, PlacementMode::All, PlacementMode::Off}) {
+        options.placement_mode = mode;
+        const auto specs = placement_part_thermal_specs(pcb, options, nullptr, source);
+        REQUIRE(specs.size() == 2);
+        CHECK(specs[0].ref == "U1");
+        CHECK(specs[1].ref == "U2");
+        CHECK(specs[0].temp_limit_c == 85);
+        CHECK(specs[1].temp_limit_c == 85);
+        CHECK(source == "cache:synthetic");
+        CHECK(replay.stats().provider_calls == 0);
+    }
+    CHECK(replay.serialize_canonical_json() == cache.serialize_canonical_json());
+
+    const auto bad = compare_against_reference(
+        replay, {{keys.front(), "t_j_max_c", 85, PartValueQualification::Nominal}}, 0);
+    CHECK_FALSE(bad.passed);
+    REQUIRE(bad.details.size() == 1);
+    CHECK(bad.details.front().reason == "qualification_mismatch");
+    rec.t_j_max_c.unit = "F";
+    REQUIRE(replay.put(rec, true));
+    const auto wrong_unit = compare_against_reference(
+        replay, {{keys.front(), "t_j_max_c", 85, PartValueQualification::ExactMax}}, 0);
+    CHECK_FALSE(wrong_unit.passed);
+    REQUIRE(wrong_unit.details.size() == 1);
+    CHECK(wrong_unit.details.front().reason == "unit_mismatch");
+}
+
 TEST_CASE("part_data: AuditSummary enforces <= 2 / 50 error gate and zero typical-as-max",
           "[part_data]") {
     PartDataCache cache;
@@ -993,4 +1059,140 @@ TEST_CASE("part_data: parser edge cases, cross-language JSON, roles, refresh & e
         0);
     CHECK_FALSE(audit_miss.passed);
     CHECK(audit_miss.missing_fields == 2);
+}
+
+TEST_CASE("part_data: local_pdf multi-type cache replay and five negative gates",
+          "[part_data][local_datasheets]") {
+    const auto pcb = read_kicad_pcb(R"pcb(
+(kicad_pcb (version 20240108) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (footprint "Package_TO_SOT_SMD:SOT-23" (layer "F.Cu") (at 10 10)
+    (property "Reference" "Q1") (property "Value" "AO3400A")
+    (property "MPN" "AO3400A") (property "Manufacturer" "Alpha & Omega Semiconductor"))
+  (footprint "Package_SON:WSON-8-1EP_2x2mm_P0.5mm_EP0.9x1.6mm" (layer "F.Cu") (at 20 10)
+    (property "Reference" "U1") (property "Value" "TPS62162DSG")
+    (property "MPN" "TPS62162DSGR") (property "Manufacturer" "Texas Instruments"))
+  (footprint "Diode_SMD:D_SOD-123" (layer "F.Cu") (at 30 10)
+    (property "Reference" "D1") (property "Value" "MBR0530")
+    (property "MPN" "MBR0530") (property "Manufacturer" "onsemi")))
+)pcb");
+    const auto keys = extract_board_part_queries(pcb);
+    REQUIRE(keys.size() == 3);
+
+    PartDataCache cache;
+    std::vector<PartAuditReferenceField> refs;
+    for (const auto& key : keys) {
+        PartThermalElectricalRecord rec;
+        rec.key = key;
+        rec.provenance.provider = "local_pdf";
+        rec.provenance.read_method = "datasheet_answer";
+        rec.provenance.fetched_utc = "2026-12-20T00:00:00Z";
+        if (key.mpn == "AO3400A") {
+            rec.role = PartRole::Mosfet;
+            rec.provenance.datasheet_ref = "AO3400A.pdf p. 1";
+            rec.v_in_max_v = {30.0, PartValueQualification::ExactMax, "local_pdf: AO3400A.pdf p. 1", "V"};
+            rec.max_current_a = {5.7, PartValueQualification::ExactMax, "local_pdf: AO3400A.pdf p. 1", "A"};
+            rec.rds_on_max_ohm = {0.0265, PartValueQualification::ExactMax, "local_pdf: AO3400A.pdf p. 2", "ohm"};
+            rec.max_power_w = {1.4, PartValueQualification::ExactMax, "local_pdf: AO3400A.pdf p. 1", "W"};
+            rec.theta_ja_c_per_w = {70.0, PartValueQualification::Nominal, "local_pdf: AO3400A.pdf p. 1", "C/W"};
+            rec.t_j_max_c = {150.0, PartValueQualification::ExactMax, "local_pdf: AO3400A.pdf p. 1", "C"};
+            refs.push_back({key, "rds_on_max_ohm", 0.0265, PartValueQualification::ExactMax, 0.0, 0.0, true});
+            refs.push_back({key, "max_current_a", 5.7, PartValueQualification::ExactMax, 0.0, 0.0, true});
+            refs.push_back({key, "max_power_w", 1.4, PartValueQualification::ExactMax, 0.0, 0.0, true});
+            refs.push_back({key, "t_j_max_c", 150.0, PartValueQualification::ExactMax, 0.0, 0.0, true});
+        } else if (key.mpn == "TPS62162DSGR") {
+            rec.role = PartRole::SwitchingRegulator;
+            rec.provenance.datasheet_ref = "TPS62162DSGR.pdf p. 1";
+            rec.v_in_min_v = {3.0, PartValueQualification::MinGuaranteed, "local_pdf: TPS62162DSGR.pdf p. 1", "V"};
+            rec.v_in_max_v = {17.0, PartValueQualification::ExactMax, "local_pdf: TPS62162DSGR.pdf p. 1", "V"};
+            rec.v_out_nominal_v = {3.3, PartValueQualification::Nominal, "local_pdf: TPS62162DSGR.pdf p. 1", "V"};
+            rec.max_current_a = {1.0, PartValueQualification::ExactMax, "local_pdf: TPS62162DSGR.pdf p. 1", "A"};
+            rec.theta_ja_c_per_w = {61.8, PartValueQualification::Nominal, "local_pdf: TPS62162DSGR.pdf p. 1", "C/W"};
+            rec.t_j_max_c = {125.0, PartValueQualification::ExactMax, "local_pdf: TPS62162DSGR.pdf p. 1", "C"};
+            refs.push_back({key, "v_in_min_v", 3.0, PartValueQualification::MinGuaranteed, 0.0, 0.0, false});
+            refs.push_back({key, "v_in_max_v", 17.0, PartValueQualification::ExactMax, 0.0, 0.0, true});
+            refs.push_back({key, "theta_ja_c_per_w", 61.8, PartValueQualification::Nominal, 0.0, 0.0, false});
+        } else {
+            rec.role = PartRole::Diode;
+            rec.provenance.datasheet_ref = "MBR0530.pdf p. 1";
+            rec.v_in_max_v = {30.0, PartValueQualification::ExactMax, "local_pdf: MBR0530.pdf p. 1", "V"};
+            rec.max_current_a = {0.5, PartValueQualification::ExactMax, "local_pdf: MBR0530.pdf p. 1", "A"};
+            rec.dropout_v = {0.43, PartValueQualification::ExactMax, "local_pdf: MBR0530.pdf p. 2", "V"};
+            rec.theta_ja_c_per_w = {206.0, PartValueQualification::Nominal, "local_pdf: MBR0530.pdf p. 1", "C/W"};
+            refs.push_back({key, "dropout_v", 0.43, PartValueQualification::ExactMax, 0.0, 0.0, true});
+        }
+        REQUIRE(cache.put(rec));
+    }
+
+    // 1. Missing citation refusal for datasheet_answer.
+    PartThermalElectricalRecord uncited;
+    uncited.key.mpn = "UNCITED-1";
+    uncited.provenance.provider = "local_pdf";
+    uncited.provenance.read_method = "datasheet_answer";
+    uncited.max_current_a = {1.0, PartValueQualification::ExactMax, "no ref", "A"};
+    CHECK_FALSE(cache.put(uncited));
+
+    // 2. Typical value in maximum-bound fields refused across all max fields.
+    PartThermalElectricalRecord typ_rds;
+    typ_rds.key.mpn = "TYP-TRAP";
+    typ_rds.provenance.provider = "local_pdf";
+    typ_rds.provenance.read_method = "datasheet_answer";
+    typ_rds.provenance.datasheet_ref = "TYP-TRAP.pdf p. 1";
+    typ_rds.rds_on_max_ohm = {0.018, PartValueQualification::TypicalOnly, "typ only", "ohm"};
+    CHECK_FALSE(cache.put(typ_rds));
+
+    // 3. Corrected value override wins over subsequent non-forced updates and refresh.
+    PartThermalElectricalRecord corrected = *cache.peek(keys[0]);
+    corrected.provenance.user_corrected = true;
+    corrected.t_j_max_c = {120.0, PartValueQualification::ExactMax, "user derating override", "C"};
+    REQUIRE(cache.put(corrected));
+    PartThermalElectricalRecord overwrite = corrected;
+    overwrite.provenance.user_corrected = false;
+    overwrite.t_j_max_c = {150.0, PartValueQualification::ExactMax, "stale sheet", "C"};
+    CHECK_FALSE(cache.put(overwrite, false));
+    REQUIRE(cache.peek(keys[0])->t_j_max_c.value == Approx(120.0));
+
+    // Restore original value for reference audit check and test canonical replay.
+    REQUIRE(cache.put(overwrite, true));
+    const auto audit = compare_against_reference(cache, refs, 0);
+    CHECK(audit.passed);
+    CHECK(audit.exact_matches == static_cast<int>(refs.size()));
+    CHECK(audit.typical_as_max_violations == 0);
+
+    // 4. Unreachable provider graceful offline handling does not cache a fake miss.
+    PartDataCache replay;
+    const std::string canonical = cache.serialize_canonical_json();
+    REQUIRE(replay.load_from_string(canonical));
+    OfflineOnlyProvider offline;
+    CompositeLookupOptions opt;
+    opt.now_utc = "2026-12-20T00:00:00Z";
+    CompositeCacheProvider resolver(replay, {&offline}, opt);
+    PartQueryKey missing_key;
+    missing_key.mpn = "MISSING-OFFLINE";
+    const auto miss_res = resolver.lookup(missing_key);
+    CHECK(miss_res.status == PartLookupStatus::ProviderUnavailable);
+    CHECK_FALSE(replay.contains(missing_key));
+
+    // 5. Complete cache & PlacementMode::Off repeated placements make zero provider calls.
+    replay.reset_stats();
+    resolver.reset_run_state();
+    for (const auto& key : keys) {
+        const auto hit = resolver.lookup(key);
+        CHECK(hit.status == PartLookupStatus::Found);
+        CHECK(hit.from_cache);
+    }
+    CHECK(resolver.run_provider_calls() == 0);
+    CHECK(replay.stats().provider_calls == 0);
+
+    PlaceRouteLoopOptions loop_opt;
+    loop_opt.part_data_cache = &replay;
+    std::string prov;
+    for (const auto mode : {PlacementMode::All, PlacementMode::All, PlacementMode::Off}) {
+        loop_opt.placement_mode = mode;
+        const auto specs = placement_part_thermal_specs(pcb, loop_opt, nullptr, prov);
+        REQUIRE(specs.size() == 3);
+        CHECK(prov == "cache:local_pdf");
+        CHECK(replay.stats().provider_calls == 0);
+    }
+    CHECK(replay.serialize_canonical_json() == canonical);
 }

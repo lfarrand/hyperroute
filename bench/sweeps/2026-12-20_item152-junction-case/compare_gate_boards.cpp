@@ -439,7 +439,9 @@ void run_gate_boards(const std::string& export_dir) {
             if (q.mpn == "GATE-BUCK-QFN") {
                 PartThermalElectricalRecord rec;
                 rec.key = q; rec.role = PartRole::SwitchingRegulator;
-                rec.provenance = {"item152_gate_fixture", "structured_field", "", "2026-12-20T00:00:00Z"};
+                rec.provenance.provider = "item152_gate_fixture";
+                rec.provenance.read_method = "structured_field";
+                rec.provenance.fetched_utc = "2026-12-20T00:00:00Z";
                 rec.max_power_w = {0.60, PartValueQualification::ExactMax, "fixture", "W"};
                 rec.theta_ja_c_per_w = {42.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
                 rec.theta_jb_c_per_w = {8.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
@@ -449,7 +451,9 @@ void run_gate_boards(const std::string& export_dir) {
             } else if (q.mpn == "GATE-DRV-SOIC") {
                 PartThermalElectricalRecord rec;
                 rec.key = q; rec.role = PartRole::Unknown;
-                rec.provenance = {"item152_gate_fixture", "structured_field", "", "2026-12-20T00:00:00Z"};
+                rec.provenance.provider = "item152_gate_fixture";
+                rec.provenance.read_method = "structured_field";
+                rec.provenance.fetched_utc = "2026-12-20T00:00:00Z";
                 rec.max_power_w = {0.35, PartValueQualification::ExactMax, "fixture", "W"};
                 rec.theta_ja_c_per_w = {75.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
                 rec.theta_jb_c_per_w = {28.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
@@ -609,7 +613,7 @@ void run_real_footprint_checks() {
         copper.layer_copper_fill_fraction.assign(layers.size(), 0.5);
 
         std::vector<ThermalPartSpec> specs;
-        for (const std::string& ref : {"IC1", "IC2", "IC3", "IC4", "IC5"}) {
+        for (const std::string ref : {"IC1", "IC2", "IC3", "IC4", "IC5"}) {
             ThermalPartSpec sp;
             sp.ref = ref;
             sp.power_w = 0.10;  // Synthetic 0.1 W load per TL072CD (no measured load).
@@ -697,7 +701,7 @@ void run_real_footprint_checks() {
             const auto lpcb = read_kicad_pcb_file("bench/corpus/krt/lvds_converter_dualclk.kicad_pcb");
             const auto lpl = extract_placement_board(lpcb);
             const auto ltdc = ThermalDcBoard::from_kicad_pcb(lpcb);
-            for (const std::string& ref : {"IC2", "IC3", "IC4"}) {
+            for (const std::string ref : {"IC2", "IC3", "IC4"}) {
                 const auto* pp = lpl.find_part(ref);
                 if (!pp) continue;
                 const int layer = (pp->side == PlacementSide::Back) ? (ltdc.stackup.num_layers() - 1) : 0;

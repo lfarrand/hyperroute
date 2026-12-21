@@ -223,8 +223,74 @@ bool validate_copper_model(const ThermalPlacementCopperModel& copper, std::strin
     return true;
 }
 
+void mirror_pad_layers(CopperPad& pad, int layers) {
+    if (pad.top_layer >= 0 && pad.bot_layer >= pad.top_layer) {
+        const int top = layers - 1 - pad.bot_layer;
+        pad.bot_layer = layers - 1 - pad.top_layer;
+        pad.layer = pad.top_layer = top;
+    } else {
+        pad.layer = layers - 1 - pad.layer;
+    }
+}
+
+void place_package_pads(const PlacerPart& part, const ThermalPlacementCopperModel& copper,
+                        int layers, std::vector<CopperPad>& pads) {
+    const Transform pose{part.pos_um, part.angle_deg, part.side == PlacerSide::Back};
+    const auto origin = copper.pad_poses.find(part.ref);
+    if (origin != copper.pad_poses.end()) {
+        // Compose the new pose with the inverse of the actual routed pose.
+        // An X reflection changes the sign of the preceding rotation.
+        const Transform& old = origin->second;
+        const bool flip = pose.mirror_x != old.mirror_x;
+        Transform delta{{}, pose.rot_deg + (flip ? old.rot_deg : -old.rot_deg), flip};
+        delta.offset = pose.offset - delta.apply(old.offset);
+        for (auto& pad : pads) {
+            if (pad.ref != part.ref) continue;
+            pad.center_um = delta.apply(pad.center_um);
+            pad.shape_um = delta.apply(pad.shape_um);
+            if (flip) mirror_pad_layers(pad, layers);
+        }
+        return;
+    }
+
+    // Callers without a board pose can supply front-side shapes at each pin.
+    // Consume each occurrence once, in footprint order.
+    std::map<std::string, std::vector<std::size_t>> supplied;
+    for (std::size_t k = pads.size(); k > 0; --k) {
+        if (pads[k - 1].ref == part.ref) supplied[pads[k - 1].pin].push_back(k - 1);
+    }
+    for (const auto& pin : part.pins) {
+        const Vec2 pos = placer_part_pin_world(part, pin);
+        auto& matches = supplied[pin.name];
+        if (!matches.empty()) {
+            auto& pad = pads[matches.back()];
+            matches.pop_back();
+            Transform move = pose;
+            move.offset = pos - Transform{{}, pose.rot_deg, pose.mirror_x}.apply(pad.center_um);
+            pad.shape_um = move.apply(pad.shape_um);
+            pad.center_um = pos;
+            if (pose.mirror_x) mirror_pad_layers(pad, layers);
+        } else if (pin.local_shape_um || pin.pad_radius_um > 0) {
+            CopperPad pad;
+            pad.ref = part.ref;
+            pad.pin = pin.name;
+            pad.net = pin.net_name;
+            pad.layer = pin.layer >= 0 ? pin.layer : 0;
+            pad.top_layer = pin.top_layer;
+            pad.bot_layer = pin.bot_layer;
+            pad.drill_um = pin.drill_um;
+            pad.exposed = pin.exposed;
+            pad.center_um = pos;
+            pad.shape_um = pin.local_shape_um ? pose.apply(*pin.local_shape_um)
+                                              : Shape::circle(pos, pin.pad_radius_um);
+            if (part.side != pin.pad_side) mirror_pad_layers(pad, layers);
+            pads.push_back(std::move(pad));
+        }
+    }
+}
+
 bool needs_heat_source(const ThermalPartSpec* spec) {
-    return spec && (spec->power_w > 0 || spec->package.theta_jb_c_per_w);
+    return spec && (spec->power_specified || spec->power_w > 0 || spec->package.theta_jb_c_per_w);
 }
 
 bool validate_part_specs(const std::vector<ThermalPartSpec>& specs, std::string& err) {
@@ -385,7 +451,8 @@ struct PreparedThermalDcModel {
 PreparedThermalDcModel build_thermal_dc_model(
     const Box& domain,
     const ThermalPlacementCopperModel& copper,
-    const ThermalPlacementOptions& opt) {
+    const ThermalPlacementOptions& opt,
+    std::vector<CopperPad> pads) {
     PreparedThermalDcModel prep;
     ThermalDcBoard& dc = prep.board;
     dc.domain_um = domain;
@@ -394,7 +461,7 @@ PreparedThermalDcModel build_thermal_dc_model(
     dc.materials.ambient_c = opt.ambient_temp_c;
     dc.pours = copper.pours;
     dc.tracks = copper.tracks;
-    dc.pads = copper.pads;
+    dc.pads = std::move(pads);
     dc.vias = copper.vias;
     dc.fixed_temps = copper.fixed_temps;
 
@@ -412,7 +479,7 @@ PreparedThermalDcModel build_thermal_dc_model(
             prep.layer_used_explicit[static_cast<std::size_t>(t.layer)] = true;
         }
     }
-    for (const auto& pad : copper.pads) {
+    for (const auto& pad : dc.pads) {
         if (pad.top_layer >= 0 && pad.bot_layer >= pad.top_layer) {
             const int lo = std::clamp(pad.top_layer, 0, L - 1);
             const int hi = std::clamp(pad.bot_layer, 0, L - 1);
@@ -806,7 +873,7 @@ ThermalPlacementKernel build_thermal_placement_kernel(
         return kern;
     }
 
-    PreparedThermalDcModel prep = build_thermal_dc_model(domain, copper, options);
+    PreparedThermalDcModel prep = build_thermal_dc_model(domain, copper, options, copper.pads);
     if (options.empirical_green) {
         prep.board.thermal_outline_um = board.outline_um;
         prep.board.thermal_cutouts_um = board.cutouts_um;
@@ -885,7 +952,7 @@ ThermalPlacementKernel build_thermal_placement_kernel(
             -1, {pad_domain.x0, pad_domain.y1 - rim_y, pad_domain.x1, pad_domain.y1},
             options.ambient_temp_c});
     }
-    PreparedThermalDcModel kern_prep = build_thermal_dc_model(pad_domain, ref_copper, options);
+    PreparedThermalDcModel kern_prep = build_thermal_dc_model(pad_domain, ref_copper, options, ref_copper.pads);
 
     const int L = kern_prep.board.stackup.num_layers();
     const int bot_layer = L - 1;
@@ -1378,12 +1445,9 @@ ThermalSolveResult solve_placement_thermal_full(
         return res;
     }
 
-    PreparedThermalDcModel prep = build_thermal_dc_model(domain, copper, options);
-    if (options.empirical_green) {
-        prep.board.thermal_outline_um = board.outline_um;
-        prep.board.thermal_cutouts_um = board.cutouts_um;
-    }
-    const int L = prep.board.stackup.num_layers();
+    const int L = copper.stackup.num_layers();
+    auto pads = copper.pads;
+    std::vector<PartHeatSource> sources;
     const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board);
     const std::vector<const ThermalPartSpec*> matched =
         match_specs_canonical(board, canon_to_orig, part_specs);
@@ -1399,38 +1463,18 @@ ThermalSolveResult solve_placement_thermal_full(
         hs.power_w = sp->power_w;
         hs.package = sp->package;
         if (hs.package.theta_jb_c_per_w) {
-            // Move supplied pad shapes to the current pins. For the first
-            // placement the placer has only a centre and radius per pin.
-            auto& pads = prep.board.pads;
-            // Multiple physical pads can have the same pin number. Match each
-            // occurrence once in footprint order.
-            std::map<std::string, std::vector<std::size_t>> supplied;
-            for (std::size_t k = pads.size(); k > 0; --k) {
-                if (pads[k - 1].ref == part.ref) supplied[pads[k - 1].pin].push_back(k - 1);
-            }
-            for (const auto& pin : part.pins) {
-                const auto pos = placer_part_pin_world(part, pin);
-                auto& matches = supplied[pin.name];
-                if (!matches.empty()) {
-                    auto& pad = pads[matches.back()];
-                    matches.pop_back();
-                    pad.shape_um = Transform{pos - pad.center_um}.apply(pad.shape_um);
-                    pad.center_um = pos;
-                    pad.layer = hs.layer;
-                } else if (pin.pad_radius_um > 0) {
-                    CopperPad pad;
-                    pad.ref = part.ref;
-                    pad.pin = pin.name;
-                    pad.layer = hs.layer;
-                    pad.center_um = pos;
-                    pad.shape_um = Shape::circle(pos, pin.pad_radius_um);
-                    pads.push_back(std::move(pad));
-                }
-            }
+            place_package_pads(part, copper, L, pads);
         }
-        prep.board.heat_sources.push_back(std::move(hs));
+        sources.push_back(std::move(hs));
     }
 
+    // Determine the layers with explicit copper after all pad moves.
+    auto prep = build_thermal_dc_model(domain, copper, options, std::move(pads));
+    prep.board.heat_sources = std::move(sources);
+    if (options.empirical_green) {
+        prep.board.thermal_outline_um = board.outline_um;
+        prep.board.thermal_cutouts_um = board.cutouts_um;
+    }
     return solve_thermal_steady(prep.board, make_dc_options(options));
 }
 
