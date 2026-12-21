@@ -158,6 +158,22 @@ include `clearance_min_ratio` and `tight_segment_share` when the router supplies
 Both values are ratios without units. A value of `null` indicates no applicable segment.
 Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-clearance).
 
+**Clearance checks (item 108).** The round trip compares the final verifier findings with new
+KiCad clearance errors. It removes baseline errors by type and item ID, one occurrence at a time.
+It matches the two items by net, position to 1 nm and copper layer. The order of the items can change.
+If two tracks start at the same position, the comparison can have more than one possible pair.
+The verifier uses DSN coordinates. KiCad uses the opposite Y direction.
+
+The JSON field `checker_comparison` keeps the items and measured distances in µm.
+The comparison rounds the absolute difference to nine decimal places in µm to remove floating-point
+noise. A difference above 0.05 µm exceeds half the last digit in the KiCad report.
+The history counts pairs within this tolerance even if the measured values differ.
+A finding from only one checker also counts as a disagreement. The other distance is `null`.
+If the pair is ambiguous, a distance is missing from a matched pair, or the DRC limit prevents
+a decision, inspect `uncompared`. The disagreement count excludes these groups.
+A zero count does not certify clearance. The checkers only report failures.
+The history shows `unavailable` if a row has no comparison. Old records keep their original data.
+
 **Page mode in PC records (updated by Steps M1 and M2, 2026-12-14).** From 2026-11-22 (`pc/0002`
 onward) PC records were run with `--large-pages` (plan item 34), which changes no route so counts,
 expansions and DRC compare across every record. Step M1
@@ -435,23 +451,16 @@ Use `python tools/corpus.py show bench/corpus/large` to check the source files a
 the classes, rule limits and unsupported rules. Some custom rules have no router equivalent.
 Use KiCad to check the result against the original project rules.
 
-The first PC record is pending. Use KiCad 10.0.9 and default router settings.
-Run `python tools/corpus.py check-large-rules` with KiCad's Python. This includes
-the class check. **Stop before the first run.** The corpus loader blocks this
-series. The 150 µm PolarFire drill passed on a derived copy only. The original
-export still has a 100 µm drill. KiCad confirmed that the Jetson 1 mm clearance
-excludes 93 USB nets and applies only to zones on the same layer. The exported
-class floor cannot express these conditions. Keep the original floors.
-See [the input decisions and controls](../bench/corpus/large/README.md#custom-rules-and-through-drills).
+Use KiCad 10.0.9. Run `python tools/corpus.py check-large-rules` with KiCad Python.
+The harness sets the PolarFire drill to the project minimum of 150 µm on a temporary copy.
+It keeps the 450 µm pad. The Jetson 1 mm floor applies to all copper on 293 differential nets.
+The original rule applies only to zones on the same layer and excludes 93 USB nets.
+See the [input checks](../bench/corpus/large/README.md#custom-rules-and-through-drills).
 
-After you resolve the input issues, use this procedure.
-Run `tools/bench.py` with `--boards bench/corpus/large --route-timeout 1200` and a JSON
-output file. The proposed cap is 1,200 seconds per board. Record peak process memory
-separately for each router process, including a process that reaches the cap.
-Use `tools/bench_history.py record` with `--series large-boards` and the PC details above.
-Include the cap, memory metric and per-board peaks in the record notes. Report completion,
-new DRC violations and elapsed time for each board. Mark missing results as unavailable.
-A timeout without a session gives no evidence of how many connections the router could make.
+Use `tools/bench.py --boards bench/corpus/large` with a time limit and a JSON output file.
+Record the peak resident memory of each router process.
+Use `tools/bench_history.py record` with `--series large-boards`.
+A timeout without a session gives no evidence of how many connections the router can make.
 
 ## A corpus of your own boards
 

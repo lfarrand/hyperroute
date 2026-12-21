@@ -120,9 +120,85 @@ class LargeRuleTest(unittest.TestCase):
                 assignments = {i: (name, 100000) for i, name in enumerate(classes)}
                 self.assertEqual(corpus.large_rule_summary(path, assignments)[1], expected)
 
-    def test_large_series_cannot_run(self):
-        with self.assertRaisesRegex(ValueError, "PolarFire drill and Jetson zone scope"):
+    def test_benchmark_copies_and_discloses_only_the_two_reviewed_cases(self):
+        from unittest import mock
+        manifest = corpus.load(LARGE)
+        with mock.patch.object(corpus, "_current_manifest", return_value=manifest):
+            entries = corpus.for_bench(LARGE)["boards"]
+        for entry in entries:
+            board = LARGE / entry["file"]
+            project = board.with_suffix(".kicad_pro")
+            with corpus.bench_input(str(board), entry) as path:
+                if board.parent.name not in ("polarfire-som", "jetson-agx-thor-baseboard"):
+                    self.assertEqual(str(board), path)
+                    self.assertNotIn("benchmark_rules", entry)
+                    continue
+                copy = Path(path)
+                self.assertNotEqual(board, copy)
+                audit = entry["benchmark_rules"]
+                self.assertEqual(audit["source_project_sha256"], corpus._sha256(project))
+                exported = copy.with_suffix(".kicad_pro")
+                self.assertEqual(audit["export_project_sha256"], corpus._sha256(exported))
+                self.assertEqual(copy.with_suffix(".kicad_dru").read_bytes(),
+                                 board.with_suffix(".kicad_dru").read_bytes())
+                expected = json.loads(project.read_text(encoding="utf-8"))
+                if board.parent.name == "polarfire-som":
+                    for c in expected["net_settings"]["classes"]:
+                        self.assertEqual(c["via_drill"] * 1000, audit["source_drill_um"])
+                        c["via_drill"] = 0.15
+                    self.assertEqual(audit["export_drill_um"], 150)
+                    self.assertEqual(audit["export_project_sha256"],
+                                     "35d88b8845841ceddaa9cb45dc7aea78065a6733bc09d60b5863ba5d5dfd01b7")
+                else:
+                    self.assertIn("93 USB", audit["router_scope"])
+                    self.assertEqual(audit["clearance_um"], 1000)
+                    self.assertEqual(project.read_bytes(), exported.read_bytes())
+                self.assertEqual(expected, json.loads(exported.read_text(encoding="utf-8")))
+            self.assertFalse(copy.exists())
+        corpus.check_large_sources(LARGE, corpus.find_boards(LARGE))
+        entries[0]["rule_floors"] = []
+        with mock.patch.object(corpus, "_current_manifest", return_value=manifest),              self.assertRaisesRegex(ValueError, "Jetson clearance"):
             corpus.for_bench(LARGE)
+
+    def test_bench_passes_the_copy_and_keeps_the_audit_on_timeout(self):
+        from unittest import mock
+        import bench
+        import io
+
+        manifest = corpus.load(LARGE)
+        manifest["boards"] = [b for b in manifest["boards"] if b["board"] == "polarfire-som"]
+        paths = []
+
+        def timeout(cmd, limit):
+            copy = Path(cmd[cmd.index("run") + 1])
+            paths.append(copy)
+            self.assertNotEqual(copy, LARGE / manifest["boards"][0]["file"])
+            project = json.loads(copy.with_suffix(".kicad_pro").read_text(encoding="utf-8"))
+            self.assertEqual({c["via_drill"] for c in project["net_settings"]["classes"]}, {0.15})
+            return None, "", ""
+
+        with tempfile.TemporaryDirectory() as work:
+            output = Path(work) / "result.json"
+            argv = ["bench.py", "--out", work, "--json", str(output), "--boards", str(LARGE),
+                    "--router", "hyperroute", "--no-swig", "--", "--threads", "16"]
+            with mock.patch.object(corpus, "_current_manifest", return_value=manifest),                  mock.patch.object(bench, "run_tree", side_effect=timeout),                  mock.patch.object(sys, "argv", argv), mock.patch("sys.stdout", new_callable=io.StringIO),                  mock.patch("sys.stderr", new_callable=io.StringIO):
+                bench.main()
+            row, = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(row["error"], "timeout")
+            self.assertEqual(row["manifest"]["benchmark_rules"]["export_drill_um"], 150)
+            self.assertFalse(paths[0].exists())
+
+    def test_polarfire_rejects_a_different_drill_minimum(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work) / "polarfire-som"
+            folder.mkdir()
+            board = folder / "example.kicad_pcb"
+            board.touch()
+            board.with_suffix(".kicad_pro").write_text(json.dumps({
+                "net_settings": {"classes": []},
+                "board": {"design_settings": {"rules": {"min_through_hole_diameter": 0.2}}}}))
+            with self.assertRaisesRegex(ValueError, "PolarFire via"):
+                corpus._copy_large_input(board, Path(work))
 
     def test_jetson_uses_the_net_name_for_the_usb_exception(self):
         assignments = {"/CAM": ("85Ohm-diff_USB_SS,Default", 100000),

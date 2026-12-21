@@ -32,9 +32,16 @@ each new design and its licence before you add it. The [manifest](corpus.json)
 lists the project classes and the custom rules that the tool cannot apply.
 
 PR #160 found no qualifying six-layer PCBench design for the sealed set.
-The six projects here come from Antmicro, as listed in report 06. The offline check
-with `tools/heldout_corpus.py dedupe` accepted all six against each other,
-the eight demos, 21 KRT boards, 18 Copperhead boards and 17 sealed boards.
+The six projects here come from Antmicro, as listed in report 06. On 21 December 2026, all six designs passed this check.
+
+```sh
+python3 tools/heldout_corpus.py dedupe --candidates bench/corpus/large --references krt=bench/corpus/krt heldout=bench/corpus/heldout copperhead=bench/corpus/copperhead
+```
+
+The tool included the eight KiCad 10.0.9 demos. It compared the six designs with
+each other and with 21 KRT, 17 sealed and 18 Copperhead boards and the demos.
+It found no equal file SHA-256, no equal geometry hash and no near duplicate
+at the 0.85 Jaccard threshold. The file hashes are in [large-sources.json](large-sources.json).
 Include `large=bench/corpus/large` in the references for future sealed candidates.
 
 ## Before routing
@@ -94,19 +101,17 @@ Keep this copy out of the benchmark.
 
 ## Custom rules and through drills
 
-**Stop before the six-board run.** The PolarFire DSN specifies a drill below
-the project minimum. The Jetson input also extends a zone rule to other copper.
-Do not use Jetson to measure completion under the original rule scope.
-
 Run `python tools/corpus.py check-large-rules` with KiCad 10.0.9 Python.
-This command includes the class check. It compares the rule notes with the
-manifest. It checks that each DSN class uses the same through via as the board.
-It checks the drill, the pad diameter on each copper layer and the annular
-ring against the project minima. It reports all six boards. It returns status 1
-for both the Jetson scope and the PolarFire drill. The corpus loader also
-stops `bench.py --boards bench/corpus/large` before it starts a router.
-Use `show` to inspect the inputs.
-The check does not change a project, start a router or certify a board.
+The command checks the classes, rule notes and through vias in the benchmark inputs.
+It checks the drill, pad diameter and annular ring on each layer.
+It rejects a change to the Jetson net counts or an invalid drill.
+It does not start a router.
+
+For `bench.py --boards bench/corpus/large`, the harness checks the pinned files first.
+It uses a temporary project for PolarFire and a stricter clearance for Jetson.
+Each affected JSON row contains `manifest.benchmark_rules`. This field gives
+the rule scope and the SHA-256 values of the source and export projects.
+The [benchmark procedure](../../../docs/BENCHMARKS.md#public-large-boards-item-132) uses these two cases only in the large series.
 
 ### The 171 notes
 
@@ -165,8 +170,8 @@ targets all 293 nets. The class matcher in `src/board.cpp` raises their
 100 µm clearance to 1 mm without the zone, layer or USB tests. This can
 restrict routes. The effect on completion is unknown. Both projects retain
 the numerical minima in the options. Neither option preserves the exact scope.
-Keep both floors. Resolve the Jetson scope or report it as a separate,
-more restrictive case before you interpret any result.
+Keep both floors. Treat the Jetson result as a separate, more restrictive case.
+It cannot predict completion with the original rule scope.
 
 ### Separate drill check
 
@@ -175,10 +180,10 @@ The last column applies only to these input checks.
 
 | Project | DSN pad / drill / ring | Minimum pad / drill / ring | Decision |
 |---|---:|---:|---|
-| Jetson | 450 / 100 / 175 | 450 / 100 / 125 | Block. The class floor changes the scope. |
+| Jetson | 450 / 100 / 175 | 450 / 100 / 125 | Keep the stricter class floor. |
 | Kintex | 450 / 200 / 125 | 450 / 200 / 125 | Pass. The ring equals the minimum. |
 | LPDDR4 | 500 / 200 / 150 | 450 / 150 / 50 | Pass. No custom rules file. |
-| PolarFire | 450 / 100 / 175 | 350 / 150 / 100 | Block. The drill is too small. |
+| PolarFire | 450 / 100 / 175 | 350 / 150 / 100 | Use a 150 µm drill on a copy only. |
 | DDR4 | 500 / 200 / 150 | 450 / 150 / 50 | Pass. Keep the unused class floor. |
 | DDR5 | 450 / 100 / 175 | 450 / 100 / 125 | Pass. Keep the two USB nets in their KiCad class. |
 
@@ -196,13 +201,13 @@ KiCad exported `Via[0-13]_450:150_um`. The ring is 150 µm on all 14 layers.
 Only the path and the seven references to the via name changed in the
 parsed DSN. The board, the padstack and five classes use that name.
 
-This control changes the benchmark input. Keep it out of the original series.
-A separate case needs its own input record, grid calculation and DRC baseline.
+The large series uses this copy for export and for the stripped DRC baseline.
+The project minima and the custom rules stay the same. The router reports the grid for this export.
 Do not replace the 450 µm pad with the 350 µm pad from the original copper.
 
 ### KiCad controls
 
-Use native Windows and KiCad 10.0.9. Put `kicad-cli` on PATH. Use KiCad Python
+Use KiCad 10.0.9. Put `kicad-cli` on PATH. Use KiCad Python
 to run `python tests/python/large_board_controls.py -v` for controls 1 and 2.
 The [tests](../../../tests/python/large_board_controls.py) check the source
 hashes and use temporary copies. They use KiCad DRC without a zone refill.
@@ -220,7 +225,7 @@ The checks below use the original project rules unless a step specifies a change
    reported the 0.1 mm floor on all 93 USB nets. At 1.1 mm there were no
    clearance errors. At 0.5 mm there were no errors with a B.Cu zone or
    with F.Cu GND pads in place of the zone. A net list alone cannot specify
-   these conditions. Keep the 1 mm floor and block the original series.
+   these conditions. Keep the 1 mm floor for the stricter case.
 3. For each other project with a rules file, put two 1 mm square F.Cu pads
    on `+5V` and GND at (10, 10) and (11.5, 10) mm. Append
    `(rule "read_to_end" (constraint clearance (min 1mm)))` to the temporary

@@ -32,12 +32,15 @@ the SHA-256 of each input. The same checks apply to a copy that has large-source
 `check-large-rules` also checks the rule scope, through drills, pads and rings.
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -324,10 +327,44 @@ def _is_kicad_10_0_9(version):
     return bool(_KICAD_10_0_9.match(str(version)))
 
 
+def _copy_large_input(source, folder, *, normalize=True):
+    """Use the project drill minimum for the PolarFire export. Keep the original rules."""
+    from kicad_roundtrip import copy_project_rules
+
+    copy = folder / source.name
+    shutil.copyfile(source, copy)
+    copy_project_rules(str(source), str(copy))
+    if normalize and source.parent.name == "polarfire-som":
+        path = copy.with_suffix(".kicad_pro")
+        project = json.loads(path.read_text(encoding="utf-8"))
+        classes = project["net_settings"]["classes"]
+        minimum = project["board"]["design_settings"]["rules"]["min_through_hole_diameter"]
+        if (minimum != 0.15 or len(classes) != 9
+                or any((c["via_diameter"], c["via_drill"]) != (0.45, 0.1) for c in classes)):
+            raise ValueError("Review the PolarFire via dimensions before export")
+        for c in classes:
+            c["via_drill"] = minimum
+        path.write_bytes((json.dumps(project, indent=2) + "\n").encode())
+    return copy
+
+
+@contextmanager
+def bench_input(board, entry):
+    """Keep the temporary project until the round trip finishes. Record the actual inputs."""
+    if not entry or "benchmark_rules" not in entry:
+        yield board
+        return
+    source = Path(board)
+    with tempfile.TemporaryDirectory() as work:
+        copy = _copy_large_input(source, Path(work))
+        entry["benchmark_rules"].update(
+            source_project_sha256=_sha256(source.with_suffix(".kicad_pro")),
+            export_project_sha256=_sha256(copy.with_suffix(".kicad_pro")))
+        yield str(copy)
+
+
 def check_large_classes(check_rules=False, root=None):
     """Compare the pinned projects with the inputs that prepare() makes. Do not route."""
-    import shutil
-    import tempfile
     import kicad_roundtrip as rt
     if rt.use_no_swig():
         raise ValueError("use KiCad 10.0.9 with pcbnew")
@@ -356,15 +393,13 @@ def check_large_classes(check_rules=False, root=None):
     for rel in files:
         with tempfile.TemporaryDirectory() as work:
             source = root / rel
-            copy = Path(work) / source.name
-            shutil.copyfile(source, copy)
-            rt.copy_project_rules(str(source), str(copy))
+            copy = _copy_large_input(source, Path(work), normalize=check_rules)
             original = assignments(copy)
             data = json.dumps(sorted(original.items()), separators=(",", ":")).encode()
             if hashlib.sha256(data).hexdigest() != sources[rel].get("net_classes_sha256"):
                 raise ValueError(f"{rel}: KiCad class assignments or clearances changed")
             stripped, dsn = rt.prepare(str(copy), str(Path(work) / "prepared"))
-            if not rt.same_project_rules(source, copy, stripped):
+            if not rt.same_project_rules(copy, stripped):
                 raise ValueError(f"{rel}: project or custom rules changed")
             check_classes(rel, original, assignments(stripped), "stripped board")
             pcb = _dsn_board(Path(dsn).read_text(encoding="utf-8"))
@@ -385,8 +420,11 @@ def check_large_classes(check_rules=False, root=None):
                 project = json.loads(copy.with_suffix(".kicad_pro").read_text(encoding="utf-8"))
                 if source.parent.name == "jetson-agx-thor-baseboard":
                     included, excluded = jetson_scope(original)
-                    failures.append(f"{rel}: the 1 mm class floor covers {len(included)} non-USB nets "
-                                    f"and {len(excluded)} excluded USB nets without the same-layer zone test")
+                    scope = (f"{rel}: the 1 mm class floor covers {len(included)} non-USB nets "
+                             f"and {len(excluded)} excluded USB nets without the same-layer zone test")
+                    print(scope)
+                    if (len(included), len(excluded)) != (200, 93):
+                        failures.append(scope)
                 try:
                     print(" ", large_drill_check(pcb, stored[rel]["layers"], project))
                 except ValueError as exc:
@@ -470,14 +508,23 @@ def write(root, manifest):
 
 
 def for_bench(root):
-    """Stop the pinned large series before a router can start. Keep inspection available."""
+    """Attach the two reviewed export policies only to a verified large corpus."""
+    manifest = _current_manifest(root)
     if (Path(root) / "large-sources.json").is_file():
-        files = find_boards(root)
-        check_large_sources(root, files)
-        if any(Path(rel).parent.name in ("polarfire-som", "jetson-agx-thor-baseboard") for rel in files):
-            raise ValueError("large-board run blocked: check the PolarFire drill and Jetson zone scope. "
-                             "Run tools/corpus.py check-large-rules with KiCad 10.0.9.")
-    return _current_manifest(root)
+        for entry in manifest["boards"]:
+            folder = Path(entry["file"]).parent.name
+            if folder == "polarfire-som":
+                entry["benchmark_rules"] = {
+                    "scope": "temporary project, all nine through via classes",
+                    "source_drill_um": 100, "export_drill_um": 150, "pad_um": 450}
+            elif folder == "jetson-agx-thor-baseboard":
+                if entry["rule_floors"] != ["--class-clearance-um", "*diff*=1000.0"]:
+                    raise ValueError("Review the Jetson clearance floor before export")
+                entry["benchmark_rules"] = {
+                    "source_scope": "same-layer zones only, except USB (200 nets)",
+                    "router_scope": "all copper for *diff*, including 93 USB nets (293 nets)",
+                    "clearance_um": 1000}
+    return manifest
 
 
 def _current_manifest(root):
