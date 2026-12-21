@@ -22,8 +22,10 @@ add_executable(kr_tests
   test_current_infer.cpp
   test_part_data.cpp
   test_thermal_dc.cpp
+  test_vmin_signoff.cpp
   test_length_match.cpp
   test_antipad_sliver_audit.cpp
+  test_commutation_loop.cpp
   test_board_audit.cpp
   test_fab_profile_audit.cpp
   test_reference_transition.cpp
@@ -67,6 +69,7 @@ add_executable(kr_tests
   test_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
+  test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
   test_existing_normalize.cpp
@@ -80,6 +83,7 @@ add_executable(kr_tests
   test_bus_guidance.cpp
   test_bus_router.cpp
   test_conflict_sat.cpp
+  test_unrouted_explain.cpp
   test_rnd_endgame.cpp
   test_via_renegotiate.cpp
   test_region_infer.cpp
@@ -94,6 +98,7 @@ add_executable(kr_tests
   test_route_connection.cpp
   test_input_referee.cpp
   test_zone_signature.cpp
+  test_workflow_parity.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -106,7 +111,11 @@ catch_discover_tests(kr_tests)
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  add_executable(kr_verify_fixture verify_fixture.cpp)
+  target_link_libraries(kr_verify_fixture PRIVATE kr_core)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  set_tests_properties(python_tools PROPERTIES ENVIRONMENT
+    "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_paired_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_paired_bench.py)
   add_test(NAME python_gap_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gap_report.py)
   set_tests_properties(python_gap_report PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
@@ -237,4 +246,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 178: eight-demo missing and full placement scorer.
   add_test(NAME python_demo_placement_178 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_demo_placement_178.py)
   set_tests_properties(python_demo_placement_178 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 126: kicad-pcb-workflow parity checks, survey group tables, zone DRC localization, editor lock.
+  add_test(NAME python_workflow_parity_126 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_workflow_parity_126.py)
+  set_tests_properties(python_workflow_parity_126 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

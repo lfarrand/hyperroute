@@ -25,6 +25,7 @@
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
+#include "kr/commutation_loop.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/finding_witness.hpp"
@@ -33,6 +34,7 @@
 #include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/vmin_signoff.hpp"
 
 namespace kr {
 
@@ -395,6 +397,9 @@ struct HygieneAuditOptions {
     double mounting_hole_clearance_um = 500.0;
     double solder_mask_clearance_um = 100.0;
     double silkscreen_pad_clearance_um = 150.0;
+    double silkscreen_min_text_height_um = 800.0;  // 0.8 mm minimum readable silkscreen text height
+    bool check_silkscreen_text_height = true;
+    bool check_silkscreen_under_body = true;
 };
 
 struct HygieneAuditReport {
@@ -535,6 +540,7 @@ struct BoardVerdictInput {
     std::vector<std::string> escalated_nets;
     bool strict_escalation_exit = false;  // applies only after the native check passed
     FabRuleCheck rule_checks{};
+    std::vector<std::string> checks_not_run;
 };
 
 struct BoardVerdictReport {
@@ -544,6 +550,7 @@ struct BoardVerdictReport {
     std::string exit_code_policy;
     std::string summary;
     std::vector<std::string> reasons;
+    std::vector<std::string> checks_not_run;
     FabRuleCheck rule_checks{};
 };
 
@@ -633,6 +640,7 @@ struct BoardAuditOptions {
     SiAuditOptions si{};
     HygieneAuditOptions hygiene{};
     AntipadSliverAuditOptions antipad_sliver{};
+    CommutationLoopAuditOptions commutation_loops{};
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
     NetBoundsMap net_bounds{};
     PlacementIntent placement_intent{};
@@ -640,6 +648,9 @@ struct BoardAuditOptions {
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FindingWitnessOptions witness_options{};
     FabCapabilityProfile fab_profile{};
+    std::vector<ZoneFamilySpec> zone_families{};
+    std::vector<VminCaseSpec> vmin_signoff_cases{};
+    const PartDataCache* vmin_part_cache = nullptr;
 };
 
 struct BoardAuditReport {
@@ -649,6 +660,7 @@ struct BoardAuditReport {
     SiAuditReport si;
     HygieneAuditReport hygiene;
     AntipadSliverAuditReport antipad_sliver;
+    CommutationLoopAuditReport commutation_loops;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
@@ -658,6 +670,8 @@ struct BoardAuditReport {
     FindingWitnessBundle finding_witnesses;
     BoardZoneSignature zone_signature;
     FabProfileAuditReport fab_profile;
+    PowerStageAuditReport power_stage_pours;
+    std::vector<VminCaseSignoffResult> vmin_signoff;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

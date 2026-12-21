@@ -1671,6 +1671,18 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         vi.unrouted_connections = final_grade.unrouted_connections;
         vi.drc_violations = final_grade.drc_violations;
     }
+    if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("impedance");
+    }
+    if (res.board_audit.si.check_reference_planes == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("reference_planes");
+    }
+    if (res.board_audit.si.check_return_vias == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("return_vias");
+    }
+    if (std::string_view(res.board_audit.inside_corners.status()) == "not_run") {
+        vi.checks_not_run.push_back("inside_corners");
+    }
     res.verdict = classify_board_verdict(vi);
     // Align unified audit exit codes with HyperRoute's non-overlapping CLI contract:
     // 0 = clean, 2 = incomplete (outputs written), 3 = drc-failed (outputs written),
@@ -1785,6 +1797,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(res.board_audit.assembly_placement) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
+    o << "  \"commutation_loop_audit\": "
+      << format_commutation_loop_audit_json(res.board_audit.commutation_loops, 2) << ",\n";
 
     // decoupling_review
     o << "  \"decoupling_review\": {\n";
@@ -1949,6 +1963,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
+    if (!res.board_audit.vmin_signoff.empty())
+        o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
@@ -2152,6 +2168,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
     o << ",\n";
+    o << "    \"checks_not_run\": ";
+    write_string_array_json(o, v.checks_not_run);
+    o << ",\n";
     o << "    \"summary\": " << json_escape(v.summary) << ",\n";
     o << "    \"verdict\": " << json_escape(vname) << "\n";
     o << "  }\n";
@@ -2275,6 +2294,11 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << res.board_audit.antipad_sliver.total_findings() << "</div><div class=\"s\">Slots "
       << res.board_audit.antipad_sliver.merged_plane_antipad_slots.size() << " &middot; Slivers "
       << res.board_audit.antipad_sliver.same_net_etch_slivers.size() << "</div></div>\n";
+
+    o << "<div class=\"card\"><div class=\"k\">Commutation Loops</div><div class=\"v\">"
+      << res.board_audit.commutation_loops.loops.size() << "</div><div class=\"s\">Slots "
+      << res.board_audit.commutation_loops.loops_with_slot_crossings << " &middot; Fwd Vias "
+      << res.board_audit.commutation_loops.loops_with_pulsed_vias << "</div></div>\n";
 
     o << "<div class=\"card\"><div class=\"k\">Fab Drill Violations</div><div class=\"v\">"
       << fab_viols.size() << "</div><div class=\"s\">" << res.fab_drills.total_drills_checked
@@ -2459,6 +2483,14 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</div>\n";
     }
 
+    if (!res.board_audit.vmin_signoff.empty()) {
+        o << "<h2>Power-Rail V_min Sign-Off</h2>\n<div class=\"panel\">\n";
+        for (const auto& vc : res.board_audit.vmin_signoff) {
+            o << render_vmin_signoff_html(vc) << "\n";
+        }
+        o << "</div>\n";
+    }
+
     // 3. Signal Integrity Findings
     o << "<h2>Signal Integrity Audit</h2>\n<div class=\"panel\">\n"
       << "<p class=\"meta\">Checks: Impedance=<code>" << html_escape(check_status_name(res.board_audit.si.check_impedance))
@@ -2585,6 +2617,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
 
     // 4b. Plane Antipad Slots & Same-Net Etching Slivers
     o << render_antipad_sliver_audit_html(res.board_audit.antipad_sliver);
+
+    // 4c. Switching Commutation-Loop Copper Geometry & Partial Inductance
+    o << render_commutation_loop_audit_html(res.board_audit.commutation_loops);
 
     // 5. Fab Drill Violations
     o << "<h2>Fab Drill Audit</h2>\n<div class=\"panel\">\n"

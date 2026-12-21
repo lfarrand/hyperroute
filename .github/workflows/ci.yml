@@ -243,7 +243,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --target hyperroute kr_tests --parallel 4
+          cmake --build build --target hyperroute kr_tests kr_verify_fixture --parallel 4
       - name: Verify live KiCad via-span write-back DRC
         env:
           KR_REQUIRE_LIVE: "1"
@@ -297,12 +297,13 @@ jobs:
         # API cannot be reached fails the step (exit 3); it does not skip.
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
+          KR_VERIFY_FIXTURE: ${{ github.workspace }}/build/tests/kr_verify_fixture
           KR_TESTS: ${{ github.workspace }}/build/tests/kr_tests
           KR_REQUIRE_LIVE: "1"
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
           sudo apt-get install -y xvfb
-          python3 -m pip install --break-system-packages coverage kicad-python
+          python3 -m pip install --break-system-packages coverage kicad-python 'pypdf>=5'
           rm -f .coverage .coverage.*
           mkdir -p py-logs
           rc=0

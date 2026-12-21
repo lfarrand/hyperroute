@@ -38,6 +38,7 @@
 #include "kr/input_referee.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
+#include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
@@ -51,6 +52,7 @@
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
@@ -138,6 +140,8 @@ Options:
                          layer a stub and via into the pour within N (default 3000, 0 = off)
   --auto-planes          auto-detect power/GND rails (4+ layer inner whole/split/local planes,
                          and safe island-verified 2-layer B.Cu GND pours; default off)
+  --power-stage-pours    Synthesize priority-nested switching power-stage polygon bridges
+                         (SW, VIN, VOUT, GND) and linked parallel output zones (default off).
   --plane SPEC           explicit plane assignment NET:LAYER (repeatable or comma-separated,
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
@@ -171,6 +175,7 @@ Options:
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
@@ -292,8 +297,9 @@ Options:
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
-  --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
-                         congestion there and the stage that lost it (stderr and --report)
+  --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
+                         window minimal UNSAT core or stated reason, and the stage that lost it
+                         (stderr and --report; changes no routes)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used; default on; --no-escape-planner turns it off)
   --escape-lanes         plan directional escape lanes and ordered bus fan-outs for regular
@@ -523,7 +529,7 @@ bool load_currents_json_into_options(const std::string& currents_file,
 RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
     RoutingPlan plan;
     plan.schema_version = kRoutingPlanSchemaVersion;
-    const bool has_planes = opt.auto_planes || !opt.plane_specs.empty();
+    const bool has_planes = opt.auto_planes || !opt.plane_specs.empty() || opt.power_stage_pours || !opt.zone_families.empty();
     plan.name = has_planes ? "power-plane-autoroute" : "default-autoroute";
     plan.fab_tier = opt.escalation.fab_tier;
     plan.no_neckdown_classes = opt.no_neckdown_classes;
@@ -535,7 +541,8 @@ RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
         ap.plane_share_um = opt.plane_share_um;
         ap.solid_nets = opt.plane_solid_nets;
         ap.allow_split_planes = opt.allow_split_planes;
-        ap.auto_detect = opt.auto_planes || opt.plane_specs.empty();
+        ap.auto_detect = opt.auto_planes || (opt.plane_specs.empty() && !opt.power_stage_pours && opt.zone_families.empty());
+        ap.power_stage_pours = opt.power_stage_pours;
         PlanStage st;
         st.id = "auto_planes";
         st.kind = PlanStageKind::AutoPlanes;
@@ -676,6 +683,11 @@ bool write_atomic_bytes(const fs::path& dst,
                         const std::vector<fs::path>& protected_paths,
                         const char* label,
                         std::ostream& err) {
+    if (lower_extension(dst) == ".kicad_pcb" && detail::kicad_editor_lock_exists(dst)) {
+        err << "preflight.editor-lock: " << detail::kicad_editor_lock_path(dst).string()
+            << ": Close KiCad before writing this board.\n";
+        return false;
+    }
     std::error_code ec;
     fs::path tmp;
     std::FILE* f = nullptr;
@@ -738,6 +750,10 @@ void print_audit_summary(std::ostream& out,
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
+    if (!ures.board_audit.commutation_loops.loops.empty()) {
+        out << ", commutation_loops=" << ures.board_audit.commutation_loops.loops.size()
+            << ", commutation_slot_crossings=" << ures.board_audit.commutation_loops.loops_with_slot_crossings;
     }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
@@ -1805,7 +1821,9 @@ std::string explain_json(const std::vector<UnroutedExplain>& ex) {
         for (std::size_t k = 0; k < e.blockers.size(); ++k)
             o << (k ? ", " : "") << "{\"net\": " << json_str(e.blockers[k].net) << ", \"cells\": " << e.blockers[k].cells
               << ", \"reverse_cells\": " << e.blockers[k].reverse_cells << "}";
-        o << "]}";
+        o << "]";
+        if (e.scoped_core.present) o << ", \"scoped_core\": " << scoped_core_to_json(e.scoped_core);
+        o << "}";
     }
     o << "]";
     return o.str();
@@ -1841,17 +1859,30 @@ std::string off_board_json(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
-std::string violations_json(const Board& board, const std::vector<Violation>& v) {
+}  // namespace
+
+std::string detail::violations_json(const Board& board, const std::vector<Violation>& v) {
     auto name = [&](int n) { return json_str(n >= 0 ? board.nets[n].name : std::string()); };
     std::ostringstream o;
-    o << "[";
-    for (std::size_t i = 0; i < v.size(); ++i)
+    o << std::setprecision(15) << "[";
+    for (std::size_t i = 0; i < v.size(); ++i) {
         o << (i ? ",\n    " : "\n    ") << "{\"what\": " << json_str(v[i].what) << ", \"net\": " << name(v[i].net_a)
-          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << mm(v[i].where.x) << ", \"y_mm\": " << mm(v[i].where.y)
-          << "}";
+          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << v[i].where.x / 1000.0
+          << ", \"y_mm\": " << v[i].where.y / 1000.0;
+        if (v[i].clearance) {
+            const auto& c = *v[i].clearance;
+            o << ", \"clearance\": {\"actual_um\": " << c.actual_um;
+            if (c.other_where)
+                o << ", \"other_x_mm\": " << c.other_where->x / 1000.0 << ", \"other_y_mm\": " << c.other_where->y / 1000.0;
+            o << ", \"layer\": " << (c.layer >= 0 ? json_str(board.layers.at(c.layer).name) : "null") << "}";
+        }
+        o << "}";
+    }
     o << (v.empty() ? "]" : "\n  ]");
     return o.str();
 }
+
+namespace {
 
 std::string explain_text(const Board& board, const RouteResult& res) {
     std::ostringstream o;
@@ -1874,15 +1905,21 @@ std::string explain_text(const Board& board, const RouteResult& res) {
                     o << ")";
                 }
             }
-            o << "; lost: " << e.stage << "\n";
+            o << "; lost: " << e.stage;
+            if (e.scoped_core.present) {
+                o << "; scope: " << scoped_core_to_text(e.scoped_core);
+            }
+            o << "\n";
         }
     return o.str();
 }
 
 int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, const std::string& cases,
-                 const std::string& report, const std::string& html, std::ostream& out, std::ostream& err) {
+                 const std::string& part_data_path, const std::string& report, const std::string& html,
+                 std::ostream& out, std::ostream& err) {
     // This standalone mode must never start a route or change a board.
-    std::set<std::string> allowed{"--pcb-in", "--dc-cases", "--threads", "--report", "--report-html"};
+    std::set<std::string> allowed{
+        "--pcb-in", "--dc-cases", "--threads", "--report", "--report-html", "--part-data"};
     for (std::size_t i = 0; i < args.size(); i += 2) {
         if (!allowed.erase(args[i]) || i + 1 == args.size() || args[i + 1].empty() ||
             args[i + 1].starts_with('-')) {
@@ -1896,6 +1933,7 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
     }
     std::vector<fs::path> paths{pcb, cases, fs::path(pcb).replace_extension(".kicad_pro"),
                                 fs::path(pcb).replace_extension(".kicad_dru")};
+    if (!part_data_path.empty()) paths.emplace_back(part_data_path);
 #ifdef _WIN32
     if (report.ends_with('.') || report.ends_with(' ') || html.ends_with('.') || html.ends_with(' ')) {
         err << "error: report paths must not end with a period or space on Windows\n";
@@ -1911,8 +1949,19 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
     if (!check_no_path_alias(html, "--report-html", paths, err)) return kExitUsage;
     paths.emplace_back(html);
     try {
-        const auto board = ThermalDcBoard::from_kicad_pcb(read_kicad_pcb_file(pcb));
-        const auto result = simulate_dc_cases(board, read_file(cases), !html.empty());
+        const auto parsed_pcb = read_kicad_pcb_file(pcb);
+        const auto board = ThermalDcBoard::from_kicad_pcb(parsed_pcb);
+        std::map<std::string, double> part_vmin;
+        if (!part_data_path.empty()) {
+            PartDataCache cache;
+            std::string cache_err;
+            if (!cache.load_from_file(part_data_path, &cache_err)) {
+                throw std::runtime_error("cannot load --part-data: " + cache_err);
+            }
+            part_vmin = resolve_part_vmin_map(parsed_pcb, cache);
+        }
+        const auto result = simulate_dc_cases(
+            board, read_file(cases), !html.empty(), part_data_path.empty() ? nullptr : &part_vmin);
         if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
         if (report.empty()) out << result.json;
         else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;
@@ -1937,6 +1986,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
+    std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
     std::string floorplan_file, place_report_path, floorplan_svg;
@@ -2045,6 +2095,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             other_options = true;
             bounds_path = args[++i];
             list_file_inputs.emplace_back(bounds_path);
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--commutation-loops") {
+            if (!commutation_loops_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --commutation-loops\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            commutation_loops_path = args[++i];
+            list_file_inputs.emplace_back(commutation_loops_path);
             audit_board_flag = true;
             continue;
         }
@@ -2252,6 +2314,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.plane_fanout_um = v;
         } else if (a == "--auto-planes") {
             opt.auto_planes = true;
+        } else if (a == "--power-stage-pours") {
+            opt.power_stage_pours = true;
         } else if (a == "--plane") {
             if (i + 1 >= args.size()) {
                 err << "error: --plane needs NET:LAYER (e.g. GND:In1.Cu,+3V3:In2.Cu)\n";
@@ -3020,7 +3084,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
     if (!dc_cases_file.empty())
-        return run_dc_cases(args, pcb_in, dc_cases_file, report, report_html_path, out, err);
+        return run_dc_cases(args, pcb_in, dc_cases_file, native.cache, report, report_html_path, out, err);
     if (native.active()) {
         if (!native_path_error.empty()) {
             err << "error: " << native_path_error << "\n";
@@ -3144,6 +3208,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } catch (const std::exception& e) {
             err << "error: --net-bounds '" << bounds_path << "': " << e.what() << "\n";
             return fail("input.read", bounds_path, e.what());
+        }
+    }
+    std::vector<CommutationLoopSpec> declared_commutation_loops;
+    if (!commutation_loops_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --commutation-loops requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(commutation_loops_path, "--commutation-loops",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            declared_commutation_loops = parse_commutation_loops_json(read_file(commutation_loops_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --commutation-loops '" << commutation_loops_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --commutation-loops '" << commutation_loops_path << "': " << e.what() << "\n";
+            return fail("input.read", commutation_loops_path, e.what());
         }
     }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
@@ -4171,6 +4255,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
         uopt.board_audit.fab_profile = fab_profile;
+        if (parsed_plan && !parsed_plan->zone_families.empty()) {
+            uopt.board_audit.zone_families = parsed_plan->zone_families;
+        }
         uopt.apply_hygiene_repairs = repair_hygiene;
         uopt.apply_teardrops = add_teardrops;
         uopt.raw_dru_text = std::move(raw_dru_text);
@@ -4182,6 +4269,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
+        uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
 
         UnifiedAuditResult ures;
         try {
@@ -4716,6 +4804,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
         const bool needs_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled || opt.auto_planes ||
+                                            opt.power_stage_pours || !opt.zone_families.empty() ||
                                             !opt.plane_specs.empty() || !opt.net_currents.empty();
         auto restore_checkpoint = [&](RouteResult best, const std::string& stage) {
             res.nets = std::move(best.nets);
@@ -5079,7 +5168,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (std::size_t zi = 0; zi < res.power_planes.zones.size(); ++zi) {
             KiCadZone kz = planned_zone_to_kicad(res.power_planes.zones[zi], zi);
             const auto& pz = res.power_planes.zones[zi];
-            kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
+            if (pz.layer_names.size() > 1 && pz.layers.size() == pz.layer_names.size()) {
+                kz.layers.clear();
+                for (std::size_t li = 0; li < pz.layers.size(); ++li) {
+                    kz.layers.push_back(canonical_layer(pz.layers[li], pz.layer_names[li]));
+                }
+            } else {
+                kz.layers = {canonical_layer(pz.layer, pz.layer_name)};
+            }
             edits.add_zones.push_back(std::move(kz));
         }
         auto strip_dsn_alias = [](std::string_view s) -> std::string_view {
@@ -5210,6 +5306,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
+                uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
+                if (!res.power_planes.resolved_zone_families.empty()) {
+                    uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;
+                } else if (parsed_plan && !parsed_plan->zone_families.empty()) {
+                    uopt.board_audit.zone_families = parsed_plan->zone_families;
+                }
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;
@@ -5361,7 +5463,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"connections_off_board\": " << res.connections_off_board
           << ",\n  \"off_board_pads\": " << off_board_json(board, res)
           << ",\n  \"removed_copper\": " << removed_json(board, res)
-          << ",\n  \"existing_violations\": " << violations_json(board, res.existing_violations)
+          << ",\n  \"existing_violations\": " << detail::violations_json(board, res.existing_violations)
+          << ",\n  \"verifier_violations\": " << detail::violations_json(board, verify_routes(board, res, opt))
           << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
@@ -5414,7 +5517,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"missing\": " << n.connections - n.connections_routed << ", \"reasons\": [";
             for (std::size_t k = 0; k < n.issues.size(); ++k) r << (k ? ", " : "") << json_str(n.issues[k]);
             r << "]";
-            if (opt.explain_unrouted) r << ", \"explain\": " << explain_json(n.explain);
+            if (opt.explain_unrouted || !n.explain.empty()) r << ", \"explain\": " << explain_json(n.explain);
             r << "}";
             first = false;
         }

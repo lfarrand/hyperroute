@@ -15,6 +15,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/via_spans.hpp"
+#include "kr/workflow_parity.hpp"
 #include "obstacles.hpp"
 
 namespace kr::detail {
@@ -1000,5 +1001,10 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
         if (nr.connections_routed >= nr.connections) nr.issues.clear();
     }
     return total_recovered;
+}
+
+double pour_via_pierce_cost(const Board& board, int net_idx, Vec2 pos_dsn_um,
+                            int layer_a, int layer_b, double cost_per_layer) {
+    return kr::foreign_pour_via_pierce_cost(board, net_idx, pos_dsn_um, layer_a, layer_b, cost_per_layer);
 }
 }  // namespace kr::detail

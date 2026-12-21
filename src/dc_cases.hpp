@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <map>
 #include <string>
 #include <string_view>
 
@@ -14,5 +15,11 @@ struct DcCaseReports {
 };
 
 // Run each case on a copy. Throw on invalid input or a failed solve before writing a report.
-DcCaseReports simulate_dc_cases(const ThermalDcBoard& board, std::string_view input, bool html);
+// Optional `part_vmin_by_ref` provides fallback per-reference minimum supply voltages (V)
+// resolved from cached part data (Plan Item 188).
+DcCaseReports simulate_dc_cases(
+    const ThermalDcBoard& board,
+    std::string_view input,
+    bool html,
+    const std::map<std::string, double>* part_vmin_by_ref = nullptr);
 }  // namespace kr
