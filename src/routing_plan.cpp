@@ -869,6 +869,264 @@ void parse_sense_taps(const JsonValue& array, RoutingPlan& plan, std::vector<Pla
     }
 }
 
+void parse_diff_channel_object(const JsonValue& obj, const std::string& path, DiffChannelSpec& ch,
+                               std::vector<PlanValidationError>& errors) {
+    using Kind = JsonValue::Kind;
+    if (obj.kind != Kind::Object) {
+        push_err(errors, path, "expected a channel object", &obj);
+        return;
+    }
+    for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+        const auto& k = obj.obj_keys[i];
+        const auto& v = obj.obj_vals[i];
+        const auto kp = join_path(path, k);
+        if (k == "name") read_string(v, kp, ch.name, errors);
+        else if (k == "net_class") read_string(v, kp, ch.net_class, errors);
+        else if (k == "skew_budget_mm") read_opt_double(v, kp, ch.skew_budget_mm, errors);
+        else if (k == "skew_budget_ps") read_opt_double(v, kp, ch.skew_budget_ps, errors);
+        else if (k == "max_via_asymmetry") read_int(v, kp, ch.max_via_asymmetry, errors);
+        else if (k == "max_stub_mm") read_double(v, kp, ch.max_stub_mm, errors);
+        else if (k == "uncoupled_launch_limit_mm") read_double(v, kp, ch.uncoupled_launch_limit_mm, errors);
+        else if (k == "target_impedance_ohm") read_opt_double(v, kp, ch.target_impedance_ohm, errors);
+        else if (k == "impedance_tolerance_ohm") read_opt_double(v, kp, ch.impedance_tolerance_ohm, errors);
+        else if (k == "coupled_width_um") read_opt_double(v, kp, ch.coupled_width_um, errors);
+        else if (k == "coupled_gap_um") read_opt_double(v, kp, ch.coupled_gap_um, errors);
+        else if (k == "gap_tolerance_um") read_double(v, kp, ch.gap_tolerance_um, errors);
+        else if (k == "min_ref_coverage_pct") read_double(v, kp, ch.min_ref_coverage_pct, errors);
+        else if (k == "allow_polarity_inversion") read_bool(v, kp, ch.allow_polarity_inversion, errors);
+        else if (k == "source_package_delay_p_ps") read_opt_double(v, kp, ch.source_package_delay_p_ps, errors);
+        else if (k == "source_package_delay_n_ps") read_opt_double(v, kp, ch.source_package_delay_n_ps, errors);
+        else if (k == "load_package_delay_p_ps") read_opt_double(v, kp, ch.load_package_delay_p_ps, errors);
+        else if (k == "load_package_delay_n_ps") read_opt_double(v, kp, ch.load_package_delay_n_ps, errors);
+        else if (k == "legs") {
+            if (v.kind != Kind::Array) {
+                push_err(errors, kp, "expected an array of legs", &v);
+                continue;
+            }
+            for (const auto& lv : v.arr_val) {
+                const auto lp = index_path(kp, ch.legs.size());
+                auto& leg = ch.legs.emplace_back();
+                if (lv.kind != Kind::Object) {
+                    push_err(errors, lp, "expected a leg object", &lv);
+                    continue;
+                }
+                for (std::size_t j = 0; j < lv.obj_keys.size(); ++j) {
+                    const auto& lk = lv.obj_keys[j];
+                    const auto& lval = lv.obj_vals[j];
+                    const auto lkp = join_path(lp, lk);
+                    if (lk == "id") read_string(lval, lkp, leg.id, errors);
+                    else if (lk == "net_p") read_string(lval, lkp, leg.net_p, errors);
+                    else if (lk == "net_n") read_string(lval, lkp, leg.net_n, errors);
+                    else if (lk == "source_p") read_string(lval, lkp, leg.source_p, errors);
+                    else if (lk == "load_p") read_string(lval, lkp, leg.load_p, errors);
+                    else if (lk == "source_n") read_string(lval, lkp, leg.source_n, errors);
+                    else if (lk == "load_n") read_string(lval, lkp, leg.load_n, errors);
+                    else if (lk == "esd_pads_p") read_string_array(lval, lkp, leg.esd_pads_p, errors);
+                    else if (lk == "esd_pads_n") read_string_array(lval, lkp, leg.esd_pads_n, errors);
+                    else push_unknown_key(errors, lkp, lval, "channel leg field", lk,
+                                          {"id", "net_p", "net_n", "source_p", "load_p", "source_n", "load_n",
+                                           "esd_pads_p", "esd_pads_n"});
+                }
+            }
+        } else if (k == "series_components") {
+            if (v.kind != Kind::Array) {
+                push_err(errors, kp, "expected an array of series components", &v);
+                continue;
+            }
+            for (const auto& sv : v.arr_val) {
+                const auto sp = index_path(kp, ch.series_components.size());
+                auto& sc = ch.series_components.emplace_back();
+                if (sv.kind != Kind::Object) {
+                    push_err(errors, sp, "expected a series component object", &sv);
+                    continue;
+                }
+                for (std::size_t j = 0; j < sv.obj_keys.size(); ++j) {
+                    const auto& sk = sv.obj_keys[j];
+                    const auto& sval = sv.obj_vals[j];
+                    const auto skp = join_path(sp, sk);
+                    if (sk == "id") read_string(sval, skp, sc.id, errors);
+                    else if (sk == "kind") read_string(sval, skp, sc.kind, errors);
+                    else if (sk == "p_in") read_string(sval, skp, sc.p_in, errors);
+                    else if (sk == "p_out") read_string(sval, skp, sc.p_out, errors);
+                    else if (sk == "n_in") read_string(sval, skp, sc.n_in, errors);
+                    else if (sk == "n_out") read_string(sval, skp, sc.n_out, errors);
+                    else if (sk == "package_delay_p_ps") read_opt_double(sval, skp, sc.package_delay_p_ps, errors);
+                    else if (sk == "package_delay_n_ps") read_opt_double(sval, skp, sc.package_delay_n_ps, errors);
+                    else push_unknown_key(errors, skp, sval, "series component field", sk,
+                                          {"id", "kind", "p_in", "p_out", "n_in", "n_out",
+                                           "package_delay_p_ps", "package_delay_n_ps"});
+                }
+            }
+        } else if (k == "mux_states") {
+            if (v.kind != Kind::Array) {
+                push_err(errors, kp, "expected an array of mux states", &v);
+                continue;
+            }
+            for (const auto& mv : v.arr_val) {
+                const auto mp = index_path(kp, ch.mux_states.size());
+                auto& ms = ch.mux_states.emplace_back();
+                if (mv.kind != Kind::Object) {
+                    push_err(errors, mp, "expected a mux state object", &mv);
+                    continue;
+                }
+                for (std::size_t j = 0; j < mv.obj_keys.size(); ++j) {
+                    const auto& mk = mv.obj_keys[j];
+                    const auto& mval = mv.obj_vals[j];
+                    const auto mkp = join_path(mp, mk);
+                    if (mk == "state") read_string(mval, mkp, ms.state, errors);
+                    else if (mk == "leg_ids") read_string_array(mval, mkp, ms.leg_ids, errors);
+                    else if (mk == "mux_mappings") {
+                        if (mval.kind != Kind::Array) {
+                            push_err(errors, mkp, "expected an array of mux mappings", &mval);
+                            continue;
+                        }
+                        for (const auto& bv : mval.arr_val) {
+                            const auto bp = index_path(mkp, ms.mux_mappings.size());
+                            auto& mm = ms.mux_mappings.emplace_back();
+                            if (bv.kind != Kind::Object) {
+                                push_err(errors, bp, "expected a mux mapping object", &bv);
+                                continue;
+                            }
+                            for (std::size_t r = 0; r < bv.obj_keys.size(); ++r) {
+                                const auto& bk = bv.obj_keys[r];
+                                const auto& bval = bv.obj_vals[r];
+                                const auto bkp = join_path(bp, bk);
+                                if (bk == "ref") read_string(bval, bkp, mm.ref, errors);
+                                else if (bk == "p_in") read_string(bval, bkp, mm.p_in, errors);
+                                else if (bk == "p_out") read_string(bval, bkp, mm.p_out, errors);
+                                else if (bk == "n_in") read_string(bval, bkp, mm.n_in, errors);
+                                else if (bk == "n_out") read_string(bval, bkp, mm.n_out, errors);
+                                else if (bk == "polarity_inverted") read_bool(bval, bkp, mm.polarity_inverted, errors);
+                                else if (bk == "package_delay_p_ps") read_opt_double(bval, bkp, mm.package_delay_p_ps, errors);
+                                else if (bk == "package_delay_n_ps") read_opt_double(bval, bkp, mm.package_delay_n_ps, errors);
+                                else push_unknown_key(errors, bkp, bval, "mux mapping field", bk,
+                                                      {"ref", "p_in", "p_out", "n_in", "n_out", "polarity_inverted",
+                                                       "package_delay_p_ps", "package_delay_n_ps"});
+                            }
+                        }
+                    } else push_unknown_key(errors, mkp, mval, "mux state field", mk,
+                                            {"state", "leg_ids", "mux_mappings"});
+                }
+            }
+        } else {
+            push_unknown_key(errors, kp, v, "channel field", k,
+                             {"name", "net_class", "skew_budget_mm", "skew_budget_ps", "max_via_asymmetry",
+                              "max_stub_mm", "uncoupled_launch_limit_mm", "target_impedance_ohm",
+                              "impedance_tolerance_ohm", "coupled_width_um", "coupled_gap_um", "gap_tolerance_um",
+                              "min_ref_coverage_pct", "allow_polarity_inversion", "source_package_delay_p_ps",
+                              "source_package_delay_n_ps", "load_package_delay_p_ps", "load_package_delay_n_ps",
+                              "legs", "series_components", "mux_states"});
+        }
+    }
+}
+
+void parse_channels(const JsonValue& array, std::vector<DiffChannelSpec>& out,
+                    std::vector<PlanValidationError>& errors) {
+    if (array.kind != JsonValue::Kind::Array) {
+        push_err(errors, "channels", "expected an array", &array);
+        return;
+    }
+    for (const auto& obj : array.arr_val) {
+        const auto path = index_path("channels", out.size());
+        auto& ch = out.emplace_back();
+        parse_diff_channel_object(obj, path, ch, errors);
+    }
+}
+
+void validate_channels(const std::vector<DiffChannelSpec>& channels, std::vector<PlanValidationError>& errors) {
+    auto valid_pin = [](const std::string& s) {
+        if (s.empty()) return false;
+        std::size_t pos = s.find('.');
+        if (pos == std::string::npos) pos = s.find(':');
+        if (pos == std::string::npos) pos = s.rfind('-');
+        return pos != std::string::npos && pos > 0 && pos + 1 < s.size();
+    };
+    std::set<std::string> channel_names;
+    for (std::size_t i = 0; i < channels.size(); ++i) {
+        const auto& ch = channels[i];
+        const auto path = index_path("channels", i);
+        if (ch.name.empty()) {
+            push_err(errors, join_path(path, "name"), "channel name must not be empty");
+        } else if (!channel_names.insert(ch.name).second) {
+            push_err(errors, join_path(path, "name"), "duplicate channel name '" + ch.name + "'");
+        }
+        if (ch.skew_budget_mm && (!std::isfinite(*ch.skew_budget_mm) || *ch.skew_budget_mm < 0.0))
+            push_err(errors, join_path(path, "skew_budget_mm"), "skew_budget_mm must be finite and >= 0");
+        if (ch.skew_budget_ps && (!std::isfinite(*ch.skew_budget_ps) || *ch.skew_budget_ps < 0.0))
+            push_err(errors, join_path(path, "skew_budget_ps"), "skew_budget_ps must be finite and >= 0");
+        if (ch.max_via_asymmetry < 0)
+            push_err(errors, join_path(path, "max_via_asymmetry"), "max_via_asymmetry must be >= 0");
+        if (!std::isfinite(ch.max_stub_mm) || ch.max_stub_mm < 0.0)
+            push_err(errors, join_path(path, "max_stub_mm"), "max_stub_mm must be finite and >= 0");
+        if (!std::isfinite(ch.uncoupled_launch_limit_mm) || ch.uncoupled_launch_limit_mm < 0.0)
+            push_err(errors, join_path(path, "uncoupled_launch_limit_mm"),
+                     "uncoupled_launch_limit_mm must be finite and >= 0");
+        if (ch.target_impedance_ohm && (!std::isfinite(*ch.target_impedance_ohm) || *ch.target_impedance_ohm <= 0.0))
+            push_err(errors, join_path(path, "target_impedance_ohm"), "target_impedance_ohm must be finite and > 0");
+        if (ch.impedance_tolerance_ohm &&
+            (!std::isfinite(*ch.impedance_tolerance_ohm) || *ch.impedance_tolerance_ohm <= 0.0))
+            push_err(errors, join_path(path, "impedance_tolerance_ohm"),
+                     "impedance_tolerance_ohm must be finite and > 0");
+        if (ch.coupled_width_um && (!std::isfinite(*ch.coupled_width_um) || *ch.coupled_width_um <= 0.0))
+            push_err(errors, join_path(path, "coupled_width_um"), "coupled_width_um must be finite and > 0");
+        if (ch.coupled_gap_um && (!std::isfinite(*ch.coupled_gap_um) || *ch.coupled_gap_um <= 0.0))
+            push_err(errors, join_path(path, "coupled_gap_um"), "coupled_gap_um must be finite and > 0");
+        if (!std::isfinite(ch.gap_tolerance_um) || ch.gap_tolerance_um <= 0.0)
+            push_err(errors, join_path(path, "gap_tolerance_um"), "gap_tolerance_um must be finite and > 0");
+        if (!std::isfinite(ch.min_ref_coverage_pct) || ch.min_ref_coverage_pct < 0.0 ||
+            ch.min_ref_coverage_pct > 100.0)
+            push_err(errors, join_path(path, "min_ref_coverage_pct"), "min_ref_coverage_pct must be in [0, 100]");
+        if (ch.legs.empty()) {
+            push_err(errors, join_path(path, "legs"), "channel must define at least one leg");
+            continue;
+        }
+        std::set<std::string> leg_ids;
+        for (std::size_t li = 0; li < ch.legs.size(); ++li) {
+            const auto& l = ch.legs[li];
+            const auto lp = index_path(join_path(path, "legs"), li);
+            if (l.id.empty()) push_err(errors, join_path(lp, "id"), "leg id must not be empty");
+            else if (!leg_ids.insert(l.id).second)
+                push_err(errors, join_path(lp, "id"), "duplicate leg id '" + l.id + "'");
+            if (!valid_pin(l.source_p)) push_err(errors, join_path(lp, "source_p"), "invalid pin reference");
+            if (!valid_pin(l.load_p)) push_err(errors, join_path(lp, "load_p"), "invalid pin reference");
+            if (!valid_pin(l.source_n)) push_err(errors, join_path(lp, "source_n"), "invalid pin reference");
+            if (!valid_pin(l.load_n)) push_err(errors, join_path(lp, "load_n"), "invalid pin reference");
+        }
+        for (std::size_t si = 0; si < ch.series_components.size(); ++si) {
+            const auto& sc = ch.series_components[si];
+            const auto sp = index_path(join_path(path, "series_components"), si);
+            if (sc.kind != "series_passive" && sc.kind != "common_mode_choke" && sc.kind != "esd_inline") {
+                push_err(errors, join_path(sp, "kind"),
+                         "expected series_passive, common_mode_choke or esd_inline");
+            }
+            if (!valid_pin(sc.p_in) || !valid_pin(sc.p_out) || !valid_pin(sc.n_in) || !valid_pin(sc.n_out)) {
+                push_err(errors, sp, "series component requires valid p_in, p_out, n_in and n_out pins");
+            }
+        }
+        std::set<std::string> state_names;
+        for (std::size_t mi = 0; mi < ch.mux_states.size(); ++mi) {
+            const auto& ms = ch.mux_states[mi];
+            const auto mp = index_path(join_path(path, "mux_states"), mi);
+            if (ms.state.empty()) push_err(errors, join_path(mp, "state"), "mux state name must not be empty");
+            else if (!state_names.insert(ms.state).second)
+                push_err(errors, join_path(mp, "state"), "duplicate mux state '" + ms.state + "'");
+            if (ms.leg_ids.empty()) push_err(errors, join_path(mp, "leg_ids"), "mux state requires at least one leg");
+            for (const auto& lid : ms.leg_ids) {
+                if (!leg_ids.count(lid)) {
+                    push_err(errors, join_path(mp, "leg_ids"), "unknown leg id '" + lid + "'");
+                }
+            }
+            for (std::size_t bi = 0; bi < ms.mux_mappings.size(); ++bi) {
+                const auto& mm = ms.mux_mappings[bi];
+                const auto bp = index_path(join_path(mp, "mux_mappings"), bi);
+                if (!valid_pin(mm.p_in) || !valid_pin(mm.p_out) || !valid_pin(mm.n_in) || !valid_pin(mm.n_out)) {
+                    push_err(errors, bp, "mux mapping requires valid p_in, p_out, n_in and n_out pins");
+                }
+            }
+        }
+    }
+}
+
 void parse_zone_families(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
     using Kind = JsonValue::Kind;
     if (array.kind != Kind::Array) {
@@ -1323,6 +1581,90 @@ void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, Diff
                              {"mode", "pair_rules", "skew_budget_mm", "skew_budget_ps"});
         }
     }
+}
+
+
+void parse_gate_loop_pin_ref(const JsonValue& v, const std::string& path, GateLoopPinRef& out,
+                             std::vector<PlanValidationError>& errors) {
+    if (v.kind != JsonValue::Kind::Object) {
+        push_err(errors, path, "expected pad reference object", &v);
+        return;
+    }
+    for (std::size_t oi = 0; oi < v.obj_keys.size(); ++oi) {
+        const std::string& k = v.obj_keys[oi];
+        const JsonValue& val = v.obj_vals[oi];
+        const std::string kp = join_path(path, k);
+        if (k == "ref") {
+            read_string(val, kp, out.ref, errors);
+        } else if (k == "pin") {
+            read_string(val, kp, out.pin, errors);
+        } else {
+            push_unknown_key(errors, kp, val, "gate-loop pad key", k, {"ref", "pin"});
+        }
+    }
+}
+
+void parse_gate_loops_array(const JsonValue& v, const std::string& path,
+                            std::vector<GateLoopSpec>& out,
+                            std::vector<PlanValidationError>& errors) {
+    if (v.kind != JsonValue::Kind::Array) {
+        push_err(errors, path, "expected array of gate_loop objects", &v);
+        return;
+    }
+    out.clear();
+    out.reserve(v.arr_val.size());
+    for (std::size_t i = 0; i < v.arr_val.size(); ++i) {
+        const std::string ip = index_path(path, i);
+        const JsonValue& item = v.arr_val[i];
+        if (item.kind != JsonValue::Kind::Object) {
+            push_err(errors, ip, "expected gate_loop object", &item);
+            continue;
+        }
+        GateLoopSpec spec;
+        for (std::size_t oi = 0; oi < item.obj_keys.size(); ++oi) {
+            const std::string& k = item.obj_keys[oi];
+            const JsonValue& val = item.obj_vals[oi];
+            const std::string kp = join_path(ip, k);
+            if (k == "name") {
+                read_string(val, kp, spec.name, errors);
+            } else if (k == "drive_net") {
+                read_string(val, kp, spec.drive_net, errors);
+            } else if (k == "gate_net") {
+                read_string(val, kp, spec.gate_net, errors);
+            } else if (k == "series_resistor_ref") {
+                read_string(val, kp, spec.series_resistor_ref, errors);
+            } else if (k == "return_net") {
+                read_string(val, kp, spec.return_net, errors);
+            } else if (k == "driver_pad") {
+                parse_gate_loop_pin_ref(val, kp, spec.driver_pad, errors);
+            } else if (k == "gate_pad") {
+                parse_gate_loop_pin_ref(val, kp, spec.gate_pad, errors);
+            } else if (k == "source_pad") {
+                parse_gate_loop_pin_ref(val, kp, spec.source_pad, errors);
+            } else if (k == "driver_return_pad") {
+                parse_gate_loop_pin_ref(val, kp, spec.driver_return_pad, errors);
+            } else if (k == "max_separation_um") {
+                read_double(val, kp, spec.max_separation_um, errors);
+            } else if (k == "same_layer_only") {
+                read_bool(val, kp, spec.same_layer_only, errors);
+            } else if (k == "endpoint_return_via_radius_um") {
+                read_double(val, kp, spec.endpoint_return_via_radius_um, errors);
+            } else if (k == "max_loop_area_mm2") {
+                read_double(val, kp, spec.max_loop_area_mm2, errors);
+            } else {
+                push_unknown_key(errors, kp, val, "gate_loop parameter", k,
+                                 {"name", "drive_net", "gate_net", "series_resistor_ref", "return_net",
+                                  "driver_pad", "gate_pad", "source_pad", "driver_return_pad",
+                                  "max_separation_um", "same_layer_only", "endpoint_return_via_radius_um",
+                                  "max_loop_area_mm2"});
+            }
+        }
+        out.push_back(std::move(spec));
+    }
+}
+
+void write_gate_loop_pin_json(std::ostringstream& os, const GateLoopPinRef& pin) {
+    os << "{\"ref\": " << json_escape(pin.ref) << ", \"pin\": " << json_escape(pin.pin) << "}";
 }
 
 void read_clearance_scale(const JsonValue& v, const std::string& path, RouteStageParams& out,
@@ -2715,6 +3057,10 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 ctx.result.expansions += step.expansions;
                 ctx.result.searches += step.searches;
                 add_conflict_repair(ctx.result.conflict_repair, step.conflict_repair);
+                ctx.result.shove.attempts += step.shove.attempts;
+                ctx.result.shove.verified_recoveries += step.shove.verified_recoveries;
+                ctx.result.shove.rollbacks += step.shove.rollbacks;
+                ctx.result.shove.expansions += step.shove.expansions;
                 ctx.result.stopped_early = ctx.result.stopped_early || step.stopped_early;
                 sync_result_connectivity_counts(ctx.board, ctx.result);
                 ctx.options = stage_opt;
@@ -2840,6 +3186,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     std::vector<PlanValidationError> errors;
     validate_pin_constraints(plan, errors);
     validate_sense_taps(plan, errors);
+    validate_channels(plan.channels, errors);
     validate_zone_families(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
@@ -2848,6 +3195,32 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     }
     if (plan.fab_tier == FabTier::Custom)
         push_err(errors, "fab_tier", "The plan requires a preset fab tier");
+    for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
+        const GateLoopSpec& gl = plan.gate_loops[gi];
+        const std::string gp = index_path("gate_loops", gi);
+        if (gl.drive_net.empty()) {
+            push_err(errors, join_path(gp, "drive_net"), "drive_net must not be empty");
+        }
+        if (gl.return_net.empty()) {
+            push_err(errors, join_path(gp, "return_net"), "return_net must not be empty");
+        }
+        if (!gl.drive_net.empty() && gl.drive_net == gl.return_net) {
+            push_err(errors, join_path(gp, "return_net"), "return_net must differ from drive_net");
+        }
+        if (!gl.gate_net.empty() && gl.gate_net == gl.return_net) {
+            push_err(errors, join_path(gp, "gate_net"), "gate_net must differ from return_net");
+        }
+        if (!std::isfinite(gl.max_separation_um) || gl.max_separation_um <= 0.0) {
+            push_err(errors, join_path(gp, "max_separation_um"), "max_separation_um must be positive");
+        }
+        if (!std::isfinite(gl.endpoint_return_via_radius_um) || gl.endpoint_return_via_radius_um <= 0.0) {
+            push_err(errors, join_path(gp, "endpoint_return_via_radius_um"),
+                     "endpoint_return_via_radius_um must be positive");
+        }
+        if (!std::isfinite(gl.max_loop_area_mm2) || gl.max_loop_area_mm2 < 0.0) {
+            push_err(errors, join_path(gp, "max_loop_area_mm2"), "max_loop_area_mm2 must be non-negative");
+        }
+    }
     if (plan.stages.empty()) {
         push_err(errors, "stages", "plan must contain at least one stage");
         return errors;
@@ -3637,10 +4010,14 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_sense_taps(v, res.plan, res.errors);
         } else if (k == "decoupling_loops") {
             parse_decoupling_loops(v, res.plan, res.errors);
+        } else if (k == "channels") {
+            parse_channels(v, res.plan.channels, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
             read_trimmed_non_empty_array(v, k, res.plan.no_neckdown_classes, res.errors);
+        } else if (k == "gate_loops") {
+            parse_gate_loops_array(v, k, res.plan.gate_loops, res.errors);
         } else if (k == "fail_fast") {
             read_bool(v, "fail_fast", res.plan.fail_fast, res.errors);
         } else if (k == "stages") {
@@ -3649,8 +4026,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
         } else {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
-                              "sense_taps", "decoupling_loops", "zone_families", "no_neckdown_classes",
-                              "fail_fast", "stages"});
+                              "sense_taps", "decoupling_loops", "channels", "zone_families",
+                              "no_neckdown_classes", "gate_loops", "fail_fast", "stages"});
         }
     }
 
@@ -3799,6 +4176,104 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         }
         os << "\n  ],\n";
     }
+    if (!plan.channels.empty()) {
+        os << "  \"channels\": [\n";
+        for (std::size_t i = 0; i < plan.channels.size(); ++i) {
+            const auto& ch = plan.channels[i];
+            if (i) os << ",\n";
+            os << "    {\n";
+            os << "      \"name\": " << json_escape(ch.name) << ",\n";
+            if (!ch.net_class.empty()) os << "      \"net_class\": " << json_escape(ch.net_class) << ",\n";
+            if (ch.skew_budget_mm) os << "      \"skew_budget_mm\": " << json_double(*ch.skew_budget_mm) << ",\n";
+            if (ch.skew_budget_ps) os << "      \"skew_budget_ps\": " << json_double(*ch.skew_budget_ps) << ",\n";
+            os << "      \"max_via_asymmetry\": " << ch.max_via_asymmetry << ",\n";
+            os << "      \"max_stub_mm\": " << json_double(ch.max_stub_mm) << ",\n";
+            os << "      \"uncoupled_launch_limit_mm\": " << json_double(ch.uncoupled_launch_limit_mm) << ",\n";
+            if (ch.target_impedance_ohm)
+                os << "      \"target_impedance_ohm\": " << json_double(*ch.target_impedance_ohm) << ",\n";
+            if (ch.impedance_tolerance_ohm)
+                os << "      \"impedance_tolerance_ohm\": " << json_double(*ch.impedance_tolerance_ohm) << ",\n";
+            if (ch.coupled_width_um) os << "      \"coupled_width_um\": " << json_double(*ch.coupled_width_um) << ",\n";
+            if (ch.coupled_gap_um) os << "      \"coupled_gap_um\": " << json_double(*ch.coupled_gap_um) << ",\n";
+            os << "      \"gap_tolerance_um\": " << json_double(ch.gap_tolerance_um) << ",\n";
+            os << "      \"min_ref_coverage_pct\": " << json_double(ch.min_ref_coverage_pct) << ",\n";
+            os << "      \"allow_polarity_inversion\": " << (ch.allow_polarity_inversion ? "true" : "false") << ",\n";
+            if (ch.source_package_delay_p_ps)
+                os << "      \"source_package_delay_p_ps\": " << json_double(*ch.source_package_delay_p_ps) << ",\n";
+            if (ch.source_package_delay_n_ps)
+                os << "      \"source_package_delay_n_ps\": " << json_double(*ch.source_package_delay_n_ps) << ",\n";
+            if (ch.load_package_delay_p_ps)
+                os << "      \"load_package_delay_p_ps\": " << json_double(*ch.load_package_delay_p_ps) << ",\n";
+            if (ch.load_package_delay_n_ps)
+                os << "      \"load_package_delay_n_ps\": " << json_double(*ch.load_package_delay_n_ps) << ",\n";
+            os << "      \"legs\": [";
+            for (std::size_t li = 0; li < ch.legs.size(); ++li) {
+                const auto& l = ch.legs[li];
+                if (li) os << ",";
+                os << "\n        {\"id\": " << json_escape(l.id)
+                   << ", \"net_p\": " << json_escape(l.net_p)
+                   << ", \"net_n\": " << json_escape(l.net_n)
+                   << ", \"source_p\": " << json_escape(l.source_p)
+                   << ", \"load_p\": " << json_escape(l.load_p)
+                   << ", \"source_n\": " << json_escape(l.source_n)
+                   << ", \"load_n\": " << json_escape(l.load_n);
+                if (!l.esd_pads_p.empty()) {
+                    os << ", \"esd_pads_p\": ";
+                    write_string_array(os, l.esd_pads_p);
+                }
+                if (!l.esd_pads_n.empty()) {
+                    os << ", \"esd_pads_n\": ";
+                    write_string_array(os, l.esd_pads_n);
+                }
+                os << "}";
+            }
+            os << (ch.legs.empty() ? "]" : "\n      ]") << ",\n";
+            os << "      \"series_components\": [";
+            for (std::size_t si = 0; si < ch.series_components.size(); ++si) {
+                const auto& sc = ch.series_components[si];
+                if (si) os << ",";
+                os << "\n        {\"id\": " << json_escape(sc.id)
+                   << ", \"kind\": " << json_escape(sc.kind)
+                   << ", \"p_in\": " << json_escape(sc.p_in)
+                   << ", \"p_out\": " << json_escape(sc.p_out)
+                   << ", \"n_in\": " << json_escape(sc.n_in)
+                   << ", \"n_out\": " << json_escape(sc.n_out);
+                if (sc.package_delay_p_ps)
+                    os << ", \"package_delay_p_ps\": " << json_double(*sc.package_delay_p_ps);
+                if (sc.package_delay_n_ps)
+                    os << ", \"package_delay_n_ps\": " << json_double(*sc.package_delay_n_ps);
+                os << "}";
+            }
+            os << (ch.series_components.empty() ? "]" : "\n      ]") << ",\n";
+            os << "      \"mux_states\": [";
+            for (std::size_t mi = 0; mi < ch.mux_states.size(); ++mi) {
+                const auto& ms = ch.mux_states[mi];
+                if (mi) os << ",";
+                os << "\n        {\"state\": " << json_escape(ms.state) << ", \"leg_ids\": ";
+                write_string_array(os, ms.leg_ids);
+                os << ", \"mux_mappings\": [";
+                for (std::size_t bi = 0; bi < ms.mux_mappings.size(); ++bi) {
+                    const auto& mm = ms.mux_mappings[bi];
+                    if (bi) os << ", ";
+                    os << "{\"ref\": " << json_escape(mm.ref)
+                       << ", \"p_in\": " << json_escape(mm.p_in)
+                       << ", \"p_out\": " << json_escape(mm.p_out)
+                       << ", \"n_in\": " << json_escape(mm.n_in)
+                       << ", \"n_out\": " << json_escape(mm.n_out)
+                       << ", \"polarity_inverted\": " << (mm.polarity_inverted ? "true" : "false");
+                    if (mm.package_delay_p_ps)
+                        os << ", \"package_delay_p_ps\": " << json_double(*mm.package_delay_p_ps);
+                    if (mm.package_delay_n_ps)
+                        os << ", \"package_delay_n_ps\": " << json_double(*mm.package_delay_n_ps);
+                    os << "}";
+                }
+                os << "]}";
+            }
+            os << (ch.mux_states.empty() ? "]" : "\n      ]") << "\n";
+            os << "    }";
+        }
+        os << "\n  ],\n";
+    }
     if (!plan.no_neckdown_classes.empty()) {
         os << "  \"no_neckdown_classes\": ";
         write_string_array(os, plan.no_neckdown_classes);
@@ -3854,6 +4329,39 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
             os << "}";
         }
         os << "\n  ],\n";
+    }
+    if (!plan.gate_loops.empty()) {
+        os << "  \"gate_loops\": [\n";
+        for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
+            const GateLoopSpec& gl = plan.gate_loops[gi];
+            os << "    {\n";
+            if (!gl.name.empty()) os << "      \"name\": " << json_escape(gl.name) << ",\n";
+            os << "      \"drive_net\": " << json_escape(gl.drive_net) << ",\n";
+            if (!gl.gate_net.empty()) os << "      \"gate_net\": " << json_escape(gl.gate_net) << ",\n";
+            if (!gl.series_resistor_ref.empty())
+                os << "      \"series_resistor_ref\": " << json_escape(gl.series_resistor_ref) << ",\n";
+            os << "      \"return_net\": " << json_escape(gl.return_net) << ",\n";
+            if (!gl.driver_pad.empty()) {
+                os << "      \"driver_pad\": "; write_gate_loop_pin_json(os, gl.driver_pad); os << ",\n";
+            }
+            if (!gl.gate_pad.empty()) {
+                os << "      \"gate_pad\": "; write_gate_loop_pin_json(os, gl.gate_pad); os << ",\n";
+            }
+            if (!gl.source_pad.empty()) {
+                os << "      \"source_pad\": "; write_gate_loop_pin_json(os, gl.source_pad); os << ",\n";
+            }
+            if (!gl.driver_return_pad.empty()) {
+                os << "      \"driver_return_pad\": "; write_gate_loop_pin_json(os, gl.driver_return_pad); os << ",\n";
+            }
+            os << "      \"max_separation_um\": " << json_double(gl.max_separation_um) << ",\n";
+            os << "      \"same_layer_only\": " << (gl.same_layer_only ? "true" : "false") << ",\n";
+            os << "      \"endpoint_return_via_radius_um\": " << json_double(gl.endpoint_return_via_radius_um);
+            if (gl.max_loop_area_mm2 > 0.0) {
+                os << ",\n      \"max_loop_area_mm2\": " << json_double(gl.max_loop_area_mm2);
+            }
+            os << "\n    }" << (gi + 1 < plan.gate_loops.size() ? "," : "") << "\n";
+        }
+        os << "  ],\n";
     }
     if (!plan.zone_families.empty()) {
         os << "  \"zone_families\": [\n";
@@ -4051,10 +4559,14 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
 }
 
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
+    if (!plan.gate_loops.empty())
+        throw std::invalid_argument("the plugin plan cannot represent gate_loops");
     if (!plan.pin_constraints.empty())
         throw std::invalid_argument("the plugin plan cannot represent pin_constraints");
     if (!plan.sense_taps.empty() || !plan.decoupling_loops.empty())
         throw std::invalid_argument("the plugin plan cannot represent sense_taps or decoupling_loops");
+    if (!plan.channels.empty())
+        throw std::invalid_argument("the plugin plan cannot represent channels");
     if (!plan.zone_families.empty())
         throw std::invalid_argument("the plugin plan cannot represent zone_families");
     AutoPlanesStageParams ap;
@@ -4470,6 +4982,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     if (!plan.sense_taps.empty()) {
         active_options.sense_taps = plan.sense_taps;
     }
+    if (!plan.gate_loops.empty()) active_options.gate_loops = plan.gate_loops;
     // A second route stage can replace only part of a net. A single disclosure
     // cannot identify which copper each pass kept.
     if (active_options.escalation.mode == EscalationMode::Disclosed &&
@@ -4992,6 +5505,66 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << (report.stages.empty() ? "]\n" : "  ]\n");
     os << "}\n";
     return os.str();
+}
+
+bool parse_diff_channel_specs_json(std::string_view json_text,
+                                   std::vector<DiffChannelSpec>& out_channels,
+                                   std::vector<std::string>& out_errors) {
+    out_channels.clear();
+    out_errors.clear();
+    std::vector<PlanValidationError> val_errors;
+    JsonValue root;
+    JsonParser parser(json_text);
+    if (!parser.parse(root, val_errors)) {
+        for (const auto& e : val_errors) out_errors.push_back(e.format());
+        return false;
+    }
+    if (root.kind != JsonValue::Kind::Object) {
+        out_errors.push_back("$: expected a JSON object");
+        return false;
+    }
+    auto find_key = [](const JsonValue& obj, std::string_view key) -> const JsonValue* {
+        for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+            if (obj.obj_keys[i] == key) return &obj.obj_vals[i];
+        }
+        return nullptr;
+    };
+    if (find_key(root, "stages") || find_key(root, "kind")) {
+        const auto parsed = parse_routing_plan_json(json_text);
+        if (!parsed.ok) {
+            for (const auto& e : parsed.errors) out_errors.push_back(e.format());
+            return false;
+        }
+        out_channels = parsed.plan.channels;
+        return true;
+    }
+    if (const JsonValue* chs = find_key(root, "channels")) {
+        for (std::size_t i = 0; i < root.obj_keys.size(); ++i) {
+            const auto& k = root.obj_keys[i];
+            const auto& v = root.obj_vals[i];
+            if (k == "schema_version") {
+                int sv = 0;
+                if (read_int(v, "schema_version", sv, val_errors) && sv != kDiffChannelReportSchemaVersion) {
+                    push_err(val_errors, "schema_version",
+                             "unsupported schema_version " + std::to_string(sv), &v);
+                }
+            } else if (k == "channels") {
+                parse_channels(*chs, out_channels, val_errors);
+            } else {
+                push_unknown_key(val_errors, k, v, "top-level key", k, {"schema_version", "channels"});
+            }
+        }
+    } else {
+        auto& single = out_channels.emplace_back();
+        parse_diff_channel_object(root, "$", single, val_errors);
+    }
+    if (val_errors.empty()) validate_channels(out_channels, val_errors);
+    if (!val_errors.empty()) {
+        for (const auto& e : val_errors) out_errors.push_back(e.format());
+        out_channels.clear();
+        return false;
+    }
+    return true;
 }
 
 }  // namespace kr

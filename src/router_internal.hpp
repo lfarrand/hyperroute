@@ -3114,6 +3114,12 @@ private:
     bool try_witnessed_net(Ctx& cx, int net, long long budget_end);
     long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
+    bool repair_candidate(Ctx& cx, int n, const int* box, bool share, long long cap, NetState& candidate);
+    bool shove_eligible(int n) const;
+    std::vector<NetState> shove_choices(int n, const int box[4]) const;
+    bool try_shove(RouteResult& res, int target, NetState witness);
+    void shove_pass(RouteResult& res);
+    friend struct ShoveTest;
     void conflict_repair_pass(RouteResult& res);
     void attach_conflict_repair_explanations(RouteResult& res);
     std::vector<ScopedUnroutedCore> conflict_repair_cores_;

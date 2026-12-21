@@ -29,6 +29,8 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/diff_channel_audit.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
 
@@ -226,7 +228,9 @@ struct RoutingPlan {
     std::vector<PinConstraint> pin_constraints;
     std::vector<SenseTapContract> sense_taps;
     std::vector<DecouplingLoopSpec> decoupling_loops;
+    std::vector<DiffChannelSpec> channels;
     std::vector<ZoneFamilySpec> zone_families;
+    std::vector<GateLoopSpec> gate_loops;
 
     bool operator==(const RoutingPlan&) const = default;
 };

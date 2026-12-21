@@ -418,7 +418,8 @@ def use_no_swig():
 def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     """Get a loaded board ready for DSN export; returns the nets of kept copper pours.
 
-    Tracks and vias are deleted unless keep_tracks. Rule areas that restrict neither tracks
+    Unless keep_tracks is set, remove tracks, vias, teardrops, board shapes on copper nets
+    and old pour fills. Keep the outlines of requested pours. Rule areas that restrict neither tracks
     nor vias (e.g. placement areas) are deleted, because KiCad's DSN export writes every rule
     area as a routing keepout regardless of its "do not allow" flags. Copper pours are deleted,
     or with keep_pours kept and their nets returned so they can be left to the pour. Copper and
@@ -427,12 +428,21 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     if not keep_tracks:
         for item in list(board.GetTracks()):
             board.Delete(item)
+        for item in list(board.GetDrawings()):
+            if (isinstance(item, pcbnew.PCB_SHAPE) and pcbnew.IsCopperLayer(item.GetLayer())
+                    and item.GetNetname()):
+                board.Delete(item)
     pour_nets = []
     for zone in list(board.Zones()):
         if zone.GetIsRuleArea():
             if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
                 board.Delete(zone)
+        elif zone.IsTeardropArea():
+            if not keep_tracks:
+                board.Delete(zone)
         elif keep_pours and zone.GetNetname():
+            if not keep_tracks:
+                zone.UnFill()
             if zone.GetNetname() not in pour_nets:
                 pour_nets.append(zone.GetNetname())
         else:
