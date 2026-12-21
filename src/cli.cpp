@@ -56,6 +56,7 @@
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
+#include "name_hint.hpp"
 #include "native_plan.hpp"
 #include "obstacles.hpp"
 #include "page_alloc.hpp"
@@ -423,6 +424,12 @@ and its connections are not counted, so a board with every pad on the board join
 The summary line and the report (connections_off_board, off_board_pads) say what was left out.
 The input file is never modified; --output must be a .ses file and differ from the input.
 )";
+
+std::string option_hint(std::string_view option) {
+    detail::NameHint hint(option);
+    for (const auto name : detail::option_names(kUsage)) hint.consider(name);
+    return hint.text();
+}
 
 bool to_double(const std::string& s, double& v) {
     std::size_t pos = 0;
@@ -899,6 +906,33 @@ struct InputReport {
         return kExitError;
     }
 };
+
+// Parsing stops at the first unknown option. A report can follow it, so
+// protect all other arguments, including paths we have not parsed yet.
+void report_unknown_option(const std::vector<std::string>& args, std::size_t index, const std::string& report,
+                           const std::string& message, std::ostream& err) {
+    const auto flag = std::find(args.begin(), args.end(), "--report");
+    if (flag == args.end() || flag + 1 == args.end()) return;
+    // An earlier flag can be the literal value of another option such as --skip-net.
+    if (flag < args.begin() + index && report.empty()) return;
+    const auto& path = *(flag + 1);
+    if (path.empty() || path.starts_with('-') || std::find(flag + 1, args.end(), "--report") != args.end()) return;
+#ifdef _WIN32
+    if (path.ends_with('.') || path.ends_with(' ')) return;
+#endif
+    std::vector<fs::path> protected_paths;
+    for (const auto& arg : args) {
+        if (&arg == &path || arg.empty()) continue;
+        protected_paths.emplace_back(arg);
+        if (arg.starts_with('@')) protected_paths.emplace_back(arg.substr(1));
+        if (lower_extension(arg) == ".kicad_pcb") {
+            protected_paths.push_back(fs::path(arg).replace_extension(".kicad_pro"));
+            protected_paths.push_back(fs::path(arg).replace_extension(".kicad_dru"));
+        }
+    }
+    if (check_no_path_alias(path, "--report", protected_paths, err))
+        InputReport{}.fail(path, err, "input.invalid", args[index], message);
+}
 
 struct NativeAction {
     std::string pair, cache;
@@ -1975,6 +2009,10 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
         if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
         if (report.empty()) out << result.json;
         else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;
+    } catch (const UnknownDcField& e) {
+        err << "error: --dc-cases: " << e.what() << '\n';
+        InputReport{cases, {}, {}}.fail(report, err, "input.invalid", cases, e.what());
+        return kExitSimulationFailed;
     } catch (const std::exception& e) {
         err << "error: --dc-cases: " << e.what() << '\n';
         return kExitSimulationFailed;
@@ -2199,7 +2237,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         if (a == "--input" || a == "--output" || a == "--report") {
-            if (i + 1 >= args.size()) {
+            if (i + 1 >= args.size() || args[i + 1] == "--preflight") {
                 err << "error: " << a << " needs a path\n";
                 return kExitUsage;
             }
@@ -2352,19 +2390,25 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.threads = static_cast<int>(v);
             continue;
         }
-        // Split the option chain below the MSVC nesting limit.
-        bool handled = true;
         if (a == "--time-limit-s") {
             if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.time_limit_s = v;
-        } else if (a == "--plane-fanout-um") {
+            continue;
+        }
+        if (a == "--plane-fanout-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.plane_fanout_um = v;
-        } else if (a == "--auto-planes") {
+            continue;
+        }
+        if (a == "--auto-planes") {
             opt.auto_planes = true;
-        } else if (a == "--power-stage-pours") {
+            continue;
+        }
+        if (a == "--power-stage-pours") {
             opt.power_stage_pours = true;
-        } else if (a == "--plane") {
+            continue;
+        }
+        if (a == "--plane") {
             if (i + 1 >= args.size()) {
                 err << "error: --plane needs NET:LAYER (e.g. GND:In1.Cu,+3V3:In2.Cu)\n";
                 return kExitUsage;
@@ -2376,10 +2420,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             for (const auto& ps : parsed) opt.plane_specs.push_back(ps.net_name + ":" + ps.layer_name);
-        } else if (a == "--plane-share") {
+            continue;
+        }
+        if (a == "--plane-share") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.plane_share_um = v;
-        } else if (a == "--plane-solid-nets") {
+            continue;
+        }
+        if (a == "--plane-solid-nets") {
             std::vector<std::string> names;
             std::string why;
             if (i + 1 >= args.size() || !name_list(args[i + 1], names, why)) {
@@ -2389,7 +2437,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const std::string& raw_list = args[++i];
             if (!raw_list.empty() && raw_list[0] == '@') list_file_inputs.emplace_back(raw_list.substr(1));
             opt.plane_solid_nets.insert(opt.plane_solid_nets.end(), names.begin(), names.end());
-        } else if (a == "--net-current") {
+            continue;
+        }
+        if (a == "--net-current") {
             if (i + 1 >= args.size()) {
                 err << "error: --net-current needs NET:CURRENT[A][@DELTAT[C]] (e.g. +5V:3.0A)\n";
                 return kExitUsage;
@@ -2401,62 +2451,90 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             opt.net_currents.push_back(std::move(spec));
-        } else if (a == "--currents-file") {
+            continue;
+        }
+        if (a == "--currents-file") {
             if (i + 1 >= args.size()) {
                 err << "error: --currents-file needs a JSON path\n";
                 return kExitUsage;
             }
             currents_file = args[++i];
-        } else if (a == "--temp-rise-c") {
+            continue;
+        }
+        if (a == "--temp-rise-c") {
             if (!need(v, 1.0, 100.0)) return kExitUsage;
             opt.temp_rise_c = v;
             temp_rise_set = true;
-        } else if (a == "--stitch-spacing-mm") {
+            continue;
+        }
+        if (a == "--stitch-spacing-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v > 0.0 && v < 0.5) {
                 err << "error: --stitch-spacing-mm must be 0 (off) or in [0.5, 1000]\n";
                 return kExitUsage;
             }
             opt.stitch_spacing_mm = v;
-        } else if (a == "--auto-stitch") {
+            continue;
+        }
+        if (a == "--auto-stitch") {
             opt.auto_stitch_pitch = true;
-        } else if (a == "--power-width-fallback") {
+            continue;
+        }
+        if (a == "--power-width-fallback") {
             opt.power_width_fallback = true;
-        } else if (a == "--obstacle-zones") {
+            continue;
+        }
+        if (a == "--obstacle-zones") {
             opt.obstacle_zones = true;
-        } else if (a == "--pcb-in") {
+            continue;
+        }
+        if (a == "--pcb-in") {
             if (i + 1 >= args.size()) {
                 err << "error: --pcb-in needs a .kicad_pcb path\n";
                 return kExitUsage;
             }
             pcb_in = args[++i];
-        } else if (a == "--pcb-out") {
+            continue;
+        }
+        if (a == "--pcb-out") {
             if (i + 1 >= args.size()) {
                 err << "error: --pcb-out needs a .kicad_pcb path\n";
                 return kExitUsage;
             }
             pcb_out = args[++i];
-        } else if (a == "--audit-board") {
+            continue;
+        }
+        if (a == "--audit-board") {
             audit_board_flag = true;
-        } else if (a == "--audit-json") {
+            continue;
+        }
+        if (a == "--audit-json") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --audit-json needs a path\n";
                 return kExitUsage;
             }
             audit_json_path = args[++i];
             audit_board_flag = true;
-        } else if (a == "--report-html") {
+            continue;
+        }
+        if (a == "--report-html") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --report-html needs a path\n";
                 return kExitUsage;
             }
             report_html_path = args[++i];
             audit_board_flag = true;
-        } else if (a == "--add-teardrops") {
+            continue;
+        }
+        if (a == "--add-teardrops") {
             add_teardrops = true;
-        } else if (a == "--repair-hygiene") {
+            continue;
+        }
+        if (a == "--repair-hygiene") {
             repair_hygiene = true;
-        } else if (a == "--return-via-mm") {
+            continue;
+        }
+        if (a == "--return-via-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
                 err << "error: --return-via-mm must be > 0\n";
@@ -2464,15 +2542,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             transition_limit_um = v * 1000.0;
             audit_board_flag = true;
-        } else if (a == "--solder-heat-near-mm") {
+            continue;
+        }
+        if (a == "--solder-heat-near-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             solder_heat_near_mm = v;
             audit_board_flag = true;
-        } else if (a == "--hole-head-clear-mm") {
+            continue;
+        }
+        if (a == "--hole-head-clear-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             hole_head_clear_mm = v;
             audit_board_flag = true;
-        } else if (a == "--max-drill-aspect" || a == "--min-inside-radius-mm") {
+            continue;
+        }
+        if (a == "--max-drill-aspect" || a == "--min-inside-radius-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
                 err << "error: " << a << " must be > 0\n";
@@ -2480,14 +2564,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             if (a == "--max-drill-aspect") max_drill_aspect = v;
             else min_inside_radius_um = v * 1000;
-        } else if (a == "--max-drill-mm") {
+            continue;
+        }
+        if (a == "--max-drill-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
                 err << "error: --max-drill-mm must be > 0\n";
                 return kExitUsage;
             }
             max_drill_mm = v;
-        } else if (a == "--fab-profile") {
+            continue;
+        }
+        if (a == "--fab-profile") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --fab-profile needs a profile name\n";
                 return kExitUsage;
@@ -2529,27 +2617,43 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     }
                 }
             }
-        } else if (a == "--layer-direction-cost") {
+            continue;
+        }
+        if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
-        } else if (a == "--pres-growth") {
+            continue;
+        }
+        if (a == "--pres-growth") {
             if (!need(v, 1, 100)) return kExitUsage;
             opt.pres_growth = v;
-        } else if (a == "--hist-increment") {
+            continue;
+        }
+        if (a == "--hist-increment") {
             if (!need(v, 0, 100)) return kExitUsage;
             opt.hist_increment = v;
-        } else if (a == "--astar-weight") {
+            continue;
+        }
+        if (a == "--astar-weight") {
             if (!need(v, 0.5, 10)) return kExitUsage;
             opt.astar_weight = v;
-        } else if (a == "--batch-size") {
+            continue;
+        }
+        if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
-        } else if (a == "--max-scratch-mb") {
+            continue;
+        }
+        if (a == "--max-scratch-mb") {
             if (!need(v, 1, 1e7)) return kExitUsage;
             opt.max_scratch_mb = v;
-        } else if (a == "--partial-negotiation") {
+            continue;
+        }
+        if (a == "--partial-negotiation") {
             opt.partial_negotiation = true;
-        } else if (a == "--converge") {
+            continue;
+        }
+        if (a == "--converge") {
             if (i + 1 >= args.size()) {
                 err << "error: --converge needs a list of experiments\n";
                 return kExitUsage;
@@ -2559,11 +2663,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: --converge: " << why << "\n";
                 return kExitUsage;
             }
-        } else if (a == "--progress") {
+            continue;
+        }
+        if (a == "--progress") {
             progress = true;
-        } else if (a == "--live") {
+            continue;
+        }
+        if (a == "--live") {
             opt.live = true;
-        } else if (a.rfind("--live=", 0) == 0) {
+            continue;
+        }
+        if (a.rfind("--live=", 0) == 0) {
             const std::string port_str = a.substr(7);
             if (!to_double(port_str, v) || v < 0 || v > 65535 || std::floor(v) != v) {
                 err << "error: --live=PORT must be an integer between 0 and 65535\n";
@@ -2571,7 +2681,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             opt.live = true;
             opt.live_port = static_cast<int>(v);
-        } else if (a == "--live-port") {
+            continue;
+        }
+        if (a == "--live-port") {
             if (!need(v, 0, 65535)) return kExitUsage;
             if (std::floor(v) != v) {
                 err << "error: --live-port must be an integer between 0 and 65535\n";
@@ -2579,51 +2691,79 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             opt.live = true;
             opt.live_port = static_cast<int>(v);
-        } else if (a == "--cancel-file") {
+            continue;
+        }
+        if (a == "--cancel-file") {
             if (i + 1 >= args.size()) {
                 err << "error: --cancel-file needs a path\n";
                 return kExitUsage;
             }
             cancel_file = args[++i];
-        } else if (a == "--checkpoint") {
+            continue;
+        }
+        if (a == "--checkpoint") {
             opt.checkpoint = true;
-        } else if (a == "--initial-session") {
+            continue;
+        }
+        if (a == "--initial-session") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --initial-session needs a path\n";
                 return kExitUsage;
             }
             opt.initial_session = args[++i];
-        } else if (a == "--watchdog-s") {
+            continue;
+        }
+        if (a == "--watchdog-s") {
             if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.watchdog_s = v;
-        } else if (a == "--routed-margin-um") {
+            continue;
+        }
+        if (a == "--routed-margin-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.routed_margin_um = v;
-        } else if (a == "--repair-rounds") {
+            continue;
+        }
+        if (a == "--repair-rounds") {
             if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.repair_rounds = static_cast<int>(v);
-        } else if (a == "--repair-bar-locked") {
-            opt.repair_bar_locked = true;
-        } else if (a == "--conflict-repair") {
-            opt.conflict_repair = true;
-        } else if (a == "--explain-unrouted") {
-            opt.explain_unrouted = true;
-        } else if (a == "--escape-planner") {
-            opt.escape_planner = true;
-        } else if (a == "--no-escape-planner") {
-            opt.escape_planner = false;
-        } else if (a == "--escape-lanes") {
-            opt.escape_lanes = true;
-        } else if (a == "--no-escape-lanes") {
-            opt.escape_lanes = false;
-        } else if (a == "--allow-partial-vias") {
-            opt.allow_partial_vias = true;
-        } else if (a == "--bus-corridors") {
-            opt.bus_corridors = true;
-        } else {
-            handled = false;
+            continue;
         }
-        if (handled) continue;
+        if (a == "--repair-bar-locked") {
+            opt.repair_bar_locked = true;
+            continue;
+        }
+        if (a == "--conflict-repair") {
+            opt.conflict_repair = true;
+            continue;
+        }
+        if (a == "--explain-unrouted") {
+            opt.explain_unrouted = true;
+            continue;
+        }
+        if (a == "--escape-planner") {
+            opt.escape_planner = true;
+            continue;
+        }
+        if (a == "--no-escape-planner") {
+            opt.escape_planner = false;
+            continue;
+        }
+        if (a == "--escape-lanes") {
+            opt.escape_lanes = true;
+            continue;
+        }
+        if (a == "--no-escape-lanes") {
+            opt.escape_lanes = false;
+            continue;
+        }
+        if (a == "--allow-partial-vias") {
+            opt.allow_partial_vias = true;
+            continue;
+        }
+        if (a == "--bus-corridors") {
+            opt.bus_corridors = true;
+            continue;
+        }
         if (a == "--guide-layer") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --guide-layer needs a KiCad User.* layer name\n";
@@ -2635,7 +2775,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             guide_layers.push_back(canon);
-        } else if (a == "--guide-mode") {
+            continue;
+        }
+        if (a == "--guide-mode") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --guide-mode needs soft or hard\n";
                 return kExitUsage;
@@ -2649,35 +2791,49 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: --guide-mode must be soft or hard (got '" << gm << "')\n";
                 return kExitUsage;
             }
-        } else if (a == "--qfn-escape") {
+            continue;
+        }
+        if (a == "--qfn-escape") {
             opt.qfn_underpad_escape = true;
-        } else if (a == "--autoroute") {
+            continue;
+        }
+        if (a == "--autoroute") {
             autoroute = true;
-        } else if (a == "--plan") {
+            continue;
+        }
+        if (a == "--plan") {
             if (!plan_file.empty() || i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --plan needs one JSON file path\n";
                 return kExitUsage;
             }
             plan_file = args[++i];
-        } else if (a == "--save-plan") {
+            continue;
+        }
+        if (a == "--save-plan") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --save-plan needs a JSON file path\n";
                 return kExitUsage;
             }
             save_plan_file = args[++i];
-        } else if (a == "--plan-report") {
+            continue;
+        }
+        if (a == "--plan-report") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --plan-report needs a JSON file path\n";
                 return kExitUsage;
             }
             plan_report_path = args[++i];
-        } else if (a == "--reuse-layout") {
+            continue;
+        }
+        if (a == "--reuse-layout") {
             if (!reuse_file.empty() || i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --reuse-layout needs one reference board\n";
                 return kExitUsage;
             }
             reuse_file = args[++i];
-        } else if (a == "--reuse-variant") {
+            continue;
+        }
+        if (a == "--reuse-variant") {
             const auto value = i + 1 < args.size() ? args[++i] : std::string{};
             if (value == "keep") reuse_variant = ReuseVariant::Keep;
             else if (value == "pull") reuse_variant = ReuseVariant::Pull;
@@ -2686,7 +2842,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: --reuse-variant needs keep, pull or ignore\n";
                 return kExitUsage;
             }
-        } else if (a == "--place") {
+            continue;
+        }
+        if (a == "--place") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --place needs off, missing, or all\n";
                 return kExitUsage;
@@ -2703,13 +2861,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             place_set = true;
-        } else if (a == "--floorplan") {
+            continue;
+        }
+        if (a == "--floorplan") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --floorplan needs a JSON file path\n";
                 return kExitUsage;
             }
             floorplan_file = args[++i];
-        } else if (a == "--place-rounds") {
+            continue;
+        }
+        if (a == "--place-rounds") {
             if (!need(v, 1, 20)) return kExitUsage;
             if (std::floor(v) != v) {
                 err << "error: --place-rounds must be an integer between 1 and 20\n";
@@ -2717,15 +2879,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             place_rounds = static_cast<int>(v);
             place_rounds_set = true;
-        } else if (a == "--place-report") {
+            continue;
+        }
+        if (a == "--place-report") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --place-report needs a JSON file path\n";
                 return kExitUsage;
             }
             place_report_path = args[++i];
-        } else if (a == "--place-only") {
+            continue;
+        }
+        if (a == "--place-only") {
             place_only = true;
-        } else if (a == "--place-weights") {
+            continue;
+        }
+        if (a == "--place-weights") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --place-weights needs inferred or uniform\n";
                 return kExitUsage;
@@ -2740,7 +2908,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             place_weights_set = true;
-        } else if (a == "--place-seed") {
+            continue;
+        }
+        if (a == "--place-seed") {
             if (!need(v, 1, 1000000000.0)) return kExitUsage;
             if (std::floor(v) != v) {
                 err << "error: --place-seed must be an integer between 1 and 1000000000\n";
@@ -2748,23 +2918,41 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             place_seed = static_cast<std::uint64_t>(v);
             place_seed_set = true;
-        } else if (a == "--global-route") {
+            continue;
+        }
+        if (a == "--global-route") {
             opt.global_route = true;
-        } else if (a == "--no-global-route") {
+            continue;
+        }
+        if (a == "--no-global-route") {
             opt.global_route = false;
-        } else if (a == "--no-cleanup") {
+            continue;
+        }
+        if (a == "--no-cleanup") {
             opt.cleanup = false;
-        } else if (a == "--via-renegotiate") {
+            continue;
+        }
+        if (a == "--via-renegotiate") {
             opt.via_renegotiate = true;
-        } else if (a == "--prune-unroutable") {
+            continue;
+        }
+        if (a == "--prune-unroutable") {
             opt.prune_unroutable = true;
-        } else if (a == "--pass-rollback") {
+            continue;
+        }
+        if (a == "--pass-rollback") {
             opt.pass_rollback = true;
-        } else if (a == "--incremental") {
+            continue;
+        }
+        if (a == "--incremental") {
             opt.incremental = 1;
-        } else if (a == "--no-incremental") {
+            continue;
+        }
+        if (a == "--no-incremental") {
             opt.incremental = 0;
-        } else if (a == "--only-nets" || a == "--only-parts" || a == "--reroute-nets" || a == "--protect-nets") {
+            continue;
+        }
+        if (a == "--only-nets" || a == "--only-parts" || a == "--reroute-nets" || a == "--protect-nets") {
             std::vector<std::string> names;
             std::string why;
             if (i + 1 >= args.size() || !name_list(args[i + 1], names, why)) {
@@ -2776,13 +2964,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             auto& dst = a == "--protect-nets" ? protection.protected_nets :
                         a == "--only-nets" ? opt.only_nets : a == "--only-parts" ? opt.only_parts : opt.reroute_nets;
             dst.insert(dst.end(), names.begin(), names.end());
-        } else if (a == "--drop-dangling") {
+            continue;
+        }
+        if (a == "--drop-dangling") {
             opt.drop_dangling = true;
-        } else if (a == "--count-cost-first") {
+            continue;
+        }
+        if (a == "--count-cost-first") {
             opt.count_cost_first = true;
-        } else if (a == "--count-target-failures") {
+            continue;
+        }
+        if (a == "--count-target-failures") {
             opt.count_target_failures = true;
-        } else if (a == "--pin-order") {
+            continue;
+        }
+        if (a == "--pin-order") {
             if (i + 1 >= args.size()) {
                 err << "error: --pin-order needs prim, farthest, or dsn\n";
                 return kExitUsage;
@@ -2795,103 +2991,159 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: --pin-order must be prim, farthest, or dsn (got '" << v_ord << "')\n";
                 return kExitUsage;
             }
-        } else if (a == "--snapshot-batch") {
+            continue;
+        }
+        if (a == "--snapshot-batch") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_batch = static_cast<int>(v);
-        } else if (a == "--snapshot-apart") {
+            continue;
+        }
+        if (a == "--snapshot-apart") {
             if (!need(v, -1, 100000)) return kExitUsage;
             opt.snapshot_apart = static_cast<int>(v);
-        } else if (a == "--snapshot-halve-every") {
+            continue;
+        }
+        if (a == "--snapshot-halve-every") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_halve_every = static_cast<int>(v);
-        } else if (a == "--first-pass-at-once") {
+            continue;
+        }
+        if (a == "--first-pass-at-once") {
             opt.first_pass_at_once = true;
-        } else if (a == "--wide-batch") {
+            continue;
+        }
+        if (a == "--wide-batch") {
             opt.wide_batch = true;
-        } else if (a == "--no-wide-batch") {
+            continue;
+        }
+        if (a == "--no-wide-batch") {
             opt.wide_batch = false;
-        } else if (a == "--parallel-astar") {
+            continue;
+        }
+        if (a == "--parallel-astar") {
             opt.parallel_astar = true;
-        } else if (a == "--rnd-decompose") {
+            continue;
+        }
+        if (a == "--rnd-decompose") {
             opt.rnd_decompose = true;
-        } else if (a == "--parallel-endgame") {
+            continue;
+        }
+        if (a == "--parallel-endgame") {
             opt.parallel_endgame = true;
-        } else if (a == "--large-pages") {
+            continue;
+        }
+        if (a == "--large-pages") {
             opt.large_pages = true;
-        } else if (a == "--speculate") {
+            continue;
+        }
+        if (a == "--speculate") {
             if (!need(v, 0, 256)) return kExitUsage;
             opt.speculate = static_cast<int>(v);
-        } else if (a == "--portfolio") {
+            continue;
+        }
+        if (a == "--portfolio") {
             if (!need(v, 1, 16)) return kExitUsage;
             if (std::floor(v) != v) {
                 err << "error: --portfolio must be an integer between 1 and 16\n";
                 return kExitUsage;
             }
             opt.portfolio = static_cast<int>(v);
-        } else if (a == "--profile-budget") {
+            continue;
+        }
+        if (a == "--profile-budget") {
             opt.profile_budget = true;
-        } else if (a == "--profile-residual") {
+            continue;
+        }
+        if (a == "--profile-residual") {
             opt.profile_residual = true;
-        } else if (a == "--profile-endgame") {
+            continue;
+        }
+        if (a == "--profile-endgame") {
             opt.profile_endgame = true;
-        } else if (a == "--profile-nets") {
+            continue;
+        }
+        if (a == "--profile-nets") {
             opt.profile_nets = true;
-        } else if (a == "--profile-corridors") {
+            continue;
+        }
+        if (a == "--profile-corridors") {
             opt.profile_corridors = true;
-        } else if (a == "--profile-searches") {
+            continue;
+        }
+        if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
-        } else if (a == "--inspect-diff-pair") {
+            continue;
+        }
+        if (a == "--inspect-diff-pair") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --inspect-diff-pair needs a pair name\n";
                 return kExitUsage;
             }
             inspect_diff_pair_name = args[++i];
-        } else if (a == "--inspect-gerber") {
+            continue;
+        }
+        if (a == "--inspect-gerber") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --inspect-gerber needs a Gerber folder or job/manifest path\n";
                 return kExitUsage;
             }
             inspect_gerber_path = args[++i];
-        } else if (a == "--match-lengths") {
+            continue;
+        }
+        if (a == "--match-lengths") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --match-lengths needs a .kicad_pcb path\n";
                 return kExitUsage;
             }
             match_lengths_file = args[++i];
-        } else if (a == "--time-matching") {
+            continue;
+        }
+        if (a == "--time-matching") {
             time_matching = true;
-        } else if (a == "--length-group") {
+            continue;
+        }
+        if (a == "--length-group") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --length-group needs a group specification\n";
                 return kExitUsage;
             }
             length_group_args.push_back(args[++i]);
-        } else if (a == "--length-report") {
+            continue;
+        }
+        if (a == "--length-report") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --length-report needs a path\n";
                 return kExitUsage;
             }
             length_report = args[++i];
-        } else if (a == "--cross-format-report") {
+            continue;
+        }
+        if (a == "--cross-format-report") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --cross-format-report needs a path or -\n";
                 return kExitUsage;
             }
             cross_format_report = args[++i];
-        } else if (a == "--input-supplement") {
+            continue;
+        }
+        if (a == "--input-supplement") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --input-supplement needs a path\n";
                 return kExitUsage;
             }
             input_supplement = args[++i];
-        } else if (a == "--truth-manifest") {
+            continue;
+        }
+        if (a == "--truth-manifest") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --truth-manifest needs a path\n";
                 return kExitUsage;
             }
             truth_manifest = args[++i];
-        } else if (a == "--layer-cost" || a == "--pour-layer-cost") {
+            continue;
+        }
+        if (a == "--layer-cost" || a == "--pour-layer-cost") {
             if (a == "--pour-layer-cost") {
                 pour_layer_cost = true;
                 continue;
@@ -2910,7 +3162,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             opt.layer_cost_multipliers.push_back({spec.substr(0, col), mult});
             policy_flag_set = true;
-        } else if (a == "--net-layers") {
+            continue;
+        }
+        if (a == "--net-layers") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --net-layers needs PATTERN:L1,L2,...\n";
                 return kExitUsage;
@@ -2962,7 +3216,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             opt.net_layer_restrictions.push_back(std::move(nlr));
             policy_flag_set = true;
-        } else if (a == "--keep-away") {
+            continue;
+        }
+        if (a == "--keep-away") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --keep-away needs GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]\n";
                 return kExitUsage;
@@ -3044,7 +3300,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             rule.soft_cost_penalty = pen;
             opt.keep_away_rules.push_back(std::move(rule));
             policy_flag_set = true;
-        } else if (a == "--no-neckdown-classes") {
+            continue;
+        }
+        if (a == "--no-neckdown-classes") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --no-neckdown-classes needs a comma-separated list of net classes\n";
                 return kExitUsage;
@@ -3067,7 +3325,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             policy_flag_set = true;
-        } else if (a == "--fab-tier") {
+            continue;
+        }
+        if (a == "--fab-tier") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --fab-tier needs standard, advanced, or hdi\n";
                 return kExitUsage;
@@ -3088,18 +3348,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.escalation.max_step = EscalationStep::FabFloorStepDown;
             fab_tier_set = true;
             policy_flag_set = true;
-        } else if (a == "--strict-sizes") {
+            continue;
+        }
+        if (a == "--strict-sizes") {
             opt.escalation.mode = EscalationMode::StrictSizes;
             opt.escalation.fab_tier = FabTier::None;
             opt.escalation.max_step = EscalationStep::None;
             strict_sizes_set = true;
             policy_flag_set = true;
-        } else if (a == "-v" || a == "--verbose") {
-            opt.verbose = true;
-        } else {
-            err << "error: unknown option '" << a << "'\n\n" << kUsage;
-            return kExitUsage;
+            continue;
         }
+        if (a == "-v" || a == "--verbose") {
+            opt.verbose = true;
+            continue;
+        }
+        const auto message = "unknown option '" + detail::single_line(a) + "'" + option_hint(a);
+        err << "error: " << message << "\n";
+        report_unknown_option(args, i, report, message, err);
+        return kExitUsage;
     }
     const bool preview_only = !floorplan_svg.empty() && !place_set;
     if (!floorplan_svg.empty()) {
@@ -3231,6 +3497,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
         return status.fail(report, err, code, object, message);
     };
+    // A misspelled required key can also cause a missing-field error.
+    // Show the first unknown key and retain all parser errors for other callers.
+    auto print_plan_errors = [&](const std::vector<PlanValidationError>& errors) {
+        const auto prefix = "error: --plan '" + detail::single_line(plan_file) + "': ";
+        for (const auto& error : errors) {
+            if (!error.unknown_key) continue;
+            const auto message = error.format();
+            err << prefix << message << '\n';
+            fail("input.invalid", plan_file, message);
+            return;
+        }
+        for (const auto& error : errors) err << prefix << error.format() << '\n';
+    };
     auto read_primary = [&](const std::string& path) {
         auto bytes = read_file(path);
         if (!report.empty() && status.input == path) status.revision = input_revision(bytes);
@@ -3361,7 +3640,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (!inspect_diff_pair_name.empty()) {
         if (input.empty()) {
-            err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>\n\n" << kUsage;
+            err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>. See --help.\n";
             return kExitUsage;
         }
         if (!output.empty()) {
@@ -3869,7 +4148,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             std::string fp_err;
             if (!parse_floorplan_json(fp_text, fp_spec, &fp_err)) {
-                err << "error: --floorplan '" << floorplan_file << "': " << fp_err << "\n";
+                err << "error: --floorplan '" << detail::single_line(floorplan_file) << "': " << fp_err << "\n";
+                fail("input.invalid", floorplan_file, fp_err);
                 return kExitUsage;
             }
         }
@@ -4072,9 +4352,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             const PlanParseResult parsed = parse_routing_plan_json(raw);
             if (!parsed.ok) {
-                for (const auto& pe : parsed.errors) {
-                    err << "error: --plan '" << plan_file << "': " << pe.format() << "\n";
-                }
+                print_plan_errors(parsed.errors);
                 return kExitUsage;
             }
             active_plan = parsed.plan;
@@ -4158,9 +4436,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         const PlanParseResult pr = parse_routing_plan_json(raw_plan);
         if (!pr.ok) {
-            for (const auto& pe : pr.errors) {
-                err << "error: --plan '" << plan_file << "': " << pe.format() << "\n";
-            }
+            print_plan_errors(pr.errors);
             return kExitUsage;
         }
         parsed_plan = pr.plan;
@@ -4397,7 +4673,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     if (input.empty() || output.empty()) {
-        err << "error: --input and --output are required\n\n" << kUsage;
+        err << "error: --input and --output are required. See --help.\n";
         return kExitUsage;
     }
     std::error_code ec;

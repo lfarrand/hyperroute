@@ -54,6 +54,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `vmin_signoff` | Per-pin loaded power-rail `V_min` sign-off and sense-branch separation (`include/kr/vmin_signoff.hpp`, `src/vmin_signoff.cpp`; plan item 188): computes worst-case supplied voltage `V_pin = V_source_min - dV_supply - dV_return` across filled pours, routed tracks, and plated via barrels, detects thin series necks bridging split pours, separates zero- or microamp-load sense branches from power tracks and parallel stitching-via clusters, checks Kelvin-sense leg resistance against `max_sense_mohm`, resolves fallback `v_min` from cached part data, and serializes Decision 39 simulation assumptions in JSON and HTML. |
 | `current_infer` | Clean-room deterministic circuit-inferred per-connection design current and per-part power dissipation model (`include/kr/current_infer.hpp`, `src/current_infer.cpp`; plan item 44 / Step T3, PR 1 of 2): read-only `KiCadPcb` adapter, prioritized rail-voltage inference (user override, regulator feedback divider with tolerance propagation, fixed regulator nominal, and strict rail-name convention rejecting signal nets), multi-stage upstream limiter propagation (fuses, connectors, regulator limits, inductor saturation, current-sense thresholds), per-branch Prim MST / explicit-tree subtree accumulation with symmetric ground-return conservation, per-part power dissipation, Item 17 `NetCurrentSpec` export (empty when data is absent), and independent ground-truth underestimate audit. |
 | `part_data` | Clean-room part datasheet attribute model, provenance tracking, deterministic canonical-JSON local cache, KiCad board part-query extraction and passive-value parser, pluggable provider orchestration (`OfflineOnlyProvider`, `CompositeCacheProvider`), and independent reference audit gate (`include/kr/part_data.hpp`, `src/part_data.cpp`, paired with the fetcher and auditor in `tools/part_data_fetch.py`). The local PDF source (item 157) disables online clients and stores each citation in the rating's `conditions` and the part's source list (schema 1). Item 176 qualifies automated local PDF extraction across part types in the [50-field datasheet audit](../bench/part-data/2026-12-20_datasheet-audit/README.md) and records the [29-board public census](../bench/part-data/2026-12-19/README.md) using `placement_part_thermal_specs` without routing. |
+| `thermal_airflow` | Laminar flat-plate forced-air surface convection, streamwise air warming, and asymmetric forced-air placement scoring (`include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`; plan item 154). Computes exact cell-averaged laminar forced-convection coefficients (`Nu_x = 0.332 Re_x^(1/2) Pr^(1/3)`), marches air temperature along lateral strips with exact cell NTU heat balance, and scores upstream-to-downstream air warming during placement. Zero air speed skips forced air completely. |
 | `thermal_dc` | Coupled steady-state DC IR-drop and multi-layer thermal copper solver plus exact max-flow / min-cut copper cross-section bottleneck analyzer (`include/kr/thermal_dc.hpp`, `src/thermal_dc.cpp`; plan item 45, PR 1 of 2): primary-source cited copper/FR-4/convection constants (`ThermalDcMaterials`), regular-grid deterministic fixed-order Jacobi-PCG electrical and 3D multi-layer thermal solves with temperature-dependent resistivity coupling (`sigma(T)`), Dinic fixed-point min-cut bottleneck locator across tracks, pours, thermal spokes, pad exits and plated via barrels, and locale-independent JSON reporting with mandatory non-validation disclosure. Item 96 adds an optional geometric multigrid V-cycle and a normal projection for isolated 45° tracks. PCG checks the true residual before success. The coupled solver checks the temperature limit and the final change after the last DC solve. |
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
@@ -80,6 +81,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
 | `input_referee` | `include/kr/input_referee.hpp` and `src/input_referee.cpp` (plan item 186, extended in item 198) parse a reference `.kicad_pcb` and a candidate `.kicad_pcb` independently. The module checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts, net partitions with optional ECO swap files, and multilayer zone-family semantic signatures. |
 | `workflow_parity` | `include/kr/workflow_parity.hpp` and `src/workflow_parity.cpp` implement plan item 126 `kicad-pcb-workflow` parity checks and FYTA thermal additions: soldered-lead PTH conductance, via-kind and bore-fill barrel conduction, return-current density beneath sensitive parts, `2 oz` copper advisories, spoke-ampacity solid pad upgrades, configurable stitching clearances, foreign-pour via-piercing counts and costs, decoupling capacitor orientation, IMU spacing to buck inductors and high-current copper, opposite-side PTH pad overlap checks with allow-lists, KiCad DRC zone-to-nearest-pad localization, and joined power-net thin-run listing with sole-path flags. |
+| `name_hint` | `src/name_hint.hpp` suggests one unique name for an unknown CLI option, routing plan key, floorplan key or DC case field. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
 The optional `net_bounds` audit reads the final native copper for each specified net.
@@ -90,6 +92,67 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Thermal model and reference cases (item 150)
+
+The steady solver assigns half of the dielectric to each adjacent sheet.
+It uses one thermal resistance between the sheets. Each sheet spreads heat along its surface.
+This approximation spreads heat too far near a small source on a thick dielectric.
+
+The [verification record](../bench/sweeps/2026-12-19_item150-thermal/README.md) gives the inputs and the reference solutions.
+Each difference is 100 × (simulated rise − reference rise) / reference rise.
+
+| Case | Cell size (mm) | Top peak | Bottom peak | Mean over the top source |
+|---|---:|---:|---:|---:|
+| Plate | 1.0 | −2.789% | −1.304% | — |
+| Plate | 0.5 | −1.719% | −1.189% | — |
+| Plate | 0.25 | −1.677% | −1.194% | — |
+| Disc | 0.25 | — | — | −14.576% |
+| Disc | 0.125 | — | — | −14.605% |
+| Disc | 0.10 | — | — | −14.601% |
+
+On each grid, the plate means agree with the energy balance within 0.000001 K.
+The disc error exceeds 5% even at 0.10 mm. Only these two cases determine the need for item 151.
+
+The separate trace comparison with FieldCraft 0.9.1 gives a maximum difference of 0.91715 K (1.4444%).
+All temperatures are simulations. Item 155 covers hardware validation. Do not use these results to certify a part for its rated limit.
+
+## Package heat flow
+
+Item 152 adds optional `package` data to `PartHeatSource` and `ThermalPartSpec`.
+The placement loop reads the resistances and the maximum junction temperature from the part cache.
+Resistances must be positive finite values in °C/W. The model does not determine the power input.
+
+Without θJB or a usable pad on the package side, the solver keeps the original footprint heat flux.
+With θJB, the solver applies the power to the junction. The total conductance to the pads is 1/θJB.
+Each pad gets a share in proportion to its area. The solver divides that share equally between
+the grid cells of the pad. It counts a through pad only on the package side.
+
+If the footprint identifies exposed pads on the package side, only those pads carry the heat.
+The reader accepts EP, EPAD, Exposed Pad or Thermal Pad as a pad number or pin function.
+It ignores case, spaces, hyphens and underscores.
+A nonempty `exposed_pins` list takes priority over the footprint.
+Without a list, each physical pad keeps its own `CopperPad::exposed` flag.
+Two pads with the same number can have different flags.
+
+With θJC, the solver connects the junction to the case.
+The case loses heat through the outer film on the package side.
+The model uses the footprint box for the case area. It keeps the board film below the part.
+Without θJC the case path is closed.
+
+Before routing, the placer uses the local pad shape, copper layers and drill diameter.
+It uses a circle if the pin has no shape.
+After routing, `pad_poses` records the part position, angle and side for the copper in `ThermalPlacementCopperModel`.
+The solver moves each pad from that pose to the new pose.
+A change of side reverses the layer order and mirrors the pad across the local Y axis.
+
+The full correction uses the junction rise once. It omits the θJA estimate.
+The board temperature grid does not include the extra nodes.
+The report identifies `footprint_flux` or `junction_pads`. Rises are relative to board ambient.
+
+The ratio `margin_used` is the junction rise divided by the maximum junction temperature minus ambient.
+It is null without a positive available margin. The report gives heat flow in watts
+through the pads and the case. These values are simulation results. No measurement validates them.
 
 ## Placement intent (item 102)
 
@@ -183,6 +246,62 @@ Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
 
+## Heat loss from the two outer faces
+
+The default thermal solve uses a fixed film on each face. To use natural convection and
+radiation, set `ThermalDcOptions::surface_loss` to `NaturalSurfaceLoss{}`. The placement
+loop passes this option through `thermal_dc_options` for the copper check. The placement
+estimate still uses its fixed film.
+
+- The default orientation is `BoardOrientation::Vertical`. Use the Y span as the height.
+  The solver uses the Churchill and Chu correlation for an isothermal vertical plate.
+- For `TopUp` and `TopDown`, the length is the area of the domain rectangle divided by
+  its perimeter. The hot upper face uses the larger of 0.54 Ra^¼ and 0.15 Ra^⅓.
+  The hot lower face uses 0.27 Ra^¼. These are the horizontal plate correlations in
+  Incropera and DeWitt, *Fundamentals of Heat and Mass Transfer*. The solver joins the
+  upper curves at their intersection and sets a minimum Nusselt number of 1 for the
+  horizontal correlations. A cold face reverses the two roles.
+- Use still air near 300 K. The assumed thermal conductivity is 0.02624 W/(m·K).
+  The kinematic viscosity is 15.89 × 10⁻⁶ m²/s. The Prandtl number is 0.707.
+  The expansion coefficient is the reciprocal of the absolute film temperature.
+- Both faces see surroundings at ambient temperature. Emissivity is 0.9 by default.
+  Set it to 0 to disable radiation. For absolute temperatures T and Ta, the radiation
+  coefficient is εσ(T + Ta)(T² + Ta²). This expression also applies when T equals Ta.
+
+Each round uses one coefficient per face. The solver compares the calculated mean rise
+of each face with the rise used for that coefficient. It excludes holes, exterior cells
+and cells held at a fixed temperature. It uses half the change for the next round.
+Both differences must be at most 10⁻⁶ K. The solve fails after 64 unsuccessful rounds.
+The report gives the final coefficients, temperatures and residual under `surface_loss`.
+The top and bottom film values include radiation. The heat balance lists radiation
+separately from convection and heat transfer to fixed temperatures. If the solver
+rejects or cancels a run before the first valid film, the report keeps `surface_loss`
+with `rounds: 0`, sets the face films, residual and coefficients to `null`, and omits
+the fixed film constants.
+
+This model estimates the loss from flat faces. It ignores edges, shielding, fans and
+local variations of the film. The plate tests check the equations only.
+
+### Forced air over flat faces
+
+Set `NaturalSurfaceLoss::air_speed_m_s` above zero to enable forced air (`include/kr/thermal_airflow.hpp`,
+`src/thermal_airflow.cpp`; plan item 154). Set `air_angle_deg` (`0 deg = +X`, `90 deg = +Y`) to set the
+flow direction and `air_channel_height_m` to set the capture height on each face (default `0.010 m`).
+Zero air speed skips forced air and reproduces the still-air surface model bit for bit.
+
+- The solver projects active board cells onto the streamwise coordinate `s >= 0` from the windward leading
+  edge and integrates `Nu_x = 0.332 Re_x^(1/2) Pr^(1/3)` analytically across each cell interval `[s_0, s_1]`.
+  The plate average matches `Nu_L = 0.664 Re_L^(1/2) Pr^(1/3)`.
+- `MixedWithNatural` (default) combines forced and natural convection as `(h_forced^3 + h_nat^3)^(1/3)`.
+  `PureForced` uses `h_forced` alone. Radiation stays coupled to ambient temperature.
+- Each outer round marches air temperature along lateral flow strips using an exact cell NTU balance so
+  upstream convected heat warms downstream air and the total leaving-air enthalpy gain equals the total
+  convected heat from both faces to solver tolerance.
+- `thermal_placement` adds the asymmetric upstream-to-downstream warmed-air advection term and leading-edge
+  convection factor when `ThermalPlacementOptions::air_speed_m_s > 0.0`, and uses the forced-air solver
+  for periodic full-3D residual corrections. `place_route_loop` records `airflow = "forced_air_laminar_flat_plate"`.
+- Every forced-air report carries the scope limits `"laminar flow over a flat board"`,
+  `"no wake behind a tall part"`, and the simulated-temperature disclaimer.
 ## Native copper arcs and differential pairs
 
 The native reader keeps the start, middle and end points of each copper arc in
@@ -1433,6 +1552,14 @@ wires and pads from an exported `.dsn` file. It calls `verify_routes()` and uses
 writer. The Python test checks the same fixture with live KiCad DRC, including a round-rectangle
 corner-arc pad exported to DSN and a copper arc track. Only the junction test requests all track
 errors. A separate unit test supplies a synthetic verifier gap.
+
+## Repository path check (item 161)
+
+In a Git checkout, CTest and CI run `tools/check_local_paths.py`. It reads the text files that
+`git ls-files` lists, except for the third-party files in `bench/corpus/`. It reports the file
+and line number for each Windows, macOS, Linux or WSL home path outside the exceptions.
+Each entry in `tools/local_paths.allow` gives a file, the SHA-256 digest of the applicable
+lines and a reason. A change to those lines or an unused entry fails the check.
 
 ## Known limitations (v0.1)
 
