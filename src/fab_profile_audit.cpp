@@ -1,0 +1,2312 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/fab_profile_audit.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <map>
+#include <numeric>
+#include <queue>
+#include <set>
+#include <sstream>
+#include <tuple>
+#include <utility>
+
+#include "kr/board_audit.hpp"
+#include "kr/gerber_reader.hpp"
+#include "kr/kicad_pcb.hpp"
+
+namespace kr {
+
+const char* fab_hole_class_name(FabHoleClass kind) {
+    switch (kind) {
+        case FabHoleClass::Pth: return "pth";
+        case FabHoleClass::Via: return "via";
+        case FabHoleClass::Npth: return "npth";
+    }
+    return "pth";
+}
+
+FabCapabilityProfile standard_multilayer_fab_profile_2026() {
+    return FabCapabilityProfile{};
+}
+
+FabCapabilityProfile standard_2layer_fab_profile_2026() {
+    FabCapabilityProfile p;
+    p.id = "2026-standard-2layer";
+    p.effective_date = "2026-12-16";
+    p.description =
+        "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)";
+    p.min_track_width_um = 127.0;
+    p.min_copper_spacing_um = 127.0;
+    p.pth_to_copper_outer_um = 280.0;
+    p.pth_to_copper_inner_um = 300.0;
+    p.npth_to_copper_um = 200.0;
+    p.pth_to_hole_um = 450.0;
+    p.via_to_via_um = 200.0;
+    p.via_to_copper_um = 200.0;
+    p.min_via_drill_um = 200.0;
+    p.min_via_pad_um = 350.0;
+    p.min_pth_annular_ring_um = 150.0;
+    p.small_via_drill_surcharge_um = 300.0;
+    p.small_via_mid_drill_max_um = 300.0;
+    p.small_via_mid_pad_min_um = 450.0;
+    return p;
+}
+
+std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_view id) {
+    if (id.empty() || id == "2026-standard-multilayer") return standard_multilayer_fab_profile_2026();
+    if (id == "2026-standard-2layer") return standard_2layer_fab_profile_2026();
+    return std::nullopt;
+}
+
+namespace {
+
+constexpr double kGeomEpsUm = 1e-4;
+
+std::string to_lower_ascii(std::string_view sv) {
+    std::string out;
+    out.reserve(sv.size());
+    for (unsigned char ch : sv) {
+        if (ch >= 'A' && ch <= 'Z') out.push_back(static_cast<char>(ch - 'A' + 'a'));
+        else out.push_back(static_cast<char>(ch));
+    }
+    return out;
+}
+
+double ring_signed_area(const std::vector<Vec2>& ring) {
+    const std::size_t n = ring.size();
+    if (n < 3) return 0.0;
+    double area2 = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec2 a = ring[i];
+        const Vec2 b = ring[(i + 1) % n];
+        area2 += a.x * b.y - b.x * a.y;
+    }
+    return 0.5 * area2;
+}
+
+bool boxes_within(const Box& a, const Box& b, double margin) {
+    if (a.empty() || b.empty()) return false;
+    return !(a.x1 + margin < b.x0 || b.x1 + margin < a.x0 || a.y1 + margin < b.y0 ||
+             b.y1 + margin < a.y0);
+}
+
+bool point_in_island_rings(Vec2 p, const std::vector<Vec2>& outer,
+                           const std::vector<std::vector<Vec2>>& holes, const Box& bbox) {
+    if (!bbox.inflated(kZeroGap).contains(p)) return false;
+    if (!point_in_polygon(p, outer)) return false;
+    for (const auto& h : holes) {
+        if (point_in_polygon(p, h)) return false;
+    }
+    return true;
+}
+
+struct ClosestPairResult {
+    double dist_um = std::numeric_limits<double>::infinity();
+    Vec2 mid_um{};
+};
+
+ClosestPairResult island_to_island_distance(const GerberCopperIsland& a, const GerberCopperIsland& b,
+                                            double early_limit) {
+    ClosestPairResult res;
+    if (!boxes_within(a.bbox_um, b.bbox_um, early_limit)) return res;
+
+    // If a vertex of one lies inside the other, distance is 0.
+    if (!a.outer_um.empty() && point_in_island_rings(a.outer_um[0], b.outer_um, b.holes_um, b.bbox_um)) {
+        return {0.0, a.outer_um[0]};
+    }
+    if (!b.outer_um.empty() && point_in_island_rings(b.outer_um[0], a.outer_um, a.holes_um, a.bbox_um)) {
+        return {0.0, b.outer_um[0]};
+    }
+
+    struct Seg {
+        Vec2 p, q;
+        Box bb;
+    };
+    auto collect = [](const GerberCopperIsland& isl, const Box& filter, double pad, std::vector<Seg>& out) {
+        auto add_ring = [&](const std::vector<Vec2>& ring) {
+            const std::size_t n = ring.size();
+            for (std::size_t i = 0; i < n; ++i) {
+                const Vec2 p = ring[i];
+                const Vec2 q = ring[(i + 1) % n];
+                Box bb;
+                bb.add(p);
+                bb.add(q);
+                if (boxes_within(bb, filter, pad)) out.push_back({p, q, bb});
+            }
+        };
+        add_ring(isl.outer_um);
+        for (const auto& h : isl.holes_um) add_ring(h);
+    };
+
+    std::vector<Seg> ea, eb;
+    collect(a, b.bbox_um, early_limit, ea);
+    if (ea.empty()) return res;
+    collect(b, a.bbox_um, early_limit, eb);
+    if (eb.empty()) return res;
+
+    auto closest_pt_on_seg = [](Vec2 p, Vec2 s0, Vec2 s1) -> Vec2 {
+        const Vec2 d = s1 - s0;
+        const double l2 = dot(d, d);
+        if (l2 <= 1e-18) return s0;
+        const double t = std::clamp(dot(p - s0, d) / l2, 0.0, 1.0);
+        return s0 + d * t;
+    };
+
+    for (const auto& s1 : ea) {
+        for (const auto& s2 : eb) {
+            if (!boxes_within(s1.bb, s2.bb, std::min(res.dist_um, early_limit))) continue;
+            const double d = dist_segment_segment(s1.p, s1.q, s2.p, s2.q);
+            if (d < res.dist_um) {
+                res.dist_um = d;
+                // Compute closest midpoint among endpoint projections.
+                const std::array<std::pair<Vec2, Vec2>, 4> cands = {{
+                    {s1.p, closest_pt_on_seg(s1.p, s2.p, s2.q)},
+                    {s1.q, closest_pt_on_seg(s1.q, s2.p, s2.q)},
+                    {closest_pt_on_seg(s2.p, s1.p, s1.q), s2.p},
+                    {closest_pt_on_seg(s2.q, s1.p, s1.q), s2.q},
+                }};
+                double best_pair_d = std::numeric_limits<double>::infinity();
+                Vec2 best_mid = (s1.p + s2.p) * 0.5;
+                for (const auto& [pa, pb] : cands) {
+                    const double pd = norm(pa - pb);
+                    if (pd < best_pair_d) {
+                        best_pair_d = pd;
+                        best_mid = (pa + pb) * 0.5;
+                    }
+                }
+                res.mid_um = best_mid;
+                if (res.dist_um <= kZeroGap) return res;
+            }
+        }
+    }
+    return res;
+}
+
+double hole_to_island_distance(const GerberHole& h, const Box& hbox, const GerberCopperIsland& isl) {
+    const double r = h.diameter_um * 0.5;
+    const bool is_cap = h.is_slot && norm(h.end_um - h.start_um) > kZeroGap;
+    if (point_in_island_rings(h.start_um, isl.outer_um, isl.holes_um, isl.bbox_um)) return 0.0;
+    if (is_cap && point_in_island_rings(h.end_um, isl.outer_um, isl.holes_um, isl.bbox_um)) return 0.0;
+
+    if (!isl.outer_um.empty()) {
+        const double d0 = is_cap ? dist_point_segment(isl.outer_um[0], h.start_um, h.end_um)
+                                 : norm(isl.outer_um[0] - h.start_um);
+        if (d0 <= r + kZeroGap) return 0.0;
+    }
+
+    double best_center_dist = std::numeric_limits<double>::infinity();
+    auto scan_ring = [&](const std::vector<Vec2>& ring) {
+        const std::size_t n = ring.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const Vec2 a = ring[i];
+            const Vec2 b = ring[(i + 1) % n];
+            const double d = is_cap ? dist_segment_segment(h.start_um, h.end_um, a, b)
+                                    : dist_point_segment(h.start_um, a, b);
+            if (d < best_center_dist) best_center_dist = d;
+        }
+    };
+    (void)hbox;
+    scan_ring(isl.outer_um);
+    for (const auto& hole_ring : isl.holes_um) scan_ring(hole_ring);
+    return std::max(0.0, best_center_dist - r);
+}
+
+bool hole_touches_eroded_island(const GerberHole& h, const Box& hbox, const FabErodedIsland& eisl) {
+    if (!boxes_within(hbox, eisl.bbox_um, kZeroGap)) return false;
+    const double r = h.diameter_um * 0.5;
+    const bool is_cap = h.is_slot && norm(h.end_um - h.start_um) > kZeroGap;
+    if (point_in_island_rings(h.start_um, eisl.outer_um, eisl.holes_um, eisl.bbox_um)) return true;
+    if (is_cap && point_in_island_rings(h.end_um, eisl.outer_um, eisl.holes_um, eisl.bbox_um)) return true;
+    if (!eisl.outer_um.empty()) {
+        const double d0 = is_cap ? dist_point_segment(eisl.outer_um[0], h.start_um, h.end_um)
+                                 : norm(eisl.outer_um[0] - h.start_um);
+        if (d0 <= r + kZeroGap) return true;
+    }
+    auto ring_hit = [&](const std::vector<Vec2>& ring) -> bool {
+        const std::size_t n = ring.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const double d = is_cap ? dist_segment_segment(h.start_um, h.end_um, ring[i], ring[(i + 1) % n])
+                                    : dist_point_segment(h.start_um, ring[i], ring[(i + 1) % n]);
+            if (d <= r + kZeroGap) return true;
+        }
+        return false;
+    };
+    if (ring_hit(eisl.outer_um)) return true;
+    for (const auto& hr : eisl.holes_um) {
+        if (ring_hit(hr)) return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Exact-Signed-Distance Quadtree Erosion for GerberCopperIsland
+// ---------------------------------------------------------------------------
+
+struct BoundaryEdgeIndex {
+    struct Edge {
+        Vec2 a, b;
+        Box bb;
+    };
+
+    const GerberCopperIsland* island = nullptr;
+    std::vector<Edge> edges;
+    bool use_grid = false;
+    int nx = 1;
+    int ny = 1;
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double cell_w = 1.0;
+    double cell_h = 1.0;
+    std::vector<std::vector<std::uint32_t>> grid;
+    // Y-strip spatial index for O(1) amortized even-odd point-in-island queries.
+    int n_ystrips = 0;
+    double ystrip_h = 1.0;
+    std::vector<std::vector<std::uint32_t>> ystrips;
+    mutable std::vector<std::uint32_t> stamp;
+    mutable std::uint32_t gen = 0;
+
+    explicit BoundaryEdgeIndex(const GerberCopperIsland& isl) : island(&isl) {
+        auto add_ring = [&](const std::vector<Vec2>& ring) {
+            const std::size_t n = ring.size();
+            for (std::size_t i = 0; i < n; ++i) {
+                const Vec2 a = ring[i];
+                const Vec2 b = ring[(i + 1) % n];
+                if (norm(b - a) <= 1e-9) continue;
+                Box bb;
+                bb.add(a);
+                bb.add(b);
+                edges.push_back({a, b, bb});
+            }
+        };
+        add_ring(isl.outer_um);
+        for (const auto& h : isl.holes_um) add_ring(h);
+
+        if (edges.size() > 48 && !isl.bbox_um.empty()) {
+            use_grid = true;
+            const double w = std::max(isl.bbox_um.x1 - isl.bbox_um.x0, 1.0);
+            const double h = std::max(isl.bbox_um.y1 - isl.bbox_um.y0, 1.0);
+            const int target = static_cast<int>(std::clamp(std::sqrt(static_cast<double>(edges.size())), 4.0, 48.0));
+            nx = std::max(1, target);
+            ny = std::max(1, target);
+            x0 = isl.bbox_um.x0;
+            y0 = isl.bbox_um.y0;
+            cell_w = w / static_cast<double>(nx);
+            cell_h = h / static_cast<double>(ny);
+            grid.assign(static_cast<std::size_t>(nx * ny), {});
+            n_ystrips = std::min(128, std::max(16, static_cast<int>(edges.size() / 16)));
+            ystrip_h = h / static_cast<double>(n_ystrips);
+            ystrips.assign(static_cast<std::size_t>(n_ystrips), {});
+            stamp.assign(edges.size(), 0);
+            for (std::size_t ei = 0; ei < edges.size(); ++ei) {
+                const auto& bb = edges[ei].bb;
+                const int gx0 = std::clamp(static_cast<int>(std::floor((bb.x0 - x0) / cell_w)), 0, nx - 1);
+                const int gx1 = std::clamp(static_cast<int>(std::floor((bb.x1 - x0) / cell_w)), 0, nx - 1);
+                const int gy0 = std::clamp(static_cast<int>(std::floor((bb.y0 - y0) / cell_h)), 0, ny - 1);
+                const int gy1 = std::clamp(static_cast<int>(std::floor((bb.y1 - y0) / cell_h)), 0, ny - 1);
+                for (int gy = gy0; gy <= gy1; ++gy) {
+                    for (int gx = gx0; gx <= gx1; ++gx) {
+                        grid[static_cast<std::size_t>(gy * nx + gx)].push_back(static_cast<std::uint32_t>(ei));
+                    }
+                }
+                const int sy0 = std::clamp(static_cast<int>(std::floor((bb.y0 - y0) / ystrip_h)), 0, n_ystrips - 1);
+                const int sy1 = std::clamp(static_cast<int>(std::floor((bb.y1 - y0) / ystrip_h)), 0, n_ystrips - 1);
+                for (int sy = sy0; sy <= sy1; ++sy) {
+                    ystrips[static_cast<std::size_t>(sy)].push_back(static_cast<std::uint32_t>(ei));
+                }
+            }
+        }
+    }
+
+    bool fast_point_in_island(Vec2 p) const {
+        if (!island->bbox_um.inflated(kZeroGap).contains(p)) return false;
+        if (!use_grid) {
+            return point_in_island_rings(p, island->outer_um, island->holes_um, island->bbox_um);
+        }
+        const int sy = std::clamp(static_cast<int>(std::floor((p.y - y0) / ystrip_h)), 0, n_ystrips - 1);
+        bool inside = false;
+        for (std::uint32_t ei : ystrips[static_cast<std::size_t>(sy)]) {
+            const auto& e = edges[ei];
+            if ((e.a.y > p.y) != (e.b.y > p.y)) {
+                const double x_int = e.a.x + (p.y - e.a.y) * (e.b.x - e.a.x) / (e.b.y - e.a.y);
+                if (p.x < x_int) inside = !inside;
+            }
+        }
+        return inside;
+    }
+
+    double unsigned_dist(Vec2 p) const {
+        if (edges.empty()) return std::numeric_limits<double>::infinity();
+        if (!use_grid) {
+            double best = std::numeric_limits<double>::infinity();
+            for (const auto& e : edges) {
+                const double d = dist_point_segment(p, e.a, e.b);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+        ++gen;
+        if (gen == 0) {
+            std::fill(stamp.begin(), stamp.end(), 0);
+            gen = 1;
+        }
+        const int cx = std::clamp(static_cast<int>(std::floor((p.x - x0) / cell_w)), 0, nx - 1);
+        const int cy = std::clamp(static_cast<int>(std::floor((p.y - y0) / cell_h)), 0, ny - 1);
+        double best = std::numeric_limits<double>::infinity();
+        const int max_ring = std::max(std::max(cx, nx - 1 - cx), std::max(cy, ny - 1 - cy));
+
+        auto cell_box_dist = [&](int gx, int gy) -> double {
+            const double bx0 = x0 + static_cast<double>(gx) * cell_w;
+            const double bx1 = bx0 + cell_w;
+            const double by0 = y0 + static_cast<double>(gy) * cell_h;
+            const double by1 = by0 + cell_h;
+            const double dx = p.x < bx0 ? (bx0 - p.x) : (p.x > bx1 ? (p.x - bx1) : 0.0);
+            const double dy = p.y < by0 ? (by0 - p.y) : (p.y > by1 ? (p.y - by1) : 0.0);
+            return std::sqrt(dx * dx + dy * dy);
+        };
+
+        auto visit_cell = [&](int gx, int gy) {
+            if (cell_box_dist(gx, gy) >= best) return;
+            for (std::uint32_t ei : grid[static_cast<std::size_t>(gy * nx + gx)]) {
+                if (stamp[ei] == gen) continue;
+                stamp[ei] = gen;
+                const auto& e = edges[ei];
+                const double d = dist_point_segment(p, e.a, e.b);
+                if (d < best) best = d;
+            }
+        };
+
+        for (int ring = 0; ring <= max_ring; ++ring) {
+            if (ring == 0) {
+                visit_cell(cx, cy);
+            } else {
+                // Lower bound to any cell in this Chebyshev ring.
+                const double min_dx = ring > 1 ? static_cast<double>(ring - 1) * cell_w : 0.0;
+                const double min_dy = ring > 1 ? static_cast<double>(ring - 1) * cell_h : 0.0;
+                if (std::min(min_dx, min_dy) >= best) break;
+
+                const int gx0 = std::max(0, cx - ring);
+                const int gx1 = std::min(nx - 1, cx + ring);
+                const int gy0 = std::max(0, cy - ring);
+                const int gy1 = std::min(ny - 1, cy + ring);
+                if (cy - ring >= 0) {
+                    for (int gx = gx0; gx <= gx1; ++gx) visit_cell(gx, cy - ring);
+                }
+                if (cy + ring < ny) {
+                    for (int gx = gx0; gx <= gx1; ++gx) visit_cell(gx, cy + ring);
+                }
+                if (cx - ring >= 0) {
+                    for (int gy = gy0 + 1; gy <= gy1 - 1; ++gy) visit_cell(cx - ring, gy);
+                }
+                if (cx + ring < nx) {
+                    for (int gy = gy0 + 1; gy <= gy1 - 1; ++gy) visit_cell(cx + ring, gy);
+                }
+            }
+        }
+        return best;
+    }
+
+    // known_inside: +1 = known strictly inside, -1 = known strictly outside, 0 = unknown.
+    double signed_dist(Vec2 p, int known_inside = 0) const {
+        const double ud = unsigned_dist(p);
+        if (known_inside > 0) return ud;
+        if (known_inside < 0) return -ud;
+        const bool inside = fast_point_in_island(p);
+        return inside ? ud : -ud;
+    }
+};
+
+struct QLeaf {
+    std::int64_t ix0 = 0;
+    std::int64_t iy0 = 0;
+    std::int64_t step = 1;
+    double dist_um = 0.0;
+    bool surviving = false;
+};
+
+struct ErodedIslandDecomp {
+    double ox = 0.0;
+    double oy = 0.0;
+    double min_cell = 5.0;
+    std::vector<QLeaf> leaves;
+    std::vector<std::vector<int>> adj;
+    std::vector<int> leaf_comp;  // -1 if ErodedInterior, else 0..num_comps-1
+    std::vector<FabErodedIsland> components;
+};
+
+// Extract exact rectilinear boundary rings from a set of disjoint surviving integer grid squares.
+void extract_rectilinear_rings(const std::vector<QLeaf>& leaves, const std::vector<int>& member_indices,
+                               double ox, double oy, double min_cell,
+                               std::vector<Vec2>& out_outer,
+                               std::vector<std::vector<Vec2>>& out_holes,
+                               double& out_area_um2, Box& out_bbox) {
+    out_outer.clear();
+    out_holes.clear();
+    out_area_um2 = 0.0;
+    out_bbox = Box{};
+
+    // Collect directed horizontal and vertical boundary edges using exact 1D interval sweep.
+    struct Event {
+        std::int64_t pos;
+        int delta;
+        bool operator<(const Event& o) const {
+            if (pos != o.pos) return pos < o.pos;
+            return delta < o.delta;
+        }
+    };
+    std::map<std::int64_t, std::vector<Event>> h_events;  // keyed by y
+    std::map<std::int64_t, std::vector<Event>> v_events;  // keyed by x
+
+    for (int li : member_indices) {
+        const auto& lf = leaves[static_cast<std::size_t>(li)];
+        const std::int64_t ix1 = lf.ix0 + lf.step;
+        const std::int64_t iy1 = lf.iy0 + lf.step;
+        const double side = static_cast<double>(lf.step) * min_cell;
+        out_area_um2 += side * side;
+        out_bbox.add(Vec2{ox + static_cast<double>(lf.ix0) * min_cell,
+                          oy + static_cast<double>(lf.iy0) * min_cell});
+        out_bbox.add(Vec2{ox + static_cast<double>(ix1) * min_cell,
+                          oy + static_cast<double>(iy1) * min_cell});
+        // Bottom edge (y = iy0): +1 (left-to-right CCW)
+        h_events[lf.iy0].push_back({lf.ix0, +1});
+        h_events[lf.iy0].push_back({ix1, -1});
+        // Top edge (y = iy1): -1 (right-to-left CCW)
+        h_events[iy1].push_back({lf.ix0, -1});
+        h_events[iy1].push_back({ix1, +1});
+        // Right edge (x = ix1): +1 (bottom-to-top CCW)
+        v_events[ix1].push_back({lf.iy0, +1});
+        v_events[ix1].push_back({iy1, -1});
+        // Left edge (x = ix0): -1 (top-to-bottom CCW)
+        v_events[lf.ix0].push_back({lf.iy0, -1});
+        v_events[lf.ix0].push_back({iy1, +1});
+    }
+
+    using GridPt = std::pair<std::int64_t, std::int64_t>;
+    struct DirEdge {
+        GridPt from;
+        GridPt to;
+        bool used = false;
+    };
+    std::vector<DirEdge> dir_edges;
+
+    for (auto& [y, evs] : h_events) {
+        std::sort(evs.begin(), evs.end());
+        int net = 0;
+        std::size_t i = 0;
+        while (i < evs.size()) {
+            const std::int64_t x_cur = evs[i].pos;
+            while (i < evs.size() && evs[i].pos == x_cur) {
+                net += evs[i].delta;
+                ++i;
+            }
+            if (i < evs.size() && evs[i].pos > x_cur) {
+                if (net == +1) dir_edges.push_back({{x_cur, y}, {evs[i].pos, y}, false});
+                else if (net == -1) dir_edges.push_back({{evs[i].pos, y}, {x_cur, y}, false});
+            }
+        }
+    }
+    for (auto& [x, evs] : v_events) {
+        std::sort(evs.begin(), evs.end());
+        int net = 0;
+        std::size_t i = 0;
+        while (i < evs.size()) {
+            const std::int64_t y_cur = evs[i].pos;
+            while (i < evs.size() && evs[i].pos == y_cur) {
+                net += evs[i].delta;
+                ++i;
+            }
+            if (i < evs.size() && evs[i].pos > y_cur) {
+                if (net == +1) dir_edges.push_back({{x, y_cur}, {x, evs[i].pos}, false});
+                else if (net == -1) dir_edges.push_back({{x, evs[i].pos}, {x, y_cur}, false});
+            }
+        }
+    }
+
+    std::map<GridPt, std::vector<std::size_t>> outgoing;
+    for (std::size_t ei = 0; ei < dir_edges.size(); ++ei) {
+        outgoing[dir_edges[ei].from].push_back(ei);
+    }
+
+    auto dir_code = [](GridPt a, GridPt b) -> int {
+        if (b.first > a.first) return 0;   // +X
+        if (b.second > a.second) return 1; // +Y
+        if (b.first < a.first) return 2;   // -X
+        return 3;                          // -Y
+    };
+
+    std::vector<std::vector<Vec2>> loops;
+    for (std::size_t start_e = 0; start_e < dir_edges.size(); ++start_e) {
+        if (dir_edges[start_e].used) continue;
+        std::vector<GridPt> gpts;
+        std::size_t cur_e = start_e;
+        const GridPt start_v = dir_edges[start_e].from;
+        for (std::size_t guard = 0; guard <= dir_edges.size(); ++guard) {
+            dir_edges[cur_e].used = true;
+            gpts.push_back(dir_edges[cur_e].from);
+            const GridPt next_v = dir_edges[cur_e].to;
+            if (next_v == start_v) break;
+            const int prev_dir = dir_code(dir_edges[cur_e].from, next_v);
+            auto it = outgoing.find(next_v);
+            if (it == outgoing.end()) break;
+            // Pick sharpest right turn (or straight, then left) to keep loops non-crossing.
+            std::size_t best_next = std::numeric_limits<std::size_t>::max();
+            int best_prio = 99;
+            for (std::size_t cand : it->second) {
+                if (dir_edges[cand].used) continue;
+                const int nd = dir_code(dir_edges[cand].from, dir_edges[cand].to);
+                // Right turn = (prev_dir + 3) % 4 -> prio 0; straight -> 1; left -> 2; reverse -> 3.
+                const int diff = (nd - prev_dir + 4) % 4;
+                const int prio = (diff == 3) ? 0 : (diff == 0 ? 1 : (diff == 1 ? 2 : 3));
+                if (prio < best_prio) {
+                    best_prio = prio;
+                    best_next = cand;
+                }
+            }
+            if (best_next == std::numeric_limits<std::size_t>::max()) break;
+            cur_e = best_next;
+        }
+        if (gpts.size() < 3) continue;
+        // Remove collinear consecutive grid vertices.
+        std::vector<GridPt> simp;
+        simp.reserve(gpts.size());
+        const std::size_t gn = gpts.size();
+        for (std::size_t i = 0; i < gn; ++i) {
+            const GridPt prev = gpts[(i + gn - 1) % gn];
+            const GridPt curr = gpts[i];
+            const GridPt next = gpts[(i + 1) % gn];
+            const bool col_x = (prev.first == curr.first && curr.first == next.first);
+            const bool col_y = (prev.second == curr.second && curr.second == next.second);
+            if (!col_x && !col_y) simp.push_back(curr);
+        }
+        if (simp.size() < 3) continue;
+        std::vector<Vec2> ring;
+        ring.reserve(simp.size());
+        for (const auto& gp : simp) {
+            ring.push_back({ox + static_cast<double>(gp.first) * min_cell,
+                            oy + static_cast<double>(gp.second) * min_cell});
+        }
+        loops.push_back(std::move(ring));
+    }
+
+    // Largest positive-area loop is the outer ring; negative-area loops are holes.
+    double best_pos_area = -1.0;
+    std::size_t best_outer_idx = std::numeric_limits<std::size_t>::max();
+    for (std::size_t i = 0; i < loops.size(); ++i) {
+        const double a = ring_signed_area(loops[i]);
+        if (a > best_pos_area) {
+            best_pos_area = a;
+            best_outer_idx = i;
+        }
+    }
+    if (best_outer_idx != std::numeric_limits<std::size_t>::max()) {
+        out_outer = loops[best_outer_idx];
+        for (std::size_t i = 0; i < loops.size(); ++i) {
+            if (i == best_outer_idx) continue;
+            if (ring_signed_area(loops[i]) < -1e-6) out_holes.push_back(loops[i]);
+        }
+    }
+}
+
+bool is_convex_ccw_ring(const std::vector<Vec2>& ring) {
+    const std::size_t n = ring.size();
+    if (n < 3) return false;
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec2 a = ring[i];
+        const Vec2 b = ring[(i + 1) % n];
+        const Vec2 c = ring[(i + 2) % n];
+        if (cross(b - a, c - b) < -1e-4) return false;
+    }
+    return true;
+}
+
+ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double erosion_r,
+                                           bool include_eroded_interior = false) {
+    ErodedIslandDecomp dec;
+    if (isl.outer_um.size() < 3 || isl.bbox_um.empty()) return dec;
+
+    const BoundaryEdgeIndex bidx(isl);
+    // Exact mathematical fast path: erosion of a convex polygon without holes is convex
+    // (always either 1 connected component or empty — it can never split across a sliver).
+    if (!include_eroded_interior && isl.holes_um.empty() && is_convex_ccw_ring(isl.outer_um)) {
+        Vec2 centroid{0.0, 0.0};
+        for (const auto& p : isl.outer_um) {
+            centroid.x += p.x;
+            centroid.y += p.y;
+        }
+        centroid.x /= static_cast<double>(isl.outer_um.size());
+        centroid.y /= static_cast<double>(isl.outer_um.size());
+        if (bidx.signed_dist(centroid, 0) >= erosion_r - 1e-6) {
+            FabErodedIsland eisl;
+            eisl.nominal_island_id = isl.id;
+            eisl.layer_index = isl.layer_index;
+            eisl.layer_name = isl.layer_name;
+            eisl.outer_um = isl.outer_um;
+            eisl.area_um2 = isl.area_um2;
+            eisl.bbox_um = isl.bbox_um;
+            dec.components.push_back(std::move(eisl));
+            return dec;
+        }
+    }
+
+    double min_cell = include_eroded_interior ? std::clamp(erosion_r / 9.0, 2.0, 5.0)
+                                              : std::clamp(erosion_r / 5.0, 4.0, 9.0);
+    const double raw_span = std::max(isl.bbox_um.x1 - isl.bbox_um.x0, isl.bbox_um.y1 - isl.bbox_um.y0);
+    const double max_grid_steps = 16384.0;
+    if (raw_span / min_cell > max_grid_steps) {
+        min_cell = std::min(raw_span / max_grid_steps, std::max(erosion_r * 0.25, 4.0));
+    }
+    dec.min_cell = min_cell;
+    dec.ox = isl.bbox_um.x0 - min_cell;
+    dec.oy = isl.bbox_um.y0 - min_cell;
+
+    const double span = raw_span + 2.0 * min_cell;
+    std::int64_t root_step = 1;
+    while (static_cast<double>(root_step) * min_cell < span && root_step < (1LL << 20)) {
+        root_step <<= 1;
+    }
+
+    constexpr std::size_t kMaxLeavesPerIsland = 150000;
+    const double eroded_refine_limit = std::max(min_cell * 2.0, erosion_r * 0.25);
+
+    struct Node {
+        std::int64_t ix0;
+        std::int64_t iy0;
+        std::int64_t step;
+        int known_inside;
+    };
+    // Breadth-first level-by-level refinement so large multi-branch pours refine uniformly.
+    std::vector<Node> cur_level;
+    std::vector<Node> next_level;
+    cur_level.push_back({0, 0, root_step, 0});
+
+    while (!cur_level.empty()) {
+        next_level.clear();
+        const bool stop_for_budget = dec.leaves.size() + cur_level.size() * 4 >= kMaxLeavesPerIsland;
+        for (const Node& cur : cur_level) {
+            const double size = static_cast<double>(cur.step) * min_cell;
+            const double half = 0.5 * size;
+            const double half_diag = half * 1.4142135623730951;
+            const Vec2 center{
+                dec.ox + (static_cast<double>(cur.ix0) + 0.5 * static_cast<double>(cur.step)) * min_cell,
+                dec.oy + (static_cast<double>(cur.iy0) + 0.5 * static_cast<double>(cur.step)) * min_cell};
+
+            if (center.x + half < isl.bbox_um.x0 - kZeroGap || center.x - half > isl.bbox_um.x1 + kZeroGap ||
+                center.y + half < isl.bbox_um.y0 - kZeroGap || center.y - half > isl.bbox_um.y1 + kZeroGap) {
+                continue;
+            }
+
+            const double d = bidx.signed_dist(center, cur.known_inside);
+            if (!include_eroded_interior) {
+                if (d + half_diag < erosion_r - 1e-6) continue;
+            } else {
+                if (d + half_diag <= 0.0) continue;
+            }
+
+            // Provably surviving everywhere inside this cell.
+            if (d - half_diag >= erosion_r) {
+                dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, true});
+                continue;
+            }
+
+            if (cur.step == 1 || stop_for_budget) {
+                if (d >= erosion_r - 1e-6) {
+                    dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, true});
+                } else if (include_eroded_interior && d > 0.0) {
+                    dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, false});
+                }
+                continue;
+            }
+
+            if (include_eroded_interior && d - half_diag > 0.0 && d + half_diag < erosion_r &&
+                size <= eroded_refine_limit) {
+                dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, false});
+                continue;
+            }
+
+            const int child_inside = (d > half_diag) ? 1 : (d < -half_diag ? -1 : 0);
+            const std::int64_t hs = cur.step >> 1;
+            next_level.push_back({cur.ix0, cur.iy0, hs, child_inside});
+            next_level.push_back({cur.ix0 + hs, cur.iy0, hs, child_inside});
+            next_level.push_back({cur.ix0, cur.iy0 + hs, hs, child_inside});
+            next_level.push_back({cur.ix0 + hs, cur.iy0 + hs, hs, child_inside});
+        }
+        cur_level.swap(next_level);
+    }
+
+    const std::size_t nl = dec.leaves.size();
+    if (nl == 0) return dec;
+
+    // Sort leaves deterministically by (ix0, iy0, step).
+    std::sort(dec.leaves.begin(), dec.leaves.end(), [](const QLeaf& a, const QLeaf& b) {
+        if (a.ix0 != b.ix0) return a.ix0 < b.ix0;
+        if (a.iy0 != b.iy0) return a.iy0 < b.iy0;
+        return a.step < b.step;
+    });
+
+    // Build exact 4-connected leaf adjacency via vertical and horizontal edge sweeps.
+    dec.adj.assign(nl, {});
+    struct EdgeSpan {
+        std::int64_t coord;
+        std::int64_t lo;
+        std::int64_t hi;
+        int leaf_idx;
+        int side;  // 0 = high side (right/top), 1 = low side (left/bottom)
+    };
+    auto connect_axis = [&](bool vertical) {
+        std::vector<EdgeSpan> spans;
+        spans.reserve(nl * 2);
+        for (std::size_t i = 0; i < nl; ++i) {
+            const auto& lf = dec.leaves[i];
+            if (vertical) {
+                spans.push_back({lf.ix0 + lf.step, lf.iy0, lf.iy0 + lf.step, static_cast<int>(i), 0});
+                spans.push_back({lf.ix0, lf.iy0, lf.iy0 + lf.step, static_cast<int>(i), 1});
+            } else {
+                spans.push_back({lf.iy0 + lf.step, lf.ix0, lf.ix0 + lf.step, static_cast<int>(i), 0});
+                spans.push_back({lf.iy0, lf.ix0, lf.ix0 + lf.step, static_cast<int>(i), 1});
+            }
+        }
+        std::sort(spans.begin(), spans.end(), [](const EdgeSpan& a, const EdgeSpan& b) {
+            if (a.coord != b.coord) return a.coord < b.coord;
+            if (a.side != b.side) return a.side < b.side;
+            if (a.lo != b.lo) return a.lo < b.lo;
+            return a.leaf_idx < b.leaf_idx;
+        });
+
+        std::size_t idx = 0;
+        while (idx < spans.size()) {
+            const std::int64_t coord = spans[idx].coord;
+            std::size_t end_c = idx;
+            while (end_c < spans.size() && spans[end_c].coord == coord) ++end_c;
+            std::size_t mid = idx;
+            while (mid < end_c && spans[mid].side == 0) ++mid;
+            // Two-pointer sweep between side 0 [idx..mid) and side 1 [mid..end_c).
+            std::size_t i0 = idx;
+            std::size_t i1 = mid;
+            while (i0 < mid && i1 < end_c) {
+                const auto& a = spans[i0];
+                const auto& b = spans[i1];
+                if (a.hi <= b.lo) {
+                    ++i0;
+                } else if (b.hi <= a.lo) {
+                    ++i1;
+                } else {
+                    dec.adj[static_cast<std::size_t>(a.leaf_idx)].push_back(b.leaf_idx);
+                    dec.adj[static_cast<std::size_t>(b.leaf_idx)].push_back(a.leaf_idx);
+                    if (a.hi < b.hi) ++i0;
+                    else if (b.hi < a.hi) ++i1;
+                    else {
+                        ++i0;
+                        ++i1;
+                    }
+                }
+            }
+            idx = end_c;
+        }
+    };
+    connect_axis(true);
+    connect_axis(false);
+    for (auto& nbrs : dec.adj) {
+        std::sort(nbrs.begin(), nbrs.end());
+        nbrs.erase(std::unique(nbrs.begin(), nbrs.end()), nbrs.end());
+    }
+
+    // Connected components of surviving leaves.
+    dec.leaf_comp.assign(nl, -1);
+    int comp_count = 0;
+    std::vector<std::vector<int>> comp_members;
+    for (std::size_t i = 0; i < nl; ++i) {
+        if (!dec.leaves[i].surviving || dec.leaf_comp[i] >= 0) continue;
+        const int cid = comp_count++;
+        std::vector<int> members;
+        std::vector<int> q;
+        q.push_back(static_cast<int>(i));
+        dec.leaf_comp[i] = cid;
+        for (std::size_t qi = 0; qi < q.size(); ++qi) {
+            const int u = q[qi];
+            members.push_back(u);
+            for (int v : dec.adj[static_cast<std::size_t>(u)]) {
+                if (dec.leaves[static_cast<std::size_t>(v)].surviving &&
+                    dec.leaf_comp[static_cast<std::size_t>(v)] < 0) {
+                    dec.leaf_comp[static_cast<std::size_t>(v)] = cid;
+                    q.push_back(v);
+                }
+            }
+        }
+        comp_members.push_back(std::move(members));
+    }
+
+    dec.components.reserve(comp_members.size());
+    if (comp_members.size() == 1) {
+        FabErodedIsland eisl;
+        eisl.nominal_island_id = isl.id;
+        eisl.layer_index = isl.layer_index;
+        eisl.layer_name = isl.layer_name;
+        eisl.outer_um = isl.outer_um;
+        eisl.holes_um = isl.holes_um;
+        eisl.area_um2 = isl.area_um2;
+        eisl.bbox_um = isl.bbox_um;
+        dec.components.push_back(std::move(eisl));
+    } else {
+        for (std::size_t ci = 0; ci < comp_members.size(); ++ci) {
+            FabErodedIsland eisl;
+            eisl.nominal_island_id = isl.id;
+            eisl.layer_index = isl.layer_index;
+            eisl.layer_name = isl.layer_name;
+            extract_rectilinear_rings(dec.leaves, comp_members[ci], dec.ox, dec.oy, dec.min_cell,
+                                      eisl.outer_um, eisl.holes_um, eisl.area_um2, eisl.bbox_um);
+            dec.components.push_back(std::move(eisl));
+        }
+    }
+    return dec;
+}
+
+struct BottleneckPoint {
+    Vec2 pos_um{};
+    double width_um = 0.0;
+};
+
+BottleneckPoint locate_sliver_bottleneck(const GerberCopperIsland& isl, const ErodedIslandDecomp& coarse_dec,
+                                         int comp_a, int comp_b, double min_track_width_um) {
+    const double er_r = 0.5 * min_track_width_um;
+    const BoundaryEdgeIndex bidx(isl);
+    const auto& ea = coarse_dec.components[static_cast<std::size_t>(comp_a)];
+    const auto& eb = coarse_dec.components[static_cast<std::size_t>(comp_b)];
+
+    // Phase 2: build a fine BFS quadtree including eroded interior cells ONLY for islands
+    // that genuinely split, then run widest-path Dijkstra between comp_a and comp_b.
+    const ErodedIslandDecomp fine = decompose_island_eroded(isl, er_r, true);
+    const std::size_t nl = fine.leaves.size();
+
+    auto leaf_center = [&](const QLeaf& lf) -> Vec2 {
+        return {fine.ox + (static_cast<double>(lf.ix0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell,
+                fine.oy + (static_cast<double>(lf.iy0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell};
+    };
+
+    std::vector<int> role(nl, 0);
+    for (std::size_t i = 0; i < nl; ++i) {
+        if (!fine.leaves[i].surviving) continue;
+        const Vec2 c = leaf_center(fine.leaves[i]);
+        if (point_in_island_rings(c, ea.outer_um, ea.holes_um, ea.bbox_um)) role[i] = 1;
+        else if (point_in_island_rings(c, eb.outer_um, eb.holes_um, eb.bbox_um)) role[i] = 2;
+    }
+
+    std::vector<double> cap(nl, -1.0);
+    std::vector<int> parent(nl, -1);
+    struct HeapEntry {
+        double c;
+        double local_d;
+        int u;
+        bool operator<(const HeapEntry& o) const {
+            if (std::fabs(c - o.c) > 1e-9) return c < o.c;
+            if (std::fabs(local_d - o.local_d) > 1e-9) return local_d < o.local_d;
+            return u > o.u;
+        }
+    };
+    std::priority_queue<HeapEntry> pq;
+    for (std::size_t i = 0; i < nl; ++i) {
+        if (role[i] == 1) {
+            cap[i] = fine.leaves[i].dist_um;
+            pq.push({cap[i], fine.leaves[i].dist_um, static_cast<int>(i)});
+        }
+    }
+
+    int goal = -1;
+    while (!pq.empty()) {
+        const auto cur = pq.top();
+        pq.pop();
+        if (cur.c < cap[static_cast<std::size_t>(cur.u)] - 1e-12) continue;
+        if (role[static_cast<std::size_t>(cur.u)] == 2) {
+            goal = cur.u;
+            break;
+        }
+        for (int v : fine.adj[static_cast<std::size_t>(cur.u)]) {
+            const double vd = fine.leaves[static_cast<std::size_t>(v)].dist_um;
+            const double nc = std::min(cur.c, vd);
+            if (nc > cap[static_cast<std::size_t>(v)] + 1e-12) {
+                cap[static_cast<std::size_t>(v)] = nc;
+                parent[static_cast<std::size_t>(v)] = cur.u;
+                pq.push({nc, vd, v});
+            }
+        }
+    }
+
+    if (goal >= 0) {
+        std::vector<int> path;
+        for (int u = goal; u >= 0; u = parent[static_cast<std::size_t>(u)]) path.push_back(u);
+        std::reverse(path.begin(), path.end());
+        double min_d = std::numeric_limits<double>::infinity();
+        for (int u : path) {
+            const double d = fine.leaves[static_cast<std::size_t>(u)].dist_um;
+            if (d < min_d) min_d = d;
+        }
+        // If fine widest-path stays >= erosion_r everywhere, this was a coarse-grid artifact, not a sliver.
+        if (min_d >= er_r - 1e-6) {
+            return {leaf_center(fine.leaves[static_cast<std::size_t>(path[path.size() / 2])]),
+                    2.0 * min_d};
+        }
+        const double tie_tol = std::max(1.0, 0.25 * fine.min_cell);
+        std::vector<int> tied;
+        for (int u : path) {
+            if (!fine.leaves[static_cast<std::size_t>(u)].surviving &&
+                fine.leaves[static_cast<std::size_t>(u)].dist_um <= min_d + tie_tol) {
+                tied.push_back(u);
+            }
+        }
+        const int bot_u = tied.empty() ? path[path.size() / 2] : tied[tied.size() / 2];
+        const auto& lf = fine.leaves[static_cast<std::size_t>(bot_u)];
+        const Vec2 c = leaf_center(lf);
+        const double half = 0.5 * static_cast<double>(lf.step) * fine.min_cell;
+        double best_local_d = lf.dist_um;
+        Vec2 best_pt = c;
+        const double span_ref = half * 0.95;
+        for (int gy = -4; gy <= 4; ++gy) {
+            for (int gx = -4; gx <= 4; ++gx) {
+                const Vec2 p{c.x + (static_cast<double>(gx) / 4.0) * span_ref,
+                             c.y + (static_cast<double>(gy) / 4.0) * span_ref};
+                const double d = bidx.signed_dist(p, 0);
+                if (d > best_local_d) {
+                    best_local_d = d;
+                    best_pt = p;
+                }
+            }
+        }
+        return {best_pt, std::max(0.0, 2.0 * best_local_d)};
+    }
+
+    // Fallback for ultra-thin (< min_cell) slivers: sample segment between closest vertices.
+    double best_d2 = std::numeric_limits<double>::infinity();
+    Vec2 best_pa = ea.bbox_um.empty() ? Vec2{} : Vec2{0.5 * (ea.bbox_um.x0 + ea.bbox_um.x1),
+                                                      0.5 * (ea.bbox_um.y0 + ea.bbox_um.y1)};
+    Vec2 best_pb = eb.bbox_um.empty() ? Vec2{} : Vec2{0.5 * (eb.bbox_um.x0 + eb.bbox_um.x1),
+                                                      0.5 * (eb.bbox_um.y0 + eb.bbox_um.y1)};
+    for (const auto& pa : ea.outer_um) {
+        for (const auto& pb : eb.outer_um) {
+            const double dx = pa.x - pb.x;
+            const double dy = pa.y - pb.y;
+            const double d2 = dx * dx + dy * dy;
+            if (d2 < best_d2) {
+                best_d2 = d2;
+                best_pa = pa;
+                best_pb = pb;
+            }
+        }
+    }
+    const Vec2 mid = (best_pa + best_pb) * 0.5;
+    double best_sd = std::max(0.0, bidx.signed_dist(mid, 0));
+    Vec2 best_pt = mid;
+    for (int k = 1; k < 32; ++k) {
+        const double t = static_cast<double>(k) / 32.0;
+        const Vec2 p = best_pa + (best_pb - best_pa) * t;
+        const double d = bidx.signed_dist(p, 0);
+        if (d > 0.0 && (best_sd <= 0.0 || d < best_sd)) {
+            best_sd = d;
+            best_pt = p;
+        }
+    }
+    return {best_pt, std::max(0.0, 2.0 * best_sd)};
+}
+
+// ---------------------------------------------------------------------------
+// KiCad AST Helpers for Paste Layers and Via Tenting
+// ---------------------------------------------------------------------------
+
+struct PadExtraInfo {
+    bool front_paste = false;
+    bool back_paste = false;
+};
+
+struct ViaTentInfo {
+    bool front_tented = false;
+    bool back_tented = false;
+};
+
+std::vector<std::vector<PadExtraInfo>> extract_pad_paste_info(const KiCadPcb& pcb) {
+    std::vector<std::vector<PadExtraInfo>> out(pcb.footprints.size());
+    std::size_t fp_idx = 0;
+    for (const auto& item : pcb.root.items) {
+        if (!item.is_list) continue;
+        const std::string& h = item.head();
+        if (h != "footprint" && h != "module") continue;
+        if (fp_idx >= pcb.footprints.size()) break;
+        const auto pad_nodes = item.find_all("pad");
+        out[fp_idx].resize(pcb.footprints[fp_idx].pads.size());
+        std::size_t pi = 0;
+        for (const auto* padn : pad_nodes) {
+            if (padn->size() < 4) continue;
+            if (pi >= out[fp_idx].size()) break;
+            if (const auto* ls = padn->find("layers")) {
+                for (std::size_t k = 1; k < ls->size(); ++k) {
+                    if (ls->items[k].is_list) continue;
+                    const std::string& ln = ls->items[k].atom;
+                    if (ln == "F.Paste") out[fp_idx][pi].front_paste = true;
+                    else if (ln == "B.Paste") out[fp_idx][pi].back_paste = true;
+                    else if (ln == "*.Paste" || ln == "F&B.Paste") {
+                        out[fp_idx][pi].front_paste = true;
+                        out[fp_idx][pi].back_paste = true;
+                    }
+                }
+            }
+            ++pi;
+        }
+        ++fp_idx;
+    }
+    return out;
+}
+
+std::vector<ViaTentInfo> extract_via_tent_info(const KiCadPcb& pcb) {
+    std::vector<ViaTentInfo> out(pcb.vias.size());
+    std::size_t vi = 0;
+    for (const auto& item : pcb.root.items) {
+        if (!item.is_list || item.head() != "via") continue;
+        if (vi >= out.size()) break;
+        if (const auto* tn = item.find("tenting")) {
+            for (std::size_t k = 1; k < tn->size(); ++k) {
+                const auto& child = tn->items[k];
+                if (!child.is_list) {
+                    if (child.atom == "front") out[vi].front_tented = true;
+                    else if (child.atom == "back") out[vi].back_tented = true;
+                } else if (child.size() >= 2) {
+                    const std::string& ch = child.head();
+                    const bool yes = child.atom_at(1) == "yes";
+                    if (ch == "front") out[vi].front_tented = yes;
+                    else if (ch == "back") out[vi].back_tented = yes;
+                }
+            }
+        }
+        ++vi;
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Shared JSON Helpers
+// ---------------------------------------------------------------------------
+
+void write_json_str(std::ostringstream& o, std::string_view s) {
+    o << '"';
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': o << "\\\""; break;
+            case '\\': o << "\\\\"; break;
+            case '\b': o << "\\b"; break;
+            case '\f': o << "\\f"; break;
+            case '\n': o << "\\n"; break;
+            case '\r': o << "\\r"; break;
+            case '\t': o << "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    o << "\\u00" << "0123456789abcdef"[c >> 4] << "0123456789abcdef"[c & 0xf];
+                } else {
+                    o << static_cast<char>(c);
+                }
+                break;
+        }
+    }
+    o << '"';
+}
+
+void write_json_num(std::ostringstream& o, double v, int prec = 4) {
+    if (!std::isfinite(v)) {
+        o << "null";
+        return;
+    }
+    if (std::fabs(v) < 1e-12) v = 0.0;
+    o << std::fixed << std::setprecision(prec) << v;
+}
+
+void write_json_box(std::ostringstream& o, const Box& b) {
+    if (b.empty()) {
+        o << "null";
+        return;
+    }
+    o << '[';
+    write_json_num(o, b.x0);
+    o << ',';
+    write_json_num(o, b.y0);
+    o << ',';
+    write_json_num(o, b.x1);
+    o << ',';
+    write_json_num(o, b.y1);
+    o << ']';
+}
+
+void write_json_ring(std::ostringstream& o, const std::vector<Vec2>& ring) {
+    o << '[';
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        if (i) o << ',';
+        o << '[';
+        write_json_num(o, ring[i].x);
+        o << ',';
+        write_json_num(o, ring[i].y);
+        o << ']';
+    }
+    o << ']';
+}
+
+void write_json_int_vec(std::ostringstream& o, const std::vector<int>& vals) {
+    o << '[';
+    for (std::size_t i = 0; i < vals.size(); ++i) {
+        if (i) o << ',';
+        o << vals[i];
+    }
+    o << ']';
+}
+
+bool spans_overlap_layers(const std::vector<std::string>& a, const std::vector<std::string>& b) {
+    if (a.empty() || b.empty()) return true;
+    for (const auto& la : a) {
+        for (const auto& lb : b) {
+            if (la == lb) return true;
+        }
+    }
+    return false;
+}
+
+void sort_findings(FabProfileAuditReport& report) {
+    std::sort(report.hard_limit_findings.begin(), report.hard_limit_findings.end(),
+              [](const FabLimitFinding& a, const FabLimitFinding& b) {
+                  return std::tie(a.code, a.layer, a.x_um, a.y_um, a.subject, a.other) <
+                         std::tie(b.code, b.layer, b.x_um, b.y_um, b.subject, b.other);
+              });
+    std::sort(report.surcharge_findings.begin(), report.surcharge_findings.end(),
+              [](const FabSurchargeFinding& a, const FabSurchargeFinding& b) {
+                  return std::tie(a.code, a.layer, a.x_um, a.y_um, a.subject, a.overlap_target) <
+                         std::tie(b.code, b.layer, b.x_um, b.y_um, b.subject, b.overlap_target);
+              });
+}
+
+bool check_small_via_surcharge(double drill_um, double pad_um, const FabCapabilityProfile& profile) {
+    if (!(drill_um > 0.0)) return false;
+    if (drill_um < profile.small_via_drill_surcharge_um - kGeomEpsUm) return true;
+    if (drill_um <= profile.small_via_mid_drill_max_um + kGeomEpsUm && pad_um > 0.0 &&
+        pad_um < profile.small_via_mid_pad_min_um - kGeomEpsUm) {
+        return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// 1. Width-Eroded Physical Gerber Connectivity
+// ---------------------------------------------------------------------------
+
+FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberReadResult& res,
+                                                                double min_track_width_um) {
+    FabErodedConnectivityReport out;
+    out.min_track_width_um = std::max(0.0, min_track_width_um);
+    out.erosion_radius_um = 0.5 * out.min_track_width_um;
+
+    const GerberPhysicalConnectivity nominal = build_gerber_physical_connectivity(res);
+    std::vector<int> nominal_island_group(res.islands.size(), -1);
+    for (const auto& g : nominal.physical_groups) {
+        for (int iid : g.island_ids) {
+            if (iid >= 0 && static_cast<std::size_t>(iid) < nominal_island_group.size()) {
+                nominal_island_group[static_cast<std::size_t>(iid)] = g.id;
+            }
+        }
+    }
+
+    if (out.erosion_radius_um <= 1e-6) {
+        // Zero erosion radius: mirror nominal islands and groups directly.
+        out.eroded_islands.reserve(res.islands.size());
+        for (std::size_t i = 0; i < res.islands.size(); ++i) {
+            const auto& isl = res.islands[i];
+            FabErodedIsland ei;
+            ei.id = static_cast<int>(i);
+            ei.nominal_island_id = isl.id;
+            ei.eroded_group_id = nominal_island_group[i];
+            ei.layer_index = isl.layer_index;
+            ei.layer_name = isl.layer_name;
+            ei.outer_um = isl.outer_um;
+            ei.holes_um = isl.holes_um;
+            ei.area_um2 = isl.area_um2;
+            ei.bbox_um = isl.bbox_um;
+            out.eroded_islands.push_back(std::move(ei));
+        }
+        out.eroded_groups.reserve(nominal.physical_groups.size());
+        for (const auto& g : nominal.physical_groups) {
+            FabErodedGroup eg;
+            eg.id = g.id;
+            eg.eroded_island_ids = g.island_ids;
+            eg.nominal_island_ids = g.island_ids;
+            eg.hole_indices = g.hole_indices;
+            eg.layer_indices = g.layer_indices;
+            eg.total_area_um2 = g.total_area_um2;
+            eg.bbox_um = g.bbox_um;
+            out.eroded_groups.push_back(std::move(eg));
+        }
+        return out;
+    }
+
+    // Decompose every nominal copper island under erosion by 0.5 * min_track_width_um.
+    std::vector<ErodedIslandDecomp> decomps(res.islands.size());
+    std::vector<std::vector<int>> nominal_to_eroded_ids(res.islands.size());
+    for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
+        decomps[ii] = decompose_island_eroded(res.islands[ii], out.erosion_radius_um);
+        for (auto& comp : decomps[ii].components) {
+            comp.id = static_cast<int>(out.eroded_islands.size());
+            nominal_to_eroded_ids[ii].push_back(comp.id);
+            out.eroded_islands.push_back(comp);
+        }
+    }
+
+    const std::size_t ne = out.eroded_islands.size();
+    std::vector<int> dsu(ne);
+    std::iota(dsu.begin(), dsu.end(), 0);
+    auto dsu_find = [&](auto& self, int x) -> int {
+        return dsu[static_cast<std::size_t>(x)] == x
+                   ? x
+                   : dsu[static_cast<std::size_t>(x)] = self(self, dsu[static_cast<std::size_t>(x)]);
+    };
+    auto dsu_unite = [&](int a, int b) {
+        a = dsu_find(dsu_find, a);
+        b = dsu_find(dsu_find, b);
+        if (a != b) dsu[static_cast<std::size_t>(a)] = b;
+    };
+
+    // Cross-layer joins via plated drills touching surviving eroded copper ONLY.
+    // Never consult expected net names or X2/X3 net labels.
+    std::vector<std::vector<int>> hole_eroded_hits(res.holes.size());
+    if (nominal.file_registration_ok) {
+        for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
+            const auto& h = res.holes[hi];
+            if (h.plating != GerberDrillPlating::Plated) continue;
+            if (h.span_from < 0 || h.span_to < h.span_from) continue;
+            const Box hbox = h.shape().bbox();
+            for (std::size_t ei = 0; ei < ne; ++ei) {
+                const auto& eisl = out.eroded_islands[ei];
+                if (eisl.layer_index < h.span_from || eisl.layer_index > h.span_to) continue;
+                if (hole_touches_eroded_island(h, hbox, eisl)) {
+                    hole_eroded_hits[hi].push_back(static_cast<int>(ei));
+                }
+            }
+            for (std::size_t k = 1; k < hole_eroded_hits[hi].size(); ++k) {
+                dsu_unite(hole_eroded_hits[hi][0], hole_eroded_hits[hi][k]);
+            }
+        }
+    }
+
+    std::map<int, std::vector<int>> group_members;
+    for (std::size_t ei = 0; ei < ne; ++ei) {
+        group_members[dsu_find(dsu_find, static_cast<int>(ei))].push_back(static_cast<int>(ei));
+    }
+
+    std::vector<FabErodedGroup> groups;
+    groups.reserve(group_members.size());
+    for (auto& [root, members] : group_members) {
+        FabErodedGroup g;
+        g.eroded_island_ids = members;
+        std::set<int> nom_set;
+        std::set<int> layer_set;
+        for (int eid : members) {
+            const auto& eisl = out.eroded_islands[static_cast<std::size_t>(eid)];
+            nom_set.insert(eisl.nominal_island_id);
+            layer_set.insert(eisl.layer_index);
+            g.total_area_um2 += eisl.area_um2;
+            g.bbox_um.add(eisl.bbox_um);
+        }
+        if (nominal.file_registration_ok) {
+            for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
+                if (hole_eroded_hits[hi].empty()) continue;
+                if (dsu_find(dsu_find, hole_eroded_hits[hi][0]) == root) {
+                    g.hole_indices.push_back(static_cast<int>(hi));
+                }
+            }
+        }
+        g.nominal_island_ids.assign(nom_set.begin(), nom_set.end());
+        g.layer_indices.assign(layer_set.begin(), layer_set.end());
+        groups.push_back(std::move(g));
+    }
+
+    std::sort(groups.begin(), groups.end(), [](const FabErodedGroup& a, const FabErodedGroup& b) {
+        const int la = a.layer_indices.empty() ? -1 : a.layer_indices.front();
+        const int lb = b.layer_indices.empty() ? -1 : b.layer_indices.front();
+        if (la != lb) return la < lb;
+        if (std::fabs(a.bbox_um.x0 - b.bbox_um.x0) > kGeomEpsUm) return a.bbox_um.x0 < b.bbox_um.x0;
+        if (std::fabs(a.bbox_um.y0 - b.bbox_um.y0) > kGeomEpsUm) return a.bbox_um.y0 < b.bbox_um.y0;
+        return a.total_area_um2 > b.total_area_um2;
+    });
+    for (std::size_t gi = 0; gi < groups.size(); ++gi) {
+        groups[gi].id = static_cast<int>(gi);
+        for (int eid : groups[gi].eroded_island_ids) {
+            out.eroded_islands[static_cast<std::size_t>(eid)].eroded_group_id = static_cast<int>(gi);
+        }
+    }
+    out.eroded_groups = std::move(groups);
+
+    // Detect nominal islands that split into disconnected eroded physical groups.
+    for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
+        const auto& eids = nominal_to_eroded_ids[ii];
+        if (eids.size() < 2) continue;
+
+        // Group local components of this nominal island by their final eroded_group_id.
+        std::map<int, int> group_to_first_comp;
+        for (std::size_t ci = 0; ci < eids.size(); ++ci) {
+            const int gid = out.eroded_islands[static_cast<std::size_t>(eids[ci])].eroded_group_id;
+            group_to_first_comp.try_emplace(gid, static_cast<int>(ci));
+        }
+        if (group_to_first_comp.size() < 2) continue;
+
+        std::vector<std::pair<int, int>> group_comps(group_to_first_comp.begin(), group_to_first_comp.end());
+        // Report one fragile_sliver_connection per disconnected eroded-group split on this island.
+        for (std::size_t k = 1; k < group_comps.size(); ++k) {
+            const int ga = group_comps[0].first;
+            const int ca = group_comps[0].second;
+            const int gb = group_comps[k].first;
+            const int cb = group_comps[k].second;
+            const BottleneckPoint bn = locate_sliver_bottleneck(res.islands[ii], decomps[ii], ca, cb,
+                                                                out.min_track_width_um);
+            // If fine widest-path verification proves width >= min_track_width_um, do not flag.
+            if (bn.width_um >= out.min_track_width_um - 1e-2) continue;
+            FabSliverFinding sf;
+            sf.code = "fragile_sliver_connection";
+            sf.layer = res.islands[ii].layer_name;
+            sf.layer_index = res.islands[ii].layer_index;
+            sf.x_um = bn.pos_um.x;
+            sf.y_um = bn.pos_um.y;
+            sf.measured_width_um = bn.width_um;
+            sf.min_track_width_um = out.min_track_width_um;
+            sf.nominal_island_id = res.islands[ii].id;
+            sf.nominal_group_id = nominal_island_group[ii];
+            sf.eroded_group_a = std::min(ga, gb);
+            sf.eroded_group_b = std::max(ga, gb);
+            std::ostringstream msg;
+            msg.imbue(std::locale::classic());
+            msg << std::fixed << std::setprecision(1) << "Nominal copper island " << sf.nominal_island_id
+                << " on " << sf.layer << " disconnects under " << out.erosion_radius_um
+                << " um erosion (measured sliver width " << sf.measured_width_um << " um < min_track_width "
+                << sf.min_track_width_um << " um)";
+            sf.message = msg.str();
+            out.sliver_findings.push_back(std::move(sf));
+        }
+    }
+
+    std::sort(out.sliver_findings.begin(), out.sliver_findings.end(),
+              [](const FabSliverFinding& a, const FabSliverFinding& b) {
+                  return std::tie(a.layer_index, a.x_um, a.y_um, a.nominal_island_id, a.eroded_group_a,
+                                  a.eroded_group_b) <
+                         std::tie(b.layer_index, b.x_um, b.y_um, b.nominal_island_id, b.eroded_group_a,
+                                  b.eroded_group_b);
+              });
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Native KiCad Board Hole-Class and Surcharge Audit
+// ---------------------------------------------------------------------------
+
+FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapabilityProfile& profile) {
+    FabProfileAuditReport report;
+    report.profile = profile;
+
+    const auto pad_paste = extract_pad_paste_info(pcb);
+    const auto via_tent = extract_via_tent_info(pcb);
+    const auto all_copper_layers = pcb.copper_layer_names();
+
+    struct BoardHole {
+        FabHoleClass kind = FabHoleClass::Pth;
+        Vec2 pos_um{};
+        double drill_um = 0.0;
+        double pad_um = 0.0;
+        std::string net_name;
+        std::string subject;
+        std::vector<std::string> span_layers;
+        std::size_t fp_idx = std::numeric_limits<std::size_t>::max();
+        std::size_t pad_idx = std::numeric_limits<std::size_t>::max();
+        std::size_t via_idx = std::numeric_limits<std::size_t>::max();
+    };
+
+    std::vector<BoardHole> holes;
+    for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
+        const auto& fp = pcb.footprints[fi];
+        for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
+            const auto& pad = fp.pads[pi];
+            if (!(pad.drill_um > 0.0)) continue;
+            if (pad.pad_type != "thru_hole" && pad.pad_type != "np_thru_hole") continue;
+
+            BoardHole bh;
+            bh.kind = (pad.pad_type == "np_thru_hole") ? FabHoleClass::Npth : FabHoleClass::Pth;
+            bh.pos_um = pad.position_um;
+            bh.drill_um = pad.drill_um;
+            bh.pad_um = std::min(pad.size_um.x, pad.size_um.y);
+            bh.net_name = (bh.kind == FabHoleClass::Npth) ? std::string{} : pad.net_name;
+            bh.subject = fp.reference + "-" + pad.pad_number;
+            bh.span_layers = all_copper_layers;
+            bh.fp_idx = fi;
+            bh.pad_idx = pi;
+            if (bh.kind == FabHoleClass::Pth) {
+                ++report.pth_holes_checked;
+                if (bh.pad_um > 0.0) {
+                    const double annular = 0.5 * (bh.pad_um - bh.drill_um);
+                    if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
+                        FabLimitFinding f;
+                        f.code = "below_min_pth_annular_ring";
+                        f.layer = all_copper_layers.empty() ? "F.Cu" : all_copper_layers.front();
+                        f.x_um = bh.pos_um.x;
+                        f.y_um = bh.pos_um.y;
+                        f.measured_um = std::max(0.0, annular);
+                        f.limit_um = profile.min_pth_annular_ring_um;
+                        f.hole_class = "pth";
+                        f.subject = bh.subject;
+                        f.message = "Component PTH annular ring below profile hard limit";
+                        report.hard_limit_findings.push_back(std::move(f));
+                    }
+                }
+            } else {
+                ++report.npth_holes_checked;
+            }
+            holes.push_back(std::move(bh));
+        }
+    }
+
+    for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+        const auto& v = pcb.vias[vi];
+        if (!(v.drill_um > 0.0)) continue;
+        ++report.via_holes_checked;
+
+        BoardHole bh;
+        bh.kind = FabHoleClass::Via;
+        bh.pos_um = v.position_um;
+        bh.drill_um = v.drill_um;
+        bh.pad_um = v.size_um;
+        bh.net_name = v.net_name;
+        std::ostringstream subj;
+        subj.imbue(std::locale::classic());
+        subj << "via@" << std::fixed << std::setprecision(3) << (v.position_um.x / 1000.0) << ","
+             << (v.position_um.y / 1000.0);
+        bh.subject = subj.str();
+        bh.span_layers = v.span_layers.empty() ? all_copper_layers : v.span_layers;
+        bh.via_idx = vi;
+
+        const std::string primary_layer = bh.span_layers.empty() ? "F.Cu" : bh.span_layers.front();
+        // Hard capability floor checks for via drill and pad.
+        if (v.drill_um < profile.min_via_drill_um - kGeomEpsUm) {
+            FabLimitFinding f;
+            f.code = "below_min_via_drill";
+            f.layer = primary_layer;
+            f.x_um = v.position_um.x;
+            f.y_um = v.position_um.y;
+            f.measured_um = v.drill_um;
+            f.limit_um = profile.min_via_drill_um;
+            f.hole_class = "via";
+            f.subject = bh.subject;
+            f.message = "Via drill diameter below profile hard limit";
+            report.hard_limit_findings.push_back(std::move(f));
+        }
+        if (v.size_um > 0.0 && v.size_um < profile.min_via_pad_um - kGeomEpsUm) {
+            FabLimitFinding f;
+            f.code = "below_min_via_pad";
+            f.layer = primary_layer;
+            f.x_um = v.position_um.x;
+            f.y_um = v.position_um.y;
+            f.measured_um = v.size_um;
+            f.limit_um = profile.min_via_pad_um;
+            f.hole_class = "via";
+            f.subject = bh.subject;
+            f.message = "Via pad diameter below profile hard limit";
+            report.hard_limit_findings.push_back(std::move(f));
+        }
+
+        // Process surcharge: small via drill/pad class (reported separately from hard limits).
+        if (check_small_via_surcharge(v.drill_um, v.size_um, profile)) {
+            FabSurchargeFinding sf;
+            sf.code = "small_via_surcharge";
+            sf.process_option = "small_via_drill";
+            sf.layer = primary_layer;
+            sf.x_um = v.position_um.x;
+            sf.y_um = v.position_um.y;
+            sf.drill_um = v.drill_um;
+            sf.pad_um = v.size_um;
+            sf.declared_in_board = false;
+            sf.subject = bh.subject;
+            sf.message = "Via drill/pad falls in small-via process surcharge class (dated reference profile, not a price quote)";
+            report.surcharge_findings.push_back(std::move(sf));
+        }
+
+        // Process surcharge: via-in-pad or untented via overlapping SMD pad or F.Paste/B.Paste.
+        const bool touches_f = bh.span_layers.empty() ||
+                               std::find(bh.span_layers.begin(), bh.span_layers.end(), "F.Cu") != bh.span_layers.end();
+        const bool touches_b = bh.span_layers.empty() ||
+                               std::find(bh.span_layers.begin(), bh.span_layers.end(), "B.Cu") != bh.span_layers.end();
+        const double via_r = std::max(v.size_um, v.drill_um) * 0.5;
+        const Shape via_disk = Shape::circle(v.position_um, via_r);
+        const ViaTentInfo tent = vi < via_tent.size() ? via_tent[vi] : ViaTentInfo{};
+
+        for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
+            const auto& fp = pcb.footprints[fi];
+            for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
+                const auto& pad = fp.pads[pi];
+                const PadExtraInfo pextra = (fi < pad_paste.size() && pi < pad_paste[fi].size())
+                                                ? pad_paste[fi][pi]
+                                                : PadExtraInfo{};
+                const bool smd_f = pad.pad_type == "smd" && pad.on_layer("F.Cu");
+                const bool smd_b = pad.pad_type == "smd" && pad.on_layer("B.Cu");
+                const bool paste_f = pextra.front_paste && !tent.front_tented;
+                const bool paste_b = pextra.back_paste && !tent.back_tented;
+
+                std::string overlap_layer;
+                if (touches_f && (smd_f || paste_f)) overlap_layer = smd_f ? "F.Cu" : "F.Paste";
+                else if (touches_b && (smd_b || paste_b)) overlap_layer = smd_b ? "B.Cu" : "B.Paste";
+                else continue;
+
+                const Shape pad_shape = pad.copper_shape_world();
+                if (!boxes_within(via_disk.bbox(), pad_shape.bbox(), kZeroGap)) continue;
+                if (dist_shape_shape(via_disk, pad_shape) <= kZeroGap) {
+                    FabSurchargeFinding sf;
+                    sf.code = "filled_capped_via_required";
+                    sf.process_option = "epoxy_filled_capped_vippo";
+                    sf.layer = overlap_layer;
+                    sf.x_um = v.position_um.x;
+                    sf.y_um = v.position_um.y;
+                    sf.drill_um = v.drill_um;
+                    sf.pad_um = v.size_um;
+                    sf.declared_in_board = v.filled && v.capped;
+                    sf.subject = bh.subject;
+                    sf.overlap_target = fp.reference + "-" + pad.pad_number;
+                    sf.message =
+                        "Via overlaps soldered SMD pad or paste aperture and requires epoxy-filled and capped VIPPO processing";
+                    report.surcharge_findings.push_back(std::move(sf));
+                }
+            }
+        }
+
+        holes.push_back(std::move(bh));
+    }
+
+    // Hole-to-hole clearance checks: pth_to_hole and via_to_via.
+    for (std::size_t i = 0; i < holes.size(); ++i) {
+        const auto& a = holes[i];
+        for (std::size_t j = i + 1; j < holes.size(); ++j) {
+            const auto& b = holes[j];
+            if (!spans_overlap_layers(a.span_layers, b.span_layers)) continue;
+            const double wall_gap = norm(a.pos_um - b.pos_um) - 0.5 * (a.drill_um + b.drill_um);
+            if (a.kind == FabHoleClass::Pth || b.kind == FabHoleClass::Pth) {
+                if (wall_gap < profile.pth_to_hole_um - kGeomEpsUm) {
+                    FabLimitFinding f;
+                    f.code = "pth_to_hole";
+                    f.layer = all_copper_layers.empty() ? "F.Cu" : all_copper_layers.front();
+                    f.x_um = 0.5 * (a.pos_um.x + b.pos_um.x);
+                    f.y_um = 0.5 * (a.pos_um.y + b.pos_um.y);
+                    f.measured_um = std::max(0.0, wall_gap);
+                    f.limit_um = profile.pth_to_hole_um;
+                    f.hole_class = "pth";
+                    f.subject = a.subject;
+                    f.other = b.subject;
+                    f.message = "Component PTH hole wall-to-hole clearance below profile limit";
+                    report.hard_limit_findings.push_back(std::move(f));
+                }
+            } else if (a.kind == FabHoleClass::Via && b.kind == FabHoleClass::Via) {
+                if (wall_gap < profile.via_to_via_um - kGeomEpsUm) {
+                    FabLimitFinding f;
+                    f.code = "via_to_via";
+                    f.layer = a.span_layers.empty() ? "F.Cu" : a.span_layers.front();
+                    f.x_um = 0.5 * (a.pos_um.x + b.pos_um.x);
+                    f.y_um = 0.5 * (a.pos_um.y + b.pos_um.y);
+                    f.measured_um = std::max(0.0, wall_gap);
+                    f.limit_um = profile.via_to_via_um;
+                    f.hole_class = "via";
+                    f.subject = a.subject;
+                    f.other = b.subject;
+                    f.message = "Via hole wall-to-via hole wall clearance below profile limit";
+                    report.hard_limit_findings.push_back(std::move(f));
+                }
+            }
+        }
+    }
+
+    // Gather per-layer copper items (tracks, arc chords, pads, vias, filled zones).
+    struct CopperElem {
+        std::string net_name;
+        std::string label;
+        Shape shape;
+        Box bbox;
+        std::size_t fp_idx = std::numeric_limits<std::size_t>::max();
+        std::size_t pad_idx = std::numeric_limits<std::size_t>::max();
+        std::size_t via_idx = std::numeric_limits<std::size_t>::max();
+    };
+    std::map<std::string, std::vector<CopperElem>> copper_by_layer;
+
+    auto add_seg = [&](const KiCadSegment& seg, const char* prefix) {
+        if (seg.layer.empty() || !(seg.width_um > 0.0)) return;
+        Shape s = Shape::capsule(seg.start_um, seg.end_um, 0.5 * seg.width_um);
+        copper_by_layer[seg.layer].push_back({seg.net_name, std::string(prefix) + ":" + seg.net_name, s, s.bbox()});
+    };
+    for (const auto& seg : pcb.segments) add_seg(seg, "track");
+    for (const auto& chord : extract_routed_copper_arc_segments(pcb)) add_seg(chord, "arc");
+
+    for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
+        const auto& fp = pcb.footprints[fi];
+        for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
+            const auto& pad = fp.pads[pi];
+            if (pad.pad_type == "np_thru_hole" || pad.copper_layers.empty()) continue;
+            const Shape s = pad.copper_shape_world();
+            const Box bb = s.bbox();
+            const std::string lbl = fp.reference + "-" + pad.pad_number;
+            for (const auto& ln : pad.copper_layers) {
+                copper_by_layer[ln].push_back({pad.net_name, lbl, s, bb, fi, pi,
+                                               std::numeric_limits<std::size_t>::max()});
+            }
+        }
+    }
+    for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+        const auto& v = pcb.vias[vi];
+        if (!(v.size_um > 0.0)) continue;
+        const Shape s = Shape::circle(v.position_um, 0.5 * v.size_um);
+        const Box bb = s.bbox();
+        const auto& layers = v.span_layers.empty() ? all_copper_layers : v.span_layers;
+        for (const auto& ln : layers) {
+            copper_by_layer[ln].push_back({v.net_name, "via:" + v.net_name, s, bb,
+                                           std::numeric_limits<std::size_t>::max(),
+                                           std::numeric_limits<std::size_t>::max(), vi});
+        }
+    }
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout) continue;
+        for (const auto& fp : z.filled_polygons) {
+            if (fp.layer.empty() || fp.pts_um.size() < 3) continue;
+            Shape s = Shape::polygon(fp.pts_um);
+            Box bb = fp.bbox_um.empty() ? s.bbox() : fp.bbox_um;
+            copper_by_layer[fp.layer].push_back({fp.net_name.empty() ? z.net_name : fp.net_name,
+                                                 "zone:" + (fp.net_name.empty() ? z.net_name : fp.net_name),
+                                                 std::move(s), bb});
+        }
+    }
+
+    // Hole-to-copper clearances: pth_to_copper_outer, pth_to_copper_inner, npth_to_copper, via_to_copper.
+    for (const auto& bh : holes) {
+        const Shape hole_disk = Shape::circle(bh.pos_um, 0.5 * bh.drill_um);
+        const Box hbox = hole_disk.bbox();
+        for (const auto& ln : bh.span_layers) {
+            auto it_layer = copper_by_layer.find(ln);
+            if (it_layer == copper_by_layer.end()) continue;
+            const bool is_inner = pcb.is_inner_copper_layer(ln);
+            double limit = 0.0;
+            std::string code;
+            if (bh.kind == FabHoleClass::Npth) {
+                limit = profile.npth_to_copper_um;
+                code = "npth_to_copper";
+            } else if (bh.kind == FabHoleClass::Pth) {
+                limit = is_inner ? profile.pth_to_copper_inner_um : profile.pth_to_copper_outer_um;
+                code = is_inner ? "pth_to_copper_inner" : "pth_to_copper_outer";
+            } else {
+                limit = profile.via_to_copper_um;
+                code = "via_to_copper";
+            }
+
+            double worst_gap = limit;
+            std::string worst_other;
+            for (const auto& elem : it_layer->second) {
+                if (bh.kind == FabHoleClass::Pth && elem.fp_idx == bh.fp_idx && elem.pad_idx == bh.pad_idx) continue;
+                if (bh.kind == FabHoleClass::Via && elem.via_idx == bh.via_idx) continue;
+                if (bh.kind != FabHoleClass::Npth && !bh.net_name.empty() && elem.net_name == bh.net_name) continue;
+                if (!boxes_within(hbox, elem.bbox, limit)) continue;
+                const double gap = dist_shape_shape(hole_disk, elem.shape);
+                if (gap < worst_gap - kGeomEpsUm) {
+                    worst_gap = gap;
+                    worst_other = elem.label;
+                }
+            }
+            if (!worst_other.empty()) {
+                FabLimitFinding f;
+                f.code = code;
+                f.layer = ln;
+                f.x_um = bh.pos_um.x;
+                f.y_um = bh.pos_um.y;
+                f.measured_um = std::max(0.0, worst_gap);
+                f.limit_um = limit;
+                f.hole_class = fab_hole_class_name(bh.kind);
+                f.subject = bh.subject;
+                f.other = worst_other;
+                f.message = "Hole wall-to-copper clearance below profile limit";
+                report.hard_limit_findings.push_back(std::move(f));
+            }
+        }
+    }
+
+    sort_findings(report);
+    return report;
+}
+
+// ---------------------------------------------------------------------------
+// 3. Gerber/Drill Hole-Class, Copper Spacing, Surcharge, and Erosion Audit
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct GerberHoleMeta {
+    FabHoleClass kind = FabHoleClass::Pth;
+    double pad_um = 0.0;
+    std::string subject;
+    bool overlaps_smd_flash = false;
+    std::string smd_layer;
+};
+
+GerberHoleMeta classify_gerber_hole(const GerberReadResult& res, std::size_t hole_idx) {
+    const auto& h = res.holes[hole_idx];
+    GerberHoleMeta meta;
+    std::ostringstream subj;
+    subj.imbue(std::locale::classic());
+    subj << (h.plating == GerberDrillPlating::NonPlated ? "npth" : "hole") << "#" << hole_idx;
+    if (!h.component_attr.empty()) {
+        subj.str("");
+        subj << h.component_attr;
+        if (!h.pin_attr.empty()) subj << "-" << h.pin_attr;
+    }
+    meta.subject = subj.str();
+
+    if (h.plating == GerberDrillPlating::NonPlated) {
+        meta.kind = FabHoleClass::Npth;
+        return meta;
+    }
+
+    bool saw_via_attr = (to_lower_ascii(h.component_attr) == "via");
+    bool saw_comp_attr = (!h.pin_attr.empty() || (!h.component_attr.empty() && !saw_via_attr));
+    const std::string src_lo = to_lower_ascii(h.source_file);
+    if (src_lo.find("via") != std::string::npos && !saw_comp_attr) saw_via_attr = true;
+
+    const double h_rad = 0.5 * h.diameter_um;
+    const int copper_count = std::max(1, res.job.copper_layer_count);
+    for (const auto& ld : res.layers) {
+        if (ld.role != GerberFileRole::Copper) continue;
+        if (h.span_from >= 0 && h.span_to >= h.span_from &&
+            (ld.copper_index < h.span_from || ld.copper_index > h.span_to)) {
+            continue;
+        }
+        const bool is_outer = (ld.copper_index == 0 || ld.copper_index == copper_count - 1);
+        for (const auto& op : ld.ops) {
+            if (op.polarity != GerberPolarity::Dark || !op.is_flash) continue;
+            const Box bb = op.shape.bbox();
+            if (!bb.inflated(h_rad + 10.0).contains(h.start_um)) continue;
+            const double d_center = norm(op.anchor_um - h.start_um);
+            const std::string af = to_lower_ascii(op.aper_function);
+            if (d_center <= h_rad + 25.0) {
+                const double w = bb.x1 - bb.x0;
+                const double hh = bb.y1 - bb.y0;
+                const double dia = std::min(w, hh);
+                if (dia > meta.pad_um) meta.pad_um = dia;
+                if (af.find("viapad") != std::string::npos) saw_via_attr = true;
+                else if (af.find("componentpad") != std::string::npos) saw_comp_attr = true;
+            }
+            if (is_outer && af.find("smdpad") != std::string::npos) {
+                if (dist_shape_shape(h.shape(), op.shape) <= kZeroGap) {
+                    meta.overlaps_smd_flash = true;
+                    meta.smd_layer = ld.name;
+                }
+            }
+        }
+    }
+
+    if (saw_via_attr && !saw_comp_attr) meta.kind = FabHoleClass::Via;
+    else if (saw_comp_attr) meta.kind = FabHoleClass::Pth;
+    else meta.kind = (h.diameter_um <= 450.0 + kGeomEpsUm) ? FabHoleClass::Via : FabHoleClass::Pth;
+    return meta;
+}
+
+}  // namespace
+
+FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, const FabCapabilityProfile& profile) {
+    FabProfileAuditReport report;
+    report.profile = profile;
+
+    const GerberPhysicalConnectivity phys = build_gerber_physical_connectivity(res);
+    report.eroded_connectivity = evaluate_gerber_eroded_connectivity(res, profile.min_track_width_um);
+
+    for (const auto& sf : report.eroded_connectivity->sliver_findings) {
+        FabLimitFinding f;
+        f.code = sf.code;
+        f.layer = sf.layer;
+        f.x_um = sf.x_um;
+        f.y_um = sf.y_um;
+        f.measured_um = sf.measured_width_um;
+        f.limit_um = sf.min_track_width_um;
+        f.subject = "island#" + std::to_string(sf.nominal_island_id);
+        f.message = sf.message;
+        report.hard_limit_findings.push_back(std::move(f));
+    }
+
+    std::vector<int> island_group(res.islands.size(), -1);
+    for (const auto& g : phys.physical_groups) {
+        for (int iid : g.island_ids) {
+            if (iid >= 0 && static_cast<std::size_t>(iid) < island_group.size()) {
+                island_group[static_cast<std::size_t>(iid)] = g.id;
+            }
+        }
+    }
+
+    const int copper_count = std::max(1, res.job.copper_layer_count);
+
+    // Classify all Gerber/Excellon holes and check per-hole hard limits and surcharges.
+    std::vector<GerberHoleMeta> hmetas(res.holes.size());
+    std::vector<int> hole_group(res.holes.size(), -1);
+    for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
+        hmetas[hi] = classify_gerber_hole(res, hi);
+        if (!phys.hole_touched_islands[hi].empty()) {
+            const int first_iid = phys.hole_touched_islands[hi][0];
+            if (first_iid >= 0 && static_cast<std::size_t>(first_iid) < island_group.size()) {
+                hole_group[hi] = island_group[static_cast<std::size_t>(first_iid)];
+            }
+        }
+        const auto& h = res.holes[hi];
+        const auto& hm = hmetas[hi];
+        const std::string primary_layer =
+            (h.span_from >= 0 && static_cast<std::size_t>(h.span_from) < res.job.copper_layer_names.size())
+                ? res.job.copper_layer_names[static_cast<std::size_t>(h.span_from)]
+                : "F.Cu";
+
+        if (hm.kind == FabHoleClass::Pth) {
+            ++report.pth_holes_checked;
+            if (hm.pad_um > 0.0) {
+                const double annular = 0.5 * (hm.pad_um - h.diameter_um);
+                if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
+                    FabLimitFinding f;
+                    f.code = "below_min_pth_annular_ring";
+                    f.layer = primary_layer;
+                    f.x_um = h.start_um.x;
+                    f.y_um = h.start_um.y;
+                    f.measured_um = std::max(0.0, annular);
+                    f.limit_um = profile.min_pth_annular_ring_um;
+                    f.hole_class = "pth";
+                    f.subject = hm.subject;
+                    f.message = "Component PTH annular ring below profile hard limit";
+                    report.hard_limit_findings.push_back(std::move(f));
+                }
+            }
+        } else if (hm.kind == FabHoleClass::Npth) {
+            ++report.npth_holes_checked;
+        } else {
+            ++report.via_holes_checked;
+            if (h.diameter_um > 0.0 && h.diameter_um < profile.min_via_drill_um - kGeomEpsUm) {
+                FabLimitFinding f;
+                f.code = "below_min_via_drill";
+                f.layer = primary_layer;
+                f.x_um = h.start_um.x;
+                f.y_um = h.start_um.y;
+                f.measured_um = h.diameter_um;
+                f.limit_um = profile.min_via_drill_um;
+                f.hole_class = "via";
+                f.subject = hm.subject;
+                f.message = "Via drill diameter below profile hard limit";
+                report.hard_limit_findings.push_back(std::move(f));
+            }
+            if (hm.pad_um > 0.0 && hm.pad_um < profile.min_via_pad_um - kGeomEpsUm) {
+                FabLimitFinding f;
+                f.code = "below_min_via_pad";
+                f.layer = primary_layer;
+                f.x_um = h.start_um.x;
+                f.y_um = h.start_um.y;
+                f.measured_um = hm.pad_um;
+                f.limit_um = profile.min_via_pad_um;
+                f.hole_class = "via";
+                f.subject = hm.subject;
+                f.message = "Via pad diameter below profile hard limit";
+                report.hard_limit_findings.push_back(std::move(f));
+            }
+            if (check_small_via_surcharge(h.diameter_um, hm.pad_um, profile)) {
+                FabSurchargeFinding sf;
+                sf.code = "small_via_surcharge";
+                sf.process_option = "small_via_drill";
+                sf.layer = primary_layer;
+                sf.x_um = h.start_um.x;
+                sf.y_um = h.start_um.y;
+                sf.drill_um = h.diameter_um;
+                sf.pad_um = hm.pad_um;
+                sf.subject = hm.subject;
+                sf.message = "Via drill/pad falls in small-via process surcharge class (dated reference profile, not a price quote)";
+                report.surcharge_findings.push_back(std::move(sf));
+            }
+
+            // Check Gerber Paste layers and SMDPad flashes for filled_capped_via_required.
+            bool vip_flagged = false;
+            const Shape via_shape =
+                hm.pad_um > h.diameter_um ? Shape::circle(h.start_um, 0.5 * hm.pad_um) : h.shape();
+            for (const auto& ld : res.layers) {
+                if (ld.role != GerberFileRole::Paste) continue;
+                const std::string lname_lo = to_lower_ascii(ld.name + " " + ld.path);
+                const bool is_bot = (lname_lo.find("b.paste") != std::string::npos ||
+                                     lname_lo.find("b_paste") != std::string::npos ||
+                                     lname_lo.find("bot") != std::string::npos ||
+                                     lname_lo.find(".gbp") != std::string::npos);
+                const int target_cu = is_bot ? (copper_count - 1) : 0;
+                if (h.span_from >= 0 && h.span_to >= h.span_from &&
+                    (target_cu < h.span_from || target_cu > h.span_to)) {
+                    continue;
+                }
+                for (const auto& op : ld.ops) {
+                    if (op.polarity != GerberPolarity::Dark) continue;
+                    if (!boxes_within(via_shape.bbox(), op.shape.bbox(), kZeroGap)) continue;
+                    if (dist_shape_shape(via_shape, op.shape) <= kZeroGap) {
+                        FabSurchargeFinding sf;
+                        sf.code = "filled_capped_via_required";
+                        sf.process_option = "epoxy_filled_capped_vippo";
+                        sf.layer = is_bot ? "B.Paste" : "F.Paste";
+                        sf.x_um = h.start_um.x;
+                        sf.y_um = h.start_um.y;
+                        sf.drill_um = h.diameter_um;
+                        sf.pad_um = hm.pad_um;
+                        sf.subject = hm.subject;
+                        sf.overlap_target = ld.name.empty() ? ld.path : ld.name;
+                        sf.message =
+                            "Via overlaps paste aperture in Gerber output and requires epoxy-filled and capped VIPPO processing";
+                        report.surcharge_findings.push_back(std::move(sf));
+                        vip_flagged = true;
+                        break;
+                    }
+                }
+                if (vip_flagged) break;
+            }
+            if (!vip_flagged && hm.overlaps_smd_flash) {
+                FabSurchargeFinding sf;
+                sf.code = "filled_capped_via_required";
+                sf.process_option = "epoxy_filled_capped_vippo";
+                sf.layer = hm.smd_layer.empty() ? primary_layer : hm.smd_layer;
+                sf.x_um = h.start_um.x;
+                sf.y_um = h.start_um.y;
+                sf.drill_um = h.diameter_um;
+                sf.pad_um = hm.pad_um;
+                sf.subject = hm.subject;
+                sf.overlap_target = "SMDPad";
+                sf.message =
+                    "Via overlaps soldered SMD pad aperture and requires epoxy-filled and capped VIPPO processing";
+                report.surcharge_findings.push_back(std::move(sf));
+            }
+        }
+    }
+
+    // Hole-to-hole clearance checks on Gerber drill hits.
+    for (std::size_t i = 0; i < res.holes.size(); ++i) {
+        const auto& ha = res.holes[i];
+        const Shape sa = ha.shape();
+        for (std::size_t j = i + 1; j < res.holes.size(); ++j) {
+            const auto& hb = res.holes[j];
+            if (ha.span_from >= 0 && ha.span_to >= ha.span_from && hb.span_from >= 0 && hb.span_to >= hb.span_from) {
+                if (ha.span_to < hb.span_from || hb.span_to < ha.span_from) continue;
+            }
+            const double gap = dist_shape_shape(sa, hb.shape());
+            if (hmetas[i].kind == FabHoleClass::Pth || hmetas[j].kind == FabHoleClass::Pth) {
+                if (gap < profile.pth_to_hole_um - kGeomEpsUm) {
+                    FabLimitFinding f;
+                    f.code = "pth_to_hole";
+                    f.layer = res.job.copper_layer_names.empty() ? "F.Cu" : res.job.copper_layer_names.front();
+                    f.x_um = 0.5 * (ha.start_um.x + hb.start_um.x);
+                    f.y_um = 0.5 * (ha.start_um.y + hb.start_um.y);
+                    f.measured_um = std::max(0.0, gap);
+                    f.limit_um = profile.pth_to_hole_um;
+                    f.hole_class = "pth";
+                    f.subject = hmetas[i].subject;
+                    f.other = hmetas[j].subject;
+                    f.message = "Component PTH hole wall-to-hole clearance below profile limit";
+                    report.hard_limit_findings.push_back(std::move(f));
+                }
+            } else if (hmetas[i].kind == FabHoleClass::Via && hmetas[j].kind == FabHoleClass::Via) {
+                if (gap < profile.via_to_via_um - kGeomEpsUm) {
+                    FabLimitFinding f;
+                    f.code = "via_to_via";
+                    f.layer = res.job.copper_layer_names.empty() ? "F.Cu" : res.job.copper_layer_names.front();
+                    f.x_um = 0.5 * (ha.start_um.x + hb.start_um.x);
+                    f.y_um = 0.5 * (ha.start_um.y + hb.start_um.y);
+                    f.measured_um = std::max(0.0, gap);
+                    f.limit_um = profile.via_to_via_um;
+                    f.hole_class = "via";
+                    f.subject = hmetas[i].subject;
+                    f.other = hmetas[j].subject;
+                    f.message = "Via hole wall-to-via hole wall clearance below profile limit";
+                    report.hard_limit_findings.push_back(std::move(f));
+                }
+            }
+        }
+    }
+
+    // Hole-to-copper clearances on Gerber islands (outer and inner).
+    for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
+        const auto& h = res.holes[hi];
+        const auto& hm = hmetas[hi];
+        const Box hbox = h.shape().bbox();
+        for (int li = 0; li < copper_count; ++li) {
+            if (h.span_from >= 0 && h.span_to >= h.span_from && (li < h.span_from || li > h.span_to)) continue;
+            const bool is_inner = (li > 0 && li < copper_count - 1);
+            double limit = 0.0;
+            std::string code;
+            if (hm.kind == FabHoleClass::Npth) {
+                limit = profile.npth_to_copper_um;
+                code = "npth_to_copper";
+            } else if (hm.kind == FabHoleClass::Pth) {
+                limit = is_inner ? profile.pth_to_copper_inner_um : profile.pth_to_copper_outer_um;
+                code = is_inner ? "pth_to_copper_inner" : "pth_to_copper_outer";
+            } else {
+                limit = profile.via_to_copper_um;
+                code = "via_to_copper";
+            }
+
+            double worst_gap = limit;
+            int worst_isl_id = -1;
+            std::string layer_name =
+                static_cast<std::size_t>(li) < res.job.copper_layer_names.size()
+                    ? res.job.copper_layer_names[static_cast<std::size_t>(li)]
+                    : ("L" + std::to_string(li + 1));
+
+            for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
+                const auto& isl = res.islands[ii];
+                if (isl.layer_index != li) continue;
+                if (hm.kind != FabHoleClass::Npth && hole_group[hi] >= 0 && island_group[ii] == hole_group[hi]) {
+                    continue;
+                }
+                if (!boxes_within(hbox, isl.bbox_um, limit)) continue;
+                const double gap = hole_to_island_distance(h, hbox, isl);
+                if (gap < worst_gap - kGeomEpsUm) {
+                    worst_gap = gap;
+                    worst_isl_id = isl.id;
+                    layer_name = isl.layer_name;
+                }
+            }
+            if (worst_isl_id >= 0) {
+                FabLimitFinding f;
+                f.code = code;
+                f.layer = layer_name;
+                f.x_um = h.start_um.x;
+                f.y_um = h.start_um.y;
+                f.measured_um = std::max(0.0, worst_gap);
+                f.limit_um = limit;
+                f.hole_class = fab_hole_class_name(hm.kind);
+                f.subject = hm.subject;
+                f.other = "island#" + std::to_string(worst_isl_id);
+                f.message = "Hole wall-to-copper clearance below profile limit";
+                report.hard_limit_findings.push_back(std::move(f));
+            }
+        }
+    }
+
+    // Same-layer copper-to-copper minimum spacing between distinct physical groups.
+    if (profile.min_copper_spacing_um > 0.0) {
+        for (std::size_t i = 0; i < res.islands.size(); ++i) {
+            const auto& ia = res.islands[i];
+            for (std::size_t j = i + 1; j < res.islands.size(); ++j) {
+                const auto& ib = res.islands[j];
+                if (ia.layer_index != ib.layer_index) continue;
+                if (island_group[i] >= 0 && island_group[i] == island_group[j]) continue;
+                if (!boxes_within(ia.bbox_um, ib.bbox_um, profile.min_copper_spacing_um)) continue;
+                const ClosestPairResult cp = island_to_island_distance(ia, ib, profile.min_copper_spacing_um);
+                if (cp.dist_um < profile.min_copper_spacing_um - kGeomEpsUm) {
+                    FabLimitFinding f;
+                    f.code = "copper_spacing_violation";
+                    f.layer = ia.layer_name;
+                    f.x_um = cp.mid_um.x;
+                    f.y_um = cp.mid_um.y;
+                    f.measured_um = std::max(0.0, cp.dist_um);
+                    f.limit_um = profile.min_copper_spacing_um;
+                    f.subject = "island#" + std::to_string(ia.id);
+                    f.other = "island#" + std::to_string(ib.id);
+                    f.message = "Copper-to-copper spacing between distinct physical groups below profile limit";
+                    report.hard_limit_findings.push_back(std::move(f));
+                }
+            }
+        }
+    }
+
+    sort_findings(report);
+    return report;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Deterministic JSON Serializer
+// ---------------------------------------------------------------------------
+
+std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+
+    o << "{\"profile\":{\"id\":";
+    write_json_str(o, report.profile.id);
+    o << ",\"effective_date\":";
+    write_json_str(o, report.profile.effective_date);
+    o << ",\"description\":";
+    write_json_str(o, report.profile.description);
+    o << ",\"price_disclaimer\":";
+    write_json_str(o, report.profile.price_disclaimer);
+    o << ",\"is_live_price_quote\":false";
+    o << ",\"limits_um\":{\"min_track_width\":";
+    write_json_num(o, report.profile.min_track_width_um, 2);
+    o << ",\"min_copper_spacing\":";
+    write_json_num(o, report.profile.min_copper_spacing_um, 2);
+    o << ",\"pth_to_copper_outer\":";
+    write_json_num(o, report.profile.pth_to_copper_outer_um, 2);
+    o << ",\"pth_to_copper_inner\":";
+    write_json_num(o, report.profile.pth_to_copper_inner_um, 2);
+    o << ",\"npth_to_copper\":";
+    write_json_num(o, report.profile.npth_to_copper_um, 2);
+    o << ",\"pth_to_hole\":";
+    write_json_num(o, report.profile.pth_to_hole_um, 2);
+    o << ",\"via_to_via\":";
+    write_json_num(o, report.profile.via_to_via_um, 2);
+    o << ",\"via_to_copper\":";
+    write_json_num(o, report.profile.via_to_copper_um, 2);
+    o << ",\"min_via_drill\":";
+    write_json_num(o, report.profile.min_via_drill_um, 2);
+    o << ",\"min_via_pad\":";
+    write_json_num(o, report.profile.min_via_pad_um, 2);
+    o << ",\"min_pth_annular_ring\":";
+    write_json_num(o, report.profile.min_pth_annular_ring_um, 2);
+    o << ",\"small_via_drill_surcharge\":";
+    write_json_num(o, report.profile.small_via_drill_surcharge_um, 2);
+    o << ",\"small_via_mid_drill_max\":";
+    write_json_num(o, report.profile.small_via_mid_drill_max_um, 2);
+    o << ",\"small_via_mid_pad_min\":";
+    write_json_num(o, report.profile.small_via_mid_pad_min_um, 2);
+    o << "}},\"summary\":{\"pth_holes_checked\":" << report.pth_holes_checked
+      << ",\"via_holes_checked\":" << report.via_holes_checked
+      << ",\"npth_holes_checked\":" << report.npth_holes_checked
+      << ",\"hard_limit_count\":" << report.hard_limit_findings.size()
+      << ",\"surcharge_count\":" << report.surcharge_findings.size()
+      << ",\"hard_limits_passed\":" << (report.hard_limits_passed() ? "true" : "false")
+      << ",\"has_surcharges\":" << (report.has_surcharges() ? "true" : "false") << "}";
+
+    o << ",\"hard_limit_findings\":[";
+    for (std::size_t i = 0; i < report.hard_limit_findings.size(); ++i) {
+        const auto& f = report.hard_limit_findings[i];
+        if (i) o << ',';
+        o << "{\"code\":";
+        write_json_str(o, f.code);
+        o << ",\"category\":";
+        write_json_str(o, f.category);
+        o << ",\"layer\":";
+        write_json_str(o, f.layer);
+        o << ",\"x_um\":";
+        write_json_num(o, f.x_um, 4);
+        o << ",\"y_um\":";
+        write_json_num(o, f.y_um, 4);
+        o << ",\"measured_um\":";
+        write_json_num(o, f.measured_um, 4);
+        o << ",\"limit_um\":";
+        write_json_num(o, f.limit_um, 4);
+        o << ",\"hole_class\":";
+        write_json_str(o, f.hole_class);
+        o << ",\"subject\":";
+        write_json_str(o, f.subject);
+        o << ",\"other\":";
+        write_json_str(o, f.other);
+        o << ",\"message\":";
+        write_json_str(o, f.message);
+        o << '}';
+    }
+    o << ']';
+
+    o << ",\"surcharge_findings\":[";
+    for (std::size_t i = 0; i < report.surcharge_findings.size(); ++i) {
+        const auto& s = report.surcharge_findings[i];
+        if (i) o << ',';
+        o << "{\"code\":";
+        write_json_str(o, s.code);
+        o << ",\"category\":";
+        write_json_str(o, s.category);
+        o << ",\"process_option\":";
+        write_json_str(o, s.process_option);
+        o << ",\"layer\":";
+        write_json_str(o, s.layer);
+        o << ",\"x_um\":";
+        write_json_num(o, s.x_um, 4);
+        o << ",\"y_um\":";
+        write_json_num(o, s.y_um, 4);
+        o << ",\"drill_um\":";
+        write_json_num(o, s.drill_um, 4);
+        o << ",\"pad_um\":";
+        write_json_num(o, s.pad_um, 4);
+        o << ",\"declared_in_board\":" << (s.declared_in_board ? "true" : "false");
+        o << ",\"subject\":";
+        write_json_str(o, s.subject);
+        o << ",\"overlap_target\":";
+        write_json_str(o, s.overlap_target);
+        o << ",\"message\":";
+        write_json_str(o, s.message);
+        o << '}';
+    }
+    o << ']';
+
+    o << ",\"eroded_connectivity\":";
+    if (!report.eroded_connectivity) {
+        o << "null";
+    } else {
+        const auto& ec = *report.eroded_connectivity;
+        o << "{\"min_track_width_um\":";
+        write_json_num(o, ec.min_track_width_um, 2);
+        o << ",\"erosion_radius_um\":";
+        write_json_num(o, ec.erosion_radius_um, 2);
+        o << ",\"passed\":" << (ec.passed() ? "true" : "false");
+        o << ",\"eroded_island_count\":" << ec.eroded_islands.size();
+        o << ",\"eroded_group_count\":" << ec.eroded_groups.size();
+        o << ",\"sliver_findings\":[";
+        for (std::size_t i = 0; i < ec.sliver_findings.size(); ++i) {
+            const auto& sf = ec.sliver_findings[i];
+            if (i) o << ',';
+            o << "{\"code\":";
+            write_json_str(o, sf.code);
+            o << ",\"layer\":";
+            write_json_str(o, sf.layer);
+            o << ",\"layer_index\":" << sf.layer_index;
+            o << ",\"x_um\":";
+            write_json_num(o, sf.x_um, 4);
+            o << ",\"y_um\":";
+            write_json_num(o, sf.y_um, 4);
+            o << ",\"measured_width_um\":";
+            write_json_num(o, sf.measured_width_um, 4);
+            o << ",\"min_track_width_um\":";
+            write_json_num(o, sf.min_track_width_um, 4);
+            o << ",\"nominal_island_id\":" << sf.nominal_island_id;
+            o << ",\"nominal_group_id\":" << sf.nominal_group_id;
+            o << ",\"eroded_group_a\":" << sf.eroded_group_a;
+            o << ",\"eroded_group_b\":" << sf.eroded_group_b;
+            o << ",\"message\":";
+            write_json_str(o, sf.message);
+            o << '}';
+        }
+        o << "],\"eroded_islands\":[";
+        for (std::size_t i = 0; i < ec.eroded_islands.size(); ++i) {
+            const auto& ei = ec.eroded_islands[i];
+            if (i) o << ',';
+            o << "{\"id\":" << ei.id << ",\"nominal_island_id\":" << ei.nominal_island_id
+              << ",\"eroded_group_id\":" << ei.eroded_group_id << ",\"layer_index\":" << ei.layer_index
+              << ",\"layer_name\":";
+            write_json_str(o, ei.layer_name);
+            o << ",\"area_um2\":";
+            write_json_num(o, ei.area_um2, 4);
+            o << ",\"bbox_um\":";
+            write_json_box(o, ei.bbox_um);
+            o << ",\"outer_um\":";
+            write_json_ring(o, ei.outer_um);
+            o << ",\"holes_um\":[";
+            for (std::size_t hi = 0; hi < ei.holes_um.size(); ++hi) {
+                if (hi) o << ',';
+                write_json_ring(o, ei.holes_um[hi]);
+            }
+            o << "]}";
+        }
+        o << "],\"eroded_groups\":[";
+        for (std::size_t i = 0; i < ec.eroded_groups.size(); ++i) {
+            const auto& eg = ec.eroded_groups[i];
+            if (i) o << ',';
+            o << "{\"id\":" << eg.id << ",\"eroded_island_ids\":";
+            write_json_int_vec(o, eg.eroded_island_ids);
+            o << ",\"nominal_island_ids\":";
+            write_json_int_vec(o, eg.nominal_island_ids);
+            o << ",\"hole_indices\":";
+            write_json_int_vec(o, eg.hole_indices);
+            o << ",\"layer_indices\":";
+            write_json_int_vec(o, eg.layer_indices);
+            o << ",\"total_area_um2\":";
+            write_json_num(o, eg.total_area_um2, 4);
+            o << ",\"bbox_um\":";
+            write_json_box(o, eg.bbox_um);
+            o << '}';
+        }
+        o << "]}";
+    }
+    o << '}';
+    return o.str();
+}
+
+}  // namespace kr
