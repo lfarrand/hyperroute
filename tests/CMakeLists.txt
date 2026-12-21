@@ -21,7 +21,13 @@ add_executable(kr_tests
   test_current_sizing.cpp
   test_current_infer.cpp
   test_part_data.cpp
+  test_thermal_airflow.cpp
+  test_thermal_contacts.cpp
   test_thermal_dc.cpp
+  test_thermal_validation.cpp
+  test_thermal_verification.cpp
+  test_thermal_sublayers.cpp
+  test_vmin_signoff.cpp
   test_length_match.cpp
   test_antipad_sliver_audit.cpp
   test_commutation_loop.cpp
@@ -87,6 +93,9 @@ add_executable(kr_tests
   test_via_renegotiate.cpp
   test_region_infer.cpp
   test_placement_intent.cpp
+  test_tool_access_audit.cpp
+  test_assembly_variant.cpp
+  test_pick_and_place_audit.cpp
   test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
@@ -122,6 +131,10 @@ if(Python3_Interpreter_FOUND)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
   add_test(NAME python_native_gpu_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_gpu_bench.py)
   add_test(NAME python_checks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_checks.py)
+  # Source archives do not have a Git index.
+  if(EXISTS "${PROJECT_SOURCE_DIR}/.git")
+    add_test(NAME check_local_paths COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/tools/check_local_paths.py")
+  endif()
   # The agent briefs (AGENTS.md, CLAUDE.md) and docs/PLAN.md: links resolve, item statuses agree.
   add_test(NAME python_briefs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_briefs.py)
   add_test(NAME python_gridless_extract COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_replay_extract.py)
@@ -144,6 +157,8 @@ if(Python3_Interpreter_FOUND)
   # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with
   # its origin and licence recorded, and their manifest is what tools/corpus.py reads.
   add_test(NAME python_corpus_krt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_krt.py)
+  # Item 132: pinned public large boards, licence and checksum verification, and rule/drill guards.
+  add_test(NAME python_corpus_large COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_large.py)
   add_test(NAME python_copperhead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead.py)
   set_tests_properties(python_copperhead PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # KRT DRC reproduction and reduced cause fixtures (roadmap steps 08/13); live KiCad checks run when available.
@@ -213,6 +228,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_fab_rules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_rules.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
+  add_test(NAME python_assembly_variant COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_assembly_variant.py)
+  set_tests_properties(python_assembly_variant PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_positions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pick_and_place.py)
+  set_tests_properties(python_positions PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_operating_power COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_operating_power.py)
   set_tests_properties(python_operating_power PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Plan item 65 (PR 3): 29-board native .kicad_pcb lossless round-trip, silkscreen, DRC & DSN parity.

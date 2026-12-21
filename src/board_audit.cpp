@@ -15,6 +15,7 @@
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -5480,11 +5481,33 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.commutation_loops =
         audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
+    if (options.assembly_variant)
+        report.assembly_variant = audit_assembly_variant(pcb, *options.assembly_variant);
+    if (options.pick_and_place) {
+        if (!report.assembly_variant)
+            throw std::invalid_argument("Position check requires an assembly list");
+        report.pick_and_place = audit_pick_and_place(pcb, *report.assembly_variant, *options.pick_and_place);
+    }
+    if (options.tool_access_json) {
+        if (!report.assembly_variant) throw std::invalid_argument("Tool access requires an assembly list");
+        report.tool_access = audit_tool_access(*report.assembly_variant, *options.tool_access_json);
+    }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.vmin_signoff_cases.empty()) {
+        const auto dc_board = ThermalDcBoard::from_kicad_pcb(pcb);
+        std::map<std::string, double> part_vmin;
+        if (options.vmin_part_cache != nullptr) {
+            part_vmin = resolve_part_vmin_map(pcb, *options.vmin_part_cache);
+        }
+        for (const auto& vc : options.vmin_signoff_cases) {
+            report.vmin_signoff.push_back(evaluate_vmin_signoff_case(
+                dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr));
+        }
+    }
     if (!options.zone_families.empty()) {
         report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
     }
@@ -5812,6 +5835,12 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(report.antipad_sliver, 2) << ",\n";
+    if (report.pick_and_place)
+        o << "  \"pick_and_place\": " << format_pick_and_place_json(*report.pick_and_place) << ",\n";
+    if (report.tool_access)
+        o << "  \"tool_access\": " << format_tool_access_json(*report.tool_access) << ",\n";
+    if (report.assembly_variant)
+        o << "  \"assembly_variant\": " << format_assembly_variant_json(*report.assembly_variant) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     o << "  \"commutation_loop_audit\": "
@@ -5823,6 +5852,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (!report.vmin_signoff.empty())
+        o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
     if (report.power_stage_pours.enabled)
         o << "  \"power_stage_pours\": " << format_power_stage_audit_json(report.power_stage_pours) << ",\n";
 

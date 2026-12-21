@@ -77,6 +77,8 @@ struct PlacementPad {
     std::vector<std::string> copper_layers;
     std::vector<Shape> copper_shapes_world; // world-space copper shape(s)
 
+    bool exposed = false;
+
     bool has_copper() const { return !copper_layers.empty() && pad_type != "np_thru_hole"; }
 };
 

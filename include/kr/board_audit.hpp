@@ -23,6 +23,9 @@
 #include <vector>
 
 #include "kr/antipad_sliver_audit.hpp"
+#include "kr/tool_access_audit.hpp"
+#include "kr/assembly_variant.hpp"
+#include "kr/pick_and_place_audit.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
 #include "kr/commutation_loop.hpp"
@@ -34,6 +37,7 @@
 #include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/vmin_signoff.hpp"
 
 namespace kr {
 
@@ -648,6 +652,11 @@ struct BoardAuditOptions {
     FindingWitnessOptions witness_options{};
     FabCapabilityProfile fab_profile{};
     std::vector<ZoneFamilySpec> zone_families{};
+    std::vector<VminCaseSpec> vmin_signoff_cases{};
+    std::optional<AssemblyVariantOptions> assembly_variant;
+    std::optional<PickAndPlaceOptions> pick_and_place;
+    std::optional<std::string> tool_access_json;
+    const PartDataCache* vmin_part_cache = nullptr;
 };
 
 struct BoardAuditReport {
@@ -668,6 +677,10 @@ struct BoardAuditReport {
     BoardZoneSignature zone_signature;
     FabProfileAuditReport fab_profile;
     PowerStageAuditReport power_stage_pours;
+    std::optional<AssemblyVariantReport> assembly_variant;
+    std::optional<PickAndPlaceReport> pick_and_place;
+    std::optional<ToolAccessReport> tool_access;
+    std::vector<VminCaseSignoffResult> vmin_signoff;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

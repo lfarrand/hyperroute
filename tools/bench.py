@@ -513,11 +513,12 @@ def main():
                 extra = ["--keep-pours"] + extra
             if args.route_timeout:
                 extra = ["--route-timeout", str(args.route_timeout)] + extra
-            cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, outdir, router]
-            if args.no_swig:
-                cmd.insert(2, "--no-swig")
-            cmd += extra
-            code, out, err = run_tree(cmd, outer)
+            with corpus.bench_input(board, entry) as source:
+                cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", source, outdir, router]
+                if args.no_swig:
+                    cmd.insert(2, "--no-swig")
+                cmd += extra
+                code, out, err = run_tree(cmd, outer)
             name = os.path.splitext(os.path.basename(board))[0]
             if code is None:  # the whole-board cap: still recorded, with its version, like any row
                 row = {"board": name, "error": "timeout", "route_seconds": outer}
