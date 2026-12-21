@@ -15,16 +15,15 @@ import threading
 import time
 
 AB = os.path.dirname(os.path.abspath(__file__))
-B = "/home/claude/build"
 ARGS = json.load(open(os.path.join(AB, "args.json")))
 VARIANTS = {
-    "base": (f"{B}/base/hyperroute", {}),
-    "thp": (f"{B}/base/hyperroute", {"GLIBC_TUNABLES": "glibc.malloc.hugetlb=1"}),
-    "jemalloc": (f"{B}/base/hyperroute", {"LD_PRELOAD": "/usr/lib/x86_64-linux-gnu/libjemalloc.so.2"}),
-    "clang": (f"{B}/clang/hyperroute", {}),
-    "v3": (f"{B}/v3/hyperroute", {}),
-    "hoist": (f"{B}/hoist/hyperroute", {}),
-    "thp+hoist": (f"{B}/hoist/hyperroute", {"GLIBC_TUNABLES": "glibc.malloc.hugetlb=1"}),
+    "base": ("base/hyperroute", {}),
+    "thp": ("base/hyperroute", {"GLIBC_TUNABLES": "glibc.malloc.hugetlb=1"}),
+    "jemalloc": ("base/hyperroute", {"LD_PRELOAD": "/usr/lib/x86_64-linux-gnu/libjemalloc.so.2"}),
+    "clang": ("clang/hyperroute", {}),
+    "v3": ("v3/hyperroute", {}),
+    "hoist": ("hoist/hyperroute", {}),
+    "thp+hoist": ("hoist/hyperroute", {"GLIBC_TUNABLES": "glibc.malloc.hugetlb=1"}),
 }
 SLICES = {
     "interf_u": ("boards/interf_u.dsn", ARGS["interf_u"]),
@@ -35,8 +34,9 @@ SLICES = {
 }
 
 
-def run(variant, slice_, tag):
+def run(variant, slice_, tag, build_dir):
     exe, env = VARIANTS[variant]
+    exe = os.path.join(build_dir, exe)
     dsn, extra = SLICES[slice_]
     ses = f"/tmp/ab-{tag}.ses"
     rep = f"/tmp/ab-{tag}.json"
@@ -79,6 +79,7 @@ def run(variant, slice_, tag):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--build-dir", required=True, type=os.path.abspath)
     ap.add_argument("--variants", required=True)
     ap.add_argument("--slices", required=True)
     ap.add_argument("--rounds", type=int, default=3)
@@ -94,7 +95,7 @@ def main():
             for s in ss:
                 order = vs[r % len(vs):] + vs[:r % len(vs)]
                 for v in order:
-                    row = [r] + run(v, s, f"{s}-{v}")
+                    row = [r] + run(v, s, f"{s}-{v}", a.build_dir)
                     w.writerow(row)
                     f.flush()
                     print(row, file=sys.stderr, flush=True)

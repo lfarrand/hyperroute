@@ -1,0 +1,293 @@
+{
+  "id": "jedec_jesd51_7_drv8833_pwp16",
+  "domain_mm": {
+    "width": 114.3,
+    "height": 76.2
+  },
+  "stackup": {
+    "layer_names": [
+      "F.Cu",
+      "In1.Cu",
+      "In2.Cu",
+      "B.Cu"
+    ],
+    "layer_thickness_um": [
+      70.0,
+      35.0,
+      35.0,
+      70.0
+    ],
+    "dielectric_um": [
+      360.0,
+      710.0,
+      360.0
+    ]
+  },
+  "materials": {
+    "copper_k_w_mk": 398.0,
+    "fr4_k_through_w_mk": 0.29,
+    "fr4_k_inplane_w_mk": 0.8,
+    "via_plating_um": 25.0,
+    "ambient_c": 25.0
+  },
+  "surface_loss": {
+    "orientation": "top_up",
+    "emissivity": 0.9,
+    "initial_rise_c": 20.0
+  },
+  "solver": {
+    "cell_size_um": 1000.0,
+    "geometric_multigrid": true
+  },
+  "pours": [
+    {
+      "layer": 1,
+      "net": "GND",
+      "x0_mm": 0.0,
+      "y0_mm": 0.0,
+      "x1_mm": 114.3,
+      "y1_mm": 76.2
+    },
+    {
+      "layer": 2,
+      "net": "PWR",
+      "x0_mm": 0.0,
+      "y0_mm": 0.0,
+      "x1_mm": 114.3,
+      "y1_mm": 76.2
+    }
+  ],
+  "tracks": [],
+  "vias": [
+    {
+      "net": "GND",
+      "x_mm": 56.35,
+      "y_mm": 37.5,
+      "drill_mm": 0.3,
+      "diameter_mm": 0.6,
+      "top_layer": 0,
+      "bot_layer": 3
+    },
+    {
+      "net": "GND",
+      "x_mm": 56.35,
+      "y_mm": 38.7,
+      "drill_mm": 0.3,
+      "diameter_mm": 0.6,
+      "top_layer": 0,
+      "bot_layer": 3
+    },
+    {
+      "net": "GND",
+      "x_mm": 57.15,
+      "y_mm": 37.5,
+      "drill_mm": 0.3,
+      "diameter_mm": 0.6,
+      "top_layer": 0,
+      "bot_layer": 3
+    },
+    {
+      "net": "GND",
+      "x_mm": 57.15,
+      "y_mm": 38.7,
+      "drill_mm": 0.3,
+      "diameter_mm": 0.6,
+      "top_layer": 0,
+      "bot_layer": 3
+    },
+    {
+      "net": "GND",
+      "x_mm": 57.95,
+      "y_mm": 37.5,
+      "drill_mm": 0.3,
+      "diameter_mm": 0.6,
+      "top_layer": 0,
+      "bot_layer": 3
+    },
+    {
+      "net": "GND",
+      "x_mm": 57.95,
+      "y_mm": 38.7,
+      "drill_mm": 0.3,
+      "diameter_mm": 0.6,
+      "top_layer": 0,
+      "bot_layer": 3
+    }
+  ],
+  "components": [
+    {
+      "ref": "U1",
+      "layer": 0,
+      "x_mm": 57.15,
+      "y_mm": 38.1,
+      "body_w_mm": 5.0,
+      "body_h_mm": 4.4,
+      "power_w": 1.0,
+      "theta_jb_c_per_w": 4.8,
+      "theta_jc_c_per_w": 32.9,
+      "pads": [
+        {
+          "pin": "EP",
+          "net": "GND",
+          "dx_mm": 0.0,
+          "dy_mm": 0.0,
+          "w_mm": 3.0,
+          "h_mm": 2.4,
+          "exposed": true
+        },
+        {
+          "pin": "1",
+          "net": "P1",
+          "dx_mm": -2.9,
+          "dy_mm": -2.275,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "16",
+          "net": "P16",
+          "dx_mm": 2.9,
+          "dy_mm": -2.275,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "2",
+          "net": "P2",
+          "dx_mm": -2.9,
+          "dy_mm": -1.625,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "15",
+          "net": "P15",
+          "dx_mm": 2.9,
+          "dy_mm": -1.625,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "3",
+          "net": "P3",
+          "dx_mm": -2.9,
+          "dy_mm": -0.975,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "14",
+          "net": "P14",
+          "dx_mm": 2.9,
+          "dy_mm": -0.975,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "4",
+          "net": "P4",
+          "dx_mm": -2.9,
+          "dy_mm": -0.325,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "13",
+          "net": "P13",
+          "dx_mm": 2.9,
+          "dy_mm": -0.325,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "5",
+          "net": "P5",
+          "dx_mm": -2.9,
+          "dy_mm": 0.325,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "12",
+          "net": "P12",
+          "dx_mm": 2.9,
+          "dy_mm": 0.325,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "6",
+          "net": "P6",
+          "dx_mm": -2.9,
+          "dy_mm": 0.975,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "11",
+          "net": "P11",
+          "dx_mm": 2.9,
+          "dy_mm": 0.975,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "7",
+          "net": "P7",
+          "dx_mm": -2.9,
+          "dy_mm": 1.625,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "10",
+          "net": "P10",
+          "dx_mm": 2.9,
+          "dy_mm": 1.625,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "8",
+          "net": "P8",
+          "dx_mm": -2.9,
+          "dy_mm": 2.275,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        },
+        {
+          "pin": "9",
+          "net": "P9",
+          "dx_mm": 2.9,
+          "dy_mm": 2.275,
+          "w_mm": 1.35,
+          "h_mm": 0.4,
+          "exposed": false
+        }
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "ref": "U1",
+      "quantity": "junction_temp_c",
+      "measured_c": 65.5,
+      "uncertainty_c": 0.0
+    }
+  ]
+}

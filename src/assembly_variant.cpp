@@ -38,40 +38,76 @@ std::string child(const KiCadSExpr* node, std::string_view key) {
     return field ? field->atom_at(1) : "";
 }
 
+std::string_view trim(std::string_view s) {
+    while (!s.empty() && detail::is_ascii_space(s.front())) s.remove_prefix(1);
+    while (!s.empty() && detail::is_ascii_space(s.back())) s.remove_suffix(1);
+    return s;
+}
+
 void check_variant(const KiCadPcb& pcb, const AssemblyVariantOptions& opt) {
     Json project;
     std::string error;
     if (!detail::StrictJsonParser(opt.project_json).parse(project, error) || project.kind != Json::Kind::Object)
         throw std::invalid_argument("Invalid assembly project. " + error);
-    std::set<std::string> board_names, project_names;
+    bool on_board = false;
     if (const auto* list = pcb.root.find("variants")) {
-        for (const auto* v : list->find_all("variant")) board_names.insert(child(v, "name"));
-    }
-    const auto& schematic = project.obj_val["schematic"];
-    if (auto it = schematic.obj_val.find("variants"); it != schematic.obj_val.end()) {
-        if (it->second.kind != Json::Kind::Array) throw std::invalid_argument("Expected a list of variants");
-        for (const auto& v : it->second.arr_val) {
-            const auto& name = v.obj_val.contains("name") ? v.obj_val.at("name") : v;
-            if (name.kind != Json::Kind::String || name.str_val.empty())
-                throw std::invalid_argument("Missing project variant name");
-            project_names.insert(name.str_val);
+        for (const auto* v : list->find_all("variant")) {
+            const auto name = child(v, "name");
+            if (trim(name).empty()) throw std::invalid_argument("Missing board variant name");
+            if (name == opt.variant) on_board = true;
         }
     }
-    if (opt.variant.empty()) return;
-    if (!board_names.contains(opt.variant) && !project_names.contains(opt.variant))
-        throw std::invalid_argument("Unknown assembly variant '" + opt.variant + "'");
-    if ((!board_names.empty() && !board_names.contains(opt.variant)) ||
-        (!project_names.empty() && !project_names.contains(opt.variant)))
+    if (!opt.variant.empty() && !on_board)
+        throw std::invalid_argument("Unknown assembly variant '" + opt.variant + "' on the board");
+
+    const auto schematic = project.obj_val.find("schematic");
+    if (schematic == project.obj_val.end()) return;
+    if (schematic->second.kind != Json::Kind::Object)
+        throw std::invalid_argument("Expected a schematic object in the project");
+    const auto& fields = schematic->second.obj_val;
+    const auto variants = fields.find("variants");
+    if (variants == fields.end()) return;
+    if (variants->second.kind != Json::Kind::Array) throw std::invalid_argument("Expected a list of variants");
+    bool in_project = false;
+    for (const auto& v : variants->second.arr_val) {
+        const auto& name = v.obj_val.contains("name") ? v.obj_val.at("name") : v;
+        if (name.kind != Json::Kind::String || trim(name.str_val).empty())
+            throw std::invalid_argument("Missing project variant name");
+        if (name.str_val == opt.variant) in_project = true;
+    }
+    if (!opt.variant.empty() && !in_project)
         throw std::invalid_argument("Board and project disagree on the assembly variant");
 }
+
+// Resolve aliases separately for each scope. An explicit blank override
+// still clears the base part number if neither alias supplies a value.
+struct PartNumber {
+    std::optional<std::string> short_name, long_name;
+
+    void read(const std::string& name, const std::string& value) {
+        if (name == "MPN") short_name = value;
+        if (name == "Manufacturer Part Number") long_name = value;
+    }
+
+    void apply(AssemblyPart& part, const std::string& source) const {
+        if (short_name && (!trim(*short_name).empty() || !long_name)) {
+            part.mpn = *short_name;
+            part.mpn_source = source + "MPN";
+        } else if (long_name) {
+            part.mpn = *long_name;
+            part.mpn_source = source + "Manufacturer Part Number";
+        }
+    }
+};
 
 // The schematic update writes the effective sheet and symbol overrides to
 // each footprint. The instance path distinguishes occurrences of one symbol.
 AssemblyPart resolve(const KiCadPcb& pcb, const KiCadFootprint& fp, const AssemblyVariantOptions& opt) {
-    const auto& node = pcb.root.items.at(fp.top_level_index);
+    const auto* node = pcb.root.is_list && fp.top_level_index > 0 && fp.top_level_index < pcb.root.size()
+                           ? &pcb.root.items[fp.top_level_index] : nullptr;
     AssemblyPart p;
     p.uuid = fp.uuid;
-    p.path = child(&node, "path");
+    p.path = child(node, "path");
     p.position_um = fp.position_um;
     p.layer = fp.layer;
     p.reference = fp.reference;
@@ -81,32 +117,36 @@ AssemblyPart resolve(const KiCadPcb& pcb, const KiCadFootprint& fp, const Assemb
     p.package_source = "footprint";
     p.value_source = "property.Value";
     p.mpn_source = "absent";
-    for (const auto* prop : node.find_all("property")) {
-        const auto& name = prop->atom_at(1);
-        if (name == "MPN" || (name == "Manufacturer Part Number" && p.mpn_source == "absent")) {
-            p.mpn = prop->atom_at(2);
-            p.mpn_source = "property." + name;
-        }
-    }
     const KiCadSExpr* selected = nullptr;
-    for (const auto* v : node.find_all("variant")) {
-        if (opt.variant.empty() || child(v, "name") != opt.variant) continue;
-        if (selected) throw std::invalid_argument("Duplicate variant on " + p.reference);
-        selected = v;
+    if (node) {
+        PartNumber base;
+        for (const auto* prop : node->find_all("property")) {
+            const auto& name = prop->atom_at(1);
+            if (name == "MPN" || name == "Manufacturer Part Number") base.read(name, prop->atom_at(2));
+        }
+        base.apply(p, "property.");
+        for (const auto* v : node->find_all("variant")) {
+            if (opt.variant.empty() || child(v, "name") != opt.variant) continue;
+            if (selected) throw std::invalid_argument("Duplicate variant on " + p.reference);
+            selected = v;
+        }
     }
     const std::string source = "variant[" + opt.variant + "].";
     if (selected) {
+        PartNumber alternate;
         for (const auto* field : selected->find_all("field")) {
             const auto name = child(field, "name");
+            const auto data = child(field, "value");
             auto set = [&](std::string& value, std::string& origin) {
-                value = child(field, "value");
+                value = data;
                 origin = source + "field." + name;
             };
-            if (name == "MPN" || name == "Manufacturer Part Number") set(p.mpn, p.mpn_source);
+            alternate.read(name, data);
             if (name == "Reference") set(p.reference, p.reference_source);
             if (name == "Footprint") set(p.package, p.package_source);
             if (name == "Value") set(p.value, p.value_source);
         }
+        alternate.apply(p, source + "field.");
     }
     auto flag = [&](const std::string& key, std::string& reason) {
         if (const auto* bit = selected ? selected->find(key) : nullptr) {
@@ -115,7 +155,7 @@ AssemblyPart resolve(const KiCadPcb& pcb, const KiCadFootprint& fp, const Assemb
             if (bit->atom_at(1) == "no" || bit->atom_at(1) == "false") return false;
             throw std::invalid_argument("Invalid " + key + " on " + p.reference);
         }
-        const auto* attr = node.find("attr");
+        const auto* attr = node ? node->find("attr") : nullptr;
         const bool present = attr && std::any_of(attr->items.begin(), attr->items.end(),
             [&](const auto& item) { return item.atom == key; });
         reason = (present ? "attr." : "default.") + key;
@@ -175,12 +215,6 @@ std::optional<unsigned> number(std::string_view text) {
     auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), n);
     if (ec != std::errc{} || end != text.data() + text.size()) return std::nullopt;
     return n;
-}
-
-std::string_view trim(std::string_view s) {
-    while (!s.empty() && detail::is_ascii_space(s.front())) s.remove_prefix(1);
-    while (!s.empty() && detail::is_ascii_space(s.back())) s.remove_suffix(1);
-    return s;
 }
 
 // Limit expansion before allocation. Preserve zero padding on numbered references.
@@ -271,14 +305,17 @@ void compare(AssemblyVariantReport& report, const AssemblyVariantOptions& opt) {
             auto it = columns.find(key);
             return it == columns.end() || it->second >= row.size() ? "" : row[it->second];
         };
-        if ((columns.contains("Variant") && cell("Variant") != report.variant) ||
-            (columns.contains("Revision") && cell("Revision") != report.revision) ||
-            (columns.contains("ExcludeDNP") && cell("ExcludeDNP") != (opt.exclude_dnp ? "true" : "false")))
+        auto differs = [&](const std::string& key, std::string_view expected) {
+            const auto it = columns.find(key);
+            return it != columns.end() && it->second < row.size() && row[it->second] != expected;
+        };
+        if (differs("Variant", report.variant) || differs("Revision", report.revision) ||
+            differs("ExcludeDNP", opt.exclude_dnp ? "true" : "false"))
             throw std::invalid_argument("Stale BOM identity or export options at row " + std::to_string(i + 1));
         const auto group = cell("Refs");
         const auto refs = references(group);
-        if (refs.empty() || row.size() != rows[0].size()) {
-            finding(Issue::Unassessed, nullptr, group, "Invalid reference group or row width", i + 1);
+        if (refs.empty()) {
+            finding(Issue::Unassessed, nullptr, group, "Invalid reference group", i + 1);
             complete = false;
             continue;
         }
@@ -288,6 +325,11 @@ void compare(AssemblyVariantReport& report, const AssemblyVariantOptions& opt) {
             AssemblyPart* p = it != by_ref.end() && it->second.size() == 1 ? it->second.front() : nullptr;
             auto add = [&](Issue issue, const std::string& reason) { finding(issue, p, ref, reason, i + 1); };
             if (!seen.insert(ref).second) add(Issue::Duplicate, "Duplicate BOM reference");
+            if (row.size() != rows[0].size()) {
+                add(Issue::Unassessed, "Invalid BOM row width");
+                complete = false;
+                continue;
+            }
             if (!qty) add(Issue::Unassessed, "Missing or invalid quantity");
             else if (*qty != refs.size()) add(Issue::Quantity, "Quantity differs from the reference count");
             if (it == by_ref.end() || (p && !p->in_bom)) {
@@ -305,9 +347,12 @@ void compare(AssemblyVariantReport& report, const AssemblyVariantOptions& opt) {
             check_field("Footprint", p->package);
             check_field("MPN", p->mpn);
             if (columns.contains("DNP")) {
-                const auto dnp = cell("DNP");
+                const auto marker = cell("DNP");
+                const auto dnp = trim(marker);
                 if (!dnp.empty() && dnp != "DNP") add(Issue::Unassessed, "Unknown DNP marker");
                 else if (p->dnp != !dnp.empty()) add(Issue::Fit, "BOM DNP differs from the board");
+            } else if (!opt.exclude_dnp) {
+                add(Issue::Unassessed, "Missing BOM DNP column");
             }
             if (p->status == "listed") p->status = "verified";
         }
