@@ -72,15 +72,12 @@ class LargeBoardControls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "100 um is below the project minimum 150 um"):
             corpus.large_drill_check(corpus._dsn_board(original), 14, settings)
 
-        # Change only the drill preference in the disposable project. Use KiCad to export it.
-        classes = settings["net_settings"]["classes"]
-        self.assertEqual(len(classes), 9)
-        for entry in classes:
-            self.assertEqual((entry["via_diameter"], entry["via_drill"]), (0.45, 0.1))
-            entry["via_drill"] = 0.15
-        project.write_bytes((json.dumps(settings, indent=2) + "\n").encode())
-        derived, dsn = rt.prepare(str(board), str(board.parent / "derived"))
-        self.assertTrue(rt.same_project_rules(board, derived))
+        # KiCad can retain the first project at a path. Use the benchmark copy before the first load.
+        with tempfile.TemporaryDirectory() as work:
+            source = LARGE / "polarfire-som" / board.name
+            copy = corpus._copy_large_input(source, Path(work))
+            derived, dsn = rt.prepare(str(copy), str(board.parent / "derived"))
+            self.assertTrue(rt.same_project_rules(copy, derived))
         candidate = corpus._dsn_board(Path(dsn).read_text(encoding="utf-8"))
         old, new = "Via[0-13]_450:100_um", "Via[0-13]_450:150_um"
         self.assertEqual(original.count(old), 7)  # Board, padstack and five classes.

@@ -561,11 +561,17 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
                 if (rec->max_power_w.is_usable_as_max_bound() && *rec->max_power_w.value > 0.0) {
                     loads[ref].rating_w = *rec->max_power_w.value;
                 }
+                if (rec->theta_jb_c_per_w.has_value() && *rec->theta_jb_c_per_w.value > 0)
+                    sp.package.theta_jb_c_per_w = rec->theta_jb_c_per_w.value;
+                if (rec->theta_jc_c_per_w.has_value() && *rec->theta_jc_c_per_w.value > 0)
+                    sp.package.theta_jc_c_per_w = rec->theta_jc_c_per_w.value;
+                if (rec->t_j_max_c.is_usable_as_max_bound())
+                    sp.package.t_j_max_c = rec->t_j_max_c.value;
                 if (rec->t_case_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_case_max_c.value;
                 } else if (rec->t_ambient_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_ambient_max_c.value;
-                } else if (rec->t_j_max_c.is_usable_as_max_bound()) {
+                } else if (!sp.package.theta_jb_c_per_w && rec->t_j_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_j_max_c.value;
                 }
                 if (rec->theta_ja_c_per_w.has_value() && *rec->theta_ja_c_per_w.value >= 0.0) {
@@ -601,7 +607,28 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
         sp.margin_c = ex.margin_c;
         if (ex.package_area_mm2) sp.package_area_mm2 = ex.package_area_mm2;
         if (ex.theta_ja_c_per_w) sp.theta_ja_c_per_w = ex.theta_ja_c_per_w;
+        if (ex.package.theta_jb_c_per_w) sp.package.theta_jb_c_per_w = ex.package.theta_jb_c_per_w;
+        if (ex.package.theta_jc_c_per_w) sp.package.theta_jc_c_per_w = ex.package.theta_jc_c_per_w;
+        if (ex.package.t_j_max_c) sp.package.t_j_max_c = ex.package.t_j_max_c;
+        sp.package.exposed_pins = ex.package.exposed_pins;
         prov_sources.insert("explicit_override");
+    }
+
+    for (const auto& fp : pcb.footprints) {
+        const auto it = by_ref.find(fp.reference);
+        if (it == by_ref.end()) continue;
+        auto& package = it->second.package;
+        if (!package.theta_jb_c_per_w || !package.exposed_pins.empty()) continue;
+        // A pin list cannot distinguish two pads with the same number.
+        // In that case use the individual flags on the physical pads.
+        std::set<std::string> numbers;
+        for (const auto& pad : fp.pads) {
+            if (!numbers.insert(pad.pad_number).second) {
+                package.exposed_pins.clear();
+                break;
+            }
+            if (is_exposed_thermal_pad(pad)) package.exposed_pins.push_back(pad.pad_number);
+        }
     }
 
     for (auto& [ref, inputs] : loads) {
@@ -635,6 +662,23 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
             provenance_summary += s;
         }
     }
+    return out;
+}
+
+std::vector<ThermalPartSpec> placement_part_thermal_specs(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+    const CurrentInferReport* infer_report, std::string& provenance_summary) {
+    const PlacementBoard initial_placement = extract_placement_board(pcb);
+    PlaceRouteLoopAssumptions tmp_assumptions;
+    auto out = merge_part_thermal_specs(
+        pcb,
+        initial_placement,
+        options.part_data_cache,
+        infer_report,
+        options.part_thermal_specs,
+        options.thermal_materials.ambient_c,
+        tmp_assumptions);
+    provenance_summary = std::move(tmp_assumptions.part_data_provenance);
     return out;
 }
 
@@ -736,13 +780,17 @@ double compute_net_min_pad_span_um(const Board& board, int net_idx) {
 // Build ThermalPlacementCopperModel from actual routed copper so subsequent thermal
 // re-placement rounds see real tracks/vias/pours instead of an unrouted fill guess.
 ThermalPlacementCopperModel build_placement_copper_model_from_routed(
-    const ThermalDcBoard& routed_tdc) {
+    const ThermalDcBoard& routed_tdc, const PlacementBoard& placement) {
     ThermalPlacementCopperModel cm;
     cm.stackup = routed_tdc.stackup;
     cm.layer_copper_fill_fraction.assign(static_cast<std::size_t>(routed_tdc.stackup.num_layers()), 0.15);
     cm.pours = routed_tdc.pours;
     cm.tracks = routed_tdc.tracks;
     cm.pads = routed_tdc.pads;
+    for (const auto& part : placement.parts) {
+        cm.pad_poses[part.reference] = {{part.x_um, -part.y_um}, part.angle_deg,
+                                        part.side == PlacementSide::Back};
+    }
     cm.vias = routed_tdc.vias;
     cm.fixed_temps = routed_tdc.fixed_temps;
     return cm;
@@ -889,6 +937,7 @@ PlacerBoard build_placer_board_from_placement(
         out.keepouts.push_back(std::move(pk));
     }
 
+    const auto layer_names = pcb.copper_layer_names();
     // Parts (sorted deterministically by reference).
     std::vector<std::size_t> part_order(placement.parts.size());
     for (std::size_t i = 0; i < part_order.size(); ++i) part_order[i] = i;
@@ -938,6 +987,27 @@ PlacerBoard build_placer_board_from_placement(
             dst.local_copper_um.add(pin.local_pos_um + Vec2{hx, hy});
             pin.pad_radius_um = std::max(50.0, 0.5 * std::max(pad.size_um.x, pad.size_um.y));
             pin.through_hole = (pad.pad_type == "thru_hole");
+            pin.drill_um = pad.drill_um;
+            pin.exposed = pad.exposed;
+            pin.pad_side = dst.side;
+            int last = -1;
+            for (const auto& name : pad.copper_layers) {
+                const auto it = std::find(layer_names.begin(), layer_names.end(), name);
+                if (it == layer_names.end()) continue;
+                const int layer = static_cast<int>(it - layer_names.begin());
+                if (pin.layer < 0 || layer < pin.layer) pin.layer = layer;
+                last = std::max(last, layer);
+            }
+            if (last > pin.layer) {
+                pin.top_layer = pin.layer;
+                pin.bot_layer = last;
+            }
+            if (!pad.copper_shapes_world.empty()) {
+                const bool back = dst.side == PlacerSide::Back;
+                Transform local{{}, back ? dst.angle_deg : -dst.angle_deg, back};
+                local.offset = local.apply(dst.pos_um) * -1.0;
+                pin.local_shape_um = local.apply(flip_shape_y(pad.copper_shapes_world.back()));
+            }
             if (!pin.net_name.empty()) net_names.insert(pin.net_name);
             dst.pins.push_back(std::move(pin));
         }
@@ -1265,12 +1335,11 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
 
     // 1. Pads from Board (in consistent Board Y-up coordinates), preserving drill diameters
     // from PlacementBoard so plated through-hole pads conduct between copper layers.
-    std::map<std::pair<std::string, std::string>, double> pad_drill_map;
+    // The native board keeps the footprint order of copper pads, including repeated pins.
+    std::map<std::pair<std::string, std::string>, std::vector<const PlacementPad*>> physical;
     for (const auto& pp : placement.parts) {
-        for (const auto& pad : pp.pads) {
-            if (pad.drill_um > 0.0) {
-                pad_drill_map[{pp.reference, pad.pad_number}] = pad.drill_um;
-            }
+        for (auto it = pp.pads.rbegin(); it != pp.pads.rend(); ++it) {
+            if (it->has_copper()) physical[{pp.reference, it->pad_number}].push_back(&*it);
         }
     }
 
@@ -1302,9 +1371,13 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         }
         cp.shape_um = p.copper.front().shape;
         cp.center_um = p.pos;
-        if (const auto dit = pad_drill_map.find({p.ref, p.pin}); dit != pad_drill_map.end()) {
-            cp.drill_um = dit->second;
-        } else if (max_l > min_l) {
+        auto& matches = physical[{p.ref, p.pin}];
+        if (!matches.empty()) {
+            cp.exposed = matches.back()->exposed;
+            cp.drill_um = matches.back()->drill_um;
+            matches.pop_back();
+        }
+        if (cp.drill_um <= 0.0 && max_l > min_l) {
             const Box bb = cp.shape_um.bbox();
             const double span = bb.empty() ? 600.0 : std::min(bb.x1 - bb.x0, bb.y1 - bb.y0);
             cp.drill_um = std::max(150.0, std::min(600.0, span * 0.5));
@@ -1387,7 +1460,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
 
     std::vector<const ThermalPartSpec*> sorted_specs;
     for (const auto& sp : part_specs) {
-        if (sp.power_specified || sp.power_w > 0.0 || sp.temp_limit_c.has_value()) {
+        if (sp.power_specified || sp.power_w > 0.0 || sp.temp_limit_c || sp.package.theta_jb_c_per_w) {
             sorted_specs.push_back(&sp);
         }
     }
@@ -1403,6 +1476,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         hs.ref = sp->ref;
         hs.layer = (pp.side == PlacementSide::Back) ? bottom_layer : 0;
         hs.power_w = std::max(0.0, sp->power_w);
+        hs.package = sp->package;
 
         Box fp_k = pp.active_courtyard().bbox_um;
         if (fp_k.empty()) {
@@ -2688,6 +2762,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
             if (tdc_report.ok) {
                 if (const auto sit = solved_part_map.find(sp->ref); sit != solved_part_map.end()) {
+                    ptc.package = sit->second->package;
                     ptc.solved_temp_c = sit->second->max_temp_c;
                     ptc.solved_rise_c = sit->second->max_rise_c;
                 } else {
@@ -2702,8 +2777,11 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                     failing_part_refs.push_back(sp->ref);
                 }
             }
-            ptc.residual_c =
-                std::isfinite(ptc.solved_rise_c) ? (ptc.solved_rise_c - ptc.predicted_rise_c) : 0.0;
+            // Compare a junction prediction with the junction. The existing
+            // board checks keep their separate footprint temperature.
+            const double rise = ptc.package && ptc.package->junction_rise_c
+                ? *ptc.package->junction_rise_c : ptc.solved_rise_c;
+            ptc.residual_c = std::isfinite(rise) ? (rise - ptc.predicted_rise_c) : 0.0;
 
             if (ptc.predicted_rise_c > rec.max_predicted_rise_c) {
                 rec.max_predicted_rise_c = ptc.predicted_rise_c;
@@ -2875,7 +2953,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             // (or placement was illegal) and placement is enabled.
             if (need_replace_thermal && can_replace) {
                 did_replace = true;
-                working_copper_model = build_placement_copper_model_from_routed(tdc_board);
+                working_copper_model = build_placement_copper_model_from_routed(tdc_board, current_placement);
                 working_thermal_opt.thermal_weight =
                     (working_thermal_opt.thermal_weight <= 0.0)
                         ? 2.0
@@ -3202,6 +3280,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
                << "\"temp_limit_c\":";
             if (pt.temp_limit_c) os << fmt_num(*pt.temp_limit_c, 2);
             else os << "null";
+            if (pt.package) os << ",\"package\":" << pt.package->to_json();
             os << ",\"overshoot_c\":" << fmt_num(pt.overshoot_c, 3) << ","
                << "\"passed\":" << (pt.passed ? "true" : "false") << ","
                << "\"simulated\":true}";
