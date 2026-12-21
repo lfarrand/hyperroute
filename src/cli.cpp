@@ -178,6 +178,7 @@ Options:
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
   --position-csv FILE    check a KiCad position CSV against the selected assembly
   --position-profile SPEC  units,side,origin,bottom-x,smd,through-hole,dnp (see README)
+  --tool-access FILE     check vertical tool access for one side of the assembly
   --assembly-list        list the base assembly on the input board
   --assembly-variant NAME  select a named assembly instead of the base
   --assembly-bom FILE    compare the assembly with a KiCad schematic BOM CSV
@@ -770,6 +771,8 @@ void print_audit_summary(std::ostream& out,
         const auto& pos = *ures.board_audit.pick_and_place;
         out << ", positions=" << pos.status << ", position_findings=" << pos.findings.size();
     }
+    if (ures.board_audit.tool_access)
+        out << ", tool_access=" << ures.board_audit.tool_access->status;
     if (ures.board_audit.assembly_variant) {
         const auto& list = *ures.board_audit.assembly_variant;
         out << ", assembly_parts=" << list.parts.size() << ", assembly_findings=" << list.findings.size();
@@ -2040,6 +2043,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
+    std::string tool_access_path;
     AssemblyVariantOptions assembly;
     std::string bom_path;
     std::string position_path, position_profile;
@@ -2164,6 +2168,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             value = args[++i];
             if (a == "--position-csv") list_file_inputs.emplace_back(value);
+            assembly_list = audit_board_flag = true;
+            continue;
+        }
+        if (a == "--tool-access") {
+            if (!tool_access_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with('-')) {
+                err << "error: specify --tool-access once with a file path\n";
+                return kExitUsage;
+            }
+            tool_access_path = args[++i];
+            list_file_inputs.emplace_back(tool_access_path);
             assembly_list = audit_board_flag = true;
             continue;
         }
@@ -3426,6 +3441,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: use --position-csv for a read-only board audit\n";
         return kExitUsage;
     }
+    if (!tool_access_path.empty() && (!pcb_out.empty() || !output.empty() || !save_plan_file.empty() ||
+                                      !plan_report_path.empty() || !cross_format_report.empty() ||
+                                      !opt.initial_session.empty() || !verify_against_input.empty() ||
+                                      place_set || place_only)) {
+        err << "error: --tool-access requires a read-only assembly audit\n";
+        return kExitUsage;
+    }
     if (assembly_list && (pcb_in.empty() || !input.empty() || !inspect_diff_pair_name.empty() ||
                           !match_lengths_file.empty() || !inspect_gerber_path.empty() || autoroute ||
                           !plan_file.empty() || place_mode != PlacementMode::Off || !floorplan_file.empty() ||
@@ -4639,6 +4661,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (!bom_path.empty()) assembly.bom_csv = read_file(bom_path);
                 if (!position_path.empty())
                     uopt.board_audit.pick_and_place = PickAndPlaceOptions{read_file(position_path), position_profile};
+                if (!tool_access_path.empty()) uopt.board_audit.tool_access_json = read_file(tool_access_path);
                 uopt.board_audit.assembly_variant = std::move(assembly);
             }
             ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);

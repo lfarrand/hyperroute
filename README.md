@@ -333,6 +333,7 @@ the write fails, read the error on standard error.
 hyperroute --input bank.kicad_pcb --infer-currents --report estimates.json
 hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
 hyperroute --pcb-in unit.kicad_pcb --position-csv unit.pos --position-profile mm,all,board,normal,all,include,include --audit-json positions.json
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --tool-access tools.json --audit-json order.json --report-html order.html
 hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --assembly-bom parts.csv --bom-revision C --bom-variant A --audit-json parts.json --report-html parts.html
 hyperroute --pcb-in bank.kicad_pcb --net-bounds limits.json --audit-json audit.json --report-html audit.html
 hyperroute --pcb-in routed.kicad_pcb --repair-hygiene --add-teardrops --pcb-out cleaned.kicad_pcb --audit-json cleaned.json
@@ -400,6 +401,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
 | `--position-csv FILE` | off | Compare a KiCad 10 position CSV with the selected assembly. Supply `--pcb-in` and the adjacent project. |
 | `--position-profile SPEC` | unassessed | Give seven comma-separated fields in order. Use `mm` or `in`, `all` or `front` or `back`, `board` or `drill`, `normal` or `negate` for bottom X, `all` or `smd`, then `include` or `exclude` for through-hole pads and for DNP parts separately. |
+| `--tool-access FILE` | off | Check vertical tool access on one side with explicit body and tool dimensions. Supply the adjacent project. See docs/USER_GUIDE.md. |
 | `--assembly-list` | off | Show the base assembly in a read-only audit. Supply `--pcb-in` and the adjacent KiCad project. |
 | `--assembly-variant NAME` | base | Select a named variant for the assembly list. |
 | `--assembly-bom FILE` | off | Compare the list with a KiCad schematic BOM CSV. Use the columns Refs, Value, Footprint, Qty, DNP and MPN. |
