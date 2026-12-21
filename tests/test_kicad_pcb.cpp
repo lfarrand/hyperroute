@@ -1434,7 +1434,7 @@ TEST_CASE("JSON escapes, DRU units/expressions, and rule resolution edge cases",
     lc.min_clearance_um = 120.0;
     lc.min_gap_um = 150.0;
     lc.max_gap_um = 300.0;
-    lc_rules.net_classes.push_back({"Default", 2147483647});
+    lc_rules.net_classes.emplace_back().name = "Default";
     lc_rules.layer_constraints.push_back(lc);
     ResolvedPairRules r_lc_f = resolve_diff_pair_rules(pcb, intent, lc_rules, "F.Cu");
     CHECK(r_lc_f.ok);
@@ -2069,4 +2069,140 @@ TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helpe
     std::ofstream f(out_path, std::ios::binary | std::ios::trunc);
     REQUIRE(f.good());
     f << os.str();
+}
+
+TEST_CASE("Native reader fuzz regressions: NUL bytes, empty zone_connect, and stackup/via/zone fixture",
+          "[kicad_pcb]") {
+    // Regression 1 (fuzz/regressions/nul-byte-root-token.kicad_pcb):
+    // Embedded NUL bytes must be rejected with a ParseError instead of truncating error tokens.
+    {
+        std::string with_nul = "(kicad_pcb\n\t(version 20260206)\n\t";
+        with_nul.push_back('\0');
+        with_nul += ")";
+        CHECK_THROWS_WITH(parse_kicad_sexpr(with_nul), ContainsSubstring("NUL byte"));
+        CHECK_THROWS_WITH(parse_kicad_sexpr_list(with_nul), ContainsSubstring("NUL byte"));
+        CHECK_THROWS_WITH(read_kicad_pcb(with_nul), ContainsSubstring("NUL byte"));
+
+        const std::string reg = read_file(repo_path("fuzz/regressions/nul-byte-root-token.kicad_pcb"));
+        CHECK_THROWS_WITH(read_kicad_pcb(reg), ContainsSubstring("NUL byte"));
+    }
+
+    // Regression 2 (fuzz/regressions/empty-pad-zone-connect.kicad_pcb):
+    // Replacing an empty or malformed (zone_connect) node must update it in place so the
+    // override persists on re-read without moving any pad.
+    {
+        const std::string reg =
+            read_file(repo_path("fuzz/regressions/empty-pad-zone-connect.kicad_pcb"));
+        KiCadPcb pcb = read_kicad_pcb(reg);
+        REQUIRE_FALSE(pcb.footprints.empty());
+        REQUIRE_FALSE(pcb.footprints.front().pads.empty());
+        const auto& pad = pcb.footprints.front().pads.front();
+        CHECK_FALSE(pad.zone_connect.has_value());
+
+        KiCadEditSet edits;
+        edits.set_pad_zone_connect.push_back({pad.footprint_ref, pad.pad_number, 2, pad.position_um});
+        const std::string updated_text = pcb.write_with_edits(edits);
+        const KiCadPcb updated = read_kicad_pcb(updated_text);
+        REQUIRE(updated.footprints.size() == pcb.footprints.size());
+        REQUIRE(updated.footprints.front().pads.size() == pcb.footprints.front().pads.size());
+        const auto& updated_pad = updated.footprints.front().pads.front();
+        REQUIRE(updated_pad.zone_connect.has_value());
+        CHECK(*updated_pad.zone_connect == 2);
+        CHECK(updated_pad.position_um.x == Approx(pad.position_um.x));
+        CHECK(updated_pad.position_um.y == Approx(pad.position_um.y));
+    }
+
+    // Extended fixture: explicit 4-layer stackup, through/blind/buried vias, copper + keepout zones.
+    {
+        const std::string raw = read_file(repo_path("tests/fixtures/native-stackup-vias-zones.kicad_pcb"));
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        CHECK(pcb.write_with_edits({}) == raw);
+        CHECK(pcb.stackup.has_stackup);
+        CHECK(pcb.stackup.copper_layers.size() == 4);
+        CHECK(pcb.stackup.dielectrics.size() == 3);
+        CHECK(pcb.stackup.solder_masks.size() == 2);
+        CHECK(pcb.stackup.missing_fields.empty());
+        REQUIRE(pcb.vias.size() == 3);
+        CHECK(pcb.vias[0].via_type == "through");
+        CHECK(pcb.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"});
+        CHECK(pcb.vias[1].via_type == "blind");
+        CHECK(pcb.vias[1].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+        CHECK(pcb.vias[2].via_type == "blind");
+        CHECK(pcb.vias[2].span_layers == std::vector<std::string>{"In1.Cu", "In2.Cu"});
+        REQUIRE(pcb.zones.size() == 2);
+        CHECK_FALSE(pcb.zones[0].is_keepout);
+        CHECK(pcb.zones[0].filled_polygons.size() == 1);
+        CHECK(pcb.zones[1].is_keepout);
+        CHECK(pcb.zones[1].layers == std::vector<std::string>{"F.Cu", "In2.Cu"});
+    }
+}
+
+TEST_CASE("Native board headers and net IDs fail with a named diagnostic", "[kicad_pcb]") {
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/regressions/incomplete-arc.kicad_pcb")),
+                      ContainsSubstring("incomplete KiCad copper arc"));
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/kicad_pcb_corpus/06_refusal_version.kicad_pcb")),
+                      ContainsSubstring("version") && ContainsSubstring("invalid_header"));
+    for (const char* header : {"(version)", "(version (bad))", "(version 1.5)", "(version 1e12)"}) {
+        CHECK_THROWS_WITH(read_kicad_pcb(std::string("(kicad_pcb ") + header + ")"),
+                          ContainsSubstring("version"));
+    }
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/regressions/net-id-exhausted.kicad_pcb")),
+                      ContainsSubstring("net id"));
+    const auto full = read_kicad_pcb(R"((kicad_pcb (net 2147483647 "last")))");
+    KiCadEditSet edit;
+    edit.add_vias.emplace_back().net_name = "next";
+    CHECK_THROWS_WITH(full.write_with_edits(edit), ContainsSubstring("net id"));
+}
+
+TEST_CASE("Pad thermal edits replace malformed fields in place", "[kicad_pcb]") {
+    const auto pcb = read_kicad_pcb_file(repo_path("fuzz/regressions/empty-pad-thermal.kicad_pcb"));
+    KiCadEditSet edit;
+    edit.set_pad_thermal_relief.push_back({"J1", "1", 200., 300., std::nullopt});
+    const auto after = read_kicad_pcb(pcb.write_with_edits(edit));
+    const auto& pad = after.footprints.at(0).pads.at(0);
+    CHECK(pad.thermal_gap_um == 200.);
+    CHECK(pad.thermal_bridge_width_um == 300.);
+    CHECK(pad.net_name == "GND");
+    CHECK(pad.position_um.x == 1000.);
+    CHECK(pad.position_um.y == 1000.);
+}
+
+TEST_CASE("Native edits keep both via faces and the nested thermal zones", "[kicad_pcb]") {
+    const auto pcb = read_kicad_pcb_file(repo_path("fuzz/kicad_pcb_corpus/05_thermal_family.kicad_pcb"));
+    for (int mode : {0, 1, 2}) {
+        KiCadEditSet edit;
+        edit.set_pad_zone_connect.push_back({"U1", "1", mode, std::nullopt});
+        const auto after = read_kicad_pcb(pcb.write_with_edits(edit));
+        const auto& pad = after.footprints.at(0).pads.at(0);
+        CHECK(pad.zone_connect == mode);
+        CHECK(pad.net_name == "FP_01");
+        CHECK(pad.position_um.x == Approx(21400.));
+        CHECK(pad.position_um.y == Approx(26250.));
+        REQUIRE(after.vias.size() == 2);
+        CHECK(after.vias[0].via_type == "blind");
+        CHECK(after.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+        CHECK(after.vias[1].via_type == "micro");
+        CHECK(after.vias[1].span_layers == std::vector<std::string>{"In2.Cu", "B.Cu"});
+        for (const auto& via : after.vias) {
+            const auto* tent = after.root.items.at(via.top_level_index).find("tenting");
+            REQUIRE(tent);
+            REQUIRE(tent->find("front"));
+            REQUIRE(tent->find("back"));
+            CHECK(tent->find("front")->atom_at(1) == (via.via_type == "blind" ? "yes" : "no"));
+            CHECK(tent->find("back")->atom_at(1) == (via.via_type == "blind" ? "no" : "yes"));
+        }
+        REQUIRE(after.zones.size() == 2);
+        const auto& outer = after.zones[0];
+        const auto& inner = after.zones[1];
+        CHECK(outer.layers == std::vector<std::string>{"F.Cu", "In1.Cu", "B.Cu"});
+        CHECK(outer.priority == 1);
+        CHECK(outer.net_name == "GND");
+        CHECK(outer.connect_pads_mode == "thermal");
+        CHECK(outer.thermal_gap_um == 350.);
+        CHECK(outer.thermal_bridge_width_um == 400.);
+        CHECK(inner.net_name == pad.net_name);
+        CHECK(inner.priority == 3);
+        CHECK(inner.connect_pads_mode == "thru_hole_only");
+        CHECK(inner.layers == std::vector<std::string>{"F.Cu"});
+    }
 }
