@@ -1,0 +1,94 @@
+{
+  "source": {
+    "suite": "Koppar zap25",
+    "manifest_commit": "ac4b16dadfe6750e19af892acbb10242c1d2c8e9",
+    "board": "buildbotics-controller",
+    "author": "Buildbotics LLC",
+    "licence": "CERN-OHL-S-2.0",
+    "url": "https://raw.githubusercontent.com/buildbotics/bbctrl-pcb-new/1a2f36ddc4797ac05e45405fb5664ff1f7ca7974/BuildboticsController.kicad_pcb",
+    "sha256": "ebb04cd1dbe209d47549058fcfb60bf4d0a0e031e51e54984329804ec1b61733"
+  },
+  "split": "verification",
+  "evidence": "The DRV8711 STEP and DIR pins identify each channel. The AOUT and BOUT pins share the motor connector nets with the MOSFET pairs. Each pair has a direct high-side gate connection and a 75 ohm resistor in the low-side gate path.",
+  "controller": "U3",
+  "driver_pins": {
+    "step": 10,
+    "dir": 11,
+    "select": 16,
+    "outputs": [37, 30, 28, 21],
+    "high_side": [36, 31, 27, 22],
+    "low_side": [35, 32, 26, 23]
+  },
+  "channels": {
+    "0": {
+      "driver": "U1",
+      "connector": "J1",
+      "switches": ["Q1", "Q2", "Q3", "Q4"],
+      "low_side_resistors": ["R2", "R1", "R4", "R6"],
+      "buffers": ["U17", "U21"],
+      "controller_pins": [26, 38, 27]
+    },
+    "1": {
+      "driver": "U9",
+      "connector": "J7",
+      "switches": ["Q12", "Q14", "Q11", "Q13"],
+      "low_side_resistors": ["R48", "R45", "R49", "R47"],
+      "buffers": ["U18", "U22"],
+      "controller_pins": [36, 39, 37]
+    },
+    "2": {
+      "driver": "U11",
+      "connector": "J8",
+      "switches": ["Q16", "Q18", "Q15", "Q17"],
+      "low_side_resistors": ["R56", "R53", "R57", "R55"],
+      "buffers": ["U19", "U23"],
+      "controller_pins": [46, 42, 29]
+    },
+    "3": {
+      "driver": "U12",
+      "connector": "J9",
+      "switches": ["Q20", "Q22", "Q19", "Q21"],
+      "low_side_resistors": ["R64", "R61", "R65", "R63"],
+      "buffers": ["U20", "U24"],
+      "controller_pins": [40, 43, 28]
+    }
+  },
+  "excluded": {},
+  "regions": {
+    "motor0": ["power", "U1 J1 Q1 Q2 Q3 Q4"],
+    "motor1": ["power", "U9 J7 Q12 Q14 Q11 Q13"],
+    "motor2": ["power", "U11 J8 Q16 Q18 Q15 Q17"],
+    "motor3": ["power", "U12 J9 Q20 Q22 Q19 Q21"],
+    "logic": ["digital", "U3 U17 U21 U18 U22 U19 U23 U20 U24"]
+  },
+  "nets": {
+    "/Microprocessor/step_0": "control_or_enable",
+    "/Microprocessor/dir_0": "control_or_enable",
+    "/Microprocessor/cs_0": "control_or_enable",
+    "Net-(Q1A-S1)": "switching_node",
+    "Net-(Q2A-D1)": "switching_node",
+    "Net-(Q3A-S1)": "switching_node",
+    "Net-(Q4A-D1)": "switching_node",
+    "/Microprocessor/step_1": "control_or_enable",
+    "/Microprocessor/dir_1": "control_or_enable",
+    "/Microprocessor/cs_1": "control_or_enable",
+    "Net-(Q12A-S1)": "switching_node",
+    "Net-(Q14A-D1)": "switching_node",
+    "Net-(Q11A-S1)": "switching_node",
+    "Net-(Q13A-D1)": "switching_node",
+    "/Microprocessor/step_2": "control_or_enable",
+    "/Microprocessor/dir_2": "control_or_enable",
+    "/Microprocessor/cs_2": "control_or_enable",
+    "Net-(Q16A-S1)": "switching_node",
+    "Net-(Q18A-D1)": "switching_node",
+    "Net-(Q15A-S1)": "switching_node",
+    "Net-(Q17A-D1)": "switching_node",
+    "/Microprocessor/step_3": "control_or_enable",
+    "/Microprocessor/dir_3": "control_or_enable",
+    "/Microprocessor/cs_3": "control_or_enable",
+    "Net-(Q20A-S1)": "switching_node",
+    "Net-(Q22A-D1)": "switching_node",
+    "Net-(Q19A-S1)": "switching_node",
+    "Net-(Q21A-D1)": "switching_node"
+  }
+}

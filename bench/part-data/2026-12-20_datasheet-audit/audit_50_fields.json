@@ -1,0 +1,1302 @@
+[
+  {
+    "key": {
+      "mpn": "TLV75533PDRVR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TLV75533PDRVR",
+      "footprint_name": "GLASGOW:DFN-6-1EP_2X2MM_P0.65MM_EP1X1.6MM_THERMALVIAS",
+      "package_hint": "WSON-6"
+    },
+    "part_type": "ldo_regulator",
+    "board": "glasgow_revC",
+    "field_name": "v_in_max_v",
+    "expected_value": 5.5,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBVS320D",
+      "page": 4,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DRV (WSON-6)",
+      "conditions": "VIN=1.45V..5.5V, IOUT<=500mA"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TLV75533PDRVR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TLV75533PDRVR",
+      "footprint_name": "GLASGOW:DFN-6-1EP_2X2MM_P0.65MM_EP1X1.6MM_THERMALVIAS",
+      "package_hint": "WSON-6"
+    },
+    "part_type": "ldo_regulator",
+    "board": "glasgow_revC",
+    "field_name": "t_j_max_c",
+    "expected_value": 125.0,
+    "expected_unit": "C",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBVS320D",
+      "page": 4,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DRV (WSON-6)",
+      "conditions": "Operating TJ=-40C..125C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TLV75533PDRVR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TLV75533PDRVR",
+      "footprint_name": "GLASGOW:DFN-6-1EP_2X2MM_P0.65MM_EP1X1.6MM_THERMALVIAS",
+      "package_hint": "WSON-6"
+    },
+    "part_type": "ldo_regulator",
+    "board": "glasgow_revC",
+    "field_name": "theta_ja_c_per_w",
+    "expected_value": 100.2,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBVS320D",
+      "page": 5,
+      "table": "Section 6.4 Thermal Information",
+      "package": "DRV (WSON-6)",
+      "conditions": "JEDEC high-K 2s2p board"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TLV75533PDRVR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TLV75533PDRVR",
+      "footprint_name": "GLASGOW:DFN-6-1EP_2X2MM_P0.65MM_EP1X1.6MM_THERMALVIAS",
+      "package_hint": "WSON-6"
+    },
+    "part_type": "ldo_regulator",
+    "board": "glasgow_revC",
+    "field_name": "theta_jc_c_per_w",
+    "expected_value": 108.5,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBVS320D",
+      "page": 5,
+      "table": "Section 6.4 Thermal Information",
+      "package": "DRV (WSON-6)",
+      "conditions": "JEDEC high-K top case"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS73101DBVR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS73101DBV",
+      "footprint_name": "GLASGOW:SOT-23-5",
+      "package_hint": "SOT-23-5"
+    },
+    "part_type": "ldo_regulator",
+    "board": "glasgow_revC",
+    "field_name": "v_in_min_v",
+    "expected_value": 1.7,
+    "expected_unit": "V",
+    "expected_qualification": "min_guaranteed",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBVS034P",
+      "page": 4,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DBV (SOT-23-5)",
+      "conditions": "VIN=1.7V..5.5V"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS73101DBVR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS73101DBV",
+      "footprint_name": "GLASGOW:SOT-23-5",
+      "package_hint": "SOT-23-5"
+    },
+    "part_type": "ldo_regulator",
+    "board": "glasgow_revC",
+    "field_name": "max_current_a",
+    "expected_value": 0.15,
+    "expected_unit": "A",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBVS034P",
+      "page": 4,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DBV (SOT-23-5)",
+      "conditions": "IOUT continuous max=150mA"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS73101DBVR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS73101DBV",
+      "footprint_name": "GLASGOW:SOT-23-5",
+      "package_hint": "SOT-23-5"
+    },
+    "part_type": "ldo_regulator",
+    "board": "glasgow_revC",
+    "field_name": "t_j_max_c",
+    "expected_value": 125.0,
+    "expected_unit": "C",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBVS034P",
+      "page": 4,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DBV (SOT-23-5)",
+      "conditions": "Operating TJ=-40C..125C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS62162DSGR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS62162DSG",
+      "footprint_name": "WSON-8-1EP_2X2MM_P0.5MM_EP0.9X1.6MM",
+      "package_hint": "WSON-8"
+    },
+    "part_type": "switching_regulator",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "v_in_min_v",
+    "expected_value": 3.0,
+    "expected_unit": "V",
+    "expected_qualification": "min_guaranteed",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLVSAB7F",
+      "page": 5,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DSG (WSON-8)",
+      "conditions": "VIN=3.0V..17.0V"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS62162DSGR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS62162DSG",
+      "footprint_name": "WSON-8-1EP_2X2MM_P0.5MM_EP0.9X1.6MM",
+      "package_hint": "WSON-8"
+    },
+    "part_type": "switching_regulator",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "v_in_max_v",
+    "expected_value": 17.0,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLVSAB7F",
+      "page": 5,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DSG (WSON-8)",
+      "conditions": "VIN=3.0V..17.0V"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS62162DSGR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS62162DSG",
+      "footprint_name": "WSON-8-1EP_2X2MM_P0.5MM_EP0.9X1.6MM",
+      "package_hint": "WSON-8"
+    },
+    "part_type": "switching_regulator",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "v_out_nominal_v",
+    "expected_value": 3.3,
+    "expected_unit": "V",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLVSAB7F",
+      "page": 5,
+      "table": "Section 6.5 Electrical Characteristics",
+      "package": "DSG (WSON-8)",
+      "conditions": "Fixed 3.3V variant"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS62162DSGR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS62162DSG",
+      "footprint_name": "WSON-8-1EP_2X2MM_P0.5MM_EP0.9X1.6MM",
+      "package_hint": "WSON-8"
+    },
+    "part_type": "switching_regulator",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "max_current_a",
+    "expected_value": 1.0,
+    "expected_unit": "A",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLVSAB7F",
+      "page": 5,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DSG (WSON-8)",
+      "conditions": "IOUT continuous max=1.0A"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS62162DSGR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS62162DSG",
+      "footprint_name": "WSON-8-1EP_2X2MM_P0.5MM_EP0.9X1.6MM",
+      "package_hint": "WSON-8"
+    },
+    "part_type": "switching_regulator",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "t_j_max_c",
+    "expected_value": 125.0,
+    "expected_unit": "C",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLVSAB7F",
+      "page": 5,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DSG (WSON-8)",
+      "conditions": "Operating TJ=-40C..125C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TPS62162DSGR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TPS62162DSG",
+      "footprint_name": "WSON-8-1EP_2X2MM_P0.5MM_EP0.9X1.6MM",
+      "package_hint": "WSON-8"
+    },
+    "part_type": "switching_regulator",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "theta_ja_c_per_w",
+    "expected_value": 61.8,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLVSAB7F",
+      "page": 5,
+      "table": "Section 6.4 Thermal Information",
+      "package": "DSG (WSON-8)",
+      "conditions": "JEDEC high-K soldered thermal pad"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AO3400A",
+      "manufacturer": "ALPHA & OMEGA SEMICONDUCTOR",
+      "value": "AO3400A",
+      "footprint_name": "PACKAGE_TO_SOT_SMD:SOT-23",
+      "package_hint": "SOT-23-3"
+    },
+    "part_type": "power_mosfet",
+    "board": "watchy",
+    "field_name": "v_in_max_v",
+    "expected_value": 30.0,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Alpha & Omega Semiconductor",
+      "datasheet_rev": "AO3400A Rev. 8.0",
+      "page": 1,
+      "table": "Table 1 Absolute Maximum Ratings",
+      "package": "SOT-23-3",
+      "conditions": "VDS max, TA=25C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AO3400A",
+      "manufacturer": "ALPHA & OMEGA SEMICONDUCTOR",
+      "value": "AO3400A",
+      "footprint_name": "PACKAGE_TO_SOT_SMD:SOT-23",
+      "package_hint": "SOT-23-3"
+    },
+    "part_type": "power_mosfet",
+    "board": "watchy",
+    "field_name": "max_current_a",
+    "expected_value": 5.7,
+    "expected_unit": "A",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Alpha & Omega Semiconductor",
+      "datasheet_rev": "AO3400A Rev. 8.0",
+      "page": 1,
+      "table": "Table 1 Absolute Maximum Ratings",
+      "package": "SOT-23-3",
+      "conditions": "ID continuous, TA=25C, VGS=10V"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AO3400A",
+      "manufacturer": "ALPHA & OMEGA SEMICONDUCTOR",
+      "value": "AO3400A",
+      "footprint_name": "PACKAGE_TO_SOT_SMD:SOT-23",
+      "package_hint": "SOT-23-3"
+    },
+    "part_type": "power_mosfet",
+    "board": "watchy",
+    "field_name": "rds_on_max_ohm",
+    "expected_value": 0.0265,
+    "expected_unit": "ohm",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Alpha & Omega Semiconductor",
+      "datasheet_rev": "AO3400A Rev. 8.0",
+      "page": 2,
+      "table": "Table 2 Electrical Characteristics",
+      "package": "SOT-23-3",
+      "conditions": "VGS=10V, ID=5.7A, TJ=25C (Typ 18mOhm excluded)"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AO3400A",
+      "manufacturer": "ALPHA & OMEGA SEMICONDUCTOR",
+      "value": "AO3400A",
+      "footprint_name": "PACKAGE_TO_SOT_SMD:SOT-23",
+      "package_hint": "SOT-23-3"
+    },
+    "part_type": "power_mosfet",
+    "board": "watchy",
+    "field_name": "max_power_w",
+    "expected_value": 1.4,
+    "expected_unit": "W",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Alpha & Omega Semiconductor",
+      "datasheet_rev": "AO3400A Rev. 8.0",
+      "page": 1,
+      "table": "Table 1 Absolute Maximum Ratings",
+      "package": "SOT-23-3",
+      "conditions": "PD total dissipation, TA=25C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AO3400A",
+      "manufacturer": "ALPHA & OMEGA SEMICONDUCTOR",
+      "value": "AO3400A",
+      "footprint_name": "PACKAGE_TO_SOT_SMD:SOT-23",
+      "package_hint": "SOT-23-3"
+    },
+    "part_type": "power_mosfet",
+    "board": "watchy",
+    "field_name": "theta_ja_c_per_w",
+    "expected_value": 70.0,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Alpha & Omega Semiconductor",
+      "datasheet_rev": "AO3400A Rev. 8.0",
+      "page": 1,
+      "table": "Table 1 Thermal Characteristics",
+      "package": "SOT-23-3",
+      "conditions": "Steady-state t<=10s mounted on 1in2 copper"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AO3400A",
+      "manufacturer": "ALPHA & OMEGA SEMICONDUCTOR",
+      "value": "AO3400A",
+      "footprint_name": "PACKAGE_TO_SOT_SMD:SOT-23",
+      "package_hint": "SOT-23-3"
+    },
+    "part_type": "power_mosfet",
+    "board": "watchy",
+    "field_name": "t_j_max_c",
+    "expected_value": 150.0,
+    "expected_unit": "C",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Alpha & Omega Semiconductor",
+      "datasheet_rev": "AO3400A Rev. 8.0",
+      "page": 1,
+      "table": "Table 1 Absolute Maximum Ratings",
+      "package": "SOT-23-3",
+      "conditions": "Operating TJ=-55C..150C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "MBR0530",
+      "manufacturer": "ONSEMI",
+      "value": "MBR0530",
+      "footprint_name": "DIODE_SMD:D_SOD-123",
+      "package_hint": "SOD-123"
+    },
+    "part_type": "schottky_diode",
+    "board": "watchy",
+    "field_name": "v_in_max_v",
+    "expected_value": 30.0,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "onsemi",
+      "datasheet_rev": "MBR0530T1/D Rev. 12",
+      "page": 1,
+      "table": "Table 1 Maximum Ratings",
+      "package": "SOD-123",
+      "conditions": "VRRM peak repetitive reverse voltage"
+    }
+  },
+  {
+    "key": {
+      "mpn": "MBR0530",
+      "manufacturer": "ONSEMI",
+      "value": "MBR0530",
+      "footprint_name": "DIODE_SMD:D_SOD-123",
+      "package_hint": "SOD-123"
+    },
+    "part_type": "schottky_diode",
+    "board": "watchy",
+    "field_name": "max_current_a",
+    "expected_value": 0.5,
+    "expected_unit": "A",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "onsemi",
+      "datasheet_rev": "MBR0530T1/D Rev. 12",
+      "page": 1,
+      "table": "Table 1 Maximum Ratings",
+      "package": "SOD-123",
+      "conditions": "IF(AV) average rectified forward current"
+    }
+  },
+  {
+    "key": {
+      "mpn": "MBR0530",
+      "manufacturer": "ONSEMI",
+      "value": "MBR0530",
+      "footprint_name": "DIODE_SMD:D_SOD-123",
+      "package_hint": "SOD-123"
+    },
+    "part_type": "schottky_diode",
+    "board": "watchy",
+    "field_name": "dropout_v",
+    "expected_value": 0.43,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "onsemi",
+      "datasheet_rev": "MBR0530T1/D Rev. 12",
+      "page": 2,
+      "table": "Table 3 Electrical Characteristics",
+      "package": "SOD-123",
+      "conditions": "VF max at IF=500mA, TJ=25C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "MBR0530",
+      "manufacturer": "ONSEMI",
+      "value": "MBR0530",
+      "footprint_name": "DIODE_SMD:D_SOD-123",
+      "package_hint": "SOD-123"
+    },
+    "part_type": "schottky_diode",
+    "board": "watchy",
+    "field_name": "theta_ja_c_per_w",
+    "expected_value": 206.0,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "onsemi",
+      "datasheet_rev": "MBR0530T1/D Rev. 12",
+      "page": 1,
+      "table": "Table 2 Thermal Characteristics",
+      "package": "SOD-123",
+      "conditions": "FR-4 board, 1in2 copper pad"
+    }
+  },
+  {
+    "key": {
+      "mpn": "BAT54AW-7-F",
+      "manufacturer": "DIODES INCORPORATED",
+      "value": "BAT54AW",
+      "footprint_name": "GLASGOW:SOT-323_SC-70",
+      "package_hint": "SOT-323"
+    },
+    "part_type": "schottky_diode",
+    "board": "glasgow_revC",
+    "field_name": "v_in_max_v",
+    "expected_value": 30.0,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Diodes Incorporated",
+      "datasheet_rev": "DS30064 Rev. 26-2",
+      "page": 2,
+      "table": "Table 1 Maximum Ratings",
+      "package": "SOT-323",
+      "conditions": "VRRM at TA=25C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "BAT54AW-7-F",
+      "manufacturer": "DIODES INCORPORATED",
+      "value": "BAT54AW",
+      "footprint_name": "GLASGOW:SOT-323_SC-70",
+      "package_hint": "SOT-323"
+    },
+    "part_type": "schottky_diode",
+    "board": "glasgow_revC",
+    "field_name": "dropout_v",
+    "expected_value": 0.8,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Diodes Incorporated",
+      "datasheet_rev": "DS30064 Rev. 26-2",
+      "page": 2,
+      "table": "Table 2 Electrical Characteristics",
+      "package": "SOT-323",
+      "conditions": "VF max at IF=100mA, TA=25C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "BAT54AW-7-F",
+      "manufacturer": "DIODES INCORPORATED",
+      "value": "BAT54AW",
+      "footprint_name": "GLASGOW:SOT-323_SC-70",
+      "package_hint": "SOT-323"
+    },
+    "part_type": "schottky_diode",
+    "board": "glasgow_revC",
+    "field_name": "t_j_max_c",
+    "expected_value": 125.0,
+    "expected_unit": "C",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Diodes Incorporated",
+      "datasheet_rev": "DS30064 Rev. 26-2",
+      "page": 2,
+      "table": "Table 1 Maximum Ratings",
+      "package": "SOT-323",
+      "conditions": "Operating TJ=-65C..125C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AOTA-B201610S3R3-101-T",
+      "manufacturer": "ABRACON LLC",
+      "value": "3.3UH",
+      "footprint_name": "L_WUERTH_PMCI-201610",
+      "package_hint": "201610"
+    },
+    "part_type": "power_inductor",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "nominal_inductance_h",
+    "expected_value": 3.3e-06,
+    "expected_unit": "H",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Abracon LLC",
+      "datasheet_rev": "AOTA-B201610S Rev. 04-2024",
+      "page": 1,
+      "table": "Table 1 Electrical Specifications",
+      "package": "201610",
+      "conditions": "1MHz, 1V, +/-20%"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AOTA-B201610S3R3-101-T",
+      "manufacturer": "ABRACON LLC",
+      "value": "3.3UH",
+      "footprint_name": "L_WUERTH_PMCI-201610",
+      "package_hint": "201610"
+    },
+    "part_type": "power_inductor",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "saturation_current_a",
+    "expected_value": 2.4,
+    "expected_unit": "A",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Abracon LLC",
+      "datasheet_rev": "AOTA-B201610S Rev. 04-2024",
+      "page": 1,
+      "table": "Table 1 Electrical Specifications",
+      "package": "201610",
+      "conditions": "Isat max (deltaL/L=-30%, Typ 2.8A excluded)"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AOTA-B201610S3R3-101-T",
+      "manufacturer": "ABRACON LLC",
+      "value": "3.3UH",
+      "footprint_name": "L_WUERTH_PMCI-201610",
+      "package_hint": "201610"
+    },
+    "part_type": "power_inductor",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "rms_current_a",
+    "expected_value": 2.1,
+    "expected_unit": "A",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Abracon LLC",
+      "datasheet_rev": "AOTA-B201610S Rev. 04-2024",
+      "page": 1,
+      "table": "Table 1 Electrical Specifications",
+      "package": "201610",
+      "conditions": "Irms max (deltaT=40C, Typ 2.3A excluded)"
+    }
+  },
+  {
+    "key": {
+      "mpn": "AOTA-B201610S3R3-101-T",
+      "manufacturer": "ABRACON LLC",
+      "value": "3.3UH",
+      "footprint_name": "L_WUERTH_PMCI-201610",
+      "package_hint": "201610"
+    },
+    "part_type": "power_inductor",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "dc_resistance_ohm",
+    "expected_value": 0.14,
+    "expected_unit": "ohm",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Abracon LLC",
+      "datasheet_rev": "AOTA-B201610S Rev. 04-2024",
+      "page": 1,
+      "table": "Table 1 Electrical Specifications",
+      "package": "201610",
+      "conditions": "DCR max at 25C (Typ 115mOhm excluded)"
+    }
+  },
+  {
+    "key": {
+      "mpn": "WIP201610P-2R2ML",
+      "manufacturer": "INPAQ",
+      "value": "2.2UH",
+      "footprint_name": "L_WURTH_WE-LQSH-2010",
+      "package_hint": "201610"
+    },
+    "part_type": "power_inductor",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "nominal_inductance_h",
+    "expected_value": 2.2e-06,
+    "expected_unit": "H",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "INPAQ",
+      "datasheet_rev": "WIP201610P Rev. B",
+      "page": 2,
+      "table": "Table 2 Electrical Specifications",
+      "package": "201610",
+      "conditions": "1MHz, 1V, +/-20%"
+    }
+  },
+  {
+    "key": {
+      "mpn": "WIP201610P-2R2ML",
+      "manufacturer": "INPAQ",
+      "value": "2.2UH",
+      "footprint_name": "L_WURTH_WE-LQSH-2010",
+      "package_hint": "201610"
+    },
+    "part_type": "power_inductor",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "saturation_current_a",
+    "expected_value": 1.71,
+    "expected_unit": "A",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "INPAQ",
+      "datasheet_rev": "WIP201610P Rev. B",
+      "page": 2,
+      "table": "Table 2 Electrical Specifications",
+      "package": "201610",
+      "conditions": "Isat max (deltaL/L=-30%, Typ 1.9A excluded)"
+    }
+  },
+  {
+    "key": {
+      "mpn": "WIP201610P-2R2ML",
+      "manufacturer": "INPAQ",
+      "value": "2.2UH",
+      "footprint_name": "L_WURTH_WE-LQSH-2010",
+      "package_hint": "201610"
+    },
+    "part_type": "power_inductor",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "rms_current_a",
+    "expected_value": 1.5,
+    "expected_unit": "A",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "INPAQ",
+      "datasheet_rev": "WIP201610P Rev. B",
+      "page": 2,
+      "table": "Table 2 Electrical Specifications",
+      "package": "201610",
+      "conditions": "Irms max (deltaT=40C, Typ 1.7A excluded)"
+    }
+  },
+  {
+    "key": {
+      "mpn": "WIP201610P-2R2ML",
+      "manufacturer": "INPAQ",
+      "value": "2.2UH",
+      "footprint_name": "L_WURTH_WE-LQSH-2010",
+      "package_hint": "201610"
+    },
+    "part_type": "power_inductor",
+    "board": "rp2350_fpga_eensy_prePlane",
+    "field_name": "dc_resistance_ohm",
+    "expected_value": 0.15,
+    "expected_unit": "ohm",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "INPAQ",
+      "datasheet_rev": "WIP201610P Rev. B",
+      "page": 2,
+      "table": "Table 2 Electrical Specifications",
+      "package": "201610",
+      "conditions": "DCR max at 25C (Typ 135mOhm excluded)"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TL072CD",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TL072CD",
+      "footprint_name": "ICS AND SEMICONDUCTORS SMD:SOIC127P600X175-8N",
+      "package_hint": "SOIC-8"
+    },
+    "part_type": "op_amp",
+    "board": "multichannel_mixer-unrouted",
+    "field_name": "t_ambient_max_c",
+    "expected_value": 70.0,
+    "expected_unit": "C",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLOS080W",
+      "page": 10,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "D (SOIC-8)",
+      "conditions": "TL072C commercial TA=0C..70C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TL072CD",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TL072CD",
+      "footprint_name": "ICS AND SEMICONDUCTORS SMD:SOIC127P600X175-8N",
+      "package_hint": "SOIC-8"
+    },
+    "part_type": "op_amp",
+    "board": "multichannel_mixer-unrouted",
+    "field_name": "theta_ja_c_per_w",
+    "expected_value": 147.8,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLOS080W",
+      "page": 11,
+      "table": "Section 6.4 Thermal Information (Dual)",
+      "package": "D (SOIC-8)",
+      "conditions": "JEDEC high-K 2s2p"
+    }
+  },
+  {
+    "key": {
+      "mpn": "TL072CD",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "TL072CD",
+      "footprint_name": "ICS AND SEMICONDUCTORS SMD:SOIC127P600X175-8N",
+      "package_hint": "SOIC-8"
+    },
+    "part_type": "op_amp",
+    "board": "multichannel_mixer-unrouted",
+    "field_name": "theta_jc_c_per_w",
+    "expected_value": 88.2,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SLOS080W",
+      "page": 11,
+      "table": "Section 6.4 Thermal Information (Dual)",
+      "package": "D (SOIC-8)",
+      "conditions": "JEDEC high-K top case"
+    }
+  },
+  {
+    "key": {
+      "mpn": "INA233AIDGSR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "INA233",
+      "footprint_name": "GLASGOW:VSSOP-10_3X3MM_P0.5MM",
+      "package_hint": "VSSOP-10"
+    },
+    "part_type": "op_amp",
+    "board": "glasgow_revC",
+    "field_name": "v_in_max_v",
+    "expected_value": 5.5,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBOS790A",
+      "page": 4,
+      "table": "Section 6.3 Recommended Operating Conditions",
+      "package": "DGS (VSSOP-10)",
+      "conditions": "VS=2.7V..5.5V"
+    }
+  },
+  {
+    "key": {
+      "mpn": "INA233AIDGSR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "INA233",
+      "footprint_name": "GLASGOW:VSSOP-10_3X3MM_P0.5MM",
+      "package_hint": "VSSOP-10"
+    },
+    "part_type": "op_amp",
+    "board": "glasgow_revC",
+    "field_name": "theta_ja_c_per_w",
+    "expected_value": 171.4,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SBOS790A",
+      "page": 4,
+      "table": "Section 6.4 Thermal Information",
+      "package": "DGS (VSSOP-10)",
+      "conditions": "JEDEC high-K 2s2p"
+    }
+  },
+  {
+    "key": {
+      "mpn": "SN74LVC1T45DCKR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "SN74LVC1T45DCKR",
+      "footprint_name": "GLASGOW:SOT-363_SC-70-6",
+      "package_hint": "SC70-6"
+    },
+    "part_type": "logic_ic",
+    "board": "glasgow_revC",
+    "field_name": "t_j_max_c",
+    "expected_value": 150.0,
+    "expected_unit": "C",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SCES515N",
+      "page": 4,
+      "table": "Section 6.1 Absolute Maximum Ratings",
+      "package": "DCK (SC70-6)",
+      "conditions": "Absolute max TJ=150C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "SN74LVC1T45DCKR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "SN74LVC1T45DCKR",
+      "footprint_name": "GLASGOW:SOT-363_SC-70-6",
+      "package_hint": "SC70-6"
+    },
+    "part_type": "logic_ic",
+    "board": "glasgow_revC",
+    "field_name": "theta_ja_c_per_w",
+    "expected_value": 210.9,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SCES515N",
+      "page": 5,
+      "table": "Section 6.4 Thermal Information",
+      "package": "DCK (SC70-6)",
+      "conditions": "JEDEC high-K 2s2p"
+    }
+  },
+  {
+    "key": {
+      "mpn": "SN74LVC1T45DCKR",
+      "manufacturer": "TEXAS INSTRUMENTS",
+      "value": "SN74LVC1T45DCKR",
+      "footprint_name": "GLASGOW:SOT-363_SC-70-6",
+      "package_hint": "SC70-6"
+    },
+    "part_type": "logic_ic",
+    "board": "glasgow_revC",
+    "field_name": "theta_jc_c_per_w",
+    "expected_value": 139.2,
+    "expected_unit": "C/W",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Texas Instruments",
+      "datasheet_rev": "SCES515N",
+      "page": 5,
+      "table": "Section 6.4 Thermal Information",
+      "package": "DCK (SC70-6)",
+      "conditions": "JEDEC high-K top case"
+    }
+  },
+  {
+    "key": {
+      "mpn": "XR22417CV48TR-F",
+      "manufacturer": "MAXLINEAR",
+      "value": "MAXLINEAR_XR22417-48",
+      "footprint_name": "FOOTPRINTS:LQFP-48_7X7MM_P0.5MM",
+      "package_hint": "LQFP-48"
+    },
+    "part_type": "logic_ic",
+    "board": "StickHub",
+    "field_name": "v_in_max_v",
+    "expected_value": 5.5,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "MaxLinear",
+      "datasheet_rev": "XR22417 Rev. 1A",
+      "page": 2,
+      "table": "Section 2 Operating Conditions",
+      "package": "LQFP-48",
+      "conditions": "VCC=4.4V..5.5V"
+    }
+  },
+  {
+    "key": {
+      "mpn": "XR22417CV48TR-F",
+      "manufacturer": "MAXLINEAR",
+      "value": "MAXLINEAR_XR22417-48",
+      "footprint_name": "FOOTPRINTS:LQFP-48_7X7MM_P0.5MM",
+      "package_hint": "LQFP-48"
+    },
+    "part_type": "logic_ic",
+    "board": "StickHub",
+    "field_name": "t_j_max_c",
+    "expected_value": 125.0,
+    "expected_unit": "C",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "MaxLinear",
+      "datasheet_rev": "XR22417 Rev. 1A",
+      "page": 2,
+      "table": "Section 1 Absolute Maximum Ratings",
+      "package": "LQFP-48",
+      "conditions": "Absolute max TJ=125C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "KDV06FR150ET",
+      "manufacturer": "OHMITE",
+      "value": "0R15",
+      "footprint_name": "RESISTOR_SMD:R_0603_1608METRIC",
+      "package_hint": "0603"
+    },
+    "part_type": "passive",
+    "board": "glasgow_revC",
+    "field_name": "nominal_resistance_ohm",
+    "expected_value": 0.15,
+    "expected_unit": "ohm",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Ohmite",
+      "datasheet_rev": "KDV06 Rev. 2023",
+      "page": 1,
+      "table": "Table 1 Electrical Specifications",
+      "package": "0603",
+      "conditions": "150mOhm +/-1%, TCR +/-50ppm/C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "KDV06FR150ET",
+      "manufacturer": "OHMITE",
+      "value": "0R15",
+      "footprint_name": "RESISTOR_SMD:R_0603_1608METRIC",
+      "package_hint": "0603"
+    },
+    "part_type": "passive",
+    "board": "glasgow_revC",
+    "field_name": "max_power_w",
+    "expected_value": 0.2,
+    "expected_unit": "W",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Ohmite",
+      "datasheet_rev": "KDV06 Rev. 2023",
+      "page": 1,
+      "table": "Table 1 Electrical Specifications",
+      "package": "0603",
+      "conditions": "Rated power 200mW at TA=70C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "RC0402FR-1310KL",
+      "manufacturer": "YAGEO",
+      "value": "10K",
+      "footprint_name": "RESISTOR_SMD:R_0402_1005METRIC",
+      "package_hint": "0402"
+    },
+    "part_type": "passive",
+    "board": "glasgow_revC",
+    "field_name": "nominal_resistance_ohm",
+    "expected_value": 10000.0,
+    "expected_unit": "ohm",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Yageo",
+      "datasheet_rev": "PYu-RC_Group_51_RoHS_L_12",
+      "page": 6,
+      "table": "Table 4 Electrical Characteristics",
+      "package": "0402",
+      "conditions": "10kOhm +/-1%"
+    }
+  },
+  {
+    "key": {
+      "mpn": "RC0402FR-1310KL",
+      "manufacturer": "YAGEO",
+      "value": "10K",
+      "footprint_name": "RESISTOR_SMD:R_0402_1005METRIC",
+      "package_hint": "0402"
+    },
+    "part_type": "passive",
+    "board": "glasgow_revC",
+    "field_name": "max_power_w",
+    "expected_value": 0.0625,
+    "expected_unit": "W",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Yageo",
+      "datasheet_rev": "PYu-RC_Group_51_RoHS_L_12",
+      "page": 6,
+      "table": "Table 4 Electrical Characteristics",
+      "package": "0402",
+      "conditions": "Rated power 62.5mW at TA=70C"
+    }
+  },
+  {
+    "key": {
+      "mpn": "GRM188R61A226ME15D",
+      "manufacturer": "MURATA ELECTRONICS",
+      "value": "22UF 10V",
+      "footprint_name": "FOOTPRINTS:1608_C",
+      "package_hint": "0603"
+    },
+    "part_type": "passive",
+    "board": "StickHub",
+    "field_name": "nominal_capacitance_f",
+    "expected_value": 2.2e-05,
+    "expected_unit": "F",
+    "expected_qualification": "nominal",
+    "is_max_bound_field": false,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Murata Electronics",
+      "datasheet_rev": "GRM188R61A226ME15D-01A",
+      "page": 1,
+      "table": "Table 1 Specifications",
+      "package": "0603",
+      "conditions": "22uF +/-20%, X5R, 120Hz"
+    }
+  },
+  {
+    "key": {
+      "mpn": "GRM188R61A226ME15D",
+      "manufacturer": "MURATA ELECTRONICS",
+      "value": "22UF 10V",
+      "footprint_name": "FOOTPRINTS:1608_C",
+      "package_hint": "0603"
+    },
+    "part_type": "passive",
+    "board": "StickHub",
+    "field_name": "v_in_max_v",
+    "expected_value": 10.0,
+    "expected_unit": "V",
+    "expected_qualification": "exact_max",
+    "is_max_bound_field": true,
+    "rel_tol": 0,
+    "abs_tol": 0,
+    "source_citation": {
+      "manufacturer": "Murata Electronics",
+      "datasheet_rev": "GRM188R61A226ME15D-01A",
+      "page": 1,
+      "table": "Table 1 Specifications",
+      "package": "0603",
+      "conditions": "Rated DC voltage 10V, TA<=85C"
+    }
+  }
+]

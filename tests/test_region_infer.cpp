@@ -13,6 +13,7 @@
 
 #include "kr/kicad_pcb.hpp"
 #include "kr/region_infer.hpp"
+#include "kr/place_route_loop.hpp"
 
 using namespace kr;
 
@@ -762,6 +763,52 @@ TEST_CASE("region_infer KiCadPcb adapter extracts groups, sheets, DNP, diff pair
     const InferNetClassification* n_dp = rep.find_net("USB_D+");
     REQUIRE(n_dp != nullptr);
     CHECK(n_dp->role == RegionNetRole::ClockOrHighSpeed);
+}
+
+TEST_CASE("floorplan SVG preserves mixed assignments, weights and placement", "[region_infer][floorplan_svg]") {
+    const auto pcb = read_kicad_pcb_file(
+        (std::filesystem::path(KR_SOURCE_DIR) / "bench/region_labels/mixed.kicad_pcb").string());
+    auto board = build_infer_board_from_kicad_pcb(pcb);
+    board.floorplan.blocks = {{"motor", "power", {"U1"}}, {"z_conflict", "digital", {"U1"}}};
+    auto regions = discover_functional_regions(board);
+    REQUIRE(regions.find_region("motor"));
+    REQUIRE(regions.find_region("logic"));
+    CHECK(regions.find_region("motor")->member_refs == std::vector<std::string>{"U1"});
+    CHECK(regions.find_region("motor")->kind == RegionKind::Power);
+    CHECK(regions.find_region("logic")->member_refs == std::vector<std::string>{"U2"});
+    CHECK_FALSE(regions.find_region("z_conflict"));
+    auto placement = extract_placement_board(pcb);
+    auto place = [&] {
+        auto input = build_placer_board_from_placement(placement, pcb, nullptr, &regions);
+        PlacerOptions options;
+        options.mode = PlacerMode::All;
+        return place_board(input, {}, options);
+    };
+    const auto before = place();
+    REQUIRE(before.ok);
+    const auto original = regions.to_json();
+    const auto drawing = format_floorplan_svg(placement, board, regions, {});
+    CHECK(drawing == format_floorplan_svg(placement, board, regions, {}));
+    CHECK(drawing.find("class=\"back dnp\"") != std::string::npos);
+    CHECK(drawing.find("fill=\"url(#back)\"") != std::string::npos);
+    CHECK(drawing.find("cx=\"4000\" cy=\"4000\" r=\"1000\"") != std::string::npos);
+    CHECK(drawing.find("class=\"envelope\"") != std::string::npos);
+    CHECK(drawing.find(". motor</text>") != std::string::npos);
+    CHECK(drawing.find(". logic</text>") != std::string::npos);
+    CHECK(regions.to_json() == original);
+    const auto after = place();
+    REQUIRE(after.ok);
+    CHECK(before.report.to_json() == after.report.to_json());
+    REQUIRE(before.board.parts.size() == after.board.parts.size());
+    for (std::size_t i = 0; i < before.board.parts.size(); ++i) {
+        const auto& a = before.board.parts[i];
+        const auto& b = after.board.parts[i];
+        CHECK(a.ref == b.ref);
+        CHECK(a.pos_um.x == b.pos_um.x);
+        CHECK(a.pos_um.y == b.pos_um.y);
+        CHECK(a.angle_deg == b.angle_deg);
+        CHECK(a.side == b.side);
+    }
 }
 
 TEST_CASE("region_infer real-board KRT corpus sanity, determinism, and permutation invariance",

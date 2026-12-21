@@ -590,7 +590,8 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                 res.error = "invalid power_w for " + ref;
                 return res;
             }
-            if (work.unfitted_refs.contains(ref)) continue;
+            const auto it_load = work.load_inputs.find(ref);
+            if (it_load != work.load_inputs.end() && it_load->second.footprint.dnp) continue;
             bool found = false;
             for (auto& hs : work.heat_sources) {
                 if (hs.ref == ref) {

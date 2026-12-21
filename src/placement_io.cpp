@@ -1277,6 +1277,8 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             part.fields["Sheetfile"] = part.sheetfile;
         }
 
+        part.operating_power = read_footprint_power(pcb, fp);
+
         // KiCad 8-10 (property "Key" "Value" ...)
         for (const auto* prop : fp_node.find_all("property")) {
             if (prop->size() >= 3 && !prop->items[1].is_list && !prop->items[2].is_list) {
@@ -1354,16 +1356,20 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             pp.rotation_deg = normalize_angle_deg(kpad.rotation_deg);
             pp.size_um = kpad.size_um;
             pp.drill_um = kpad.drill_um;
+            pp.zone_connect = kpad.zone_connect;
             pp.copper_layers = kpad.copper_layers;
             pp.copper_shapes_world = extract_pad_copper_shapes(kpad, matched_ast);
             part.pads.push_back(std::move(pp));
         }
 
-        // Footprint graphics: courtyards (F.CrtYd / B.CrtYd) and footprint-owned Edge.Cuts
+        // Footprint graphics: courtyards (F.CrtYd / B.CrtYd), body (F.Fab / B.Fab), and Edge.Cuts
         std::vector<std::vector<Vec2>> body_lines;
         std::vector<GraphicLoopCandidate> body_loops;
+        std::vector<std::vector<Vec2>> body_world_open;
+        std::vector<GraphicLoopCandidate> body_world_closed;
         std::vector<std::vector<Vec2>> f_cy_open, b_cy_open;
         std::vector<GraphicLoopCandidate> f_cy_closed, b_cy_closed;
+        part.body_world.layer = (part.side == PlacementSide::Front) ? "F.Fab" : "B.Fab";
         for (std::size_t i = 1; i < fp_node.size(); ++i) {
             const auto& child = fp_node.items[i];
             if (!child.is_list) continue;
@@ -1380,8 +1386,10 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
                 } else {
                     collect_graphic_node(child, true, fp.position_um, fp.rotation_deg, b_cy_open, b_cy_closed);
                 }
-            } else if (layer == (part.side == PlacementSide::Front ? "F.Fab" : "B.Fab")) {
+            } else if (layer == part.body_world.layer) {
                 collect_graphic_node(child, false, {}, 0.0, body_lines, body_loops);
+                collect_graphic_node(child, true, fp.position_um, fp.rotation_deg,
+                                     body_world_open, body_world_closed);
             } else if (layer == "Edge.Cuts") {
                 collect_graphic_node(child, true, fp.position_um, fp.rotation_deg, edge_open, edge_closed);
             }
@@ -1392,6 +1400,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
         for (const auto& loop : body_loops) {
             for (Vec2 pt : loop.poly) part.local_body_um.add(pt);
         }
+        build_courtyard_from_primitives(body_world_open, body_world_closed, part.body_world);
         build_courtyard_from_primitives(f_cy_open, f_cy_closed, part.front_courtyard);
         build_courtyard_from_primitives(b_cy_open, b_cy_closed, part.back_courtyard);
 
@@ -1520,6 +1529,42 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
 
 PlacementBoard extract_placement_board_from_text(std::string_view pcb_text) {
     return extract_placement_board(read_kicad_pcb(pcb_text));
+}
+
+bool is_mounting_hole_placement_pad(const PlacementPart& part,
+                                    const PlacementPad& pad,
+                                    double min_drill_um) {
+    if (pad.pad_type != "thru_hole" && pad.pad_type != "np_thru_hole") return false;
+    const std::string fp_low = to_lower_ascii(part.footprint);
+    const std::string ref_low = to_lower_ascii(part.reference);
+    const bool explicit_mh_fp =
+        fp_low.find("mountinghole") != std::string::npos ||
+        fp_low.find("mounting_hole") != std::string::npos ||
+        fp_low.find("standoff") != std::string::npos ||
+        ref_low.rfind("mh", 0) == 0;
+
+    if (explicit_mh_fp && pad.drill_um > 0.0) {
+        double max_drill = 0.0;
+        for (const auto& other : part.pads) {
+            if (other.drill_um > max_drill) max_drill = other.drill_um;
+        }
+        // Exclude small satellite stitching-via pads inside MountingHole_*_Pad_Via footprints.
+        if (pad.drill_um >= min_drill_um) return true;
+        return pad.drill_um >= 1000.0 && pad.drill_um >= 0.8 * max_drill;
+    }
+    if (pad.drill_um < min_drill_um) return false;
+    if (pad.pad_type == "np_thru_hole") return true;
+
+    // A plated through-hole pad with drill >= min_drill_um on a standalone mounting
+    // footprint (single pad, or all pads are large drills without electrical signal pins)
+    // is a mechanical mounting hole. Multi-pin connectors with electrical leads are excluded.
+    std::size_t electrical_non_mh_pads = 0;
+    for (const auto& other : part.pads) {
+        if (other.pad_type == "np_thru_hole") continue;
+        if (other.drill_um < min_drill_um) ++electrical_non_mh_pads;
+    }
+    if (electrical_non_mh_pads > 0) return false;
+    return part.pads.size() == 1 || pad.net_name.empty();
 }
 
 // ---------------------------------------------------------------------------
