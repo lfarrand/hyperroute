@@ -652,6 +652,105 @@ TEST_CASE("profile: --count-target-failures respects same-path via spacing (revi
     CHECK(tf.over_100k == 0);
 }
 
+TEST_CASE("profile: bound the corridor dependency cache before multiplication", "[profile][corridors]") {
+    using detail::corridor_cache_bytes;
+    CHECK(corridor_cache_bytes(0, 0) == 0);
+    CHECK(corridor_cache_bytes(1, 1) == 0);
+    CHECK(corridor_cache_bytes(2, 0) == 0);
+    CHECK(corridor_cache_bytes(2, 1) == 1);
+    CHECK(corridor_cache_bytes(4, 1) == 1);  // Six pairs fit in one byte.
+    CHECK(corridor_cache_bytes(5, 1) == 0);
+    CHECK(corridor_cache_bytes(5, 2) == 2);
+    CHECK(corridor_cache_bytes(4096, detail::kCorridorCacheBytes) == 1048320);
+    CHECK(corridor_cache_bytes(4097, detail::kCorridorCacheBytes) == 0);
+    CHECK(corridor_cache_bytes(4097, std::numeric_limits<std::size_t>::max()) == 0);
+    CHECK(corridor_cache_bytes(std::numeric_limits<std::size_t>::max(), detail::kCorridorCacheBytes) == 0);
+}
+
+TEST_CASE("profile: both corridor schedules keep all dependencies with a small cache", "[profile][corridors]") {
+    // Each search uses one cell. Equal cell numbers or equal pass orders give an edge.
+    // These are the exact counts from the successor lists at 45cd6f56.
+    struct Search {
+        int order, cell, work;
+    };
+    auto check = [](const std::vector<Search>& input, long long dag, long long dag_work,
+                    long long batch, long long batch_work) {
+        std::vector<detail::CorridorSearchRec> recs;
+        for (auto [order, cell, work] : input) {
+            auto& r = recs.emplace_back();
+            r.pass_order = order;
+            r.seq = static_cast<int>(recs.size());
+            r.expansions = work;
+            r.domain_fp = detail::make_box_footprint(16, 1, cell, 0, cell, 0, {0});
+        }
+        const auto pass = detail::analyse_corridor_pass(16, 1, recs);
+        const auto& d = pass.confined_domain;
+        CHECK(d.fixed_order_dag_span_8 == dag);
+        CHECK(d.fixed_order_dag_concurrent_expansions == dag_work);
+        CHECK(d.fixed_order_batch_span_8 == batch);
+        CHECK(d.fixed_order_batch_concurrent_expansions == batch_work);
+        for (std::size_t bytes : {0, 1, 2}) {
+            CAPTURE(bytes);
+            const auto limited = detail::analyse_corridor_domain(
+                16, 1, recs, pass.expansions, pass.max_search_expansions, pass.max_net_expansions,
+                [](const auto& r) -> const auto& { return r.domain_fp; },
+                [](const auto& r) { return r.domain_confined; }, bytes);
+            CHECK(limited == d);
+        }
+        std::reverse(recs.begin(), recs.end());
+        CHECK(detail::analyse_corridor_pass(16, 1, recs) == pass);
+    };
+
+    SECTION("nine disjoint searches with equal finish times") {
+        check({{0, 0, 2}, {1, 1, 2}, {2, 2, 2}, {3, 3, 2}, {4, 4, 2},
+               {5, 5, 2}, {6, 6, 2}, {7, 7, 2}, {8, 8, 2}}, 4, 16, 4, 16);
+    }
+    SECTION("all overlap across a byte boundary") {
+        check({{0, 1, 1}, {1, 1, 2}, {2, 1, 3}, {3, 1, 4}, {4, 1, 5}}, 15, 0, 15, 0);
+    }
+    SECTION("one net with disjoint cells and a zero-work search") {
+        check({{0, 0, 2}, {0, 1, 3}, {0, 2, 0}, {0, 3, 1}, {0, 4, 4}}, 10, 0, 10, 0);
+    }
+    SECTION("two predecessors finish together while another search continues") {
+        check({{0, 0, 2}, {1, 1, 5}, {2, 2, 2}, {2, 0, 3}, {3, 0, 1}}, 6, 12, 9, 6);
+    }
+}
+
+TEST_CASE("profile: zero-work searches do not displace cached corridor pairs", "[profile][corridors]") {
+    std::vector<detail::CorridorSearchRec> recs;
+    for (int i = 0; i < 7; ++i) {
+        auto& r = recs.emplace_back();
+        r.pass_order = i;
+        r.expansions = (i == 1 || i == 5) ? 0 : 1;
+        r.domain_fp = detail::make_full_footprint(1, 1);
+    }
+
+    // The schedules give the same result in both modes. Count footprint reads to
+    // detect when they check the pairs again instead of using the saved bits.
+    auto reads = [&](std::size_t budget) {
+        std::size_t count = 0;
+        const auto d = detail::analyse_corridor_domain(
+            1, 1, recs, 5, 1, 1,
+            [&](const auto& r) -> const auto& {
+                ++count;
+                return r.domain_fp;
+            },
+            [](const auto& r) { return r.domain_confined; }, budget);
+        CHECK(d.fixed_order_dag_span_8 == 5);
+        CHECK(d.fixed_order_batch_span_8 == 5);
+        return count;
+    };
+
+    // Five positive searches need ten bits. All seven would need 21 bits.
+    const auto uncached = reads(0);
+    const auto too_small = reads(1);
+    const auto cached = reads(2);
+    const auto spare = reads(3);
+    CHECK(cached < uncached);
+    CHECK(too_small == uncached);
+    CHECK(spare == cached);
+}
+
 TEST_CASE("profile: empty and large corridor pass counts", "[profile][corridors]") {
     std::vector<detail::CorridorSearchRec> recs;
     const auto empty = detail::analyse_corridor_pass(1, 1, recs);
