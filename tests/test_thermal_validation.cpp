@@ -466,6 +466,52 @@ TEST_CASE("ThermalValidation: 1t equals 4t byte-identical loop output with packa
     CHECK_THAT(j1, ContainsSubstring("\"validation_comparison\":"));
 }
 
+TEST_CASE("ThermalValidation: case and probe IDs must match the baseline exactly once",
+          "[thermal_validation][item155]") {
+    TempDir tmp("ids");
+    const auto path = tmp.path / "baseline.json";
+    kr::ThermalValidationCaseResult board;
+    board.id = "first";
+    board.converged = true;
+    board.probes.resize(2);
+    board.probes[0].ref = "U1";
+    board.probes[1].ref = "U2";
+    kr::ThermalValidationSuiteResult baseline;
+    baseline.cases = {board, board};
+    baseline.cases[1].id = "second";
+    write_text(path, baseline.to_json());
+
+    std::string diff;
+    auto current = baseline;
+    REQUIRE(kr::check_thermal_validation_regression(current, path.string(), 0.25, diff));
+    SECTION("A case is missing") {
+        current.cases.pop_back();
+        CHECK_FALSE(kr::check_thermal_validation_regression(current, path.string(), 0.25, diff));
+        CHECK_THAT(diff, ContainsSubstring("case second missing from current"));
+    }
+    SECTION("A probe is missing from one case") {
+        current.cases[0].probes.pop_back();
+        CHECK_FALSE(kr::check_thermal_validation_regression(current, path.string(), 0.25, diff));
+        CHECK_THAT(diff, ContainsSubstring("probe first:U2 missing from current"));
+    }
+    SECTION("Duplicate case IDs") {
+        current.cases.push_back(board);
+        CHECK_FALSE(kr::check_thermal_validation_regression(current, path.string(), 0.25, diff));
+        CHECK_THAT(diff, ContainsSubstring("duplicate current case first"));
+        write_text(path, current.to_json());
+        CHECK_FALSE(kr::check_thermal_validation_regression(baseline, path.string(), 0.25, diff));
+        CHECK_THAT(diff, ContainsSubstring("duplicate baseline case first"));
+    }
+    SECTION("Duplicate probe IDs in one case") {
+        current.cases[0].probes.push_back(board.probes[0]);
+        CHECK_FALSE(kr::check_thermal_validation_regression(current, path.string(), 0.25, diff));
+        CHECK_THAT(diff, ContainsSubstring("duplicate current probe first:U1"));
+        write_text(path, current.to_json());
+        CHECK_FALSE(kr::check_thermal_validation_regression(baseline, path.string(), 0.25, diff));
+        CHECK_THAT(diff, ContainsSubstring("duplicate baseline probe first:U1"));
+    }
+}
+
 TEST_CASE("ThermalValidation: parser error paths, escaping, and regression edge cases",
           "[thermal_validation][item155]") {
     TempDir tmp("errors");
@@ -531,11 +577,41 @@ TEST_CASE("ThermalValidation: parser error paths, escaping, and regression edge 
         R"({"cases": [{"id":"c","title":"t","category":"measured_validation","calibration_only":false,"plausibility_only":false,"board_file":"b.json","primary_source":{"authors":"A","year":"bad"},"fitted_parameters":[],"assumptions":["a"]}]})",
         R"({"cases": [{"id":"c","title":"t","category":"measured_validation","calibration_only":false,"plausibility_only":false,"board_file":"b.json","primary_source":{"authors":"A","year":2003,"title":"T","publication":"P","url_or_doc_id":"U","pages":"1","tables_and_figures":"T1"},"fitted_parameters":[1],"assumptions":["a"]}]})",
         R"({"cases": [{"id":"c","title":"t","category":"measured_validation","calibration_only":false,"plausibility_only":false,"board_file":"b.json","primary_source":{"authors":"","year":2003,"title":"T","publication":"P","url_or_doc_id":"U","pages":"1","tables_and_figures":"T1"},"fitted_parameters":[],"assumptions":["a"]}]})",
-        R"({"cases": [{"id":"c","title":"t","category":"measured_validation","calibration_only":false,"plausibility_only":false,"board_file":"/abs.json","primary_source":{"authors":"A","year":2003,"title":"T","publication":"P","url_or_doc_id":"U","pages":"1","tables_and_figures":"T1"},"fitted_parameters":[],"assumptions":["a"]}]})",
     };
     for (const auto& m : bad_manifests) {
         CHECK_FALSE(kr::load_thermal_validation_suite(write_manifest_and_board(m, good_board), out, err));
         CHECK(!err.empty());
+    }
+
+    for (const auto* path : {"", "/abs.json", R"(\\abs.json)", "C:rel.json", R"(C:\\abs.json)",
+                             "b.json:stream", R"(sub\\..\\b.json)", R"(b.json\u0000.txt)"}) {
+        CAPTURE(path);
+        auto manifest = good_manifest;
+        manifest.replace(manifest.find("b.json"), 6, path);
+        CHECK_FALSE(kr::load_thermal_validation_suite(write_manifest_and_board(manifest, good_board), out, err));
+        CHECK_THAT(err, ContainsSubstring("unsafe board_file"));
+    }
+
+    for (const auto* year : {"1e30", "2003.5", "1949", "2101"}) {
+        CAPTURE(year);
+        auto manifest = good_manifest;
+        manifest.replace(manifest.find("2003"), 4, year);
+        CHECK_FALSE(kr::load_thermal_validation_suite(write_manifest_and_board(manifest, good_board), out, err));
+        CHECK_THAT(err, ContainsSubstring("year"));
+    }
+
+    for (const auto* field : {R"("pours": [{"layer": )", R"("tracks": [{"layer": )",
+                              R"("top_layer": )", R"("bot_layer": )", R"("ref": "U1", "layer": )"}) {
+        const std::string prefix = field;
+        const auto pos = good_board.find(prefix);
+        REQUIRE(pos != std::string::npos);
+        for (const auto* layer : {"-1", "1.5", "1e20", "2"}) {
+            CAPTURE(prefix, layer);
+            auto board = good_board;
+            board.replace(pos + prefix.size(), 1, layer);
+            CHECK_FALSE(kr::load_thermal_validation_suite(write_manifest_and_board(good_manifest, board), out, err));
+            CHECK_THAT(err, ContainsSubstring("layer"));
+        }
     }
 
     // Board fixture error paths.

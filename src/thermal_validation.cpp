@@ -12,6 +12,7 @@
 #include <limits>
 #include <locale>
 #include <map>
+#include <set>
 #include <sstream>
 #include <utility>
 
@@ -24,6 +25,8 @@ namespace {
 using detail::JsonValue;
 using detail::StrictJsonParser;
 
+constexpr int kMinYear = 1950;
+constexpr int kMaxYear = 2100;
 constexpr double kUmPerMm = 1000.0;
 constexpr double kMaxSurfaceResidualC = 1e-6;
 constexpr double kMaxEnergyBalanceRelErr = 1e-4;
@@ -107,6 +110,19 @@ bool req_number(const JsonValue& obj, const std::string& key, double& out, std::
     return true;
 }
 
+bool req_int(const JsonValue& obj, const std::string& key, int low, int high,
+             int& out, std::string& err) {
+    double value = 0.0;
+    if (!req_number(obj, key, value, err)) return false;
+    if (std::trunc(value) != value || value < low || value > high) {
+        err = "field '" + key + "' must be an integer from " + std::to_string(low) +
+              " to " + std::to_string(high);
+        return false;
+    }
+    out = static_cast<int>(value);
+    return true;
+}
+
 bool req_bool(const JsonValue& obj, const std::string& key, bool& out, std::string& err) {
     const JsonValue* v = find_key(obj, key);
     if (!v || v->kind != JsonValue::Kind::Bool) {
@@ -155,10 +171,17 @@ bool req_number_array(const JsonValue& obj, const std::string& key,
     return true;
 }
 
-bool is_safe_relative_path(const std::string& rel) {
-    if (rel.empty()) return false;
+bool is_safe_relative_path(std::string rel) {
+    if (rel.empty() || rel.front() == '/' || rel.front() == '\\' ||
+        rel.find(':') != std::string::npos || rel.find('\0') != std::string::npos) {
+        return false;
+    }
+    // Check both path separators on all platforms.
+    std::replace(rel.begin(), rel.end(), '\\', '/');
     const std::filesystem::path p(rel);
-    if (p.is_absolute()) return false;
+    if (p.is_absolute() || p.has_root_path() || p.has_root_name() || p.has_root_directory()) {
+        return false;
+    }
     for (const auto& part : p) {
         if (part == "..") return false;
     }
@@ -229,11 +252,13 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
         return false;
     }
     const std::size_t n_layers = spec.board.stackup.layer_thickness_um.size();
-    if (n_layers == 0 || spec.board.stackup.layer_names.size() != n_layers ||
+    if (n_layers == 0 || n_layers > std::numeric_limits<int>::max() ||
+        spec.board.stackup.layer_names.size() != n_layers ||
         spec.board.stackup.dielectric_um.size() + 1 != n_layers) {
         err = "inconsistent stackup layer and dielectric counts";
         return false;
     }
+    const int last_layer = static_cast<int>(n_layers) - 1;
     spec.board.stackup.layer_thickness_source.assign(n_layers, ThicknessSource::Stackup);
 
     // Materials
@@ -285,13 +310,13 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
             return false;
         }
         for (const auto& pj : pours->arr_val) {
-            double layer_d = 0.0;
+            CopperPour pour;
             double x0 = 0.0;
             double y0 = 0.0;
             double x1 = 0.0;
             double y1 = 0.0;
             std::string net;
-            if (!req_number(pj, "layer", layer_d, err) ||
+            if (!req_int(pj, "layer", 0, last_layer, pour.layer, err) ||
                 !req_string(pj, "net", net, err) ||
                 !req_number(pj, "x0_mm", x0, err) ||
                 !req_number(pj, "y0_mm", y0, err) ||
@@ -299,8 +324,6 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
                 !req_number(pj, "y1_mm", y1, err)) {
                 return false;
             }
-            CopperPour pour;
-            pour.layer = static_cast<int>(layer_d);
             pour.net = std::move(net);
             pour.outline_um = {
                 {x0 * kUmPerMm, y0 * kUmPerMm},
@@ -319,14 +342,14 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
             return false;
         }
         for (const auto& tj : tracks->arr_val) {
-            double layer_d = 0.0;
+            CopperTrack tr;
             double x0 = 0.0;
             double y0 = 0.0;
             double x1 = 0.0;
             double y1 = 0.0;
             double w_mm = 0.0;
             std::string net;
-            if (!req_number(tj, "layer", layer_d, err) ||
+            if (!req_int(tj, "layer", 0, last_layer, tr.layer, err) ||
                 !req_string(tj, "net", net, err) ||
                 !req_number(tj, "x0_mm", x0, err) ||
                 !req_number(tj, "y0_mm", y0, err) ||
@@ -335,8 +358,6 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
                 !req_number(tj, "width_mm", w_mm, err)) {
                 return false;
             }
-            CopperTrack tr;
-            tr.layer = static_cast<int>(layer_d);
             tr.net = std::move(net);
             tr.start_um = {x0 * kUmPerMm, y0 * kUmPerMm};
             tr.end_um = {x1 * kUmPerMm, y1 * kUmPerMm};
@@ -356,25 +377,21 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
             double y_mm = 0.0;
             double drill_mm = 0.0;
             double dia_mm = 0.0;
-            double top_d = 0.0;
-            double bot_d = 0.0;
+            CopperVia via;
             std::string net;
             if (!req_string(vj, "net", net, err) ||
                 !req_number(vj, "x_mm", x_mm, err) ||
                 !req_number(vj, "y_mm", y_mm, err) ||
                 !req_number(vj, "drill_mm", drill_mm, err) ||
                 !req_number(vj, "diameter_mm", dia_mm, err) ||
-                !req_number(vj, "top_layer", top_d, err) ||
-                !req_number(vj, "bot_layer", bot_d, err)) {
+                !req_int(vj, "top_layer", 0, last_layer, via.top_layer, err) ||
+                !req_int(vj, "bot_layer", 0, last_layer, via.bot_layer, err)) {
                 return false;
             }
-            CopperVia via;
             via.net = std::move(net);
             via.pos_um = {x_mm * kUmPerMm, y_mm * kUmPerMm};
             via.drill_um = drill_mm * kUmPerMm;
             via.diameter_um = dia_mm * kUmPerMm;
-            via.top_layer = static_cast<int>(top_d);
-            via.bot_layer = static_cast<int>(bot_d);
             spec.board.vias.push_back(std::move(via));
         }
     }
@@ -387,7 +404,7 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
     }
     for (const auto& cj : comps->arr_val) {
         std::string ref;
-        double layer_d = 0.0;
+        PartHeatSource hs;
         double x_mm = 0.0;
         double y_mm = 0.0;
         double bw_mm = 0.0;
@@ -396,7 +413,7 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
         double theta_jb = 0.0;
         double theta_jc = 0.0;
         if (!req_string(cj, "ref", ref, err) ||
-            !req_number(cj, "layer", layer_d, err) ||
+            !req_int(cj, "layer", 0, last_layer, hs.layer, err) ||
             !req_number(cj, "x_mm", x_mm, err) ||
             !req_number(cj, "y_mm", y_mm, err) ||
             !req_number(cj, "body_w_mm", bw_mm, err) ||
@@ -406,9 +423,7 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
             !req_number(cj, "theta_jc_c_per_w", theta_jc, err)) {
             return false;
         }
-        PartHeatSource hs;
         hs.ref = ref;
-        hs.layer = static_cast<int>(layer_d);
         hs.power_w = power_w;
         const double cx = x_mm * kUmPerMm;
         const double cy = y_mm * kUmPerMm;
@@ -551,7 +566,7 @@ bool ThermalValidationProvenance::complete(std::string& out_error) const {
         out_error = "provenance missing authors";
         return false;
     }
-    if (year < 1950 || year > 2100) {
+    if (year < kMinYear || year > kMaxYear) {
         out_error = "provenance year out of range";
         return false;
     }
@@ -629,9 +644,8 @@ bool load_thermal_validation_suite(
             out_error = "case '" + spec.id + "' missing primary_source object";
             return false;
         }
-        double year_d = 0.0;
         if (!req_string(*ps, "authors", spec.provenance.authors, out_error) ||
-            !req_number(*ps, "year", year_d, out_error) ||
+            !req_int(*ps, "year", kMinYear, kMaxYear, spec.provenance.year, out_error) ||
             !req_string(*ps, "title", spec.provenance.title, out_error) ||
             !req_string(*ps, "publication", spec.provenance.publication, out_error) ||
             !req_string(*ps, "url_or_doc_id", spec.provenance.url_or_doc_id, out_error) ||
@@ -641,7 +655,6 @@ bool load_thermal_validation_suite(
             !req_string_array(entry, "assumptions", spec.provenance.assumptions, out_error)) {
             return false;
         }
-        spec.provenance.year = static_cast<int>(year_d);
         if (!spec.provenance.complete(out_error)) {
             out_error = "case '" + spec.id + "': " + out_error;
             return false;
@@ -835,7 +848,11 @@ bool check_thermal_validation_regression(
             out_diff = "baseline case '" + cid + "' missing probes array";
             return false;
         }
-        auto& cmap = base_errors[cid];
+        const auto [entry, inserted] = base_errors.try_emplace(cid);
+        if (!inserted) {
+            out_diff = "duplicate baseline case " + cid;
+            return false;
+        }
         for (const auto& bp : probes->arr_val) {
             std::string ref;
             double se = 0.0;
@@ -843,7 +860,10 @@ bool check_thermal_validation_regression(
                 !req_number(bp, "signed_error_c", se, out_diff)) {
                 return false;
             }
-            cmap[ref] = se;
+            if (!entry->second.emplace(ref, se).second) {
+                out_diff = "duplicate baseline probe " + cid + ":" + ref;
+                return false;
+            }
         }
     }
 
@@ -854,7 +874,19 @@ bool check_thermal_validation_regression(
         out_diff = "current suite contains no cases";
         return false;
     }
+    std::map<std::string, std::set<std::string>> current_ids;
     for (const auto& c : current.cases) {
+        const auto [entry, inserted] = current_ids.try_emplace(c.id);
+        if (!inserted) {
+            out_diff = "duplicate current case " + c.id;
+            return false;
+        }
+        for (const auto& p : c.probes) {
+            if (!entry->second.insert(p.ref).second) {
+                out_diff = "duplicate current probe " + c.id + ":" + p.ref;
+                return false;
+            }
+        }
         if (!c.converged || c.failed || c.oscillating) {
             diffs << "case " << c.id << " did not converge (" << c.termination_reason << ")\n";
             continue;
@@ -876,6 +908,18 @@ bool check_thermal_validation_regression(
                       << " K (current=" << p.signed_error_c
                       << " K, baseline=" << pit->second
                       << " K, limit=" << max_drift_k << " K)\n";
+            }
+        }
+    }
+    for (const auto& [id, probes] : base_errors) {
+        const auto found = current_ids.find(id);
+        if (found == current_ids.end()) {
+            diffs << "case " << id << " missing from current suite\n";
+            continue;
+        }
+        for (const auto& [ref, error] : probes) {
+            if (!found->second.contains(ref)) {
+                diffs << "probe " << id << ":" << ref << " missing from current suite\n";
             }
         }
     }
