@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Offline checks for options, finding codes, versions and release archives."""
+"""Offline checks for options, finding codes, home paths, versions and release archives."""
 import io
 import os
 import sys
 import tempfile
 import unittest
 import unittest.mock
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +15,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import check_findings as cf  # noqa: E402
+import check_local_paths as local  # noqa: E402
 import check_options as co  # noqa: E402
 import check_release_zip as cz  # noqa: E402
 import check_version as cv  # noqa: E402
@@ -396,6 +397,84 @@ class VersionParsing(unittest.TestCase):
     def test_this_repository(self):
         code, out = run_main(cv, ["--sources"])
         self.assertEqual(code, 0, out)
+
+
+class LocalPaths(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.allow = self.root / local.ALLOW
+        self.allow.parent.mkdir()
+        self.allow.write_bytes(b"")
+        self.fixture = self.root / "example file.txt"
+        self.home = "/" + "home/example"
+        git = unittest.mock.patch.object(local.subprocess, "check_output")
+        self.tracked = git.start()
+        self.addCleanup(git.stop)
+        self.tracked.return_value = os.fsencode(self.fixture.name) + b"\0"
+
+    def check(self, expected):
+        output = io.StringIO()
+        with redirect_stderr(output):
+            self.assertEqual(local.main(self.root), expected)
+        self.assertNotIn("private", output.getvalue())
+        return output.getvalue()
+
+    def test_paths_and_safe_diagnostics(self):
+        for path in (self.home, "file://" + self.home, "-I" + self.home, "/" + "Users/example", "D:" + r"\Users\example",
+                     "c:" + r"\\USERS\\example", "E:/" + "users/example",
+                     "/mnt/c/" + "Users/example/.t3/worktrees/repo", "file:///mnt/D/" + "users/example",
+                     r"\\wsl.localhost\Ubuntu" + r"\home\example", r"\\wsl$\Ubuntu" + r"\home\example"):
+            with self.subTest(path=path):
+                self.fixture.write_bytes(("ok\nlog=" + path + "/private").encode())
+                self.assertEqual(self.check(1), "example file.txt:2: user home path\n")
+        self.tracked.assert_called_with(["git", "ls-files", "-z"], cwd=self.root)
+
+    def test_text_formats_and_non_paths(self):
+        self.fixture.write_bytes(self.home.encode("utf-16"))
+        self.check(1)
+        self.fixture.write_bytes(b"\xff" + b" " + self.home.encode())
+        self.check(1)
+        self.fixture.write_bytes(b"binary\0 " + self.home.encode())
+        self.check(0)
+        self.fixture.write_text("https://example.org/en_US" + self.home + "\nrelative" + self.home,
+                                encoding="utf-8")
+        self.check(0)
+
+    def test_wsl_share_stops_at_the_end_of_a_string(self):
+        self.fixture.write_bytes(rb'"\\wsl.localhost\Ubuntu" + "\home\example"')
+        self.check(0)
+
+    def test_exception_only_covers_the_original_matches(self):
+        self.fixture.write_bytes(self.home.encode())
+        fingerprint = local.digest(local.matches(self.fixture.read_bytes()))
+        entry = f"{self.fixture.name}\t{fingerprint}\t"
+        self.allow.write_text(entry + "  \n", encoding="utf-8")
+        self.assertIn("reason", self.check(1))
+        self.allow.write_bytes(b"\xff")
+        self.assertIn("UTF-8", self.check(1))
+        self.allow.write_text(entry + "Synthetic example\n", encoding="utf-8")
+        self.fixture.write_bytes(("ok\r\n" + self.home + "\r\n").encode())
+        self.check(0)
+        self.fixture.write_bytes((self.home + "\n" + self.home + "/private").encode())
+        self.check(1)
+        self.fixture.write_bytes(b"removed")
+        self.assertIn("unused exception", self.check(1))
+
+    def test_only_the_corpus_directory_is_exempt(self):
+        for folder, status in (("bench/corpus", 0), ("bench/corpus-copy", 1), ("docs/research", 1)):
+            name = folder + "/board"
+            path = self.root / name
+            path.parent.mkdir(parents=True)
+            path.write_bytes(self.home.encode())
+            self.tracked.return_value = os.fsencode(name) + b"\0"
+            self.check(status)
+
+    def test_read_failure_is_not_a_clean_scan(self):
+        self.assertIn("FileNotFoundError", self.check(1))
+        self.tracked.side_effect = local.subprocess.CalledProcessError(1, "git")
+        self.assertIn("CalledProcessError", self.check(1))
 
 
 class FuzzRun(unittest.TestCase):

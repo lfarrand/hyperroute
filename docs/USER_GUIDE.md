@@ -178,6 +178,10 @@ The router takes the board-wide rules that the DSN doesn't carry from options. T
 Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules](#custom-design-rules).
 
 Run `hyperroute --help` for every option. The README has the full table.
+If an option, routing plan key or floorplan key is unknown, the command stops with exit code 64.
+It suggests a correction only when one valid name is one edit away. For example,
+`--threds` gives `--threads`. With `--report`, the JSON gives `ok: false` and the code `input.invalid`.
+Correct the name and run the command again.
 
 These exit codes apply to strict routing. For a tier, see [Check a fabrication tier](#check-a-fabrication-tier).
 
@@ -874,7 +878,9 @@ The thermal model uses the rectangular copper domain and the solver's default co
 
 Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
 The peaks and areas include inner layers. The maps show simulations without measurement validation.
-Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
+Exit code 4 indicates a board, case or solver error. A failed simulation does not replace an earlier report.
+For an unknown field, the reader suggests a name if only one field differs by one edit.
+In this case, `--report` gives a JSON error with code `input.invalid`.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
 
 ### Power-rail V_min sign-off and sense-branch separation
