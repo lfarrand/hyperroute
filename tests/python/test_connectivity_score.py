@@ -798,6 +798,16 @@ class HarnessControlTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least one"):
             cs.control_report("gold", [])
 
+    def test_zero_opens_are_valid_but_invalid_baseline_counts_are_not(self):
+        pad = make_pad("a", "J1", "1", 0, 0, "N")
+        base = dict(pads=[pad], kicad_unconnected=0)
+        record = dict(board="b", baseline=base, designer=dict(base))
+        for mode in ("noop", "gold"):
+            self.assertEqual(cs.control_verdict(mode, record)["status"], "passed")
+        for count in (None, False, -1, "0"):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "invalid KiCad count"):
+                cs.control_verdict("gold", dict(record, baseline=dict(base, kicad_unconnected=count)))
+
     def test_capped_geometry_is_not_a_kicad_open_count(self):
         pads = [make_pad("a", "J1", "1", 0, 0, "N"), make_pad("b", "J2", "1", 10, 0, "N")]
         base = dict(pads=pads, kicad_unconnected=1, unconnected_source="geometry")
@@ -820,6 +830,16 @@ class HarnessControlTest(unittest.TestCase):
         self.assertEqual(len(replay["assertion_results"]), 29)
         self.assertEqual(replay["assertions"]["passed"], 13)
         self.assertEqual(replay, saved)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "e1.json")
+            self.assertEqual(cs.main(["--rescore", path, "--json", output]), 0)
+            with open(path, "rb") as original, open(output, "rb") as copy:
+                self.assertEqual(copy.read(), original.read())
+        native = saved["boards"][0]["native_metrics"]
+        native.pop("new_drc_violations")
+        with self.assertRaisesRegex(ValueError, "DRC count"):
+            cs._replay_assertions(saved)
+        native["new_drc_violations"] = 0
         first = next(iter(saved["boards"][0]["nets"].values()))
         first["component_count"] += 1
         with self.assertRaisesRegex(ValueError, "inconsistent pad groups"):
@@ -1037,7 +1057,8 @@ class LiveKiCadConnectivityScoreTest(unittest.TestCase):
         self.assertEqual((gold["passed"], gold["skipped_checks"], gold["failed"]), (8, 21, 0))
         for row in gold["verdicts"]:
             with self.subTest(board=row["board"]):
-                if row["kicad_open"] or row.get("geometry_open"):
+                opens = row["kicad_open"] if row["kicad_open"] is not None else row["geometry_open"]
+                if opens > 0:
                     self.assertEqual(row["status"], "incomplete_design")
                 else:
                     self.assertEqual(row["connected"], row["total"])

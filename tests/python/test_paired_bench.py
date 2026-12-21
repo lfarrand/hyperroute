@@ -365,7 +365,11 @@ class TestKeyInputsAndDiffs(unittest.TestCase):
             self.assertEqual(pb.detect_kicad_build(run_cmd=lambda *a, **kw: (_ for _ in ()).throw(OSError("no cli"))), "unavailable")
 
         fake_pcbnew = types.SimpleNamespace(Version=lambda: "10.0.8")
-        with mock.patch.dict(sys.modules, {"pcbnew": fake_pcbnew}):
+        with mock.patch.dict(os.environ, KR_NO_SWIG="1"), mock.patch.object(pb.kr, "_NO_SWIG", None), \
+                mock.patch.object(pb.kr, "_pcbnew", side_effect=AssertionError("legacy API call")):
+            self.assertEqual(pb.detect_kicad_build(run_cmd=lambda *a, **kw: Proc(0, "10.0.9")), "10.0.9")
+
+        with mock.patch.dict(sys.modules, {"pcbnew": fake_pcbnew}), mock.patch.object(pb.kr, "_NO_SWIG", False):
             self.assertEqual(pb.detect_kicad_build(run_cmd=lambda *a, **kw: Proc(0, "10.0.8")), "10.0.8")
             self.assertEqual(
                 pb.detect_kicad_build(run_cmd=lambda *a, **kw: Proc(0, "10.0.9")),
@@ -451,7 +455,33 @@ class TestKeyInputsAndDiffs(unittest.TestCase):
             self.assertFalse(comparison["verified_match"])
             self.assertFalse(comparison["routed_match"])
             self.assertFalse(comparison["expansions_match"])
-            self.assertEqual(comparison["counts"]["valid_results"], 2)
+            self.assertEqual(comparison["counts"]["valid_results"], 0)
+            self.assertEqual(comparison["counts"]["unverified"], 2)
+
+    def test_zero_counts_verify_but_invalid_counts_do_not(self):
+        record = dict(status="ok", returncode=0, session_sha256="same",
+                      expansions=0, connections_routed=0, score={"total": 0, "routed": 0},
+                      new_violations=[])
+        arms = {"base": record, "candidate": dict(record, returncode=2)}
+        result = pb.compare_pair_arms("b", list(arms), arms)
+        self.assertTrue(result["verified_match"])
+        self.assertEqual(result["counts"]["valid_results"], 2)
+        self.assertEqual(result["counts"]["successes"], 1)
+        for bad in (None, False, -1, "0"):
+            with self.subTest(bad=bad):
+                invalid = {a: dict(record, expansions=bad) for a in arms}
+                comp = pb.compare_pair_arms("b", list(invalid), invalid)
+                self.assertFalse(comp["verified_match"])
+                self.assertEqual(comp["counts"]["unverified"], 2)
+
+    def test_skips_and_failures_are_separate(self):
+        arms = {"a": dict(status="skipped"), "b": dict(status="error", returncode=1)}
+        result = pb.compare_pair_arms("b", list(arms), arms)
+        self.assertEqual(result["failed_arms"], ["b"])
+        self.assertEqual(result["counts"]["skipped_checks"], 1)
+        self.assertEqual(result["counts"]["errors"], 1)
+        self.assertFalse(result["all_ok"])
+        self.assertFalse(result["verified_match"])
 
     def test_compare_pair_arms_flags_none_vs_value(self):
         arms = {
@@ -461,6 +491,8 @@ class TestKeyInputsAndDiffs(unittest.TestCase):
         comp = pb.compare_pair_arms("b1", ["base", "cand"], arms)
         self.assertTrue(comp["all_ok"])
         self.assertTrue(comp["sessions_match"])
+        self.assertEqual(comp["counts"]["valid_results"], 1)
+        self.assertEqual(comp["counts"]["unverified"], 1)
         self.assertFalse(comp["expansions_match"])
         self.assertFalse(comp["routed_match"])
         self.assertEqual(len(comp["differences"]), 2)
@@ -548,6 +580,8 @@ class TestResumablePairedBench(unittest.TestCase):
         with open(os.path.join(out_resumed, "ledger.json"), encoding="utf-8") as f:
             partial_ledger = json.load(f)
         self.assertEqual(partial_ledger["provenance"]["run_status"], "interrupted")
+        with self.assertRaisesRegex(ValueError, "intact"):
+            pb._replay_pairs(partial_ledger)
         self.assertEqual([b["board"] for b in partial_ledger["canonical"]["boards"]], ["alpha"])
         self.assertTrue(os.path.isfile(os.path.join(out_resumed, "checkpoints", "pairs", "alpha.json")))
         self.assertFalse(os.path.isfile(os.path.join(out_resumed, "checkpoints", "pairs", "beta.json")))
@@ -1198,6 +1232,21 @@ class TestDefaultRunnersCollectionAndCLI(unittest.TestCase):
         self.assertEqual(sorted(arts_drc.keys()), ["drc", "report", "routed_pcb", "ses"])
         self.assertEqual(pb.canonicalize_arm_result(rec_drc)["new_violations"], ["v1", "v2"])
 
+        def run_with(**changes):
+            return pb._default_arm_runner(
+                board_info_pcb, arm_cfg, work_drc, vm_drc,
+                roundtrip_runner=lambda *a, **kw: dict(fake_rt(*a, **kw), **changes),
+            )[0]
+
+        self.assertEqual(run_with(router_exit=-11)["status"], "crash")
+        self.assertEqual(run_with(timed_out=True, router_exit=None)["status"], "timeout")
+        self.assertEqual(run_with(new_violations=None)["status"], "missing_export")
+        self.assertEqual(run_with(new_violations=[], score={"unconnected": 0})["status"], "ok")
+        # A board export cannot use a session left in the work folder.
+        board_only = run_with(router_kind="template-pcb")
+        self.assertIsNone(board_only["session_sha256"])
+        self.assertTrue(pb.canonicalize_arm_result(board_only)["board_export"])
+
         with self.assertRaises(pb.PairedRunInterrupted):
             pb._default_arm_runner(
                 board_info_pcb, arm_cfg, work_drc, vm_drc,
@@ -1319,7 +1368,18 @@ class TestDefaultRunnersCollectionAndCLI(unittest.TestCase):
         again, error = pb.load_json_safe(replay)
         self.assertIsNone(error)
         self.assertEqual(again, pb.load_json_safe(ledger_file)[0])
+        with open(ledger_file, "rb") as original, open(replay, "rb") as copy:
+            self.assertEqual(copy.read(), original.read())
         self.assertTrue(again["canonical"]["boards"][0]["comparison"]["verified_match"])
+
+        with contextlib.redirect_stdout(io.StringIO()) as summary:
+            code = pb.main(
+                ["--arm", f"base={self.exe_a}", "--arm", f"cand={self.exe_b}", "--require-identical",
+                 "--out", os.path.join(self.root, "unverified"), "--kicad-build", "10.0.9", "--quiet", self.dsn_a],
+                arm_runner=_make_fake_arm_runner([], overrides={("board_a", "base"): {"expansions": None}}),
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("| unverified |", summary.getvalue())
 
         # Differing arms with --require-identical -> exit 1 and DIFF in summary
         buf = io.StringIO()

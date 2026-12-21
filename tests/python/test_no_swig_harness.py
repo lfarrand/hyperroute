@@ -594,6 +594,26 @@ class LiveNoSwigIntegration(unittest.TestCase):
             return None, "KiCad demo boards not found"
         return (router, demos), None
 
+    @unittest.skipUnless(shutil.which("kicad-cli"), "KiCad CLI not installed")
+    def test_empty_designer_and_offline_controls_without_pcbnew(self):
+        import paired_bench
+
+        board = os.path.join(ROOT, "bench", "corpus", "krt", "qfn_underpad_coupling.kicad_pcb")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {"pcbnew": None}), \
+                mock.patch.dict(os.environ, KR_NO_SWIG="1"), mock.patch.object(kr, "_NO_SWIG", None):
+            for mode, tool, replay in (("noop", connectivity_score, paired_bench),
+                                       ("gold", paired_bench, connectivity_score)):
+                path = os.path.join(tmp, mode + ".json")
+                self.assertEqual(tool.main(["--mode", mode, board, "--json", path]), 0)
+                with open(path, "rb") as stream:
+                    original = stream.read()
+                verdict = json.loads(original)["verdicts"][0]
+                self.assertEqual((verdict["status"], verdict["kicad_open"]), ("passed", 0))
+                with mock.patch.object(kr, "run_hidden", side_effect=AssertionError("CLI call")):
+                    self.assertEqual(replay.main(["--rescore", path, "--json", path + ".copy"]), 0)
+                with open(path + ".copy", "rb") as stream:
+                    self.assertEqual(original, stream.read())
+
     def test_live_ecc83_and_incremental_pic_programmer_zero_pcbnew(self):
         prereqs, reason = self._live_prereqs()
         if reason:

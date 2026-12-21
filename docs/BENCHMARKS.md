@@ -41,6 +41,9 @@ Exit 2 indicates an input error or a change in the stored verdicts.
 For a pair, `successes` counts zero exits. A valid partial session can also have exit code 2.
 Only matching sessions with matching expansion and routed counts give `verified_match`.
 An explicit refusal, a crash, a skipped arm and a missing export each have a separate count.
+An export without a session hash or a valid count goes into `unverified`.
+Zero is a valid count. Only arms with all three values contribute to `valid_results`.
+A pair can complete with unverified arms. Use `--require-identical` to reject such a pair.
 
 The [29-board results](../bench/sweeps/2026-12-19_item113-harness/results.json) give the control verdicts and
 the SHA-256 of each saved session. All 29 empty boards scored zero. Seven complete designs
@@ -306,6 +309,22 @@ include `clearance_min_ratio` and `tight_segment_share` when the router supplies
 Both values are ratios without units. A value of `null` indicates no applicable segment.
 Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-clearance).
 
+**Clearance checks (item 108).** The round trip compares the final verifier findings with new
+KiCad clearance errors. It removes baseline errors by type and item ID, one occurrence at a time.
+It matches the two items by net, position to 1 nm and copper layer. The order of the items can change.
+If two tracks start at the same position, the comparison can have more than one possible pair.
+The verifier uses DSN coordinates. KiCad uses the opposite Y direction.
+
+The JSON field `checker_comparison` keeps the items and measured distances in µm.
+The comparison rounds the absolute difference to nine decimal places in µm to remove floating-point
+noise. A difference above 0.05 µm exceeds half the last digit in the KiCad report.
+The history counts pairs within this tolerance even if the measured values differ.
+A finding from only one checker also counts as a disagreement. The other distance is `null`.
+If the pair is ambiguous, a distance is missing from a matched pair, or the DRC limit prevents
+a decision, inspect `uncompared`. The disagreement count excludes these groups.
+A zero count does not certify clearance. The checkers only report failures.
+The history shows `unavailable` if a row has no comparison. Old records keep their original data.
+
 **Page mode in PC records (updated by Steps M1 and M2, 2026-12-14).** From 2026-11-22 (`pc/0002`
 onward) PC records were run with `--large-pages` (plan item 34), which changes no route so counts,
 expansions and DRC compare across every record. Step M1
@@ -401,7 +420,8 @@ Use the full score for assertions.
 
 The paired DRC runner applies `--refill` or `--no-refill` to both boards.
 By default, it refills retained pours and the output of a board template.
-Version 2 checkpoints distinguish all three choices.
+Version 3 checkpoints keep all three choices and distinguish missing exports from successful exits.
+The harness repeats runs from older checkpoints.
 The placement exporter sends copper planes and track and via keepouts to the router.
 KiCad refills the zones for both DRC checks.
 
@@ -923,6 +943,8 @@ corpus (below) through a real KiCad 10 round trip with no time limit, then:
   cancel cut short fails too: it depends on timing, so its work can't be compared.
 - `tools/determinism.py` routes each exported DSN twice with all threads and once with one,
   and fails unless the sessions are byte-identical and the work counts equal.
+  The separate [item 114 order test](../bench/sweeps/2026-12-19_item114-dsn-order/README.md) uses
+  `--permutations` to change the input. Its ranges do not change the gate.
 
 - `tools/incremental_check.py` (plan item 6) moves Q1 of the routed pic_programmer by 3 mm and
   re-routes it with `--only-parts Q1 --drop-dangling`. It fails on a new DRC violation (matched

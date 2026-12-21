@@ -1668,17 +1668,19 @@ def control_verdict(mode, record):
     candidate = base if mode == "noop" else record["designer"]
     if not base["pads"] or not candidate["pads"]:
         raise ValueError(f"{record['board']}: missing pads")
+    for snapshot in (base, candidate):
+        count = snapshot.get("kicad_unconnected")
+        if type(count) is not int or count < 0:
+            raise ValueError(f"{record['board']}: invalid KiCad count")
     score = score_board_snapshot(record["board"], base, candidate, include_pads=False)
     nets = score["whole_nets"]
     conns = score["independent_connections"]
     rec = score["reconciliation"]
     opens = candidate["kicad_unconnected"]
     geometric = candidate.get("unconnected_source") == "geometry"
-    if type(opens) is not int or opens < 0:
-        raise ValueError(f"{record['board']}: invalid KiCad count")
     if not rec["pad_identities_preserved"] or not rec["baseline_matches_kicad"]:
         status = "failed"
-    elif mode == "gold" and opens:
+    elif mode == "gold" and opens > 0:
         # KiCad also counts isolated tracks and vias that have no pad.
         status = "incomplete_design"
     elif mode == "gold" and geometric:
@@ -1736,6 +1738,9 @@ def _replay_assertions(saved):
         raise ValueError("empty score report")
     results = []
     for board in saved["boards"]:
+        drc = board["native_metrics"].get("new_drc_violations")
+        if type(drc) is not int or drc < 0:
+            raise ValueError(f"{board['board']}: invalid DRC count")
         required = []
         for name, net in sorted(board["nets"].items()):
             before, after = net["baseline_pad_groups"], net["pad_groups"]
@@ -1777,7 +1782,12 @@ def run_control(mode, rescore, paths, boards, demos, output, *, replay_pairs=Non
             if output and any(rt.same_file(output, path) for path in inputs):
                 raise ValueError("the output would overwrite an input board")
             report = control_report(mode, [_control_inputs(p, mode) for p in inputs])
-        text = json.dumps(report, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        # Use the original writer's layout for each report type.
+        if "canonical" in report:
+            text = json.dumps(report, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
+        else:
+            text = json.dumps(report, sort_keys="assertion_results" not in report,
+                              separators=(",", ":"), allow_nan=False)
         if output:
             with open(output, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text + "\n")
@@ -1787,7 +1797,7 @@ def run_control(mode, rescore, paths, boards, demos, output, *, replay_pairs=Non
             return int(any(row["status"] != "complete" for row in report["canonical"]["boards"]))
         if "assertion_results" in report:
             return 0
-        return int(bool(report["failed"]) or not report["passed"])
+        return int(report["failed"] > 0 or report["passed"] == 0)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, AttributeError, IndexError) as exc:
         print(f"self-test: {exc}", file=sys.stderr)
         return 2
