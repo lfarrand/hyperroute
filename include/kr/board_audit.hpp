@@ -28,6 +28,7 @@
 #include "kr/pick_and_place_audit.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
+#include "kr/diff_channel_audit.hpp"
 #include "kr/commutation_loop.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
@@ -663,6 +664,7 @@ struct BoardAuditOptions {
     std::optional<PickAndPlaceOptions> pick_and_place;
     std::optional<std::string> tool_access_json;
     const PartDataCache* vmin_part_cache = nullptr;
+    std::vector<DiffChannelSpec> channels{};
 };
 
 struct BoardAuditReport {
@@ -676,6 +678,7 @@ struct BoardAuditReport {
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    std::vector<DiffChannelAuditReport> diff_channels;
     PlacementAudit placement_intent;
     AssemblyPlacementAuditReport assembly_placement;
     InsideCornerReport inside_corners;

@@ -2058,6 +2058,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     o << "  },\n";
 
+    if (!res.board_audit.diff_channels.empty())
+        o << "  \"diff_channels\": " << format_diff_channels_array_json(res.board_audit.diff_channels) << ",\n";
     if (!res.board_audit.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
@@ -2307,7 +2309,14 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     for (const auto& s : res.board_audit.stackup_impedances) {
         if (s.stackup_ready) ++stackup_ready;
     }
-    const std::size_t si_total = imp_devs.size() + ref_splits.size() + ret_vias.size();
+    const auto& channels = res.board_audit.diff_channels;
+    std::size_t channel_findings = 0;
+    for (const auto& channel : channels) {
+        for (const auto& f : channel.findings) {
+            if (f.severity != "info") ++channel_findings;
+        }
+    }
+    const std::size_t si_total = imp_devs.size() + ref_splits.size() + ret_vias.size() + channel_findings;
     const int hy_total = res.board_audit.hygiene.counts.total();
     int gate_accepted = 0;
     int gate_rolled_back = 0;
@@ -2386,7 +2395,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
 
     o << "<div class=\"card\"><div class=\"k\">SI Findings</div><div class=\"v\">"
       << si_total << "</div><div class=\"s\">Imp " << imp_devs.size()
-      << " &middot; Splits " << ref_splits.size() << " &middot; RetVia " << ret_vias.size() << "</div></div>\n";
+      << " &middot; Splits " << ref_splits.size() << " &middot; RetVia " << ret_vias.size();
+    if (!channels.empty()) o << " &middot; Channel findings " << channel_findings;
+    o << "</div></div>\n";
 
     o << "<div class=\"card\"><div class=\"k\">Hygiene Hazards</div><div class=\"v\">"
       << hy_total << "</div><div class=\"s\">Stubs " << res.board_audit.hygiene.counts.orphan_stubs
@@ -2683,7 +2694,34 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</ul>\n";
     }
 
-    if (imp_devs.empty() && ref_splits.empty() && ret_vias.empty() &&
+    if (!channels.empty()) {
+        o << "<h3>Differential channels</h3>\n";
+        for (const auto& channel : channels) {
+            o << "<h4><code>" << html_escape(channel.channel_name) << "</code> &mdash; "
+              << html_escape(check_status_name(channel.overall_status)) << "</h4>\n";
+            for (const auto& warning : channel.warnings) o << "<p>" << html_escape(warning) << "</p>\n";
+            for (const auto& state : channel.states) {
+                o << "<p><strong>" << html_escape(state.state) << "</strong> &mdash; "
+                  << html_escape(check_status_name(state.overall_status)) << "</p>\n"
+                  << "<table><thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead><tbody>\n";
+                auto row = [&](const char* label, const CheckResult& check) {
+                    o << "<tr><td>" << label << "</td><td>" << html_escape(check_status_name(check.status))
+                      << "</td><td>" << html_escape(check.summary) << "</td></tr>\n";
+                };
+                row("Connectivity", state.check_connectivity);
+                row("Length skew", state.check_length_skew);
+                row("Delay skew", state.check_delay_skew);
+                row("Via balance", state.check_via_balance);
+                row("Polarity", state.check_polarity);
+                row("ESD stubs", state.check_esd_stubs);
+                row("Uncoupled launch", state.check_uncoupled_launch);
+                row("Reference coverage", state.check_reference_coverage);
+                o << "</tbody></table>\n";
+                for (const auto& f : state.findings) o << "<p>" << html_escape(f.summary) << "</p>\n";
+            }
+        }
+    }
+    if (channels.empty() && imp_devs.empty() && ref_splits.empty() && ret_vias.empty() &&
         res.board_audit.si.gate_loop_hazards.empty()) {
         o << "<p class=\"empty\">No signal-integrity findings.</p>\n";
     }

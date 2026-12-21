@@ -635,6 +635,45 @@ The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 
 with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
 The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
 
+## Whole-channel differential-pair audit
+
+Use `--inspect-channel` to check a differential channel on a native `.kicad_pcb` board.
+Put each channel in the `channels` array of a version 1 pipeline plan.
+Specify the P and N pins for each leg in path order.
+Use `series_components` for capacitors and common-mode chokes.
+Use `mux_states` for the pin connections in each plug position.
+
+```bash
+hyperroute --input board.kicad_pcb --inspect-channel USB3_TX --plan plan.json --report channel.json
+hyperroute --input board.kicad_pcb --inspect-channel all --plan plan.json --report all_channels.json
+hyperroute --input board.kicad_pcb --inspect-channel channel-spec.json
+```
+
+Use only `--input`, `--plan` and `--report` with `--inspect-channel`.
+Without `--plan`, give the path to a channel JSON file.
+Without `--report`, the command sends JSON to standard output.
+The command does not change the board.
+
+For a board audit, use a separate command.
+The JSON report includes `diff_channels`. The HTML report shows the results for each channel and plug position.
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-board --plan plan.json --audit-json audit.json --report-html audit.html
+```
+
+The channel report (`schema_version: 1`) gives these results for each state.
+
+- The planar length difference, the difference with via barrels, the via counts and the total delay difference (`P - N`).
+  The code `unmodeled_package_delay` identifies each component without package delay data.
+- Each change of P/N polarity and the final polarity. Two changes restore the initial polarity.
+- The length of each ESD or test pad stub. The default limit (`max_stub_mm`) is `1.5 mm`.
+  The audit includes half the trace width in contact checks. A pad on the trunk has a stub length of `0 mm`.
+  A disconnected pad fails the connectivity and stub checks. It has no measured stub length.
+- The width compensation for uncoupled pad launches past `uncoupled_launch_limit_mm` (default `1.0 mm`).
+- The reference plane coverage of each leg after zone refill.
+
+The plugin plan format cannot store `channels`.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.

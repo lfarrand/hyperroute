@@ -5505,6 +5505,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
     if (!options.vmin_signoff_cases.empty()) {
         const auto dc_board = ThermalDcBoard::from_kicad_pcb(pcb);
         std::map<std::string, double> part_vmin;
@@ -5863,6 +5864,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (!report.diff_channels.empty())
+        o << "  \"diff_channels\": " << format_diff_channels_array_json(report.diff_channels) << ",\n";
     if (!report.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
     if (report.power_stage_pours.enabled)
