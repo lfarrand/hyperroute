@@ -147,6 +147,19 @@ All eight demo source files differed from the 10.0.8 pins. The generator used th
 No eligible two-pad net had 8 mm of copper clearance. The generator omitted all five 8 mm cases and three 2 mm cases.
 The 17 cases comprise five controls, ten width variants and two clearance variants.
 
+### Check after the merge
+
+The harness at `0f377378` exported the same seven private inputs apart from the DSN path.
+It changed the mask keepouts on the three synthetic StickHub inputs with pours.
+With the same Release binary, all 17 synthetic cases kept their scores and zero new DRC errors.
+The table shows the three changes in expansion count. The other 14 sessions and expansion counts matched.
+
+| Synthetic StickHub with pours | Original expansions | Repeat expansions | Session comparison |
+|---|---:|---:|---|
+| Control | 953,219 | 933,487 | 36 vias and 293.1 mm on repeat, originally 38 vias and 287.7 mm |
+| 1 mm width | 1,703,125 | 1,666,176 | Identical |
+| 3 mm width | 742,463 | 733,479 | Identical |
+
 ## Reproduction and determinism
 
 **PC in use.** Windows 11 Pro, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, 128 GB installed, High performance, ordinary pages.

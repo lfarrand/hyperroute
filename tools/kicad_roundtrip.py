@@ -394,13 +394,8 @@ def _noswig():
     return kicad_noswig
 
 
-def use_no_swig():
-    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
-
-    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
-    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
-    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
-    """
+def no_swig_requested():
+    """Return the explicit backend choice, or None for automatic detection without a probe."""
     if _NO_SWIG is not None:
         return _NO_SWIG
     env = os.environ.get("KR_NO_SWIG", "").strip().lower()
@@ -408,6 +403,19 @@ def use_no_swig():
         return True
     if env in ("0", "false", "no", "off"):
         return False
+    return None
+
+
+def use_no_swig():
+    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
+
+    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
+    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
+    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
+    """
+    requested = no_swig_requested()
+    if requested is not None:
+        return requested
     try:
         _pcbnew()
         return False
@@ -654,6 +662,8 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
     cancel_file stops the router early (keeping what it has routed). Returns (exit code,
     router report dict or None, stderr text). The report gains "rule_notes": the project's
     custom rules that could not be passed to the router (KiCad's DRC still checks them)."""
+    if no_swig_requested():
+        raise RuntimeError("route_live requires pcbnew to change the open board. Use the file-based harness instead.")
     pcbnew = _pcbnew()
     os.makedirs(workdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]

@@ -169,7 +169,12 @@ class LiveBoard:
         parts = []
         for item in self._raw(command, editor_commands_pb2.GetItemsResponse):
             body = item.value
-            if _type_name(item) == "Zone":
+            if _type_name(item) == "FootprintInstance":
+                # KiCad 11 can vary protobuf field order between reads of the same board.
+                footprint = board_types_pb2.FootprintInstance()
+                if item.Unpack(footprint):
+                    body = footprint.SerializeToString(deterministic=True)
+            elif _type_name(item) == "Zone":
                 zone = board_types_pb2.Zone()
                 item.Unpack(zone)
                 zone.ClearField("filled")
