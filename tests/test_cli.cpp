@@ -634,6 +634,13 @@ TEST_CASE("cli: missing or malformed input fails without writing", "[cli]") {
     CHECK_FALSE(fs::exists(d.at("o.ses")));
 }
 
+TEST_CASE("cli: C10 and plane options leave the next argument for the parser", "[cli][c10]") {
+    Run r = cli({"--c10-pad-recovery", "--plane-fanout-um", "100", "--plane", "GND:In1.Cu",
+                 "--threads", "4", "--unknown-after-plane"});
+    CHECK(r.code == kExitUsage);
+    CHECK_THAT(r.err, ContainsSubstring("unknown option '--unknown-after-plane'"));
+}
+
 TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());
@@ -642,7 +649,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
                  "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um",
                  "200", "--max-iterations", "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60",
-                 "--threads", "2", "--c10-pad-recovery", "--no-cleanup", "--partial-negotiation"});
+                 "--threads", "2", "--no-cleanup", "--partial-negotiation"});
     INFO(r.err);
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));
