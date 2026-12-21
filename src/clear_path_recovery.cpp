@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
 #include <queue>
 #include <set>
 #include <string>
@@ -347,15 +348,19 @@ double dist_seg_to_seg_2d(Vec2 a0, Vec2 a1, Vec2 b0, Vec2 b1) {
 
 class ExactRecoveryContext {
 public:
-    ExactRecoveryContext(const Board& board, const RouteResult& result, const RouterOptions& opt)
-        : board_(board),
+    ExactRecoveryContext(const Board& board, const RouteResult& result, const RouterOptions& opt, RecoveryCopper copper)
+        : written_(copper == RecoveryCopper::Original &&
+                           (!result.fixed_wire_removed.empty() || !result.fixed_via_removed.empty())
+                       ? std::make_unique<Board>(board_as_written(board, result))
+                       : nullptr),
+          board_(written_ ? *written_ : board),
           opt_(opt),
-          nl_(static_cast<int>(board.layers.size())),
-          all_layers_{0, std::max(0, static_cast<int>(board.layers.size()) - 1)},
-          pol_(PolicyContext::build(board, opt)),
+          nl_(static_cast<int>(board_.layers.size())),
+          all_layers_{0, std::max(0, static_cast<int>(board_.layers.size()) - 1)},
+          pol_(PolicyContext::build(board_, opt)),
           pol_on_(pol_.active),
-          rm_(routed_margin(board, opt)),
-          statics_(build_static_items(board, opt, true)),
+          rm_(routed_margin(board_, opt)),
+          statics_(build_static_items(board_, opt, true)),
           base_pitch_(std::clamp(result.grid_um > 0.0 ? result.grid_um : 100.0, 80.0, 200.0)) {
         std::vector<Box> boxes;
         boxes.reserve(statics_.size());
@@ -1183,7 +1188,7 @@ public:
 
         for (std::size_t i = 0; i < copper.size(); ++i) {
             if (roots[i] == open_root) push_anchors(copper[i], src_anchors);
-            else push_anchors(copper[i], dst_anchors);
+            else if (pad_counts.count(roots[i]) != 0) push_anchors(copper[i], dst_anchors);
         }
         return !src_anchors.empty() && !dst_anchors.empty();
     }
@@ -1191,10 +1196,27 @@ public:
     template <typename ApplyFn>
     bool commit_with_gate(ImprovementGate& gate, std::string_view step_name, RouteResult& result,
                           const std::vector<int>& touched_nets, ApplyFn&& apply_fn) const {
-        std::map<int, std::map<int, int>> before_maps;
-        for (int ni : touched_nets) before_maps[ni] = pad_component_map(board_, result, ni);
+        RouteResult trial = result;
+        apply_fn(trial);
 
-        auto grade_fn = [&](const RouteResult& r) -> BoardGrade {
+        // The first net must join two groups of pads. A shorter GND route alone cannot pass this check.
+        const int target = touched_nets.front();
+        auto component_count = [](const std::map<int, int>& pads) {
+            std::set<int> roots;
+            for (const auto& pad : pads) roots.insert(pad.second);
+            return roots.size();
+        };
+        std::map<int, std::map<int, int>> before_maps, after_maps;
+        for (int ni : touched_nets) {
+            before_maps[ni] = pad_component_map(board_, result, ni);
+            after_maps[ni] = pad_component_map(board_, trial, ni);
+        }
+        if (component_count(after_maps.at(target)) >= component_count(before_maps.at(target))) return false;
+        auto& recovered = trial.nets[static_cast<std::size_t>(target)];
+        ++recovered.connections_routed;
+        if (recovered.connections_routed == recovered.connections) recovered.issues.clear();
+
+        auto grade_fn = [&](const RouteResult& r, const auto& maps) -> BoardGrade {
             BoardGrade g;
             const auto viols = verify_routes_raw(board_, r, opt_);
             g.drc_violations = static_cast<int>(viols.size());
@@ -1218,18 +1240,21 @@ public:
             g.via_count = vias;
             g.total_wirelength_um = wire_um;
             g.objective_score = wire_um + static_cast<double>(vias) * 1000.0;
-            for (int ni : touched_nets) {
-                const auto cur_map = pad_component_map(board_, r, ni);
-                append_preserved_pairs(ni, before_maps.at(ni), cur_map, g.connected_pair_ids);
-            }
+            for (int ni : touched_nets)
+                append_preserved_pairs(ni, before_maps.at(ni), maps.at(ni), g.connected_pair_ids);
             return g;
         };
 
-        const GateDecisionRecord rec = gate.run_step(step_name, result, std::forward<ApplyFn>(apply_fn), grade_fn);
-        return rec.accepted;
+        const auto before = grade_fn(result, before_maps);
+        const auto after = grade_fn(trial, after_maps);
+        if (!gate.evaluate(step_name, before, after).accepted) return false;
+        result = std::move(trial);
+        return true;
     }
 
 private:
+    // Use the same fixed copper for anchors, static obstacles and verification.
+    std::unique_ptr<Board> written_;
     const Board& board_;
     const RouterOptions& opt_;
     int nl_ = 0;
@@ -1273,7 +1298,8 @@ void replace_gnd_wire_segment(NetRoute& gnd_nr, std::size_t wi, int seg_k, const
 
 }  // namespace
 
-int post_smooth_clear_path_recovery(const Board& board, RouteResult& result, const RouterOptions& opt) {
+int post_smooth_clear_path_recovery(const Board& board, RouteResult& result, const RouterOptions& opt,
+                                    RecoveryCopper copper) {
     auto& stats = result.clear_path_recovery;
     if (result.nets.empty() || board.nets.empty() || board.layers.empty()) return 0;
 
@@ -1286,7 +1312,7 @@ int post_smooth_clear_path_recovery(const Board& board, RouteResult& result, con
     }
     if (open_nets.empty()) return 0;
 
-    ExactRecoveryContext ctx(board, result, opt);
+    ExactRecoveryContext ctx(board, result, opt, copper);
     if (!ctx.ready()) return 0;
 
     ImprovementGate gate;
@@ -1325,8 +1351,6 @@ int post_smooth_clear_path_recovery(const Board& board, RouteResult& result, con
                     NetRoute& nr = r.nets[uni];
                     for (const auto& w : cand.wires) nr.wires.push_back(w);
                     for (const auto& v : cand.vias) nr.vias.push_back(v);
-                    nr.connections_routed = std::min(nr.connections, nr.connections_routed + 1);
-                    if (nr.connections_routed >= nr.connections) nr.issues.clear();
                 });
 
             if (accepted) {
@@ -1346,7 +1370,8 @@ int post_smooth_clear_path_recovery(const Board& board, RouteResult& result, con
     return stats.connections_gained;
 }
 
-int gnd_conegotiate_bcu(const Board& board, RouteResult& result, const RouterOptions& opt) {
+int gnd_conegotiate_bcu(const Board& board, RouteResult& result, const RouterOptions& opt,
+                        RecoveryCopper copper) {
     auto& stats = result.gnd_conegotiate;
     const int bcu_layer = find_bottom_layer(board);
     if (bcu_layer < 0 || result.nets.empty() || board.nets.empty()) return 0;
@@ -1365,7 +1390,7 @@ int gnd_conegotiate_bcu(const Board& board, RouteResult& result, const RouterOpt
     }
     if (gnd_nets.empty() || open_nets.empty()) return 0;
 
-    ExactRecoveryContext ctx(board, result, opt);
+    ExactRecoveryContext ctx(board, result, opt, copper);
     if (!ctx.ready()) return 0;
 
     ImprovementGate gate;
@@ -1455,7 +1480,7 @@ int gnd_conegotiate_bcu(const Board& board, RouteResult& result, const RouterOpt
             if (cands.empty()) break;
 
             std::sort(cands.begin(), cands.end(), [](const GndSegCand& x, const GndSegCand& y) {
-                if (std::abs(x.dist - y.dist) > 1e-3) return x.dist < y.dist;
+                if (x.dist != y.dist) return x.dist < y.dist;
                 if (x.gnd_net != y.gnd_net) return x.gnd_net < y.gnd_net;
                 if (x.wi != y.wi) return x.wi < y.wi;
                 return x.seg_k < y.seg_k;
@@ -1514,8 +1539,6 @@ int gnd_conegotiate_bcu(const Board& board, RouteResult& result, const RouterOpt
                         NetRoute& snr = r.nets[suni];
                         for (const auto& w : sig_route.wires) snr.wires.push_back(w);
                         for (const auto& v : sig_route.vias) snr.vias.push_back(v);
-                        snr.connections_routed = std::min(snr.connections, snr.connections_routed + 1);
-                        if (snr.connections_routed >= snr.connections) snr.issues.clear();
                         replace_gnd_wire_segment(r.nets[guni], cand.wi, cand.seg_k, gnd_route);
                     });
 

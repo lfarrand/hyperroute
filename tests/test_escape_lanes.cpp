@@ -3122,7 +3122,7 @@ TEST_CASE("escape lanes: PR #223 round-4 via-span regressions", "[escape_lanes][
 #include "clear_path_recovery.hpp"
 
 TEST_CASE("Item 94: post-smoothing clear-path recovery closes direct, slot, and via-bridge opens",
-          "[escape_lanes]") {
+          "[escape_lanes][clear_path_recovery]") {
     auto make_two_layer_board = []() {
         krtest::BoardSpec s;
         s.w = 20000;
@@ -3148,6 +3148,70 @@ TEST_CASE("Item 94: post-smoothing clear-path recovery closes direct, slot, and 
         };
         return read_dsn(krtest::make_dsn(s));
     };
+
+    SECTION("A track that stops in the recess of a pad does not connect the pad") {
+        Board b = make_two_layer_board();
+        // The center of the box is in the gap of this C-shaped pad.
+        auto& pad = b.pads.at(static_cast<std::size_t>(b.nets[0].pads[0]));
+        pad.copper[0].shape = Shape::polygon({{3500, 7500}, {4500, 7500}, {4500, 7700}, {3700, 7700},
+                                              {3700, 8300}, {4500, 8300}, {4500, 8500}, {3500, 8500}});
+        RouteResult res;
+        res.nets.resize(b.nets.size());
+        res.nets[0].connections = 1;
+        res.nets[0].issues = {"open pad"};
+        const RouterOptions opt;
+        CHECK(detail::post_smooth_clear_path_recovery(b, res, detail::with_margin(opt)) == 0);
+        CHECK(res.clear_path_recovery.gate_rejected == 1);
+        CHECK(res.nets[0].connections_routed == 0);
+        CHECK(res.nets[0].issues == std::vector<std::string>{"open pad"});
+        CHECK(res.nets[0].wires.empty());
+        CHECK_FALSE(copper_connected(b, res, 0));
+        CHECK(verify_routes(b, res, opt).empty());
+    }
+
+    SECTION("Incremental recovery uses only the fixed copper that the session keeps") {
+        Board b = make_two_layer_board();
+        RouteResult res;
+        res.nets.resize(b.nets.size());
+        const RouterOptions opt;
+        SECTION("Use the end of the kept part and cross the removed wire and via") {
+            b.fixed_wires = {{0, 0, 200, {{4000, 8000}, {6000, 8000}, {12000, 8000}}},
+                             {1, 0, 200, {{8000, 1000}, {8000, 15000}}}};
+            b.fixed_vias = {{1, 0, {10000, 8000}}};
+            res.fixed_wire_removed = {1, 1};
+            res.fixed_wire_kept_parts = {{0, {0, 0, 200, {{4000, 8000}, {6000, 8000}}}}};
+            res.fixed_via_removed = {1};
+            res.nets[0].connections = 1;
+            REQUIRE_FALSE(copper_connected(b, res, 0, true));
+            REQUIRE(detail::post_smooth_clear_path_recovery(b, res, detail::with_margin(opt)) == 1);
+            CHECK(total_track_um(res) == 6000.0);
+            CHECK_FALSE(copper_connected(b, res, 0));
+            CHECK(copper_connected(b, res, 0, true));
+        }
+        SECTION("Do not remove the first survivor from the work board") {
+            // GridRouter removed wire 0. Wire 1 now has index 0 on the work board.
+            b.fixed_wires = {{0, 0, 200, {{4000, 8000}, {6000, 8000}}}};
+            res.fixed_wire_removed = {1, 0};
+            res.nets[0].connections = 1;
+            REQUIRE(detail::post_smooth_clear_path_recovery(b, res, detail::with_margin(opt),
+                                                           detail::RecoveryCopper::AsWritten) == 1);
+            CHECK(total_track_um(res) == 6000.0);
+            res.fixed_wire_removed.clear();
+            CHECK(copper_connected(b, res, 0, true));
+        }
+        SECTION("Replace a removed via between two fixed wires") {
+            b.fixed_wires = {{1, 0, 200, {{4000, 4000}, {8000, 4000}}},
+                             {1, 1, 200, {{8000, 4000}, {12000, 4000}}}};
+            b.fixed_vias = {{1, 0, {8000, 4000}}};
+            res.fixed_via_removed = {1};
+            res.nets[1].connections = 1;
+            REQUIRE_FALSE(copper_connected(b, res, 1, true));
+            REQUIRE(detail::post_smooth_clear_path_recovery(b, res, detail::with_margin(opt)) == 1);
+            CHECK(total_vias(res) == 1);
+            CHECK(copper_connected(b, res, 1, true));
+        }
+        CHECK(verify_routes(b, res, opt).empty());
+    }
 
     SECTION("direct U-jog and cross-layer via-bridge recovery pass ImprovementGate") {
         Board b = make_two_layer_board();
@@ -3243,7 +3307,7 @@ TEST_CASE("Item 94: post-smoothing clear-path recovery closes direct, slot, and 
 }
 
 TEST_CASE("Item 94: bounded B.Cu GND co-negotiation reroutes blocking GND without losing GND connectivity",
-          "[escape_lanes]") {
+          "[escape_lanes][clear_path_recovery]") {
     SECTION("single B.Cu GND segment detours on B.Cu so trapped signal completes") {
         krtest::BoardSpec s;
         s.w = 22000;
@@ -3311,22 +3375,62 @@ TEST_CASE("Item 94: bounded B.Cu GND co-negotiation reroutes blocking GND withou
         REQUIRE(copper_connected(b, res, 0));
         REQUIRE_FALSE(copper_connected(b, res, 1));
 
-        // Verify post-smooth recovery alone cannot solve SIG because GND seals the pocket.
-        RouteResult psr_copy = res;
-        CHECK(detail::post_smooth_clear_path_recovery(b, psr_copy, detail::with_margin(raw_opt)) == 0);
+        SECTION("Neither pass counts a signal stub with no pad") {
+            // Close the pocket. The stub on the left of GND needs a GND detour.
+            Keepout wall = left_bar;
+            wall.shape = Shape::polygon({{8000, 7000}, {8400, 7000}, {8400, 11000}, {8000, 11000}});
+            b.keepouts.push_back(wall);
+            res.nets[1].issues = {"open pad"};
+            SECTION("Post-smooth recovery can reach a stub on the right") {
+                res.nets[1].wires.push_back({1, 200, {{11800, 9000}, {12000, 9000}}});
+                CHECK(detail::post_smooth_clear_path_recovery(b, res, detail::with_margin(raw_opt)) == 0);
+                CHECK(res.clear_path_recovery.gate_rejected == 0);
+            }
+            SECTION("GND co-negotiation can expose a stub on the left") {
+                res.nets[1].wires.push_back({1, 200, {{9200, 9000}, {9600, 9000}}});
+                CHECK(detail::gnd_conegotiate_bcu(b, res, detail::with_margin(raw_opt)) == 0);
+                CHECK(res.gnd_conegotiate.gate_rejected == 0);
+            }
+            CHECK(res.nets[1].connections_routed == 0);
+            CHECK(res.nets[1].issues == std::vector<std::string>{"open pad"});
+            CHECK(res.nets[1].wires.size() == 1);
+            CHECK_FALSE(copper_connected(b, res, 1));
+            CHECK(copper_connected(b, res, 0));
+            CHECK(verify_routes(b, res, raw_opt).empty());
+        }
 
-        const int gained = detail::gnd_conegotiate_bcu(b, res, detail::with_margin(raw_opt));
-        CHECK(gained == 1);
-        CHECK(res.gnd_conegotiate.nets_checked == 1);
-        CHECK(res.gnd_conegotiate.gnd_segments_tested >= 1);
-        CHECK(res.gnd_conegotiate.signal_routes_found == 1);
-        CHECK(res.gnd_conegotiate.gnd_reroutes_found == 1);
-        CHECK(res.gnd_conegotiate.gate_accepted == 1);
-        CHECK(res.gnd_conegotiate.gate_rejected == 0);
-        CHECK(res.nets[1].complete());
-        CHECK(verify_routes(b, res, raw_opt).empty());
-        CHECK(copper_connected(b, res, 0));
-        CHECK(copper_connected(b, res, 1));
+        SECTION("The nearest GND segment comes first for distances less than 0.001 um apart") {
+            // The three distances are 0, 0.0008 and 0.0016 um. Only the first segment seals the pocket.
+            res.nets[0].wires.push_back({1, 200, {{8300, 9000.0008}, {8300, 9300}}});
+            res.nets[0].wires.push_back({1, 200, {{9600, 9000.0016}, {9600, 9300}}});
+            do {
+                RouteResult trial = res;
+                REQUIRE(detail::gnd_conegotiate_bcu(b, trial, detail::with_margin(raw_opt)) == 1);
+                CHECK(trial.gnd_conegotiate.gnd_segments_tested == 1);
+                CHECK(copper_connected(b, trial, 0));
+                CHECK(copper_connected(b, trial, 1));
+                CHECK(verify_routes(b, trial, raw_opt).empty());
+            } while (std::next_permutation(res.nets[0].wires.begin(), res.nets[0].wires.end(),
+                                           [](const auto& a, const auto& c) { return a.pts[0].y < c.pts[0].y; }));
+        }
+
+        SECTION("Only the GND pass can close the original open connection") {
+            RouteResult psr_copy = res;
+            CHECK(detail::post_smooth_clear_path_recovery(b, psr_copy, detail::with_margin(raw_opt)) == 0);
+
+            const int gained = detail::gnd_conegotiate_bcu(b, res, detail::with_margin(raw_opt));
+            CHECK(gained == 1);
+            CHECK(res.gnd_conegotiate.nets_checked == 1);
+            CHECK(res.gnd_conegotiate.gnd_segments_tested >= 1);
+            CHECK(res.gnd_conegotiate.signal_routes_found == 1);
+            CHECK(res.gnd_conegotiate.gnd_reroutes_found == 1);
+            CHECK(res.gnd_conegotiate.gate_accepted == 1);
+            CHECK(res.gnd_conegotiate.gate_rejected == 0);
+            CHECK(res.nets[1].complete());
+            CHECK(verify_routes(b, res, raw_opt).empty());
+            CHECK(copper_connected(b, res, 0));
+            CHECK(copper_connected(b, res, 1));
+        }
     }
 
     SECTION("bottom_copper GND multi-segment wire splits and uses a 2-via bridge over top_copper") {
