@@ -1138,7 +1138,7 @@ PowerRailKind classify_power_rail(const Board& board, int net_idx, int on_board_
 
 PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& opt) {
     PowerPlanePlanReport report;
-    if (!opt.auto_planes && opt.plane_specs.empty()) return report;
+    if (!opt.auto_planes && opt.plane_specs.empty() && !opt.power_stage_pours && opt.zone_families.empty()) return report;
     report.enabled = true;
 
     const int nl = static_cast<int>(board.layers.size());
@@ -1335,7 +1335,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
         }
     }
 
-    if (layer_nets.empty()) {
+    if (layer_nets.empty() && !opt.power_stage_pours && opt.zone_families.empty()) {
         report.notes.push_back("power planes: no eligible power/GND rails assigned");
         return report;
     }
@@ -1364,7 +1364,9 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                               ? board.nets[static_cast<std::size_t>(net_idx)].width
                               : board.default_width;
         pz.thermal_bridge_width_um = std::clamp(nw, 150.0, 350.0);
-        pz.connect_pads_mode = is_solid_connect_net(opt, pz.net_name) ? "yes" : "thermal";
+        pz.connect_pads_mode = is_solid_connect_net(opt, pz.net_name)
+                                   ? "yes"
+                                   : (opt.plane_thru_hole_only ? "thru_hole_only" : "thermal");
         const bool is_outer_l = (layer_idx == 0 || layer_idx == nl - 1);
         lookup_copper_thickness(eff_stackup, pz.layer_name, is_outer_l,
                                 pz.copper_thickness_um, pz.copper_thickness_source);
@@ -1619,15 +1621,53 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
         pz.served_pads = pz.direct_pads;
     }
 
+    // 5. Terminal-aware power-stage polygon bridges & priority-nested zone families (Item 192).
+    if (opt.power_stage_pours || !opt.zone_families.empty()) {
+        PowerStageSynthesisReport ps = synthesize_power_stage_pours(board, opt, opt.zone_families);
+        for (const auto& msg : ps.notes) report.notes.push_back(msg);
+        for (const auto& ref : ps.refusals) report.notes.push_back("power stage refusal: " + ref);
+        if (!ps.zones.empty()) {
+            // Remove any auto-generated whole-board zone on a (net, layer) superseded by a zone family.
+            std::set<std::pair<int, int>> covered;
+            for (const auto& pz : ps.zones) {
+                if (!pz.layers.empty()) {
+                    for (int li : pz.layers) covered.insert({pz.net, li});
+                } else {
+                    covered.insert({pz.net, pz.layer});
+                }
+            }
+            report.zones.erase(
+                std::remove_if(report.zones.begin(), report.zones.end(), [&](const PlannedPlaneZone& ez) {
+                    return ez.family_id.empty() && covered.count({ez.net, ez.layer}) > 0;
+                }),
+                report.zones.end());
+            for (auto& pz : ps.zones) report.zones.push_back(std::move(pz));
+            for (auto& cl : ps.transfer_clusters) report.transfer_clusters.push_back(std::move(cl));
+            report.resolved_zone_families = std::move(ps.families);
+        }
+    }
+
     return report;
 }
 
 KiCadZone planned_zone_to_kicad(const PlannedPlaneZone& pz, std::size_t index) {
     KiCadZone z;
-    z.name = "hyperroute_" + std::string(plane_topology_name(pz.topology)) + "_" + pz.net_name;
+    z.name = pz.zone_name.empty()
+                 ? ("hyperroute_" + std::string(plane_topology_name(pz.topology)) + "_" + pz.net_name)
+                 : pz.zone_name;
     z.net_name = pz.net_name;
-    z.layers = {pz.layer_name};
-    z.uuid = deterministic_zone_uuid(pz.net_name, pz.layer_name, index);
+    if (pz.layer_names.size() > 1) {
+        z.layers = pz.layer_names;
+        std::string joined;
+        for (std::size_t li = 0; li < pz.layer_names.size(); ++li) {
+            if (li > 0) joined.push_back(',');
+            joined += pz.layer_names[li];
+        }
+        z.uuid = deterministic_zone_uuid(pz.net_name, joined, index);
+    } else {
+        z.layers = {pz.layer_name};
+        z.uuid = deterministic_zone_uuid(pz.net_name, pz.layer_name, index);
+    }
     z.is_keepout = false;
     z.priority = pz.priority;
     z.clearance_um = pz.clearance_um;
@@ -2355,20 +2395,27 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             clear_shape(Shape::polygon(oz.outline_dsn), clr + half_min_w + cell_pad);
         }
 
-        // 5. Thermal-relief moat carving around same-net pads when zone uses thermal relief.
+        // 5. Thermal-relief moat carving around same-net pads when zone uses thermal relief
+        //    (or thru_hole_only, where SMD pads connect solid and PTH pads use thermal spokes).
+        auto pad_is_thru_hole = [](const Pad& p) {
+            return !p.copper.empty() && std::any_of(p.copper.begin(), p.copper.end(), [&](const auto& cs) {
+                return cs.layer == -1 || cs.layer != p.copper.front().layer;
+            });
+        };
         if (pz.connect_pads_mode != "yes") {
             const double base_tgap = std::max(pz.thermal_gap_um, 150.0);
             const double base_spoke_hw = 0.5 * std::max(pz.thermal_bridge_width_um, 150.0) + 0.25 * pg.cell_um;
             const Net& bn = board.nets[static_cast<std::size_t>(ni)];
             for (int pi : bn.pads) {
                 if (zr.solid_upgraded_pads.count(pi)) continue;
+                const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
+                if (pz.connect_pads_mode == "thru_hole_only" && !pad_is_thru_hole(pad)) continue;
                 double tgap = base_tgap;
                 double spoke_hw = base_spoke_hw;
                 if (const auto rit = zr.relaxed_pad_thermals.find(pi); rit != zr.relaxed_pad_thermals.end()) {
                     tgap = std::max(125.0, rit->second.first);
                     spoke_hw = 0.5 * std::max(150.0, rit->second.second) + 0.25 * pg.cell_um;
                 }
-                const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
                 if (board.pad_place(pad) != PadPlace::OnBoard) continue;
                 Box pbb;
                 std::vector<const Shape*> lshapes;
@@ -2403,6 +2450,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
     std::map<int, std::vector<std::size_t>> zones_by_net;
     for (std::size_t zi = 0; zi < report.zones.size(); ++zi) {
         const auto& pz = report.zones[zi];
+        if (!pz.family_id.empty()) continue;
         if (pz.net < 0 || static_cast<std::size_t>(pz.net) >= board.nets.size()) continue;
         if (pz.layer < 0 || pz.layer >= nl || pz.outline_dsn.size() < 3) continue;
         zones_by_net[pz.net].push_back(zi);
@@ -2459,8 +2507,14 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             build_foreign_layer_cache(ni, pz.layer, layer_fsegs, layer_fvias);
 
             bool any_upgraded = false;
+            auto is_th_pad = [](const Pad& p) {
+                return !p.copper.empty() && std::any_of(p.copper.begin(), p.copper.end(), [&](const auto& cs) {
+                    return cs.layer == -1 || cs.layer != p.copper.front().layer;
+                });
+            };
             for (int pi : bn.pads) {
                 const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
+                if (pz.connect_pads_mode == "thru_hole_only" && !is_th_pad(pad)) continue;
                 if (board.pad_place(pad) != PadPlace::OnBoard) continue;
                 if (!point_in_polygon(pad.pos, pz.outline_dsn)) continue;
                 Box pbb;
@@ -2829,7 +2883,14 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                         }
                     }
                     if (pbb.empty()) continue;
-                    const bool is_solid = (pz.connect_pads_mode == "yes") || (zr.solid_upgraded_pads.count(pi) != 0);
+                    auto is_th_pad_conn = [](const Pad& p) {
+                        return !p.copper.empty() && std::any_of(p.copper.begin(), p.copper.end(), [&](const auto& cs) {
+                            return cs.layer == -1 || cs.layer != p.copper.front().layer;
+                        });
+                    };
+                    const bool is_solid = (pz.connect_pads_mode == "yes") ||
+                                          (pz.connect_pads_mode == "thru_hole_only" && !is_th_pad_conn(pad)) ||
+                                          (zr.solid_upgraded_pads.count(pi) != 0);
                     if (is_solid) {
                         const double half_c = 0.5 * pg.cell_um;
                         const Box qbb = pbb.inflated(half_c);

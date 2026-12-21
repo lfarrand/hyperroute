@@ -8,12 +8,15 @@
 #include <iomanip>
 #include <locale>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
 
 #include "kr/thermal_dc.hpp"
+#include "kr/vmin_signoff.hpp"
+#include "name_hint.hpp"
 #include "strict_json.hpp"
 
 namespace kr {
@@ -25,9 +28,11 @@ constexpr auto label = kThermalDcDisclaimer;
 
 void fields(const Value& v, std::initializer_list<std::string_view> allowed) {
     if (v.kind != Kind::Object) throw std::invalid_argument("expected an object");
-    for (const auto& [key, value] : v.obj_val)
+    for (const auto& [key, value] : v.obj_val) {
+        (void)value;
         if (std::find(allowed.begin(), allowed.end(), key) == allowed.end())
-            throw std::invalid_argument("unknown field " + key);
+            throw UnknownDcField("unknown field " + detail::single_line(key) + detail::key_hint(key, allowed));
+    }
 }
 
 const Value& get(const Value& v, const char* key, Kind type) {
@@ -48,35 +53,221 @@ const std::string& name_of(const Value& v, const char* key) {
     return identifier(get(v, key, Kind::String).str_val);
 }
 
-void set_terminals(ThermalDcBoard& board, const Value& c) {
-    const auto& net = name_of(c, "net");
+PadRef parse_pad_ref(const Value& obj) {
+    fields(obj, {"ref", "pin"});
+    return {name_of(obj, "ref"), name_of(obj, "pin")};
+}
+
+double finite_pos_number(const Value& v, const char* key) {
+    const double x = get(v, key, Kind::Number).num_val;
+    if (!std::isfinite(x) || !(x > 0.0))
+        throw std::invalid_argument(std::string("invalid positive ") + key);
+    return x;
+}
+
+double finite_nonneg_number(const Value& v, const char* key) {
+    const double x = get(v, key, Kind::Number).num_val;
+    if (!std::isfinite(x) || x < 0.0)
+        throw std::invalid_argument(std::string("invalid non-negative ") + key);
+    return x;
+}
+
+struct ParsedCaseInputs {
+    VminCaseSpec vmin_spec;
+    bool run_vmin_signoff = false;
+};
+
+ParsedCaseInputs set_terminals(ThermalDcBoard& board,
+                               const Value& c,
+                               const std::string& case_name,
+                               double grid_pitch_um,
+                               std::optional<double> root_via_wall_um,
+                               std::optional<double> root_ambient_c,
+                               bool has_part_vmin_cache) {
+    ParsedCaseInputs parsed;
+    auto& vs = parsed.vmin_spec;
+    vs.name = case_name;
+    vs.net = name_of(c, "net");
+    vs.grid_pitch_um = grid_pitch_um;
+    vs.via_wall_um = root_via_wall_um;
+    vs.ambient_c = root_ambient_c;
+
     const auto& ref = get(c, "reference", Kind::Object);
-    fields(ref, {"ref", "pin"});
+    vs.reference = parse_pad_ref(ref);
+
+    if (c.obj_val.contains("via_wall_um")) {
+        vs.via_wall_um = finite_pos_number(c, "via_wall_um");
+        parsed.run_vmin_signoff = true;
+    }
+    if (root_via_wall_um) parsed.run_vmin_signoff = true;
+    if (vs.via_wall_um) board.materials.via_plating_um = *vs.via_wall_um;
+
+    if (c.obj_val.contains("ambient_c")) {
+        const double tc = get(c, "ambient_c", Kind::Number).num_val;
+        if (!std::isfinite(tc) || tc < -55.0 || tc > 200.0)
+            throw std::invalid_argument("invalid ambient_c");
+        vs.ambient_c = tc;
+        parsed.run_vmin_signoff = true;
+    }
+    if (root_ambient_c) parsed.run_vmin_signoff = true;
+    if (vs.ambient_c) board.materials.ambient_c = *vs.ambient_c;
+
+    if (c.obj_val.contains("v_source_nom")) {
+        vs.v_source_nom_v = finite_pos_number(c, "v_source_nom");
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("v_source_min")) {
+        vs.v_source_min_v = finite_pos_number(c, "v_source_min");
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("v_min")) {
+        const auto& vm = c.obj_val.at("v_min");
+        if (vm.kind == Kind::Number) {
+            if (!std::isfinite(vm.num_val) || !(vm.num_val > 0.0))
+                throw std::invalid_argument("invalid positive v_min");
+            vs.case_v_min_v = vm.num_val;
+        } else if (vm.kind == Kind::Object) {
+            for (const auto& [k, val] : vm.obj_val) {
+                identifier(k);
+                if (val.kind != Kind::Number || !std::isfinite(val.num_val) || !(val.num_val > 0.0))
+                    throw std::invalid_argument("invalid v_min for " + k);
+                vs.device_v_min_v.emplace(k, val.num_val);
+            }
+        } else {
+            throw std::invalid_argument("v_min must be a number or object");
+        }
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("device_v_min")) {
+        for (const auto& [k, val] : get(c, "device_v_min", Kind::Object).obj_val) {
+            identifier(k);
+            if (val.kind != Kind::Number || !std::isfinite(val.num_val) || !(val.num_val > 0.0))
+                throw std::invalid_argument("invalid device_v_min for " + k);
+            vs.device_v_min_v[k] = val.num_val;
+        }
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("max_sense_mohm")) {
+        vs.default_max_sense_mohm = finite_nonneg_number(c, "max_sense_mohm");
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("sense_current_threshold_a")) {
+        vs.sense_current_threshold_a = finite_nonneg_number(c, "sense_current_threshold_a");
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("via_cluster_pitch_um")) {
+        vs.via_cluster_pitch_um = finite_pos_number(c, "via_cluster_pitch_um");
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("delta_t_c")) {
+        vs.delta_t_c = finite_pos_number(c, "delta_t_c");
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("parallel_via_sharing_factor")) {
+        const double sf = finite_pos_number(c, "parallel_via_sharing_factor");
+        if (sf > 1.0) throw std::invalid_argument("parallel_via_sharing_factor must be <= 1.0");
+        vs.parallel_via_sharing_factor = sf;
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("return_net")) {
+        vs.return_net = name_of(c, "return_net");
+        vs.include_return_drop = true;
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("include_return_drop")) {
+        vs.include_return_drop = get(c, "include_return_drop", Kind::Bool).bool_val;
+        if (vs.include_return_drop && vs.return_net.empty())
+            throw std::invalid_argument("include_return_drop requires return_net");
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("return_reference")) {
+        vs.return_reference = parse_pad_ref(get(c, "return_reference", Kind::Object));
+        parsed.run_vmin_signoff = true;
+    }
+    if (c.obj_val.contains("return_terminals")) {
+        for (const auto& rt : get(c, "return_terminals", Kind::Array).arr_val) {
+            fields(rt, {"ref", "pin", "current_a"});
+            vs.return_terminals.push_back(
+                {name_of(rt, "ref"), name_of(rt, "pin"), get(rt, "current_a", Kind::Number).num_val});
+        }
+        parsed.run_vmin_signoff = true;
+    }
+
     const auto& terminals = get(c, "terminals", Kind::Array).arr_val;
     if (terminals.empty()) throw std::invalid_argument("no terminals");
     std::set<std::pair<std::string, std::string>> seen;
     board.pad_currents.clear();
-    auto add = [&](const Value& pad, double amps, std::optional<double> voltage) {
-        const auto& part = name_of(pad, "ref");
-        const auto& pin = name_of(pad, "pin");
+    auto add = [&](const std::string& part, const std::string& pin, double amps,
+                   std::optional<double> voltage) {
         if (!seen.emplace(part, pin).second)
             throw std::invalid_argument("duplicate pad " + part + "-" + pin);
         const auto count = std::count_if(board.pads.begin(), board.pads.end(), [&](const CopperPad& p) {
-            return p.net == net && p.ref == part && p.pin == pin;
+            return p.net == vs.net && p.ref == part && p.pin == pin;
         });
         if (count != 1)
-            throw std::invalid_argument("missing or ambiguous pad " + part + "-" + pin + " on " + net);
-        board.pad_currents.push_back({net, part, pin, amps, voltage});
+            throw std::invalid_argument("missing or ambiguous pad " + part + "-" + pin + " on " + vs.net);
+        board.pad_currents.push_back({vs.net, part, pin, amps, voltage});
     };
-    double balance = 0;
+    double balance = 0.0;
     for (const auto& t : terminals) {
-        fields(t, {"ref", "pin", "current_a"});
-        const double amps = get(t, "current_a", Kind::Number).num_val;
-        balance -= amps;
-        add(t, amps, std::nullopt);
+        fields(t, {"ref", "pin", "current_a", "v_min", "sense", "max_sense_mohm",
+                   "kelvin_reference", "return_pin"});
+        VminPinSpec ps;
+        ps.ref = name_of(t, "ref");
+        ps.pin = name_of(t, "pin");
+        ps.current_a = get(t, "current_a", Kind::Number).num_val;
+        if (t.obj_val.contains("v_min")) {
+            ps.v_min_v = finite_pos_number(t, "v_min");
+            parsed.run_vmin_signoff = true;
+        }
+        if (t.obj_val.contains("sense")) {
+            ps.is_sense = get(t, "sense", Kind::Bool).bool_val;
+            parsed.run_vmin_signoff = true;
+        }
+        if (t.obj_val.contains("max_sense_mohm")) {
+            ps.max_sense_mohm = finite_nonneg_number(t, "max_sense_mohm");
+            parsed.run_vmin_signoff = true;
+        }
+        if (t.obj_val.contains("kelvin_reference")) {
+            ps.kelvin_reference = parse_pad_ref(get(t, "kelvin_reference", Kind::Object));
+            parsed.run_vmin_signoff = true;
+        }
+        if (t.obj_val.contains("return_pin")) {
+            ps.return_pin = name_of(t, "return_pin");
+            parsed.run_vmin_signoff = true;
+        }
+        balance -= ps.current_a;
+        add(ps.ref, ps.pin, ps.current_a, std::nullopt);
+        vs.terminals.push_back(std::move(ps));
     }
+
+    if (c.obj_val.contains("sense_pins")) {
+        parsed.run_vmin_signoff = true;
+        for (const auto& sp : get(c, "sense_pins", Kind::Array).arr_val) {
+            fields(sp, {"ref", "pin", "current_a", "max_sense_mohm", "kelvin_reference"});
+            VminPinSpec ps;
+            ps.ref = name_of(sp, "ref");
+            ps.pin = name_of(sp, "pin");
+            ps.current_a = sp.obj_val.contains("current_a")
+                               ? get(sp, "current_a", Kind::Number).num_val
+                               : 0.0;
+            ps.is_sense = true;
+            if (sp.obj_val.contains("max_sense_mohm")) {
+                ps.max_sense_mohm = finite_nonneg_number(sp, "max_sense_mohm");
+            }
+            if (sp.obj_val.contains("kelvin_reference")) {
+                ps.kelvin_reference = parse_pad_ref(get(sp, "kelvin_reference", Kind::Object));
+            }
+            balance -= ps.current_a;
+            add(ps.ref, ps.pin, ps.current_a, std::nullopt);
+            vs.terminals.push_back(std::move(ps));
+        }
+    }
+
     // The fixed pad supplies the balance. Report that current with the imposed currents.
-    add(ref, balance, 0.0);
+    add(vs.reference.ref, vs.reference.pin, balance, 0.0);
+    if (has_part_vmin_cache) parsed.run_vmin_signoff = true;
+    return parsed;
 }
 
 void set_power(ThermalDcBoard& board, const Value& c, std::ostream& json) {
@@ -186,7 +377,9 @@ void panel(std::ostream& html, const ThermalDcReport& result, int layer, bool th
 }
 
 void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
-                 const Limits& limits, std::string_view name, std::ostream& json, std::ostream* html) {
+                 const Limits& limits, std::string_view name,
+                 const VminCaseSignoffResult* vmin,
+                 std::ostream& json, std::ostream* html) {
     const auto& dc = result.dc_results.at(0);
     const auto& grid = result.assumptions;
     const auto plane = static_cast<std::size_t>(grid.nx) * grid.ny;
@@ -243,6 +436,9 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
     location(peak / plane, x, y);
     json << ",\"peak_temperature\":{\"temp_c\":" << result.max_temp_c;
     location(result.hottest_layer, result.hottest_pos_um.x, result.hottest_pos_um.y);
+    if (vmin != nullptr) {
+        json << ",\"vmin_signoff\":" << format_vmin_signoff_json(*vmin);
+    }
     json << '}';
     if (!html) return;
     *html << "<section><h2>" << escape(name) << " · " << escape(dc.net) << "</h2><p>"
@@ -267,15 +463,23 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
                   thermal ? result.max_temp_c : maximum);
         }
     }
-    *html << "</div></section>";
+    *html << "</div>";
+    if (vmin != nullptr) {
+        *html << render_vmin_signoff_html(*vmin);
+    }
+    *html << "</section>";
 }
 }  // namespace
 
-DcCaseReports simulate_dc_cases(const ThermalDcBoard& board, std::string_view input, bool html) {
+DcCaseReports simulate_dc_cases(
+    const ThermalDcBoard& board,
+    std::string_view input,
+    bool html,
+    const std::map<std::string, double>* part_vmin_by_ref) {
     Value root;
     std::string error;
     if (!detail::StrictJsonParser(input).parse(root, error)) throw std::invalid_argument(error);
-    fields(root, {"schema_version", "grid_pitch_um", "thresholds_a_mm", "cases"});
+    fields(root, {"schema_version", "grid_pitch_um", "thresholds_a_mm", "via_wall_um", "ambient_c", "cases"});
     if (get(root, "schema_version", Kind::Number).num_val != 1)
         throw std::invalid_argument("expected schema_version 1");
     ThermalDcOptions opt;
@@ -283,6 +487,16 @@ DcCaseReports simulate_dc_cases(const ThermalDcBoard& board, std::string_view in
     opt.named_dc_case = true;
     if (root.obj_val.contains("grid_pitch_um"))
         opt.cell_size_um = get(root, "grid_pitch_um", Kind::Number).num_val;
+    std::optional<double> root_via_wall_um;
+    if (root.obj_val.contains("via_wall_um"))
+        root_via_wall_um = finite_pos_number(root, "via_wall_um");
+    std::optional<double> root_ambient_c;
+    if (root.obj_val.contains("ambient_c")) {
+        const double tc = get(root, "ambient_c", Kind::Number).num_val;
+        if (!std::isfinite(tc) || tc < -55.0 || tc > 200.0)
+            throw std::invalid_argument("invalid ambient_c");
+        root_ambient_c = tc;
+    }
     Limits limits{3.7, 7.0};
     if (root.obj_val.contains("thresholds_a_mm")) {
         const auto& pair = get(root, "thresholds_a_mm", Kind::Array).arr_val;
@@ -302,22 +516,40 @@ DcCaseReports simulate_dc_cases(const ThermalDcBoard& board, std::string_view in
              << "<style>body{font:1rem system-ui;margin:2rem;color:#193247}div{display:grid;"
              << "grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}figure{margin:0}"
              << "svg{width:100%;max-height:55vh;background:#eef3f7;shape-rendering:crispEdges}"
-             << "section{border-top:1px solid #abc}</style><h1>DC simulations</h1>"
+             << "section{border-top:1px solid #abc}table{border-collapse:collapse;margin:1rem 0}"
+             << "th,td{border:1px solid #ccc;padding:0.25rem 0.5rem}</style><h1>DC simulations</h1>"
              << "<p>Blue indicates the minimum. Red indicates the maximum. Grey indicates no data.</p>";
+    const bool has_cache = (part_vmin_by_ref != nullptr && !part_vmin_by_ref->empty());
     std::set<std::string> names;
     for (const auto& c : cases) {
-        fields(c, {"name", "net", "reference", "terminals", "power_w"});
+        fields(c, {"name", "net", "reference", "terminals", "power_w",
+                   "v_source_nom", "v_source_min", "v_min", "device_v_min",
+                   "return_net", "include_return_drop", "return_reference", "return_terminals",
+                   "via_wall_um", "ambient_c", "sense_pins", "max_sense_mohm",
+                   "sense_current_threshold_a", "via_cluster_pitch_um",
+                   "delta_t_c", "parallel_via_sharing_factor"});
         const auto& name = name_of(c, "name");
         if (!names.empty()) json << ',';
         if (!names.insert(name).second) throw std::invalid_argument("duplicate case " + name);
         json << "{\"name\":" << std::quoted(name) << ',';
         try {
             auto copy = board;
-            set_terminals(copy, c);
+            const auto parsed = set_terminals(
+                copy, c, name, opt.cell_size_um, root_via_wall_um, root_ambient_c, has_cache);
             set_power(copy, c, json);
             const auto result = solve_coupled_thermal_dc(copy, opt);
             if (!result.ok || !result.converged) throw std::runtime_error(result.error);
-            report_case(copy, result, limits, name, json, html ? &page : nullptr);
+            std::optional<VminCaseSignoffResult> vmin_res;
+            if (parsed.run_vmin_signoff) {
+                vmin_res = evaluate_vmin_signoff_case(
+                    copy, parsed.vmin_spec, part_vmin_by_ref, &result);
+                if (!vmin_res->ok) throw std::runtime_error(vmin_res->error);
+            }
+            report_case(copy, result, limits, name,
+                        vmin_res ? &(*vmin_res) : nullptr,
+                        json, html ? &page : nullptr);
+        } catch (const UnknownDcField& e) {
+            throw UnknownDcField("case " + name + ": " + e.what());
         } catch (const std::exception& e) {
             throw std::runtime_error("case " + name + ": " + e.what());
         }

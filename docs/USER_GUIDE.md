@@ -199,6 +199,10 @@ The router takes the board-wide rules that the DSN doesn't carry from options. T
 Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules](#custom-design-rules).
 
 Run `hyperroute --help` for every option. The README has the full table.
+If an option, routing plan key or floorplan key is unknown, the command stops with exit code 64.
+It suggests a correction only when one valid name is one edit away. For example,
+`--threds` gives `--threads`. With `--report`, the JSON gives `ok: false` and the code `input.invalid`.
+Correct the name and run the command again.
 
 These exit codes apply to strict routing. For a tier, see [Check a fabrication tier](#check-a-fabrication-tier).
 
@@ -255,6 +259,71 @@ hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
 - `--part-data CACHE` reads a local version 1 part cache. The JSON result has a query
   for each distinct part and a copy of each matching record. A missing key differs
   from a stored negative result (`not_found`). The operation makes no network requests.
+
+### Read local data sheets
+
+Use only PDFs that you have permission to read and quote. Keep the folder and the
+cache private. The cache contains short extracts from the sheets.
+
+Install the optional pypdf package. Put each PDF in one folder. Use the manufacturer
+part number as the file name, for example `X1.pdf`. The reader ignores letter case.
+It skips subfolders and symbolic links. It rejects duplicate matches.
+
+For a family PDF, keep the family file name. The reader removes trailing letters
+from the file name before the extension. If the result ends in a digit and starts
+the part number, the reader checks the ordering table. For example, `Z42.pdf`
+can contain the order code `Z42AB/R`. The slash stays in the query.
+The full code must occur in a supported order row. A prefix alone is insufficient.
+
+Save a list of part keys in `queries.json`. To match a board, use the five fields
+in the part report key. Map `mpn`, `mfr`, `val`, `fp` and `pkg` to `mpn`,
+`manufacturer`, `value`, `footprint_name` and `package_hint`, in that order.
+This example selects the 16-pin column.
+
+```json
+[{"mpn":"X1","package_hint":"QFN-16"}]
+```
+
+```text
+python -m pip install "pypdf>=5"
+python tools/part_data_fetch.py --offline --datasheet-dir sheets --queries queries.json --cache parts.json --json
+```
+
+The folder option disables both online clients. It checks each matching file even
+on a cache hit. It fills gaps and replaces a negative result. It does not change
+a corrected entry. If the value, unit or qualification differs, the tool reports
+both readings, keeps the entire cached part and returns 1. Check the source before
+you correct the cache. The folder option takes precedence over `--refresh`.
+
+The PDF must contain text. The reader accepts tables such as this one.
+
+```text
+Parameter QFN-8 QFN-16 Unit
+ThetaJA   52    41     C/W
+ThetaJC   7     4.5    C/W
+ThetaJB   12    9      C/W
+TJmax     130   150    C
+```
+
+Use a package name with a pin count. If the hint is empty, the reader uses the
+footprint name before the first underscore, without the library prefix.
+A single `Value`, `Typ` or `Max` column can replace the package columns.
+The reader also parses structured electrical and thermal rows (`Imax`, `Iout`, `ID`, `IF`,
+`VIN`, `VDS`, `VRRM`, `Vout`, `RDS(on)`, `Pmax`, `VF`, `Isat`, `Irms`, `DCR`, `RthJA`,
+`RthJC`, `RthJB`, `TJ`, `TA`, `TC`, and nominal passives) with an optional trailing `Conditions` column.
+For `Typ Max` or `Min Typ Max`, each row must have all columns. The reader takes
+the maximum. It accepts `TJ` only in a maximum column. It never takes a typical
+junction temperature as a limit. It skips scans and rows it cannot identify.
+For a `THERMAL METRIC` table, the order row must give the package name,
+drawing code and pin count. The reader checks all three against the column.
+It skips duplicate codes. It reads junction to case at the top of the package.
+In a table with separate EVM and JEDEC groups, it reads the JEDEC group.
+For junction limits, check the cited section. An absolute maximum can exceed
+the recommended operating limit. Do not use it as an operating target.
+
+Check the revision of the PDF. The reader does not verify revisions.
+Check the file name, page, header and row in each rating's `conditions`.
+For a family table, also check the cited order row.
 
 ### Select routing options
 
@@ -359,6 +428,28 @@ load is specified, the placement loop uses the larger positive value from the ca
 rating and the inferred maximum, if available. It does not add these values. A generic `Power` field and the part value do not
 specify operating power. A part marked DNP adds no device heat. Its copper can still
 produce Joule heat. Temperatures are simulation results. They have no measurement validation.
+
+## Inspect the floorplan before placement
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --floorplan-svg board.svg --report regions.json
+```
+
+This command reads the input positions. It does not move parts or route the board.
+Add `--floorplan FILE` to supply named blocks and fences. Use explicit references for
+region hints. The preview does not check whether a fence is feasible.
+Use separate paths for the input, the SVG and the optional JSON report.
+
+Match the numbers to the domain legend. A shaded box shows the extent of a block.
+Black dashes show a hard fence. Hatching marks the back. Short dashes mark a part
+that is not fitted. The drawing uses the courtyard or, if absent, the pad bounds.
+Drills appear as circles. Use KiCad to check the actual hole shape.
+
+Add `--place missing` or `--place all` to run the placement loop as well.
+The SVG still shows the input positions. The report then describes the loop.
+Add `--place-only` to run placement and legality checks without routing or thermal
+simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
+using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
 ## Use a layout from an earlier revision
 
@@ -808,8 +899,39 @@ The thermal model uses the rectangular copper domain and the solver's default co
 
 Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
 The peaks and areas include inner layers. The maps show simulations without measurement validation.
-Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
+Exit code 4 indicates a board, case or solver error. A failed simulation does not replace an earlier report.
+For an unknown field, the reader suggests a name if only one field differs by one edit.
+In this case, `--report` gives a JSON error with code `input.invalid`.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
+
+### Power-rail V_min sign-off and sense-branch separation
+
+Add optional fields to `--dc-cases` to check supplied pin voltages against minimum operating limits.
+You can also pass `--part-data CACHE` with `--dc-cases` so parts without an explicit `v_min` use
+cached `v_in_min_v` values when present.
+
+- `via_wall_um` (top-level or per-case): plated via barrel wall thickness in micrometers (default `25`).
+- `ambient_c` (top-level or per-case): reference temperature in degrees Celsius (default `25`).
+- `v_source_nom` and `v_source_min`: nominal and worst-case minimum source voltages in volts.
+- `return_net`, `include_return_drop`, `return_reference`, `return_terminals`, and terminal `return_pin`:
+  solve the return network and include return voltage rise in `V_pin = V_source_min - dV_supply - dV_return`.
+- `v_min` (per-terminal number, per-case number, or per-case object keyed by reference or `REF-PIN`) and `device_v_min`:
+  minimum required supply voltage at participating load pins.
+- `sense_pins` (array of `{"ref", "pin", "current_a", "max_sense_mohm", "kelvin_reference"}`), terminal `sense`,
+  `max_sense_mohm`, and `sense_current_threshold_a` (default `0.001` A): separate high-impedance sense, feedback,
+  and bias branches from power-delivery tracks and parallel stitching-via clusters so sense traces are not charged
+  with full rail current. Parallel stitching vias within `via_cluster_pitch_um` (default `2500` um) or bridging the
+  same pour pair share cluster current.
+
+When a case uses these fields, the JSON report includes a `vmin_signoff` object and the HTML report adds a
+`V_min sign-off` section. Both carry the Decision 39 simulation disclaimer, copper layer thicknesses and sources,
+via wall thickness, temperature, and solver grid pitch. Finding codes:
+
+- `vmin.pin_undervoltage`: a power load pin voltage falls below `v_min`.
+- `vmin.series_pour_neck`: a thin series track bridges split pours or a pour constriction falls below required width.
+- `vmin.power_track_ampacity`: a power-delivery track exceeds its IPC-2152 current limit.
+- `vmin.via_cluster_ampacity`: a parallel via cluster or its peak via exceeds its IPC-2152 barrel current limit.
+- `vmin.kelvin_sense_resistance`: a declared Kelvin-sense leg exceeds `max_sense_mohm`.
 
 ## Finding and refusal codes
 
@@ -833,6 +955,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `input.materials` | Stackup dielectric or thermal material properties are missing or invalid. | Layer thicknesses and positive thermal conductivities required by thermal analysis. | Complete the stackup material thicknesses and thermal properties before thermal checks. |
 | `preflight.annular` | A plated hole has an invalid drill size or too little copper around it. | Positive drill diameter and ring width. A via must also meet the applicable minimum ring width. | Correct the drill size or increase the pad or via diameter. |
 | `preflight.courtyard` | A footprint has no courtyard on the component side. | Courtyard shapes on that side. | Add a closed courtyard on the correct layer. |
+| `preflight.editor-lock` | A KiCad editor lock file exists beside the board (`~<name>.kicad_pcb.lck`). | Presence of the lock file beside the `.kicad_pcb` path. | Close the board in KiCad and remove the lock file before writing. |
 | `preflight.outline` | The board outline gives a warning or has no usable area. | Outline warnings and board area after subtraction of cutouts. | Close the outline on `Edge.Cuts` and check the cutouts. |
 | `preflight.pad-count` | A footprint has no pads. | Number of pads in the footprint. | Check the footprint selection. Add the missing pads. |
 | `preflight.parity` | A net number occurs twice or a pad disagrees with the board net table. | Numeric net declarations and the net number and name on each assigned, numbered copper pad. | Remove duplicate declarations and correct the pad net assignments. |
@@ -950,6 +1073,21 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `dru.fab_profile_unknown` | The requested fabrication profile name does not exist. | Profile name lookup in the built-in fabrication profile table. | Pass a supported profile name such as `jlcpcb_2l_standard`, `jlcpcb_4l_standard`, `2026-standard-2layer` or `2026-standard-multilayer`. |
 | `dru.fab_profile_unsupported_layers` | The board copper layer count has no default fabrication profile. | Board copper layer count against the supported default profiles (2, 4, 6 or 8 layers). | Specify a valid copper layer count or supply an explicit custom rule file. |
 | `verdict.board_digest_mismatch` | The current board file differs from the digest stored in the verdict report. | Lowercase SHA-256 digest of the current board bytes against the expected verdict digest. | Run the audit or routing plan again on the modified board before sign-off. |
+| `merged_plane_antipad_slot` | Multi-hole antipad clearances merge into a long slot or narrow copper web in a reference plane, and an adjacent-layer signal trace crosses the slot. | Merged antipad slot length against 1.50 mm and inter-hole copper web width against 0.15 mm on refilled plane polygons (or via, PTH and NPTH antipad unions), plus adjacent-layer trace crossings. | Increase via or hole pitch to restore a continuous reference-plane web, or move the adjacent-layer trace away from the slot. |
+| `same_net_etch_sliver` | Non-incident copper features on the same net and layer leave a narrow unbridged air gap that can trap photoresist or short a delay meander. | Non-overlapping same-net edge-to-edge gap (`0.5 um < gap < 90.0 um`) between tracks, routed arcs, vias and pads where no same-net copper or filled pour bridges the gap. | Increase the spacing between the same-net features to at least 0.09 mm, or overlap them cleanly. |
+| `power_stage.missing_zone` | A declared power-stage zone is absent from the board. | Presence of each zone family member and linked parallel zone in the PCB. | Synthesize or restore the missing zone and refill copper before sign-off. |
+| `power_stage.unfilled_zone` | A power-stage zone has no saved copper fill on a required layer. | Saved non-island filled polygons for each required layer of the zone. | Refill zones in KiCad and save the board before running the audit. |
+| `power_stage.terminal_unconnected` | A required terminal pad does not touch the refilled copper polygon. | Overlap between the pad copper shape and the refilled zone polygon on allowed layers. | Expand the zone outline or clear nearby obstacles so copper reaches the pad. |
+| `power_stage.terminal_disconnected` | Required terminal pads sit in separate copper islands. | Single-component connectivity between all required pads in the refilled polygon. | Widen the bridge corridor or move obstacles that split the pour. |
+| `power_stage.neck_too_narrow` | The surviving copper neck between required terminals is narrower than `min_neck_um`. | Exact widest-path inscribed copper width between each terminal pair after refill. | Move obstacles or increase clearance margin so the neck meets `min_neck_um`. |
+| `power_stage.priority_order` | Zone priorities violate the declared nesting order (`SW > VIN/VOUT > GND`). | Zone priority values across members that share a copper layer. | Set higher priority on `SW`, intermediate priority on `VIN` and `VOUT`, and lower priority on `GND`. |
+| `power_stage.load_via_exceeded` | A power-stage net uses more load-current vias than `max_load_vias` permits. | Total via count on the net against `max_load_vias`. | Keep the bridge on one layer so the net stays within `max_load_vias`. |
+| `power_stage.transfer_via_shortfall` | The parallel output transfer cluster has fewer vias than required at the anchor pad. | Same-net vias spanning source and parallel layers near the anchor pad against the IPC-2152 count. | Add clearance around the inductor pad so the full transfer via cluster fits. |
+| `power` | A pin, track or parallel via cluster is part of a loaded power-delivery branch in `V_min` sign-off. | Topological core membership between the source reference and power loads, with solved current above `sense_current_threshold_a`. | Size the power track or via cluster for its solved current and voltage drop. |
+| `sense` | A pin, track or via cluster belongs to a zero- or microamp-load high-impedance sense, feedback or bias branch. | Topological leaf pruning or solved branch current at or below `sense_current_threshold_a`. | Exempt from full-rail ampacity checks; keep Kelvin-sense leg resistance within `max_sense_mohm`. |
+| `split_pour_bridge` | A thin series power track bridges two separate same-net copper pour islands under load. | Bridge track width against half of the smaller pour span, IPC-2152 ampacity and series voltage drop across the split pours. | Merge the split pours, widen the bridge pour or add parallel stitching vias across a lower-resistance layer. |
+| `series_track_neck` | A series power-delivery track outside a pour exceeds its ampacity limit or drops excessive voltage. | Solved track current against IPC-2152 ampacity and track voltage drop against `25 mV` or `2%` of `v_source_min`. | Widen the series power track, shorten the run or replace the neck with a copper pour. |
+| `pour_constriction` | A single copper pour narrows internally below the IPC-2152 width needed for the total load current. | Min-cut equivalent copper neck width across the pour between source and load pads against the required IPC-2152 width. | Widen the pinched pour corridor or move clearances and cutouts that narrow the pour. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
@@ -1070,3 +1208,36 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+## Plane antipad slots and same-net etching slivers
+
+The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs two physical copper checks on native `.kicad_pcb` files. Both checks are read-only and deterministic.
+
+| Finding code | What it checks | Default limit |
+| --- | --- | --- |
+| `merged_plane_antipad_slot` | Multi-hole merged antipad slots in reference planes (`filled_polygon` cutouts when refilled, or exact via, PTH and NPTH antipad unions when fills are absent) that adjacent-layer signal, differential-pair, clock or switching-loop traces cross. | Slot length `> 1.5 mm` or inter-hole copper web `< 0.15 mm` |
+| `same_net_etch_sliver` | Non-overlapping air gaps between non-incident same-net tracks, routed arcs, vias and pads on the same copper layer where no other same-net copper bridges the gap. | `0 < gap < 0.09 mm` (`90 um`) |
+
+Read `antipad_sliver_audit` in the audit JSON or **Plane Antipad Slots & Same-Net Etching Slivers** in the HTML report. Each finding gives exact coordinates in mm, slot or gap dimensions in mm and um, the copper layer, and the crossed net names. These findings do not change routed copper or exit codes.
+
+## Switching commutation-loop geometry and partial inductance
+
+The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs a read-only two-stage switching commutation-loop audit on native `.kicad_pcb` files. Pass `--commutation-loops FILE` with a UTF-8 JSON array or `{"loops": [...]}` object to audit declared loops alongside topology-inferred buck, boost, and half-bridge loops.
+
+- **Stage 1 (exact copper geometry):** traces the minimum-impedance closed AC current path across routed tracks, routed arcs, refilled pours, vias, and the nearest continuous return plane (`KiCadStackup::dielectrics_between`). Reports planar loop area (`mm²`), vertical loop flux area (`length_mm * h_mm`), via transitions in the pulsed forward and return paths, and return-plane slot crossings linked to item 191 antipad slots and plane voids.
+- **Stage 2 (closed-form partial inductance):** calculates PCB partial inductance (`l_pcb_nh`) separately from unmodeled component package inductance (`l_pkg_nh`) with Grover/Neumann coplanar strip-loop equations, Hammerstad-Jensen microstrip image-return equations with fringing, and via-pair loop equations with stated validity bounds.
+
+Under plan decision 39, every electromagnetic value has the status `unvalidated_closed_form_estimate` and compares layouts under identical assumptions only. When `di_dt_a_per_ns` or `l_pkg_nh` is absent, the audit outputs `overshoot_status = "unassessed_missing_edge_rate_or_pkg_inductance"`, `v_overshoot_estimate_v = null`, and `ringing_signoff_verdict = "refused"`. Even when both values are present, the audit emits no hardware pass or fail verdict. These findings do not change routed copper or exit codes.
+
+## Power-stage polygon bridges and nested zone families
+
+Use `--power-stage-pours` or top-level `zone_families` in `--plan` to synthesize
+priority-nested power-stage pours for switching stages.
+Each family binds required terminal pads, allowed layers, `connect_pads` mode
+(`yes`, `thermal`, or `thru_hole_only`), explicit priority nesting
+(`SW` priority 4, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0),
+optional `max_load_vias` limits, and linked parallel output zones fed by a
+deterministic IPC-2152 multi-via cluster at the inductor pad.
+After zone refill, the audit measures surviving copper neck width between required
+terminals against `min_neck_um` and rolls back to the pre-pour board on failure.
+Default routes do not change when `--power-stage-pours` is off and `zone_families` is empty.

@@ -50,8 +50,12 @@ add_library(kr_core STATIC
   src/thermal_airflow.cpp
   src/thermal_dc.cpp
   src/dc_cases.cpp
+  src/vmin_signoff.cpp
   src/length_match.cpp
   src/placer.cpp
+  src/antipad_sliver_audit.cpp
+  src/assembly_placement_audit.cpp
+  src/commutation_loop.cpp
   src/board_audit.cpp
   src/fab_profile_audit.cpp
   src/finding_witness.cpp
@@ -59,7 +63,9 @@ add_library(kr_core STATIC
   src/net_bounds.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
+  src/unrouted_explain.cpp
   src/region_infer.cpp
+  src/floorplan_svg.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
   src/obstacles.cpp
@@ -83,6 +89,7 @@ add_library(kr_core STATIC
   src/router_portfolio.cpp
   src/gpu_mis.cpp
   src/power_planes.cpp
+  src/power_stage_pours.cpp
   src/routing_plan.cpp
   src/native_plan.cpp
   src/pin_audit.cpp
@@ -102,6 +109,7 @@ add_library(kr_core STATIC
   src/preflight.cpp
   src/zone_signature.cpp
   src/input_referee.cpp
+  src/workflow_parity.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.
 configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)

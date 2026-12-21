@@ -161,7 +161,8 @@ struct PlaceRouteLoopPartThermalCheck {
     double predicted_temp_c = 0.0;
     double solved_rise_c = 0.0;
     double solved_temp_c = 0.0;
-    double residual_c = 0.0;  // solved_rise_c - predicted_rise_c
+    std::optional<PackageThermalResult> package;
+    double residual_c = 0.0;  // Junction rise when available, else board rise, minus prediction.
     std::optional<double> temp_limit_c;
     double overshoot_c = 0.0;  // max(0, solved_temp_c - *temp_limit_c)
     bool passed = true;
@@ -283,6 +284,7 @@ struct PlaceRouteLoopOptions {
     // stackup copper weight before Round 1 routing. Setting false skips Round-1 pre-sizing
     // while keeping post-route real-copper checks and surgical widen-and-reroute active.
     bool initial_current_sizing = true;
+    bool capture_floorplan_svg = false;
     // Automatically add clearance-verified parallel transition vias when via_count < required_via_count.
     bool enable_parallel_via_escalation = true;
     int max_parallel_vias_per_transition = 8;
@@ -295,6 +297,12 @@ struct ParallelViaEscalationResult {
     std::vector<std::string> stitched_nets;
     std::vector<std::string> notes;
 };
+
+// Prepare the same offline thermal inputs as the loop, without placement or routing.
+// The caller supplies an optional current estimate. This function never calls a provider.
+std::vector<ThermalPartSpec> placement_part_thermal_specs(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+    const CurrentInferReport* infer_report, std::string& provenance_summary);
 
 struct PlaceRouteLoopBaselineMetrics {
     std::string label;
@@ -342,6 +350,7 @@ struct PlaceRouteLoopResult {
     std::string final_pcb_text;
 
     std::optional<PlaceRouteLoopComparison> comparison;
+    std::string floorplan_svg;  // Input poses. Excluded from the loop report.
 };
 
 // ---------------------------------------------------------------------------
@@ -371,6 +380,16 @@ Board build_router_board_from_kicad_pcb(
     double default_via_diameter_um = 600.0,
     double default_via_drill_um = 300.0);
 
+// Read the input poses and the same assignments used for placement. Never route or solve.
+struct FloorplanPreview {
+    RegionInferReport regions;
+    std::string svg;
+};
+
+FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options);
+std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoard& board,
+                                 const RegionInferReport& regions, const FloorplanSpec& floorplan);
+
 // Use the native corner radii for clearance checks on imported copper.
 // The router keeps its conservative pad envelopes.
 Board build_verifier_board_from_kicad_pcb(
@@ -385,6 +404,21 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     const std::vector<ThermalPartSpec>& explicit_specs,
     double ambient_c,
     PlaceRouteLoopAssumptions& assumptions);
+
+// Standalone placement pass (no routing or thermal-DC solve) using the same setup as the loop.
+struct PlaceOnlyResult {
+    PlacerResult placer;
+    PlacementLegalityReport kicad_legality;
+    std::string placed_pcb_text;
+    std::string floorplan_svg;
+    std::string error;
+    int region_count = 0;
+    int region_other_parts = 0;
+    bool ok = false;
+    bool invalid_input = false;
+};
+
+PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options);
 
 // Build a real-copper ThermalDcBoard from routed (Board, RouteResult), KiCadStackup,
 // placement courtyards, part heat sources, and design currents.
