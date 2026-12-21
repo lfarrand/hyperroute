@@ -635,6 +635,63 @@ The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 
 with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
 The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
 
+## Kelvin sense-tap and quiet-zone contracts
+
+Add `sense_taps` and `decoupling_loops` to a version 1 pipeline plan (`--plan`) when a feedback or
+sense trace must join a regulated power rail at a specific capacitor pad instead of an inductor pad
+or noisy load copper.
+
+```json
+{
+  "schema_version": 1,
+  "sense_taps": [{
+    "name": "vout_fb_tap",
+    "net": "/VOUT",
+    "sense_pin": "U1:FB",
+    "allowed_tap_pads": ["C6:1"],
+    "forbidden_shared_load_pads": ["L1:2"],
+    "tap_radius_um": 750,
+    "quiet_sense_nets": ["/FB"],
+    "quiet_keep_away": [{
+      "net": "/SW",
+      "min_clearance_um": 600,
+      "adjacent_layer_guard": true,
+      "hard": true
+    }]
+  }],
+  "decoupling_loops": [{
+    "name": "u1_driver_vcc_c7",
+    "role": "driver_vcc",
+    "ic_supply_pin": "U1:VCC",
+    "cap_supply_pad": "C7:1",
+    "cap_return_pad": "C7:2",
+    "ic_return_pin": "U1:GND",
+    "max_loop_mm": 6.0,
+    "max_detour_ratio": 2.5
+  }],
+  "stages": [{"stage": "route", "id": "route"}]
+}
+```
+
+- HyperRoute connects `sense_pin` to a pad in `allowed_tap_pads`. A fixed track between
+  two pads does not make both pads permitted targets.
+  The router keeps a complete sense connection. It can extend a track or via
+  that connects only to the sense pad. When you add a load, the router keeps
+  the load track clear of the sense pad and the sense branch outside the tap area.
+- Use `zone_name` in `quiet_keep_away` to select a zone by name. If you also specify
+  `net`, the zone must match both filters. Other tracks on that net stay outside the rule.
+- A hard rule checks the trace width and the via diameter separately.
+  The router checks each layer that the via crosses. For a blind switch via,
+  the adjacent layer rule starts at the two ends of the via. For a soft rule,
+  the router adds a cost to paths that enter the specified area.
+- The audit checks tracks, arcs, vias, pads and copper in the refilled zones.
+  It reports `SenseTapViolation` if the first junction is too far from a permitted pad
+  or touches a pad in `forbidden_shared_load_pads`. The limit is `tap_radius_um`.
+  It reports `QuietZoneViolation` if the clearance is less than `min_clearance_um`.
+- Each `decoupling_loops` entry gives the shortest copper path for the supply and return.
+  The length includes the via barrels and the path around each hole in a plane.
+  The audit compares this length with the direct distance between pads.
+
 ## Whole-channel differential-pair audit
 
 Use `--inspect-channel` to check a differential channel on a native `.kicad_pcb` board.
@@ -1196,6 +1253,8 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 
 | Code | Meaning | What the check measures | Usual correction |
 | --- | --- | --- | --- |
+| `SenseTapViolation` | The sense pin has no permitted connection to the load. | The first junction on the load copper, the distance to the permitted pad and the tap radius. | Connect the sense trace directly to a permitted pad. Keep it clear of the other load pads. |
+| `QuietZoneViolation` | Sense copper is too close to switch copper. | The edge clearance on the specified layers and the minimum clearance. | Move the sense trace or via outside the quiet zone. |
 | `position.unassessed` | The check lacks reliable data. | Profile, board identity, reference and CSV fields. | Supply all conventions and correct the source data. |
 | `position.missing` | An expected reference is absent. | Assembly list after all filters. | Check the variant and export filters. |
 | `position.extra` | The board lacks this reference. | CSV reference. | Check the board revision. |

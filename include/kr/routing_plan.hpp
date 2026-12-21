@@ -32,6 +32,7 @@
 #include "kr/diff_channel_audit.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/router.hpp"
+#include "kr/sense_tap.hpp"
 
 namespace kr {
 
@@ -225,6 +226,8 @@ struct RoutingPlan {
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
     std::vector<std::string> no_neckdown_classes;
     std::vector<PinConstraint> pin_constraints;
+    std::vector<SenseTapContract> sense_taps;
+    std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels;
     std::vector<ZoneFamilySpec> zone_families;
     std::vector<GateLoopSpec> gate_loops;
@@ -387,6 +390,7 @@ struct PlanExecutionReport {
     std::vector<Violation> violations;
     FabRuleCheck rule_checks;
     std::vector<PinAudit> pin_audits;
+    SenseTapBoardAuditReport sense_tap_audit;
     std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
     // Board integrity digests and provenance labels (Plan item 115).
     std::string input_board_sha256;

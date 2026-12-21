@@ -1672,6 +1672,12 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         vi.unrouted_connections = final_grade.unrouted_connections;
         vi.drc_violations = final_grade.drc_violations;
     }
+    if (opt.strict_sense_taps && !res.board_audit.sense_tap_audit.empty() &&
+        !res.board_audit.sense_tap_audit.passed()) {
+        vi.drc_violations += res.board_audit.sense_tap_audit.total_tap_violations() +
+                             res.board_audit.sense_tap_audit.total_quiet_violations() +
+                             res.board_audit.sense_tap_audit.total_decoupling_failures();
+    }
     if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
         vi.checks_not_run.push_back("impedance");
     }
@@ -1703,6 +1709,20 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (!res.decoupling.findings.empty()) {
         res.verdict.reasons.push_back("decoupling_findings=" +
                                       std::to_string(res.decoupling.findings.size()));
+    }
+    if (!res.board_audit.sense_tap_audit.empty() && !res.board_audit.sense_tap_audit.passed()) {
+        if (res.board_audit.sense_tap_audit.total_tap_violations() > 0) {
+            res.verdict.reasons.push_back("sense_tap_violations=" +
+                                          std::to_string(res.board_audit.sense_tap_audit.total_tap_violations()));
+        }
+        if (res.board_audit.sense_tap_audit.total_quiet_violations() > 0) {
+            res.verdict.reasons.push_back("quiet_zone_violations=" +
+                                          std::to_string(res.board_audit.sense_tap_audit.total_quiet_violations()));
+        }
+        if (res.board_audit.sense_tap_audit.total_decoupling_failures() > 0) {
+            res.verdict.reasons.push_back("decoupling_loop_failures=" +
+                                          std::to_string(res.board_audit.sense_tap_audit.total_decoupling_failures()));
+        }
     }
     if (res.board_audit.hygiene.counts.total() > 0) {
         res.verdict.reasons.push_back("hygiene_findings=" +
@@ -2066,6 +2086,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
     if (!res.board_audit.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
+    if (!res.board_audit.sense_tap_audit.empty())
+        o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(res.board_audit.sense_tap_audit) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
@@ -2676,6 +2698,11 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
             o << render_vmin_signoff_html(vc) << "\n";
         }
         o << "</div>\n";
+    }
+    if (!res.board_audit.sense_tap_audit.empty()) {
+        o << "<h2>Kelvin Sense-Tap &amp; Decoupling-Loop Audit</h2>\n<div class=\"panel\">\n"
+          << render_sense_tap_audit_html(res.board_audit.sense_tap_audit)
+          << "</div>\n";
     }
 
     // 3. Signal Integrity Findings

@@ -822,8 +822,22 @@ private:
     void partial_exact_via_remove(int net);
     struct RepairOverlay;
     struct Ctx;
+    struct QuietForbidGuard;
+    struct QuietViaObstacle {
+        Shape shape;
+        Box bounds;
+        LayerSpan layers;
+        double clearance;
+    };
+    bool quiet_via_blocked(const Ctx& cx, Vec2 pos, LayerSpan span, double diameter) const;
+    bool quiet_via_blocked(const Ctx& cx, int net, int x, int y) const;
     float soft_keep_away_penalty(int net, int layer, int x, int y, Ctx& cx) const;
     void route_kelvin_net_work(Ctx& cx, int net);
+    void bar_quiet_keep_away_envelopes(Ctx& cx, int net,
+                                       const std::vector<detail::PolicyContext::QuietRuleResolved>& rules,
+                                       const std::vector<int>& exempt_nodes,
+                                       std::vector<int>& temp_barred, bool had_forbid) const;
+    void route_sense_tap_net_work(Ctx& cx, int net);
     bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
                                     const Ctx* cx = nullptr) const;
     bool partial_via_only_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
@@ -1092,6 +1106,7 @@ private:
         // searches again (see bar_reverse_conflicts).
         detail::PagedGrid3D<uint32_t> forbid;
         uint32_t forbid_gen = 0;
+        std::vector<QuietViaObstacle> quiet_via_obstacles;
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
         detail::RadixHeap heap;  // open list (detail::heap_key)
@@ -3109,6 +3124,7 @@ private:
     void attach_conflict_repair_explanations(RouteResult& res);
     std::vector<ScopedUnroutedCore> conflict_repair_cores_;
     friend struct ConflictRepairTest;
+    friend struct SenseTapRepairTest;
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts

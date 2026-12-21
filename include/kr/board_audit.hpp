@@ -39,6 +39,7 @@
 #include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/sense_tap.hpp"
 #include "kr/vmin_signoff.hpp"
 
 namespace kr {
@@ -664,6 +665,8 @@ struct BoardAuditOptions {
     std::optional<PickAndPlaceOptions> pick_and_place;
     std::optional<std::string> tool_access_json;
     const PartDataCache* vmin_part_cache = nullptr;
+    std::vector<SenseTapContract> sense_taps;
+    std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels{};
 };
 
@@ -690,6 +693,7 @@ struct BoardAuditReport {
     std::optional<PickAndPlaceReport> pick_and_place;
     std::optional<ToolAccessReport> tool_access;
     std::vector<VminCaseSignoffResult> vmin_signoff;
+    SenseTapBoardAuditReport sense_tap_audit;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

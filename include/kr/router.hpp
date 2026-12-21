@@ -25,6 +25,7 @@
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
+#include "kr/sense_tap.hpp"
 #include "kr/unrouted_explain.hpp"
 
 namespace kr {
@@ -421,6 +422,9 @@ struct RouterOptions {
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
     EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
+    // Plan item 194: physical Kelvin sense-tap and switching quiet-zone contracts.
+    // Empty by default so default routing stays 100% bit-identical ([golden]).
+    std::vector<SenseTapContract> sense_taps;
     // Plan item 193: opt-in asymmetric gate-drive and switching-return loop corridors.
     // Empty by default so default routing stays byte-identical ([golden]).
     std::vector<GateLoopSpec> gate_loops;
@@ -1087,6 +1091,9 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    // Plan item 194: physical Kelvin sense-tap and quiet-zone violation counts.
+    int sense_tap_violations = 0;
+    int quiet_zone_violations = 0;
     // Plan item 115: wide power-net fallback retry telemetry.
     struct PowerWidthFallbackEntry {
         std::string net_name;

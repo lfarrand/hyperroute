@@ -5517,6 +5517,9 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
                 dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr));
         }
     }
+    if (!options.sense_taps.empty() || !options.decoupling_loops.empty()) {
+        report.sense_tap_audit = audit_sense_taps_kicad(pcb, options.sense_taps, options.decoupling_loops);
+    }
     if (!options.zone_families.empty()) {
         report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
     }
@@ -5868,6 +5871,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "  \"diff_channels\": " << format_diff_channels_array_json(report.diff_channels) << ",\n";
     if (!report.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
+    if (!report.sense_tap_audit.empty())
+        o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(report.sense_tap_audit) << ",\n";
     if (report.power_stage_pours.enabled)
         o << "  \"power_stage_pours\": " << format_power_stage_audit_json(report.power_stage_pours) << ",\n";
 
