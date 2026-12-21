@@ -299,5 +299,94 @@ At `0.25 mm`, the one-step source mean (`360.21207 °C`) sits `15.68%` below the
 answer (`427.2 K`), confirming the one-step thick-laminate error targeted by items 150 and 151.
 
 Catch2 tests in `tests/test_thermal_dc.cpp` run both plate and disc comparisons at `1.00 mm` and `0.50 mm`.
-Jacobi remains the default preconditioner. Exclusive PC phase profiling, an independent second labelled
-motor design, and complex-board local refinement remain open for item 96.
+Jacobi remains the default preconditioner.
+
+## Check on 21 December 2026
+
+The base was `a3279d30`. The PC was in use. These checks give no speed result.
+
+### Motor controls on the two designs
+
+The [replay](motor-results-2026-12-21.txt) uses KiCad 10.0.9 demos and the frozen item 175 labels.
+The probe reads the PCB and its rules. The scorer reads the labels after inference.
+The table shows exact matches per part, region and net. A region must contain the correct set of labeled parts.
+
+| Design or set | Trial | Parts | Regions | Nets |
+| --- | --- | ---: | ---: | ---: |
+| splitflap_driver | Production | 14/16 | 1/5 | 53/53 |
+| splitflap_driver | Control inputs | 14/16 | 1/5 | 53/53 |
+| splitflap_driver | Load groups, with or without control inputs | 15/16 | 3/5 | 53/53 |
+| All 8 calibration boards | Production or control inputs | 53/58 | 12/24 | 77/78 |
+| All 21 verification boards | Production or control inputs | 49/66 | 23/35 | 49/54 |
+| motor_hbridge | Production or four-phase detector | 13/13 | 3/3 | 8/14 |
+| motor_hbridge | Four explicit fixture inputs | 13/13 | 3/3 | 11/14 |
+
+The production classifier now identifies all 24 driver inputs on `splitflap_driver`.
+The control trial keeps the shift registers together. Each of the two motor groups still has two power regions.
+Explicit load groups restore the two motor groups but split the shift registers.
+U3 and U4 account for the two part errors in the control trial.
+
+The detector found no four-phase path on the other 21 boards or the separate H-bridge fixture.
+All 22 control reports matched their production reports exactly.
+The 21-board part score of 74.2% stays below 90%. Keep the independent fixture outside the totals.
+
+A separate check used pins 3 and 4 of each driver in the synthetic fixture.
+These pin numbers apply only to the fixture. The test left the detector and production rules unchanged.
+
+All five parts in each power group and all three controller parts kept their correct regions.
+The trial corrected `/CH0/PWM`, `/CH0/DIR` and `/CH1/PWM_U`. The classifier already recognized `/CH1/EN`.
+The two H-bridge outputs and `UART_TX` still have incorrect roles.
+This check measures the effect of known inputs. It does not establish automatic detection on other driver types.
+
+Use the Release library from the same revision. Set `build` to the build directory.
+
+```sh
+trial=bench/sweeps/2026-12-19_item96-solver-accuracy
+clang++-18 -O3 -std=c++20 -Wshadow -Werror -ffp-contract=off -Iinclude -Itests \
+  "$trial/motor_probe.cpp" "$build/libkr_core.a" -o "$build/motor_probe"
+for split in calibration verification fixture; do
+  python3 -B "$trial/motor_score.py" "$build/motor_probe" . /usr/share/kicad/demos "$split"
+done
+```
+
+### Local heat sources on complex boards
+
+The synthetic power board measures 36 mm by 20 mm. Three sources supply 420 mW across three layers with two slots.
+The 70 mm by 45 mm motor fixture supplies the outline, circular cutout, pads and two driver positions.
+The test assigns 40 mW to each driver. These loads are assumptions.
+
+Each local grid spans the board height. Its sides use the coarse temperature at each boundary cell on each layer.
+The power patch extends from 6 to 30 mm. The motor patch extends from 24 to 50 mm.
+The error metric takes the largest absolute difference at the peak and the source centers against the full fine grid.
+
+| Board | Coarse error (°C) | Local error (°C) | Coarse plus local cells | Full fine cells |
+| --- | ---: | ---: | ---: | ---: |
+| Power | 0.424025 | 0.009607 | 7,920 | 8,640 |
+| Motor | 5.086861 | 0.005180 | 15,660 | 25,200 |
+
+The next comparison uses Jacobi on the **same grid** for each multigrid method.
+The maximum difference at any cell was below 0.000000114 °C.
+The test sums convection on both free faces and the heat flux at the fixed boundaries.
+The relative heat imbalance was below 0.000000005. The relative residual limit was 1e-11.
+
+| Board | Grid | Jacobi iterations | Geometric iterations | Aggregation iterations |
+| --- | --- | ---: | ---: | ---: |
+| Power | 1 mm | 222 | 31 | 27 |
+| Power | 0.5 mm | 453 | 42 | 39 |
+| Power | Local 0.5 mm | 283 | 27 | 24 |
+| Motor | 1 mm | 277 | 27 | 25 |
+| Motor | 0.5 mm | 565 | 39 | 36 |
+| Motor | Local 0.5 mm | 257 | 24 | 21 |
+
+The [Catch2 case](../../../tests/test_thermal_dc.cpp) stores all 18 hashes in grid and method order.
+Run `[accuracy][item96]` with `-s --rng-seed 96` to see each hash.
+Clang 18.1.3 and GCC 13.3.0 gave identical hashes with `-O3 -ffp-contract=off` on Linux.
+
+A separate GCC executable used only GCC objects for the thermal checks.
+The wider GCC tests used the Clang library for other dependencies.
+
+Both runs of the Catch2 suite passed 9,784 assertions in 91 cases.
+LLVM 18 covered 816 of 816 changed executable C++ lines, inclusive of the standalone probe.
+
+The patch limits apply to these fixtures. The test does not select a patch automatically.
+Jacobi remains the default. Measure assembly, solution and report times separately on the exclusive PC.

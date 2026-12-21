@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/thermal_dc.hpp"
+#include "kr/operating_power.hpp"
+#include "kr/workflow_parity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -137,7 +139,8 @@ struct GridSpec {
     }
 };
 
-ThermalDcAssumptions make_assumptions(const ThermalDcBoard& board, const GridSpec& grid) {
+ThermalDcAssumptions make_assumptions(const ThermalDcBoard& board, const GridSpec& grid,
+                                      const ThermalDcOptions* opt = nullptr) {
     ThermalDcAssumptions a;
     a.disclaimer = kThermalDcDisclaimer;
     a.film_coeff_w_m2k = board.materials.film_coeff_w_m2k;
@@ -155,6 +158,19 @@ ThermalDcAssumptions make_assumptions(const ThermalDcBoard& board, const GridSpe
     a.ny = grid.ny;
     a.num_layers = grid.num_layers;
     a.domain_um = grid.domain_um;
+    a.grid_pitch_disclosure = format_grid_pitch_disclosure(grid.dx_um, grid.dy_um);
+    if (opt && opt->model_via_kind_and_fill) {
+        std::set<std::string> notes;
+        for (const auto& via : board.vias) {
+            const auto bd = compute_via_barrel_conduction(
+                via.via_type, via.drill_um, via.plating_um, via.filled,
+                via.bore_fill_k_w_mk, via.bore_fill_sigma_s_m, board.materials);
+            if (bd.used_nonstandard_fyta_assumption && !bd.assumption_note.empty()) {
+                notes.insert(bd.assumption_note);
+            }
+        }
+        a.nonstandard_assumptions.assign(notes.begin(), notes.end());
+    }
     return a;
 }
 
@@ -1072,7 +1088,7 @@ DcNetSolveResult solve_dc_net_impl(
     DcNetSolveResult res;
     res.net = std::string(net_name);
     res.disclaimer = kThermalDcDisclaimer;
-    res.assumptions = make_assumptions(board, grid);
+    res.assumptions = make_assumptions(board, grid, &opt);
 
     const std::size_t n_cells = grid.total_cells();
     if (cell_temp_c != nullptr && cell_temp_c->size() != n_cells) {
@@ -1245,19 +1261,19 @@ DcNetSolveResult solve_dc_net_impl(
         }
     }
 
-    // Vertical barrel edges from vias of this net.
-    auto add_barrel_edges = [&](Vec2 pos_um, double drill_um, double plating_override,
+    // Vertical barrel edges from vias and plated through-hole pads of this net.
+    auto add_barrel_edges = [&](Vec2 pos_um, double area_mm2, double extra_series_g_s,
                                 int top_l, int bot_l) {
         if (!grid.domain_um.contains(pos_um)) return;
         const int lo = std::clamp(std::min(top_l, bot_l), 0, L - 1);
         const int hi = std::clamp(std::max(top_l, bot_l), 0, L - 1);
-        if (hi <= lo || !is_finite_pos(drill_um)) return;
-        const double plating = (plating_override > 0.0) ? plating_override : board.materials.via_plating_um;
-        const double area_mm2 = ThermalDcMaterials::via_barrel_area_mm2(drill_um, plating);
+        if (hi <= lo) return;
         const double area_m2 = area_mm2 * 1e-6;
-        if (!(area_m2 > 0.0)) return;
+        if (!(area_m2 > 0.0) && !(extra_series_g_s > 0.0)) return;
         const int ix = grid.clamp_ix(pos_um.x);
         const int iy = grid.clamp_iy(pos_um.y);
+        double total_len_m = 0.0;
+        for (int l = lo; l < hi; ++l) total_len_m += vertical_step_length_m(board.stackup, l);
         for (int l = lo; l < hi; ++l) {
             const std::size_t g0 = grid.cell_index(l, ix, iy);
             const std::size_t g1 = grid.cell_index(l + 1, ix, iy);
@@ -1267,7 +1283,10 @@ DcNetSolveResult solve_dc_net_impl(
             const double t_avg = 0.5 * (cell_temp(g0) + cell_temp(g1));
             const double sigma = board.materials.copper_sigma_at(t_avg);
             const double len_m = vertical_step_length_m(board.stackup, l);
-            const double g_via = sigma * area_m2 / len_m;
+            double g_via = sigma * area_m2 / len_m;
+            if (extra_series_g_s > 0.0 && total_len_m > 0.0) {
+                g_via += extra_series_g_s * (total_len_m / len_m);
+            }
             edges.push_back({static_cast<std::size_t>(a0), static_cast<std::size_t>(a1), g_via});
             via_edges.push_back({static_cast<std::size_t>(a0), static_cast<std::size_t>(a1),
                                  g_via, area_mm2, pos_um, l});
@@ -1275,13 +1294,33 @@ DcNetSolveResult solve_dc_net_impl(
     };
 
     for (const auto& via : board.vias) {
-        if (via.net != net_name) continue;
-        add_barrel_edges(via.pos_um, via.drill_um, via.plating_um, via.top_layer, via.bot_layer);
+        if (via.net != net_name || !is_finite_pos(via.drill_um)) continue;
+        double area_mm2 = 0.0;
+        if (opt.model_via_kind_and_fill || via.filled || via.bore_fill_sigma_s_m > 0.0) {
+            const auto bd = compute_via_barrel_conduction(
+                via.via_type, via.drill_um, via.plating_um, via.filled,
+                via.bore_fill_k_w_mk, via.bore_fill_sigma_s_m, board.materials);
+            area_mm2 = bd.effective_electrical_area_mm2;
+        } else {
+            const double plating = (via.plating_um > 0.0) ? via.plating_um : board.materials.via_plating_um;
+            area_mm2 = ThermalDcMaterials::via_barrel_area_mm2(via.drill_um, plating);
+        }
+        add_barrel_edges(via.pos_um, area_mm2, 0.0, via.top_layer, via.bot_layer);
     }
     for (const auto& pad : board.pads) {
         if (pad.net != net_name) continue;
-        if (pad.top_layer >= 0 && pad.bot_layer > pad.top_layer && pad.drill_um > 0.0) {
-            add_barrel_edges(pad.center_um, pad.drill_um, pad.plating_um, pad.top_layer, pad.bot_layer);
+        if (pad.top_layer >= 0 && pad.bot_layer > pad.top_layer && is_finite_pos(pad.drill_um)) {
+            const bool use_lead = opt.model_soldered_pth_leads || pad.soldered_lead;
+            const double plating = (pad.plating_um > 0.0)
+                                       ? pad.plating_um
+                                       : (use_lead ? opt.pth_barrel_plating_um : board.materials.via_plating_um);
+            const double area_mm2 = ThermalDcMaterials::via_barrel_area_mm2(pad.drill_um, plating);
+            const double lead_g = use_lead
+                                      ? ((pad.soldered_lead_conductance_s > 0.0)
+                                             ? pad.soldered_lead_conductance_s
+                                             : opt.pth_soldered_lead_conductance_s)
+                                      : 0.0;
+            add_barrel_edges(pad.center_um, area_mm2, lead_g, pad.top_layer, pad.bot_layer);
         }
     }
 
@@ -1309,6 +1348,36 @@ DcNetSolveResult solve_dc_net_impl(
             }
         }
         ++n_comps;
+    }
+
+    if (opt.named_dc_case) {
+        // A balanced island (or a zero load) also fails the reference path check.
+        const NetPadCurrent* reference = nullptr;
+        int component = -1;
+        for (const auto& pl : pad_loads) {
+            if (!pl.spec.fixed_voltage_v) continue;
+            if (reference) {
+                res.error = "multiple reference pads";
+                return res;
+            }
+            reference = &pl.spec;
+            component = comp_id[grid_to_act[rc.pad_cells[pl.pad_index].front()]];
+        }
+        if (!reference) {
+            res.error = "missing reference pad";
+            return res;
+        }
+        for (const auto& pl : pad_loads) {
+            for (const auto idx : rc.pad_cells[pl.pad_index]) {
+                if (comp_id[grid_to_act[idx]] != component) {
+                    res.error = "terminal " + pl.spec.ref + "-" + pl.spec.pin +
+                                " has no copper path to reference " + reference->ref + "-" + reference->pin;
+                    return res;
+                }
+            }
+        }
+        res.cell_linear_a_mm.resize(n_cells);
+        res.cell_copper_mm2.resize(n_cells);
     }
 
     // Assemble RHS currents and Dirichlet voltage references per component.
@@ -1458,6 +1527,7 @@ DcNetSolveResult solve_dc_net_impl(
 
     // Peak current density J (A/mm^2) across lateral copper cells and via barrels.
     double max_j = 0.0;
+    double max_lin_j = 0.0;
     Vec2 max_j_pos{};
     int max_j_layer = 0;
     bool max_j_via = false;
@@ -1549,6 +1619,12 @@ DcNetSolveResult solve_dc_net_impl(
                 const double jx = jx_cnt > 0 ? (jx_sum / static_cast<double>(jx_cnt)) : 0.0;
                 const double jy = jy_cnt > 0 ? (jy_sum / static_cast<double>(jy_cnt)) : 0.0;
                 const double j_mag = std::sqrt(jx * jx + jy * jy);
+                const double lin_mag = j_mag * t_m * 1000.0;
+                if (lin_mag > max_lin_j) max_lin_j = lin_mag;
+                if (opt.named_dc_case) {
+                    res.cell_linear_a_mm[g0] = lin_mag;
+                    res.cell_copper_mm2[g0] = f0 * grid.dx_m * grid.dy_m * kM2ToMm2;
+                }
                 if (j_mag > max_j) {
                     max_j = j_mag;
                     max_j_pos = grid.cell_center_um(ix, iy);
@@ -1576,6 +1652,7 @@ DcNetSolveResult solve_dc_net_impl(
         return res;
     }
     res.max_current_density_a_mm2 = max_j;
+    res.max_linear_current_density_a_mm = max_lin_j;
     res.max_j_pos_um = max_j_pos;
     res.max_j_layer = max_j_layer;
     res.max_j_in_via = max_j_via;
@@ -1598,6 +1675,7 @@ struct ThermalSystemCache {
 bool build_thermal_system(
     const ThermalDcBoard& board,
     const GridSpec& grid,
+    const ThermalDcOptions& opt,
     ThermalSystemCache& out,
     std::string& out_error) {
     const std::size_t n_cells = grid.total_cells();
@@ -1687,14 +1765,13 @@ bool build_thermal_system(
     }
 
     // Vertical copper barrel thermal coupling from all vias & through-hole pads.
-    auto add_thermal_barrel = [&](Vec2 pos_um, double drill_um, double plating_override,
+    auto add_thermal_barrel = [&](Vec2 pos_um, double effective_area_mm2,
                                   int top_l, int bot_l) {
-        if (!grid.domain_um.contains(pos_um) || !is_finite_pos(drill_um)) return;
+        if (!grid.domain_um.contains(pos_um)) return;
         const int lo = std::clamp(std::min(top_l, bot_l), 0, L - 1);
         const int hi = std::clamp(std::max(top_l, bot_l), 0, L - 1);
         if (hi <= lo) return;
-        const double plating = (plating_override > 0.0) ? plating_override : board.materials.via_plating_um;
-        const double area_m2 = ThermalDcMaterials::via_barrel_area_mm2(drill_um, plating) * 1e-6;
+        const double area_m2 = effective_area_mm2 * 1e-6;
         if (!(area_m2 > 0.0)) return;
         const int ix = grid.clamp_ix(pos_um.x);
         const int iy = grid.clamp_iy(pos_um.y);
@@ -1705,11 +1782,32 @@ bool build_thermal_system(
         }
     };
     for (const auto& via : board.vias) {
-        add_thermal_barrel(via.pos_um, via.drill_um, via.plating_um, via.top_layer, via.bot_layer);
+        if (!is_finite_pos(via.drill_um)) continue;
+        double eff_area_mm2 = 0.0;
+        if (opt.model_via_kind_and_fill || via.filled || via.bore_fill_k_w_mk > 0.0) {
+            const auto bd = compute_via_barrel_conduction(
+                via.via_type, via.drill_um, via.plating_um, via.filled,
+                via.bore_fill_k_w_mk, via.bore_fill_sigma_s_m, board.materials);
+            eff_area_mm2 = bd.effective_thermal_area_mm2;
+        } else {
+            const double plating = (via.plating_um > 0.0) ? via.plating_um : board.materials.via_plating_um;
+            eff_area_mm2 = ThermalDcMaterials::via_barrel_area_mm2(via.drill_um, plating);
+        }
+        add_thermal_barrel(via.pos_um, eff_area_mm2, via.top_layer, via.bot_layer);
     }
     for (const auto& pad : board.pads) {
-        if (pad.top_layer >= 0 && pad.bot_layer > pad.top_layer && pad.drill_um > 0.0) {
-            add_thermal_barrel(pad.center_um, pad.drill_um, pad.plating_um, pad.top_layer, pad.bot_layer);
+        if (pad.top_layer >= 0 && pad.bot_layer > pad.top_layer && is_finite_pos(pad.drill_um)) {
+            const bool use_lead = opt.model_soldered_pth_leads || pad.soldered_lead;
+            const double plating = (pad.plating_um > 0.0)
+                                       ? pad.plating_um
+                                       : (use_lead ? opt.pth_barrel_plating_um : board.materials.via_plating_um);
+            double eff_area_mm2 = ThermalDcMaterials::via_barrel_area_mm2(pad.drill_um, plating);
+            if (use_lead && pad.soldered_lead_thermal_k_w_mk > 0.0 && k_cu > 0.0) {
+                const double inner_d_mm = std::max(0.0, (pad.drill_um - 2.0 * plating) * 1e-3);
+                const double bore_mm2 = 0.25 * kPi * inner_d_mm * inner_d_mm;
+                eff_area_mm2 += bore_mm2 * (pad.soldered_lead_thermal_k_w_mk / k_cu);
+            }
+            add_thermal_barrel(pad.center_um, eff_area_mm2, pad.top_layer, pad.bot_layer);
         }
     }
 
@@ -1847,7 +1945,7 @@ ThermalSolveResult solve_thermal_with_cache(
     std::vector<double>* warm_theta) {
     ThermalSolveResult res;
     res.disclaimer = kThermalDcDisclaimer;
-    res.assumptions = make_assumptions(board, grid);
+    res.assumptions = make_assumptions(board, grid, &opt);
 
     const std::size_t n_cells = grid.total_cells();
     if (extra_cell_power_w != nullptr && extra_cell_power_w->size() != n_cells) {
@@ -2207,6 +2305,11 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
     }
 
     for (const auto& fp : pcb.footprints) {
+        PowerInputs inputs;
+        inputs.footprint = read_footprint_power(pcb, fp);
+        const auto load = resolve_operating_power(fp.reference, std::move(inputs));
+        if (load.watts && !fp.reference.empty()) b.load_inputs.emplace(fp.reference, load.inputs);
+        Box pad_bounds;
         for (const auto& pad : fp.pads) {
             if (pad.pad_type == "np_thru_hole") continue;
             int min_l = b.stackup.num_layers();
@@ -2232,7 +2335,17 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
             cp.center_um = pad.position_um;
             cp.drill_um = pad.drill_um;
             cp.id = pad.uuid.empty() ? (cp.ref + "-" + cp.pin) : pad.uuid;
+            if (load.watts) pad_bounds.add(cp.shape_um.bbox());
             b.pads.push_back(std::move(cp));
+        }
+        // Keep the pads of unfitted parts in the copper model.
+        if (load.watts && !load.inputs.footprint.dnp) {
+            if (pad_bounds.empty()) {
+                const auto pos = fp.position_um;
+                pad_bounds = {pos.x - 500.0, pos.y - 500.0, pos.x + 500.0, pos.y + 500.0};
+            }
+            const int side = fp.layer == "B.Cu" ? std::max(0, b.stackup.num_layers() - 1) : 0;
+            b.heat_sources.push_back({fp.reference, side, pad_bounds, *load.watts});
         }
     }
 
@@ -2258,6 +2371,9 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
         cv.diameter_um = v.size_um;
         cv.top_layer = min_l;
         cv.bot_layer = max_l;
+        cv.via_type = v.via_type.empty() ? std::string("through") : v.via_type;
+        cv.filled = v.filled;
+        cv.capped = v.capped;
         cv.id = v.uuid.empty() ? ("via_" + std::to_string(vi)) : v.uuid;
         b.vias.push_back(std::move(cv));
     }
@@ -2370,10 +2486,10 @@ ThermalSolveResult solve_thermal_steady(
         return res;
     }
     ThermalSystemCache cache;
-    if (!build_thermal_system(board, grid, cache, err)) {
+    if (!build_thermal_system(board, grid, opt, cache, err)) {
         ThermalSolveResult res;
         res.disclaimer = kThermalDcDisclaimer;
-        res.assumptions = make_assumptions(board, grid);
+        res.assumptions = make_assumptions(board, grid, &opt);
         res.error = err;
         return res;
     }
@@ -2402,7 +2518,7 @@ BottleneckResult find_current_bottleneck(
         res.error = err;
         return res;
     }
-    res.assumptions = make_assumptions(board, grid);
+    res.assumptions = make_assumptions(board, grid, &opt);
 
     if (source_pads.empty() || load_pads.empty()) {
         res.error = "source_pads and load_pads must both be non-empty";
@@ -2868,10 +2984,10 @@ ThermalDcReport solve_coupled_thermal_dc(
         rep.error = err;
         return rep;
     }
-    rep.assumptions = make_assumptions(board, grid);
+    rep.assumptions = make_assumptions(board, grid, &opt);
 
     ThermalSystemCache thermal_cache;
-    if (!build_thermal_system(board, grid, thermal_cache, err)) {
+    if (!build_thermal_system(board, grid, opt, thermal_cache, err)) {
         rep.error = err;
         return rep;
     }
@@ -3006,6 +3122,7 @@ ThermalDcReport solve_coupled_thermal_dc(
         ns.net = dc.net;
         ns.current_a = dc.total_current_a;
         ns.max_current_density_a_mm2 = dc.max_current_density_a_mm2;
+        ns.max_linear_current_density_a_mm = dc.max_linear_current_density_a_mm;
         ns.max_j_pos_um = dc.max_j_pos_um;
         ns.max_j_layer = dc.max_j_layer;
         ns.voltage_drop_v = dc.delta_v_v;
@@ -3070,6 +3187,55 @@ ThermalDcReport solve_coupled_thermal_dc(
     rep.converged = true;
     rep.dc_results = std::move(last_dc);
     rep.thermal_result = std::move(last_th);
+
+    if (opt.check_grid_refinement) {
+        ThermalDcOptions fine_opt = opt;
+        fine_opt.check_grid_refinement = false;
+        fine_opt.compute_bottlenecks = false;
+        fine_opt.cell_size_um = 0.5 * grid.cell_size_um;
+        const std::size_t fine_cells = static_cast<std::size_t>(grid.nx) * 2u *
+                                       static_cast<std::size_t>(grid.ny) * 2u + 64u;
+        if (fine_cells > static_cast<std::size_t>(fine_opt.max_cells_per_layer)) {
+            fine_opt.max_cells_per_layer = static_cast<int>(std::min<std::size_t>(fine_cells, 2000000u));
+        }
+        const ThermalDcReport fine_rep = solve_coupled_thermal_dc(board, fine_opt);
+        ThermalGridRefinementReport gr;
+        gr.coarse_cell_um = grid.cell_size_um;
+        gr.fine_cell_um = fine_rep.ok ? fine_rep.assumptions.cell_size_um : fine_opt.cell_size_um;
+        gr.grid_dependence_threshold_c = opt.grid_refinement_threshold_c;
+        if (fine_rep.ok) {
+            gr.performed = true;
+            gr.max_board_temp_delta_c = std::abs(fine_rep.max_temp_c - rep.max_temp_c);
+            std::map<std::string, const PartThermalSummary*> fine_by_ref;
+            for (const auto& fp : fine_rep.parts) fine_by_ref[fp.ref] = &fp;
+            for (const auto& cp : rep.parts) {
+                const auto it = fine_by_ref.find(cp.ref);
+                if (it == fine_by_ref.end()) continue;
+                PartGridRefinementDelta d;
+                d.ref = cp.ref;
+                d.coarse_max_temp_c = cp.max_temp_c;
+                d.fine_max_temp_c = it->second->max_temp_c;
+                d.delta_max_temp_c = std::abs(d.fine_max_temp_c - d.coarse_max_temp_c);
+                d.coarse_avg_temp_c = cp.avg_temp_c;
+                d.fine_avg_temp_c = it->second->avg_temp_c;
+                d.delta_avg_temp_c = std::abs(d.fine_avg_temp_c - d.coarse_avg_temp_c);
+                if (d.delta_max_temp_c > gr.max_part_temp_delta_c) {
+                    gr.max_part_temp_delta_c = d.delta_max_temp_c;
+                    gr.worst_part_ref = d.ref;
+                }
+                gr.parts.push_back(std::move(d));
+            }
+            const double effective_delta =
+                gr.parts.empty() ? gr.max_board_temp_delta_c : gr.max_part_temp_delta_c;
+            gr.grid_dependent = (effective_delta > gr.grid_dependence_threshold_c);
+            gr.note = gr.grid_dependent
+                          ? "Thermal result depends on grid resolution; refine mesh before sign-off."
+                          : "Thermal result changed within threshold on one-level finer grid.";
+        } else {
+            gr.note = "Grid refinement check failed: " + fine_rep.error;
+        }
+        rep.grid_refinement = std::move(gr);
+    }
     return rep;
 }
 
@@ -3116,6 +3282,13 @@ std::string ThermalDcReport::to_json() const {
     for (std::size_t i = 0; i < assumptions.dielectric_um.size(); ++i) {
         if (i > 0) o << ", ";
         o << json_num(assumptions.dielectric_um[i]);
+    }
+    o << "],\n";
+    o << "    \"grid_pitch_disclosure\": " << json_escape(assumptions.grid_pitch_disclosure) << ",\n";
+    o << "    \"nonstandard_assumptions\": [";
+    for (std::size_t i = 0; i < assumptions.nonstandard_assumptions.size(); ++i) {
+        if (i > 0) o << ", ";
+        o << json_escape(assumptions.nonstandard_assumptions[i]);
     }
     o << "]\n";
     o << "  },\n";
@@ -3246,7 +3419,33 @@ std::string ThermalDcReport::to_json() const {
           << ", \"note\": " << json_escape(m.note)
           << "}";
     }
-    o << (materials.empty() ? "]\n" : "\n  ]\n");
+    o << (materials.empty() ? "]" : "\n  ]");
+    if (grid_refinement.has_value()) {
+        const auto& gr = *grid_refinement;
+        o << ",\n  \"grid_refinement\": {\n";
+        o << "    \"performed\": " << (gr.performed ? "true" : "false") << ",\n";
+        o << "    \"coarse_cell_um\": " << json_num(gr.coarse_cell_um) << ",\n";
+        o << "    \"fine_cell_um\": " << json_num(gr.fine_cell_um) << ",\n";
+        o << "    \"max_part_temp_delta_c\": " << json_num(gr.max_part_temp_delta_c) << ",\n";
+        o << "    \"worst_part_ref\": " << json_escape(gr.worst_part_ref) << ",\n";
+        o << "    \"max_board_temp_delta_c\": " << json_num(gr.max_board_temp_delta_c) << ",\n";
+        o << "    \"grid_dependence_threshold_c\": " << json_num(gr.grid_dependence_threshold_c) << ",\n";
+        o << "    \"grid_dependent\": " << (gr.grid_dependent ? "true" : "false") << ",\n";
+        o << "    \"note\": " << json_escape(gr.note) << ",\n";
+        o << "    \"parts\": [";
+        for (std::size_t i = 0; i < gr.parts.size(); ++i) {
+            const auto& p = gr.parts[i];
+            if (i > 0) o << ", ";
+            o << "{\"ref\": " << json_escape(p.ref)
+              << ", \"coarse_max_temp_c\": " << json_num(p.coarse_max_temp_c)
+              << ", \"fine_max_temp_c\": " << json_num(p.fine_max_temp_c)
+              << ", \"delta_max_temp_c\": " << json_num(p.delta_max_temp_c)
+              << "}";
+        }
+        o << "]\n  }\n";
+    } else {
+        o << "\n";
+    }
     o << "}\n";
     return o.str();
 }

@@ -13,6 +13,7 @@
 
 #include "kr/kicad_pcb.hpp"
 #include "kr/region_infer.hpp"
+#include "kr/place_route_loop.hpp"
 #include "motor_trial.hpp"
 
 using namespace kr;
@@ -765,6 +766,52 @@ TEST_CASE("region_infer KiCadPcb adapter extracts groups, sheets, DNP, diff pair
     CHECK(n_dp->role == RegionNetRole::ClockOrHighSpeed);
 }
 
+TEST_CASE("floorplan SVG preserves mixed assignments, weights and placement", "[region_infer][floorplan_svg]") {
+    const auto pcb = read_kicad_pcb_file(
+        (std::filesystem::path(KR_SOURCE_DIR) / "bench/region_labels/mixed.kicad_pcb").string());
+    auto board = build_infer_board_from_kicad_pcb(pcb);
+    board.floorplan.blocks = {{"motor", "power", {"U1"}}, {"z_conflict", "digital", {"U1"}}};
+    auto regions = discover_functional_regions(board);
+    REQUIRE(regions.find_region("motor"));
+    REQUIRE(regions.find_region("logic"));
+    CHECK(regions.find_region("motor")->member_refs == std::vector<std::string>{"U1"});
+    CHECK(regions.find_region("motor")->kind == RegionKind::Power);
+    CHECK(regions.find_region("logic")->member_refs == std::vector<std::string>{"U2"});
+    CHECK_FALSE(regions.find_region("z_conflict"));
+    auto placement = extract_placement_board(pcb);
+    auto place = [&] {
+        auto input = build_placer_board_from_placement(placement, pcb, nullptr, &regions);
+        PlacerOptions options;
+        options.mode = PlacerMode::All;
+        return place_board(input, {}, options);
+    };
+    const auto before = place();
+    REQUIRE(before.ok);
+    const auto original = regions.to_json();
+    const auto drawing = format_floorplan_svg(placement, board, regions, {});
+    CHECK(drawing == format_floorplan_svg(placement, board, regions, {}));
+    CHECK(drawing.find("class=\"back dnp\"") != std::string::npos);
+    CHECK(drawing.find("fill=\"url(#back)\"") != std::string::npos);
+    CHECK(drawing.find("cx=\"4000\" cy=\"4000\" r=\"1000\"") != std::string::npos);
+    CHECK(drawing.find("class=\"envelope\"") != std::string::npos);
+    CHECK(drawing.find(". motor</text>") != std::string::npos);
+    CHECK(drawing.find(". logic</text>") != std::string::npos);
+    CHECK(regions.to_json() == original);
+    const auto after = place();
+    REQUIRE(after.ok);
+    CHECK(before.report.to_json() == after.report.to_json());
+    REQUIRE(before.board.parts.size() == after.board.parts.size());
+    for (std::size_t i = 0; i < before.board.parts.size(); ++i) {
+        const auto& a = before.board.parts[i];
+        const auto& b = after.board.parts[i];
+        CHECK(a.ref == b.ref);
+        CHECK(a.pos_um.x == b.pos_um.x);
+        CHECK(a.pos_um.y == b.pos_um.y);
+        CHECK(a.angle_deg == b.angle_deg);
+        CHECK(a.side == b.side);
+    }
+}
+
 TEST_CASE("region_infer real-board KRT corpus sanity, determinism, and permutation invariance",
           "[region_infer]") {
     const std::filesystem::path krt_dir = std::filesystem::path(KR_SOURCE_DIR) / "bench" / "corpus" / "krt";
@@ -862,18 +909,25 @@ TEST_CASE("Motor trial separates shared loads from shift controls without a doma
             }
         }
 
-        auto check_group = [&](RegionKind kind, const std::vector<std::string>& refs) {
-            const auto* group = report.find_region_of_part(refs.front());
+        auto check_group = [](const RegionInferReport& result, RegionKind kind,
+                              const std::vector<std::string>& refs) {
+            const auto* group = result.find_region_of_part(refs.front());
             REQUIRE(group);
             CHECK(group->kind == kind);
-            for (const auto& ref : refs) CHECK(report.find_region_of_part(ref) == group);
+            for (const auto& ref : refs) CHECK(result.find_region_of_part(ref) == group);
         };
-        check_group(RegionKind::Power, {"J3", "J5", "J6", "U2", "U6"});
-        check_group(RegionKind::Power, {"J7", "J12", "J13", "U8", "U10"});
-        CHECK(report.find_region_of_part("J3") != report.find_region_of_part("J7"));
-        check_group(RegionKind::Digital, {"U1", "U5", "U7", "U9"});
+        // Control inputs separate the logic. Shared drivers still split each load group.
+        check_group(report, RegionKind::Power, {"J3", "U2"});
+        check_group(report, RegionKind::Power, {"J5", "J6", "U6"});
+        check_group(report, RegionKind::Power, {"J7", "U8"});
+        check_group(report, RegionKind::Power, {"J12", "J13", "U10"});
+        check_group(report, RegionKind::Digital, {"U1", "U5", "U7", "U9"});
 
         motor_trial::group_loads(board, paths);
+        const auto grouped = motor_trial::with_controls(board, paths);
+        check_group(grouped, RegionKind::Power, {"J3", "J5", "J6", "U2", "U6"});
+        check_group(grouped, RegionKind::Power, {"J7", "J12", "J13", "U8", "U10"});
+        CHECK(grouped.find_region_of_part("J3") != grouped.find_region_of_part("J7"));
         REQUIRE(board.floorplan.blocks.size() == 2);
         for (const auto& block : board.floorplan.blocks) {
             CHECK(block.domain_label.empty());
@@ -912,5 +966,40 @@ TEST_CASE("Motor trial separates shared loads from shift controls without a doma
         SECTION("explicit floorplan") { board.floorplan.blocks.push_back({"manual", "", {"U6"}}); }
         CHECK(motor_trial::trace(board).empty());
         CHECK(motor_trial::with_controls(board, {}).to_json() == discover_functional_regions(board).to_json());
+    }
+}
+
+TEST_CASE("The motor trial preserves both independent power stages and the controller",
+          "[region_infer][motor_trial][item96]") {
+    const auto file = std::filesystem::path(KR_SOURCE_DIR) / "bench/region_labels/motor_hbridge.kicad_pcb";
+    const auto board = build_infer_board_from_kicad_pcb(read_kicad_pcb_file(file.string()));
+    const auto paths = motor_trial::trace(board);
+    REQUIRE(paths.empty());
+    const auto baseline = discover_functional_regions(board);
+    CHECK(motor_trial::with_controls(board, paths).to_json() == baseline.to_json());
+
+    const auto inputs = motor_trial::fixture_inputs(board);
+    const std::set<std::string> expected{"/CH0/PWM", "/CH0/DIR", "/CH1/EN", "/CH1/PWM_U"};
+    REQUIRE(inputs == expected);
+    const auto trial = motor_trial::with_inputs(board, inputs);
+    verify_complete_partition(trial);
+    for (const auto& name : inputs) {
+        REQUIRE(trial.find_net(name));
+        CHECK(trial.find_net(name)->role == RegionNetRole::ControlOrEnable);
+    }
+    for (const auto* report : {&baseline, &trial}) {
+        const auto* bridge = report->find_region_of_part("U2");
+        const auto* bldc = report->find_region_of_part("U3");
+        const auto* logic = report->find_region_of_part("U1");
+        REQUIRE(bridge);
+        REQUIRE(bldc);
+        REQUIRE(logic);
+        CHECK(bridge != bldc);
+        CHECK(bridge->kind == RegionKind::Power);
+        CHECK(bldc->kind == RegionKind::Power);
+        CHECK(logic->kind == RegionKind::Digital);
+        for (auto ref : {"Q1", "Q2", "R1", "J1"}) CHECK(report->find_region_of_part(ref) == bridge);
+        for (auto ref : {"Q3", "Q4", "Q5", "J2"}) CHECK(report->find_region_of_part(ref) == bldc);
+        for (auto ref : {"U4", "R2"}) CHECK(report->find_region_of_part(ref) == logic);
     }
 }

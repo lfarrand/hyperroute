@@ -98,13 +98,11 @@ inline void group_loads(kr::InferBoard& board, const std::vector<Path>& paths) {
 
 // Simulate a control input with the classifier's existing suffix on a copy.
 // Keep the original name as a path prefix. Restore it by index for scoring.
-inline kr::RegionInferReport with_controls(kr::InferBoard board, const std::vector<Path>& paths) {
-    if (paths.empty()) return kr::discover_functional_regions(board);
-    std::map<std::string, std::string> aliases;
-    for (const auto& path : paths) aliases.emplace(path.control, path.control + "/input_CTL");
+inline kr::RegionInferReport with_inputs(kr::InferBoard board, const std::set<std::string>& inputs) {
+    if (inputs.empty()) return kr::discover_functional_regions(board);
     std::vector<std::string> names;
     auto rename = [&](std::string& name) {
-        if (auto it = aliases.find(name); it != aliases.end()) name = it->second;
+        if (inputs.contains(name)) name += "/input_CTL";
     };
     std::set<std::string> unique;
     for (auto& net : board.nets) {
@@ -119,6 +117,25 @@ inline kr::RegionInferReport with_controls(kr::InferBoard board, const std::vect
     for (auto& net : report.nets) net.net_name = names.at(net.net_index);
     for (auto& weight : report.placement_rules.net_weights) weight.net_name = names.at(weight.net_index);
     return report;
+}
+
+inline kr::RegionInferReport with_controls(kr::InferBoard board, const std::vector<Path>& paths) {
+    std::set<std::string> inputs;
+    for (const auto& path : paths) inputs.insert(path.control);
+    return with_inputs(std::move(board), inputs);
+}
+
+// Separate sensitivity check. Pins 3 and 4 are inputs in the clean-room
+// fixture only. These pin numbers do not describe the physical ICs.
+inline std::set<std::string> fixture_inputs(const kr::InferBoard& board) {
+    std::set<std::string> inputs;
+    for (const auto& part : board.parts) {
+        if (part.value != "DRV8701" && part.value != "DRV8305") continue;
+        for (const auto& pin : part.pins) {
+            if (pin.pad_number == "3" || pin.pad_number == "4") inputs.insert(pin.net_name);
+        }
+    }
+    return inputs;
 }
 
 }  // namespace motor_trial

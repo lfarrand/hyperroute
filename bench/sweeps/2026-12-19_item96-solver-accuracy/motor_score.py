@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def frozen(path, digest):
     data = path.read_bytes()
     if sha256(data).hexdigest() != digest:
-        raise ValueError(f"Expected item 175 at e29e132d: {path}")
+        raise ValueError(f"Item 175 hash mismatch: {path}")
     return data
 
 
@@ -39,7 +39,7 @@ def main():
     parser.add_argument("probe", type=Path)
     parser.add_argument("frozen", type=Path)
     parser.add_argument("demos", type=Path)
-    parser.add_argument("split", choices=("calibration", "verification"))
+    parser.add_argument("split", choices=("calibration", "verification", "fixture"))
     args = parser.parse_args()
     cases = json.loads(frozen(args.frozen / "bench/region_labels/labels.json",
                               "654710cdfd350ba5c8cf78a18477d92587711657f8dcfb85d764fd50143ee3e1"))
@@ -47,6 +47,32 @@ def main():
     frozen(tools / "region_agreement.py", "c80f14dcb048ef81cdad2da4856adde561253a6a159c8dba2e7aa70ad32c56d9")
     sys.path.insert(0, str(tools))
     from region_agreement import score
+
+    if args.split == "fixture":
+        labels = args.frozen / "bench/region_labels"
+        case = json.loads(frozen(labels / "motor_hbridge.json",
+                                 "95fff82a8524b7054d6baab4459b95e98ebed8c7f9d78f13781f2b03be722dc9"))
+        board = labels / Path(case["file"]).name
+        frozen(board, "ad0b6e96efaa2c61546c286fd2b35a625be3f45d7d692004b51ade484a3ed446")
+        result = json.loads(subprocess.check_output([args.probe.resolve(), board, "--fixture-inputs"]))
+        if result.get("paths") or result["controls"] != result["baseline"]:
+            raise ValueError("The four-phase detector changed the independent fixture")
+        inputs = {net for channel in case["channels"].values() for net in channel["controls"]}
+        roles = {n["name"]: n["role"] for n in result["baseline"]["nets"]}
+        roles.update(dict.fromkeys(inputs, "control_or_enable"))
+        if roles != {n["name"]: n["role"] for n in result["fixture"]["nets"]}:
+            raise ValueError("Unexpected change to fixture net roles")
+        print("fixture   parts regions nets")
+        for arm, expected in (("baseline", "13/13 3/3 8/14"), ("controls", "13/13 3/3 8/14"),
+                              ("fixture", "13/13 3/3 11/14")):
+            counts, errors = score(case, result[arm])
+            print(board.name, arm, fractions(counts))
+            if fractions(counts) != expected:
+                raise ValueError(f"{arm}: {errors}")
+            if arm == "fixture":
+                for error in errors:
+                    print(" ", error)
+        return
 
     roots = {"demos": args.demos, "krt": ROOT / "bench/corpus/krt"}
     totals = {arm: Counter() for arm in ("baseline", "controls", "groups", "both")}

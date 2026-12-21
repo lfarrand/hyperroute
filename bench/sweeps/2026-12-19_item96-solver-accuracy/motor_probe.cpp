@@ -10,7 +10,8 @@
 #include <map>
 
 int main(int argc, char** argv) {
-    if (argc != 2) return 2;
+    const bool fixture = argc == 3 && std::string(argv[2]) == "--fixture-inputs";
+    if (argc != 2 && !fixture) return 2;
     const auto rules = kr::load_kicad_design_rules(argv[1]);
     const auto pcb = kr::read_kicad_pcb_file(argv[1]);
     auto board = kr::build_infer_board_from_kicad_pcb(pcb, &rules);
@@ -37,6 +38,10 @@ int main(int argc, char** argv) {
     const auto paths = motor_trial::trace(board);
     std::cout << "{\"baseline\":" << kr::discover_functional_regions(board).to_json();
     std::cout << ",\"controls\":" << motor_trial::with_controls(board, paths).to_json();
+    if (fixture) {
+        const auto inputs = motor_trial::fixture_inputs(board);
+        std::cout << ",\"fixture\":" << motor_trial::with_inputs(board, inputs).to_json();
+    }
     if (!paths.empty()) {
         std::cout << ",\"paths\":[";
         const char* comma = "";

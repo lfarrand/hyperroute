@@ -4,10 +4,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -24,11 +26,14 @@
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
+#include "kr/placement_io.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/thermal_dc.hpp"
+#include "dc_cases.hpp"
+#include "strict_json.hpp"
 #include "kr/via_spans.hpp"
 
 using namespace kr;
@@ -908,6 +913,238 @@ TEST_CASE("thermal_dc: Test 7 determinism, JSON report, KiCadPcb builder & valid
     }
 }
 
+TEST_CASE("DC map uses lateral strip density and checks even zero-current terminals", "[dc-cases]") {
+    auto board = make_uniform_strip_board(6000, 2000, 35, 250, 0);
+    board.pad_currents = {{"PWR", "J1", "1", -2, 0.0}, {"PWR", "J2", "1", 2, {}}};
+    ThermalDcOptions opt;
+    opt.named_dc_case = true;
+    const auto dc = solve_dc_net(board, "PWR", opt);
+    INFO(dc.error);
+    REQUIRE(dc.ok);
+    REQUIRE(dc.cell_linear_a_mm.size() == dc.cell_active.size());
+    REQUIRE(dc.cell_copper_mm2.size() == dc.cell_active.size());
+    for (std::size_t i = 0; i < dc.cell_active.size(); ++i) {
+        CHECK(dc.cell_linear_a_mm[i] == Approx(2.0 / 2.0).epsilon(0.02));
+        CHECK(dc.cell_copper_mm2[i] == Approx(0.25 * 0.25));
+    }
+    board.pours.clear();
+    board.pad_currents[1].current_a = 0;
+    const auto bad = solve_dc_net(board, "PWR", opt);
+    REQUIRE_FALSE(bad.ok);
+    CHECK_THAT(bad.error, ContainsSubstring("J2-1"));
+    CHECK_THAT(bad.error, ContainsSubstring("J1-1"));
+}
+
+namespace {
+detail::JsonValue case_results(const ThermalDcBoard& board, const std::string& cases) {
+    const auto result = simulate_dc_cases(board, cases, false);
+    REQUIRE(result.html.empty());
+    detail::JsonValue parsed;
+    std::string error;
+    const bool valid = detail::StrictJsonParser(result.json).parse(parsed, error);
+    INFO(error);
+    REQUIRE(valid);
+    return parsed.obj_val.at("cases");
+}
+}  // namespace
+
+TEST_CASE("DC cases measure the area of a narrow section within one row", "[dc-cases]") {
+    auto board = make_uniform_strip_board(12000, 6000, 35, 250, 0);
+    board.pours = {{"PWR", 0, make_rect_poly(0, 0, 4000, 6000), {}, "left"},
+                   {"PWR", 0, make_rect_poly(4000, 2000, 8000, 4000), {}, "neck"},
+                   {"PWR", 0, make_rect_poly(8000, 0, 12000, 6000), {}, "right"}};
+    const auto cases = case_results(board, R"({
+        "schema_version":1,"grid_pitch_um":250,"thresholds_a_mm":[0.85,0.9],
+        "cases":[{"name":"neck","net":"PWR","reference":{"ref":"J1","pin":"1"},
+                  "terminals":[{"ref":"J2","pin":"1","current_a":-2}]}]})");
+    const auto& c = cases.arr_val.at(0).obj_val;
+    const auto& bands = c.at("thresholds").arr_val;
+    // The neck carries 1 A/mm. At 90% of that value, allow one row for the shoulders.
+    const auto area = [&](std::size_t i) { return bands.at(i).obj_val.at("area_above_mm2").num_val; };
+    CHECK(area(1) == Approx(4 * 2).margin(2 * 0.25));
+    // At 85%, three more cells at each of the four corners carry current above the limit
+    // than in the uniform strip model. Include these cells in the reported area.
+    CHECK(area(0) == Approx(8 + 12 * 0.25 * 0.25));
+    CHECK(c.at("drop_mv").num_val > 0);
+    CHECK(c.at("loss_w").num_val == Approx(c.at("drop_mv").num_val * 0.002).epsilon(0.001));
+    CHECK(c.at("peak_current").obj_val.at("dx_um").num_val == 250);
+    CHECK(c.at("peak_temperature").obj_val.at("dy_um").num_val == 250);
+    for (const auto* key : {"peak_current", "peak_temperature"}) {
+        const auto& peak = c.at(key).obj_val;
+        CHECK(peak.at("disclaimer").str_val == kThermalDcDisclaimer);
+        CHECK(peak.at("copper_um").num_val == 35);
+        CHECK(peak.at("copper_source").str_val == "explicit_override");
+    }
+    CHECK(c.at("layers").arr_val.at(0).obj_val.at("copper_source").str_val == "explicit_override");
+}
+
+TEST_CASE("DC cases restore board heat after a zero override and keep the source", "[dc-cases]") {
+    auto board = make_uniform_strip_board(6000, 2000, 35, 250, 1);
+    board.heat_sources.push_back({"J2", 0, {5750, 0, 6000, 2000}, 0.001});
+    const auto cases = case_results(board, R"({"schema_version":1,"cases":[
+        {"name":"off","net":"PWR","reference":{"ref":"J1","pin":"1"},"power_w":{"J2":0},
+         "terminals":[{"ref":"J2","pin":"1","current_a":0}]},
+        {"name":"on","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"J2","pin":"1","current_a":0}]}]})");
+    const auto& off = cases.arr_val.at(0).obj_val;
+    const auto& on = cases.arr_val.at(1).obj_val;
+    CHECK(off.at("parts_w").num_val == 0);
+    CHECK(on.at("parts_w").num_val == 0.001);
+    CHECK(off.at("loads").arr_val.at(0).obj_val.at("source").str_val == "case");
+    CHECK(on.at("loads").arr_val.at(0).obj_val.at("source").str_val == "board");
+    const auto& off_load = off.at("loads").arr_val.at(0).obj_val;
+    const auto& on_load = on.at("loads").arr_val.at(0).obj_val;
+    CHECK(off_load.at("case_w").kind == detail::JsonValue::Kind::Number);
+    CHECK(off_load.at("case_w").num_val == 0);
+    CHECK(off_load.at("board_w").num_val == 0.001);
+    CHECK(on_load.at("case_w").kind == detail::JsonValue::Kind::Null);
+    CHECK(on_load.at("board_w").num_val == 0.001);
+    CHECK(off.at("peak_current").obj_val.at("a_mm").num_val == 0);
+    CHECK(on.at("peak_temperature").obj_val.at("temp_c").num_val > board.materials.ambient_c);
+    CHECK(board.heat_sources.front().power_w == 0.001);
+    CHECK(board.pad_currents.front().current_a == 1);
+}
+
+TEST_CASE("A named load cannot heat an unfitted part or remove its copper", "[dc-cases]") {
+    const auto pcb = read_kicad_pcb(R"(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 1 "PWR")
+  (footprint "Pad" (layer "F.Cu") (at 1 1) (property "Reference" "J1")
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "PWR")))
+  (footprint "Pad" (layer "F.Cu") (at 6 1) (property "Reference" "J2") (attr dnp)
+    (property "PowerDissipation" "2 mW")
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "PWR")))
+  (segment (start 1 1) (end 6 1) (width 1) (layer "F.Cu") (net 1 "PWR")))
+)");
+    const auto board = ThermalDcBoard::from_kicad_pcb(pcb);
+    const auto cases = case_results(board, R"({"schema_version":1,"cases":[
+        {"name":"override","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "power_w":{"J2":0.001},"terminals":[{"ref":"J2","pin":"1","current_a":0.5}]},
+        {"name":"original","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"J2","pin":"1","current_a":0.5}]}]})");
+    const auto& first = cases.arr_val.at(0).obj_val;
+    const auto& next = cases.arr_val.at(1).obj_val;
+    CHECK(first.at("parts_w").num_val == 0);
+    CHECK(next.at("parts_w").num_val == 0);
+    CHECK(first.at("loss_w").num_val > 0);
+    CHECK(first.at("loss_w").num_val == next.at("loss_w").num_val);
+    const auto& load = first.at("loads").arr_val.at(0).obj_val;
+    CHECK(load.at("source").str_val == "dnp");
+    CHECK(load.at("power_w").num_val == 0);
+    CHECK(load.at("case_w").num_val == 0.001);
+    CHECK(load.at("operating_power").obj_val.at("fields").arr_val.at(0).obj_val.at("watts").num_val == 0.002);
+    const auto& inherited = next.at("loads").arr_val.at(0).obj_val;
+    CHECK(inherited.at("source").str_val == "dnp");
+    CHECK(inherited.at("case_w").kind == detail::JsonValue::Kind::Null);
+    CHECK(board.heat_sources.empty());
+}
+
+TEST_CASE("A named zero differs from a missing load and does not carry over", "[dc-cases]") {
+    const auto board = make_uniform_strip_board(6000, 2000, 35, 250, 1);
+    const auto cases = case_results(board, R"({"schema_version":1,"cases":[
+        {"name":"warm","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "power_w":{"J2":0.001},"terminals":[{"ref":"J2","pin":"1","current_a":0}]},
+        {"name":"zero","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "power_w":{"J2":0},"terminals":[{"ref":"J2","pin":"1","current_a":0}]},
+        {"name":"absent","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"J2","pin":"1","current_a":0}]}]})");
+    const auto& warm = cases.arr_val.at(0).obj_val;
+    const auto& zero = cases.arr_val.at(1).obj_val;
+    const auto& absent = cases.arr_val.at(2).obj_val;
+    CHECK(warm.at("parts_w").num_val == 0.001);
+    CHECK(zero.at("parts_w").num_val == 0);
+    CHECK(absent.at("parts_w").num_val == 0);
+    const auto& load = zero.at("loads").arr_val.at(0).obj_val;
+    CHECK(load.at("source").str_val == "case");
+    CHECK(load.at("case_w").kind == detail::JsonValue::Kind::Number);
+    CHECK(load.at("case_w").num_val == 0);
+    CHECK(load.at("board_w").kind == detail::JsonValue::Kind::Null);
+    CHECK(absent.at("loads").arr_val.empty());
+    CHECK(board.heat_sources.empty());
+}
+
+TEST_CASE("Named cases retain the footprint field and distinguish a caller load", "[dc-cases]") {
+    const auto pcb = read_kicad_pcb(R"(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 1 "PWR")
+  (footprint "Pad" (layer "F.Cu") (at 1 1) (property "Reference" "J1")
+    (property "PowerDissipation" "2 mW")
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "PWR")))
+  (footprint "Pad" (layer "F.Cu") (at 6 1) (property "Reference" "J2")
+    (property "PowerDissipation" "0 W")
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "PWR")))
+  (segment (start 1 1) (end 6 1) (width 1) (layer "F.Cu") (net 1 "PWR")))
+)");
+    auto board = ThermalDcBoard::from_kicad_pcb(pcb);
+    const auto input = R"({"schema_version":1,"cases":[
+        {"name":"off","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "power_w":{"J1":0},"terminals":[{"ref":"J2","pin":"1","current_a":0}]},
+        {"name":"original","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"J2","pin":"1","current_a":0}]}]})";
+    const auto cases = case_results(board, input);
+    const auto& off = cases.arr_val.at(0).obj_val;
+    const auto& on = cases.arr_val.at(1).obj_val;
+    CHECK(off.at("parts_w").num_val == 0);
+    CHECK(on.at("parts_w").num_val == 0.002);
+    const auto& zero = off.at("loads").arr_val.at(0).obj_val;
+    const auto& field = on.at("loads").arr_val.at(0).obj_val;
+    const auto& other = on.at("loads").arr_val.at(1).obj_val;
+    CHECK(zero.at("source").str_val == "case");
+    CHECK(zero.at("board_w").num_val == 0.002);
+    CHECK(field.at("case_w").kind == detail::JsonValue::Kind::Null);
+    CHECK(field.at("source").str_val == "footprint");
+    CHECK(other.at("source").str_val == "footprint");
+    CHECK(other.at("board_w").kind == detail::JsonValue::Kind::Number);
+    CHECK(other.at("board_w").num_val == 0);
+    CHECK(board.heat_sources.at(0).power_w == 0.002);
+    board.load_inputs.at("J1").caller_w = 0.003;
+    const auto custom = case_results(board, input);
+    CHECK(custom.arr_val.at(0).obj_val.at("parts_w").num_val == 0);
+    CHECK(custom.arr_val.at(1).obj_val.at("parts_w").num_val == 0.003);
+    const auto& requested = custom.arr_val.at(0).obj_val.at("loads").arr_val.at(0).obj_val;
+    CHECK(requested.at("operating_power").obj_val.at("caller_w").num_val == 0.003);
+    CHECK(custom.arr_val.at(1).obj_val.at("loads").arr_val.at(0).obj_val.at("source").str_val == "caller");
+    CHECK_FALSE(board.load_inputs.at("J1").case_w.has_value());
+    CHECK(zero.at("operating_power").obj_val.at("fields").arr_val.at(0).obj_val.at("text").str_val == "2 mW");
+}
+
+TEST_CASE("DC cases reject invalid or ambiguous input", "[dc-cases]") {
+    auto board = make_uniform_strip_board(6000, 2000, 35, 250, 0);
+    const std::string c = R"({"name":"load","net":"PWR","reference":{"ref":"J1","pin":"1"},
+        "terminals":[{"ref":"J2","pin":"1","current_a":1}]})";
+    const std::string prefix = R"({"schema_version":1,"cases":[)";
+    for (const std::string field : {"\"schema_version\":1", "\"unknown\":0", "\"thresholds_a_mm\":[1,1]",
+                                    "\"thresholds_a_mm\":[1]", "\"grid_pitch_um\":0"}) {
+        CHECK_THROWS(simulate_dc_cases(board, prefix + c + "]," + field + "}", false));
+    }
+    CHECK_THROWS(simulate_dc_cases(board, prefix + c + "," + c + "]}", false));
+    CHECK_THROWS(simulate_dc_cases(board, prefix + "]}", false));
+    CHECK_THROWS(simulate_dc_cases(board, R"({"schema_version":2,"cases":[)" + c + "]}", false));
+    for (const std::string field : {"\"power_w\":{\"J1\":-1}", "\"power_w\":{\"X\":0}",
+                                    "\"unknown\":0", "\"name\":\"other\""}) {
+        CHECK_THROWS(simulate_dc_cases(board, prefix + c.substr(0, c.size()-1) + "," + field + "}]}", false));
+    }
+    board.pads.push_back(board.pads.front());
+    CHECK_THROWS_WITH(simulate_dc_cases(board, prefix + c + "]}", false), ContainsSubstring("ambiguous"));
+}
+
+TEST_CASE("A balanced pair on an island does not share the DC reference", "[dc-cases]") {
+    auto board = make_uniform_strip_board(6000, 2000, 35, 250, 0);
+    board.pours.front().outline_um = make_rect_poly(3000, 0, 6000, 2000);
+    auto pad = board.pads.back();
+    pad.ref = "J3";
+    pad.shape_um = Shape::rect(3000, 0, 3250, 2000);
+    pad.center_um = {3125, 1000};
+    board.pads.push_back(pad);
+    const auto input = R"({"schema_version":1,"cases":[{"name":"island","net":"PWR",
+        "reference":{"ref":"J1","pin":"1"},"terminals":[{"ref":"J2","pin":"1","current_a":1},
+        {"ref":"J3","pin":"1","current_a":-1}]}]})";
+    CHECK_THROWS_WITH(simulate_dc_cases(board, input, false),
+                      ContainsSubstring("J2-1 has no copper path to reference J1-1"));
+}
+
 TEST_CASE("A 45-degree track has the correct normal section and resistance", "[thermal_dc][item96]") {
     for (const int sign : {-1, 1}) {
         auto b = make_uniform_strip_board(14000, 14000, 35, 100, 1, 10, 20);
@@ -1539,4 +1776,151 @@ TEST_CASE("Both multigrid methods match Jacobi on the isotropic thick disc", "[t
             CHECK(mg.cell_temp_c == solve_thermal_steady(b, mg_opt).cell_temp_c);
         }
     }
+}
+
+TEST_CASE("Local heat sources on complex boards agree across preconditioners",
+          "[thermal_dc][accuracy][item96]") {
+    ThermalDcBoard board;
+    Box patch;
+    // Rows: coarse, full fine, local fine. Columns: Jacobi, geometric, aggregation.
+    using Hashes = std::array<std::uint64_t, 3>;
+    std::array<Hashes, 3> hashes{};
+    SECTION("Three copper layers, two slots and three sources") {
+        board.domain_um = {0, 0, 36000, 20000};
+        board.stackup = ThermalDcStackup::make_uniform(3, 35, 750);
+        board.thermal_outline_um = make_rect_poly(0, 0, 36000, 20000);
+        board.thermal_cutouts_um = {make_rect_poly(15000, 3000, 17000, 11000),
+                                    make_rect_poly(21000, 9000, 23000, 17000)};
+        board.pours.push_back({"VIN", 0, make_rect_poly(9000, 2000, 20000, 18000), {}, "supply"});
+        board.pours.push_back({"GND", 1, board.thermal_outline_um, {}, "plane"});
+        board.pours.push_back({"OUT", 2, make_rect_poly(18000, 1000, 28000, 19000), {}, "load"});
+        board.vias.push_back({"GND", {18000, 10000}, 300, 600, 0, 2, 25, "V1"});
+        board.heat_sources = {{"Q1", 0, {11500, 4300, 13200, 5700}, 0.18},
+                              {"U1", 0, {17700, 13400, 19300, 14900}, 0.09},
+                              {"Q2", 2, {24200, 9400, 25800, 10600}, 0.15}};
+        patch = {6000, 0, 30000, 20000};
+        hashes = {{
+            {0x84f3caad3d80842eULL, 0x8bb8da027e0c70d5ULL, 0xe661a3de550fefcbULL},
+            {0x73524ef27e823a6bULL, 0x26adb9a21edb591eULL, 0x73b36d9d59ad8f3bULL},
+            {0xd75a123df78c7f10ULL, 0xcfef5db15e5920d4ULL, 0x0e1d308a1c25a8f5ULL},
+        }};
+    }
+    SECTION("H-bridge and three-phase driver") {
+        const auto file = std::filesystem::path(KR_SOURCE_DIR) / "bench/region_labels/motor_hbridge.kicad_pcb";
+        const auto pcb = read_kicad_pcb_file(file.string());
+        const auto layout = extract_placement_board(pcb);
+        board = ThermalDcBoard::from_kicad_pcb(pcb);
+        REQUIRE(board.stackup.num_layers() == 2);
+        REQUIRE_FALSE(board.pads.empty());
+        REQUIRE(layout.outlines.size() == 1);
+        board.domain_um = layout.outline_bbox();
+        board.thermal_outline_um = layout.outlines.front();
+        REQUIRE(layout.cutouts.size() == 1);
+        const auto& hole = layout.cutouts.front();
+        REQUIRE(hole.kind == Shape::Kind::Circle);
+        auto& rim = board.thermal_cutouts_um.emplace_back();
+        for (int i = 0; i < 64; ++i) {
+            const double angle = 2 * kTestPi * i / 64;
+            rim.push_back({hole.a.x + hole.r * std::cos(angle), hole.a.y + hole.r * std::sin(angle)});
+        }
+        // The fixture specifies no losses. Apply known loads at the two driver positions.
+        for (auto ref : {"U2", "U3"}) {
+            const auto* part = layout.find_part(ref);
+            REQUIRE(part);
+            const Box die{part->x_um - 800, part->y_um - 800, part->x_um + 800, part->y_um + 800};
+            board.heat_sources.push_back({ref, 0, die, 0.04});
+        }
+        patch = {24000, 0, 50000, 45000};
+        hashes = {{
+            {0x721fbcfb23fe8089ULL, 0x0f9d654d12526c10ULL, 0x7922dbf4210c4eb1ULL},
+            {0x7a9bad362d09e590ULL, 0x6267dd52f40104b3ULL, 0x04616d9630282bbfULL},
+            {0xb27febcffb50a9c5ULL, 0x7008ef5ad3642f19ULL, 0x7e971068405f2505ULL},
+        }};
+    }
+
+    double watts = 0;
+    for (const auto& source : board.heat_sources) watts += source.power_w;
+    auto compare = [&](double pitch, const Hashes& expected) {
+        ThermalDcOptions opt;
+        opt.cell_size_um = pitch;
+        opt.pcg_rtol = 1e-11;
+        ThermalSolveResult reference;
+        for (int method = 0; method < 3; ++method) {
+            opt.geometric_multigrid = method == 1;
+            opt.aggregation_multigrid = method == 2;
+            auto field = solve_thermal_steady(board, opt);
+            CAPTURE(pitch, method, field.error, field.pcg_iters, field.pcg_rel_residual,
+                    field.energy_balance_rel_err, field.q_dirichlet_w);
+            REQUIRE(field.ok);
+            CHECK(field.pcg_rel_residual <= opt.pcg_rtol);
+            CHECK(field.q_in_w == Approx(watts));
+            CHECK(field.q_out_w == Approx(watts).epsilon(1e-8));
+            CHECK(field.energy_balance_rel_err < 1e-8);
+            CHECK(field.assumptions.dx_um == pitch);
+            CHECK(field.assumptions.dy_um == pitch);
+            const auto hash = field_hash(field.cell_temp_c);
+            CAPTURE(hash);
+            CHECK(hash == expected[method]);
+
+            // Sum both surface losses independently. The fixed columns
+            // exchange heat through the boundary instead of the film.
+            double loss = field.q_dirichlet_w;
+            const auto& grid = field.assumptions;
+            const int margin = board.fixed_temps.empty() ? 0 : 1;
+            for (int y = 0; y < grid.ny; ++y) {
+                for (int x = margin; x < grid.nx - margin; ++x) {
+                    const double rise = field.temp_at(0, x, y) + field.temp_at(grid.num_layers - 1, x, y)
+                                      - 2 * board.materials.ambient_c;
+                    loss += rise * board.materials.film_coeff_w_m2k * pitch * pitch * 1e-12;
+                }
+            }
+            CHECK(loss == Approx(watts).epsilon(1e-8));
+            if (method == 0) {
+                REQUIRE(field.multigrid_levels == 0);
+                reference = std::move(field);
+                continue;
+            }
+            CHECK(field.multigrid_levels > 1);
+            CHECK(field.pcg_iters < reference.pcg_iters);
+            REQUIRE(field.cell_temp_c.size() == reference.cell_temp_c.size());
+            double error = 0;
+            for (std::size_t i = 0; i < field.cell_temp_c.size(); ++i) {
+                error = std::max(error, std::abs(field.cell_temp_c[i] - reference.cell_temp_c[i]));
+            }
+            CAPTURE(error);
+            CHECK(error < 1e-6);
+        }
+        return reference;
+    };
+
+    constexpr double fine_pitch = 500;
+    const auto coarse = compare(1000, hashes[0]);
+    const auto fine = compare(fine_pitch, hashes[1]);
+    REQUIRE(std::count(fine.in_board.begin(), fine.in_board.end(), 0) > 0);
+    // Retain the insulated top and bottom edges. Interpolate the coarse
+    // temperature at each new side boundary cell on each layer.
+    board.domain_um = patch;
+    for (int layer = 0; layer < board.stackup.num_layers(); ++layer) {
+        for (double x : {patch.x0 + fine_pitch / 2, patch.x1 - fine_pitch / 2}) {
+            for (double y = patch.y0 + fine_pitch / 2; y < patch.y1; y += fine_pitch) {
+                const double t = coarse.sample_temp_c(layer, {x, y});
+                board.fixed_temps.push_back({layer, {x, y, x, y}, t});
+            }
+        }
+    }
+    const auto local = compare(fine_pitch, hashes[2]);
+    CHECK(local.cell_temp_c.size() + coarse.cell_temp_c.size() < fine.cell_temp_c.size());
+    CHECK(std::abs(local.q_dirichlet_w) > 0);
+    double coarse_error = std::abs(coarse.max_temp_c - fine.max_temp_c);
+    double local_error = std::abs(local.max_temp_c - fine.max_temp_c);
+    for (const auto& source : board.heat_sources) {
+        const auto& box = source.footprint_um;
+        const Vec2 center{(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2};
+        const double probe = fine.sample_temp_c(source.layer, center);
+        coarse_error = std::max(coarse_error, std::abs(coarse.sample_temp_c(source.layer, center) - probe));
+        local_error = std::max(local_error, std::abs(local.sample_temp_c(source.layer, center) - probe));
+    }
+    CAPTURE(coarse_error, local_error);
+    CHECK(local_error < coarse_error);
+    CHECK(local_error < 0.01);
 }
