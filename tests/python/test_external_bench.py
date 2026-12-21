@@ -153,6 +153,20 @@ class Adapter(unittest.TestCase):
         self.assertEqual(eb.read_groups(python, stripped), {"DP_P": 2, "DP_N": 2})
         self.assertEqual(eb.read_groups(python, board), {"DP_P": 1, "DP_N": 1})
 
+    def test_ubuntu_pcbnew_build_keeps_the_package_revision(self):
+        build = "10.0.9-10.0.9~ubuntu24.04.1"
+        with mock.patch.object(eb, "command") as check:
+            for version in (build, "10.0.9-rc1", "10.0.90", "10.0.9-10.0.8~ubuntu24.04.1"):
+                check.side_effect = [mock.Mock(stdout=v) for v in ("10.0.9", version)]
+                if version == build:
+                    self.assertEqual(eb.check_versions(self.router), {"kicad-cli": "10.0.9", "pcbnew": build})
+                else:
+                    with self.assertRaises(ValueError):
+                        eb.check_versions(self.router)
+            check.side_effect = [mock.Mock(stdout=build)]
+            with self.assertRaises(ValueError):
+                eb.check_versions(None)
+
     def test_pinned_fetch_rejects_archive_escape_and_wrong_revision(self):
         pin = eb.SOURCES["koppar"][1]
         for i, (prefix, path) in enumerate([(pin, "boards/manifest.json"), ("other", "file"), (pin, "../out")]):
@@ -508,7 +522,7 @@ class Adapter(unittest.TestCase):
             self.assertEqual(eb.main(args), 1)
             self.assertFalse(drc.call_args.kwargs["refill"])
             self.assertEqual(route.call_args.kwargs, {"keep_pours": True, "route_timeout": 600, "refill": True})
-            self.assertEqual(route.call_args.args[3], [])
+            self.assertEqual(route.call_args.args[3], ["--threads", "16", "--explain-unrouted"])
             self.assertTrue(eb.rt.use_no_swig())
         report = eb.load(work / "results.json")
         self.assertEqual(report["replay_argv"][2:], args)

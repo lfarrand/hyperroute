@@ -238,7 +238,10 @@ def check_versions(python):
     versions = {}
     for name, cmd in checks.items():
         value = command(cmd, capture_output=True, text=True).stdout.strip()
-        if value != KICAD:
+        # Ubuntu appends the package revision to the Python build string.
+        ubuntu = name == "pcbnew" and re.fullmatch(
+            re.escape(f"{KICAD}-{KICAD}") + r"~ubuntu[0-9]+(?:\.[0-9]+)+", value)
+        if value != KICAD and not ubuntu:
             raise ValueError(f"Expected {name} {KICAD}, got {value!r}")
         versions[name] = value
     return versions
@@ -519,7 +522,8 @@ def one(work, suite, name, folder, router, python, cap):
     out = folder / "route"
     keep = suite in ("pcb-corpus", "pcbworld")
     try:
-        row = rt.run(str(board), str(out), str(router), [], keep_pours=keep, route_timeout=cap, refill=True)
+        row = rt.run(str(board), str(out), str(router), ["--threads", "16", "--explain-unrouted"],
+                     keep_pours=keep, route_timeout=cap, refill=True)
         result.update(timed_out=row["timed_out"], router_exit=row["router_exit"])
         stripped, routed = out / board.name, out / "board.routed.kicad_pcb"
         if stripped.is_file():
