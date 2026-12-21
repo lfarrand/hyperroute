@@ -1701,6 +1701,16 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (si_total > 0) {
         res.verdict.reasons.push_back("si_findings=" + std::to_string(si_total));
     }
+    if (!res.board_audit.antipad_sliver.merged_plane_antipad_slots.empty()) {
+        res.verdict.reasons.push_back(
+            "merged_plane_antipad_slot=" +
+            std::to_string(res.board_audit.antipad_sliver.merged_plane_antipad_slots.size()));
+    }
+    if (!res.board_audit.antipad_sliver.same_net_etch_slivers.empty()) {
+        res.verdict.reasons.push_back(
+            "same_net_etch_sliver=" +
+            std::to_string(res.board_audit.antipad_sliver.same_net_etch_slivers.size()));
+    }
 
     res.pcb_modified = state.modified;
     res.read_only = !state.modified;
@@ -1770,6 +1780,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     const auto dc_supply = sorted_strings(res.decoupling.identified_supply_nets);
 
     o << "{\n";
+    o << "  \"antipad_sliver_audit\": "
+      << format_antipad_sliver_audit_json(res.board_audit.antipad_sliver, 2) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(res.board_audit.assembly_placement) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
@@ -2259,6 +2271,11 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << " &middot; Vias " << res.board_audit.hygiene.counts.dangling_vias
       << " &middot; Acid " << res.board_audit.hygiene.counts.acute_acid_traps << "</div></div>\n";
 
+    o << "<div class=\"card\"><div class=\"k\">Antipad &amp; Slivers</div><div class=\"v\">"
+      << res.board_audit.antipad_sliver.total_findings() << "</div><div class=\"s\">Slots "
+      << res.board_audit.antipad_sliver.merged_plane_antipad_slots.size() << " &middot; Slivers "
+      << res.board_audit.antipad_sliver.same_net_etch_slivers.size() << "</div></div>\n";
+
     o << "<div class=\"card\"><div class=\"k\">Fab Drill Violations</div><div class=\"v\">"
       << fab_viols.size() << "</div><div class=\"s\">" << res.fab_drills.total_drills_checked
       << " drills (" << html_num(res.fab_drills.observed_min_drill_um / 1000.0, 3) << ".."
@@ -2565,6 +2582,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    // 4b. Plane Antipad Slots & Same-Net Etching Slivers
+    o << render_antipad_sliver_audit_html(res.board_audit.antipad_sliver);
 
     // 5. Fab Drill Violations
     o << "<h2>Fab Drill Audit</h2>\n<div class=\"panel\">\n"

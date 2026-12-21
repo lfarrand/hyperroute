@@ -972,6 +972,8 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `dru.fab_profile_unknown` | The requested fabrication profile name does not exist. | Profile name lookup in the built-in fabrication profile table. | Pass a supported profile name such as `jlcpcb_2l_standard`, `jlcpcb_4l_standard`, `2026-standard-2layer` or `2026-standard-multilayer`. |
 | `dru.fab_profile_unsupported_layers` | The board copper layer count has no default fabrication profile. | Board copper layer count against the supported default profiles (2, 4, 6 or 8 layers). | Specify a valid copper layer count or supply an explicit custom rule file. |
 | `verdict.board_digest_mismatch` | The current board file differs from the digest stored in the verdict report. | Lowercase SHA-256 digest of the current board bytes against the expected verdict digest. | Run the audit or routing plan again on the modified board before sign-off. |
+| `merged_plane_antipad_slot` | Multi-hole antipad clearances merge into a long slot or narrow copper web in a reference plane, and an adjacent-layer signal trace crosses the slot. | Merged antipad slot length against 1.50 mm and inter-hole copper web width against 0.15 mm on refilled plane polygons (or via, PTH and NPTH antipad unions), plus adjacent-layer trace crossings. | Increase via or hole pitch to restore a continuous reference-plane web, or move the adjacent-layer trace away from the slot. |
+| `same_net_etch_sliver` | Non-incident copper features on the same net and layer leave a narrow unbridged air gap that can trap photoresist or short a delay meander. | Non-overlapping same-net edge-to-edge gap (`0.5 um < gap < 90.0 um`) between tracks, routed arcs, vias and pads where no same-net copper or filled pour bridges the gap. | Increase the spacing between the same-net features to at least 0.09 mm, or overlap them cleanly. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
@@ -1092,3 +1094,14 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+## Plane antipad slots and same-net etching slivers
+
+The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs two physical copper checks on native `.kicad_pcb` files. Both checks are read-only and deterministic.
+
+| Finding code | What it checks | Default limit |
+| --- | --- | --- |
+| `merged_plane_antipad_slot` | Multi-hole merged antipad slots in reference planes (`filled_polygon` cutouts when refilled, or exact via, PTH and NPTH antipad unions when fills are absent) that adjacent-layer signal, differential-pair, clock or switching-loop traces cross. | Slot length `> 1.5 mm` or inter-hole copper web `< 0.15 mm` |
+| `same_net_etch_sliver` | Non-overlapping air gaps between non-incident same-net tracks, routed arcs, vias and pads on the same copper layer where no other same-net copper bridges the gap. | `0 < gap < 0.09 mm` (`90 um`) |
+
+Read `antipad_sliver_audit` in the audit JSON or **Plane Antipad Slots & Same-Net Etching Slivers** in the HTML report. Each finding gives exact coordinates in mm, slot or gap dimensions in mm and um, the copper layer, and the crossed net names. These findings do not change routed copper or exit codes.

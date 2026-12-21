@@ -5294,6 +5294,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         }
     }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    report.antipad_sliver = audit_antipad_slots_and_etch_slivers(pcb, rules, options.antipad_sliver);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
@@ -5622,6 +5623,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     }
     o << "  ],\n";
 
+    o << "  \"antipad_sliver_audit\": "
+      << format_antipad_sliver_audit_json(report.antipad_sliver, 2) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     if (!report.placement_intent.empty())

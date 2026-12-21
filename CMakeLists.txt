@@ -51,6 +51,7 @@ add_library(kr_core STATIC
   src/dc_cases.cpp
   src/length_match.cpp
   src/placer.cpp
+  src/antipad_sliver_audit.cpp
   src/assembly_placement_audit.cpp
   src/board_audit.cpp
   src/fab_profile_audit.cpp
