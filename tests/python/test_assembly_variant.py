@@ -56,7 +56,12 @@ def export(root, board, schematic, variant, exclude):
 
 class AssemblyExports(unittest.TestCase):
     def test_kicad_exports(self):
-        if not shutil.which("kicad-cli") or subprocess.check_output(["kicad-cli", "version"], text=True).strip() != "10.0.9":
+        if not os.environ.get("KR_ROUTER"):
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("Set KR_ROUTER to the router executable")
+            self.skipTest("Set KR_ROUTER to run the assembly export check")
+        if (not shutil.which("kicad-cli") or
+                subprocess.check_output(["kicad-cli", "version"], text=True).strip() != "10.0.9"):
             if os.environ.get("KR_REQUIRE_LIVE") == "1":
                 self.fail("This check requires KiCad 10.0.9")
             self.skipTest("This check requires KiCad 10.0.9")
@@ -74,6 +79,10 @@ class AssemblyExports(unittest.TestCase):
                                         "--audit-json", audit] + (["--bom-exclude-dnp"] if exclude else []), check=True)
                         result = json.loads(audit.read_text())["assembly_variant"]
                         self.assertEqual(result["findings"], [])
+                        self.assertEqual({p["reference"] for p in result["parts"]}, {"R1", "R2"})
+                        r1 = next(p for p in result["parts"] if p["reference"] == "R1")
+                        self.assertEqual(r1["mpn"], "ALT-" + variant)
+                        self.assertEqual(r1["dnp"], variant == "B")
                         for path, key, column in [(bom, "in_bom", "Refs"), (pos, "in_position_file", "Ref")]:
                             with path.open(newline="", encoding="utf-8-sig") as stream:
                                 refs = {row[column] for row in csv.DictReader(stream)}

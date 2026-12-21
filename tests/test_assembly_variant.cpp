@@ -18,6 +18,7 @@ const std::string project = R"({"schematic":{"variants":[{"name":"A"},{"name":"B
 const std::string board = R"((kicad_pcb (version 20260101) (generator "test")
   (title_block (rev "C"))
   (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 1 "N")
   (variants (variant (name "A")) (variant (name "B")))
   (footprint "Lib:R" (layer "F.Cu") (at 10 5) (uuid "a") (path "/first/r")
     (property "Reference" "R1") (property "Value" "10k") (property "MPN" "BASE")
@@ -26,10 +27,11 @@ const std::string board = R"((kicad_pcb (version 20260101) (generator "test")
       (field (name "MPN") (value "A, \"one\"")))
     (variant (name "B") (dnp yes) (exclude_from_bom no) (exclude_from_pos_files no)
       (field (name "MPN") (value "B1")))
-    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "N")))
   (footprint "Lib:R" (layer "F.Cu") (at 20 5) (uuid "b") (path "/second/r")
     (property "Reference" "R2") (property "Value" "10k") (property "MPN" "B1")
-    (variant (name "A") (dnp yes)) (variant (name "B") (dnp no)))
+    (variant (name "A") (dnp yes)) (variant (name "B") (dnp no))
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "N")))
   (footprint "Lib:R" (layer "B.Cu") (at 30 5) (uuid "c") (path "/third/r")
     (property "Reference" "R3") (property "Value" "10k") (property "Manufacturer Part Number" "B1"))
   (footprint "Lib:J" (layer "F.Cu") (at 40 5) (uuid "d") (path "/j")
@@ -38,7 +40,7 @@ const std::string board = R"((kicad_pcb (version 20260101) (generator "test")
   (footprint "Lib:TP" (layer "F.Cu") (at 50 5) (uuid "e") (path "/test")
     (property "Reference" "TP1") (property "Value" "Test")
     (attr exclude_from_pos_files exclude_from_bom))
-  (segment (start 10 5) (end 11 5) (width 0.2) (layer "F.Cu"))
+  (segment (start 10 5) (end 20 5) (width 0.25) (layer "F.Cu") (net 1))
 ))";
 
 const std::string header = "Refs,Value,Footprint,Qty,DNP,MPN\r\n";
@@ -174,6 +176,31 @@ TEST_CASE("Incomplete and ambiguous evidence cannot verify a BOM", "[assembly-va
     }
 }
 
+TEST_CASE("Assembly checks the variant declarations and grouped CSV identities", "[assembly-variant]") {
+    const auto pcb = kr::read_kicad_pcb(board);
+    auto opt = options("B", header + b1 + b23 + manual);
+    opt.project_json = R"({"schematic":{"variants":["A"]}})";
+    CHECK_THROWS_AS(kr::audit_assembly_variant(pcb, opt), std::invalid_argument);
+    opt.project_json = R"({"schematic":{"variants":["B"]}})";
+    opt.bom_csv.reset();
+    CHECK_THROWS_AS(kr::audit_assembly_variant(pcb, opt), std::invalid_argument);
+    opt.bom_csv = "\xef\xbb\xbfReference,Value,Footprint,Quantity,DNP,Manufacturer Part Number,Variant,Revision,ExcludeDNP\n"
+                  "R1,10k,Lib:R,1,DNP,B1,B,C,false\n"
+                  "R2-3,10k,Lib:R,2,,B1,B,C,false\n"
+                  "J1,Manual,Lib:J,1,,J,B,C,false";
+    CHECK(kr::audit_assembly_variant(pcb, opt).findings.empty());
+    auto override_text = board;
+    override_text.insert(override_text.find("(field"), R"((field (name "Value") (value "1k"))
+        (field (name "Footprint") (value "Lib:S")) (field (name "Reference") (value "R01")))");
+    auto changed = kr::audit_assembly_variant(kr::read_kicad_pcb(override_text),
+        options("A", header + "R01-R01,1k,Lib:S,1,,ALT\n" + a2 + a3 + manual));
+    CHECK(changed.parts[0].reference == "R01");
+    CHECK(changed.parts[0].package == "Lib:S");
+    CHECK(changed.parts[0].value == "1k");
+    REQUIRE(changed.findings.size() == 1);
+    CHECK(changed.findings.front().issue == kr::AssemblyIssue::Alternate);
+}
+
 TEST_CASE("Assembly refuses stale exports and invalid variant data", "[assembly-variant]") {
     const auto pcb = kr::read_kicad_pcb(board);
     auto opt = options("B", header);
@@ -228,6 +255,7 @@ TEST_CASE("The assembly CLI gives identical reports at one and four threads", "[
                     "--bom-revision", "C", "--audit-json", json, "--report-html", html};
                 if (filter) args.push_back("--bom-exclude-dnp");
                 const int rc = kr::run_cli(args, out, err);
+                INFO(out.str());
                 INFO(err.str());
                 REQUIRE(rc == 0);
                 const auto j = read(json), h = read(html);
@@ -254,6 +282,8 @@ TEST_CASE("The assembly CLI gives identical reports at one and four threads", "[
     CHECK(kr::run_cli({"--pcb-in", path, "--assembly-list"}, out, err) == 0);
     CHECK(kr::run_cli({"--assembly-variant"}, out, err) != 0);
     CHECK(kr::run_cli({"--assembly-list"}, out, err) != 0);
+    CHECK(kr::run_cli({"--assembly-list", "--preflight", "--input", path}, out, err) != 0);
+    CHECK(kr::run_cli({"--pcb-in", path, "--assembly-list", "--dc-cases", bom}, out, err) != 0);
     CHECK(kr::run_cli({"--pcb-in", path, "--assembly-variant", "unknown"}, out, err) != 0);
     CHECK(kr::run_cli({"--pcb-in", path, "--assembly-bom", bom, "--audit-json", bom}, out, err) != 0);
     CHECK(kr::run_cli({"--pcb-in", path, "--bom-variant", "A"}, out, err) != 0);

@@ -932,6 +932,7 @@ via wall thickness, temperature, and solver grid pitch. Finding codes:
 Update the board from the schematic in KiCad 10. Save the board and the project together.
 The update puts the effective sheet and symbol overrides on each footprint.
 The audit reads the saved instance path and the footprint UUID. It does not change the pads or copper.
+If the board and project both list variants, the selected name must occur in both lists.
 
 Export the BOM for the same revision and variant. Use the default CSV separators.
 For example, use these commands for variant A and revision C.
@@ -949,11 +950,13 @@ This filter changes both export sets. It does not change the fit decision.
 Read `assembly_variant` in the JSON report or **Assembly parts** in the HTML report.
 Each part gives the source of its fields and flags. An explicit `no` overrides the base attribute.
 A manual part can appear in the BOM without a position row.
+
 The check expands lists such as `R1,R3-R5`. It compares each reference, value, footprint and manufacturer part number (MPN).
 Use the MPN field for the selected alternate. The check also accepts the field name `Manufacturer Part Number`.
 
 The reports give SHA-256 digests of the input files.
 The standard CSV does not identify its source revision or variant. Supply the export identities to check them.
+
 The audit also checks optional `Revision`, `Variant` and `ExcludeDNP` columns on each row.
 Use an empty variant for the base and `true` or `false` for the filter.
 If an identity differs, the audit stops. Without these identities, the audit cannot detect a stale export with identical data.

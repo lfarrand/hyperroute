@@ -3134,6 +3134,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --reuse-layout conflicts with " << reuse_conflict << "\n";
         return kExitUsage;
     }
+    if (assembly_list && (pcb_in.empty() || !input.empty() || !inspect_diff_pair_name.empty() ||
+                          !match_lengths_file.empty() || !inspect_gerber_path.empty() || autoroute ||
+                          !plan_file.empty() || place_mode != PlacementMode::Off || !floorplan_file.empty() ||
+                          add_teardrops || repair_hygiene || native.active() || !dc_cases_file.empty() ||
+                          (bom_path.empty() && (assembly.bom_revision || assembly.bom_variant)))) {
+        err << "error: use a standalone assembly audit with --pcb-in. BOM identities require --assembly-bom.\n";
+        return kExitUsage;
+    }
     if (!dc_cases_file.empty())
         return run_dc_cases(args, pcb_in, dc_cases_file, native.cache, report, report_html_path, out, err);
     if (native.active()) {
@@ -3260,14 +3268,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --net-bounds '" << bounds_path << "': " << e.what() << "\n";
             return fail("input.read", bounds_path, e.what());
         }
-    }
-    if (assembly_list && (pcb_in.empty() || !input.empty() || !inspect_diff_pair_name.empty() ||
-                          !match_lengths_file.empty() || !inspect_gerber_path.empty() || autoroute ||
-                          !plan_file.empty() || place_mode != PlacementMode::Off || !floorplan_file.empty() ||
-                          add_teardrops || repair_hygiene ||
-                          (bom_path.empty() && (assembly.bom_revision || assembly.bom_variant)))) {
-        err << "error: use a standalone assembly audit with --pcb-in. BOM identities require --assembly-bom.\n";
-        return kExitUsage;
     }
     std::vector<CommutationLoopSpec> declared_commutation_loops;
     if (!commutation_loops_path.empty()) {

@@ -43,21 +43,26 @@ void check_variant(const KiCadPcb& pcb, const AssemblyVariantOptions& opt) {
     std::string error;
     if (!detail::StrictJsonParser(opt.project_json).parse(project, error) || project.kind != Json::Kind::Object)
         throw std::invalid_argument("Invalid assembly project. " + error);
-    std::set<std::string> names;
+    std::set<std::string> board_names, project_names;
     if (const auto* list = pcb.root.find("variants")) {
-        for (const auto* v : list->find_all("variant")) names.insert(child(v, "name"));
+        for (const auto* v : list->find_all("variant")) board_names.insert(child(v, "name"));
     }
     const auto& schematic = project.obj_val["schematic"];
     if (auto it = schematic.obj_val.find("variants"); it != schematic.obj_val.end()) {
         if (it->second.kind != Json::Kind::Array) throw std::invalid_argument("Expected a list of variants");
         for (const auto& v : it->second.arr_val) {
-            if (v.kind == Json::Kind::String) names.insert(v.str_val);
-            else if (v.obj_val.contains("name")) names.insert(v.obj_val.at("name").str_val);
-            else throw std::invalid_argument("Missing project variant name");
+            const auto& name = v.obj_val.contains("name") ? v.obj_val.at("name") : v;
+            if (name.kind != Json::Kind::String || name.str_val.empty())
+                throw std::invalid_argument("Missing project variant name");
+            project_names.insert(name.str_val);
         }
     }
-    if (!opt.variant.empty() && !names.contains(opt.variant))
+    if (opt.variant.empty()) return;
+    if (!board_names.contains(opt.variant) && !project_names.contains(opt.variant))
         throw std::invalid_argument("Unknown assembly variant '" + opt.variant + "'");
+    if ((!board_names.empty() && !board_names.contains(opt.variant)) ||
+        (!project_names.empty() && !project_names.contains(opt.variant)))
+        throw std::invalid_argument("Board and project disagree on the assembly variant");
 }
 
 // The schematic update writes the effective sheet and symbol overrides to
@@ -196,7 +201,8 @@ Row references(std::string_view group) {
             if (right.starts_with(prefix)) right.remove_prefix(prefix.size());
             auto digits = left.substr(start);
             const auto lo = number(digits), hi = number(right);
-            if (!lo || !hi || *hi < *lo || *hi - *lo >= 100000 || prefix.size() > 256) return {};
+            if (!lo || !hi || *hi < *lo || digits.size() > 10 || prefix.size() > 256 ||
+                refs.size() >= 100000 || *hi - *lo >= 100000 - refs.size()) return {};
             for (unsigned offset = 0; offset <= *hi - *lo; ++offset) {
                 auto suffix = std::to_string(*lo + offset);
                 if (digits.starts_with('0') && suffix.size() < digits.size())
@@ -229,10 +235,13 @@ void compare(AssemblyVariantReport& report, const AssemblyVariantOptions& opt) {
             by_ref.at(p.reference).size() != 1) {
             finding(Issue::Unassessed, &p, p.reference, "Missing or ambiguous UUID, path or reference");
         }
-        if (p.in_bom && (p.value.empty() || p.package.empty() || p.mpn.empty()))
+        if (p.in_bom && (trim(p.value).empty() || trim(p.package).empty() || trim(p.mpn).empty()))
             finding(Issue::Unassessed, &p, p.reference, "Missing board value, footprint or MPN");
     }
-    if (!opt.bom_csv) return;
+    if (!opt.bom_csv) {
+        if (opt.bom_variant || opt.bom_revision) throw std::invalid_argument("Missing BOM for the export identity");
+        return;
+    }
     if (opt.bom_variant && *opt.bom_variant != report.variant)
         throw std::invalid_argument("BOM variant differs from the requested variant");
     if (opt.bom_revision && *opt.bom_revision != report.revision)
@@ -286,12 +295,15 @@ void compare(AssemblyVariantReport& report, const AssemblyVariantOptions& opt) {
                 continue;
             }
             if (!p) continue;  // Ambiguous board reference. Do not select one instance.
-            if (cell("Value").empty() || cell("Footprint").empty() || cell("MPN").empty())
-                add(Issue::Unassessed, "Missing BOM value, footprint or MPN");
-            else if ((!p->mpn.empty() && cell("MPN") != p->mpn) ||
-                     (!p->package.empty() && cell("Footprint") != p->package) ||
-                     (!p->value.empty() && cell("Value") != p->value))
-                add(Issue::Alternate, "BOM value, footprint or MPN differs from the board");
+            auto check_field = [&](const std::string& field, const std::string& expected) {
+                const auto actual = cell(field);
+                if (trim(actual).empty()) add(Issue::Unassessed, "Missing BOM " + field);
+                else if (!trim(expected).empty() && actual != expected)
+                    add(Issue::Alternate, "BOM " + field + " differs from the board");
+            };
+            check_field("Value", p->value);
+            check_field("Footprint", p->package);
+            check_field("MPN", p->mpn);
             if (columns.contains("DNP")) {
                 const auto dnp = cell("DNP");
                 if (!dnp.empty() && dnp != "DNP") add(Issue::Unassessed, "Unknown DNP marker");
