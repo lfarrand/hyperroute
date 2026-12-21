@@ -2511,6 +2511,10 @@ std::string deterministic_zone_uuid(std::string_view net_name, std::string_view 
     return uuid_v5_from_name(seed.str());
 }
 
+bool KiCadZone::on_layer(std::string_view layer) const {
+    return std::find(layers.begin(), layers.end(), layer) != layers.end();
+}
+
 std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index,
                               bool uses_named_nets, int net_id,
                               std::string_view indent, std::string_view newline) {

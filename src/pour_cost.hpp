@@ -4,6 +4,8 @@
 
 #include <vector>
 
+#include "kr/geometry.hpp"
+
 namespace kr {
 struct Board;
 struct KiCadPcb;
@@ -19,5 +21,9 @@ std::vector<double> pour_cover(const Board& board, const KiCadPcb* pcb = nullptr
 // sub-grid gaps without changing existing routed wires. Returns the number of newly closed
 // connections.
 int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOptions& opt);
+
+// Foreign-pour via-piercing cost for one via transition [layer_a, layer_b] at `pos_dsn_um`.
+double pour_via_pierce_cost(const Board& board, int net_idx, Vec2 pos_dsn_um,
+                            int layer_a, int layer_b, double cost_per_layer = 1.0);
 }  // namespace detail
 }  // namespace kr

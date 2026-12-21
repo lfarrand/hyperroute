@@ -2521,7 +2521,35 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                 board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(cj)])];
             const Box& bb = world_cw[static_cast<std::size_t>(cj)];
 
-            if (parts_share_side(pa, pb)) {
+            if (pa.side != pb.side && options.check_opposite_side_pth_overlap) {
+                const bool allowed_pair = std::any_of(
+                    options.allowed_opposite_side_overlaps.begin(),
+                    options.allowed_opposite_side_overlaps.end(),
+                    [&](const auto& entry) {
+                        return (entry.first == pa.ref && entry.second == pb.ref) ||
+                               (entry.first == pb.ref && entry.second == pa.ref);
+                    });
+                if (!allowed_pair) {
+                    const double margin = std::max(0.0, options.opposite_side_pth_margin_um);
+                    auto pth_overlaps_opposite = [&](const PlacerPart& pth_part, const Box& opp_cw) {
+                        for (const auto& pin : pth_part.pins) {
+                            if (!pin.through_hole) continue;
+                            const Vec2 w = placer_part_pin_world(pth_part, pin);
+                            const double r = std::max(0.0, pin.pad_radius_um);
+                            const Box pad_box{w.x - r, w.y - r, w.x + r, w.y + r};
+                            if (boxes_violate_margin(pad_box, opp_cw, margin)) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    };
+                    if (pth_overlaps_opposite(pa, bb) || pth_overlaps_opposite(pb, ba)) {
+                        add_v(PlacerViolationKind::CourtyardOverlap, pa.ref, pb.ref,
+                              "opposite-side PTH pad of '" + pa.ref + "' / '" + pb.ref +
+                                  "' violates opposite-side overlap margin");
+                    }
+                }
+            } else if (parts_share_side(pa, pb)) {
                 const double req_margin =
                     (pa.locked && pb.locked) ? 0.0 : options.courtyard_margin_um;
                 if (boxes_violate_margin(ba, bb, req_margin)) {
