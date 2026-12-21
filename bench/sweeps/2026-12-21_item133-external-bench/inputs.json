@@ -46,6 +46,48 @@
           "npth_inside_courtyard": 2
         }
       }
+    ],
+    "guide_checks": {
+      "pass": 112,
+      "fail": 6
+    },
+    "guide_errors": [
+      {
+        "id": "0083_DustSensorShield_DustSensorShield",
+        "errors": {
+          "clearance": 2
+        }
+      },
+      {
+        "id": "0203_MOD-MPU9150_mod-mpu9150",
+        "errors": {
+          "clearance": 13
+        }
+      },
+      {
+        "id": "0496_kitspace_f-91w",
+        "errors": {
+          "clearance": 26
+        }
+      },
+      {
+        "id": "0344_mavbridge_mavbridge",
+        "errors": {
+          "clearance": 5
+        }
+      },
+      {
+        "id": "0024_memsarray_mems_modules",
+        "errors": {
+          "clearance": 1
+        }
+      },
+      {
+        "id": "0040_oshtimer_transponder",
+        "errors": {
+          "clearance": 8
+        }
+      }
     ]
   }
 }
