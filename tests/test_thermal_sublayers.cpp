@@ -292,11 +292,11 @@ TEST_CASE("Sub-layers split only thick plies, preserve bit-identical disabled mo
         CHECK_THAT(crep.to_json(), ContainsSubstring("\"dielectric_sublayers\": [0, 2, 0]"));
     }
 
-    // 2. Thin 2-layer board (350 um <= 400 um): enabled (3) is bit-identical to disabled (0).
+    // 2. Two-layer board at the 400 um threshold: enabled (3) is bit-identical to disabled (0).
     {
         kr::ThermalDcBoard b;
         b.domain_um = {0.0, 0.0, 16000.0, 16000.0};
-        b.stackup = kr::ThermalDcStackup::make_uniform(2, 35.0, 350.0);
+        b.stackup = kr::ThermalDcStackup::make_uniform(2, 35.0, 400.0);
         b.heat_sources.push_back({"U1", 0, {6000.0, 6000.0, 10000.0, 10000.0}, 1.0});
 
         kr::ThermalDcOptions opt0;
@@ -489,4 +489,116 @@ TEST_CASE("Dielectric sub-layers are 1t == 4t deterministic in the Item 49 place
     CHECK(r1.rounds.back().max_copper_temp_c > r0.rounds.back().max_copper_temp_c + 20.0);
     CHECK(r1.rounds.back().connections_routed == r0.rounds.back().connections_routed);
     CHECK(r1.rounds.back().verifier_violations == 0);
+}
+
+TEST_CASE("Packages and surface films use the outer copper sheets",
+          "[item151][thermal_sublayers][thermal_dc]") {
+    kr::ThermalDcBoard board;
+    board.domain_um = {0, 0, 20000, 20000};
+    board.stackup = kr::ThermalDcStackup::make_uniform(2, 35, 1530);
+    const kr::Box footprint{5000, 5000, 10000, 10000};
+    for (int layer : {0, 1}) {
+        const std::string ref = layer == 0 ? "U1" : "U2";
+        board.pads.push_back({"GND", ref, "1", layer, -1, -1,
+                              kr::Shape::rect(6000, 6000, 9000, 9000), {7500, 7500}, 0, -1, ref});
+        kr::PartHeatSource part{ref, layer, footprint, layer == 0 ? 0.1 : 0.4};
+        part.package.theta_jb_c_per_w = 12;
+        part.package.theta_jc_c_per_w = 4;
+        board.heat_sources.push_back(part);
+    }
+
+    kr::ThermalDcOptions opt;
+    opt.cell_size_um = 5000;
+    opt.pcg_rtol = 1e-12;
+    opt.geometric_multigrid = true;
+    opt.thermal_edits = {{"half load", kr::ThermalPartLoad{"U2", 0.2}}};
+    for (double speed : {0.0, 2.0}) {
+        CAPTURE(speed);
+        opt.surface_loss = kr::NaturalSurfaceLoss{kr::BoardOrientation::TopUp, 0.9, 10, speed};
+        const auto rep = kr::solve_coupled_thermal_dc(board, opt);
+        INFO(rep.error);
+        REQUIRE(rep.ok);
+        const auto& r = rep.thermal_result;
+        REQUIRE(r.assumptions.total_thermal_sheets == 5);
+        REQUIRE(r.cell_temp_c.size() == 32);
+        REQUIRE(r.packages.size() == 2);
+        REQUIRE(r.assumptions.surface_loss);
+        const auto& loss = *r.assumptions.surface_loss;
+        CHECK(r.energy_balance_rel_err < 1e-9);
+        CHECK(r.temp_at(1, 1, 1) > r.temp_at(0, 1, 1));
+        for (int layer : {0, 1}) {
+            const auto& pkg = r.packages[layer];
+            REQUIRE(pkg.junction_rise_c);
+            REQUIRE(pkg.case_rise_c);
+            const double pad = r.temp_at(layer, 1, 1) - board.materials.ambient_c;
+            CHECK(*pkg.junction_rise_c - pad == Approx(12 * pkg.to_board_w).margin(1e-9));
+            CHECK(*pkg.junction_rise_c - *pkg.case_rise_c == Approx(4 * pkg.to_air_w).margin(1e-9));
+            CHECK(pkg.to_board_w + pkg.to_air_w == Approx(board.heat_sources[layer].power_w).margin(1e-9));
+            const auto& film = layer == 0 ? loss.top : loss.bottom;
+            CHECK(pkg.to_air_w == Approx(25e-6 * film.total_w_m2k() * *pkg.case_rise_c).margin(1e-9));
+            const auto first = r.cell_temp_c.begin() + layer * 16;
+            const double mean = std::accumulate(first, first + 16, 0.0) / 16;
+            CHECK(film.temperature_c == Approx(mean).margin(1e-6));
+            const double rad = layer == 0 ? r.q_rad_top_w : r.q_rad_bot_w;
+            CHECK(rad == Approx(400e-6 * film.radiation_w_m2k * (mean - board.materials.ambient_c)).margin(1e-9));
+        }
+        if (speed > 0) {
+            REQUIRE(r.assumptions.forced_air);
+            CHECK(r.assumptions.forced_air->q_air_top_w == Approx(r.q_conv_top_w).margin(1e-9));
+            CHECK(r.assumptions.forced_air->q_air_bot_w == Approx(r.q_conv_bot_w).margin(1e-9));
+        }
+        REQUIRE(rep.analysis);
+        INFO(rep.analysis->error);
+        REQUIRE(rep.analysis->error.empty());
+        REQUIRE(rep.analysis->paths.size() == 2);
+        for (const auto& path : rep.analysis->paths) {
+            CHECK(path.laminate_w > 0);
+            CHECK(path.face_w > 0);
+            CHECK(path.lateral_w + path.laminate_w + path.barrel_w + path.face_w + path.fixed_w ==
+                  Approx(path.power_w).margin(1e-9));
+        }
+        REQUIRE(rep.analysis->scenarios.size() == 1);
+        const auto& changes = rep.analysis->scenarios.front().parts;
+        REQUIRE(changes.size() == 2);
+        auto edited = board;
+        edited.heat_sources.back().power_w = 0.2;
+        const auto trial = kr::solve_thermal_steady(edited, opt);
+        REQUIRE(trial.ok);
+        CHECK(changes.back().max_delta_c < 0);
+        CHECK(changes.back().max_delta_c == Approx(trial.temp_at(1, 1, 1) - r.temp_at(1, 1, 1)).margin(1e-8));
+    }
+}
+
+TEST_CASE("A bottom contact retains the full resistance of the laminate",
+          "[item151][thermal_sublayers][thermal_contacts]") {
+    kr::ThermalDcBoard board;
+    board.domain_um = {0, 0, 10000, 10000};
+    board.stackup = kr::ThermalDcStackup::make_uniform(2, 35, 1530);
+    board.materials.film_coeff_top_w_m2k = 0;
+    board.materials.film_coeff_bot_w_m2k = 10;
+    board.heat_sources.push_back({"U1", 0, board.domain_um, 1.0});
+    kr::ThermalDcOptions opt;
+    opt.cell_size_um = 10000;
+    opt.pcg_rtol = 1e-12;
+    auto& cfg = opt.thermal_contacts.emplace(kr::make_documented_chassis_contact_config(board.domain_um, 1, true));
+    cfg.compare_without_sink = false;
+    const double resistance = (1530e-6 / board.materials.fr4_k_through_w_mk +
+                               35e-6 / board.materials.copper_k_w_mk) / 1e-4;
+    for (auto kind : {kr::ThermalSinkKind::LumpedChassis, kr::ThermalSinkKind::RatedHeatsink}) {
+        cfg.sinks.front().kind = kind;
+        for (int count : {0, 1, 2, 3}) {
+            CAPTURE(count);
+            opt.max_dielectric_sublayers = count;
+            const auto r = kr::solve_thermal_steady(board, opt);
+            INFO(r.error);
+            REQUIRE(r.ok);
+            REQUIRE(r.contacts_report);
+            CHECK(r.assumptions.total_thermal_sheets == count + 2);
+            CHECK(r.energy_balance_rel_err < 1e-9);
+            CHECK(std::abs(r.q_conv_bot_w) < 1e-14);
+            CHECK(r.q_sink_w == Approx(1).margin(1e-9));
+            CHECK(r.temp_at(1, 0, 0) == Approx(40 + 2.5 + 0.001 / (1.5 * 1e-4)).margin(1e-9));
+            CHECK(r.temp_at(0, 0, 0) - r.temp_at(1, 0, 0) == Approx(resistance).margin(1e-9));
+        }
+    }
 }

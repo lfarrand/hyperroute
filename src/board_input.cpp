@@ -3,12 +3,73 @@
 #include "kr/board_input.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <set>
 #include <stdexcept>
 #include <tuple>
 
 namespace kr {
+
+const char* board_format_name(BoardFormatKind kind) {
+    switch (kind) {
+        case BoardFormatKind::SpecctraDsn: return "dsn";
+        case BoardFormatKind::KiCadPcb: return "kicad";
+        case BoardFormatKind::AltiumPcbDoc: return "altium";
+        case BoardFormatKind::AltiumProject: return "altium_project";
+        case BoardFormatKind::AllegroBrd: return "allegro";
+        case BoardFormatKind::GerberJob: return "gerber";
+        case BoardFormatKind::Unknown: return "unknown";
+    }
+    return "unknown";
+}
+
+BoardFormatKind detect_board_format(const std::filesystem::path& path, std::string_view prefix) {
+    // Check binary magic bytes before falling back to file extension.
+    if (prefix.size() >= 8) {
+        static constexpr unsigned char kCfbMagic[8] = {0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1};
+        bool is_cfb = true;
+        for (std::size_t i = 0; i < 8; ++i) {
+            if (static_cast<unsigned char>(prefix[i]) != kCfbMagic[i]) {
+                is_cfb = false;
+                break;
+            }
+        }
+        if (is_cfb) return BoardFormatKind::AltiumPcbDoc;
+        const auto u32_le = [&](std::size_t off) -> std::uint32_t {
+            return static_cast<std::uint32_t>(static_cast<unsigned char>(prefix[off])) |
+                   (static_cast<std::uint32_t>(static_cast<unsigned char>(prefix[off + 1])) << 8u) |
+                   (static_cast<std::uint32_t>(static_cast<unsigned char>(prefix[off + 2])) << 16u) |
+                   (static_cast<std::uint32_t>(static_cast<unsigned char>(prefix[off + 3])) << 24u);
+        };
+        const auto u32_be = [&](std::size_t off) -> std::uint32_t {
+            return (static_cast<std::uint32_t>(static_cast<unsigned char>(prefix[off])) << 24u) |
+                   (static_cast<std::uint32_t>(static_cast<unsigned char>(prefix[off + 1])) << 16u) |
+                   (static_cast<std::uint32_t>(static_cast<unsigned char>(prefix[off + 2])) << 8u) |
+                   static_cast<std::uint32_t>(static_cast<unsigned char>(prefix[off + 3]));
+        };
+        if (u32_le(4) == 0x414C4752u || u32_be(4) == 0x414C4752u) return BoardFormatKind::AllegroBrd;
+    }
+
+    std::string ext = path.extension().string();
+    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (ext == ".dsn") return BoardFormatKind::SpecctraDsn;
+    if (ext == ".kicad_pcb") return BoardFormatKind::KiCadPcb;
+    if (ext == ".pcbdoc") return BoardFormatKind::AltiumPcbDoc;
+    if (ext == ".prjpcb") return BoardFormatKind::AltiumProject;
+    if (ext == ".brd") return BoardFormatKind::AllegroBrd;
+    if (ext == ".gbrjob") return BoardFormatKind::GerberJob;
+    if (ext == ".json") {
+        std::string_view trimmed = prefix;
+        while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front()))) trimmed.remove_prefix(1);
+        if (trimmed.find("manifest_version") != std::string_view::npos ||
+            trimmed.find("FilesAttributes") != std::string_view::npos ||
+            trimmed.find("copper_layers") != std::string_view::npos) {
+            return BoardFormatKind::GerberJob;
+        }
+    }
+    return BoardFormatKind::Unknown;
+}
 
 void InputBudget::member(std::size_t declared, std::size_t available) {
     if (declared != available) throw std::invalid_argument("input.size: incorrect member length");

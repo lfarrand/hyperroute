@@ -101,18 +101,21 @@ Each board ran through `run_place_route_verify_loop` with `4` threads, multigrid
 
 **Set `max_dielectric_sublayers = 3` and `dielectric_sublayer_threshold_um = 400.0` as the default.**
 
-Reasons:
+The one-step model gave a disc error of `-14.601%`. Three internal sheets reduced this error to `-2.338%`.
+The top peak error on the plate changed from `-1.677%` to `-1.187%`.
+Thin plies need no extra cells. The six item 49 runs kept the same placements and routing results.
+The higher temperatures do not guarantee a conservative result.
+The [item 155 comparison](../2026-12-20_item155-thermal-validation/README.md) gives the differences from published measurements.
 
-1. One-step coupling reads `-14.601%` low on the `1.6 mm` disc and `8%` to `13%` low on real
-   2-layer FR-4 hotspots (`ecc83-pp`, `pic_programmer`, `multichannel_mixer`, and the synthetic
-   power board). Low readings violate Decision 39, which requires conservative error direction.
-2. Three sub-layers reduce the thick-disc error by `6.2x` to `-2.338%` and improve the plate top
-   peak from `-1.677%` to `-1.187%`.
-3. Thin prepreg plies (`<= 400 um`) get zero sub-layers and zero extra unknowns.
-4. On all six Item 49 gate-board runs above, placement positions, routed connections, via counts,
-   wire lengths, and zero verifier violations stay unchanged while hotspot predictions become
-   physically conservative.
-5. Callers can set `max_dielectric_sublayers = 0` to recover bit-identical legacy one-step output.
+## Integration check on 21 December 2026
+
+On the synthetic 1.53 mm core, the 0.5 A fixture needed a third round to correct the GND width.
+After two rounds the minimum cut permitted only 0.397 A. The temperature rise was within the 10 K limit.
+The inferred 2.5 W load on R2 gave a simulated peak of 612.34 °C. This fixture checks repeatability only.
+
+The locked R1 load on `+5V_PWR` reached 115.03 °C, 121.35 °C, 123.94 °C and 125.32 °C with zero to three sheets.
+The test checks the rejection at 125 °C before it compares edits at 130 °C.
+These changes apply only to the tests.
 
 ## Scope for thick backplanes and larger boards
 
