@@ -3,11 +3,16 @@
 #pragma once
 
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
 namespace kr {
 struct ThermalDcBoard;
+
+struct UnknownDcField : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
 
 struct DcCaseReports {
     std::string json;

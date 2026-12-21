@@ -23,6 +23,9 @@
 #include <vector>
 
 #include "kr/antipad_sliver_audit.hpp"
+#include "kr/tool_access_audit.hpp"
+#include "kr/assembly_variant.hpp"
+#include "kr/pick_and_place_audit.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
 #include "kr/commutation_loop.hpp"
@@ -656,6 +659,9 @@ struct BoardAuditOptions {
     FabCapabilityProfile fab_profile{};
     std::vector<ZoneFamilySpec> zone_families{};
     std::vector<VminCaseSpec> vmin_signoff_cases{};
+    std::optional<AssemblyVariantOptions> assembly_variant;
+    std::optional<PickAndPlaceOptions> pick_and_place;
+    std::optional<std::string> tool_access_json;
     const PartDataCache* vmin_part_cache = nullptr;
 };
 
@@ -677,6 +683,9 @@ struct BoardAuditReport {
     BoardZoneSignature zone_signature;
     FabProfileAuditReport fab_profile;
     PowerStageAuditReport power_stage_pours;
+    std::optional<AssemblyVariantReport> assembly_variant;
+    std::optional<PickAndPlaceReport> pick_and_place;
+    std::optional<ToolAccessReport> tool_access;
     std::vector<VminCaseSignoffResult> vmin_signoff;
 };
 

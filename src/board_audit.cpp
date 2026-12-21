@@ -15,6 +15,7 @@
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -5488,6 +5489,17 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.commutation_loops =
         audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
+    if (options.assembly_variant)
+        report.assembly_variant = audit_assembly_variant(pcb, *options.assembly_variant);
+    if (options.pick_and_place) {
+        if (!report.assembly_variant)
+            throw std::invalid_argument("Position check requires an assembly list");
+        report.pick_and_place = audit_pick_and_place(pcb, *report.assembly_variant, *options.pick_and_place);
+    }
+    if (options.tool_access_json) {
+        if (!report.assembly_variant) throw std::invalid_argument("Tool access requires an assembly list");
+        report.tool_access = audit_tool_access(*report.assembly_variant, *options.tool_access_json);
+    }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
@@ -5834,6 +5846,12 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(report.antipad_sliver, 2) << ",\n";
+    if (report.pick_and_place)
+        o << "  \"pick_and_place\": " << format_pick_and_place_json(*report.pick_and_place) << ",\n";
+    if (report.tool_access)
+        o << "  \"tool_access\": " << format_tool_access_json(*report.tool_access) << ",\n";
+    if (report.assembly_variant)
+        o << "  \"assembly_variant\": " << format_assembly_variant_json(*report.assembly_variant) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     o << "  \"commutation_loop_audit\": "

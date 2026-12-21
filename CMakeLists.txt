@@ -47,12 +47,18 @@ add_library(kr_core STATIC
   src/current_sizing.cpp
   src/current_infer.cpp
   src/part_data.cpp
+  src/thermal_airflow.cpp
+  src/thermal_contacts.cpp
   src/thermal_dc.cpp
+  src/thermal_validation.cpp
   src/dc_cases.cpp
   src/vmin_signoff.cpp
   src/length_match.cpp
   src/placer.cpp
   src/antipad_sliver_audit.cpp
+  src/tool_access_audit.cpp
+  src/assembly_variant.cpp
+  src/pick_and_place_audit.cpp
   src/assembly_placement_audit.cpp
   src/commutation_loop.cpp
   src/board_audit.cpp
@@ -99,6 +105,7 @@ add_library(kr_core STATIC
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
+  src/route_quality.cpp
   src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
