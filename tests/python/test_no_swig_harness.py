@@ -265,6 +265,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
         msg = str(ctx.exception)
         self.assertIn("20261031", msg)
         self.assertIn("KiCad 10.99 nightly", msg)
+        self.assertIn("11.0.0-rc1", msg)
         self.assertIn("20260206", msg)
         self.assertIn("kicad-cli pcb downgrade", msg)
 
@@ -283,6 +284,42 @@ class NoSwigBoardPipeline(unittest.TestCase):
 
         no_ver = KICAD10_BOARD.replace("(version 20260206)", "")
         self.assertEqual(ns.parse_board(no_ver)["version"], 20240101)
+
+    def test_duplicate_references_keep_distinct_placements_and_net_pins(self):
+        # watchy repeats references on test points. A real suffix must take priority.
+        text = KICAD10_BOARD.replace('"Reference" "R2"', '"Reference" "R1"')
+        text = text.rstrip()[:-1] + """(footprint "Lib:X" (layer "F.Cu") (at 4 4)
+            (property "Reference" "R1@1")))"""
+        dsn = ns.export_dsn_text(text, "repeated.dsn")
+        self.assertIn("(place R1 5000 -5000", dsn)
+        self.assertIn("(place R1@2 15000 -5000", dsn)
+        self.assertIn("(place R1@1 4000 -4000", dsn)
+        self.assertIn("(pins R1-1 R1@2-1)", dsn)
+        self.assertIn("(pins R1-2 R1@2-2)", dsn)
+
+    def test_declared_inner_ids_set_dsn_and_blind_via_order(self):
+        # The swapped names in the item 168 cross-format fixture must remain swapped.
+        text = KICAD10_BOARD.replace('(2 "B.Cu" signal)',
+                                     '(6 "In1.Cu" signal) (4 "In2.Cu" signal) (2 "B.Cu" signal)')
+        dsn = ns.export_dsn_text(text, "swap.dsn")
+        structure = ns.sc._child(ns.sc.tree(dsn)[0], "structure")
+        self.assertEqual([x[1] for x in structure[1:] if isinstance(x, list) and x[0] == "layer"],
+                         ["F.Cu", "In2.Cu", "In1.Cu", "B.Cu"])
+        ses = """(session swap.ses (base_design swap.dsn) (routes (resolution um 10)
+          (library_out (padstack "Via[1-2]_600:300_um"
+            (shape (circle In1.Cu 600)) (shape (circle In2.Cu 600))))
+          (network_out (net VCC (via "Via[1-2]_600:300_um" 10000 -10000)))))"""
+        imported = ns.parse_board(ns.import_ses_text(text, ses))
+        self.assertEqual(imported["vias"][0]["layers"], ["In2.Cu", "In1.Cu"])
+
+    def test_live_swig_editor_refuses_before_import_or_file_changes(self):
+        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}), \
+                mock.patch.dict(sys.modules, {"pcbnew": None}), \
+                mock.patch.object(kr, "_pcbnew", side_effect=AssertionError("unexpected import")):
+            work = os.path.join(self.tmp.name, "live")
+            with self.assertRaisesRegex(RuntimeError, "route_live.*pcbnew"):
+                kr.route_live(object(), self.pcb10, "router", work)
+            self.assertFalse(os.path.exists(work))
 
     def test_signal_user_layer_is_not_copper(self):
         # The multichannel mixer demo labels User.1 through User.9 as signal.

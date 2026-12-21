@@ -1687,7 +1687,7 @@ int board_version(const KiCadSExpr& field) {
     }
     if (result.ec == std::errc{} && version == kKiCad1099NightlyBoardVersion) {
         throw ParseError(
-            "unsupported board version " + text + " (KiCad 10.99 nightly; maximum " +
+            "unsupported board version " + text + " (KiCad 10.99 nightly or 11.0.0-rc1; maximum " +
             std::to_string(kMaxSupportedKiCadPcbVersion) +
             "); convert the file with kicad-cli pcb downgrade",
             field.line);

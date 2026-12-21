@@ -273,6 +273,7 @@ TEST_CASE("Native reader names unsupported board tokens and file versions", "[ki
         read_kicad_pcb(nightly_1099),
         ContainsSubstring("unsupported board version 20261031") &&
             ContainsSubstring("KiCad 10.99 nightly") &&
+            ContainsSubstring("11.0.0-rc1") &&
             ContainsSubstring("maximum 20260206") &&
             ContainsSubstring("kicad-cli pcb downgrade"));
     CHECK_THROWS_WITH(

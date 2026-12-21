@@ -476,15 +476,15 @@ def _poly_distance_within(polys_a, polys_b, reach_nm):
 # Board model extraction from `.kicad_pcb` + `.kicad_pro`
 # ---------------------------------------------------------------------------
 
-def _copper_sort_key(canonical_name):
+def _copper_sort_key(layer):
+    # Match the native reader. Inner IDs define the stack even if names disagree.
+    canonical_name = layer["canonical"]
     if canonical_name == "F.Cu":
-        return (0, 0, canonical_name)
+        return (0, 0, 0)
     if canonical_name == "B.Cu":
-        return (2, 0, canonical_name)
+        return (2, 0, 0)
     m = re.fullmatch(r"In(\d+)\.Cu", canonical_name)
-    if m:
-        return (1, int(m.group(1)), canonical_name)
-    return (1, 999, canonical_name)
+    return (1, layer["id"] if layer["id"] >= 0 else math.inf, int(m.group(1)) if m else math.inf)
 
 
 def _expand_layers(patterns, copper_canonical):
@@ -1247,7 +1247,7 @@ def parse_board(text, board_path=None):
         version = int(raw_ver)
         if version == KICAD1099_NIGHTLY_BOARD_VERSION:
             raise ValueError(
-                f"unsupported board version {version} (KiCad 10.99 nightly; maximum "
+                f"unsupported board version {version} (KiCad 10.99 nightly or 11.0.0-rc1; maximum "
                 f"{KICAD10_MAX_BOARD_VERSION}); convert the file with kicad-cli pcb downgrade"
             )
         if version > KICAD10_MAX_BOARD_VERSION:
@@ -1281,7 +1281,7 @@ def parse_board(text, board_path=None):
                     "dsn_name": dsn_name,
                     "is_power": ltype == "power",
                 })
-    copper_layers.sort(key=lambda l: _copper_sort_key(l["canonical"]))
+    copper_layers.sort(key=_copper_sort_key)
     copper_canonical = [l["canonical"] for l in copper_layers]
     canonical_to_dsn = {l["canonical"]: l["dsn_name"] for l in copper_layers}
     # An exported display name can match another layer's canonical name.
@@ -2021,11 +2021,21 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
         padstack_list.append((ps_name, sh_lines))
         return ps_name
 
-    # Deterministic image names per footprint instance
+    # DSN placement and network records must use the same unique reference.
+    # Reserve actual names first, including any that already end in @N.
+    reserved = {fp["ref"] for fp in board["footprints"]}
+    occurrences = defaultdict(int)
     for idx, fp in enumerate(board["footprints"]):
         ref = fp["ref"]
         if not ref:
             continue
+        suffix = occurrences[ref]
+        if suffix:
+            while f"{ref}@{suffix}" in reserved:
+                suffix += 1
+            fp = dict(fp, ref=f"{ref}@{suffix}")
+        occurrences[ref] = suffix + 1
+        ref = fp["ref"]
         fx, fy = fp["pos_nm"]
         img_name = f"Img_{idx}_{ref}"
         pins = []
@@ -2266,7 +2276,7 @@ def import_ses_text(board_text, ses_text, board_path=None):
                 canon_layers = [dsn_to_canon.get(l, l) for l in ps_layers]
                 canon_layers = [l for l in canon_layers if l in cu_canonical]
                 if len(canon_layers) >= 2:
-                    canon_layers.sort(key=_copper_sort_key)
+                    canon_layers.sort(key=cu_canonical.index)
                     v_span = [canon_layers[0], canon_layers[-1]]
                 else:
                     v_span = default_via_layers
