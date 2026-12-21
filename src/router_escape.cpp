@@ -4,7 +4,11 @@
 // Part of GridRouter: see router_internal.hpp.
 #include <unordered_set>
 
+#include "kr/gpu_bga_escape.hpp"
 #include "kr/via_spans.hpp"
+#ifdef KR_GPU_ESCAPE_MACROS
+#include "../experiments/gpu_bga/scores.hpp"
+#endif
 #include "router_internal.hpp"
 
 namespace kr::grid_router {
@@ -38,6 +42,113 @@ bool via_stub_limits_ok(const Board& b, int net, int ps, int conn_min, int conn_
         stub_layers * rules.dielectric_thickness_um > max_stub_um + 1e-3)
         return false;
     return true;
+}
+
+// Use only the CPU-certified paths as first-pass preferences. No macro can add
+// copper, bypass a layer restriction or turn an exit into a connected terminal.
+template <class Guide>
+void bga_guides(const Board& board, const RouterOptions& opt, int threads,
+                const std::vector<uint8_t>& routable, BgaMacroReport& report, Guide guide) {
+    report.enabled = true;
+    auto arrays = detect_bga_arrays(board, opt);
+    report.arrays = arrays.size();
+    if (arrays.empty()) return;
+    for (auto& array : arrays) {
+        std::erase_if(array.balls, [&](const BgaBallSpec& ball) {
+            return ball.net_index < 0 || !routable[ball.net_index];
+        });
+    }
+
+    BgaEscapeOptions escape;
+    LayerAssignOptions assign;
+    escape.threads = assign.threads = threads;
+    escape.advisory_scorer = opt.bga_escape_scorer;
+    assign.advisory_scorer = opt.bga_layer_scorer;
+    if (!escape.advisory_scorer && !assign.advisory_scorer) {
+#ifdef KR_GPU_ESCAPE_MACROS
+        try {
+            gpu2::select_device(report);
+        } catch (const std::runtime_error& e) {
+            report.fallback = e.what();
+        }
+#else
+        report.fallback = "HIP disabled at build time";
+#endif
+    }
+    LayerAssignProblem problem;
+#ifdef KR_GPU_ESCAPE_MACROS
+    auto dispatch = [&](const auto& batch, auto weights, auto& out, auto& chunks) {
+        if (!report.fallback.empty()) return;
+        gpu2::Dispatches stats;
+        try {
+            gpu2::score(batch, weights, out, stats);
+        } catch (const std::runtime_error& e) {
+            out.clear();
+            report.fallback = e.what();
+        }
+        chunks += stats.chunks;
+    };
+    if (report.selected_device) {
+        escape.advisory_scorer = [&](const auto& batch, auto& out) {
+            dispatch(batch, escape.weights, out, report.escape_chunks);
+        };
+        assign.advisory_scorer = [&](const auto& batch, auto& out) {
+            dispatch(batch, problem.weights, out, report.layer_chunks);
+        };
+    }
+#endif
+    RouteResult trial;
+    const auto exits = solve_bga_escapes_cpu_authoritative(board, arrays, opt, escape, trial);
+    report.rejected_scores = exits.advisory_anomalies_rejected;
+    if (!exits.ok) {
+        report.error = exits.error.empty() ? "Escape copper failed the continuity check" : exits.error;
+        return;
+    }
+
+    // Pair exits in canonical ball order. Only two-terminal nets have a
+    // unique trunk. The other nets still get their local escape guides.
+    std::map<int, std::vector<const BgaEscapeCandidate*>> pairs;
+    for (const auto& c : exits.chosen) {
+        ++report.escapes;
+        const auto& array = arrays[c.bga_idx];
+        for (std::size_t i = 1; i < c.dogbone_pts.size(); ++i)
+            guide(c.net_index, array.pad_layer, c.dogbone_pts[i - 1], c.dogbone_pts[i]);
+        for (std::size_t i = 1; i < c.escape_pts.size(); ++i)
+            guide(c.net_index, c.escape_layer, c.escape_pts[i - 1], c.escape_pts[i]);
+        if (board.nets[c.net_index].pads.size() == 2) pairs[c.net_index].push_back(&c);
+    }
+    problem.board_bbox_um = board.outline_bbox();
+    for (int l = 0; l < static_cast<int>(board.layers.size()); ++l) {
+        LayerAssignLayerSpec layer;
+        layer.layer_index = l;
+        layer.is_plane = board.layers[l].power;
+        layer.prefer_horizontal = (l % 2 == 0);
+        problem.layers.push_back(layer);
+    }
+    for (const auto& [net, ends] : pairs) {
+        if (ends.size() != 2) continue;
+        LayerAssignNet n;
+        n.net_index = net;
+        n.source_layer = ends.front()->escape_layer;
+        n.target_layer = ends.back()->escape_layer;
+        n.bbox_um.add(ends.front()->exit_point);
+        n.bbox_um.add(ends.back()->exit_point);
+        n.wirelength_nm = std::llround(1000 * norm(ends.front()->exit_point - ends.back()->exit_point));
+        problem.nets.push_back(n);
+    }
+    if (problem.nets.empty()) return;
+    const auto layers = solve_layer_assignment_cpu_authoritative(problem, assign);
+    report.rejected_scores += layers.advisory_anomalies_rejected;
+    if (!layers.ok) {
+        report.error = layers.error;
+        return;
+    }
+    report.assigned_nets = layers.assigned_layer.size();
+    for (std::size_t i = 0; i < problem.nets.size(); ++i) {
+        const int net = problem.nets[i].net_index;
+        const auto& ends = pairs.at(net);
+        guide(net, layers.assigned_layer[i], ends.front()->exit_point, ends.back()->exit_point);
+    }
 }
 
 }  // namespace
@@ -167,8 +278,10 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
     EscapeLaneConfig cfg;
     cfg.topology_first = opt_.escape_lanes_topology_first;
 
-    EscapeLanePlan plan = detail::plan_directional_escape_lanes_raw(
-        b_, opt_, grid_spec, cfg, &routable_nets, [this]() { return out_of_time(); });
+    EscapeLanePlan plan;
+    if (opt_.escape_lanes)
+        plan = detail::plan_directional_escape_lanes_raw(
+            b_, opt_, grid_spec, cfg, &routable_nets, [this]() { return out_of_time(); });
     res.escape_lanes = std::move(plan.report);
 
     // A fixed lane can close the only exit of an adjacent ball. Give the first
@@ -227,6 +340,22 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
         escapes_.push_back(std::move(e));
     }
 
+    if (opt_.gpu_escape_macros && opt_.escape_planner && nl_ >= 2 && !out_of_time()) {
+        bga_guides(b_, opt_, threads_, routable_nets, res.gpu_escape_macros,
+                   [&](int net, int layer, Vec2 from, Vec2 to) {
+            int x = to_cx(from.x), y = to_cy(from.y);
+            const int tx = to_cx(to.x), ty = to_cy(to.y);
+            if (x < 0 || x >= nx_ || y < 0 || y >= ny_ || tx < 0 || tx >= nx_ || ty < 0 || ty >= ny_) return;
+            auto& path = paths[net];
+            for (;;) {
+                path.insert(static_cast<int>(idx(layer, x, y)));
+                if (x == tx && y == ty) break;
+                x += (tx > x) - (tx < x);
+                y += (ty > y) - (ty < y);
+            }
+        });
+    }
+
     // Merge all paths of a net before the cost calculation. A second lane of
     // the same net must not put a penalty on the first lane.
     if (!paths.empty()) escape_fringe_.resize(plans_.size());
@@ -259,7 +388,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
     base_wires_ = work_.fixed_wires.size();
     base_vias_ = work_.fixed_vias.size();
     if (out_of_time()) return;
-    if (opt_.escape_lanes && nl_ >= 1) {
+    if ((opt_.escape_lanes && nl_ >= 1) || (opt_.gpu_escape_macros && opt_.escape_planner && nl_ >= 2)) {
         if (!opt_.escape_planner) phase("escape lanes");
         plan_directional_escapes(res);
     }

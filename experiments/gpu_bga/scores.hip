@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
-#include <iostream>
+#include "kr/bga_cost.hpp"
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -26,11 +26,12 @@ struct Escape {
     std::int32_t vias, span, demand, inversions, mismatch, alternate;
 
     __device__ std::int64_t cost(kr::BgaScoringWeights w) const {
-        return ((length_nm + 500) / 1000) * w.length_per_um +
-               ((misalignment_nm + 500000) / 1000000) * w.target_misalign_per_mm +
-               vias * w.via_penalty + span * w.via_span_penalty + demand * w.congestion_penalty +
-               inversions * w.crossing_inversion_penalty + mismatch * w.ring_layer_penalty +
-               alternate * w.non_primary_dogbone_penalty;
+        using namespace kr::bga_cost;
+        return sum(product(rounded(length_nm, 1000), w.length_per_um),
+                   product(vias, w.via_penalty), product(span, w.via_span_penalty),
+                   product(demand, w.congestion_penalty), product(inversions, w.crossing_inversion_penalty),
+                   product(rounded(misalignment_nm, 1000000), w.target_misalign_per_mm),
+                   product(mismatch, w.ring_layer_penalty), product(alternate, w.non_primary_dogbone_penalty));
     }
 };
 
@@ -39,8 +40,10 @@ struct Assignment {
 
     __device__ std::int64_t cost(kr::LayerAssignWeights w) const {
         if (!legal) return std::numeric_limits<std::int64_t>::max() / 4;
-        return overflow * w.alpha_overflow + span * w.beta_via_span + direction * w.gamma_non_pref_dir +
-               distance * w.delta_ref_plane_dist + mismatch * w.bus_cohesion_penalty;
+        using namespace kr::bga_cost;
+        return sum(product(overflow, w.alpha_overflow), product(span, w.beta_via_span),
+                   product(direction, w.gamma_non_pref_dir), product(distance, w.delta_ref_plane_dist),
+                   product(mismatch, w.bus_cohesion_penalty));
     }
 };
 
@@ -87,20 +90,21 @@ void dispatch(std::size_t size, Weights weights, std::vector<std::int64_t>& outp
 
 }  // namespace
 
-void select_device() {
+void select_device(kr::BgaMacroReport& report) {
     int count = 0;
     check(hipGetDeviceCount(&count), "hipGetDeviceCount");
+    std::vector<kr::BgaAdapter> adapters;
     for (int i = 0; i < count; ++i) {
+        ++report.adapters_probed;
         hipDeviceProp_t prop{};
         check(hipGetDeviceProperties(&prop, i), "hipGetDeviceProperties");
-        if (std::string_view(prop.name).find("RX 9070 XT") == std::string_view::npos ||
-            !std::string_view(prop.gcnArchName).starts_with("gfx1201")) continue;
-        check(hipSetDevice(i), "hipSetDevice");
-        std::cout << "device=" << i << " name=" << prop.name << " arch=" << prop.gcnArchName
-                  << " chunk_cap=" << kr::kGpu2MaxCandidatesPerChunk << '\n';
-        return;
+        adapters.push_back({i, prop.name, prop.gcnArchName, prop.integrated != 0,
+                            prop.multiProcessorCount, prop.totalGlobalMem, prop.pciBusID, prop.pciDeviceID});
     }
-    throw std::runtime_error("HIP did not find an RX 9070 XT (gfx1201).");
+    const auto selected = kr::select_bga_adapter(adapters);
+    if (!selected) throw std::runtime_error("No discrete gfx1201 GPU.");
+    check(hipSetDevice(selected->ordinal), "hipSetDevice");
+    report.selected_device = selected;
 }
 
 void score(const kr::BgaCandidateBatch& b, kr::BgaScoringWeights weights,

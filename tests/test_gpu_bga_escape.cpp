@@ -14,6 +14,9 @@
 
 #include "../experiments/gpu_bga/connections.hpp"
 #include "kr/gpu_bga_escape.hpp"
+#include "kr/bga_cost.hpp"
+#include "kr/ses_writer.hpp"
+#include <sstream>
 #include "route_checks.hpp"
 
 using namespace kr;
@@ -666,5 +669,124 @@ TEST_CASE("GPU2: connect all 5000 nets on the 16-layer carrier", "[gpu_bga_escap
         REQUIRE(vertical == 450);
         REQUIRE(outside == 50);
         REQUIRE(hash_route_result_sha256(route) == expected);
+    }
+}
+
+TEST_CASE("GPU2: select the discrete gfx1201 by capabilities", "[gpu_bga_escape][gpu_macro]") {
+    BgaAdapter igpu{0, "Radeon", "gfx1036", true, 2, 512ULL << 20};
+    BgaAdapter rx{1, "RX 9070 XT", "gfx1201:xnack-", false, 64, 16ULL << 30, 3, 0};
+    REQUIRE(select_bga_adapter({igpu, rx})->ordinal == 1);
+    std::swap(igpu.ordinal, rx.ordinal);
+    REQUIRE(select_bga_adapter({rx, igpu})->ordinal == 0);
+    REQUIRE_FALSE(select_bga_adapter({igpu}));
+    igpu.arch = "gfx1201";
+    REQUIRE_FALSE(select_bga_adapter({igpu}));
+    igpu.integrated = false;
+    igpu.arch = "gfx12010";
+    REQUIRE_FALSE(select_bga_adapter({igpu}));
+    igpu.arch = "gfx1201";
+    REQUIRE(select_bga_adapter({igpu, rx})->ordinal == 0);
+    igpu.compute_units = 64;
+    REQUIRE(select_bga_adapter({igpu, rx})->ordinal == 0);
+    igpu.vram_bytes = rx.vram_bytes;
+    REQUIRE(select_bga_adapter({rx, igpu})->pci_bus == 0);
+    REQUIRE_FALSE(select_bga_adapter({}));
+}
+
+TEST_CASE("GPU2: bound dispatches and saturate fixed-point scores", "[gpu_bga_escape][gpu_macro]") {
+    using namespace kr::bga_cost;
+    REQUIRE(add(high, 1) == high);
+    REQUIRE(add(low, -1) == low);
+    REQUIRE(product(low, -1) == high);
+    REQUIRE(product(-2, high) == low);
+    REQUIRE(product(2, low) == low);
+    REQUIRE(product(-2, -3) == 6);
+    REQUIRE(rounded(high, 1000) == high / 1000 + 1);
+    LayerAssignBatch b;
+    const auto n = kGpu2MaxCandidatesPerChunk + 1;
+    b.net_idx.resize(n);
+    b.legal.resize(n, 1);
+    b.tile_overflow_delta.resize(n, 2);
+    b.via_span_cost.resize(n, 1);
+    b.non_pref_dir_penalty.resize(n);
+    b.ref_plane_dist_penalty.resize(n);
+    b.bus_mismatch_penalty.resize(n);
+    LayerAssignWeights weights;
+    weights.alpha_overflow = high;
+    const auto chunks = score_layer_assign_batch_cpu(b, weights, 4, n);
+    REQUIRE(chunks.size() == 2);
+    CHECK(chunks.front().count == kGpu2MaxCandidatesPerChunk);
+    CHECK(chunks.back().offset == kGpu2MaxCandidatesPerChunk);
+    CHECK(chunks.back().count == 1);
+    CHECK(b.scores.back() == high);
+}
+
+TEST_CASE("GPU2: certified first-pass guides survive permuted scores", "[gpu_bga_escape][gpu_macro]") {
+    CarrierGeneratorConfig cfg;
+    cfg.bga_grid_x = 2;
+    cfg.bga_grid_y = 1;
+    cfg.bga_rows = cfg.bga_cols = 4;
+    cfg.pitch_nm = 800000;
+    cfg.bga_spacing_mm = 8;
+    cfg.board_margin_mm = 2;
+    cfg.target_nets = 8;
+    for (int layers : {8, 16}) {
+        cfg.copper_layers = layers;
+        const auto board = make_synthetic_multibga_carrier(cfg).board;
+        auto opt = default_bga_router_opts();
+        opt.grid_um = 100;
+        REQUIRE_FALSE(opt.gpu_escape_macros);
+        opt.gpu_escape_macros = true;
+        opt.escape_planner = false;
+        REQUIRE_FALSE(route_board(board, opt).gpu_escape_macros.enabled);
+        opt.escape_planner = true;
+        std::string reference;
+        for (int threads : {1, 4, 16}) {
+            CAPTURE(layers, threads);
+            opt.threads = threads;
+            if (threads == 4) {
+                opt.bga_escape_scorer = [](auto batch, auto& scores) {
+                    score_bga_escape_batch_cpu(batch, {});
+                    scores.assign(batch.scores.rbegin(), batch.scores.rend());
+                };
+                opt.bga_layer_scorer = [](auto batch, auto& scores) {
+                    score_layer_assign_batch_cpu(batch, {});
+                    scores.assign(batch.scores.rbegin(), batch.scores.rend());
+                };
+            } else {
+                opt.bga_escape_scorer = {};
+                opt.bga_layer_scorer = {};
+            }
+            const auto result = route_board(board, opt);
+            const auto& report = result.gpu_escape_macros;
+            CAPTURE(report.error, report.fallback, report.arrays, report.escapes, report.assigned_nets,
+                    report.escape_chunks, report.layer_chunks, report.rejected_scores);
+            REQUIRE(report.enabled);
+            REQUIRE(report.error.empty());
+            REQUIRE(report.arrays == 2);
+            REQUIRE(report.escapes > 0);
+            REQUIRE(report.assigned_nets > 0);
+            if (threads == 4) {
+                REQUIRE(report.rejected_scores > 0);
+            } else {
+                REQUIRE(report.rejected_scores == 0);
+                if (report.selected_device) {
+                    REQUIRE(report.fallback.empty());
+                    REQUIRE(report.escape_chunks > 0);
+                    REQUIRE(report.layer_chunks > 0);
+                } else {
+                    REQUIRE_FALSE(report.fallback.empty());
+                }
+            }
+            REQUIRE(verify_routes(board, result, opt).empty());
+            REQUIRE(board.nets.size() == 8);
+            for (int net = 0; net < 8; ++net)
+                REQUIRE(krtest::copper_connected(board, result, net));
+            std::ostringstream session;
+            write_ses(session, board, result, "macro", "macro.dsn");
+            if (threads == 1) reference = session.str();
+            REQUIRE_FALSE(reference.empty());
+            REQUIRE(session.str() == reference);
+        }
     }
 }

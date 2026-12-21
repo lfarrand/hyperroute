@@ -28,6 +28,28 @@
 
 namespace kr {
 
+struct BgaCandidateBatch;
+struct LayerAssignBatch;
+
+struct BgaAdapter {
+    int ordinal = -1;
+    std::string name, arch;
+    bool integrated = false;
+    int compute_units = 0;
+    std::uint64_t vram_bytes = 0;
+    int pci_bus = 0, pci_device = 0;
+};
+
+struct BgaMacroReport {
+    bool enabled = false;
+    int adapters_probed = 0;
+    std::optional<BgaAdapter> selected_device;
+    std::string fallback, error;
+    std::size_t arrays = 0, escapes = 0, assigned_nets = 0;
+    std::size_t escape_chunks = 0, layer_chunks = 0;
+    int rejected_scores = 0;
+};
+
 struct InitialSessionStats;
 class LiveViewServer;
 
@@ -196,6 +218,10 @@ struct RouterOptions {
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
     // --no-escape-planner turns it off.
     bool escape_planner = true;
+    bool gpu_escape_macros = false;
+    // Optional providers for untrusted score batches. The CPU checks every row.
+    std::function<void(const BgaCandidateBatch&, std::vector<std::int64_t>&)> bga_escape_scorer;
+    std::function<void(const LayerAssignBatch&, std::vector<std::int64_t>&)> bga_layer_scorer;
     // Step R6 (plan item 55, opt-in): directional escape lanes and ordered bus fan-outs for
     // regular 2D BGA pin arrays and multi-row connector/bus headers. Default OFF so default
     // routing and --escape-planner stay 100% bit-identical.
@@ -1058,6 +1084,7 @@ struct RouteResult {
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
     EscapeLaneReport escape_lanes;
+    BgaMacroReport gpu_escape_macros;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
     int partial_vias_placed = 0;

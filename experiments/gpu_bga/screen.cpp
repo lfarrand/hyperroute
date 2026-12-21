@@ -232,7 +232,12 @@ void run(const SyntheticCarrierBoard& carrier, Fixture fixture, const std::files
 
 int main(int argc, char** argv) try {
     require(argc == 2, "Usage: kr_gpu2_screen OUTPUT_DIRECTORY | --scores");
-    gpu2::select_device();
+    kr::BgaMacroReport report;
+    gpu2::select_device(report);
+    const auto& device = *report.selected_device;
+    std::cout << "device=" << device.ordinal << " name=" << device.name << " arch=" << device.arch
+              << " adapters_probed=" << report.adapters_probed
+              << " chunk_cap=" << kr::kGpu2MaxCandidatesPerChunk << '\n';
     if (std::string_view(argv[1]) == "--scores") {
         check_scores();
         return 0;

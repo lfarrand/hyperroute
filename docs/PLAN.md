@@ -7929,7 +7929,14 @@ Copper and layer assignments matched with and without HIP at 1 and 16 threads.
 Both 300-net boards and the four-sided escape test kept their previous results.
 KiCad 10.0.9 found zero opens and zero new errors on all three connected boards.
 
-The production router does not call these kernels. The full routing comparison needs exclusive Step M2 tests.
+**Progress (2026-12-21, Step `GPU2`).** The escape planner accepts `--gpu-escape-macros`.
+The CPU checks the escape scores, copper and pad continuity. It selects the escapes and assigns signal layers to pairs of exits.
+These paths guide the first search pass. Only the router adds copper.
+Build with `KR_GPU_ESCAPE_MACROS=ON` to use HIP on a discrete `gfx1201` adapter.
+Without HIP or a compatible device, the CPU calculates the same scores.
+The [production planner screen](../bench/sweeps/2026-12-21_gpu2-planner/README.md) matched CPU and HIP sessions at 1, 4 and 16 threads.
+KiCad 10.0.9 found zero opens and zero new errors on both synthetic boards.
+The full routing comparison needs exclusive Step M2 tests.
 The real carriers still need item 5 (`W4`). The screen gives no speed result or go/no-go decision.
 
 **Why.** Future 8–16-layer multi-BGA server and FPGA carrier boards (`>= 5,000` nets, after item 55's
