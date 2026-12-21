@@ -5,6 +5,7 @@
 from collections import Counter
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -65,13 +67,16 @@ class Provenance(unittest.TestCase):
 def verify(pcb, dsn=None, rule=""):
     """Read only the checks from kr_tests. An empty report or a failed check must fail the test."""
     report = pcb.with_suffix(".tsv")
+    report.unlink(missing_ok=True)
     env = dict(os.environ, KR_MICROBOARD=str(pcb), KR_MICROBOARD_REPORT=str(report),
                KR_MICROBOARD_DSN=str(dsn) if dsn else "", KR_MICROBOARD_RULE=rule)
     proc = rt.run_hidden([env["KR_TESTS"], "[.microboard]"], env=env, capture_output=True, text=True)
     if proc.returncode:
         raise AssertionError(proc.stdout + proc.stderr)
+    if not report.is_file():
+        raise AssertionError(f"Missing native report in {report}")
     rows = {"net": {}, "violation": [], "profile": [], "placement": [], "width": [],
-            "distant": [], "checked": [], "west_gap": []}
+            "distant": [], "checked": [], "west_gap": [], "diagnostic": [], "capacity": [], "gap": []}
     for line in report.read_text(encoding="utf-8").splitlines():
         key, *fields = line.split("\t")
         if key == "board":
@@ -95,6 +100,17 @@ def copy_board(case, folder):
 
 
 class Verification(unittest.TestCase):
+    def test_missing_second_report(self):
+        # A second check on the same board must produce its own report.
+        with tempfile.TemporaryDirectory() as tmp:
+            pcb = copy_board("four-layer", Path(tmp) / "four-layer")
+            saved = ROOT / "bench/sweeps/2026-12-17_item105-copperhead/four-layer/dsn-replay.tsv"
+            shutil.copyfile(saved, pcb.with_suffix(".tsv"))
+            with mock.patch.object(rt, "run_hidden") as probe:
+                probe.return_value.returncode = 0
+                with self.assertRaisesRegex(AssertionError, "Missing native report"):
+                    verify(pcb)
+
     def test_inputs(self):
         for path in sorted(BOARDS.glob("*/expected.json")):
             case = path.parent.name
@@ -211,6 +227,30 @@ class Intent(unittest.TestCase):
         self.assertEqual(diagnostic["code"], code)
         return diagnostic["entityReferences"]
 
+    def test_attached_copper(self):
+        # The intent applies to the closest copper on either capacitor pad.
+        for case in ("decoupling-far", "decoupling-qfn", "ldo-caps"):
+            limits = re.findall(r'- component: (\w+)\s+target: \{ component: (\w+), pins: (\[.*?\]) \}\s+'
+                                r'max_distance_mm: ([\d.]+)', self.intent(case))
+            self.assertTrue(limits)
+            actual = []
+            for cap, target, pins, mm in limits:
+                rule = f"attached {cap} {mm} {target} " + " ".join(json.loads(pins))
+                result = self.check_copy(case, rule)
+                actual.extend(result["diagnostic"])
+                if case == "ldo-caps":
+                    gap, = result["gap"]
+                    # The two closest corner centers differ by 13.35 and 4.35 mm.
+                    # Subtract the 0.225 and 0.5 mm radii from their distance.
+                    distance = 725 if cap == "C1" else math.hypot(13350, 4350) - 725
+                    self.assertAlmostEqual(float(gap[0]), distance, delta=0.1)
+                    if cap == "C1":
+                        for limit, fails in [(0.725, False), (0.724, True)]:
+                            changed = self.check_copy(case, f"attached {cap} {limit} {target} 3")
+                            self.assertEqual(bool(changed["diagnostic"]), fails)
+            code = "intent.relative.attached"
+            self.assertEqual(actual, [[code, *self.references(case, code)]])
+
     def test_supply_pad_distances(self):
         # Independent distances in micrometers between supply pad centers. The LDO has two pads numbered 2.
         cases = {
@@ -274,10 +314,13 @@ class Intent(unittest.TestCase):
         # Independent courtyard box gaps in mm. Copperhead names only the nearest pair.
         gaps = {("U1", "U2"): 1.1, ("R1", "U2"): 4.198488, ("R2", "U1"): 4.198488, ("R1", "R2"): 5.54}
         self.assertEqual(tuple(self.references(case, "intent.functional.separation")), min(gaps, key=gaps.get))
+        code = "intent.functional.separation"
+        self.assertEqual(result["diagnostic"], [[code, *self.references(case, code)]])
         pairs = [(kind, *sorted([x, y])) for kind, x, y in result["placement"]]
         self.assertCountEqual(pairs, [("hard_fence_violation", *p) for p, gap in gaps.items() if gap < float(mm)])
         clear = self.check_copy(case, rule, [("(at 118.5 ", "(at 128.5 ", 2)])
         self.assertEqual(clear["placement"], [])
+        self.assertEqual(clear["diagnostic"], [])
 
     def test_connector_edge(self):
         case = "fixed-connector"
@@ -293,7 +336,7 @@ class Intent(unittest.TestCase):
         self.assertEqual(clear["west_gap"], [["3000"]])
 
     def test_crystal_distances(self):
-        # Two single-part blocks give an anchor distance. The placement tool has no group spread diagnostic.
+        # Use the placement tool for an independent check of each anchor distance.
         case = "crystal"
         (refs, mm), = re.findall(r'components: \[([^\]]+)\]\s+max_spread_mm: (\d+)', self.intent(case))
         self.assertIn("4 mm spread budget", expected(case)["fault"])
@@ -313,6 +356,9 @@ class Intent(unittest.TestCase):
                     offsets[ref] = pair["mean_inter_block_distance_mm"]
                 self.assertEqual(offsets, {"Y1": 6, "C1": 7.2111, "C2": distance})
                 self.assertEqual([ref for ref, gap in offsets.items() if gap > float(mm)], over)
+                rule = f"spread {anchor} {mm} " + " ".join(others)
+                result = self.check_copy(case, rule, [("(at 121 118)", f"(at {position})", 1)])
+                self.assertEqual(result["diagnostic"], [["intent.functional.group.spread", *over]] if over else [])
 
     def test_congestion_proxy(self):
         # This proxy measures demand. It cannot identify a capacity violation at J2.
@@ -326,18 +372,69 @@ class Intent(unittest.TestCase):
             results.append(proxy["per_net_hpwl_mm"])
         self.assertEqual(results[0], results[1])
 
+    def test_capacity(self):
+        code = "quality.congestion"
+        for case, capacity, overflow in [("congestion", 8, 110), ("six-layer", 24, 0)]:
+            result = self.check_copy(case, "capacity")
+            self.assertEqual(result["capacity"], [[str(capacity), "18", str(overflow)]])
+            expected_rows = [[code, *self.references(case, code)]] if overflow else []
+            self.assertEqual(result["diagnostic"], expected_rows)
+        edit = ('(property "Reference" "J2"', '(property "Reference" "J9"', 1)
+        renamed = self.check_copy("congestion", "capacity", [edit])
+        self.assertEqual(renamed["diagnostic"], [[code, "J9"]])
+
 
 class Routes(unittest.TestCase):
-    def test_round_trips(self):
+    def setUp(self):
         try:
             import pcbnew
         except ModuleNotFoundError as error:
             if os.environ.get("KR_REQUIRE_LIVE") == "1" or error.name != "pcbnew":
                 raise
             self.skipTest("This Python interpreter has no pcbnew module")
+        self.assertRegex(pcbnew.GetBuildVersion(), r"^10\.0\.9(?:\D|$)")
         cli = rt.run_hidden(["kicad-cli", "version"], capture_output=True, text=True, check=True)
         self.assertEqual(cli.stdout.strip(), "10.0.9")
-        self.assertRegex(pcbnew.GetBuildVersion(), r"^10\.0\.9(?:\D|$)")
+        self.pcbnew = pcbnew
+
+    def test_native_session_replay(self):
+        """Replay the saved sessions without a new route. Compare both pad models."""
+        pcbnew = self.pcbnew
+        sessions = ROOT / "bench/sweeps/2026-12-17_item105-copperhead"
+        for case, layers in ROUTES.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                pcb = copy_board(case, Path(tmp) / case)
+                baseline = rt.drc(str(pcb))
+                self.assertEqual(baseline["unconnected"], expected(case)["drc"]["unconnected"])
+                self.assertEqual(baseline["violations"], 0)
+                board = pcbnew.LoadBoard(str(pcb))
+                dsn = pcb.with_suffix(".dsn")
+                rt.export_dsn(pcbnew, board, str(dsn))
+                rt.apply_session(pcbnew, board, str(sessions / case / "board.ses"))
+                self.assertTrue(pcbnew.SaveBoard(str(pcb), board))
+                after = rt.drc(str(pcb))
+                self.assertEqual(after["unconnected"], 0)
+                self.assertEqual(after["violations"], 0)
+                result = verify(pcb)
+                self.assertEqual(result, verify(pcb, dsn))
+                self.assertEqual(result["board"][0], layers)
+                self.assertGreater(result["board"][1], 0)
+                self.assertEqual(result["violation"], [])
+                self.assertEqual(result["profile"], [])
+                self.assertEqual(result["placement"], [])
+                self.assertEqual({name: row[0] for name, row in result["net"].items()},
+                                 dict.fromkeys(pad_connections(case), 0))
+
+                # Zero radii must restore the original corner collisions.
+                text = pcb.read_text(encoding="utf-8")
+                square, count = re.subn(r"\(roundrect_rratio [^)]+\)", "(roundrect_rratio 0)", text)
+                self.assertGreater(count, 0)
+                pcb.write_text(square, encoding="utf-8")
+                pairs = {2: [], 4: [("SIG1", "VCC"), ("SIG2", "XI"), ("SIG2", "GND"), ("VCC", "GND")],
+                         6: [("S10", "GND"), ("S15", "S16")]}
+                self.assertCountEqual([(a, b) for a, b, _ in verify(pcb)["violation"]], pairs[layers])
+
+    def test_round_trips(self):
         for case, layers in ROUTES.items():
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 pcb = copy_board(case, Path(tmp) / case)
@@ -358,6 +455,7 @@ class Routes(unittest.TestCase):
                 self.assertEqual(row["drc"]["unconnected"], 0)
                 self.assertEqual(row["drc"]["violations"], 0)
                 routed = verify(out / "board.routed.kicad_pcb", out / "board.dsn")
+                self.assertEqual(verify(out / "board.routed.kicad_pcb"), routed)
                 self.assertEqual(routed["board"], (layers, row["copper"]["tracks"], row["copper"]["vias"]))
                 self.assertGreater(routed["board"][1], 0)
                 self.assertEqual(routed["violation"], [])
