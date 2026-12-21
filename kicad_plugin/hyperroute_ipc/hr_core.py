@@ -690,16 +690,30 @@ def run_multi_candidate_preview(
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
     os.makedirs(workdir, exist_ok=True)
+    workdir = tempfile.mkdtemp(prefix="candidates-", dir=workdir)
     copy_path = os.path.join(workdir, name + ".kicad_pcb")
     dsn = os.path.join(workdir, name + ".dsn")
+
+    def inputs():
+        digests = []
+        for spec in candidate_specs:
+            args = list(spec.get("extra_args") or ())
+            if spec.get("plan_path"):
+                args += ["--plan", os.fspath(spec["plan_path"])]
+            digests.append(route_preview.routing_inputs(args, [spec.get("label"), bool(spec.get("autoroute"))]))
+        return route_preview.preview_inputs(settings=[action, sorted(nets), sorted(refs), digests])
+
+    initial_state = None
     progress = ui.progress("HyperRoute: Multi-Candidate Preview")
     try:
         if not progress.update("Saving a copy of the board"):
             raise Problem("Cancelled before routing started: nothing was changed.")
+        generation = route_preview.edit_generation(live)
         before = live.fingerprint()
         live.save_copy(copy_path)
-        initial_state = route_preview.capture_board_state(
-            live, original_path=original, copy_path=copy_path, board_fingerprint=before
+        initial_state = route_preview.begin_preview(
+            live, original_path=original, copy_path=copy_path, board_fingerprint=before,
+            inputs=inputs, initial_generation=generation,
         )
         bring_rules(original, copy_path)
         if not progress.update("Exporting the board"):
@@ -784,6 +798,8 @@ def run_multi_candidate_preview(
                 workdir=cdir,
                 report=report,
             )
+            if not progress.pump():
+                raise Problem("Cancelled during preview. The board is unchanged.")
             built.append({"label": label, "controller": ctrl, "report": report})
         multi = route_preview.MultiCandidatePreviewController(
             [{"label": b["label"], "controller": b["controller"]} for b in built]
@@ -799,6 +815,8 @@ def run_multi_candidate_preview(
         multi.discard()
         return 2
     finally:
+        if initial_state is not None:
+            route_preview.cancel_preview(live, initial_state)
         if progress is not None:
             progress.close()
 

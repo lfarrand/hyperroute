@@ -1045,7 +1045,7 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
         from unittest import mock
 
         core = self.hr_core
-        live = mock.Mock()
+        live = mock.Mock(edit_generation=3, _preview_owner=None, _preview_generation=0)
         live.path.return_value = None
         live.kicad_binary.return_value = None
         live.fingerprint.return_value = "initial"
@@ -1059,6 +1059,7 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work, \
                 mock.patch.object(rt, "find_router", return_value="hyperroute"), \
                 mock.patch.object(core, "export_dsn_async", side_effect=export):
+            requests = []
             for action, option, names, cancel in (
                 ("route_selected_nets", "--only-nets", ["A,1", "B"], "update"),
                 ("reroute_selected_parts", "--only-parts", ["R1", "R2"], "pump"),
@@ -1073,6 +1074,11 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                         self.assertEqual(Path(selector[1:]).read_text(encoding="utf-8").splitlines(), names)
                         marker = Path(cmd[cmd.index("--cancel-file") + 1])
                         self.assertFalse(marker.exists())
+                        self.assertNotEqual(marker.parents[1], Path(work))
+                        self.assertNotIn(marker.parents[1], requests)
+                        requests.append(marker.parents[1])
+                        self.assertIsNotNone(live._preview_owner)
+                        self.assertTrue(callable(live._preview_inputs))
                         progress.update.return_value = cancel != "update"
                         progress.pump.return_value = cancel != "pump"
                         on_progress({"progress": "search"})
@@ -1084,6 +1090,7 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                         with self.assertRaisesRegex(core.Problem, "Cancelled"):
                             core.run_multi_candidate_preview(action, live, ui, {}, work, [{}, {}])
                         run.assert_called_once()
+                    self.assertIsNone(live._preview_inputs)
                     progress.close.assert_called_once()
                     ui.preview.assert_not_called()
             live.selection.return_value = (set(), set())
@@ -1220,6 +1227,19 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                                      settings=s, autoroute=True)
             self.assertEqual((len(live.planned), len(live.applied)), (1, 1))
 
+            # Put an old board in the preview folder before the router starts.
+            preview_dir = Path(work, "preview-old")
+            preview_dir.mkdir()
+            pcb_out = preview_dir / "demo.routed.kicad_pcb"
+            pcb_out.write_text(zone_pcb, encoding="utf-8")
+            with mock.patch.object(self.hr_core.tempfile, "mkdtemp", return_value=str(preview_dir)), \
+                    mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "run_router", side_effect=partial_route):
+                with self.assertRaisesRegex(self.hr_core.Problem, "demo.routed.kicad_pcb"):
+                    self.hr_core.run("route_unrouted", live, ui, {"HYPERROUTE_PREVIEW": "1"}, work,
+                                     runner=fake_export, settings=s, autoroute=True)
+            self.assertEqual((len(live.planned), len(live.applied)), (1, 1))
+
             # Multi-candidate preview orchestration (Apply selected candidate + Discard path).
             def preview_builder(copy_p, chg, pdir, kpy, kcli):
                 return {
@@ -1282,6 +1302,41 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                     preview_builder=preview_builder,
                 )
             self.assertEqual(rc_mc, 0)
+            self.assertEqual(len(mc_live.applied), 1)
+
+            def change_candidate_plan(ctrl):
+                self.assertTrue(ctrl.check_apply_readiness()["can_apply"])
+                Path(plan_file).write_text("{}", encoding="utf-8")
+                self.assertTrue(ctrl.apply()["stale"])
+                ctrl.select_candidate(1)
+                self.assertFalse(ctrl.apply()["applied"])
+
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(mc_ui, "preview", side_effect=change_candidate_plan):
+                rc = self.hr_core.run_multi_candidate_preview(
+                    "route_unrouted", mc_live, mc_ui, {}, os.path.join(d, "mc_work"),
+                    [{"plan_path": plan_file}, {}], runner=fake_export, poll_s=0,
+                    preview_builder=preview_builder,
+                )
+            self.assertEqual(rc, 2)
+            self.assertEqual(len(mc_live.applied), 1)
+
+            cancel_ui = mock.Mock()
+
+            def cancel_after_route(*args):
+                cancel_ui.progress.return_value.pump.return_value = False
+                return preview_builder(*args)
+
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc):
+                with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled during preview"):
+                    self.hr_core.run_multi_candidate_preview(
+                        "route_unrouted", mc_live, cancel_ui, {}, os.path.join(d, "mc_work"),
+                        [{}], runner=fake_export, poll_s=0, preview_builder=cancel_after_route,
+                    )
+            cancel_ui.preview.assert_not_called()
+            self.assertIsNone(mc_live._preview_inputs)
             self.assertEqual(len(mc_live.applied), 1)
 
             # Discard path via LogUi.

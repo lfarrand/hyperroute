@@ -1323,6 +1323,26 @@ class DiscardStaleAndSingleUndoTest(unittest.TestCase):
         )
         return ctrl, t_new
 
+    def test_pair_tune_rechecks_unsaved_board_setup_rules(self):
+        for initial_rules in (self.pro_data, None):
+            with self.subTest(initial_rules=initial_rules), tempfile.TemporaryDirectory() as work:
+                live = StatefulMockLive(self.board_path, editor_pro_rules=initial_rules)
+                board_copy = os.path.join(work, "pair.kicad_pcb")
+                live.save_copy(board_copy)
+                state = rp.capture_board_state(live, original_path=self.board_path, copy_path=board_copy)
+                ctrl = rp.DiffPairTunePreviewController(
+                    "USB", {}, {}, {"add": [make_track("D+", "F.Cu", 1, 1, 2, 1)]},
+                    live=live, initial_state=state, original_path=self.board_path, workdir=work,
+                )
+                self.assertTrue(ctrl.check_apply_readiness()["can_apply"])
+                live.editor_pro_rules = copy.deepcopy(self.pro_data)
+                live.editor_pro_rules["board"]["design_settings"]["rules"]["min_clearance"] = 0.5
+                readiness = ctrl.check_apply_readiness()
+                self.assertTrue(readiness["stale"])
+                self.assertIn("board setup rules", " ".join(readiness["reasons"]))
+                self.assertFalse(ctrl.apply()["applied"])
+                self.assertEqual(live.commits, [])
+
     def test_discard_preserves_unsaved_edits_and_never_mutates(self):
         unsaved_track = make_track("UNSAVED", "F.Cu", 1.0, 1.0, 2.0, 1.0)
         live = StatefulMockLive(self.board_path, copper=[unsaved_track], editor_pro_rules=copy.deepcopy(self.pro_data))
@@ -2237,6 +2257,12 @@ class NativePluginTest(unittest.TestCase):
         live.fingerprint = lambda: hashlib.sha256(moved).hexdigest()
         live.save_copy = lambda path: shutil.copyfile(staged, path)
         def approve(controller):
+            work = Path(controller.workdir)
+            self.assertEqual(work.parent, self.work)
+            self.assertEqual((work / "parts.txt").read_text().strip(), "R6")
+            report = json.loads((work / src.with_suffix(".route.json").name).read_text(encoding="utf-8"))
+            self.assertTrue(any("dangling" in n for n in report["notes"]))
+            self.assertGreater(report["connections_routed"], 0)
             self.assertEqual(controller.preview["drc"]["new"], [])
             self.assertIn("<svg", controller.render_svg())
             result = controller.apply()
@@ -2248,10 +2274,6 @@ class NativePluginTest(unittest.TestCase):
         with mock.patch.object(live, "plan", wraps=live.plan) as plan:
             code = hr_core.run("reroute_selected_parts", live, ui, self.env, str(self.work))
         self.assertIn(code, (0, 2))  # The cut-down public board has open GND connections.
-        self.assertEqual((self.work / "parts.txt").read_text().strip(), "R6")
-        report = json.loads((self.work / src.with_suffix(".route.json").name).read_text(encoding="utf-8"))
-        self.assertTrue(any("dangling" in n for n in report["notes"]))
-        self.assertGreater(report["connections_routed"], 0)
         delta = plan.call_args.args[0]
         self.assertFalse(delta["skipped"])
         self.assertGreater(delta["kept"], 0)
@@ -2397,6 +2419,14 @@ class LiveKiCadRoutePreviewTest(unittest.TestCase):
             pcbnew, board, {"add": [bad], "remove": changes["add"][:1]})
         self.assertEqual((added, removed, len(errors)), (0, 0, 2))
         self.assertEqual(len(board.Zones()), 1)
+
+        # The same copy must accept the exact zone and track after the refusal.
+        self.assertEqual(rp.apply_changes_to_pcbnew_board(pcbnew, board, changes), (2, 1, []))
+        self.assertEqual(len(board.Zones()), 1)
+        self.assertEqual(len(board.GetTracks()), 1)
+        self.assertEqual(rp.apply_changes_to_pcbnew_board(
+            pcbnew, board, {"remove": changes["add"][:1]}), (0, 1, []))
+        self.assertEqual(len(board.Zones()), 0)
 
     def test_live_equal_total_one_closes_one_opens_selects_exact_pads(self):
         body = "\n".join([

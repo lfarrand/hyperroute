@@ -252,8 +252,8 @@ def compare_board_states(expected_state, current_state):
 def _recheck_live_state(live, initial_state, original_path, workdir, recheck_editor_rules=True):
     """Re-read live board fingerprint and rules (including unsaved editor Board Setup rules)."""
     recheck_copy = None
-    exp_editor_pro = (initial_state.get("rules") or {}).get("editor_pro_rules_sha256")
-    if recheck_editor_rules and workdir and (exp_editor_pro is not None or "generation" in initial_state):
+    # The editor can supply a project file for the first time after the preview.
+    if recheck_editor_rules and workdir:
         recheck_dir = os.path.join(workdir, "_apply_recheck")
         os.makedirs(recheck_dir, exist_ok=True)
         recheck_copy = os.path.join(recheck_dir, "recheck.kicad_pcb")
@@ -2482,7 +2482,7 @@ class DiffPairTunePreviewController:
             reasons.append("skew tuner failed: %s" % (self.tune_report.get("error") or "no legal candidate"))
         if self.new_drc_findings:
             reasons.append("tuning introduces %d new DRC violation(s)" % len(self.new_drc_findings))
-        if recheck_live and self.live is not None and self.initial_state is not None:
+        if recheck_live and self.status == "open" and self.live is not None and self.initial_state is not None:
             is_fresh, stale_reasons, _ = _recheck_live_state(
                 self.live, self.initial_state, self.original_path, self.workdir
             )
