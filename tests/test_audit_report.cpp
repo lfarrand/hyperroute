@@ -11,6 +11,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "fixtures.hpp"
@@ -223,12 +224,95 @@ std::string make_matching_dsn_and_pcb(std::string& out_pcb,
 
 }  // namespace
 
+TEST_CASE("Inside corners use the material side and original radii", "[fab158][board_audit]") {
+    const auto check = [](std::string shapes) {
+        return audit_inside_corners(read_kicad_pcb(
+            "(kicad_pcb (version 20260206) (generator pcbnew) "
+            "(gr_rect (start 0 0) (end 20 20) (layer Edge.Cuts)) " + shapes + ")"), 250);
+    };
+    const auto square = check("(gr_rect (start 2 2) (end 6 6) (layer Edge.Cuts))");
+    REQUIRE(square.findings.size() == 4);
+    CHECK(square.findings.front().radius_um == 0);
+    CHECK(square.min_radius_um == 250);
+    CHECK(square.contours == 2);
+    CHECK(square.skipped == 0);
+
+    const auto slot = check(R"(
+        (gr_line (start 2 4) (end 8 4) (layer Edge.Cuts))
+        (gr_arc (start 2 4) (mid 1.5 4.5) (end 2 5) (layer Edge.Cuts))
+        (gr_line (start 2 5) (end 8 5) (layer Edge.Cuts))
+        (gr_arc (start 8 5) (mid 8.5 4.5) (end 8 4) (layer Edge.Cuts))
+        (gr_circle (center 12 12) (end 12.25 12) (layer Edge.Cuts)))");
+    CHECK(slot.checked == 4);
+    CHECK(slot.smallest_um == 250);
+    CHECK(slot.findings.empty());
+    CHECK(slot.skipped == 0);
+
+    const auto notch = check(R"(
+        (gr_poly (pts (xy 40 0) (xy 30 0) (xy 30 5) (xy 35 5) (xy 35 10) (xy 40 10))
+          (layer Edge.Cuts))
+        (gr_line (start 50 0) (end 50 1) (layer Edge.Cuts)))");
+    REQUIRE(notch.findings.size() == 1);
+    CHECK(notch.findings[0].position_um.x == 35000);
+    CHECK(notch.findings[0].position_um.y == 5000);
+    CHECK(std::string(notch.status()) == "partial");
+
+    const auto fp = check(R"(
+        (footprint "Slot" (layer "F.Cu") (at 10 10 90)
+          (fp_rect (start 1 1) (end 2 2) (layer "Edge.Cuts"))
+          (pad "" np_thru_hole oval (at 0 0 90) (size 1 0.4) (drill oval 1 0.4) (layers "*.Cu"))))");
+    REQUIRE(fp.findings.size() == 6);
+    CHECK(fp.findings[0].radius_um == 200);
+    CHECK(fp.findings[0].position_um.y == 10500);
+}
+
+TEST_CASE("Fabrication advice reports measurements and missing depth", "[fab158][audit_report]") {
+    auto pcb = read_kicad_pcb(R"(
+        (kicad_pcb (version 20260206) (generator pcbnew) (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (setup (stackup (layer "F.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))
+          (gr_rect (start 0 0) (end 10 10) (layer Edge.Cuts))
+          (gr_circle (center 2 2) (end 2.125 2) (layer Edge.Cuts))
+          (via (at 5 5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu")
+            (tenting (front none) (back none)))
+          (via (at 7 7) (size 0.6) (drill 0.4) (layers "F.Cu" "B.Cu")
+            (tenting (front yes) (back yes)))))");
+    UnifiedAuditOptions opt;
+    opt.fab_drills.max_aspect_ratio = 7;
+    opt.board_audit.min_inside_radius_um = 300;
+    const auto res = run_unified_board_audit(pcb, nullptr, opt);
+    const auto json = format_unified_audit_json(res);
+    const auto html = render_unified_audit_html(res);
+    CHECK_THAT(json, ContainsSubstring("\"limit\":7.000000,\"worst_ratio\":8.000000"));
+    CHECK_THAT(json, ContainsSubstring("\"depth_mm\":1.600000,\"diameter_mm\":0.200000,\"ratio\":8.000000"));
+    CHECK_THAT(json, ContainsSubstring("\"limit_mm\":0.3"));
+    CHECK_THAT(json, ContainsSubstring("\"radius_mm\":0.125"));
+    CHECK_THAT(html, ContainsSubstring("mm = 8.000000</td><td>7.000000"));
+    CHECK_THAT(html, ContainsSubstring("0.125000 mm</td><td>0.300000 mm"));
+    CHECK(res.read_only);
+    TempDir dir("fab158");
+    const auto path = dir.write("input.kicad_pcb", pcb.raw_text);
+    const auto output = dir.at("advice.json");
+    const auto cli = run_cli_capture({"--pcb-in", path, "--audit-json", output,
+                                      "--max-drill-aspect", "6", "--min-inside-radius-mm", "0.2"});
+    REQUIRE(cli.code == kExitOk);
+    CHECK_THAT(read_text(output), ContainsSubstring("\"limit\":6.000000"));
+    CHECK_THAT(read_text(output), ContainsSubstring("\"limit_mm\":0.2"));
+    CHECK(read_text(path) == pcb.raw_text);
+    CHECK(run_cli_capture({"--max-drill-aspect", "0"}).code == kExitUsage);
+    CHECK(run_cli_capture({"--min-inside-radius-mm", "nan"}).code == kExitUsage);
+    pcb.stackup.has_stackup = false;
+    const auto skipped = run_unified_board_audit(pcb, nullptr, opt);
+    CHECK_THAT(format_unified_audit_json(skipped), ContainsSubstring("\"status\":\"not_run\",\"checked\":0"));
+    CHECK_THAT(render_unified_audit_html(skipped), ContainsSubstring("Drill aspect ratio (not_run)"));
+}
+
 TEST_CASE("audit_report: moving or removing parts makes a clean board worse",
           "[audit_report][degradation]") {
     // The capacitor can move along both rails without a change to the copper.
     // The test points are on opposite sides. An exchange of positions opens
     // both signals without a short circuit.
-    const auto make_board = [](std::optional<int> cap_x, bool exchange = false) {
+    const auto board_text = [](std::optional<int> cap_x, bool exchange = false) {
         std::ostringstream pcb;
         pcb << R"pcb((kicad_pcb (version 20240108) (generator "pcbnew")
           (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
@@ -259,12 +343,35 @@ TEST_CASE("audit_report: moving or removing parts makes a clean board worse",
               (pad "2" smd rect (at 0 2) (size 1 1) (layers "F.Cu") (net 2 "GND")))
             )pcb";
         }
-        return read_kicad_pcb(pcb.str() + ")");
+        return pcb.str() + ")";
+    };
+
+    // Use distinct output paths so a missing write cannot reuse a previous report.
+    int pass = 0;
+    const auto cli_reports = [&](const std::string& text, int exit_code) {
+        TempDir dir("degradation_" + std::to_string(++pass));
+        const auto path = dir.write("board.kicad_pcb", text);
+        const auto run = [&](const std::string& threads) {
+            const auto json = dir.at(threads + ".json");
+            const auto html = dir.at(threads + ".html");
+            const auto call = run_cli_capture({"--pcb-in", path, "--audit-board", "--threads", threads,
+                                               "--audit-json", json, "--report-html", html});
+            INFO(call.err);
+            REQUIRE(call.code == exit_code);
+            REQUIRE(fs::file_size(json) > 0);
+            REQUIRE(fs::file_size(html) > 0);
+            return std::pair{read_text(json), read_text(html)};
+        };
+        const auto serial = run("1");
+        CHECK(run("4") == serial);
+        CHECK(read_text(path) == text);
+        return serial;
     };
 
     UnifiedAuditOptions options;
     options.strict_decoupling = true;
-    const auto intact = make_board(9);
+    const auto intact = read_kicad_pcb(board_text(9));
+    const auto original = cli_reports(board_text(9), kExitOk);
     const auto baseline = run_unified_board_audit(intact, nullptr, options);
     REQUIRE(baseline.verdict.verdict == BoardVerdict::CompleteClean);
     REQUIRE(baseline.decoupling.passed());
@@ -275,7 +382,10 @@ TEST_CASE("audit_report: moving or removing parts makes a clean board worse",
         const auto before = grade_kicad_pcb(intact, nullptr, options);
         REQUIRE(before.total_connections == 6);
         REQUIRE(before.unrouted_connections == 0);
-        const auto shuffled = make_board(9, true);
+        const auto shuffled = read_kicad_pcb(board_text(9, true));
+        const auto reports = cli_reports(board_text(9, true), kExitPartial);
+        CHECK_THAT(reports.first, ContainsSubstring("\"verdict\": \"incomplete\""));
+        CHECK_THAT(reports.second, ContainsSubstring(">incomplete</span>"));
         const auto after = grade_kicad_pcb(shuffled, nullptr, options);
         CHECK(after.total_connections == before.total_connections);
         CHECK(after.unrouted_connections == 2);
@@ -294,10 +404,16 @@ TEST_CASE("audit_report: moving or removing parts makes a clean board worse",
     SECTION("move C1 by 15 mm, then remove it") {
         // Without strict checks, both boards must still have complete routes.
         const auto audit = [&](std::optional<int> x) {
-            const auto pcb = make_board(x);
-            const auto normal = run_unified_board_audit(pcb, nullptr, {});
-            REQUIRE(normal.verdict.verdict == BoardVerdict::CompleteClean);
-            return run_unified_board_audit(pcb, nullptr, options);
+            const auto text = board_text(x);
+            const auto reports = cli_reports(text, kExitOk);
+            const auto strict = run_unified_board_audit(read_kicad_pcb(text), nullptr, options);
+            const std::string rule = x ? "decoupling-review.decoupling-too-far" : "decoupling-review.net-uncoupled";
+            CHECK_THAT(reports.first, ContainsSubstring(rule));
+            CHECK_THAT(reports.second, ContainsSubstring(rule));
+            CHECK_THAT(reports.first, ContainsSubstring("\"verdict\": \"complete-clean\""));
+            CHECK_THAT(format_unified_audit_json(strict), ContainsSubstring("\"verdict\": \"drc-failed\""));
+            CHECK_THAT(render_unified_audit_html(strict), ContainsSubstring(">drc-failed</span>"));
+            return strict;
         };
         const auto moved = audit(9 + 15);
         REQUIRE(moved.decoupling.findings.size() == 1);
@@ -330,6 +446,11 @@ TEST_CASE("audit_report: moving or removing parts makes a clean board worse",
         CHECK(removed.verdict.verdict == moved.verdict.verdict);
         CHECK(removed.verdict.exit_code == moved.verdict.exit_code);
     }
+
+    CHECK(cli_reports(board_text(9), kExitOk) == original);
+    const auto repaired = run_unified_board_audit(read_kicad_pcb(board_text(9)), nullptr, options);
+    CHECK(format_unified_audit_json(repaired) == format_unified_audit_json(baseline));
+    CHECK(render_unified_audit_html(repaired) == render_unified_audit_html(baseline));
 }
 
 TEST_CASE("audit_report: read-only unified audit, strict escalations, and real connectivity verdicts",
