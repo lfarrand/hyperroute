@@ -15,6 +15,7 @@
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -2738,6 +2739,13 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         report.check_return_vias = CheckStatus::Pass;
     }
 
+    if (!options.gate_loops.empty()) {
+        GateLoopAuditResult gl = audit_gate_loops(pcb, options.gate_loops);
+        report.check_gate_loops = gl.status;
+        report.gate_loops = std::move(gl.loops);
+        report.gate_loop_hazards = std::move(gl.hazards);
+    }
+
     return report;
 }
 
@@ -4883,7 +4891,8 @@ double compute_board_objective(const KiCadPcb& pcb,
     if (si) {
         score += 50.0 * static_cast<double>(si->impedance_deviations.size() +
                                             si->reference_splits.size() +
-                                            si->return_via_findings.size());
+                                            si->return_via_findings.size() +
+                                            si->gate_loop_hazards.size());
     }
     return score;
 }
@@ -5480,6 +5489,17 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.commutation_loops =
         audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
+    if (options.assembly_variant)
+        report.assembly_variant = audit_assembly_variant(pcb, *options.assembly_variant);
+    if (options.pick_and_place) {
+        if (!report.assembly_variant)
+            throw std::invalid_argument("Position check requires an assembly list");
+        report.pick_and_place = audit_pick_and_place(pcb, *report.assembly_variant, *options.pick_and_place);
+    }
+    if (options.tool_access_json) {
+        if (!report.assembly_variant) throw std::invalid_argument("Tool access requires an assembly list");
+        report.tool_access = audit_tool_access(*report.assembly_variant, *options.tool_access_json);
+    }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
@@ -5683,6 +5703,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "    \"check_impedance\": " << json_escape(check_status_name(report.si.check_impedance)) << ",\n";
     o << "    \"check_reference_planes\": " << json_escape(check_status_name(report.si.check_reference_planes)) << ",\n";
     o << "    \"check_return_vias\": " << json_escape(check_status_name(report.si.check_return_vias)) << ",\n";
+    o << "    \"check_gate_loops\": " << json_escape(check_status_name(report.si.check_gate_loops)) << ",\n";
     o << "    \"audited_net_count\": " << report.si.audited_net_count << ",\n";
     o << "    \"audited_segment_count\": " << report.si.audited_segment_count << ",\n";
     o << "    \"audited_transition_count\": " << report.si.audited_transition_count << ",\n";
@@ -5742,7 +5763,9 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"reason\":" << json_escape(r.reason)
           << "}" << (i + 1 < report.si.return_via_findings.size() ? "," : "") << "\n";
     }
-    o << "    ]";
+    o << "    ],\n";
+    o << "    \"gate_loops\": " << format_gate_loop_summaries_json(report.si.gate_loops) << ",\n";
+    o << "    \"gate_loop_hazards\": " << format_gate_loop_hazards_json(report.si.gate_loop_hazards);
     if (report.si.two_layer_return_path.has_value()) {
         const auto& tl = *report.si.two_layer_return_path;
         o << ",\n    \"two_layer_return_path\": {"
@@ -5823,6 +5846,12 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(report.antipad_sliver, 2) << ",\n";
+    if (report.pick_and_place)
+        o << "  \"pick_and_place\": " << format_pick_and_place_json(*report.pick_and_place) << ",\n";
+    if (report.tool_access)
+        o << "  \"tool_access\": " << format_tool_access_json(*report.tool_access) << ",\n";
+    if (report.assembly_variant)
+        o << "  \"assembly_variant\": " << format_assembly_variant_json(*report.assembly_variant) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     o << "  \"commutation_loop_audit\": "

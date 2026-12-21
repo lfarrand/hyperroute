@@ -73,6 +73,14 @@ struct PlacerPin {
     Vec2 local_pos_um{0.0, 0.0};
     double pad_radius_um = 150.0;
     bool through_hole = false;
+    // Layer indices refer to the original side. A negative layer uses the part face.
+    int layer = -1;
+    int top_layer = -1;
+    int bot_layer = -1;
+    double drill_um = 0.0;
+    bool exposed = false;
+    PlacerSide pad_side = PlacerSide::Front;
+    std::optional<Shape> local_shape_um{};
 };
 
 struct PlacerPart {

@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "kr/channel_arrays.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/kicad_pcb.hpp"
 
 namespace kr {
@@ -194,6 +195,9 @@ struct RegionInferOptions {
 
     // Opt-in partition competition across intent, sheet, nearest_anchor, and louvain (Plan item 115).
     bool compete_partition_sources = false;
+    // Opt-in topological half-bridge gate-drive loop recognition (plan item 193).
+    bool infer_gate_loops = false;
+    GateLoopInferOptions gate_loop_options;
     // Opt-in deterministic repeated-channel slice discovery (plan item 195).
     bool discover_channel_arrays = false;
     ChannelArrayDiscoverOptions channel_array_options;
@@ -343,6 +347,7 @@ struct RegionInferReport {
     std::vector<InferredCommutationLoop> commutation_loops;
     std::string winning_partition_source;
     std::vector<PartitionVariantSummary> partition_competition;
+    std::vector<GateLoopSpec> gate_loops;
     std::vector<FloorplanChannelArray> channel_arrays;
 
     // Lookup helpers (return nullptr if not found).

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/placement_io.hpp"
 #include "kr/placement_reuse.hpp"
+#include "kr/thermal_dc.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1346,6 +1347,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             }
             PlacementPad pp;
             pp.pad_number = kpad.pad_number;
+            pp.exposed = is_exposed_thermal_pad(kpad);
             pp.uuid = kpad.uuid;
             pp.net_name = kpad.net_name;
             pp.net_id = kpad.net_id;
