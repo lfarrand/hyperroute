@@ -1434,6 +1434,14 @@ writer. The Python test checks the same fixture with live KiCad DRC, including a
 corner-arc pad exported to DSN and a copper arc track. Only the junction test requests all track
 errors. A separate unit test supplies a synthetic verifier gap.
 
+## Repository path check (item 161)
+
+In a Git checkout, CTest and CI run `tools/check_local_paths.py`. It reads the text files that
+`git ls-files` lists, except for the third-party files in `bench/corpus/`. It reports the file
+and line number for each Windows, macOS, Linux or WSL home path outside the exceptions.
+Each entry in `tools/local_paths.allow` gives a file, the SHA-256 digest of the applicable
+lines and a reason. A change to those lines or an unused entry fails the check.
+
 ## Known limitations (v0.1)
 
 - Through vias only; no blind, buried or micro vias.
