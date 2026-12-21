@@ -304,6 +304,9 @@ TJmax     130   150    C
 Use a package name with a pin count. If the hint is empty, the reader uses the
 footprint name before the first underscore, without the library prefix.
 A single `Value`, `Typ` or `Max` column can replace the package columns.
+The reader also parses structured electrical and thermal rows (`Imax`, `Iout`, `ID`, `IF`,
+`VIN`, `VDS`, `VRRM`, `Vout`, `RDS(on)`, `Pmax`, `VF`, `Isat`, `Irms`, `DCR`, `RthJA`,
+`RthJC`, `RthJB`, `TJ`, `TA`, `TC`, and nominal passives) with an optional trailing `Conditions` column.
 For `Typ Max` or `Min Typ Max`, each row must have all columns. The reader takes
 the maximum. It accepts `TJ` only in a maximum column. It never takes a typical
 junction temperature as a limit. It skips scans and rows it cannot identify.
