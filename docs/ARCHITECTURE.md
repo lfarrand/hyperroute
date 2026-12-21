@@ -1339,14 +1339,22 @@ the stage. It marks the discarded regions with `mixed_escape_rollback`,
 keeps earlier skip reasons and restores the original inversion counts.
 It does not run a second search.
 
-With `--allow-partial-vias`, the planner
-also checks the permitted blind vias and microvias. Each guide includes only the
-cells on its pad layer and its exit layer.
+For a fine-pitch BGA, the planner first tries to find exits that clear all
+other lanes. If only another proposal blocks a via exit, the planner keeps
+the first such exit for that pad in `contested_guides`. The exit must clear
+the board and pass the span rules. It can guide the search only if the
+region already has a pair of accepted exits. These extra guides do not
+count toward the half-coverage check. A rollback removes them too.
+
+A blind via or microvia on a fine-pitch BGA needs `--allow-partial-vias`
+and a legal drill pair, even if the net specifies that via. Each guide
+uses only the cells on its pad layer and exit layer.
 
 In the first negotiation pass, A* adds one step of cost to a track move next
 to a guide of that net. A move on the guide has its usual cost. The guides
 add no terminals or fixed copper. The search selects the actual via and checks
-its span. Later passes use the usual costs.
+its span. If routes conflict, the router adds history cost at the conflict
+cells. Later passes can change the track and the via without a guide cost.
 
 The report marks each such region as `negotiable`.
 The proposed lanes contribute to `pads_escaped` and `escape_vias`.

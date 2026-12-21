@@ -557,7 +557,7 @@ public:
     const std::vector<PlannedEscapeLane>& lanes() const { return lanes_; }
     std::vector<PlannedEscapeLane> take_lanes() { return std::move(lanes_); }
 
-    bool check_candidate(const PlannedEscapeLane& c) const {
+    bool check_candidate(const PlannedEscapeLane& c, bool& clear_of_board) const {
         const int nl = static_cast<int>(b_.layers.size());
         if (c.net < 0 || static_cast<std::size_t>(c.net) >= b_.nets.size()) return false;
         if (c.pad_layer < 0 || c.pad_layer >= nl) return false;
@@ -624,6 +624,7 @@ public:
             if (!checker_.clear(c.net, c.escape_layer, false, seg, 0.0)) return false;
         }
 
+        clear_of_board = true;
         // 2. Exact span-aware clearance against every committed sibling escape lane.
         const Cached cand = make_cached(c);
         const double c_clr = net_clr_[static_cast<std::size_t>(c.net)];
@@ -717,8 +718,14 @@ public:
         return true;
     }
 
-    bool try_commit(PlannedEscapeLane c) {
-        if (!check_candidate(c)) return false;
+    bool try_commit(PlannedEscapeLane c, std::map<int, PlannedEscapeLane>* contested = nullptr) {
+        bool clear_of_board = false;
+        if (!check_candidate(c, clear_of_board)) {
+            // Keep the first legal alternative per pad. Continue to look for
+            // an exit that also clears the other lanes in either arrangement.
+            if (clear_of_board && contested) contested->try_emplace(c.pad_index, std::move(c));
+            return false;
+        }
         cached_.push_back(make_cached(c));
         lanes_.push_back(std::move(c));
         return true;
@@ -1388,7 +1395,8 @@ bool build_via_lane_candidate(const Board& board, const GridPad& gp, const std::
 // directional inner-layer corridors, and optional topology-first ordered exits.
 void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::vector<PadPlace>& places,
                      const DetectedRegion& reg, const EscapeLaneConfig& cfg, LaneLedger& ledger,
-                     EscapeLaneRegionReport& rrep, const CancelToken& cancel, bool partial_vias) {
+                     EscapeLaneRegionReport& rrep, const CancelToken& cancel, bool fine_bga,
+                     bool partial_vias, std::map<int, PlannedEscapeLane>& contested) {
     int ch_steps = 1;
     double ch_um = 0.0;
     if (!compute_channel_pitch(reg, gr, ch_steps, ch_um)) {
@@ -1575,17 +1583,21 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                 };
                 // Try a permitted partial span before the assigned through via. Do not
                 // use a through via from a different net class.
-                if (partial_vias) {
+                if (fine_bga && partial_vias) {
                     for (std::size_t ps = 0; ps < board.vias.size(); ++ps) {
                         const auto& via = board.vias[ps];
-                        if (via.kind == ViaKind::Through || static_cast<int>(ps) == gp.via_padstack ||
+                        if (via.kind == ViaKind::Through ||
                             !std::isfinite(via.diameter) || via.diameter <= 0 ||
                             !std::isfinite(via.drill) || via.drill <= 0)
                             continue;
                         add_exits(static_cast<int>(ps));
                     }
                 }
-                if (gp.via_padstack >= 0) add_exits(gp.via_padstack);
+                // A net assignment must not bypass the partial-via option on a fine BGA.
+                if (gp.via_padstack >= 0 && static_cast<std::size_t>(gp.via_padstack) < board.vias.size()) {
+                    const auto& assigned = board.vias[static_cast<std::size_t>(gp.via_padstack)];
+                    if (!fine_bga || assigned.kind == ViaKind::Through) add_exits(gp.via_padstack);
+                }
 
                 // Rotate layer preference by ring depth so consecutive rings naturally spread across layers.
                 if (!exits.empty()) {
@@ -1646,7 +1658,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                                     if (build_via_lane_candidate(board, gp, reg.ref, gr, el, side, task.ring, rank,
                                                                  task.target_t, vx, vy, corr_t, jog_l, ex_l, ex_t,
                                                                  cand) &&
-                                        ledger.try_commit(std::move(cand))) {
+                                        ledger.try_commit(std::move(cand), fine_bga ? &contested : nullptr)) {
                                         placed = true;
                                     }
                                 }
@@ -2312,9 +2324,10 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
         const bool bga = reg.kind == EscapeRegionKind::BgaArray;
         const bool fine_bga = bga && reg.pitch_x > 0 && reg.pitch_x <= 500.0 && reg.pitch_y > 0 && reg.pitch_y <= 500.0;
         const std::size_t before = ledger.size();
+        std::map<int, PlannedEscapeLane> contested;
         if (bga) {
-            plan_bga_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel,
-                            fine_bga && opt_with_margin.allow_partial_vias);
+            plan_bga_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel, fine_bga,
+                            opt_with_margin.allow_partial_vias, contested);
         } else {
             plan_connector_region(board, plan.grid, places, reg, cfg, ledger, rrep, cancel);
         }
@@ -2349,10 +2362,14 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
         std::set<int> reg_layers;
         for (std::size_t i = before; i < ledger.lanes().size(); ++i) {
             const auto& l = ledger.lanes()[i];
+            contested.erase(l.pad_index);
             ++rrep.pads_escaped;
             if (l.has_via) ++rrep.escape_vias;
             reg_layers.insert(l.escape_layer);
             global_layers.insert(l.escape_layer);
+        }
+        if (rrep.negotiable) {
+            for (auto& entry : contested) plan.contested_guides.push_back(std::move(entry.second));
         }
         rrep.layers_used.assign(reg_layers.begin(), reg_layers.end());
 
@@ -2377,6 +2394,7 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
             region.layers_used.clear();
             region.bus_inversions_after = region.bus_inversions_before;
         }
+        plan.contested_guides.clear();
         plan.report.pads_escaped = 0;
         plan.report.escape_vias = 0;
         plan.report.bus_inversions_after = plan.report.bus_inversions_before;

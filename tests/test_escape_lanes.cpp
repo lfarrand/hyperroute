@@ -613,6 +613,7 @@ TEST_CASE("escape lanes: reject sparse BGA and connector plans together", "[esca
         return;
     }
     REQUIRE(plan.lanes.empty());
+    CHECK(plan.contested_guides.empty());
     CHECK(plan.report.pads_escaped == 0);
     CHECK(plan.report.escape_vias == 0);
     CHECK(plan.report.layers_used.empty());
@@ -679,6 +680,15 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     opt.hole_to_hole_um = 100;
     opt.threads = 1;
     CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias == 0);
+    SECTION("An assigned microvia still needs permission and a drill") {
+        for (auto& net : b.nets) net.via = 1;
+        CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias == 0);
+        opt.allow_partial_vias = true;
+        CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias > 0);
+        b.vias.back().drill = 0;
+        CHECK(plan_directional_escape_lanes(b, opt).report.escape_vias == 0);
+        return;
+    }
     opt.allow_partial_vias = true;
     SECTION("A microvia can reach the first inner layer") {
         // Only the assigned through via can supply a full span for this net.
@@ -709,6 +719,48 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
         REQUIRE(std::any_of(mixed.lanes.begin(), mixed.lanes.end(),
                             [](const PlannedEscapeLane& lane) { return lane.part_ref == "J1"; }));
     }
+    SECTION("The inner balls compete for the same drill clearance") {
+        // Two adjacent exits can each clear the board but violate the
+        // hole spacing if both become fixed copper.
+        opt.hole_to_hole_um = 1100;
+        opt.profile_nets = true;
+        const auto contested = plan_directional_escape_lanes(b, opt);
+        REQUIRE_FALSE(contested.contested_guides.empty());
+        std::set<int> pads, nets;
+        for (const auto& lane : contested.lanes) pads.insert(lane.pad_index);
+        for (const auto& guide : contested.contested_guides) {
+            REQUIRE(guide.ring > 0);
+            CHECK(guide.via_padstack == 1);
+            CHECK(guide.escape_layer == 1);
+            CHECK(pads.insert(guide.pad_index).second);
+            nets.insert(guide.net);
+        }
+        CHECK(contested.report.pads_escaped == static_cast<int>(contested.lanes.size()));
+        const auto one = route_board(b, opt);
+        CHECK(one.escape_lanes.pads_used == 0);
+        CHECK(one.connections_routed > 0);
+        CHECK(verify_routes(b, one, opt).empty());
+        CHECK(validate_via_span_rules(b, one).empty());
+        check_all_routed_connected(b, one);
+
+        // Check a real conflict and a later search for the same guided net.
+        std::set<int> conflicts;
+        bool retried = false;
+        for (const auto& pass : one.phases) {
+            for (const auto& task : pass.nets)
+                if (conflicts.count(task.net) && task.expansions + task.solo_expansions > 0) retried = true;
+            for (const auto& conflict : pass.conflicts)
+                if (nets.count(conflict.net) && conflict.vertices > 0) conflicts.insert(conflict.net);
+        }
+        CHECK(retried);
+        opt.threads = 4;
+        const auto many = route_board(b, opt);
+        CHECK(verify_routes(b, many, opt).empty());
+        check_all_routed_connected(b, many);
+        CHECK(many.expansions == one.expansions);
+        CHECK(render_ses(b, many) == render_ses(b, one));
+        return;
+    }
     Board blocked = b;
     DrillPairRule rule;
     rule.kind = b.vias.back().kind;
@@ -717,7 +769,13 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     rule.min_drill_um = 80;
     blocked.via_span_rules.enforce_drill_pairs = true;
     blocked.via_span_rules.drill_pairs.push_back(rule);
-    CHECK(plan_directional_escape_lanes(blocked, opt).report.escape_vias == 0);
+    const auto rejected = plan_directional_escape_lanes(blocked, opt);
+    CHECK(rejected.report.escape_vias == 0);
+    CHECK(rejected.contested_guides.empty());
+    const auto denied = route_board(blocked, opt);
+    CHECK(denied.partial_vias_placed == 0);
+    CHECK(verify_routes(blocked, denied, opt).empty());
+    check_all_routed_connected(blocked, denied);
 
     const auto plan = plan_directional_escape_lanes(b, opt);
     REQUIRE(plan.report.escape_vias > 0);
@@ -731,6 +789,11 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     CHECK(one.escape_lanes.pads_escaped > 0);
     CHECK(one.escape_lanes.pads_used == 0);  // No fixed stub can supply a terminal.
     CHECK(one.partial_vias_placed > 0);
+    int used = 0;
+    for (const auto& net : one.nets)
+        for (const auto& via : net.vias)
+            if (via.padstack == 1) ++used;
+    CHECK(used > 0);
     CHECK(one.connections_routed == 16);
     CHECK(verify_routes(b, one, opt).empty());
     CHECK(validate_via_span_rules(b, one).empty());
@@ -739,7 +802,7 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
     unguided.escape_lanes = false;
     const RouteResult control = route_board(b, unguided);
     CHECK(one.expansions != control.expansions);
-    opt.threads = 8;
+    opt.threads = 4;
     const RouteResult many = route_board(b, opt);
     CHECK(many.expansions == one.expansions);
     CHECK(many.searches == one.searches);
@@ -951,6 +1014,7 @@ TEST_CASE("escape lanes: default OFF invariance and CLI --escape-lanes JSON repo
     {
         std::ofstream f(in_p);
         f << dsn;
+        f.close();
     }
 
     std::ostringstream out_s, err_s;
@@ -969,7 +1033,9 @@ TEST_CASE("escape lanes: default OFF invariance and CLI --escape-lanes JSON repo
 
     auto read_all = [](const std::filesystem::path& p) {
         std::ifstream f(p);
-        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        std::string data((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        f.close();
+        return data;
     };
     const std::string json_on = read_all(rep_on);
     const std::string json_off = read_all(rep_off);
@@ -3425,6 +3491,7 @@ TEST_CASE("Item 94: bounded B.Cu GND co-negotiation reroutes blocking GND withou
         {
             std::ofstream f(dsn_p);
             f << dsn_text;
+            f.close();
         }
         std::ostringstream out_s, err_s;
         const int rc = run_cli({"--input", dsn_p.string(), "--output", ses_p.string(), "--report",
