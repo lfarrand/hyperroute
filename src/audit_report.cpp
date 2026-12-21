@@ -1454,7 +1454,8 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
     g.hygiene_findings = hy.counts.total();
     g.si_findings = static_cast<int>(si.impedance_deviations.size() +
                                      si.reference_splits.size() +
-                                     si.return_via_findings.size());
+                                     si.return_via_findings.size() +
+                                     si.gate_loop_hazards.size());
     g.objective_score = compute_board_objective(pcb, &si, &hy);
 
     if (opt.board_audit.verdict_input) {
@@ -1709,7 +1710,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     }
     const std::size_t si_total = res.board_audit.si.impedance_deviations.size() +
                                  res.board_audit.si.reference_splits.size() +
-                                 res.board_audit.si.return_via_findings.size();
+                                 res.board_audit.si.return_via_findings.size() +
+                                 res.board_audit.si.gate_loop_hazards.size();
     if (si_total > 0) {
         res.verdict.reasons.push_back("si_findings=" + std::to_string(si_total));
     }
@@ -2076,6 +2078,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
       << json_escape(check_status_name(res.board_audit.si.check_reference_planes)) << ",\n";
     o << "    \"check_return_vias\": "
       << json_escape(check_status_name(res.board_audit.si.check_return_vias)) << ",\n";
+    o << "    \"check_gate_loops\": "
+      << json_escape(check_status_name(res.board_audit.si.check_gate_loops)) << ",\n";
     o << "    \"impedance_deviations\": [";
     for (std::size_t i = 0; i < imp_devs.size(); ++i) {
         const auto& d = imp_devs[i];
@@ -2123,6 +2127,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     if (!ref_splits.empty()) o << "\n    ";
     o << "],\n";
     o << "    \"reference_transitions\": " << format_reference_transitions_json(res.board_audit.si) << ",\n";
+    o << "    \"gate_loops\": " << format_gate_loop_summaries_json(res.board_audit.si.gate_loops) << ",\n";
+    o << "    \"gate_loop_hazards\": " << format_gate_loop_hazards_json(res.board_audit.si.gate_loop_hazards) << ",\n";
     o << "    \"return_via_findings\": [";
     for (std::size_t i = 0; i < ret_vias.size(); ++i) {
         const auto& r = ret_vias[i];
@@ -2666,6 +2672,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << "<p class=\"meta\">Checks: Impedance=<code>" << html_escape(check_status_name(res.board_audit.si.check_impedance))
       << "</code>, Reference Planes=<code>" << html_escape(check_status_name(res.board_audit.si.check_reference_planes))
       << "</code>, Return Vias=<code>" << html_escape(check_status_name(res.board_audit.si.check_return_vias))
+      << "</code>, Gate Loops=<code>" << html_escape(check_status_name(res.board_audit.si.check_gate_loops))
       << "</code> &middot; Audited " << res.board_audit.si.audited_net_count << " nets, "
       << res.board_audit.si.audited_segment_count << " segments, "
       << res.board_audit.si.audited_transition_count << " transitions.</p>\n";
@@ -2676,7 +2683,8 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</ul>\n";
     }
 
-    if (imp_devs.empty() && ref_splits.empty() && ret_vias.empty()) {
+    if (imp_devs.empty() && ref_splits.empty() && ret_vias.empty() &&
+        res.board_audit.si.gate_loop_hazards.empty()) {
         o << "<p class=\"empty\">No signal-integrity findings.</p>\n";
     }
     if (!imp_devs.empty()) {
@@ -2748,6 +2756,25 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td class=\"num\">" << html_opt_num(r.nearest_return_via_um, 0.001, 3) << "</td>"
               << "<td class=\"num\">" << html_num(r.max_allowed_um / 1000.0, 3) << "</td>"
               << "<td>" << html_escape(r.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (!res.board_audit.si.gate_loops.empty()) {
+        o << "<h3>Gate-Drive and Switching-Return Loops</h3>\n"
+          << "<table><thead><tr><th>Loop</th><th>Drive</th><th>Return</th><th>Area (mm&sup2;)</th>"
+          << "<th>Max Sep (mm)</th><th>Driver Via (mm)</th><th>FET Via (mm)</th><th>Status</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& gl : res.board_audit.si.gate_loops) {
+            o << "<tr><td><code>" << html_escape(gl.loop_name) << "</code></td>"
+              << "<td><code>" << html_escape(gl.drive_net)
+              << (gl.gate_net.empty() ? "" : (" / " + html_escape(gl.gate_net))) << "</code></td>"
+              << "<td><code>" << html_escape(gl.return_net) << "</code></td>"
+              << "<td class=\"num\">" << html_num(gl.loop_area_mm2, 3) << "</td>"
+              << "<td class=\"num\">" << html_num(gl.max_separation_mm, 3) << " / "
+              << html_num(gl.max_allowed_separation_mm, 3) << "</td>"
+              << "<td class=\"num\">" << html_opt_num(gl.driver_return_via_mm, 1.0, 3) << "</td>"
+              << "<td class=\"num\">" << html_opt_num(gl.fet_return_via_mm, 1.0, 3) << "</td>"
+              << "<td><code>" << html_escape(check_status_name(gl.status)) << "</code></td>"
+              << "<td>" << html_escape(gl.reason) << "</td></tr>\n";
         }
         o << "</tbody></table>\n";
     }

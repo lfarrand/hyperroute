@@ -1166,6 +1166,90 @@ void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, Diff
     }
 }
 
+
+void parse_gate_loop_pin_ref(const JsonValue& v, const std::string& path, GateLoopPinRef& out,
+                             std::vector<PlanValidationError>& errors) {
+    if (v.kind != JsonValue::Kind::Object) {
+        push_err(errors, path, "expected pad reference object", &v);
+        return;
+    }
+    for (std::size_t oi = 0; oi < v.obj_keys.size(); ++oi) {
+        const std::string& k = v.obj_keys[oi];
+        const JsonValue& val = v.obj_vals[oi];
+        const std::string kp = join_path(path, k);
+        if (k == "ref") {
+            read_string(val, kp, out.ref, errors);
+        } else if (k == "pin") {
+            read_string(val, kp, out.pin, errors);
+        } else {
+            push_unknown_key(errors, kp, val, "gate-loop pad key", k, {"ref", "pin"});
+        }
+    }
+}
+
+void parse_gate_loops_array(const JsonValue& v, const std::string& path,
+                            std::vector<GateLoopSpec>& out,
+                            std::vector<PlanValidationError>& errors) {
+    if (v.kind != JsonValue::Kind::Array) {
+        push_err(errors, path, "expected array of gate_loop objects", &v);
+        return;
+    }
+    out.clear();
+    out.reserve(v.arr_val.size());
+    for (std::size_t i = 0; i < v.arr_val.size(); ++i) {
+        const std::string ip = index_path(path, i);
+        const JsonValue& item = v.arr_val[i];
+        if (item.kind != JsonValue::Kind::Object) {
+            push_err(errors, ip, "expected gate_loop object", &item);
+            continue;
+        }
+        GateLoopSpec spec;
+        for (std::size_t oi = 0; oi < item.obj_keys.size(); ++oi) {
+            const std::string& k = item.obj_keys[oi];
+            const JsonValue& val = item.obj_vals[oi];
+            const std::string kp = join_path(ip, k);
+            if (k == "name") {
+                read_string(val, kp, spec.name, errors);
+            } else if (k == "drive_net") {
+                read_string(val, kp, spec.drive_net, errors);
+            } else if (k == "gate_net") {
+                read_string(val, kp, spec.gate_net, errors);
+            } else if (k == "series_resistor_ref") {
+                read_string(val, kp, spec.series_resistor_ref, errors);
+            } else if (k == "return_net") {
+                read_string(val, kp, spec.return_net, errors);
+            } else if (k == "driver_pad") {
+                parse_gate_loop_pin_ref(val, kp, spec.driver_pad, errors);
+            } else if (k == "gate_pad") {
+                parse_gate_loop_pin_ref(val, kp, spec.gate_pad, errors);
+            } else if (k == "source_pad") {
+                parse_gate_loop_pin_ref(val, kp, spec.source_pad, errors);
+            } else if (k == "driver_return_pad") {
+                parse_gate_loop_pin_ref(val, kp, spec.driver_return_pad, errors);
+            } else if (k == "max_separation_um") {
+                read_double(val, kp, spec.max_separation_um, errors);
+            } else if (k == "same_layer_only") {
+                read_bool(val, kp, spec.same_layer_only, errors);
+            } else if (k == "endpoint_return_via_radius_um") {
+                read_double(val, kp, spec.endpoint_return_via_radius_um, errors);
+            } else if (k == "max_loop_area_mm2") {
+                read_double(val, kp, spec.max_loop_area_mm2, errors);
+            } else {
+                push_unknown_key(errors, kp, val, "gate_loop parameter", k,
+                                 {"name", "drive_net", "gate_net", "series_resistor_ref", "return_net",
+                                  "driver_pad", "gate_pad", "source_pad", "driver_return_pad",
+                                  "max_separation_um", "same_layer_only", "endpoint_return_via_radius_um",
+                                  "max_loop_area_mm2"});
+            }
+        }
+        out.push_back(std::move(spec));
+    }
+}
+
+void write_gate_loop_pin_json(std::ostringstream& os, const GateLoopPinRef& pin) {
+    os << "{\"ref\": " << json_escape(pin.ref) << ", \"pin\": " << json_escape(pin.pin) << "}";
+}
+
 void read_clearance_scale(const JsonValue& v, const std::string& path, RouteStageParams& out,
                           std::vector<PlanValidationError>& errors) {
     double scale = 0;
@@ -2692,6 +2776,32 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     }
     if (plan.fab_tier == FabTier::Custom)
         push_err(errors, "fab_tier", "The plan requires a preset fab tier");
+    for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
+        const GateLoopSpec& gl = plan.gate_loops[gi];
+        const std::string gp = index_path("gate_loops", gi);
+        if (gl.drive_net.empty()) {
+            push_err(errors, join_path(gp, "drive_net"), "drive_net must not be empty");
+        }
+        if (gl.return_net.empty()) {
+            push_err(errors, join_path(gp, "return_net"), "return_net must not be empty");
+        }
+        if (!gl.drive_net.empty() && gl.drive_net == gl.return_net) {
+            push_err(errors, join_path(gp, "return_net"), "return_net must differ from drive_net");
+        }
+        if (!gl.gate_net.empty() && gl.gate_net == gl.return_net) {
+            push_err(errors, join_path(gp, "gate_net"), "gate_net must differ from return_net");
+        }
+        if (!std::isfinite(gl.max_separation_um) || gl.max_separation_um <= 0.0) {
+            push_err(errors, join_path(gp, "max_separation_um"), "max_separation_um must be positive");
+        }
+        if (!std::isfinite(gl.endpoint_return_via_radius_um) || gl.endpoint_return_via_radius_um <= 0.0) {
+            push_err(errors, join_path(gp, "endpoint_return_via_radius_um"),
+                     "endpoint_return_via_radius_um must be positive");
+        }
+        if (!std::isfinite(gl.max_loop_area_mm2) || gl.max_loop_area_mm2 < 0.0) {
+            push_err(errors, join_path(gp, "max_loop_area_mm2"), "max_loop_area_mm2 must be non-negative");
+        }
+    }
     if (plan.stages.empty()) {
         push_err(errors, "stages", "plan must contain at least one stage");
         return errors;
@@ -3481,6 +3591,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
             read_trimmed_non_empty_array(v, k, res.plan.no_neckdown_classes, res.errors);
+        } else if (k == "gate_loops") {
+            parse_gate_loops_array(v, k, res.plan.gate_loops, res.errors);
         } else if (k == "fail_fast") {
             read_bool(v, "fail_fast", res.plan.fail_fast, res.errors);
         } else if (k == "stages") {
@@ -3489,7 +3601,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
         } else {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
-                              "zone_families", "no_neckdown_classes", "fail_fast", "stages"});
+                              "zone_families", "no_neckdown_classes", "gate_loops", "fail_fast", "stages"});
         }
     }
 
@@ -3642,6 +3754,39 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         os << "  \"no_neckdown_classes\": ";
         write_string_array(os, plan.no_neckdown_classes);
         os << ",\n";
+    }
+    if (!plan.gate_loops.empty()) {
+        os << "  \"gate_loops\": [\n";
+        for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
+            const GateLoopSpec& gl = plan.gate_loops[gi];
+            os << "    {\n";
+            if (!gl.name.empty()) os << "      \"name\": " << json_escape(gl.name) << ",\n";
+            os << "      \"drive_net\": " << json_escape(gl.drive_net) << ",\n";
+            if (!gl.gate_net.empty()) os << "      \"gate_net\": " << json_escape(gl.gate_net) << ",\n";
+            if (!gl.series_resistor_ref.empty())
+                os << "      \"series_resistor_ref\": " << json_escape(gl.series_resistor_ref) << ",\n";
+            os << "      \"return_net\": " << json_escape(gl.return_net) << ",\n";
+            if (!gl.driver_pad.empty()) {
+                os << "      \"driver_pad\": "; write_gate_loop_pin_json(os, gl.driver_pad); os << ",\n";
+            }
+            if (!gl.gate_pad.empty()) {
+                os << "      \"gate_pad\": "; write_gate_loop_pin_json(os, gl.gate_pad); os << ",\n";
+            }
+            if (!gl.source_pad.empty()) {
+                os << "      \"source_pad\": "; write_gate_loop_pin_json(os, gl.source_pad); os << ",\n";
+            }
+            if (!gl.driver_return_pad.empty()) {
+                os << "      \"driver_return_pad\": "; write_gate_loop_pin_json(os, gl.driver_return_pad); os << ",\n";
+            }
+            os << "      \"max_separation_um\": " << json_double(gl.max_separation_um) << ",\n";
+            os << "      \"same_layer_only\": " << (gl.same_layer_only ? "true" : "false") << ",\n";
+            os << "      \"endpoint_return_via_radius_um\": " << json_double(gl.endpoint_return_via_radius_um);
+            if (gl.max_loop_area_mm2 > 0.0) {
+                os << ",\n      \"max_loop_area_mm2\": " << json_double(gl.max_loop_area_mm2);
+            }
+            os << "\n    }" << (gi + 1 < plan.gate_loops.size() ? "," : "") << "\n";
+        }
+        os << "  ],\n";
     }
     if (!plan.zone_families.empty()) {
         os << "  \"zone_families\": [\n";
@@ -3839,6 +3984,8 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
 }
 
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
+    if (!plan.gate_loops.empty())
+        throw std::invalid_argument("the plugin plan cannot represent gate_loops");
     if (!plan.pin_constraints.empty())
         throw std::invalid_argument("the plugin plan cannot represent pin_constraints");
     if (!plan.zone_families.empty())
@@ -4253,6 +4400,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         auto& classes = active_options.no_neckdown_classes;
         if (std::find(classes.begin(), classes.end(), pattern) == classes.end()) classes.push_back(pattern);
     }
+    if (!plan.gate_loops.empty()) active_options.gate_loops = plan.gate_loops;
     // A second route stage can replace only part of a net. A single disclosure
     // cannot identify which copper each pass kept.
     if (active_options.escalation.mode == EscalationMode::Disclosed &&

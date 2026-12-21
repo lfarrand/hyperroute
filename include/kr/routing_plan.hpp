@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/router.hpp"
 
 namespace kr {
@@ -224,6 +225,7 @@ struct RoutingPlan {
     std::vector<std::string> no_neckdown_classes;
     std::vector<PinConstraint> pin_constraints;
     std::vector<ZoneFamilySpec> zone_families;
+    std::vector<GateLoopSpec> gate_loops;
 
     bool operator==(const RoutingPlan&) const = default;
 };

@@ -1566,7 +1566,7 @@ item's work can be done on a cloud machine.
 | 190 | Gerber sliver-erosion connectivity, hole-class rules, fab surcharges and five-fault self-test | CI, VM | board_audit, audit_report, verify, CLI, tools, tests | 147, 158, 167 | done 2026-12-20 |
 | 191 | Post-refill via-antipad plane-slot and same-net etching-sliver audit | CI, VM | board_audit, audit_report, teardrops, CLI, tests | 71 | done 2026-12-20 |
 | 192 | Terminal-aware power-stage polygon bridges and priority-nested multilayer zone families | CI, VM, PC | power_stage_pours, power_planes, kicad_pcb, routing_plan, board_audit, CLI, tests | 17, 68, 93 | done 2026-12-20 |
-| 193 | Gate-drive and switching-return loop routing and audit | CI, VM, PC | routing_plan, router, board_audit, audit_report, CLI, tests | 57, 71, 140 | open |
+| 193 | Gate-drive and switching-return loop routing and audit | CI, VM, PC | routing_plan, router, board_audit, audit_report, CLI, tests | 57, 71, 140 | done 2026-12-21 |
 | 194 | Physical Kelvin sense-tap and quiet-zone copper topology contracts | CI, VM | routing_plan, router, board_audit, verify, CLI, tests | 67, 71, 188 | open |
 | 195 | Ordered repeated-channel placement macros with routed wirelength comparison | CI, VM, PC | placer, region_infer, placement_io, placement_eval, CLI, tests | 46, 61, 125 | open |
 | 196 | Switching commutation-loop copper geometry and calibrated partial-inductance audit | CI, VM | board_audit, audit_report, region_infer, CLI, tests | 71, 102 | done 2026-12-20 |
@@ -1634,8 +1634,8 @@ than a wave has items, take them in the order the wave lists them.
     **184**, **185**, **187** and **189**.
     Items 147, 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
-    **193**, **194**, **195** and **197**.
-    Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
+    **194**, **195** and **197**.
+    Items 192, 193, 196 and 198 are done. Start 194, 195 and 197 independently.
 13. **Wave 13 (Phase AA, assembly checks).**
     Complete: items 199, 200 and 201 are done.
 14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
@@ -1730,7 +1730,6 @@ flowchart LR
     i189["189 Whole-channel differential-pair audit"]
   end
   subgraph power_intent [Lane: power intent and channels]
-    i193["193 Gate-drive and switching-return loop routing and audit"]
     i194["194 Physical Kelvin sense-tap and quiet-zone contracts"]
     i195["195 Ordered repeated-channel placement macros"]
     i197["197 Semantic pin-1 and connector-polarity silkscreen audit"]
@@ -1757,6 +1756,8 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**21 December 2026, item 193.** The graph shows 55 unfinished items and 14 dependencies after closing item 193 and removing `i193`. Item 193 had no open dependencies.
 
 **21 December 2026, item 129.** The graph shows 56 unfinished items and 14 dependencies after closing item 129 and removing `i129`. Item 129 had no open dependencies.
 
@@ -1978,7 +1979,7 @@ item 27.
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **189** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
-| power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **193**, **194**, **195**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
+| power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **194**, **195**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2027,7 +2028,7 @@ The longest chains, which set how soon each gap can close:
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
 - Layout gates and benchmarks (Phase Y). Items 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
-- Power intent and channels (Phase Z). Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
+- Power intent and channels (Phase Z). Items 192, 193, 196 and 198 are done. Start 194, 195 and 197 independently.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -11038,7 +11039,13 @@ byte-identical, and default routes unchanged when off).
 
 ### 193. Gate-drive and switching-return loop routing and audit
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Closeout ([PR #362](https://github.com/lfarrand/hyperroute/pull/362)).**
+The routing plan accepts `gate_loops` for direct connections and gates with a series resistor.
+The router uses the return path to guide each drive. The audit follows the connected copper,
+adds the areas of crossing loops and checks the layer span of each return via.
+The original half-bridge test had no new KiCad 10.0.9 DRC violations.
 
 **Why.** High-side gate drive (`HG`/`HO`) returns dynamically through the switching node (`SW`/`TS`/`VS`), not `GND`, while low-side gate drive (`LG`/`LO`) returns through `PGND`/`GND` and requires paired return vias at both driver and FET ends if it changes layers. HyperRoute's differential-pair router (`src/diff_pair_router.cpp`) pairs symmetric signal nets referenced to a plane and enforces differential impedance and length matching; encoding `HG` + `SW` as a differential pair or treating `SW` as `GND` expresses the wrong electrical constraint.
 

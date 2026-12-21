@@ -23,6 +23,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/gate_loop.hpp"
 #include "kr/kicad_pcb.hpp"
 
 namespace kr {
@@ -193,6 +194,9 @@ struct RegionInferOptions {
 
     // Opt-in partition competition across intent, sheet, nearest_anchor, and louvain (Plan item 115).
     bool compete_partition_sources = false;
+    // Opt-in topological half-bridge gate-drive loop recognition (plan item 193).
+    bool infer_gate_loops = false;
+    GateLoopInferOptions gate_loop_options;
 };
 
 struct InferNetClassification {
@@ -339,6 +343,7 @@ struct RegionInferReport {
     std::vector<InferredCommutationLoop> commutation_loops;
     std::string winning_partition_source;
     std::vector<PartitionVariantSummary> partition_competition;
+    std::vector<GateLoopSpec> gate_loops;
 
     // Lookup helpers (return nullptr if not found).
     const DiscoveredRegion* find_region(std::string_view name) const;

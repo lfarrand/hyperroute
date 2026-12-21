@@ -35,6 +35,7 @@ add_executable(kr_tests
   test_fab_profile_audit.cpp
   test_reference_transition.cpp
   test_finding_locations.cpp
+  test_gate_loop.cpp
   test_audit_report.cpp
   test_net_bounds.cpp
   test_router.cpp

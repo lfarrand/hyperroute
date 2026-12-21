@@ -1523,3 +1523,23 @@ assembly fixtures built from published primary-source datasheet parameters:
    a bottom-layer copper contact through Henkel Bergquist Gap Pad TGP 1500 (`t = 1.0 mm`,
    `k = 1.5 W/(m*K)`) to a lumped aluminum enclosure node (`R_sa = 2.5 K/W`, `enclosure_c = 40 C`),
    which emits `thermal_contact.lumped_chassis_limit` to state the isothermal wall assumption.
+
+## Gate-drive and switching-return loops
+
+Use `gate_loops` in a routing plan. Specify the driver output in `drive_net` and the
+return in `return_net`. Use the switching node (for example, `SW`) for the high side.
+Use the ground return for the low side. For a series resistor, also specify
+`series_resistor_ref` and the net from the resistor to the gate in `gate_net`.
+The plugin plan format cannot store these constraints.
+
+The router routes the return first. It tries to keep the drive within
+`max_separation_um`. Set `same_layer_only` to request one signal layer that the
+drive pads can use. If the corridor blocks a connection, the router can relax the
+corridor and then the layer restriction. Check the audit after you refill the zones.
+
+Read `signal_integrity.check_gate_loops`, `gate_loops` and `gate_loop_hazards` in
+the JSON report or **Gate-Drive and Switching-Return Loops** in the HTML report.
+For a `GateLoopHazard`, check the loop area (`loop_area_mm2`) and maximum separation
+(`max_separation_mm`). The audit uses a pour only between contacts on the return path.
+If the drive changes layers, check `driver_return_via_mm` and `fet_return_via_mm`.
+A return via must connect the applicable layers at each end.
