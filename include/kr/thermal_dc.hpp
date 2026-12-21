@@ -31,6 +31,7 @@
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/operating_power.hpp"
+#include "kr/thermal_airflow.hpp"
 
 namespace kr {
 
@@ -262,6 +263,10 @@ struct NaturalSurfaceLoss {
     BoardOrientation orientation = BoardOrientation::Vertical;
     double emissivity = 0.9;  // Both faces see surroundings at ambient temperature.
     double initial_rise_c = 0.0;  // Start the iteration here on both faces.
+    double air_speed_m_s = 0.0;  // Zero reproduces still-air item 153 bit for bit.
+    double air_angle_deg = 0.0;  // 0 deg = +X, 90 deg = +Y, arbitrary flow angle.
+    double air_channel_height_m = kDefaultAirChannelHeightM;  // Capture height per face (m).
+    ForcedAirConvectionMode convection_mode = ForcedAirConvectionMode::MixedWithNatural;
 };
 
 struct SurfaceFilm {
@@ -349,6 +354,7 @@ struct ThermalDcAssumptions {
     std::string grid_pitch_disclosure;
     std::vector<std::string> nonstandard_assumptions;
     std::optional<SurfaceLossReport> surface_loss;
+    std::optional<ForcedAirReport> forced_air;
 };
 
 struct DcPadResult {
