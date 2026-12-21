@@ -152,6 +152,88 @@ TEST_CASE("ThermalContacts: series resistance chain matches exact analytical hea
     CHECK_FALSE(cr.baseline_without_sink_note.empty());
 }
 
+TEST_CASE("ThermalContacts: a loose curve tolerance preserves the heat balance",
+          "[thermal_contacts][item169]") {
+    const auto board = make_to220_board(3.0, 5.0, 10.0);
+    ThermalDcOptions opt;
+    opt.cell_size_um = 5000.0;
+    opt.pcg_rtol = 1e-12;
+    opt.thermal_contacts = make_documented_dual_to220_sink_config(true);
+    auto& cfg = *opt.thermal_contacts;
+    cfg.compare_without_sink = false;
+    cfg.curve_rel_tol = 1e-2;
+    // The film removes some heat. The first resistance change is less than 1%.
+    cfg.sinks[0].r_sa_curve = {{1.0, 4.03}, {8.0, 4.0}};
+
+    const auto res = solve_thermal_steady(board, opt);
+    REQUIRE(res.ok);
+    REQUIRE(res.contacts_report);
+    const auto& cr = *res.contacts_report;
+    CHECK_FALSE(cr.baseline_without_sink_available);
+    CHECK(cr.baseline_without_sink_note.empty());
+    REQUIRE(cr.sink_curve_rounds == 1);
+    REQUIRE(cr.sinks.size() == 1);
+    const auto& sres = cr.sinks[0];
+    CHECK(sres.total_heat_in_w < 8.0);
+    CHECK(sres.effective_r_sa_k_per_w == 4.0);
+    CHECK(std::abs(sres.energy_residual_w) < 1e-9);
+    CHECK(res.energy_balance_rel_err < 1e-9);
+}
+
+TEST_CASE("ThermalContacts: the steady solve compares temperatures with and without the sink",
+          "[thermal_contacts][item169]") {
+    auto board = make_to220_board(3.0, 5.0, 10.0);
+    // The sensor footprint is outside the grid. Use the temperature at the board edge.
+    board.heat_sources.push_back({"S1", 0, {60000.0, 20000.0, 65000.0, 25000.0}, 0.0});
+    ThermalDcOptions opt;
+    opt.cell_size_um = 5000.0;
+    // Add the same heat to each cell in both solves.
+    const std::vector<double> extra(12 * 8 * 2, 0.01);
+    const auto base = solve_thermal_steady(board, opt, &extra);
+    REQUIRE(base.ok);
+
+    opt.thermal_contacts = make_documented_dual_to220_sink_config(true);
+    opt.thermal_contacts->compare_without_sink = true;
+    const auto res = solve_thermal_steady(board, opt, &extra);
+    REQUIRE(res.ok);
+    REQUIRE(res.contacts_report);
+    const auto& cr = *res.contacts_report;
+    REQUIRE(cr.baseline_without_sink_available);
+    CHECK(cr.baseline_without_sink_note.empty());
+    CHECK(cr.board_max_rise_without_sink_c > 0.0);
+    CHECK(cr.board_max_rise_without_sink_c == base.max_rise_c);
+    CHECK(cr.board_max_rise_delta_c == res.max_rise_c - base.max_rise_c);
+    CHECK(cr.board_max_rise_delta_c < 0.0);
+    REQUIRE(cr.part_comparisons.size() == board.heat_sources.size());
+    const auto& sensor = cr.part_comparisons.back();
+    CHECK(sensor.board_rise_with_sink_c == res.temp_at(0, 11, 4) - board.materials.ambient_c);
+    CHECK(sensor.board_rise_without_sink_c == base.temp_at(0, 11, 4) - board.materials.ambient_c);
+    for (std::size_t i = 0; i < cr.part_comparisons.size(); ++i) {
+        const auto& pc = cr.part_comparisons[i];
+        CHECK(pc.ref == board.heat_sources[i].ref);
+        CHECK(pc.board_rise_delta_c < 0.0);
+        CHECK(pc.junction_rise_with_sink_c == res.packages[i].junction_rise_c);
+        CHECK(pc.junction_rise_without_sink_c == base.packages[i].junction_rise_c);
+        CHECK(pc.case_rise_with_sink_c == res.packages[i].case_rise_c);
+        CHECK(pc.case_rise_without_sink_c == base.packages[i].case_rise_c);
+    }
+}
+
+TEST_CASE("ThermalContacts: the steady solve explains why an adiabatic board has no baseline",
+          "[thermal_contacts][item169]") {
+    const auto board = make_to220_board(3.0, 5.0, 0.0);
+    ThermalDcOptions opt;
+    opt.cell_size_um = 5000.0;
+    opt.thermal_contacts = make_documented_dual_to220_sink_config(true);
+    opt.thermal_contacts->compare_without_sink = true;
+    const auto res = solve_thermal_steady(board, opt);
+    REQUIRE(res.ok);
+    REQUIRE(res.contacts_report);
+    CHECK_FALSE(res.contacts_report->baseline_without_sink_available);
+    CHECK_THAT(res.contacts_report->baseline_without_sink_note, ContainsSubstring("zero outer film"));
+    CHECK(res.contacts_report->part_comparisons.empty());
+}
+
 TEST_CASE("ThermalContacts: two sources sharing one nonlinear curve-rated sink match closed-form heat balance",
           "[thermal_contacts][item169]") {
     // 1. Exact analytical closed-form verification on an adiabatic board split into
@@ -778,6 +860,7 @@ TEST_CASE("ThermalContacts: thermal_placement hook applies heatsinks and preserv
     REQUIRE(r_sink.ok);
     REQUIRE(r_sink.report.contacts_report.has_value());
     CHECK(r_sink.report.contacts_report->baseline_without_sink_available);
+    CHECK(r_sink.report.contacts_report->part_comparisons.size() == 2);
     CHECK(r_sink.report.contacts_report->board_max_rise_delta_c < -5.0);
     CHECK(r_sink.report.final_peak_rise_c < r_no_sink.report.final_peak_rise_c);
     CHECK_THAT(r_sink.report.to_json(), ContainsSubstring("\"thermal_contacts\""));

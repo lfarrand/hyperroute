@@ -1435,21 +1435,7 @@ ThermalSolveResult solve_placement_thermal_full(
     if (options.thermal_contacts && !options.thermal_contacts->empty()) {
         dc_opt.thermal_contacts = options.thermal_contacts;
     }
-    ThermalSolveResult solved = solve_thermal_steady(prep.board, dc_opt);
-    if (solved.ok && solved.contacts_report && dc_opt.thermal_contacts &&
-        dc_opt.thermal_contacts->compare_without_sink) {
-        ThermalDcOptions base_opt = dc_opt;
-        base_opt.thermal_contacts.reset();
-        const ThermalSolveResult base_res = solve_thermal_steady(prep.board, base_opt);
-        if (base_res.ok) {
-            auto& cr = *solved.contacts_report;
-            cr.baseline_without_sink_available = true;
-            cr.board_max_rise_with_sink_c = solved.max_rise_c;
-            cr.board_max_rise_without_sink_c = base_res.max_rise_c;
-            cr.board_max_rise_delta_c = solved.max_rise_c - base_res.max_rise_c;
-        }
-    }
-    return solved;
+    return solve_thermal_steady(prep.board, dc_opt);
 }
 
 FullSolveCorrection compute_full_solver_correction(

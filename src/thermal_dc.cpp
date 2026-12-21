@@ -2605,6 +2605,7 @@ ThermalSolveResult solve_thermal_with_cache(
     if (any_curve_sink && opt.thermal_contacts) {
         const auto& cfg = *opt.thermal_contacts;
         std::vector<double> prev_sink_theta(cache.sinks.size(), 0.0);
+        std::vector<double> next_r_sa(cache.sinks.size());
         bool curve_converged = false;
         for (int round = 1; round <= cfg.max_curve_rounds; ++round) {
             if (opt.cancelled && opt.cancelled()) {
@@ -2620,7 +2621,7 @@ ThermalSolveResult solve_thermal_with_cache(
             double max_rel_dr = 0.0;
             double max_dt = 0.0;
             for (std::size_t si = 0; si < cache.sinks.size(); ++si) {
-                auto& sink = cache.sinks[si];
+                const auto& sink = cache.sinks[si];
                 if (!sink.is_curve || !sink.has_active_contact) continue;
                 const double q_out_s = sink.g_sa * (theta[sink.node] - sink.ref_offset_c);
                 const auto ev = evaluate_sink_r_sa(cfg.sinks[sink.spec_index], std::max(0.0, q_out_s));
@@ -2631,14 +2632,20 @@ ThermalSolveResult solve_thermal_with_cache(
                     max_dt = std::max(max_dt, std::abs(theta[sink.node] - prev_sink_theta[si]));
                 }
                 prev_sink_theta[si] = theta[sink.node];
-                const double r_next = 0.5 * (r_old + r_new);
-                sink.g_sa = 1.0 / r_next;
-                set_sink_row(sink);
+                next_r_sa[si] = 0.5 * (r_old + r_new);
             }
             sink_curve_residual_c = max_dt;
             if (max_rel_dr <= cfg.curve_rel_tol && (round == 1 || max_dt <= 1e-7)) {
                 curve_converged = true;
                 break;
+            }
+            if (round == cfg.max_curve_rounds) break;
+            // Change the conductance only if the next solve will use it.
+            for (std::size_t si = 0; si < cache.sinks.size(); ++si) {
+                auto& sink = cache.sinks[si];
+                if (!sink.is_curve || !sink.has_active_contact) continue;
+                sink.g_sa = 1.0 / next_r_sa[si];
+                set_sink_row(sink);
             }
         }
         if (!curve_converged) {
@@ -2849,6 +2856,92 @@ ThermalSolveResult solve_thermal_with_cache(
     }
     res.ok = true;
     return res;
+}
+
+std::vector<PartThermalSummary> summarize_parts(
+    const ThermalDcBoard& board, const GridSpec& grid, const ThermalSolveResult& thermal) {
+    std::vector<PartThermalSummary> parts;
+    parts.reserve(board.heat_sources.size());
+    for (const auto& hs : board.heat_sources) {
+        PartThermalSummary ps;
+        ps.ref = hs.ref;
+        ps.layer = hs.layer;
+        ps.power_w = hs.power_w;
+        ps.package = thermal.packages[parts.size()];
+        double t_sum = 0.0;
+        double t_max = -std::numeric_limits<double>::infinity();
+        int count = 0;
+        for (int iy = 0; iy < grid.ny; ++iy) {
+            for (int ix = 0; ix < grid.nx; ++ix) {
+                const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
+                const double cx1 = cx0 + grid.dx_um;
+                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
+                const double cy1 = cy0 + grid.dy_um;
+                const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
+                const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
+                if (ox > 0.0 && oy > 0.0 &&
+                    (thermal.in_board.empty() || thermal.in_board[grid.cell_index(0, ix, iy)])) {
+                    const double tc = thermal.temp_at(hs.layer, ix, iy);
+                    t_sum += tc;
+                    if (tc > t_max) t_max = tc;
+                    ++count;
+                }
+            }
+        }
+        if (count == 0 && !hs.footprint_um.empty()) {
+            const Vec2 c{
+                0.5 * (hs.footprint_um.x0 + hs.footprint_um.x1),
+                0.5 * (hs.footprint_um.y0 + hs.footprint_um.y1),
+            };
+            const double tc = thermal.sample_temp_c(hs.layer, c);
+            t_sum = tc;
+            t_max = tc;
+            count = 1;
+        }
+        ps.avg_temp_c = count > 0 ? (t_sum / static_cast<double>(count)) : board.materials.ambient_c;
+        ps.max_temp_c = count > 0 ? t_max : board.materials.ambient_c;
+        ps.avg_rise_c = ps.avg_temp_c - board.materials.ambient_c;
+        ps.max_rise_c = ps.max_temp_c - board.materials.ambient_c;
+        parts.push_back(std::move(ps));
+    }
+    return parts;
+}
+
+bool can_compare_without_sink(
+    const ThermalDcBoard& board, const ThermalDcOptions& opt,
+    std::optional<ThermalContactsReport>& report) {
+    if (!report || !opt.thermal_contacts || !opt.thermal_contacts->compare_without_sink) {
+        return false;
+    }
+    if (!opt.surface_loss && board.materials.effective_film_top() <= 0.0 &&
+        board.materials.effective_film_bot() <= 0.0 && board.fixed_temps.empty()) {
+        report->baseline_without_sink_note =
+            "Board without sinks has zero outer film and no fixed temperature boundary.";
+        return false;
+    }
+    return true;
+}
+
+void record_sink_comparison(
+    ThermalContactsReport& cr, const std::vector<PartThermalSummary>& parts,
+    const std::vector<PartThermalSummary>& baseline, double base_max_rise_c) {
+    cr.baseline_without_sink_available = true;
+    cr.board_max_rise_without_sink_c = base_max_rise_c;
+    cr.board_max_rise_delta_c = cr.board_max_rise_with_sink_c - base_max_rise_c;
+    cr.part_comparisons.reserve(parts.size());
+    // Both solves use the same heat sources in the same order.
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        PartSinkComparison pc;
+        pc.ref = parts[i].ref;
+        pc.board_rise_with_sink_c = parts[i].max_rise_c;
+        pc.board_rise_without_sink_c = baseline[i].max_rise_c;
+        pc.board_rise_delta_c = pc.board_rise_with_sink_c - pc.board_rise_without_sink_c;
+        pc.junction_rise_with_sink_c = parts[i].package.junction_rise_c;
+        pc.junction_rise_without_sink_c = baseline[i].package.junction_rise_c;
+        pc.case_rise_with_sink_c = parts[i].package.case_rise_c;
+        pc.case_rise_without_sink_c = baseline[i].package.case_rise_c;
+        cr.part_comparisons.push_back(std::move(pc));
+    }
 }
 
 }  // namespace
@@ -3293,7 +3386,20 @@ ThermalSolveResult solve_thermal_steady(
         }
         return res;
     }
-    return solve_thermal_with_cache(board, grid, cache, opt, extra_cell_power_w, nullptr);
+    auto res = solve_thermal_with_cache(board, grid, cache, opt, extra_cell_power_w, nullptr);
+    if (!res.ok) return res;
+    if (can_compare_without_sink(board, opt, res.contacts_report)) {
+        ThermalDcOptions base_opt = opt;
+        base_opt.thermal_contacts.reset();
+        const auto base = solve_thermal_steady(board, base_opt, extra_cell_power_w);
+        if (base.ok) {
+            record_sink_comparison(*res.contacts_report, summarize_parts(board, grid, res),
+                                   summarize_parts(board, grid, base), base.max_rise_c);
+        } else {
+            res.contacts_report->baseline_without_sink_note = "Baseline solve without sink failed: " + base.error;
+        }
+    }
+    return res;
 }
 
 // ---------------------------------------------------------------------------
@@ -3895,49 +4001,7 @@ ThermalDcReport solve_coupled_thermal_dc(
         return rep;
     }
 
-    // Per-part temperature rise summaries.
-    for (const auto& hs : board.heat_sources) {
-        PartThermalSummary ps;
-        ps.ref = hs.ref;
-        ps.layer = hs.layer;
-        ps.power_w = hs.power_w;
-        ps.package = last_th.packages[rep.parts.size()];
-        double t_sum = 0.0;
-        double t_max = -std::numeric_limits<double>::infinity();
-        int count = 0;
-        for (int iy = 0; iy < grid.ny; ++iy) {
-            for (int ix = 0; ix < grid.nx; ++ix) {
-                const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
-                const double cx1 = cx0 + grid.dx_um;
-                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
-                const double cy1 = cy0 + grid.dy_um;
-                const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
-                const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0 &&
-                    (last_th.in_board.empty() || last_th.in_board[grid.cell_index(0, ix, iy)])) {
-                    const double tc = last_th.temp_at(hs.layer, ix, iy);
-                    t_sum += tc;
-                    if (tc > t_max) t_max = tc;
-                    ++count;
-                }
-            }
-        }
-        if (count == 0 && !hs.footprint_um.empty()) {
-            const Vec2 c{
-                0.5 * (hs.footprint_um.x0 + hs.footprint_um.x1),
-                0.5 * (hs.footprint_um.y0 + hs.footprint_um.y1),
-            };
-            const double tc = last_th.sample_temp_c(hs.layer, c);
-            t_sum = tc;
-            t_max = tc;
-            count = 1;
-        }
-        ps.avg_temp_c = count > 0 ? (t_sum / static_cast<double>(count)) : board.materials.ambient_c;
-        ps.max_temp_c = count > 0 ? t_max : board.materials.ambient_c;
-        ps.avg_rise_c = ps.avg_temp_c - board.materials.ambient_c;
-        ps.max_rise_c = ps.max_temp_c - board.materials.ambient_c;
-        rep.parts.push_back(std::move(ps));
-    }
+    rep.parts = summarize_parts(board, grid, last_th);
 
     // Per-net coupled summaries + optional min-cut bottleneck analysis.
     for (std::size_t ni = 0; ni < active_nets.size(); ++ni) {
@@ -4007,48 +4071,14 @@ ThermalDcReport solve_coupled_thermal_dc(
     }
 
     rep.contacts_report = last_th.contacts_report;
-    if (rep.contacts_report.has_value() && opt.thermal_contacts && !opt.thermal_contacts->empty()) {
-        auto& cr = *rep.contacts_report;
-        cr.board_max_rise_with_sink_c = rep.max_rise_c;
-        if (opt.thermal_contacts->compare_without_sink) {
-            const bool can_solve_without =
-                opt.surface_loss.has_value() ||
-                board.materials.effective_film_top() > 0.0 ||
-                board.materials.effective_film_bot() > 0.0 ||
-                !board.fixed_temps.empty();
-            if (can_solve_without) {
-                ThermalDcOptions base_opt = opt;
-                base_opt.thermal_contacts.reset();
-                const ThermalDcReport base_rep = solve_coupled_thermal_dc(board, base_opt);
-                if (base_rep.ok) {
-                    cr.baseline_without_sink_available = true;
-                    cr.board_max_rise_without_sink_c = base_rep.max_rise_c;
-                    cr.board_max_rise_delta_c = rep.max_rise_c - base_rep.max_rise_c;
-                    const std::size_t n_parts = std::min(rep.parts.size(), base_rep.parts.size());
-                    cr.part_comparisons.reserve(n_parts);
-                    for (std::size_t pi = 0; pi < n_parts; ++pi) {
-                        PartSinkComparison pc;
-                        pc.ref = rep.parts[pi].ref;
-                        pc.board_rise_with_sink_c = rep.parts[pi].max_rise_c;
-                        pc.board_rise_without_sink_c = base_rep.parts[pi].max_rise_c;
-                        pc.board_rise_delta_c =
-                            pc.board_rise_with_sink_c - pc.board_rise_without_sink_c;
-                        pc.junction_rise_with_sink_c = rep.parts[pi].package.junction_rise_c;
-                        pc.junction_rise_without_sink_c = base_rep.parts[pi].package.junction_rise_c;
-                        pc.case_rise_with_sink_c = rep.parts[pi].package.case_rise_c;
-                        pc.case_rise_without_sink_c = base_rep.parts[pi].package.case_rise_c;
-                        cr.part_comparisons.push_back(std::move(pc));
-                    }
-                } else {
-                    cr.baseline_without_sink_available = false;
-                    cr.baseline_without_sink_note =
-                        "Baseline solve without sink failed: " + base_rep.error;
-                }
-            } else {
-                cr.baseline_without_sink_available = false;
-                cr.baseline_without_sink_note =
-                    "Board without sinks has zero outer film and no fixed temperature boundary.";
-            }
+    if (can_compare_without_sink(board, opt, rep.contacts_report)) {
+        ThermalDcOptions base_opt = opt;
+        base_opt.thermal_contacts.reset();
+        const auto base = solve_coupled_thermal_dc(board, base_opt);
+        if (base.ok) {
+            record_sink_comparison(*rep.contacts_report, rep.parts, base.parts, base.max_rise_c);
+        } else {
+            rep.contacts_report->baseline_without_sink_note = "Baseline solve without sink failed: " + base.error;
         }
     }
     rep.ok = true;
