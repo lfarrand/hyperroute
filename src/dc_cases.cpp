@@ -16,6 +16,7 @@
 
 #include "kr/thermal_dc.hpp"
 #include "kr/vmin_signoff.hpp"
+#include "name_hint.hpp"
 #include "strict_json.hpp"
 
 namespace kr {
@@ -30,7 +31,7 @@ void fields(const Value& v, std::initializer_list<std::string_view> allowed) {
     for (const auto& [key, value] : v.obj_val) {
         (void)value;
         if (std::find(allowed.begin(), allowed.end(), key) == allowed.end())
-            throw std::invalid_argument("unknown field " + key);
+            throw UnknownDcField("unknown field " + detail::single_line(key) + detail::key_hint(key, allowed));
     }
 }
 
@@ -547,6 +548,8 @@ DcCaseReports simulate_dc_cases(
             report_case(copy, result, limits, name,
                         vmin_res ? &(*vmin_res) : nullptr,
                         json, html ? &page : nullptr);
+        } catch (const UnknownDcField& e) {
+            throw UnknownDcField("case " + name + ": " + e.what());
         } catch (const std::exception& e) {
             throw std::runtime_error("case " + name + ": " + e.what());
         }
