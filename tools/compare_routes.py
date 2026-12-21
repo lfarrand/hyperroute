@@ -6,6 +6,7 @@
 Usage:
   python3 tools/compare_routes.py A.kicad_pcb B.kicad_pcb [--labels ours,theirs] [--md FILE] [--json FILE]
       [--paths] [--gap-mm 0.2] [--vias] [--escape-mm 2.0] [--planes-from ORIGINAL.kicad_pcb]
+  python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb
   python3 tools/compare_routes.py dump BOARD.kicad_pcb BOARD.routes.json
   python3 tools/compare_routes.py explain REPORT.json [--md FILE]
 
@@ -27,6 +28,7 @@ A and B are the same board routed by two routers (for example the `*.routed.kica
   zone (--planes-from, a plane net) or a signal net. A net whose pads are all through-hole needs
   no via to reach a pad, so its vias are listed apart.
 
+`survey` prints the designer comparison as JSON. Supply two copies of the same board.
 `dump` writes what was read from a board as JSON, and a `.json` path is accepted wherever a
 board is: the comparison itself never needs KiCad. `explain` groups the unrouted connections of
 a hyperroute `--report` written with `--explain-unrouted` by cause.
@@ -41,6 +43,8 @@ import math
 import os
 import re
 import sys
+
+import route_quality
 
 
 # ---------------------------------------------------------------------------------------------
@@ -201,6 +205,10 @@ def check_same_board(a, b):
     return problems
 
 
+def quality(board):
+    return route_quality.measure(board, islands, _arc_geom)
+
+
 _GROUP_ORDER = ("ground", "power", "clock", "diff_pair", "bus", "signal")
 
 
@@ -327,7 +335,8 @@ def localize_zone_drc_violations(drc_report, board):
 def compare(a, b):
     """Per-net and per-connection comparison of two routed copies of one board.
 
-    Returns {"problems", "totals": [A, B], "nets": [...], "net_groups": [...], "missed": [...]}.
+    Returns {"problems", "totals": [A, B], "nets": [...], "net_groups": [...], "missed": [...],
+    "quality": [A, B]}. Each quality report gives the board totals and the results for each net class.
     `nets` has a row for every net both boards have; `net_groups` aggregates before/after length
     and vias by net group; `missed` has one row per connection either router left unrouted,
     with `missed_by` (0 for A, 1 for B) and `other_routed`."""
@@ -348,6 +357,7 @@ def compare(a, b):
     planes = set(a.get("zone_nets", [])) | set(b.get("zone_nets", []))
     res = {"problems": problems, "totals": [board_stats(a), board_stats(b)], "nets": nets, "missed": missed}
     res["net_groups"] = net_group_table(res, planes)
+    res["quality"] = [quality(board) for board in (a, b)]
     return res
 
 
@@ -945,11 +955,69 @@ def _median(values):
 # Reading boards. Only load_board touches KiCad.
 # ---------------------------------------------------------------------------------------------
 
+def _survey_board(path):
+    """Measure tracks on all nets. Use the actual arc length and the canonical layer names."""
+    import kicad_noswig as ns
+
+    with open(path, encoding="utf-8") as f:
+        board = ns.parse_board(f.read())
+    widths = []
+    by_net = {}
+    total = wide = inner = 0.0
+    for t in board["tracks"]:
+        start, end = t["start_nm"], t["end_nm"]
+        if t["kind"] == "arc":
+            length = track_len({"x1": start[0], "y1": start[1], "mid": t["mid_nm"],
+                                "x2": end[0], "y2": end[1]})
+        else:
+            length = math.dist(start, end)
+        if not length:
+            continue
+        width = t["width_nm"]
+        widths.append(width)
+        if t["net"]:
+            by_net.setdefault(t["net"], []).append(width)
+        total += length
+        if width >= 400000:
+            wide += length
+        if t["layer"] not in ("F.Cu", "B.Cu"):
+            inner += length
+    stats = {
+        "width_mm": [v / 1e6 for v in (min(widths), _median(widths), max(widths))] if widths else None,
+        "wide_share": wide / total if total else None,
+        "inner_share": inner / total if total else None,
+        "vias": len(board["vias"]),
+    }
+    return stats, {net: _median(values) for net, values in by_net.items()}
+
+
+def designer_parity(original, routed):
+    """Compare two copies of one board. A net needs track on both copies to have a width change."""
+    designer, before = _survey_board(original)
+    result, after = _survey_board(routed)
+    common = before.keys() & after.keys()
+    return {"designer": designer, "routed": result, "common_nets": len(common),
+            "narrower_nets": sum(after[n] < before[n] for n in common) if common else None,
+            "via_ratio": result["vias"] / designer["vias"] if designer["vias"] else None}
+
+
 def load_board(path):
     """Read the copper graph, with one vertex per pad, via or track."""
     import kicad_noswig as ns
     counts = ns.read_for_scoring(path)
-    board = counts["board"]
+    return _graph(path, counts["board"], counts["unconnected_all"])
+
+
+def designer_quality(path):
+    """Read the saved copper without a second DRC run or a zone refill."""
+    import kicad_noswig as ns
+    with open(path, encoding="utf-8") as f:
+        board = ns.parse_board(f.read(), board_path=path)
+    return quality(_graph(path, board, None))
+
+
+def _graph(path, board, unconnected):
+    import kicad_noswig as ns
     names = board["canonical_to_dsn"]
     mm = 1e-6
     nets, ids = {}, {}
@@ -984,6 +1052,9 @@ def load_board(path):
             row["mid"] = [v * mm for v in track["mid_nm"]]
         row["length"] = track_len(row)
         add(track, "tracks", row)
+    for name, net in nets.items():
+        classes = board["net_to_classes"].get(name, ["Default"])
+        net["class_name"] = ",".join(sorted(classes, key=lambda c: (board["classes_by_name"][c]["priority"], c)))
     links = []
     ns.pad_components(board, links=links)
     pairs = {(a["net"], *sorted((ids[id(a)], ids[id(b)]))) for a, b in links}
@@ -992,7 +1063,7 @@ def load_board(path):
     zones = sorted({z["net"] for z in board["zones"] if not z["is_rule_area"] and z["net"]})
     return {"board": os.path.splitext(os.path.basename(path))[0],
             "layers": [names[layer] for layer in board["copper_canonical"]], "zone_nets": zones,
-            "kicad_unconnected": counts["unconnected_all"], "nets": nets}
+            "kicad_unconnected": unconnected, "nets": nets}
 
 
 def read_board(path):
@@ -1034,6 +1105,8 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
     out.append(f"| track (mm) | {ta['track_mm']:.0f} | {tb['track_mm']:.0f} |")
     out.append(f"| track segments | {ta['segments']} | {tb['segments']} |")
     out.append(f"| track per layer (mm) | {_layers_text(ta['layers'])} | {_layers_text(tb['layers'])} |")
+    if result.get("quality"):
+        out += [""] + route_quality.table(zip(labels, result["quality"]))
     for board, label in ((a, la), (b, lb)):
         k = board.get("kicad_unconnected")
         if k is not None and k != _unrouted_own(board):
@@ -1130,6 +1203,12 @@ def _write(path, text):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "survey":
+        if len(argv) != 3:
+            print(__doc__)
+            return 2
+        print(json.dumps(designer_parity(argv[1], argv[2])))
+        return 0
     if argv and argv[0] == "dump":
         if len(argv) != 3:
             print(__doc__)

@@ -64,4 +64,4 @@ From [ab.out](ab.out); every run is in [ab.json](ab.json).
 
 ## Files
 
-`build.cmd` and `run_ab.cmd` as they ran; `ab.out` (the summary table); `ab.json` (every run).
+`build.cmd` and `run_ab.cmd` now find the source tree from the script folder; `ab.out` (the summary table); `ab.json` (every run).

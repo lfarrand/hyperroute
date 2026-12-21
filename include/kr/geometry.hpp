@@ -89,6 +89,11 @@ struct Transform {
 
 Vec2 rotate(Vec2 p, double deg);
 
+namespace detail {
+// Append the segment parameters at contacts with the solid boundary, excluding the endpoints.
+void split_round_boundary(Vec2 a, Vec2 b, const Shape& shape, std::vector<double>& cuts);
+}  // namespace detail
+
 double dist_point_segment(Vec2 p, Vec2 a, Vec2 b);
 // The result is the same for all eight orders of the two segments and their endpoints.
 bool segments_intersect(Vec2 a, Vec2 b, Vec2 c, Vec2 d);
