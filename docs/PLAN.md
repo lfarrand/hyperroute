@@ -8437,6 +8437,22 @@ and single-via ampacity test cases.
 
 **Status:** in progress
 
+**21 December 2026, [functional check on all 29 boards](../bench/sweeps/2026-12-21_item94-qualification/README.md).**
+At `83354300`, all 29 default sessions matched the 19 December records.
+The PC was in use. KiCad 10.0.9 found no new DRC violations.
+Each option gave identical sessions with 1, 4 and 16 threads.
+
+- `--post-smooth-recovery` raised the count from 6,745 to 6,762 of 7,523.
+  Ten boards gained connections. None lost a connection. The cost was eight more vias and 864,792 extra expansions.
+- `--gnd-conegotiate` kept all control sessions and used 1,778,673 extra expansions.
+- `--escape-lanes` reached 6,741. It gained 15 connections and lost 19.
+  The guard kept the default sessions on Glasgow and OrangeCrab.
+  No board retained a negotiable region. The synthetic 500 µm BGA checks the case
+  where another lane blocks a legal via exit. The first pass can use that exit
+  as a guide. A conflict adds history cost and the next pass can move the via.
+
+Keep the three options off by default. The exclusive Step M2 test in point 4 remains open.
+
 **19 December 2026, [repeat after item 82](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md).**
 All 29 default sessions matched item 82. KiCad 10.0.9 counted 6,745 of 7,523
 connections in `pc/0034` and `krt-boards/0027`. With `--escape-lanes`, the same
@@ -8463,7 +8479,7 @@ Keep `--escape-lanes` off by default. The separate escape planner already connec
    201, 132 vias, 119 planned lanes). One and eight threads produce identical
    session SHA-256 hashes on all three boards. KiCad 10.0.9 finds zero new
    DRC violations after session import. Offline planner checks showed identical
-   plans on all 27 other boards. A full 29-board live replay stays in bullet 4.
+   plans on all 27 other boards. The 21 December check above covers all 29 boards.
    The blind via and microvia results below are from synthetic boards.
 2. **Post-smoothing clear-path recovery and bounded `B.Cu` GND co-negotiation (20 December 2026,
    [screen, PC in use](../bench/sweeps/2026-12-20_item94-clear-path-and-lanes/README.md)).**
