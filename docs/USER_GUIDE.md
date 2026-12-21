@@ -932,7 +932,7 @@ via wall thickness, temperature, and solver grid pitch. Finding codes:
 Update the board from the schematic in KiCad 10. Save the board and the project together.
 The update puts the effective sheet and symbol overrides on each footprint.
 The audit reads the saved instance path and the footprint UUID. It does not change the pads or copper.
-If the board and project both list variants, the selected name must occur in both lists.
+The board must list the selected variant. If the project declares a variant list, it must also include that name.
 
 Export the BOM for the same revision and variant. Use the default CSV separators.
 For example, use these commands for variant A and revision C.
@@ -942,10 +942,14 @@ kicad-cli sch export bom --variant A --fields Reference,Value,Footprint,QUANTITY
 hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --assembly-bom parts.csv --bom-variant A --bom-revision C --audit-json parts.json --report-html parts.html
 ```
 
-For the base assembly, omit the variant options from both commands.
+For the base assembly, omit `--variant` and `--assembly-variant`.
+Use `--bom-variant ""` to check a base export. Use `--bom-revision ""` to check an empty revision.
 For a list without a BOM comparison, use `--assembly-list` or `--assembly-variant NAME`.
 If you use `--exclude-dnp` in KiCad, add `--bom-exclude-dnp` to the audit.
 This filter changes both export sets. It does not change the fit decision.
+
+Without the DNP filter, the audit needs the `DNP` column to check fit.
+A blank cell means fit. If the column is absent, the result is `unassessed`.
 
 Read `assembly_variant` in the JSON report or **Assembly parts** in the HTML report.
 Each part gives the source of its fields and flags. An explicit `no` overrides the base attribute.
@@ -953,6 +957,7 @@ A manual part can appear in the BOM without a position row.
 
 The check expands lists such as `R1,R3-R5`. It compares each reference, value, footprint and manufacturer part number (MPN).
 Use the MPN field for the selected alternate. The check also accepts the field name `Manufacturer Part Number`.
+For each footprint or override, a nonempty `MPN` takes precedence over `Manufacturer Part Number`.
 
 The reports give SHA-256 digests of the input files.
 The standard CSV does not identify its source revision or variant. Supply the export identities to check them.

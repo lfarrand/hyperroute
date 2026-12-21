@@ -952,8 +952,10 @@ BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool in
 
     // 2. Footprint pads (and oval slot inside-corner ends).
     for (const auto& fp : pcb.footprints) {
+        const auto* node = pcb.root.is_list && fp.top_level_index > 0 && fp.top_level_index < pcb.root.size()
+                               ? &pcb.root.items[fp.top_level_index] : nullptr;
         if (include_assembly) {
-            const auto* path = pcb.root.items.at(fp.top_level_index).find("path");
+            const auto* path = node ? node->find("path") : nullptr;
             BoardGeometryObject obj;
             obj.object_id = make_assembly_object_id(fp, path ? path->atom_at(1) : "");
             obj.object_type = "footprint";
@@ -964,9 +966,7 @@ BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool in
             add_obj(std::move(obj));
         }
         std::vector<const KiCadSExpr*> pad_nodes;
-        if (fp.top_level_index > 0 && fp.top_level_index < pcb.root.size()) {
-            pad_nodes = pcb.root.items[fp.top_level_index].find_all("pad");
-        }
+        if (node) pad_nodes = node->find_all("pad");
         for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
             const KiCadPad& pad = fp.pads[pi];
             double d1 = 0.0;
