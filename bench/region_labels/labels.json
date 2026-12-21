@@ -1,0 +1,550 @@
+[
+  {
+    "file": "demos/complex_hierarchy/complex_hierarchy.kicad_pcb",
+    "split": "calibration",
+    "evidence": "complex_hierarchy.kicad_sch, ampli_ht.kicad_sch. The 78L05 and ICL7660 supply the two LM358 amplifier stages.",
+    "regions": {
+      "supply": ["power", "U101 U102"],
+      "vertical": ["analog_rf", "U201 Q201 Q202 Q203 Q204"],
+      "horizontal": ["analog_rf", "U301 Q301 Q302 Q303 Q304"]
+    },
+    "nets": {
+      "GND": "ground_rail",
+      "+12V": "power_rail",
+      "/ampli_ht_horizontal/Vpil_0_3,3V": "analog_or_rf"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "demos/ecc83/ecc83-pp.kicad_pcb",
+    "split": "verification",
+    "evidence": "ecc83-pp.kicad_sch. R1 and R2 connect to the ECC83 grid and cathode circuits.",
+    "regions": {
+      "amplifier": ["analog_rf", "U1 R1 R2"]
+    },
+    "nets": {
+      "Net-(U1A-G)": "analog_or_rf",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "demos/interf_u/interf_u.kicad_pcb",
+    "split": "calibration",
+    "evidence": "interf_u.kicad_sch. LS245, LS688 and LS541 interface the PC bus. The 628128 is SRAM.",
+    "regions": {
+      "bus": ["digital", "U1 U2 U3"],
+      "memory": ["digital", "U5"]
+    },
+    "nets": {
+      "/PC-DB0": "digital_signal",
+      "GND": "ground_rail",
+      "VCC": "power_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+    "split": "verification",
+    "evidence": "kit-dev-coldfire-xilinx_5213.kicad_sch and xilinx.kicad_sch. MCF5213 CPU and XCR3256 logic. L101 filters the PLL supply.",
+    "regions": {
+      "cpu": ["digital", "U102"],
+      "logic": ["digital", "U301"],
+      "filter": ["power", "L101"]
+    },
+    "nets": {
+      "+3.3V": "power_rail",
+      "GND": "ground_rail",
+      "/VDDPLL": "power_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "demos/multichannel/multichannel_mixer-unrouted.kicad_pcb",
+    "split": "verification",
+    "evidence": "multichannel_mixer.kicad_sch and channel_strip.kicad_sch. TL072 stages mix four audio channels.",
+    "regions": {
+      "mixer": ["analog_rf", "IC1"],
+      "strip1": ["analog_rf", "IC2"],
+      "strip2": ["analog_rf", "IC3"],
+      "strip3": ["analog_rf", "IC4"],
+      "strip4": ["analog_rf", "IC5"]
+    },
+    "nets": {
+      "/CH1/OUT": "analog_or_rf",
+      "+12V": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "demos/pic_programmer/pic_programmer.kicad_pcb",
+    "split": "calibration",
+    "evidence": "pic_programmer.kicad_sch and pic_sockets.kicad_sch. LT1373 pin 8 joins L1 and the D10 anode. U3 supplies logic. U1 and U2 use the programming bus.",
+    "regions": {
+      "boost": ["power", "U4 L1 D10"],
+      "linear": ["power", "U3"],
+      "programmer": ["digital", "U1 U2"]
+    },
+    "nets": {
+      "Net-(D10-A)": "switching_node",
+      "VCC": "power_rail",
+      "GND": "ground_rail",
+      "VPP": "power_rail",
+      "/CLOCK-RB6": "clock_or_high_speed"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "demos/stickhub/StickHub.kicad_pcb",
+    "split": "verification",
+    "evidence": "StickHub.kicad_sch. XR22417 hub data pair to J2. SLG5NT1487V switches VIN to +5V. J2 carries data and supply.",
+    "regions": {
+      "hub": ["digital", "U1"],
+      "supply": ["power", "U2"]
+    },
+    "nets": {
+      "/U1D+": "clock_or_high_speed",
+      "/U1D-": "clock_or_high_speed",
+      "+5V": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {
+      "J2": "ambiguous"
+    }
+  },
+  {
+    "file": "demos/video/video.kicad_pcb",
+    "split": "verification",
+    "evidence": "bus_pci.kicad_sch, rams.kicad_sch and modul.kicad_sch. PCI interface and memory modules are digital. L1 is on the TDA8501 notch filter. The BT812 converts between domains.",
+    "regions": {
+      "pci": ["digital", "U11 U1"],
+      "memory": ["digital", "U12 U13 U14 U15 U16 U17 U18 U19"],
+      "modulator": ["analog_rf", "U20 L1 L6"]
+    },
+    "nets": {
+      "/modul/CHROM": "analog_or_rf",
+      "/buspci.sch/P_CLK": "clock_or_high_speed",
+      "GND": "ground_rail"
+    },
+    "excluded": {
+      "U10": "ambiguous"
+    }
+  },
+  {
+    "file": "krt/cap_chain.kicad_pcb",
+    "split": "verification",
+    "evidence": "Two series capacitors join connector pairs. No source or receiver specifies the signal type.",
+    "regions": {},
+    "nets": {
+      "DPA_P": "unknown"
+    },
+    "excluded": {
+      "J1": "unknown",
+      "J2": "unknown",
+      "C1": "unknown",
+      "C2": "unknown"
+    }
+  },
+  {
+    "file": "krt/esp_prog.kicad_pcb",
+    "split": "calibration",
+    "evidence": "CH340 USB bridge and 12 MHz crystal. ME6210 regulator feeds the 3.3 V rail.",
+    "regions": {
+      "usb": ["digital", "U1 Y1"],
+      "supply": ["power", "U2"]
+    },
+    "nets": {
+      "/D_P": "clock_or_high_speed",
+      "/+3.3V": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/fb_t2q_fresh.kicad_pcb",
+    "split": "verification",
+    "evidence": "Allwinner H3 and DDR3 FBGA96 share the DDR data strobe. These are variants of one design.",
+    "regions": {
+      "memory": ["digital", "U1 DU1"]
+    },
+    "nets": {
+      "/DDR3 16x1/SDQS1N": "clock_or_high_speed",
+      "VCC-DRAM": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/fb_t2q_human.kicad_pcb",
+    "split": "verification",
+    "evidence": "Allwinner H3 and DDR3 FBGA96 share the DDR data strobe. These are variants of one design.",
+    "regions": {
+      "memory": ["digital", "U1 DU1"]
+    },
+    "nets": {
+      "/DDR3 16x1/SDQS1N": "clock_or_high_speed",
+      "VCC-DRAM": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/fb_t2q_pairs.kicad_pcb",
+    "split": "verification",
+    "evidence": "Allwinner H3 and DDR3 FBGA96 share the DDR data strobe. These are variants of one design.",
+    "regions": {
+      "memory": ["digital", "U1 DU1"]
+    },
+    "nets": {
+      "/DDR3 16x1/SDQS1N": "clock_or_high_speed",
+      "VCC-DRAM": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/fb_t2q_pairs2.kicad_pcb",
+    "split": "verification",
+    "evidence": "Allwinner H3 and DDR3 FBGA96 share the DDR data strobe. These are variants of one design.",
+    "regions": {
+      "memory": ["digital", "U1 DU1"]
+    },
+    "nets": {
+      "/DDR3 16x1/SDQS1N": "clock_or_high_speed",
+      "VCC-DRAM": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/flat_hierarchy.kicad_pcb",
+    "split": "calibration",
+    "evidence": "Same programmer circuit. The LT1373 switch pad joins L1 and D10. U3 is a 7805. U1 and U2 use the programming bus.",
+    "regions": {
+      "boost": ["power", "U4 L1 D10"],
+      "linear": ["power", "U3"],
+      "programmer": ["digital", "U1 U2"]
+    },
+    "nets": {
+      "Net-(D10-A)": "switching_node",
+      "VCC": "power_rail",
+      "GND": "ground_rail",
+      "VPP": "power_rail",
+      "CLOCK-RB6": "clock_or_high_speed"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/glasgow_revC.kicad_pcb",
+    "split": "verification",
+    "evidence": "CY7C68013A USB controller and SN74LVC1T45 bus translators in bank B.",
+    "regions": {
+      "usb": ["digital", "U1"],
+      "translation": ["digital", "U26 U27"]
+    },
+    "nets": {
+      "/RD": "digital_signal",
+      "+3V3": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/haasoscope_pro_max_test.kicad_pcb",
+    "split": "verification",
+    "evidence": "Ti90 FPGA, LPDDR4 memory and FT601 USB FIFO. ADC12DL500 crosses the analog and digital domains.",
+    "regions": {
+      "logic": ["digital", "U3 U1 U2"]
+    },
+    "nets": {
+      "GND": "ground_rail"
+    },
+    "excluded": {
+      "IC1": "ambiguous"
+    }
+  },
+  {
+    "file": "krt/lvds_converter_dualclk.kicad_pcb",
+    "split": "verification",
+    "evidence": "DS90LV032 receiver feeds the clock inputs of LVC74 flip-flops.",
+    "regions": {
+      "receiver": ["digital", "IC2 IC3 IC4"]
+    },
+    "nets": {
+      "/CLK": "clock_or_high_speed",
+      "/CLK+": "clock_or_high_speed",
+      "/CLK-": "clock_or_high_speed",
+      "/DATA": "digital_signal",
+      "/VCC": "power_rail",
+      "/GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/orangecrab_ext_pll.kicad_pcb",
+    "split": "calibration",
+    "evidence": "Each FAN53541 drives its own inductor. BQ24232 charges the battery. ECP5 connects to DDR3.",
+    "regions": {
+      "core": ["power", "U1 L1"],
+      "io": ["power", "U2 L2"],
+      "ddr": ["power", "U7 L3"],
+      "charger": ["power", "U5"],
+      "logic": ["digital", "U3 U4"]
+    },
+    "nets": {
+      "Net-(L1-Pad1)": "switching_node",
+      "Net-(L2-Pad1)": "switching_node",
+      "Net-(L3-Pad1)": "switching_node",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/qfn_csi_underpad_diff.kicad_pcb",
+    "split": "verification",
+    "evidence": "The CSI clock pair reaches a header. The generic package does not identify the device.",
+    "regions": {},
+    "nets": {
+      "CSI_CLK_P": "clock_or_high_speed",
+      "CSI_CLK_N": "clock_or_high_speed"
+    },
+    "excluded": {
+      "U1": "unknown",
+      "J1": "unknown"
+    }
+  },
+  {
+    "file": "krt/qfn_diffpair_escape.kicad_pcb",
+    "split": "verification",
+    "evidence": "Package test only. No device or endpoint identifies a function.",
+    "regions": {},
+    "nets": {
+      "FOREIGN": "unknown"
+    },
+    "excluded": {
+      "U1": "unknown"
+    }
+  },
+  {
+    "file": "krt/qfn_interior_pads.kicad_pcb",
+    "split": "verification",
+    "evidence": "Package test only. No device or endpoint identifies a function.",
+    "regions": {},
+    "nets": {
+      "FOREIGN": "unknown"
+    },
+    "excluded": {
+      "U1": "unknown"
+    }
+  },
+  {
+    "file": "krt/qfn_underpad_coupling.kicad_pcb",
+    "split": "verification",
+    "evidence": "Package test only. No device or endpoint identifies a function.",
+    "regions": {},
+    "nets": {
+      "FOREIGN": "unknown"
+    },
+    "excluded": {
+      "U1": "unknown"
+    }
+  },
+  {
+    "file": "krt/rp2350_fpga_eensy_prePlane.kicad_pcb",
+    "split": "verification",
+    "evidence": "TPS62162 switch pin drives L2. RP2354A drives L1 from VREG_LX and clocks the FPGA.",
+    "regions": {
+      "regulator": ["power", "U7 L2"],
+      "coreSupply": ["power", "L1"],
+      "logic": ["digital", "U2 U6 U1"]
+    },
+    "nets": {
+      "Net-(U7-SW)": "switching_node",
+      "Net-(U6-VREG_LX)": "switching_node",
+      "/RP2354A/FPGA.CLK": "clock_or_high_speed",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/sonde_u.kicad_pcb",
+    "split": "calibration",
+    "evidence": "Two 74LS125 bus buffers use VCC and ground.",
+    "regions": {
+      "buffers": ["digital", "U1 U2"]
+    },
+    "nets": {
+      "VCC": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/splitflap_driver.kicad_pcb",
+    "split": "calibration",
+    "evidence": "Four TPL7407L arrays sink the motor phases. The 74HC595 registers drive their inputs. A 74HC165 reads sensors. The 74HC125 buffers logic.",
+    "regions": {
+      "motorABC": ["power", "U2 U6 J3 J5 J6"],
+      "motorDEF": ["power", "U8 U10 J7 J12 J13"],
+      "shift": ["digital", "U1 U5 U7 U9"],
+      "sensors": ["digital", "U4"],
+      "buffer": ["digital", "U3"]
+    },
+    "nets": {
+      "+12V": "power_rail",
+      "+3V3": "power_rail",
+      "GND": "ground_rail",
+      "/CLOCK_IN": "clock_or_high_speed",
+      "/LATCH_IN": "control_or_enable",
+      "/OUT_A_PHASE_A": "switching_node",
+      "/MOTOR_A_PHASE_A": "control_or_enable",
+      "/OUT_A_PHASE_B": "switching_node",
+      "/MOTOR_A_PHASE_B": "control_or_enable",
+      "/OUT_A_PHASE_C": "switching_node",
+      "/MOTOR_A_PHASE_C": "control_or_enable",
+      "/OUT_A_PHASE_D": "switching_node",
+      "/MOTOR_A_PHASE_D": "control_or_enable",
+      "/OUT_B_PHASE_A": "switching_node",
+      "/MOTOR_B_PHASE_A": "control_or_enable",
+      "/OUT_B_PHASE_B": "switching_node",
+      "/MOTOR_B_PHASE_B": "control_or_enable",
+      "/OUT_B_PHASE_C": "switching_node",
+      "/MOTOR_B_PHASE_C": "control_or_enable",
+      "/OUT_B_PHASE_D": "switching_node",
+      "/MOTOR_B_PHASE_D": "control_or_enable",
+      "/OUT_C_PHASE_A": "switching_node",
+      "/MOTOR_C_PHASE_A": "control_or_enable",
+      "/OUT_C_PHASE_B": "switching_node",
+      "/MOTOR_C_PHASE_B": "control_or_enable",
+      "/OUT_C_PHASE_C": "switching_node",
+      "/MOTOR_C_PHASE_C": "control_or_enable",
+      "/OUT_C_PHASE_D": "switching_node",
+      "/MOTOR_C_PHASE_D": "control_or_enable",
+      "/OUT_D_PHASE_A": "switching_node",
+      "/MOTOR_D_PHASE_A": "control_or_enable",
+      "/OUT_D_PHASE_B": "switching_node",
+      "/MOTOR_D_PHASE_B": "control_or_enable",
+      "/OUT_D_PHASE_C": "switching_node",
+      "/MOTOR_D_PHASE_C": "control_or_enable",
+      "/OUT_D_PHASE_D": "switching_node",
+      "/MOTOR_D_PHASE_D": "control_or_enable",
+      "/OUT_E_PHASE_A": "switching_node",
+      "/MOTOR_E_PHASE_A": "control_or_enable",
+      "/OUT_E_PHASE_B": "switching_node",
+      "/MOTOR_E_PHASE_B": "control_or_enable",
+      "/OUT_E_PHASE_C": "switching_node",
+      "/MOTOR_E_PHASE_C": "control_or_enable",
+      "/OUT_E_PHASE_D": "switching_node",
+      "/MOTOR_E_PHASE_D": "control_or_enable",
+      "/OUT_F_PHASE_A": "switching_node",
+      "/MOTOR_F_PHASE_A": "control_or_enable",
+      "/OUT_F_PHASE_B": "switching_node",
+      "/MOTOR_F_PHASE_B": "control_or_enable",
+      "/OUT_F_PHASE_C": "switching_node",
+      "/MOTOR_F_PHASE_C": "control_or_enable",
+      "/OUT_F_PHASE_D": "switching_node",
+      "/MOTOR_F_PHASE_D": "control_or_enable"
+    },
+    "excluded": {},
+    "channels": {
+      "A": [
+        "J3",
+        "U2",
+        "U2",
+        "U2",
+        "U2"
+      ],
+      "B": [
+        "J5",
+        "U2",
+        "U2",
+        "U6",
+        "U6"
+      ],
+      "C": [
+        "J6",
+        "U6",
+        "U6",
+        "U6",
+        "U6"
+      ],
+      "D": [
+        "J7",
+        "U8",
+        "U8",
+        "U8",
+        "U8"
+      ],
+      "E": [
+        "J12",
+        "U8",
+        "U8",
+        "U10",
+        "U10"
+      ],
+      "F": [
+        "J13",
+        "U10",
+        "U10",
+        "U10",
+        "U10"
+      ]
+    }
+  },
+  {
+    "file": "krt/tigard.kicad_pcb",
+    "split": "verification",
+    "evidence": "AP7365 regulators supply the 1.8 and 3.3 V rails. LVC8T245 devices translate the bus. The 93LC46 has a serial clock.",
+    "regions": {
+      "supplies": ["power", "U1 U2"],
+      "bus": ["digital", "U5 U6"],
+      "eeprom": ["digital", "U4"]
+    },
+    "nets": {
+      "/EECLK": "clock_or_high_speed",
+      "+3V3": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {}
+  },
+  {
+    "file": "krt/ulx3s.kicad_pcb",
+    "split": "verification",
+    "evidence": "TLV62569 switch outputs connect to L1, L2 and L3. ECP5 connects to SDRAM. MAX11125 spans analog and digital circuits.",
+    "regions": {
+      "core": ["power", "U3 L1"],
+      "aux": ["power", "U4 L2"],
+      "io": ["power", "U5 L3"],
+      "logic": ["digital", "U1 U2"]
+    },
+    "nets": {
+      "/power/L1": "switching_node",
+      "/power/L2": "switching_node",
+      "/power/L3": "switching_node",
+      "+3V3": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {
+      "U8": "ambiguous"
+    }
+  },
+  {
+    "file": "krt/watchy.kicad_pcb",
+    "split": "verification",
+    "evidence": "TP4054 charges the battery. RT9080 supplies 3.3 V. L1 links the antenna to the ESP32 RF input. The MCU also handles digital signals.",
+    "regions": {
+      "charger": ["power", "U3 J1"],
+      "supply": ["power", "U2"],
+      "rf": ["analog_rf", "L1"]
+    },
+    "nets": {
+      "Net-(AE1-FEED)": "analog_or_rf",
+      "+BATT": "power_rail",
+      "GND": "ground_rail"
+    },
+    "excluded": {
+      "U4": "ambiguous"
+    }
+  }
+]

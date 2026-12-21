@@ -35,6 +35,7 @@ struct SemanticSilkscreenFinding {
     std::string component_ref;
     std::string component_uuid;
     std::string pin_number;
+    std::string pin_function;
     std::string pin_uuid;
     std::string net_name;
     std::string glyph_kind;
@@ -76,6 +77,21 @@ struct SemanticSilkscreenOptions {
     double body_visibility_margin_um = 0.0;
 };
 
+// One record per polarized terminal or connector label, including successful checks.
+// KiCad stores the footprint pad name in pad_number and the schematic function in pinfunction.
+struct PolarityDecision {
+    std::string component_ref;
+    std::string component_uuid;
+    std::string pad_name;
+    std::string pin_uuid;
+    std::string pin_function;
+    std::string net_name;
+    std::string glyph_text;
+    std::string glyph_uuid;
+    std::string polarity;
+    std::string reason;
+};
+
 struct SemanticSilkscreenReport {
     int polarized_components_checked = 0;
     int connectors_checked = 0;
@@ -83,7 +99,14 @@ struct SemanticSilkscreenReport {
     SemanticSilkscreenCounts counts;
     std::vector<SemanticSilkscreenFinding> findings;
 
-    bool passed() const { return counts.total() == 0; }
+    std::vector<PolarityDecision> polarity_decisions;
+
+    bool passed() const {
+        for (const auto& decision : polarity_decisions) {
+            if (decision.polarity == "unassessed") return false;
+        }
+        return counts.total() == 0;
+    }
 };
 
 class SemanticSilkscreenAudit {

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <iomanip>
 #include <locale>
 #include <sstream>
@@ -149,8 +150,7 @@ bool parse_filled(const KiCadSExpr& node, bool default_filled) {
 std::vector<Vec2> convex_hull(std::vector<Vec2> pts) {
     if (pts.size() < 3) return pts;
     std::sort(pts.begin(), pts.end(), [](const Vec2& a, const Vec2& b) {
-        if (std::abs(a.x - b.x) > 1e-6) return a.x < b.x;
-        return a.y < b.y;
+        return std::tie(a.x, a.y) < std::tie(b.x, b.y);
     });
     std::vector<Vec2> uniq;
     uniq.reserve(pts.size());
@@ -196,10 +196,7 @@ struct SilkPrimitive {
     std::string layer;      // "F.SilkS" or "B.SilkS"
     std::string uuid;
     std::string text;       // populated for Text
-    std::string owner_ref;  // footprint reference if footprint-local, empty if board-level
-    std::size_t owner_fp_idx = static_cast<std::size_t>(-1);
     bool is_reference_or_value = false;
-    bool is_mirrored_text = false;
     Vec2 rep_point_um;
     double radius_um = 0.0;       // for Circle
     double length_um = 0.0;       // for Line
@@ -215,8 +212,6 @@ struct SilkPrimitive {
 
 void parse_silk_node(const KiCadSExpr& node,
                      bool in_footprint,
-                     std::size_t fp_idx,
-                     const std::string& owner_ref,
                      Vec2 fp_pos,
                      double fp_rot_deg,
                      std::vector<SilkPrimitive>& out) {
@@ -234,8 +229,6 @@ void parse_silk_node(const KiCadSExpr& node,
     sp.kind_tag = h;
     sp.layer = layer;
     sp.uuid = read_node_uuid(node);
-    sp.owner_ref = owner_ref;
-    sp.owner_fp_idx = fp_idx;
 
     if (h == "gr_circle" || h == "fp_circle") {
         const auto* cen = node.find("center");
@@ -426,7 +419,6 @@ void parse_silk_node(const KiCadSExpr& node,
         sp.prim_kind = SilkPrimKind::Text;
         sp.text = trim_ascii(text_val);
         sp.is_reference_or_value = ref_or_val;
-        sp.is_mirrored_text = j_mirror;
         sp.rep_point_um = anchor + kicad_rotate_um(local_center, text_rot);
         sp.add_shape(Shape::polygon(std::move(corners)));
         out.push_back(std::move(sp));
@@ -822,7 +814,7 @@ bool polarity_contradicts(PolarityClass label, PolarityClass pad_net) {
 
 enum class MarkerTargetRole {
     None,
-    Pin1OrCathode,  // Pin 1 for IC/MOSFET, Cathode for Diode/LED, Positive for Polarized Cap
+    Pin1,
     AnodeOrPositive,
     CathodeOrNegative,
 };
@@ -832,7 +824,7 @@ MarkerTargetRole classify_pin1_text_glyph(std::string_view raw, PolarizedRole co
     if (s.empty()) return MarkerTargetRole::None;
     if (s == "1" || s == "P1" || s == "PIN1" || s == "*" || s == "." || s == "O" ||
         s == "\xE2\x80\xA2") {
-        return MarkerTargetRole::Pin1OrCathode;
+        return MarkerTargetRole::Pin1;
     }
     if (comp_role == PolarizedRole::DiodeOrLed || comp_role == PolarizedRole::PolarizedCapacitor) {
         if (s == "+" || s == "A" || s == "ANODE") return MarkerTargetRole::AnodeOrPositive;
@@ -872,82 +864,95 @@ double dist_prim_to_pad_shapes(const SilkPrimitive& prim,
     return best;
 }
 
+// A supply net alone cannot identify a diode or capacitor terminal.
+PolarityClass terminal_polarity(std::string_view raw) {
+    const std::string name = to_upper_ascii(trim_ascii(raw));
+    if (name == "K" || name == "CATH" || name == "CATHODE" || name == "-")
+        return PolarityClass::Negative;
+    if (name == "A" || name == "ANODE" || name == "+") return PolarityClass::Positive;
+    return PolarityClass::None;
+}
+
+PolarityClass record_polarity(SemanticSilkscreenReport& report, const KiCadFootprint& fp,
+                              const KiCadPad& pad, PolarizedRole role, const SilkPrimitive* label = nullptr) {
+    PolarityDecision d;
+    d.component_ref = fp.reference;
+    d.component_uuid = fp.uuid;
+    d.pad_name = pad.pad_number;
+    d.pin_uuid = pad.uuid;
+    d.pin_function = pad.pin_function;
+    d.net_name = pad.net_name;
+    if (label) {
+        d.glyph_text = label->text;
+        d.glyph_uuid = label->uuid;
+    }
+    const auto classify = label ? classify_polarity_token : terminal_polarity;
+    const auto name = classify(pad.pad_number);
+    const auto function = classify(pad.pin_function);
+    const auto net = label ? classify_net_polarity(pad.net_name) : PolarityClass::None;
+    auto polarity = name != PolarityClass::None ? name : function;
+    if (name != PolarityClass::None && function != PolarityClass::None && name != function) {
+        polarity = PolarityClass::None;
+        d.reason = "Pad name and schematic pin function conflict.";
+    } else if (polarity_contradicts(polarity, net)) {
+        polarity = PolarityClass::None;
+        d.reason = "Terminal polarity and connector net conflict.";
+    } else if (net != PolarityClass::None) {
+        polarity = net;
+        d.reason = "The connector net identifies the rail.";
+    } else if (polarity == PolarityClass::None) {
+        d.reason = label ? "No polarity in pad name, schematic pin function or connector net."
+                         : "No polarity in pad name or schematic pin function.";
+    } else {
+        d.reason = name != PolarityClass::None ? "The pad name identifies the terminal."
+                                              : "The schematic pin function identifies the terminal.";
+    }
+    const bool diode = role == PolarizedRole::DiodeOrLed;
+    switch (polarity) {
+        case PolarityClass::None: d.polarity = "unassessed"; break;
+        case PolarityClass::Positive: d.polarity = diode ? "anode" : "positive"; break;
+        case PolarityClass::Negative: d.polarity = diode ? "cathode" : "negative"; break;
+        case PolarityClass::Ground: d.polarity = "ground"; break;
+    }
+    report.polarity_decisions.push_back(std::move(d));
+    return polarity;
+}
+
 struct TargetPinInfo {
-    std::string primary_pin;    // Pin 1 (IC/MOSFET), Cathode (Diode/LED), Positive (PolCap)
-    std::string secondary_pin;  // Anode (Diode/LED), Negative (PolCap)
+    std::string pin1;
+    std::string positive;
+    std::string negative;
 };
 
-TargetPinInfo resolve_target_pins(const KiCadFootprint& fp, PolarizedRole role) {
+TargetPinInfo resolve_target_pins(const KiCadFootprint& fp, PolarizedRole role,
+                                  const std::vector<const KiCadPad*>& pads,
+                                  SemanticSilkscreenReport& report) {
     TargetPinInfo info;
-    std::vector<const KiCadPad*> elec_pads;
-    for (const auto& p : fp.pads) {
-        if (p.pad_type == "np_thru_hole" || p.copper_layers.empty()) continue;
-        if (is_auxiliary_pad_number(to_upper_ascii(p.pad_number))) continue;
-        elec_pads.push_back(&p);
+    for (const auto* pad : pads) {
+        const auto name = to_upper_ascii(pad->pad_number);
+        if (name == "1" || (name == "A1" && info.pin1.empty())) info.pin1 = pad->pad_number;
     }
-    if (elec_pads.empty()) return info;
+    if (role != PolarizedRole::DiodeOrLed && role != PolarizedRole::PolarizedCapacitor) return info;
 
-    auto find_by_num = [&](std::initializer_list<const char*> nums) -> std::string {
-        for (const char* n : nums) {
-            for (const auto* p : elec_pads) {
-                if (to_upper_ascii(p->pad_number) == n) return p->pad_number;
-            }
-        }
-        return {};
-    };
-    auto find_by_fn = [&](std::initializer_list<const char*> fns) -> std::string {
-        for (const auto* p : elec_pads) {
-            const std::string pf = to_upper_ascii(trim_ascii(p->pin_function));
-            for (const char* f : fns) {
-                if (pf == f || (std::string_view(f).size() >= 4 && pf.find(f) != std::string::npos)) {
-                    return p->pad_number;
-                }
-            }
-        }
-        return {};
-    };
-
-    if (role == PolarizedRole::DiodeOrLed) {
-        info.primary_pin = find_by_num({"K", "C", "-"});
-        if (info.primary_pin.empty()) info.primary_pin = find_by_fn({"K", "CATH", "-"});
-        info.secondary_pin = find_by_num({"A", "+"});
-        if (info.secondary_pin.empty()) info.secondary_pin = find_by_fn({"A", "ANOD", "+"});
-        if (info.primary_pin.empty()) info.primary_pin = find_by_num({"1"});
-        if (info.secondary_pin.empty()) info.secondary_pin = find_by_num({"2"});
-        if (info.primary_pin.empty()) info.primary_pin = elec_pads.front()->pad_number;
-        if (info.secondary_pin.empty()) {
-            for (const auto* p : elec_pads) {
-                if (p->pad_number != info.primary_pin) {
-                    info.secondary_pin = p->pad_number;
-                    break;
-                }
-            }
-        }
-        return info;
+    const auto first = report.polarity_decisions.size();
+    bool ambiguous = false;
+    for (const auto* pad : pads) {
+        const auto polarity = record_polarity(report, fp, *pad, role);
+        if (polarity == PolarityClass::None) continue;
+        auto& target = polarity == PolarityClass::Positive ? info.positive : info.negative;
+        if (!target.empty() && target != pad->pad_number) ambiguous = true;
+        target = pad->pad_number;
     }
-
-    if (role == PolarizedRole::PolarizedCapacitor) {
-        info.primary_pin = find_by_num({"+"});
-        if (info.primary_pin.empty()) info.primary_pin = find_by_fn({"+", "ANOD"});
-        info.secondary_pin = find_by_num({"-"});
-        if (info.secondary_pin.empty()) info.secondary_pin = find_by_fn({"-", "CATH"});
-        if (info.primary_pin.empty()) info.primary_pin = find_by_num({"1"});
-        if (info.secondary_pin.empty()) info.secondary_pin = find_by_num({"2"});
-        if (info.primary_pin.empty()) info.primary_pin = elec_pads.front()->pad_number;
-        if (info.secondary_pin.empty()) {
-            for (const auto* p : elec_pads) {
-                if (p->pad_number != info.primary_pin) {
-                    info.secondary_pin = p->pad_number;
-                    break;
-                }
-            }
+    if (ambiguous || (!info.positive.empty() && info.positive == info.negative)) {
+        for (auto i = first; i < report.polarity_decisions.size(); ++i) {
+            auto& d = report.polarity_decisions[i];
+            if (d.polarity == "unassessed") continue;
+            d.polarity = "unassessed";
+            d.reason = "The terminal names do not identify a unique polarity target.";
         }
-        return info;
+        info.positive.clear();
+        info.negative.clear();
     }
-
-    // MultiPinIc / TransistorMosfet
-    info.primary_pin = find_by_num({"1", "A1", "G", "B"});
-    if (info.primary_pin.empty()) info.primary_pin = elec_pads.front()->pad_number;
     return info;
 }
 
@@ -977,7 +982,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             const std::string& h = item.head();
             if (h == "gr_circle" || h == "gr_line" || h == "gr_arc" ||
                 h == "gr_poly" || h == "gr_rect" || h == "gr_text") {
-                parse_silk_node(item, false, static_cast<std::size_t>(-1), {}, {0.0, 0.0}, 0.0, board_prims);
+                parse_silk_node(item, false, {0.0, 0.0}, 0.0, board_prims);
             }
         }
     }
@@ -991,7 +996,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             const std::string& sh = sub.head();
             if (sh == "fp_circle" || sh == "fp_line" || sh == "fp_arc" ||
                 sh == "fp_poly" || sh == "fp_rect" || sh == "fp_text" || sh == "property") {
-                parse_silk_node(sub, true, fi, fp.reference, fp.position_um, fp.rotation_deg, fp_prims[fi]);
+                parse_silk_node(sub, true, fp.position_um, fp.rotation_deg, fp_prims[fi]);
             }
         }
     }
@@ -1018,7 +1023,6 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
         std::vector<Shape> body_shapes;
         Box envelope_box;
         Vec2 pad_centroid;
-        TargetPinInfo target_pins;
     };
     std::vector<PolarizedComp> pol_comps;
 
@@ -1066,7 +1070,6 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
         pc.silk_layer = is_back ? "B.SilkS" : "F.SilkS";
         pc.fab_layer = is_back ? "B.Fab" : "F.Fab";
         pc.body_shapes = extract_opaque_body_shapes(pcb, fp, pc.fab_layer);
-        pc.target_pins = resolve_target_pins(fp, role);
 
         Vec2 psum{0.0, 0.0};
         int pcnt = 0;
@@ -1101,6 +1104,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
         }
         if (elec_pads.size() < 2) continue;
 
+        const auto targets = resolve_target_pins(fp, pc.role, elec_pads, report);
         auto nearest_pad_dists = [&](Vec2 pt, const std::string& want_pin) {
             double d_target = 1e300;
             const KiCadPad* target_pad = nullptr;
@@ -1160,6 +1164,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
         // Collect candidate markers (footprint-local + nearest board-level on assembly side).
         struct CandidateEval {
             const SilkPrimitive* prim = nullptr;
+            MarkerTargetRole role = MarkerTargetRole::None;
             std::string target_pin;
             const KiCadPad* target_pad = nullptr;
             const KiCadPad* other_pad = nullptr;
@@ -1171,6 +1176,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
         };
 
         std::vector<CandidateEval> candidates;
+        bool unresolved_marker = false;
 
         auto consider_prim = [&](const SilkPrimitive& sp) {
             if (sp.layer != pc.silk_layer) return;
@@ -1181,23 +1187,20 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
                 if (trole == MarkerTargetRole::None) return;
             } else if (sp.prim_kind == SilkPrimKind::Circle) {
                 if (sp.radius_um > 1250.0) return;
-                trole = MarkerTargetRole::Pin1OrCathode;
+                trole = MarkerTargetRole::Pin1;
             } else {
-                // Line, Arc, Poly, Rect (non-symmetric):
-                trole = MarkerTargetRole::Pin1OrCathode;
+                // A diode bar denotes the cathode. Dots and "1" denote pin identity.
+                const bool bar = sp.prim_kind == SilkPrimKind::Line || sp.prim_kind == SilkPrimKind::Rect;
+                trole = bar && pc.role == PolarizedRole::DiodeOrLed
+                            ? MarkerTargetRole::CathodeOrNegative : MarkerTargetRole::Pin1;
             }
 
-            std::string want_pin = pc.target_pins.primary_pin;
-            if (trole == MarkerTargetRole::AnodeOrPositive) {
-                want_pin = (pc.role == PolarizedRole::DiodeOrLed)
-                               ? pc.target_pins.secondary_pin
-                               : pc.target_pins.primary_pin;
-            } else if (trole == MarkerTargetRole::CathodeOrNegative) {
-                want_pin = (pc.role == PolarizedRole::DiodeOrLed)
-                               ? pc.target_pins.primary_pin
-                               : pc.target_pins.secondary_pin;
+            const auto& want_pin = trole == MarkerTargetRole::Pin1 ? targets.pin1 :
+                                   trole == MarkerTargetRole::AnodeOrPositive ? targets.positive : targets.negative;
+            if (want_pin.empty()) {
+                unresolved_marker = true;
+                return;
             }
-            if (want_pin.empty()) return;
 
             auto [dt, tpad, d_oth, opad] = nearest_pad_dists(sp.rep_point_um, want_pin);
             if (!tpad || !opad) return;
@@ -1211,6 +1214,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
 
             CandidateEval ev;
             ev.prim = &sp;
+            ev.role = trole;
             ev.target_pin = want_pin;
             ev.target_pad = tpad;
             ev.other_pad = opad;
@@ -1255,89 +1259,88 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             consider_prim(bp);
         }
 
-        bool found_valid = false;
-        const CandidateEval* best_hidden = nullptr;
-        const CandidateEval* best_misplaced = nullptr;
-
-        for (const auto& cand : candidates) {
-            const bool visible = !cand.under_body && !cand.on_pad;
-            if (visible && cand.strictly_closer) {
-                found_valid = true;
-                break;
-            }
-            if (!visible) {
-                if (!best_hidden || cand.d_target < best_hidden->d_target - kEpsUm) {
-                    best_hidden = &cand;
-                }
-            } else if (!cand.strictly_closer) {
-                if (!best_misplaced || cand.d_other < best_misplaced->d_other - kEpsUm) {
+        // A valid pin-1 mark must never hide an incorrect polarity glyph, or vice versa.
+        auto check_markers = [&](MarkerTargetRole role) {
+            const CandidateEval* best_hidden = nullptr;
+            const CandidateEval* best_misplaced = nullptr;
+            for (const auto& cand : candidates) {
+                if (cand.role != role) continue;
+                const bool visible = !cand.under_body && !cand.on_pad;
+                if (visible && cand.strictly_closer) return;
+                if (!visible) {
+                    if (!best_hidden || cand.d_target < best_hidden->d_target - kEpsUm) best_hidden = &cand;
+                } else if (!best_misplaced || cand.d_other < best_misplaced->d_other - kEpsUm) {
                     best_misplaced = &cand;
                 }
             }
-        }
 
-        if (found_valid) continue;
-
-        if (best_hidden) {
-            SemanticSilkscreenFinding f;
-            f.kind = SemanticSilkscreenKind::HiddenPin1Marker;
-            f.severity = "error";
-            f.component_ref = fp.reference;
-            f.component_uuid = fp.uuid;
-            f.pin_number = best_hidden->target_pin;
-            f.pin_uuid = best_hidden->target_pad->uuid;
-            f.net_name = best_hidden->target_pad->net_name;
-            f.glyph_kind = best_hidden->prim->kind_tag;
-            f.glyph_text = best_hidden->prim->text;
-            f.glyph_uuid = best_hidden->prim->uuid;
-            f.layer = pc.silk_layer;
-            f.position_um = best_hidden->prim->rep_point_um;
-            f.pin_position_um = best_hidden->target_pad->position_um;
-            f.distance_to_target_um = best_hidden->d_target;
-            f.distance_to_nearest_other_um = best_hidden->d_other;
-            std::string cause;
-            if (best_hidden->under_body && best_hidden->on_pad) {
-                cause = "lies under opaque body and overlaps an exposed solder pad";
-            } else if (best_hidden->under_body) {
-                cause = "lies under opaque component body (" + pc.fab_layer + ")";
-            } else {
-                cause = "overlaps an exposed solder pad";
-            }
-            f.reason = "pin-1/orientation marker (" + f.glyph_kind + ") for " + fp.reference +
-                       " pin " + f.pin_number + " on " + pc.silk_layer + " " + cause;
-            add_finding(report, std::move(f));
-        } else if (best_misplaced) {
-            SemanticSilkscreenFinding f;
-            f.kind = SemanticSilkscreenKind::MisplacedPin1Marker;
-            f.severity = "error";
-            f.component_ref = fp.reference;
-            f.component_uuid = fp.uuid;
-            f.pin_number = best_misplaced->target_pin;
-            f.pin_uuid = best_misplaced->target_pad->uuid;
-            f.net_name = best_misplaced->target_pad->net_name;
-            f.glyph_kind = best_misplaced->prim->kind_tag;
-            f.glyph_text = best_misplaced->prim->text;
-            f.glyph_uuid = best_misplaced->prim->uuid;
-            f.layer = pc.silk_layer;
-            f.position_um = best_misplaced->prim->rep_point_um;
-            f.pin_position_um = best_misplaced->target_pad->position_um;
-            f.distance_to_target_um = best_misplaced->d_target;
-            f.distance_to_nearest_other_um = best_misplaced->d_other;
-            f.reason = "pin-1/orientation marker (" + f.glyph_kind + ") for " + fp.reference +
-                       " on " + pc.silk_layer + " is not strictly closer to target pin " +
-                       f.pin_number + " (" + fmt_mm(best_misplaced->d_target) + " mm) than to pin " +
-                       best_misplaced->other_pad->pad_number + " (" +
-                       fmt_mm(best_misplaced->d_other) + " mm)";
-            add_finding(report, std::move(f));
-        } else {
-            const KiCadPad* tpad = nullptr;
-            for (const auto* p : elec_pads) {
-                if (p->pad_number == pc.target_pins.primary_pin) {
-                    tpad = p;
-                    break;
+            const std::string marker = role == MarkerTargetRole::Pin1 ? "pin-1 marker" : "polarity marker";
+            if (best_hidden) {
+                SemanticSilkscreenFinding f;
+                f.kind = SemanticSilkscreenKind::HiddenPin1Marker;
+                f.severity = "error";
+                f.component_ref = fp.reference;
+                f.component_uuid = fp.uuid;
+                f.pin_number = best_hidden->target_pin;
+                f.pin_uuid = best_hidden->target_pad->uuid;
+                f.pin_function = best_hidden->target_pad->pin_function;
+                f.net_name = best_hidden->target_pad->net_name;
+                f.glyph_kind = best_hidden->prim->kind_tag;
+                f.glyph_text = best_hidden->prim->text;
+                f.glyph_uuid = best_hidden->prim->uuid;
+                f.layer = pc.silk_layer;
+                f.position_um = best_hidden->prim->rep_point_um;
+                f.pin_position_um = best_hidden->target_pad->position_um;
+                f.distance_to_target_um = best_hidden->d_target;
+                f.distance_to_nearest_other_um = best_hidden->d_other;
+                std::string cause;
+                if (best_hidden->under_body && best_hidden->on_pad) {
+                    cause = "lies under opaque body and overlaps an exposed solder pad";
+                } else if (best_hidden->under_body) {
+                    cause = "lies under opaque component body (" + pc.fab_layer + ")";
+                } else {
+                    cause = "overlaps an exposed solder pad";
                 }
+                f.reason = marker + " (" + f.glyph_kind + ") for " + fp.reference +
+                           " pin " + f.pin_number + " on " + pc.silk_layer + " " + cause;
+                add_finding(report, std::move(f));
+            } else if (best_misplaced) {
+                SemanticSilkscreenFinding f;
+                f.kind = SemanticSilkscreenKind::MisplacedPin1Marker;
+                f.severity = "error";
+                f.component_ref = fp.reference;
+                f.component_uuid = fp.uuid;
+                f.pin_number = best_misplaced->target_pin;
+                f.pin_uuid = best_misplaced->target_pad->uuid;
+                f.pin_function = best_misplaced->target_pad->pin_function;
+                f.net_name = best_misplaced->target_pad->net_name;
+                f.glyph_kind = best_misplaced->prim->kind_tag;
+                f.glyph_text = best_misplaced->prim->text;
+                f.glyph_uuid = best_misplaced->prim->uuid;
+                f.layer = pc.silk_layer;
+                f.position_um = best_misplaced->prim->rep_point_um;
+                f.pin_position_um = best_misplaced->target_pad->position_um;
+                f.distance_to_target_um = best_misplaced->d_target;
+                f.distance_to_nearest_other_um = best_misplaced->d_other;
+                f.reason = marker + " (" + f.glyph_kind + ") for " + fp.reference +
+                           " on " + pc.silk_layer + " is not strictly closer to target pin " +
+                           f.pin_number + " (" + fmt_mm(best_misplaced->d_target) + " mm) than to pin " +
+                           best_misplaced->other_pad->pad_number + " (" +
+                           fmt_mm(best_misplaced->d_other) + " mm)";
+                add_finding(report, std::move(f));
             }
-            if (!tpad) tpad = elec_pads.front();
+        };
+        check_markers(MarkerTargetRole::Pin1);
+        check_markers(MarkerTargetRole::AnodeOrPositive);
+        check_markers(MarkerTargetRole::CathodeOrNegative);
+
+        if (candidates.empty() && !unresolved_marker) {
+            const auto& target = !targets.pin1.empty() ? targets.pin1 :
+                                 !targets.negative.empty() ? targets.negative : targets.positive;
+            if (target.empty()) continue;
+            const auto* tpad = *std::find_if(elec_pads.begin(), elec_pads.end(), [&](const KiCadPad* p) {
+                return p->pad_number == target;
+            });
             SemanticSilkscreenFinding f;
             f.kind = SemanticSilkscreenKind::MissingPin1Marker;
             f.severity = "error";
@@ -1345,6 +1348,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             f.component_uuid = fp.uuid;
             f.pin_number = tpad->pad_number;
             f.pin_uuid = tpad->uuid;
+            f.pin_function = tpad->pin_function;
             f.net_name = tpad->net_name;
             f.glyph_kind = "none";
             f.layer = pc.silk_layer;
@@ -1376,6 +1380,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             }
         }
         if (!p1) return;
+        const auto pad_pol = record_polarity(report, fp, *p1, PolarizedRole::None, &label);
 
         // Nearest pad on a different net (or nearest other pad if all pads have empty net).
         double d2 = 1e300;
@@ -1401,6 +1406,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             f.component_uuid = fp.uuid;
             f.pin_number = p1->pad_number;
             f.pin_uuid = p1->uuid;
+            f.pin_function = p1->pin_function;
             f.net_name = p1->net_name;
             f.glyph_kind = label.kind_tag;
             f.glyph_text = label.text;
@@ -1420,7 +1426,6 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             return;
         }
 
-        const PolarityClass pad_pol = classify_net_polarity(p1->net_name);
         if (polarity_contradicts(label_pol, pad_pol)) {
             SemanticSilkscreenFinding f;
             f.kind = SemanticSilkscreenKind::PolarityLabelMismatch;
@@ -1429,6 +1434,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             f.component_uuid = fp.uuid;
             f.pin_number = p1->pad_number;
             f.pin_uuid = p1->uuid;
+            f.pin_function = p1->pin_function;
             f.net_name = p1->net_name;
             f.glyph_kind = label.kind_tag;
             f.glyph_text = label.text;
@@ -1440,7 +1446,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
             if (p2) f.distance_to_nearest_other_um = d2;
             f.reason = "polarity label '" + label.text + "' on " + label.layer +
                        " is nearest " + fp.reference + " pad " + p1->pad_number +
-                       " on contradictory net '" + p1->net_name + "' (" + fmt_mm(d1) + " mm)";
+                       " with contradictory polarity on net '" + p1->net_name + "' (" + fmt_mm(d1) + " mm)";
             add_finding(report, std::move(f));
         }
     };
@@ -1485,7 +1491,7 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
     }
 
     // 6. Deterministic total-order sorting of findings.
-    std::sort(report.findings.begin(), report.findings.end(),
+    std::stable_sort(report.findings.begin(), report.findings.end(),
               [](const SemanticSilkscreenFinding& a, const SemanticSilkscreenFinding& b) {
                   return std::tie(a.kind, a.component_ref, a.pin_number, a.layer,
                                   a.glyph_kind, a.glyph_text, a.position_um.x, a.position_um.y,

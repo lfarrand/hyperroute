@@ -147,6 +147,8 @@ struct TempDir {
         const fs::path p = path / name;
         std::ofstream f(p, std::ios::binary);
         f.write(content.data(), static_cast<std::streamsize>(content.size()));
+        f.close();
+        REQUIRE(f.good());
         return p.string();
     }
     std::string at(const std::string& name) const { return (path / name).string(); }
@@ -154,7 +156,10 @@ struct TempDir {
 
 std::string read_text(const std::string& p) {
     std::ifstream f(fs::path(p), std::ios::binary);
-    return std::string((std::istreambuf_iterator<char>(f)), {});
+    REQUIRE(f.is_open());
+    std::string text((std::istreambuf_iterator<char>(f)), {});
+    f.close();
+    return text;
 }
 
 }  // namespace
@@ -182,6 +187,23 @@ TEST_CASE("semantic_silkscreen: front-side power connector polarity aligned, swa
         CHECK(rep.connectors_checked == 1);
         CHECK(rep.polarity_labels_checked == 2);
         CHECK(rep.counts.total() == 0);
+    }
+
+    SECTION("Connector labels need consistent evidence") {
+        auto pcb = read_kicad_pcb(wrap_pcb(make_connector_2pin(
+            "J1", "F.Cu", 10, 15, 0, 7, "SIG1", 1, "GND",
+            R"((fp_text user "+" (at 0 -2) (layer "F.SilkS")))")));
+        auto rep = audit_semantic_silkscreen(pcb);
+        REQUIRE(rep.polarity_decisions.size() == 1);
+        CHECK(rep.polarity_decisions.front().polarity == "unassessed");
+        auto& pad = pcb.footprints.front().pads.front();
+        pad.pin_function = "VIN";
+        CHECK(audit_semantic_silkscreen(pcb).passed());
+        pad.net_name = "GND";
+        rep = audit_semantic_silkscreen(pcb);
+        REQUIRE(rep.polarity_decisions.size() == 1);
+        CHECK(rep.polarity_decisions.front().polarity == "unassessed");
+        CHECK_THAT(rep.polarity_decisions.front().reason, ContainsSubstring("conflict"));
     }
 
     SECTION("swapped + and GND on DRC-clean front-side connector fails PolarityLabelMismatch") {
@@ -476,7 +498,9 @@ TEST_CASE("semantic_silkscreen: QFN/IC pin-1 marker visibility, placement, and m
 
 TEST_CASE("semantic_silkscreen: diodes, LEDs, polarized capacitors, DNP, and non-polarized passives",
           "[semantic_silkscreen]") {
-    auto make_diode = [](const std::string& extra_silk, bool flip_pin_functions = false) {
+    auto make_diode = [](const std::string& extra_silk,
+                         const std::string& first_fn = "K", const std::string& second_fn = "A",
+                         const std::string& first_pad = "1", const std::string& second_pad = "2") {
         std::ostringstream o;
         o << "\t(footprint \"LED_SMD:LED_0805\"\n"
           << "\t\t(layer \"F.Cu\")\n"
@@ -488,15 +512,96 @@ TEST_CASE("semantic_silkscreen: diodes, LEDs, polarized capacitors, DNP, and non
           << "\t\t(fp_line (start 1.0 0.6) (end -1.0 0.6) (stroke (width 0.1) (type solid)) (layer \"F.Fab\"))\n"
           << "\t\t(fp_line (start -1.0 0.6) (end -1.0 -0.6) (stroke (width 0.1) (type solid)) (layer \"F.Fab\"))\n"
           << extra_silk
-          << "\t\t(pad \"1\" smd rect (at -1.1 0) (size 0.8 1.0) (layers \"F.Cu\") "
-          << (flip_pin_functions ? "(pinfunction \"A\") " : "(pinfunction \"K\") ")
-          << "(net 1 \"GND\"))\n"
-          << "\t\t(pad \"2\" smd rect (at 1.1 0) (size 0.8 1.0) (layers \"F.Cu\") "
-          << (flip_pin_functions ? "(pinfunction \"K\") " : "(pinfunction \"A\") ")
-          << "(net 7 \"SIG1\"))\n"
-          << "\t)\n";
+          << "\t\t(pad \"" << first_pad << "\" smd rect (at -1.1 0) (size 0.8 1.0) (layers \"F.Cu\") ";
+        if (!first_fn.empty()) o << "(pinfunction \"" << first_fn << "\") ";
+        o << "(net 1 \"GND\"))\n"
+          << "\t\t(pad \"" << second_pad << "\" smd rect (at 1.1 0) (size 0.8 1.0) (layers \"F.Cu\") ";
+        if (!second_fn.empty()) o << "(pinfunction \"" << second_fn << "\") ";
+        o << "(net 7 \"SIG1\"))\n\t)\n";
         return wrap_pcb(o.str());
     };
+
+    const std::string k_left = R"((fp_text user "K" (at -2.5 0) (layer "F.SilkS")))";
+    const std::string k_right = R"((fp_text user "K" (at 2.5 0) (layer "F.SilkS")))";
+    const std::string dot = R"((fp_circle (center -2.1 -1) (end -2.3 -1) (layer "F.SilkS")))";
+    SECTION("LED cathode on pad 1 and anode on pad 2") {
+        const auto rep = audit_semantic_silkscreen(read_kicad_pcb(make_diode(k_left)));
+        REQUIRE(rep.passed());
+        REQUIRE(rep.polarity_decisions.size() == 2);
+        const auto& k = rep.polarity_decisions[0];
+        CHECK(k.pad_name == "1");
+        CHECK(k.pin_function == "K");
+        CHECK(k.polarity == "cathode");
+        CHECK(rep.polarity_decisions[1].polarity == "anode");
+    }
+
+    SECTION("LED cathode on pad 2 leaves the pin-1 dot on the anode") {
+        const auto board = make_diode(k_right + dot, "Anode", "Cathode");
+        const auto rep = audit_semantic_silkscreen(read_kicad_pcb(board));
+        REQUIRE(rep.passed());
+        REQUIRE(rep.polarity_decisions.size() == 2);
+        const auto& k = rep.polarity_decisions[1];
+        CHECK(k.pad_name == "2");
+        CHECK(k.pin_function == "Cathode");
+        CHECK(k.polarity == "cathode");
+        CHECK(rep.polarity_decisions[0].polarity == "anode");
+
+        const auto bad = audit_semantic_silkscreen(read_kicad_pcb(make_diode(k_left + dot, "A", "K")));
+        REQUIRE(bad.findings.size() == 1);
+        CHECK(bad.findings.front().pin_number == "2");
+        CHECK(bad.findings.front().pin_function == "K");
+        CHECK(bad.findings.front().glyph_text == "K");
+    }
+
+    SECTION("LED pad K conflicts with schematic function A") {
+        const auto board = make_diode(k_left, "A", "K", "K", "A");
+        const auto result = run_unified_board_audit(read_kicad_pcb(board), nullptr, {});
+        const auto& rep = result.board_audit.semantic_silkscreen;
+        REQUIRE(rep.polarity_decisions.size() == 2);
+        CHECK(rep.findings.empty());
+        const auto& d = rep.polarity_decisions.front();
+        CHECK(d.pad_name == "K");
+        CHECK(d.pin_function == "A");
+        CHECK(d.polarity == "unassessed");
+        CHECK_THAT(d.reason, ContainsSubstring("conflict"));
+        CHECK_FALSE(rep.passed());
+        const auto json = format_unified_audit_json(result);
+        CHECK_THAT(json, ContainsSubstring(R"("pad_name":"K")"));
+        CHECK_THAT(json, ContainsSubstring(R"("pin_function":"A")"));
+        CHECK_THAT(json, ContainsSubstring(R"("polarity":"unassessed")"));
+        CHECK_THAT(render_unified_audit_html(result), ContainsSubstring(d.reason));
+        CHECK_THAT(format_board_audit_json(result.board_audit), ContainsSubstring(d.reason));
+    }
+
+    SECTION("Numbers and ground cannot establish LED polarity") {
+        const auto pcb = read_kicad_pcb(make_diode(k_left + dot, "", ""));
+        const auto rep = audit_semantic_silkscreen(pcb);
+        REQUIRE(rep.polarity_decisions.size() == 2);
+        CHECK_FALSE(rep.passed());
+        CHECK(rep.findings.empty());
+        for (const auto& d : rep.polarity_decisions) {
+            CHECK(d.polarity == "unassessed");
+            CHECK_THAT(d.reason, ContainsSubstring("No polarity"));
+        }
+    }
+
+    SECTION("A pad name can identify the cathode without a schematic function") {
+        const auto pcb = read_kicad_pcb(make_diode(k_left, "", "", "Cathode", "Anode"));
+        const auto rep = audit_semantic_silkscreen(pcb);
+        REQUIRE(rep.passed());
+        REQUIRE(rep.polarity_decisions.size() == 2);
+        CHECK(rep.polarity_decisions.front().polarity == "cathode");
+        CHECK(rep.polarity_decisions.back().polarity == "anode");
+    }
+
+    SECTION("Two cathode functions cannot select a unique terminal") {
+        const auto pcb = read_kicad_pcb(make_diode(k_left, "K", "Cathode"));
+        const auto rep = audit_semantic_silkscreen(pcb);
+        REQUIRE(rep.polarity_decisions.size() == 2);
+        CHECK(rep.polarity_decisions.front().polarity == "unassessed");
+        CHECK(rep.polarity_decisions.back().polarity == "unassessed");
+        CHECK(rep.findings.empty());
+    }
 
     SECTION("LED cathode bar near cathode pad passes; reversed cathode bar near anode pad fails") {
         const std::string good_bar =
@@ -512,7 +617,7 @@ TEST_CASE("semantic_silkscreen: diodes, LEDs, polarized capacitors, DNP, and non
         CHECK(rep_bad.findings[0].pin_number == "1");
 
         // When pinfunction swaps K to pad 2, the bar on +1.8 (pad 2 side) passes!
-        CHECK(audit_semantic_silkscreen(read_kicad_pcb(make_diode(bad_bar, true))).passed());
+        CHECK(audit_semantic_silkscreen(read_kicad_pcb(make_diode(bad_bar, "A", "K"))).passed());
     }
 
     SECTION("LED with + glyph near anode passes and + near cathode fails") {
@@ -538,16 +643,29 @@ TEST_CASE("semantic_silkscreen: diodes, LEDs, polarized capacitors, DNP, and non
               << "\t\t(fp_circle (center 0 0) (end 3.0 0) (stroke (width 0.1) (type solid)) (fill none) (layer \"F.Fab\"))\n"
               << "\t\t(fp_circle (center 0 0) (end 3.2 0) (stroke (width 0.15) (type solid)) (fill none) (layer \"F.SilkS\"))\n"
               << extra
-              << "\t\t(pad \"1\" smd rect (at -2.2 0) (size 1.6 1.0) (layers \"F.Cu\") (net 2 \"VIN\"))\n"
-              << "\t\t(pad \"2\" smd rect (at 2.2 0) (size 1.6 1.0) (layers \"F.Cu\") (net 1 \"GND\"))\n"
+              << "\t\t(pad \"1\" smd rect (at -2.2 0) (size 1.6 1.0) (layers \"F.Cu\") (pinfunction \"+\") (net 2 \"VIN\"))\n"
+              << "\t\t(pad \"2\" smd rect (at 2.2 0) (size 1.6 1.0) (layers \"F.Cu\") (pinfunction \"-\") (net 1 \"GND\"))\n"
               << "\t)\n";
             return wrap_pcb(o.str());
         };
 
         const std::string plus_ok =
             "\t\t(fp_text user \"+\" (at -4.0 0) (layer \"F.SilkS\") (effects (font (size 1 1))))\n";
-        CHECK(audit_semantic_silkscreen(read_kicad_pcb(make_pol_cap(plus_ok))).passed());
+        auto pcb = read_kicad_pcb(make_pol_cap(plus_ok));
+        CHECK(audit_semantic_silkscreen(pcb).passed());
+        for (auto& pad : pcb.footprints.front().pads) pad.pin_function.clear();
+        const auto unknown = audit_semantic_silkscreen(pcb);
+        CHECK_FALSE(unknown.passed());
+        REQUIRE(unknown.polarity_decisions.size() == 2);
+        CHECK(unknown.polarity_decisions[0].polarity == "unassessed");
         CHECK(audit_semantic_silkscreen(read_kicad_pcb(make_pol_cap(""))).counts.missing_pin1_markers == 1);
+    }
+
+    SECTION("BOM exclusion does not mean DNP") {
+        const auto pcb = read_kicad_pcb(wrap_pcb(
+            make_qfn_footprint("U1", "F.Cu", 15, 15, 0, "", true, "(attr smd exclude_from_bom)")));
+        REQUIRE(pcb.footprints.front().exclude_from_bom);
+        CHECK(audit_semantic_silkscreen(pcb).counts.missing_pin1_markers == 1);
     }
 
     SECTION("DNP/unfitted parts and non-polarized 2-pin resistors/MLCCs are not flagged") {
@@ -634,7 +752,8 @@ TEST_CASE("semantic_silkscreen: JSON, HTML, board_audit, and CLI --audit-json / 
     const std::string json_path = td.at("audit.json");
     const std::string html_path = td.at("audit.html");
     std::ostringstream out, err;
-    const int rc = run_cli({"--pcb-in", pcb_path, "--audit-json", json_path, "--report-html", html_path}, out, err);
+    const int rc = run_cli({"--pcb-in", pcb_path, "--threads", "1", "--audit-json", json_path,
+                            "--report-html", html_path}, out, err);
     CHECK(rc == kExitPartial);  // unrouted nets in synthetic fixture
 
     const std::string jtxt = read_text(json_path);
@@ -650,6 +769,13 @@ TEST_CASE("semantic_silkscreen: JSON, HTML, board_audit, and CLI --audit-json / 
     CHECK_THAT(htxt, ContainsSubstring("PolarityLabelMismatch"));
     CHECK_THAT(htxt, ContainsSubstring("U1:1"));
     CHECK_THAT(htxt, ContainsSubstring("J1:2"));
+    CHECK_THAT(htxt, ContainsSubstring("Schematic pin function"));
+    REQUIRE(run_cli({"--pcb-in", pcb_path, "--threads", "4", "--audit-json", json_path,
+                     "--report-html", html_path}, out, err) == rc);
+    CHECK(read_text(json_path) == jtxt);
+    CHECK(read_text(html_path) == htxt);
+    CHECK_THAT(jtxt, ContainsSubstring(R"("polarity":"ground")"));
+    CHECK_THAT(jtxt, ContainsSubstring(R"("pin_function":"")"));
 }
 
 TEST_CASE("semantic_silkscreen: fp_rect bars, 45-deg pose, text justifications, and rail suffixes",
