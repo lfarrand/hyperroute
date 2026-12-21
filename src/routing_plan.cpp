@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/routing_plan.hpp"
+#include "kr/copperhead_parity.hpp"
+#include "kr/version.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -13,14 +15,18 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 #include "existing.hpp"
+#include "native_plan.hpp"
+#include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/via_spans.hpp"
 #include "name_hint.hpp"
 #include "obstacles.hpp"
+#include "pin_audit.hpp"
 
 namespace kr {
 
@@ -708,6 +714,349 @@ bool read_string_array(const JsonValue& v, const std::string& path, std::vector<
     return ok;
 }
 
+void parse_pin_constraints(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    using Kind = JsonValue::Kind;
+    if (array.kind != Kind::Array) {
+        push_err(errors, "pin_constraints", "expected an array", &array);
+        return;
+    }
+    for (const auto& obj : array.arr_val) {
+        const auto path = index_path("pin_constraints", plan.pin_constraints.size());
+        auto& c = plan.pin_constraints.emplace_back();
+        if (obj.kind != Kind::Object) {
+            push_err(errors, path, "expected a constraint object", &obj);
+            continue;
+        }
+        for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+            const auto& key = obj.obj_keys[i];
+            const auto& v = obj.obj_vals[i];
+            const auto kp = join_path(path, key);
+            if ((key == "net" || key == "class" || key == "hub") && v.kind == Kind::String &&
+                v.str_val.find_first_not_of(" \t\r\n") == std::string::npos) {
+                push_err(errors, kp, "expected a non-empty name", &v);
+                continue;
+            }
+            if (key == "net") read_string(v, kp, c.net, errors);
+            else if (key == "class") read_string(v, kp, c.class_name, errors);
+            else if (key == "topology") read_string(v, kp, c.topology, errors);
+            else if (key == "hub") read_string(v, kp, c.hub, errors);
+            else if (key == "order") read_string_array(v, kp, c.order, errors);
+            else if (key == "max_stub_mm") {
+                double n = 0;
+                if (read_double(v, kp, n, errors)) c.max_stub_mm = n;
+            } else if (key == "delays") {
+                if (v.kind != Kind::Array) {
+                    push_err(errors, kp, "expected an array", &v);
+                    continue;
+                }
+                for (const auto& entry : v.arr_val) {
+                    const auto dp = index_path(kp, c.delays.size());
+                    auto& d = c.delays.emplace_back();
+                    if (entry.kind != Kind::Object) {
+                        push_err(errors, dp, "expected a delay window", &entry);
+                        continue;
+                    }
+                    bool has_min = false, has_max = false;
+                    for (std::size_t j = 0; j < entry.obj_keys.size(); ++j) {
+                        const auto& k = entry.obj_keys[j];
+                        const auto& value = entry.obj_vals[j];
+                        const auto field = join_path(dp, k);
+                        if (k == "from") read_string(value, field, d.from, errors);
+                        else if (k == "to") read_string(value, field, d.to, errors);
+                        else if (k == "min_ps") has_min = read_double(value, field, d.min_ps, errors);
+                        else if (k == "max_ps") has_max = read_double(value, field, d.max_ps, errors);
+                        else push_unknown_key(errors, field, value, "delay field", k,
+                                              {"from", "to", "min_ps", "max_ps"});
+                    }
+                    if (!has_min || !has_max) push_err(errors, dp, "specify min_ps and max_ps", &entry);
+                }
+            } else push_unknown_key(errors, kp, v, "constraint field", key,
+                                    {"net", "class", "topology", "hub", "order", "max_stub_mm", "delays"});
+        }
+    }
+}
+
+void validate_pin_constraints(const RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    std::set<std::pair<std::string, std::string>> targets;
+    for (std::size_t i = 0; i < plan.pin_constraints.size(); ++i) {
+        const auto& c = plan.pin_constraints[i];
+        const auto path = index_path("pin_constraints", i);
+        const auto name = c.net.empty() ? "class " + c.class_name : "net " + c.net;
+        auto reject = [&](const std::string& msg) { push_err(errors, path, name + ": " + msg); };
+        if (c.net.empty() == c.class_name.empty()) reject("specify one net or class");
+        if (!targets.emplace(c.net, c.class_name).second) reject("duplicate constraint");
+        const std::set<std::string> pins(c.order.begin(), c.order.end());
+        if (c.topology == "star") {
+            if (c.hub.empty() || !pins.empty()) reject("a star requires a hub and no order");
+        } else if (c.topology == "chain" || c.topology == "tee") {
+            if (!c.hub.empty() || pins.size() != c.order.size() || pins.count("") || pins.size() < 2)
+                reject("specify distinct pins in order and no hub");
+            if (c.topology == "tee" && pins.size() != 3) reject("a tee requires a source and two loads");
+        } else reject("specify chain, star or tee");
+        if (c.max_stub_mm && (!std::isfinite(*c.max_stub_mm) || *c.max_stub_mm < 0))
+            reject("max_stub_mm must be finite and non-negative");
+        std::set<std::pair<std::string, std::string>> pairs;
+        for (std::size_t j = 0; j < c.delays.size(); ++j) {
+            const auto& d = c.delays[j];
+            if (d.from.empty() || d.to.empty() || d.from == d.to ||
+                (!pins.empty() && (!pins.count(d.from) || !pins.count(d.to))) ||
+                !pairs.insert(std::minmax(d.from, d.to)).second ||
+                !std::isfinite(d.min_ps) || !std::isfinite(d.max_ps) || d.min_ps < 0 || d.max_ps < d.min_ps)
+                push_err(errors, index_path(path + ".delays", j), name + ": invalid or duplicate pin pair or delay window");
+        }
+    }
+}
+
+void parse_zone_families(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    using Kind = JsonValue::Kind;
+    if (array.kind != Kind::Array) {
+        push_err(errors, "zone_families", "expected an array", &array);
+        return;
+    }
+    for (const auto& fobj : array.arr_val) {
+        const auto fpath = index_path("zone_families", plan.zone_families.size());
+        auto& fam = plan.zone_families.emplace_back();
+        if (fobj.kind != Kind::Object) {
+            push_err(errors, fpath, "expected a zone family object", &fobj);
+            continue;
+        }
+        for (std::size_t fi = 0; fi < fobj.obj_keys.size(); ++fi) {
+            const auto& fk = fobj.obj_keys[fi];
+            const auto& fv = fobj.obj_vals[fi];
+            const auto fkp = join_path(fpath, fk);
+            if (fk == "id") {
+                read_string(fv, fkp, fam.id, errors);
+            } else if (fk == "emit_multilayer") {
+                read_bool(fv, fkp, fam.emit_multilayer, errors);
+            } else if (fk == "default_min_neck_um") {
+                read_double(fv, fkp, fam.default_min_neck_um, errors);
+            } else if (fk == "members") {
+                if (fv.kind != Kind::Array) {
+                    push_err(errors, fkp, "expected an array of zone family members", &fv);
+                    continue;
+                }
+                for (const auto& mobj : fv.arr_val) {
+                    const auto mpath = index_path(fkp, fam.members.size());
+                    auto& mem = fam.members.emplace_back();
+                    if (mobj.kind != Kind::Object) {
+                        push_err(errors, mpath, "expected a zone family member object", &mobj);
+                        continue;
+                    }
+                    for (std::size_t mi = 0; mi < mobj.obj_keys.size(); ++mi) {
+                        const auto& mk = mobj.obj_keys[mi];
+                        const auto& mv = mobj.obj_vals[mi];
+                        const auto mkp = join_path(mpath, mk);
+                        if (mk == "name") {
+                            read_string(mv, mkp, mem.name, errors);
+                        } else if (mk == "net") {
+                            read_string(mv, mkp, mem.net, errors);
+                        } else if (mk == "role") {
+                            std::string role_s;
+                            if (read_string(mv, mkp, role_s, errors)) {
+                                if (auto parsed_role = parse_power_stage_role(role_s)) {
+                                    mem.role = *parsed_role;
+                                } else {
+                                    push_err(errors, mkp, "unknown power-stage role '" + role_s + "'", &mv);
+                                }
+                            }
+                        } else if (mk == "layers") {
+                            read_string_array(mv, mkp, mem.layers, errors);
+                        } else if (mk == "required_pads") {
+                            read_string_array(mv, mkp, mem.required_pads, errors);
+                        } else if (mk == "connect_pads") {
+                            read_string(mv, mkp, mem.connect_pads_mode, errors);
+                        } else if (mk == "priority") {
+                            read_int(mv, mkp, mem.priority, errors);
+                        } else if (mk == "clearance_um") {
+                            read_double(mv, mkp, mem.clearance_um, errors);
+                        } else if (mk == "min_thickness_um") {
+                            read_double(mv, mkp, mem.min_thickness_um, errors);
+                        } else if (mk == "min_neck_um") {
+                            read_double(mv, mkp, mem.min_neck_um, errors);
+                        } else if (mk == "pad_margin_um") {
+                            read_double(mv, mkp, mem.pad_margin_um, errors);
+                        } else if (mk == "whole_board") {
+                            read_bool(mv, mkp, mem.whole_board, errors);
+                        } else if (mk == "max_load_vias") {
+                            int v_lim = 0;
+                            if (read_int(mv, mkp, v_lim, errors)) mem.max_load_vias = v_lim;
+                        } else if (mk == "parallel_transfer") {
+                            if (mv.kind != Kind::Object) {
+                                push_err(errors, mkp, "expected a parallel_transfer object", &mv);
+                                continue;
+                            }
+                            ParallelTransferSpec pt;
+                            for (std::size_t pi = 0; pi < mv.obj_keys.size(); ++pi) {
+                                const auto& pk = mv.obj_keys[pi];
+                                const auto& pv = mv.obj_vals[pi];
+                                const auto pkp = join_path(mkp, pk);
+                                if (pk == "target_zone_name") read_string(pv, pkp, pt.target_zone_name, errors);
+                                else if (pk == "target_layers") read_string_array(pv, pkp, pt.target_layers, errors);
+                                else if (pk == "anchor_pad") read_string(pv, pkp, pt.anchor_pad, errors);
+                                else if (pk == "declared_current_a") read_double(pv, pkp, pt.declared_current_a, errors);
+                                else if (pk == "temp_rise_c") read_double(pv, pkp, pt.temp_rise_c, errors);
+                                else if (pk == "via_diameter_um") read_double(pv, pkp, pt.via_diameter_um, errors);
+                                else if (pk == "via_drill_um") read_double(pv, pkp, pt.via_drill_um, errors);
+                                else if (pk == "via_plating_um") read_double(pv, pkp, pt.via_plating_um, errors);
+                                else if (pk == "via_pitch_um") read_double(pv, pkp, pt.via_pitch_um, errors);
+                                else if (pk == "min_vias") read_int(pv, pkp, pt.min_vias, errors);
+                                else if (pk == "parallel_sharing_factor") read_double(pv, pkp, pt.parallel_sharing_factor, errors);
+                                else push_unknown_key(errors, pkp, pv, "parallel_transfer field", pk,
+                                                      {"target_zone_name", "target_layers", "anchor_pad",
+                                                       "declared_current_a", "temp_rise_c", "via_diameter_um",
+                                                       "via_drill_um", "via_plating_um", "via_pitch_um", "min_vias",
+                                                       "parallel_sharing_factor"});
+                            }
+                            mem.parallel_transfer = std::move(pt);
+                        } else {
+                            push_unknown_key(errors, mkp, mv, "zone family member field", mk,
+                                             {"name", "net", "role", "layers", "required_pads", "connect_pads",
+                                              "priority", "clearance_um", "min_thickness_um", "min_neck_um",
+                                              "pad_margin_um", "whole_board", "max_load_vias", "parallel_transfer"});
+                        }
+                    }
+                }
+            } else {
+                push_unknown_key(errors, fkp, fv, "zone family field", fk,
+                                 {"id", "emit_multilayer", "default_min_neck_um", "members"});
+            }
+        }
+    }
+}
+
+void check_non_empty_strings(const std::vector<std::string>& items, const std::string& path,
+                             std::vector<PlanValidationError>& errors);
+
+void validate_zone_families(const RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    std::set<std::string> seen_fam_ids;
+    for (std::size_t fi = 0; fi < plan.zone_families.size(); ++fi) {
+        const auto& fam = plan.zone_families[fi];
+        const auto fpath = index_path("zone_families", fi);
+        if (fam.id.empty()) {
+            push_err(errors, join_path(fpath, "id"), "zone family id must be non-empty");
+        } else if (!seen_fam_ids.insert(fam.id).second) {
+            push_err(errors, join_path(fpath, "id"), "duplicate zone family id '" + fam.id + "'");
+        }
+        if (!std::isfinite(fam.default_min_neck_um) || fam.default_min_neck_um <= 0.0) {
+            push_err(errors, join_path(fpath, "default_min_neck_um"), "default_min_neck_um must be positive");
+        }
+        if (fam.members.empty()) {
+            push_err(errors, join_path(fpath, "members"), "zone family must contain at least one member");
+            continue;
+        }
+        std::set<std::string> seen_mem_names;
+        for (std::size_t mi = 0; mi < fam.members.size(); ++mi) {
+            const auto& mem = fam.members[mi];
+            const auto mpath = index_path(join_path(fpath, "members"), mi);
+            if (mem.name.empty()) {
+                push_err(errors, join_path(mpath, "name"), "member name must be non-empty");
+            } else if (!seen_mem_names.insert(mem.name).second) {
+                push_err(errors, join_path(mpath, "name"), "duplicate member name '" + mem.name + "'");
+            }
+            if (mem.net.empty()) {
+                push_err(errors, join_path(mpath, "net"), "member net must be non-empty");
+            }
+            if (mem.layers.empty()) {
+                push_err(errors, join_path(mpath, "layers"), "member layers must be non-empty");
+            } else {
+                check_non_empty_strings(mem.layers, join_path(mpath, "layers"), errors);
+            }
+            check_non_empty_strings(mem.required_pads, join_path(mpath, "required_pads"), errors);
+            if (mem.connect_pads_mode != "yes" && mem.connect_pads_mode != "thermal" &&
+                mem.connect_pads_mode != "thru_hole_only") {
+                push_err(errors, join_path(mpath, "connect_pads"),
+                         "connect_pads must be 'yes', 'thermal', or 'thru_hole_only'");
+            }
+            if (mem.priority < 0 || mem.priority > 100) {
+                push_err(errors, join_path(mpath, "priority"), "priority must be within [0, 100]");
+            }
+            if (!std::isfinite(mem.clearance_um) || mem.clearance_um < 0.0) {
+                push_err(errors, join_path(mpath, "clearance_um"), "clearance_um must be finite and non-negative");
+            }
+            if (!std::isfinite(mem.min_thickness_um) || mem.min_thickness_um <= 0.0) {
+                push_err(errors, join_path(mpath, "min_thickness_um"), "min_thickness_um must be positive");
+            }
+            if (!std::isfinite(mem.min_neck_um) || mem.min_neck_um < 0.0) {
+                push_err(errors, join_path(mpath, "min_neck_um"), "min_neck_um must be finite and non-negative");
+            }
+            if (!std::isfinite(mem.pad_margin_um) || mem.pad_margin_um < 0.0) {
+                push_err(errors, join_path(mpath, "pad_margin_um"), "pad_margin_um must be finite and non-negative");
+            }
+            if (mem.max_load_vias && *mem.max_load_vias < 0) {
+                push_err(errors, join_path(mpath, "max_load_vias"), "max_load_vias must be non-negative");
+            }
+            if (mem.parallel_transfer) {
+                const auto& pt = *mem.parallel_transfer;
+                const auto ppath = join_path(mpath, "parallel_transfer");
+                if (pt.target_zone_name.empty()) {
+                    push_err(errors, join_path(ppath, "target_zone_name"), "target_zone_name must be non-empty");
+                }
+                if (pt.target_layers.empty()) {
+                    push_err(errors, join_path(ppath, "target_layers"), "target_layers must be non-empty");
+                } else {
+                    check_non_empty_strings(pt.target_layers, join_path(ppath, "target_layers"), errors);
+                }
+                if (pt.anchor_pad.empty()) {
+                    push_err(errors, join_path(ppath, "anchor_pad"), "anchor_pad must be non-empty");
+                }
+                if (!std::isfinite(pt.declared_current_a) || pt.declared_current_a < 0.0) {
+                    push_err(errors, join_path(ppath, "declared_current_a"), "declared_current_a must be >= 0");
+                }
+                if (!std::isfinite(pt.temp_rise_c) || pt.temp_rise_c <= 0.0) {
+                    push_err(errors, join_path(ppath, "temp_rise_c"), "temp_rise_c must be > 0");
+                }
+                if (!std::isfinite(pt.via_diameter_um) || pt.via_diameter_um <= 0.0 ||
+                    !std::isfinite(pt.via_drill_um) || pt.via_drill_um <= 0.0 ||
+                    pt.via_drill_um >= pt.via_diameter_um) {
+                    push_err(errors, join_path(ppath, "via_drill_um"), "require 0 < via_drill_um < via_diameter_um");
+                }
+                if (!std::isfinite(pt.via_plating_um) || pt.via_plating_um <= 0.0) {
+                    push_err(errors, join_path(ppath, "via_plating_um"), "via_plating_um must be > 0");
+                }
+                if (!std::isfinite(pt.via_pitch_um) || pt.via_pitch_um <= 0.0) {
+                    push_err(errors, join_path(ppath, "via_pitch_um"), "via_pitch_um must be > 0");
+                }
+                if (pt.min_vias < 0) {
+                    push_err(errors, join_path(ppath, "min_vias"), "min_vias must be >= 0");
+                }
+                if (!std::isfinite(pt.parallel_sharing_factor) ||
+                    pt.parallel_sharing_factor <= 0.0 || pt.parallel_sharing_factor > 1.0) {
+                    push_err(errors, join_path(ppath, "parallel_sharing_factor"),
+                             "parallel_sharing_factor must be in (0, 1]");
+                }
+            }
+        }
+        auto rank_of = [](PowerStageRole r) -> int {
+            if (r == PowerStageRole::SwitchNode) return 3;
+            if (r == PowerStageRole::InputBus || r == PowerStageRole::OutputBus) return 2;
+            if (r == PowerStageRole::GroundPlane) return 1;
+            return 0;
+        };
+        for (std::size_t a = 0; a < fam.members.size(); ++a) {
+            for (std::size_t b = a + 1; b < fam.members.size(); ++b) {
+                const int ra = rank_of(fam.members[a].role);
+                const int rb = rank_of(fam.members[b].role);
+                if (ra == 0 || rb == 0 || ra == rb) continue;
+                bool shared = false;
+                for (const auto& la : fam.members[a].layers) {
+                    if (std::find(fam.members[b].layers.begin(), fam.members[b].layers.end(), la) !=
+                        fam.members[b].layers.end()) {
+                        shared = true;
+                        break;
+                    }
+                }
+                if (!shared) continue;
+                const bool bad = (ra > rb) ? (fam.members[a].priority <= fam.members[b].priority)
+                                           : (fam.members[b].priority <= fam.members[a].priority);
+                if (bad) {
+                    push_err(errors, join_path(fpath, "members"),
+                             "member priorities must satisfy switch_node > input_bus/output_bus > ground_plane on shared layers");
+                }
+            }
+        }
+    }
+}
+
 void parse_auto_planes_params(const JsonValue& obj, const std::string& path, AutoPlanesStageParams& out,
                               std::vector<PlanValidationError>& errors) {
     for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
@@ -724,9 +1073,12 @@ void parse_auto_planes_params(const JsonValue& obj, const std::string& path, Aut
             read_bool(v, kp, out.allow_split_planes, errors);
         } else if (k == "auto_detect") {
             read_bool(v, kp, out.auto_detect, errors);
+        } else if (k == "power_stage_pours") {
+            read_bool(v, kp, out.power_stage_pours, errors);
         } else {
             push_unknown_key(errors, kp, v, "auto_planes parameter", k,
-                             {"plane_specs", "plane_share_um", "solid_nets", "allow_split_planes", "auto_detect"});
+                             {"plane_specs", "plane_share_um", "solid_nets", "allow_split_planes", "auto_detect",
+                              "power_stage_pours"});
         }
     }
 }
@@ -1896,8 +2248,12 @@ RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const
 
 PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx,
                                    const RoutingPlanRunnerOptions& runner_opt,
-                                   std::set<std::string>& protected_nets) {
+                                   std::set<std::string>& protected_nets, bool& via_pass) {
     PlanStageOutcome out;
+    auto ran_via_pass = [](const RouteResult& result) {
+        return std::any_of(result.phases.begin(), result.phases.end(),
+                           [](const PhaseProfile& p) { return p.name == "layer-change reroute"; });
+    };
     switch (stage.kind) {
         case PlanStageKind::AutoPlanes: {
             const auto& p = std::get<AutoPlanesStageParams>(stage.params);
@@ -1921,6 +2277,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             ctx.options.plane_solid_nets = p.solid_nets;
             ctx.options.allow_split_planes = p.allow_split_planes;
             ctx.options.auto_planes = p.auto_detect && p.plane_specs.empty();
+            ctx.options.power_stage_pours = ctx.options.power_stage_pours || p.power_stage_pours;
             PowerPlanePlanReport plan_report = plan_power_planes(ctx.board, ctx.options);
             std::ostringstream note;
             note << "planned " << plan_report.zones.size() << " power plane zone(s)";
@@ -1946,13 +2303,14 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             const auto& p = std::get<EscapeStageParams>(stage.params);
             ctx.options.escape_planner = p.escape_planner;
             out.note = std::string("escape_planner=") + (p.escape_planner ? "on" : "off");
+            if (p.escape_lanes) {
+                ctx.options.escape_lanes = true;
+                out.note += ", escape_lanes=on";
+            }
             break;
         }
-        case PlanStageKind::DiffPairs: {
-            out.ok = false;
-            out.error = "built-in runner has no diff_pairs adapter; register a custom stage handler";
-            break;
-        }
+        case PlanStageKind::DiffPairs:
+            break;  // The native adapter runs after this switch.
         case PlanStageKind::Route: {
             const auto& p = std::get<RouteStageParams>(stage.params);
             // Expand and accumulate protected nets so no mutating operation touches them.
@@ -1962,6 +2320,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 protected_nets.insert(expanded_prot.begin(), expanded_prot.end());
             }
 
+            via_pass = false;
             RouterOptions stage_opt = ctx.options;
             stage_opt.wide_batch = p.wide_batch;
             stage_opt.parallel_astar = p.parallel_astar;
@@ -2137,6 +2496,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             if (!has_prior_route_state(ctx)) {
                 PowerPlanePlanReport prev_planes = std::move(ctx.result.power_planes);
                 RouteResult routed = route_with_scale(ctx.board, stage_opt, p);
+                via_pass = ran_via_pass(routed);
                 out.expansions = routed.expansions;
                 out.searches = routed.searches;
                 out.escalated = routed.used_fab_floor_escalation ||
@@ -2172,6 +2532,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 working_opt.drop_dangling = false;
 
                 RouteResult step = route_with_scale(wmap.working, working_opt, p);
+                via_pass = ran_via_pass(step);
                 out.expansions = step.expansions;
                 out.searches = step.searches;
                 out.escalated = (p.portfolio > 1 && step.portfolio.winner_index > 0);
@@ -2208,13 +2569,15 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             }
             break;
         }
-        case PlanStageKind::LengthMatch: {
-            out.ok = false;
-            out.error = "built-in runner has no length_match adapter; register a custom stage handler";
-            break;
-        }
+        case PlanStageKind::LengthMatch:
+            break;  // The native adapter runs after this switch.
         case PlanStageKind::CleanupHygiene: {
             const auto& p = std::get<CleanupHygieneStageParams>(stage.params);
+            if (p.via_reduce && !via_pass) {
+                out.ok = false;
+                out.error = "The last accepted route did not run via reduction.";
+                break;
+            }
             ctx.options.cleanup = p.cleanup;
             ctx.options.drop_dangling = p.drop_dangling;
 
@@ -2255,6 +2618,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             note << "cleanup=" << (p.cleanup ? "on" : "off")
                  << ", wires_pulled=" << wires_pulled
                  << ", drop_dangling=" << (p.drop_dangling ? "on" : "off");
+            if (p.via_reduce) note << ", via reduction ran in the route stage";
             if (p.drop_dangling) note << " (removed=" << dangling_removed << ")";
             out.note = note.str();
             break;
@@ -2315,6 +2679,8 @@ void write_metrics_json(std::ostringstream& os, const StageMetrics& m, int depth
 
 std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) {
     std::vector<PlanValidationError> errors;
+    validate_pin_constraints(plan, errors);
+    validate_zone_families(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
                  "unsupported schema_version " + std::to_string(plan.schema_version) +
@@ -3105,6 +3471,10 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             std::string tier;
             if (read_choice_str(v, k, {"none", "standard", "advanced", "hdi"}, tier, res.errors))
                 res.plan.fab_tier = parse_fab_tier(tier);
+        } else if (k == "pin_constraints") {
+            parse_pin_constraints(v, res.plan, res.errors);
+        } else if (k == "zone_families") {
+            parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
             read_trimmed_non_empty_array(v, k, res.plan.no_neckdown_classes, res.errors);
         } else if (k == "fail_fast") {
@@ -3114,8 +3484,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             stages_val = &v;
         } else {
             push_unknown_key(res.errors, k, v, "top-level key", k,
-                             {"schema_version", "kind", "name", "description", "fab_tier", "no_neckdown_classes",
-                              "fail_fast", "stages"});
+                             {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
+                              "zone_families", "no_neckdown_classes", "fail_fast", "stages"});
         }
     }
 
@@ -3239,10 +3609,93 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
     os << "  \"description\": " << json_escape(plan.description) << ",\n";
     os << "  \"fail_fast\": " << (plan.fail_fast ? "true" : "false") << ",\n";
     if (plan.fab_tier) os << "  \"fab_tier\": " << json_escape(fab_tier_name(*plan.fab_tier)) << ",\n";
+    if (!plan.pin_constraints.empty()) {
+        os << "  \"pin_constraints\": [\n";
+        for (std::size_t i = 0; i < plan.pin_constraints.size(); ++i) {
+            const auto& c = plan.pin_constraints[i];
+            if (i) os << ",\n";
+            os << "    {\"topology\": " << json_escape(c.topology);
+            if (!c.net.empty()) os << ", \"net\": " << json_escape(c.net);
+            else os << ", \"class\": " << json_escape(c.class_name);
+            if (!c.hub.empty()) os << ", \"hub\": " << json_escape(c.hub);
+            else {
+                os << ", \"order\": ";
+                write_string_array(os, c.order);
+            }
+            if (c.max_stub_mm) os << ", \"max_stub_mm\": " << json_double(*c.max_stub_mm);
+            os << ", \"delays\": [";
+            for (std::size_t j = 0; j < c.delays.size(); ++j) {
+                const auto& d = c.delays[j];
+                if (j) os << ", ";
+                os << "{\"from\": " << json_escape(d.from) << ", \"to\": " << json_escape(d.to)
+                   << ", \"min_ps\": " << json_double(d.min_ps) << ", \"max_ps\": " << json_double(d.max_ps) << "}";
+            }
+            os << "]}";
+        }
+        os << "\n  ],\n";
+    }
     if (!plan.no_neckdown_classes.empty()) {
         os << "  \"no_neckdown_classes\": ";
         write_string_array(os, plan.no_neckdown_classes);
         os << ",\n";
+    }
+    if (!plan.zone_families.empty()) {
+        os << "  \"zone_families\": [\n";
+        for (std::size_t fi = 0; fi < plan.zone_families.size(); ++fi) {
+            const auto& fam = plan.zone_families[fi];
+            os << "    {\n";
+            os << "      \"id\": " << json_escape(fam.id) << ",\n";
+            os << "      \"emit_multilayer\": " << (fam.emit_multilayer ? "true" : "false") << ",\n";
+            os << "      \"default_min_neck_um\": " << json_double(fam.default_min_neck_um) << ",\n";
+            os << "      \"members\": [\n";
+            for (std::size_t mi = 0; mi < fam.members.size(); ++mi) {
+                const auto& m = fam.members[mi];
+                os << "        {\n";
+                os << "          \"name\": " << json_escape(m.name) << ",\n";
+                os << "          \"net\": " << json_escape(m.net) << ",\n";
+                os << "          \"role\": " << json_escape(power_stage_role_name(m.role)) << ",\n";
+                os << "          \"layers\": ";
+                write_string_array(os, m.layers);
+                os << ",\n";
+                if (!m.required_pads.empty()) {
+                    os << "          \"required_pads\": ";
+                    write_string_array(os, m.required_pads);
+                    os << ",\n";
+                }
+                os << "          \"connect_pads\": " << json_escape(m.connect_pads_mode) << ",\n";
+                os << "          \"priority\": " << m.priority << ",\n";
+                os << "          \"clearance_um\": " << json_double(m.clearance_um) << ",\n";
+                os << "          \"min_thickness_um\": " << json_double(m.min_thickness_um) << ",\n";
+                os << "          \"min_neck_um\": " << json_double(m.min_neck_um) << ",\n";
+                os << "          \"pad_margin_um\": " << json_double(m.pad_margin_um) << ",\n";
+                if (m.max_load_vias) {
+                    os << "          \"max_load_vias\": " << *m.max_load_vias << ",\n";
+                }
+                if (m.parallel_transfer) {
+                    const auto& pt = *m.parallel_transfer;
+                    os << "          \"parallel_transfer\": {\n";
+                    os << "            \"target_zone_name\": " << json_escape(pt.target_zone_name) << ",\n";
+                    os << "            \"target_layers\": ";
+                    write_string_array(os, pt.target_layers);
+                    os << ",\n";
+                    os << "            \"anchor_pad\": " << json_escape(pt.anchor_pad) << ",\n";
+                    os << "            \"declared_current_a\": " << json_double(pt.declared_current_a) << ",\n";
+                    os << "            \"temp_rise_c\": " << json_double(pt.temp_rise_c) << ",\n";
+                    os << "            \"via_diameter_um\": " << json_double(pt.via_diameter_um) << ",\n";
+                    os << "            \"via_drill_um\": " << json_double(pt.via_drill_um) << ",\n";
+                    os << "            \"via_plating_um\": " << json_double(pt.via_plating_um) << ",\n";
+                    os << "            \"via_pitch_um\": " << json_double(pt.via_pitch_um) << ",\n";
+                    os << "            \"min_vias\": " << pt.min_vias << ",\n";
+                    os << "            \"parallel_sharing_factor\": " << json_double(pt.parallel_sharing_factor) << "\n";
+                    os << "          },\n";
+                }
+                os << "          \"whole_board\": " << (m.whole_board ? "true" : "false") << "\n";
+                os << "        }" << (mi + 1 < fam.members.size() ? ",\n" : "\n");
+            }
+            os << "      ]\n";
+            os << "    }" << (fi + 1 < plan.zone_families.size() ? ",\n" : "\n");
+        }
+        os << "  ],\n";
     }
     os << "  \"stages\": [";
     if (!plan.stages.empty()) os << "\n";
@@ -3266,7 +3719,12 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 write_string_array(os, p.solid_nets);
                 os << ",\n";
                 os << "        \"allow_split_planes\": " << (p.allow_split_planes ? "true" : "false") << ",\n";
-                os << "        \"auto_detect\": " << (p.auto_detect ? "true" : "false") << "\n";
+                if (p.power_stage_pours) {
+                    os << "        \"auto_detect\": " << (p.auto_detect ? "true" : "false") << ",\n";
+                    os << "        \"power_stage_pours\": true\n";
+                } else {
+                    os << "        \"auto_detect\": " << (p.auto_detect ? "true" : "false") << "\n";
+                }
                 break;
             }
             case PlanStageKind::Escape: {
@@ -3377,6 +3835,10 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
 }
 
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
+    if (!plan.pin_constraints.empty())
+        throw std::invalid_argument("the plugin plan cannot represent pin_constraints");
+    if (!plan.zone_families.empty())
+        throw std::invalid_argument("the plugin plan cannot represent zone_families");
     AutoPlanesStageParams ap;
     ap.auto_detect = false;
     bool planes_enabled = false;
@@ -3767,6 +4229,9 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     report.plan_name = plan.name;
     report.validation_errors = validate_routing_plan(plan);
     RouterOptions active_options = options_.base_options;
+    const auto bound = detail::bind_pins(board, plan, active_options, report.validation_errors);
+    // Stage handlers can replace the options. Audit against the original requirement.
+    const auto pin_trees = active_options.pin_trees;
     if (plan.fab_tier) {
         auto& policy = active_options.escalation;
         if (policy.mode == EscalationMode::Disclosed && policy.fab_tier != *plan.fab_tier)
@@ -3776,6 +4241,9 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             policy.fab_tier = *plan.fab_tier;
             policy.max_step = EscalationStep::FabFloorStepDown;
         }
+    }
+    for (const auto& fam : plan.zone_families) {
+        active_options.zone_families.push_back(fam);
     }
     for (const auto& pattern : plan.no_neckdown_classes) {
         auto& classes = active_options.no_neckdown_classes;
@@ -3795,6 +4263,22 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         return report;
     }
 
+    const auto* native = needs_native_board(plan) ? options_.native : nullptr;
+    if (native) {
+        // Native stages can edit copper before a route or session write checks the DSN.
+        require_routing_input(board);
+        validate_native_plan(board, plan, *native, report.validation_errors);
+        if (!active_options.skip_nets.empty() || !active_options.only_nets.empty() ||
+            !active_options.only_parts.empty() || !active_options.reroute_nets.empty() ||
+            !active_options.net_currents.empty())
+            push_err(report.validation_errors, "stages", "Native stages cannot use CLI net filters or current sizing.");
+        for (const auto& stage : plan.stages) {
+            const auto* cleanup = std::get_if<CleanupHygieneStageParams>(&stage.params);
+            if (stage.enabled && cleanup && cleanup->teardrops && !active_options.protected_nets.empty())
+                push_err(report.validation_errors, "stages", "Teardrops cannot edit protected nets.");
+        }
+    }
+    bool route_available = false;
     auto find_handler = [&](const PlanStage& st) -> const PlanStageHandler* {
         for (const auto& [id, h] : id_handlers_) {
             if (id == st.id && h) return &h;
@@ -3809,7 +4293,14 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     // runner cannot enforce unless a custom handler is registered for that stage.
     for (std::size_t i = 0; i < plan.stages.size(); ++i) {
         const PlanStage& st = plan.stages[i];
-        if (!st.enabled || find_handler(st) != nullptr) continue;
+        if (!st.enabled) continue;
+        if (find_handler(st)) {
+            if (native && st.kind != PlanStageKind::Route && st.kind != PlanStageKind::Verify)
+                push_err(report.validation_errors, index_path("stages", i),
+                         "A custom handler cannot replace a native board operation.");
+            if (st.kind == PlanStageKind::Route) route_available = false;
+            continue;
+        }
         const std::string sp = index_path("stages", i);
         const std::string pp = join_path(sp, "params");
         switch (st.kind) {
@@ -3817,10 +4308,6 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                 break;
             case PlanStageKind::Escape: {
                 const auto& p = std::get<EscapeStageParams>(st.params);
-                if (p.escape_lanes) {
-                    push_err(report.validation_errors, join_path(pp, "escape_lanes"),
-                             "escape_lanes=true requires a registered escape stage handler");
-                }
                 if (!p.target_refs.empty()) {
                     push_err(report.validation_errors, join_path(pp, "target_refs"),
                              "escape target_refs requires a registered escape stage handler");
@@ -3829,7 +4316,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                     push_err(report.validation_errors, join_path(pp, "target_classes"),
                              "escape target_classes requires a registered escape stage handler");
                 }
-                if (p.escape_planner) {
+                if (p.escape_planner || p.escape_lanes) {
                     bool has_later_route = false;
                     for (std::size_t j = i + 1; j < plan.stages.size(); ++j) {
                         if (plan.stages[j].enabled && plan.stages[j].kind == PlanStageKind::Route) {
@@ -3838,32 +4325,31 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                         }
                     }
                     if (!has_later_route) {
-                        push_err(report.validation_errors, sp,
-                                 "built-in escape stage with escape_planner=true requires a later enabled route "
+                        push_err(report.validation_errors, p.escape_lanes ? join_path(pp, "escape_lanes") : sp,
+                                 "built-in escape stage requires a later enabled route "
                                  "stage or a registered escape stage handler");
                     }
                 }
                 break;
             }
             case PlanStageKind::DiffPairs:
-                push_err(report.validation_errors, sp,
-                         "diff_pairs stage requires a registered custom stage handler");
+            case PlanStageKind::LengthMatch:
+                if (!native)
+                    push_err(report.validation_errors, sp, std::string(plan_stage_kind_name(st.kind)) +
+                             " requires a native board or a registered custom stage handler");
                 break;
             case PlanStageKind::Route:
-                break;
-            case PlanStageKind::LengthMatch:
-                push_err(report.validation_errors, sp,
-                         "length_match stage requires a registered custom stage handler");
+                route_available = options_.use_route_via_reduction && active_options.cleanup;
                 break;
             case PlanStageKind::CleanupHygiene: {
                 const auto& p = std::get<CleanupHygieneStageParams>(st.params);
-                if (p.teardrops) {
+                if (p.teardrops && !native) {
                     push_err(report.validation_errors, join_path(pp, "teardrops"),
                              "teardrops=true requires a registered cleanup_hygiene stage handler");
                 }
-                if (p.via_reduce) {
+                if (p.via_reduce && !route_available) {
                     push_err(report.validation_errors, join_path(pp, "via_reduce"),
-                             "via_reduce=true requires a registered cleanup_hygiene stage handler");
+                             "via_reduce=true requires a preceding route with cleanup or a registered handler");
                 }
                 break;
             }
@@ -3871,7 +4357,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
                 const auto& p = std::get<VerifyStageParams>(st.params);
                 if (p.refill_zones) {
                     push_err(report.validation_errors, join_path(pp, "refill_zones"),
-                             "refill_zones=true requires a registered verify stage handler");
+                             "refill_zones=true requires a zone refill backend. Register a verify stage handler.");
                 }
                 break;
             }
@@ -3884,6 +4370,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         return report;
     }
 
+    if (native) report.native_pcb_text = native->pcb.raw_text;
+    bool via_pass = false;
     RouteResult active_result;
     bool has_routed = false;
     std::set<std::string> protected_nets(active_options.protected_nets.begin(), active_options.protected_nets.end());
@@ -3906,7 +4394,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         srep.id = st.id;
         srep.kind = st.kind;
         srep.enabled = st.enabled;
-        srep.rollback_on_regression = st.rollback_on_regression;
+        srep.rollback_on_regression = native || st.rollback_on_regression;
         srep.strict_objective = st.strict_objective;
         srep.before = current_metrics;
 
@@ -3935,10 +4423,33 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         PlanStageContext ctx{board, active_options, active_result, has_routed, static_cast<int>(i)};
         const auto st_start = std::chrono::steady_clock::now();
         PlanStageOutcome outcome;
-        if (const PlanStageHandler* handler = find_handler(st)) {
+        std::string candidate = report.native_pcb_text;
+        bool candidate_via_pass = via_pass;
+        const auto* handler = find_handler(st);
+        if (handler) {
             outcome = (*handler)(st, ctx);
         } else {
-            outcome = run_builtin_stage(st, ctx, options_, protected_nets);
+            outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass);
+        }
+        if (native && outcome.ok) {
+            try {
+                apply_native_stage(st, ctx, *native, protected_nets, candidate, outcome);
+                if (st.kind == PlanStageKind::DiffPairs || st.kind == PlanStageKind::LengthMatch) {
+                    sync_result_connectivity_counts(board, active_result);
+                    for (const auto& name : protected_nets) {
+                        if (snapshot_protected.count(name)) continue;
+                        const auto& net = active_result.nets.at(board.net_index(name));
+                        if (net.connections_routed < net.connections) {
+                            outcome.ok = false;
+                            outcome.error = "Incomplete native connection on " + name;
+                            break;
+                        }
+                    }
+                }
+            } catch (const std::exception& e) {
+                outcome.ok = false;
+                outcome.error = e.what();
+            }
         }
         const double st_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - st_start).count();
         has_routed = ctx.has_routed;
@@ -3968,7 +4479,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
         const int new_drc_count = count_new_violations(current_violations, after_violations);
         std::string rollback_reason;
-        if (st.rollback_on_regression) {
+        if (srep.rollback_on_regression) {
             if (!outcome.ok) {
                 rollback_reason = outcome.error.empty() ? "stage returned failure" : ("stage failed: " + outcome.error);
             } else if (after_metrics.drc_violations > srep.before.drc_violations) {
@@ -3999,6 +4510,9 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         }
 
         if (!rollback_reason.empty()) {
+            if (native || (st.kind == PlanStageKind::CleanupHygiene &&
+                           std::get<CleanupHygieneStageParams>(st.params).via_reduce))
+                any_stage_failed_unrecovered = true;
             active_result = std::move(snapshot_result);
             active_options = std::move(snapshot_options);
             has_routed = snapshot_has_routed;
@@ -4010,6 +4524,8 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             ++report.stages_rolled_back;
             if (plan.fail_fast) halted_fast = true;
         } else {
+            report.native_pcb_text = std::move(candidate);
+            via_pass = candidate_via_pass;
             current_metrics = after_metrics;
             current_violations = std::move(after_violations);
             srep.kept = after_metrics;
@@ -4046,10 +4562,20 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             ? (static_cast<double>(current_metrics.connections_routed) / current_metrics.connections)
             : 1.0;
 
+    bool pin_failure = false;
+    if (!bound.empty()) {
+        const auto written = detail::board_as_written(board, report.result);
+        for (const auto& pins : bound) {
+            auto audit = detail::audit_pins(written, report.result, plan.pin_constraints[pins.constraint],
+                                            pin_trees[pins.net], pins);
+            if (!audit.violations.empty()) pin_failure = true;
+            report.pin_audits.push_back(std::move(audit));
+        }
+    }
     report.rule_checks = check_fab_rules(board, report.result, active_options);
     if (current_metrics.drc_violations > 0 || report.rule_checks.failed()) {
         report.verdict = PlanVerdict::DrcFailed;
-    } else if (report.rule_checks.pending()) {
+    } else if (pin_failure || report.rule_checks.pending()) {
         report.verdict = PlanVerdict::Incomplete;
     } else if (current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 ||
                any_verify_failed || any_stage_failed_unrecovered || aborted_early || report.stopped_early ||
@@ -4063,6 +4589,41 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
     report.ok = (report.verdict == PlanVerdict::CompleteClean || report.verdict == PlanVerdict::CompleteEscalated);
     report.total_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
+
+    if (!options_.input_board_bytes.empty()) {
+        report.input_board_sha256 = compute_board_digest_sha256(options_.input_board_bytes);
+    } else if (options_.native != nullptr && !options_.native->pcb.raw_text.empty()) {
+        report.input_board_sha256 = compute_board_digest_sha256(options_.native->pcb.raw_text);
+    } else {
+        std::ostringstream bsig;
+        bsig.imbue(std::locale::classic());
+        bsig << board.name << "|" << board.layers.size() << "|" << board.nets.size() << "|" << board.pads.size();
+        report.input_board_sha256 = compute_board_digest_sha256(bsig.str());
+    }
+    if (!report.native_pcb_text.empty()) {
+        report.output_board_sha256 = compute_board_digest_sha256(report.native_pcb_text);
+    } else {
+        std::ostringstream rsig;
+        rsig.imbue(std::locale::classic());
+        rsig << report.input_board_sha256 << "|" << report.final_metrics.connections_routed << "|"
+             << report.final_metrics.vias << "|" << report.final_metrics.track_um_quantized;
+        report.output_board_sha256 = compute_board_digest_sha256(rsig.str());
+    }
+    report.benchmark_version =
+        options_.benchmark_version.empty() ? "hyperroute-bench-v1" : options_.benchmark_version;
+    const FabProfileSelectionResult fpsel =
+        select_fab_profile_for_layers(static_cast<int>(board.layers.size()), options_.fab_profile);
+    report.fab_profile = !options_.fab_profile.empty()
+                             ? options_.fab_profile
+                             : (fpsel.ok ? fpsel.profile.name : "custom");
+    report.checker_versions = options_.checker_versions;
+    if (report.checker_versions.find("hyperroute") == report.checker_versions.end()) {
+        report.checker_versions["hyperroute"] = KR_VERSION;
+    }
+    report.budget = options_.budget.empty()
+                        ? ("max_iterations=" + std::to_string(options_.base_options.max_iterations) +
+                           ";max_expansions=" + std::to_string(options_.base_options.max_expansions))
+                        : options_.budget;
     return report;
 }
 
@@ -4089,6 +4650,21 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << "{\n";
     os << "  \"schema_version\": " << report.schema_version << ",\n";
     os << "  \"plan_name\": " << json_escape(report.plan_name) << ",\n";
+    os << "  \"input_board_sha256\": " << json_escape(report.input_board_sha256) << ",\n";
+    os << "  \"output_board_sha256\": " << json_escape(report.output_board_sha256) << ",\n";
+    os << "  \"provenance\": {"
+       << "\"benchmark_version\": " << json_escape(report.benchmark_version) << ", "
+       << "\"fab_profile\": " << json_escape(report.fab_profile) << ", "
+       << "\"budget\": " << json_escape(report.budget) << ", "
+       << "\"checker_versions\": {";
+    {
+        std::size_t ci = 0;
+        for (const auto& [ck, cv] : report.checker_versions) {
+            if (ci++) os << ", ";
+            os << json_escape(ck) << ": " << json_escape(cv);
+        }
+    }
+    os << "}},\n";
     os << "  \"rule_checks\": " << report.rule_checks.to_json() << ",\n";
     os << "  \"verdict\": " << json_escape(plan_verdict_name(report.verdict)) << ",\n";
     if (report.rule_checks.pending()) {
@@ -4109,6 +4685,30 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     write_metrics_json(os, report.final_metrics, 1);
     os << ",\n";
 
+    if (!report.pin_audits.empty()) {
+        os << "  \"pin_audits\": [\n";
+        for (std::size_t i = 0; i < report.pin_audits.size(); ++i) {
+            const auto& a = report.pin_audits[i];
+            if (i) os << ",\n";
+            os << "    {\"net\": " << json_escape(a.net) << ", \"delay_model\": \"estimated_fr4\", \"violations\": ";
+            write_string_array(os, a.violations);
+            os << ", \"stubs\": [";
+            for (std::size_t j = 0; j < a.stubs_mm.size(); ++j) {
+                if (j) os << ", ";
+                const auto& [pin, mm] = a.stubs_mm[j];
+                os << "{\"pin\": " << json_escape(pin) << ", \"mm\": " << json_double(mm) << "}";
+            }
+            os << "], \"delays\": [";
+            for (std::size_t j = 0; j < a.delays.size(); ++j) {
+                if (j) os << ", ";
+                const auto& d = a.delays[j];
+                os << "{\"from\": " << json_escape(d.from) << ", \"to\": " << json_escape(d.to)
+                   << ", \"ps\": " << json_double(d.ps) << "}";
+            }
+            os << "]}";
+        }
+        os << "\n  ],\n";
+    }
     os << "  \"validation_errors\": [";
     if (!report.validation_errors.empty()) os << "\n";
     for (std::size_t i = 0; i < report.validation_errors.size(); ++i) {

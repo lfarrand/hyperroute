@@ -74,7 +74,7 @@ BoardSpec make_tsop_moat_board(int layers, bool block_back_with_pad = false, boo
     ko << "    (keepout \"\" (polygon F.Cu 0  400 7580  5400 7580  5400 9080  400 9080))\n";
     ko << "    (keepout \"\" (polygon F.Cu 0  24500 7580  27600 7580  27600 9080  24500 9080))\n";
     if (block_with_via_keepout) {
-        ko << "    (keepout \"\" (type via) (polygon F.Cu 0  5400 7400  11600 7400  11600 9200  5400 9200))\n";
+        ko << "    (via_keepout \"\" (polygon F.Cu 0  5400 7400  11600 7400  11600 9200  5400 9200))\n";
     }
     s.extra_structure = ko.str();
 

@@ -186,6 +186,34 @@ const char* drill_limit_kind_name(DrillLimitKind kind);
 struct FabDrillAuditOptions {
     double min_drill_um = 150.0;   // 0.15 mm default manufacturing minimum
     double max_drill_um = 6300.0;  // 6.30 mm default manufacturing ceiling (Copperhead fab-rules.max-drill)
+    double max_aspect_ratio = 8.0; // Assumed limit for the advisory depth check.
+};
+
+struct DrillAspectFinding {
+    DrillEntityKind kind;
+    Vec2 position_um;
+    double depth_um;
+    double diameter_um;
+    double ratio;
+    std::string footprint_ref;
+    std::string pad_number;
+    std::string net_name;
+    std::string uuid;
+    std::string layer_span;
+    double drill_secondary_um = 0.0;
+    std::string object_id;
+};
+
+struct DrillAspectUnavailable {
+    DrillEntityKind kind = DrillEntityKind::Via;
+    Vec2 position_um;
+    double diameter_um = 0.0;
+    std::string footprint_ref;
+    std::string pad_number;
+    std::string net_name;
+    std::string layer_span;
+    std::string object_id;
+    std::string reason;
 };
 
 struct FabDrillViolation {
@@ -214,8 +242,22 @@ struct FabDrillAuditReport {
     double observed_max_drill_um = 0.0;
     std::vector<FabDrillViolation> violations;
 
+    // Keep the diameter gate independent of advisory checks.
+    int aspect_checked = 0;
+    int aspect_skipped = 0;
+    std::optional<double> worst_aspect_ratio;
+    std::vector<DrillAspectFinding> aspect_findings;
+    std::vector<DrillAspectUnavailable> aspect_unavailable;
+
+    const char* aspect_status() const {
+        if (!aspect_checked) return "not_run";
+        return aspect_skipped ? "partial" : "complete";
+    }
+
     bool passed() const { return violations.empty(); }
 };
+
+std::string format_drill_aspect_json(const FabDrillAuditReport& drills);
 
 FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
                                      const FabDrillAuditOptions& opt = {});

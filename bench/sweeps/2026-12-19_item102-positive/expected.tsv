@@ -1,0 +1,24 @@
+board	path	driver	device	supply_pin	supply_function	supply_net	series	capacitor	value	supply_pad	cap_net	return_pad	return_pin	return_function	return_net	inductor	power_net
+jetson-agx-thor-baseboard	phase	U11	SIC437AED-T1-GE3	23	BOOT_23	/DCDC/16V_BOOT	-	C246	C_100n_0402	2	/DCDC/16V_BOOT	1	24	PHASE_24	/DCDC/16V_PHASE	L3.1	/DCDC/16V_SW
+jetson-agx-thor-baseboard	phase	U12	SIC437AED-T1-GE3	23	BOOT_23	/DCDC/5V_BOOT	-	C59	C_100n_0402	2	/DCDC/5V_BOOT	1	24	PHASE_24	/DCDC/5V_PHASE	L1.1	/DCDC/5V_SW
+jetson-agx-thor-baseboard	phase	U13	SIC437AED-T1-GE3	23	BOOT_23	/DCDC/3V3_BOOT	-	C60	C_100n_0402	2	/DCDC/3V3_BOOT	1	24	PHASE_24	/DCDC/3V3_PHASE	L2.1	/DCDC/3V3_SW
+jetson-agx-thor-baseboard	phase	U65	SIC437AED-T1-GE3	23	BOOT_23	/DCDC/20V_BOOT	-	C281	C_100n_0402	2	/DCDC/20V_BOOT	1	24	PHASE_24	/DCDC/20V_PHASE	L4.1	/DCDC/20V_SW
+jetson-agx-thor-baseboard	phase	U75	SIC437AED-T1-GE3	23	BOOT_23	/DCDC/5V_{AON}_BOOT	-	C377	C_100n_0402	2	/DCDC/5V_{AON}_BOOT	1	24	PHASE_24	/DCDC/5V_{AON}_PHASE	L8.1	/DCDC/5V_{AON}_SW
+jetson-agx-thor-baseboard	phase	U8	SIC437AED-T1-GE3	23	BOOT_23	/DCDC/12V_BOOT	-	C221	C_100n_0402	2	/DCDC/12V_BOOT	1	24	PHASE_24	/DCDC/12V_PHASE	L6.1	/DCDC/12V_SW
+kintex-410t-devboard	direct	U37	MP8869S	1	BST	/DC-DC Converters/1V0_BS	-	C351	C_100n_0402	2	/DC-DC Converters/1V0_BS	1	2	SW	/DC-DC Converters/1V0_SW	L1.1	/DC-DC Converters/1V0_SW
+lpddr4-test-board	direct	IC2	TPS54561QDPRRQ1	1	BOOT	Net-(IC2-BOOT)	-	C132	C_100n_6V3_0402	2	Net-(IC2-BOOT)	1	9	SW	Net-(IC2-SW)	L1.1	Net-(IC2-SW)
+lpddr4-test-board	direct	U10	AP62600SJ-7	7	BST	/Supply/1V1_BST	-	C159	C_100n_6V3_0402	2	/Supply/1V1_BST	1	8	SW	/Supply/1V1_SW	L4.1	/Supply/1V1_SW
+lpddr4-test-board	direct	U11	AP62600SJ-7	7	BST	/Supply/1V2_BST	-	C160	C_100n_6V3_0402	2	/Supply/1V2_BST	1	8	SW	/Supply/1V2_SW	L5.1	/Supply/1V2_SW
+lpddr4-test-board	direct	U12	AP62600SJ-7	7	BST	/Supply/1V0_BST	-	C161	C_100n_6V3_0402	2	/Supply/1V0_BST	1	8	SW	/Supply/1V0_SW	L6.1	/Supply/1V0_SW
+lpddr4-test-board	series	U13	TPS65296	18	BST	/Supply/VDD2_BST	R115	C191	C_100n_6V3_0402	1	Net-(C191-Pad1)	2	17	SW	/Supply/VDD2_SW	L8.1	/Supply/VDD2_SW
+lpddr4-test-board	direct	U8	AP62600SJ-7	7	BST	/Supply/3V3_BST	-	C157	C_100n_6V3_0402	2	/Supply/3V3_BST	1	8	SW	/Supply/3V3_SW	L2.1	/Supply/3V3_SW
+lpddr4-test-board	direct	U9	AP62600SJ-7	7	BST	/Supply/1V8_BST	-	C158	C_100n_6V3_0402	2	/Supply/1V8_BST	1	8	SW	/Supply/1V8_SW	L3.1	/Supply/1V8_SW
+polarfire-som	direct	U8	MP8869S	1	BST	/Supply/1V05_BS	-	C95	C_100n_0402	1	/Supply/1V05_BS	2	2	SW	/Supply/1V05_SW	L1.1	/Supply/1V05_SW
+rdimm-ddr4-tester	direct	IC1	TPS54561QDPRRQ1	1	BOOT	Net-(IC1-BOOT)	-	C178	C_100n_0402	1	Net-(IC1-BOOT)	2	9	SW	Net-(IC1-SW)	L6.1	Net-(IC1-SW)
+rdimm-ddr4-tester	direct	U12	AP62301WU-7	6	BST	Net-(U12-BST)	-	C158	C_100n_0402	1	Net-(U12-BST)	2	2	SW	Net-(U12-SW)	L7.1	Net-(U12-SW)
+rdimm-ddr4-tester	series	U2	TPS65295RJE	18	BST	Net-(U2-BST)	R35	C35	C_100n_0402	1	Net-(C35-Pad1)	2	17	SW	Net-(U2-SW)	L2.1	Net-(U2-SW)
+rdimm-ddr4-tester	direct	U4	AP62301WU-7	6	BST	Net-(U4-BST)	-	C46	C_100n_0402	1	Net-(U4-BST)	2	2	SW	Net-(U4-SW)	L3.1	Net-(U4-SW)
+rdimm-ddr4-tester	direct	U5	AP62301WU-7	6	BST	Net-(U5-BST)	-	C149	C_100n_0402	1	Net-(U5-BST)	2	2	SW	Net-(U5-SW)	L4.1	Net-(U5-SW)
+rdimm-ddr4-tester	direct	U9	AP62301WU-7	6	BST	Net-(U9-BST)	-	C157	C_100n_0402	1	Net-(U9-BST)	2	2	SW	Net-(U9-SW)	L5.1	Net-(U9-SW)
+rdimm-ddr5-tester	direct	U36	MP8796B	25	BST	Net-(U36-BST)	-	C216	C_220n_16V_0402	1	Net-(U36-BST)	2	2+3	SW	Net-(C216-Pad2)	L2.1	Net-(C216-Pad2)
+rdimm-ddr5-tester	direct	U4	MP8796B	25	BST	Net-(U4-BST)	-	C215	C_220n_16V_0402	1	Net-(U4-BST)	2	2+3	SW	Net-(C215-Pad2)	L1.1	Net-(C215-Pad2)

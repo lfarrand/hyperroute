@@ -1371,7 +1371,7 @@ ThermalSolveResult solve_placement_thermal_full(
 
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
         const ThermalPartSpec* sp = matched[ci];
-        if (sp == nullptr || !(sp->power_w > 0.0)) continue;
+        if (sp == nullptr || (!sp->power_specified && !(sp->power_w > 0.0))) continue;
         const auto& part = board.parts[canon_to_orig[ci]];
         PartHeatSource hs;
         hs.ref = part.ref;
