@@ -21,7 +21,9 @@ add_executable(kr_tests
   test_current_sizing.cpp
   test_current_infer.cpp
   test_part_data.cpp
+  test_thermal_airflow.cpp
   test_thermal_dc.cpp
+  test_thermal_verification.cpp
   test_vmin_signoff.cpp
   test_length_match.cpp
   test_antipad_sliver_audit.cpp

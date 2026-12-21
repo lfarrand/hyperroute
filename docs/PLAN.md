@@ -45,6 +45,22 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**21 December 2026, against `main` = `da5f5180` ([#392](https://github.com/lfarrand/hyperroute/pull/392)), item 150.**
+[PR #331](https://github.com/lfarrand/hyperroute/pull/331) completes item 150 (`done 2026-12-21`).
+Of **202 items, 135 are done, 9 are in progress, 57 are open and 1 is blocked**.
+
+**21 December 2026, against `main` = `63db5560` ([#339](https://github.com/lfarrand/hyperroute/pull/339)), item 154.**
+[PR #392](https://github.com/lfarrand/hyperroute/pull/392) completes item 154 (`done 2026-12-20`).
+Of **202 items, 134 are done, 9 are in progress, 58 are open and 1 is blocked**.
+
+**21 December 2026, against `main` = `78dce034` ([#337](https://github.com/lfarrand/hyperroute/pull/337)), item 153.**
+[PR #339](https://github.com/lfarrand/hyperroute/pull/339) completes item 153 (`done 2026-12-20`).
+Of **202 items, 133 are done, 9 are in progress, 59 are open and 1 is blocked**.
+
+**21 December 2026, against `main` = `644a7bc6` ([#332](https://github.com/lfarrand/hyperroute/pull/332)), item 152.**
+[PR #337](https://github.com/lfarrand/hyperroute/pull/337) completes item 152 (`done 2026-12-20`).
+Of **202 items, 132 are done, 9 are in progress, 60 are open and 1 is blocked**.
+
 **21 December 2026, against `main` = `b2a5e611` ([#335](https://github.com/lfarrand/hyperroute/pull/335)), item 160.**
 [Item 160](#160-one-line-errors-with-the-nearest-name-for-an-unknown-option-or-plan-key)
 ([PR #332](https://github.com/lfarrand/hyperroute/pull/332)) is `done 2026-12-21`.
@@ -1264,7 +1280,7 @@ kept for the record.
 | 36 | **Settled by Lee, 2026-11-23.** Power stage or dense digital? | Both: "I want to design a general solution, so they can be both. The program will need to infer which one a board is at run-time and choose an appropriate path" (08:42 UTC). Asked whether that is one label per board or per region and per net: "inference per region and per net as above" (08:45 UTC). So a region is a cluster of connected parts, each region and net is given its character from the evidence the board carries, and the two paths are two sets of weights and constraints inside one placer. A board of one kind is the case with one region. How regions are found is not decided (item 47). | Many boards are both: a converter has a power stage, a gate drive and a controller. | Lee wants one label per board after all, or names a third kind (analogue, radio) with rules of its own. |
 | 37 | **Settled by Lee, 2026-11-23.** What does placement minimise? | "yes I accept weighted wirelength with hard constraints" (08:56 UTC), in place of "absolute minimum trace length by maximum packing" as first worded. Wirelength weighted per net is one term among several (density, the thermal term, routability). A placement that breaks a hard constraint is rejected however short its traces, and each hard constraint has a check of its own, reported apart from the score. **Not settled:** the weights; which rules are hard and which are penalties; where a rule comes from when the board's design rules do not hold it (access for assembly and rework is one). Item 46 names a first list of hard constraints as a proposal. | Close packing costs room to route, works against the thermal aim, and is bounded by rules that are not preferences (creepage, courtyards). In a power stage the thing to make small is the area of the switching loop, not total length. | Lee names the weights or the list. |
 | 38 | Where do the current of a connection and the power of a part come from? | **Lee, 2026-11-23, 08:58 UTC:** "you would need to look up the datasheet attributes for the absolute values, and then infer the likely run-time current and power based on the arrangement of the parts." No field or hand-written file is required. Decision 43 adds an optional explicit dissipation field before inference. This also answers item 17's first "not decided". **Lee, 11:59 UTC, on how the lookup runs and from where:** "lookup inside every run, using https://pcbparts.dev/ and https://zenode.ai/. Once the values are known they should be cached, so subsequent runs use the cached values rather than incurring another API call." And at 12:00 UTC: "I have a subscription to zenode.ai". Asked how much of it one run may use, at 12:06 UTC: "as much as it needs". Told that whether a router anyone can run may call pcbparts.dev was not known until its terms were read, at 12:07 UTC: "they allow it" (his statement; the writing session has not read them). That replaces this row's first working assumption, which was a lookup step of its own. **Working assumptions that remain** (item 43): the cache is a file beside the board, each value with its source, its conditions and whether it is a typical or a maximum figure; a run that needs no part data makes no call; a part the cache holds is not asked for again unless a refresh is asked for; and when a service cannot be reached for a part the cache lacks, the run stops and names the parts, unless an option tells it to go on with labelled defaults. **Still open:** whether "you" is HyperRoute or a session at design time (assumed: HyperRoute, with no person typing figures in). | His decision. The cache is what keeps a second run of a board the same as the first and off the network. The first run of a board depends on what the two services answer that day, which the rule on output has to say in so many words (item 43). | Lee names another source, wants the cache somewhere else, or sets the rule for a service that cannot be reached. Zenode is metered by account (its own tool reports part records and AI spend for a billing period): the key comes from the environment and never goes in the repository, a log or a pull request. A run has no limit on what it spends there, by his word; it reports what it spent, and a limit is an option that is off unless he sets one. |
-| 39 | **Stated by Lee, 2026-11-23, 08:43 UTC. Evidence updated 2026-12-17.** Is there a measured board to calibrate the thermal model against? | "no". Closed-form cases and refinement check the solver's equations. The independent comparison is outstanding (item 150). Hardware accuracy is **not validated**. Every temperature is reported as a simulation with its assumptions; a pessimistic surface loss is the default; no result is stated as a pass against a part's rated limit. What can be relied on is the ranking of placements of the same board under the same assumptions. **Lee, 2026-12-16:** a published measurement of somebody else's board counts as the measured board ("Item 155 - yes"), and item 155 is the validation step. Until its comparison is in item 45's report claims stay limited to the verification actually run; after it the report names the boards and the differences found. The rest of this row stands: the pessimistic default, and no result stated as a pass against a part's rated limit. | Without a measurement nothing else can be claimed. | A measured board appears (one Lee has already built would serve): item 45 gains a validation step and its report says which board. |
+| 39 | **Stated by Lee, 2026-11-23, 08:43 UTC. Evidence updated 2026-12-21.** Is there a measured board to calibrate the thermal model against? | "no". Closed-form cases and refinement check the solver's equations. [Item 150](../bench/sweeps/2026-12-19_item150-thermal/README.md) compares a uniform trace with FieldCraft 0.9.1. Hardware accuracy is **not validated**. Every temperature is reported as a simulation with its assumptions; a pessimistic surface loss is the default; no result is stated as a pass against a part's rated limit. What can be relied on is the ranking of placements of the same board under the same assumptions. **Lee, 2026-12-16:** a published measurement of somebody else's board counts as the measured board ("Item 155 - yes"), and item 155 is the validation step. Until its comparison is in item 45's report claims stay limited to the verification actually run; after it the report names the boards and the differences found. The rest of this row stands: the pessimistic default, and no result stated as a pass against a part's rated limit. | Without a measurement nothing else can be claimed. | A measured board appears (one Lee has already built would serve): item 45 gains a validation step and its report says which board. |
 | 40 | **Settled by Lee, 2026-11-23.** When are the placement items (42 to 49) worked? | After everything else: the last step of the order of work, after the gap is closed and after the release. Asked whether sessions should start building placement now, alongside the current work, or leave it queued until everything else in the plan is finished: "leave it queued until everything else in the plan is finished" (12:06 UTC). So no session takes an item from 42 to 49 while an item of an earlier step is open. | His decision. It agrees with speed on the PC first (decision 27), then completeness (2026-11-22), and with his "for a future phase" of the same day in another session (pull request #83, open when this was written). | Lee says to start it. Nothing in the items themselves would stop that: item 42 needed only item 36, which is done since 2026-11-23, items 43, 45 and 46 can be worked side by side after it, and only item 49 waits for item 17. |
 | 41 | Should any of TopoR's 15 numbered gaps ([TOPOR_COMPARISON.md](TOPOR_COMPARISON.md)) become a plan item? | **None becomes a plan item until Lee names it; the order of work stays unchanged.** Step K3 (2026-12-13) cross-checked all 15 gaps against existing items and Phase N (65–72): **8 are covered** (gap 2 diff pairs: 56–60, 69; gap 3 octilinear delay/length matching: 58–60, 69; gap 4 blind/buried/in-pad vias: 66; gap 5 BGA escape: 15, 55, 70; gap 6 pours: 17, 68; gap 10 PCB pin swap + ECO: 70 via 65; gap 11 layers allowed per net: 67; gap 14 teardrops, channel neck-down, per-layer widths, region rules: 67, 71). **2 are partially covered** (gap 8: item 16 slides parallel segments apart — ask whether a full board-wide dual min/nominal clearance & width model is wanted; gap 15: placement is 42–49/61 and incremental re-route is 6–7 — ask whether elastic post-route part nudging is wanted). **5 remain genuinely distinct** from KRT parity and need Lee's yes/no: **(1)** any-angle and arc geometry (plus arbitrary-angle serpentines from gap 3), **(7)** Pareto / convex-hull choice of multiple routing variants by via price, **(9)** flexible fixing (keep topology while copper moves), **(12)** complete illegal draft with violations marked (conflicts with the standing zero-new-DRC gate), and **(13)** single-layer boards with automatic jumpers — plus gate swapping / automatic KiCad schematic back-annotation from **(10)**. | Most of TopoR's designer-visible gaps overlap KRT parity; the remaining five either require a different topological geometry engine (1, 9), contradict the zero-new-DRC gate (12), or target niches not yet seen in Lee's boards (7, 13). | Lee names any of gaps 1, 7, 8 (dual nominal), 9, 10 (schematic ECO / gate swap), 12, 13 or 15 (elastic nudging) to promote: each promoted gap gets a numbered plan item with its own cost estimate and **Done when**. |
 | 42 | **Settled by Lee, 2026-12-17.** Which KiCad version applies to the remaining items? | Use **KiCad 10.0.9** for all remaining plan items. This includes the benchmarks, DRC and release gates. Keep the original version in past results. | Lee specified a version after the decision of 2026-12-16 to use the latest release. | Item 136 uses 10.0.9 as the reference for comparison with KiCad 11. Keep the version change in item 162 on hold while this instruction applies. |
@@ -1470,11 +1486,11 @@ item's work can be done on a cloud machine.
 | 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | done 2026-12-20 |
 | 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | open |
 | 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | open |
-| 150 | Thermal verification cases, independent trace comparison and routed-demo resources | CI, VM, PC | tests, thermal_dc, bench, docs | 45 | open |
+| 150 | Thermal verification cases, independent trace comparison and routed-demo resources | CI, VM, PC | tests, thermal_dc, bench, docs | 45 | done 2026-12-21 |
 | 151 | Sub-layers through thick dielectric in the thermal solver | CI, VM | thermal_dc, tests | 45, 150 | open |
-| 152 | Junction and case nodes from θJC and θJB, with heat entering through the pads | CI, VM | thermal_dc, thermal_placement, place_route_loop, part_data, tests | 43, 45, 48 | open |
-| 153 | Surface loss that depends on temperature: natural convection by orientation, and radiation | CI, VM | thermal_dc, place_route_loop, tests | 45 | open |
-| 154 | Forced air: flow speed and direction, and air warmed by the parts upstream | CI, VM | thermal_dc, thermal_placement, placer, tests | 48, 153 | open |
+| 152 | Junction and case nodes from θJC and θJB, with heat entering through the pads | CI, VM | thermal_dc, thermal_placement, place_route_loop, part_data, tests | 43, 45, 48 | done 2026-12-20 |
+| 153 | Surface loss that depends on temperature: natural convection by orientation, and radiation | CI, VM | thermal_dc, place_route_loop, tests | 45 | done 2026-12-20 |
+| 154 | Forced air: flow speed and direction, and air warmed by the parts upstream | CI, VM | thermal_dc, thermal_placement, placer, tests | 48, 153 | done 2026-12-20 |
 | 155 | Thermal validation against published measured boards and JEDEC package boards | CI, VM | tests, new fixtures, thermal_dc report, docs | 45, 152, 153 | open |
 | 156 | Where each part's heat goes, and thermal what-if edits | CI, VM | thermal_dc, place_route_loop, report, tests | 45, 49 | open |
 | 157 | A local data-sheet folder as a part-data source | VM | part_data_fetch, part-data cache, docs, tests | 43 | done 2026-12-20 |
@@ -1567,18 +1583,16 @@ than a wave has items, take them in the order the wave lists them.
    can start now. Item 136 can start with the KiCad 10.0.9 reference results. Item 162 follows 136.
    Decision 42 keeps the project on KiCad 10.0.9).
 8. **Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, and its verification and validation):**
-   **150**, **151**, **152**, **153**, **154**, **155** and **156** (items 157 to 161 are done;
-   inside this step 151 follows 150, 154 follows 153, and 155 follows 152 and 153; the other four
-   have no open dependency and may be taken at any time).
+   **151**, **155** and **156** (items 150, 152 to 154 and 157 to 161 are done;
+   all three remaining thermal items have no open dependency and may be taken at any time).
 9. **Wave 9 (Phase W and the fabrication check from Phase U).**
    **169** and **171**.
-   Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Start 171 independently.
-   Item 169 follows 152 and
-   153. Coordinate changes in shared CLI and report files.
+   Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Start 169 and 171 independently.
+   Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
     **177**, **179**, **181** and **183**.
     Items 174, 175, 176, 178, 180 and 182 are done. Start 181 independently. Item 177 waits only for 5.
-    Item 179 follows 17, 150 and 177.
+    Item 179 follows 17 and 177.
     Item 183 uses the current pad ledger from 127.
 11. **Wave 11 (Phase Y, AI layout benchmark research).**
     **184**, **185**, **187** and **189**.
@@ -1669,11 +1683,7 @@ flowchart LR
     i162["162 Move to KiCad 11.0.0 when it is released"]
   end
   subgraph thermal_practice [Lane: thermal and practice]
-    i150["150 Thermal verification cases"]
     i151["151 Sub-layers through thick dielectric"]
-    i152["152 Junction and case nodes from the stored part data"]
-    i153["153 Surface loss that depends on temperature"]
-    i154["154 Forced air"]
     i155["155 Validation against published measured boards"]
     i156["156 Heat paths per part and thermal what-ifs"]
   end
@@ -1720,22 +1730,21 @@ flowchart LR
   i20 --> i137
   i138 --> i139
   i148 --> i149
-  i150 --> i151
-  i153 --> i154
-  i152 --> i155
-  i153 --> i155
   i136 --> i162
-  i152 --> i169
-  i153 --> i169
   i5 --> i177
   i17 --> i179
-  i150 --> i179
   i177 --> i179
   i199 --> i200
   i199 --> i201
   i83 --> i202
   i84 --> i202
 ```
+
+**21 December 2026, item 150.** The graph shows 67 unfinished items and 17 dependencies after closing item 150 and removing `i150`, `i150 --> i151` and `i150 --> i179`. Item 151 can start now. Item 179 waits for items 17 and 177.
+
+**21 December 2026, item 153.** The graph shows 68 unfinished items and 19 dependencies after closing item 154 and removing `i154`. Items 155 and 169 have no open dependency and can start.
+
+**21 December 2026, item 152.** The graph shows 70 unfinished items and 22 dependencies after closing item 152 and removing `i152`, `i152 --> i155` and `i152 --> i169`. Items 155 and 169 now wait only for item 153.
 
 **21 December 2026, item 160.** The graph shows 71 unfinished items and 24 dependencies. Item 160 had no dependencies.
 
@@ -1931,7 +1940,7 @@ item 27.
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **103**, **106**, **109**, **110**, **111**, **112**, **113** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **118**, **119**, **120**, **121**, **122**, **123** | Power-pour intrusion, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **129**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
-| thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, and its verification and validation |
+| thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **151**, **155**, **156** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, and its verification and validation |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **169**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **189** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
@@ -1981,9 +1990,9 @@ The longest chains, which set how soon each gap can close:
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
 - The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. 134, then 135; 138, then 139; 148, then 149; 130 and 147 are done; 20 and 7, then 137; 136, then 162 (decision 42). Fourteen Phase U items have no open dependency.
-- The FYTA and Sculta trawl (Phase V, items 150–161): 150, then 151; 153, then 154; 152 and 153, then 155. Items 157 to 161 are done. The other four have no prerequisites.
-- Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168 and 170 are done. Start 171 independently. Items 152 and 153 enable 169.
-- PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17, 150 and 177.
+- The FYTA and Sculta trawl (Phase V, items 150–161): items 150, 152 to 154 and 157 to 161 are done. Items 151, 155 and 156 have no prerequisites.
+- Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168 and 170 are done. Start 169 and 171 independently.
+- PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
 - Layout gates and benchmarks (Phase Y). Items 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
 - Power intent and channels (Phase Z). Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
 
@@ -9802,9 +9811,22 @@ no result is stated as a pass against a part's rated limit.
 
 ### 150. Thermal verification cases, independent trace comparison and routed-demo resources
 
-**Status:** open
+**Status:** done 2026-12-21
 
-**Why.** Decision 39 calls for closed-form cases, refinement and an independent solver. The matched trace comparison requested in item 45 is still outstanding. `tests/test_thermal_dc.cpp` holds seven test cases (closed forms, a fixed point, a refinement study, a min-cut check and determinism), and none compares the solver with another program's answer. FYTA publishes two cases with their answers that the present solver can be run against today ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 4 and 19): a two-layer plate that two separate programs solve to within 0.04% of each other, and a small source on a thick disc with an exact answer, on which FYTA's own one-step model reads 15% low. HyperRoute couples adjacent copper layers in one step too (`src/thermal_dc.cpp:1507-1514`), so the same error is likely here, and it is not measured.
+**Result.** The [verification record](../bench/sweeps/2026-12-19_item150-thermal/README.md) gives the inputs, results and replay instructions.
+The [CI cases](../tests/test_thermal_verification.cpp) check both plate means on three grids.
+A tenfold error in normal conductivity fails the bottom peak check.
+At 0.25 mm, the top and bottom peaks are 1.677% and 1.194% low.
+
+At 0.10 mm, the disc gives 364.804 K against 427.178 K from the series.
+The 14.601% error exceeds 5%. Only the plate and disc determine this decision. Proceed with item 151.
+
+The largest trace difference from FieldCraft 0.9.1 is 0.91715 K (1.4444%).
+The Windows record covers 71,600 cells on the routed `ecc83-pp` demo with a synthetic 0.1 A load.
+All temperatures are simulations. Item 155 covers hardware validation.
+
+**Why.** Decision 39 requires closed-form cases, mesh refinement and an independent solver.
+[The FYTA review](research/tool-trawl-2026-12-16/FYTA.md) identifies two reference cases for the one-step model.
 
 **Do.**
 - Add the two-layer plate as a test: a 60 mm square, two 35 µm copper layers on 1.5 mm FR-4 (`k_xy` 0.81, `k_z` 0.29), `h = 10 W/(m²·K)` on each face, 1 W into a 5 mm patch in the middle of the top layer. The published answers are top peak 34.14 K, top mean 14.2390 K and bottom peak 18.20 K. The two means follow from the energy balance alone (top 14.239 K and bottom 13.539 K, from `hA` = 0.036 W/K and a laminate conductance `k_z A / t` of 0.696 W/K), so they must hold at every cell size: assert them. The peaks are what the comparison tests: report their difference from the published ones at cells of 1.0, 0.5 and 0.25 mm.
@@ -9835,7 +9857,15 @@ no result is stated as a pass against a part's rated limit.
 
 ### 152. Junction and case nodes from θJC and θJB, with heat entering through the pads
 
-**Status:** open
+**Status:** done 2026-12-20
+
+**21 December 2026.** The solver sends junction heat through the pads on the package side.
+It uses θJB for the board path and θJC for the case path.
+The placer keeps each pad shape and layer span when a part moves.
+Without θJB or a usable pad, the report shows `footprint_flux`.
+The [gate board comparison](../bench/sweeps/2026-12-20_item152-junction-case/README.md)
+and [offline check](../bench/sweeps/2026-12-20_item152-fallback/README.md) give the original results.
+All temperatures are simulation results.
 
 **Why.** The solver spreads a part's power as a uniform flux over its footprint box (`src/thermal_dc.cpp:1587-1618`), and the placement term adds `power × θJA` afterwards (`src/thermal_placement.cpp:1148-1149`). θJA describes the part alone on a JEDEC test board and says nothing about the copper under it on this board. The part data of item 43 already holds `theta_jc_c_per_w` and `theta_jb_c_per_w` (`include/kr/part_data.hpp:198-199`), and neither the solver, the placement nor the loop reads them. FYTA uses the two-resistor model those fields are for: a junction node joined to the board under the pads through θJB and to the case through θJC, with an exposed pad taking the heat straight into its copper ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 8).
 
@@ -9850,7 +9880,14 @@ no result is stated as a pass against a part's rated limit.
 
 ### 153. Surface loss that depends on temperature: natural convection by orientation, and radiation
 
-**Status:** open
+**Status:** done 2026-12-20
+
+**Closeout (20 December 2026, PR #339).** Added the optional [natural convection and radiation model](ARCHITECTURE.md#heat-loss-from-the-two-outer-faces) (`ThermalDcOptions::surface_loss`) for `Vertical`, `TopUp` and `TopDown` orientations with fixed tolerance (`10^-6 K`) and a 64-round cap. The 100 mm vertical plate at 2 W gives a 10.07 K rise (matching an independent scalar heat balance from both starting temperatures); the radiation coefficient at 60 °C into 25 °C with emissivity 0.9 is 6.44 W/(m²·K); boundary emissivities 0.0 and 1.0 converge across all orientations; rejected or canceled runs report `null` face films and coefficients without falling back to the fixed default; default fixed-film output is bit-identical.
+
+**Comparison against the fixed 10 W/(m²·K) default** ([sweep notes](../bench/sweeps/2026-12-20_item153-mixer-control/README.md); all temperatures are simulated):
+- Cool low-power boards (`multichannel_mixer` offline control at 1 W synthetic load: +0.31 to +0.50 K; routed KiCad 10.0.9 `pic_programmer` demo at 0.0646 W inferred resistor load: +0.17 to +0.18 K) run below 10 W/(m²·K) (6.6–10.5 W/(m²·K)), so the fixed default slightly under-predicts peak rise.
+- Hot power boards (Item 49 Test 10 closed-loop fixture, 46 mm × 28 mm, `+5V_PWR` at 1.8 A: -0.37 to -0.59 K at 0.1 W; -14.61 to -16.19 K at 1.0 W, where fixed 10 W/(m²·K) exceeded 125 °C and ended `uncorrectable` while all three natural-convection orientations converged in 1 round at 11.4–16.7 W/(m²·K)) show that fixed 10 W/(m²·K) is pessimistic at higher rises.
+- **Not reached (recorded per `AGENTS.md`):** no converged item 49 `multichannel_mixer` run with operating loads exists (the demo has zero inferred loads and `--place missing` ends `uncorrectable` with 45 unmet constraints), and no real power board with independently known operating currents is in the repository (awaits item 5, blocked). The fixed 10 W/(m²·K) default remains unchanged pending item 155 validation and Lee's decision. Closing item 153 unblocks items 154, 155 and 169.
 
 **Why.** The solver takes one fixed film coefficient per face, 10 W/(m²·K) by default (`include/kr/thermal_dc.hpp:79-81`). The loss from a real board grows with its temperature and depends on which way the board faces, and radiation alone is 6.44 W/(m²·K) at 60 °C into 25 °C for an emissivity of 0.9. So one number cannot tell a vertical board from a horizontal one or a hot board from a cool one, and how pessimistic 10 is depends on the rise. FYTA evaluates the published correlations at each face's temperature, adds linearised radiation, and repeats until the temperatures stop moving ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 6).
 
@@ -9865,7 +9902,15 @@ no result is stated as a pass against a part's rated limit.
 
 ### 154. Forced air: flow speed and direction, and air warmed by the parts upstream
 
-**Status:** open
+**Status:** done 2026-12-20
+
+**Closeout (20 December 2026, [PR #392](https://github.com/lfarrand/hyperroute/pull/392)).** Added the dedicated forced-air module (`include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`, `tests/test_thermal_airflow.cpp`) with minimal opt-in hooks in `thermal_dc`, `thermal_placement`, and `place_route_loop`.
+- Exact analytical integration of `Nu_x = 0.332 Re_x^(1/2) Pr^(1/3)` across rotated streamwise cell intervals matches the plate closed form `Nu_L = 0.664 Re_L^(1/2) Pr^(1/3)` to `< 1e-10` relative error across `1.0`, `2.0`, and `4.0 m/s` and cardinal flow angles (`0`, `90`, `180`, `270 deg`).
+- Lateral strip marching with exact cell NTU heat balance conserves leaving-air enthalpy against convected heat on both faces to `< 1e-5` relative error across 1-layer, 2-layer, oblique `30 deg`, and cutout/Dirichlet boards.
+- Of two identical `3.0 W` parts in line with the flow, the downstream part is strictly hotter (`> 2 K`) and reversing flow by `180 deg` swaps their temperatures symmetrically to `< 1e-5 K`.
+- Zero air speed (`air_speed_m_s = 0.0`) reproduces item 153 bit for bit (`0` ULP difference and identical JSON).
+- On a clean-room 4-layer fan-cooled power/controller fixture (`90 mm x 26 mm`, `2.0 m/s` along `+X`, `Q1 = 2.0 W`, `Q2 = 1.5 W`, `U_CTRL = 0.25 W` with `60 C` limit; all temperatures are simulated), forced-air placement moves `U_CTRL` and `Q1` into separate intake lanes (`U_CTRL` drops from `65.24 C` to `52.67 C` inside its `55 C` margin, and peak board temperature drops from `106.29 C` under still-air placement to `94.28 C`, a `-12.01 K` reduction).
+- Every forced-air report carries `"laminar flow over a flat board"`, `"no wake behind a tall part"`, and Decision 39's simulated-temperature disclaimer.
 
 **Why.** The loop knows one airflow, `still_air_natural_convection` (`include/kr/place_route_loop.hpp:224`). A board cooled by a fan is placed differently: a part downstream of a hot one sits in warmed air, which gives the placer an ordering along the flow that still air does not have. FYTA models it with the flat-plate correlation, a flow angle and the warming of the air along its path ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), row 7).
 
